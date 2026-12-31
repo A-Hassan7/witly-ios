@@ -94,6 +94,7 @@ struct WitlyAskPage: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .background(WitlyTokens.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .witlyFindsWindowButtons()
         .navigationDestination(isPresented: $isPastShown) {
             WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
         }
@@ -142,11 +143,12 @@ struct WitlyAskPage: View {
                 headerButton(\.image, UntranslatedL10n.screenWitlyCreationsTitle) { sheet = .creations }
             }
             headerButton(\.history, UntranslatedL10n.screenWitlyAskPastTitle) { isPastShown = true }
-                // Opening another conversation would lose the answer that is on its way.
+                // The answer that is on its way shows here.
                 .disabled(conversation.isAnswering)
                 .opacity(conversation.isAnswering ? 0.4 : 1)
             headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
         }
+        .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
         .padding(.leading, WitlyTokens.Space.screenEdge + 2)
         .padding(.trailing, WitlyTokens.Space.screenEdge - 6)
         .padding(.vertical, 6)
@@ -194,8 +196,7 @@ struct WitlyAskPage: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.top, 12)
                 .padding(.bottom, Self.roomAtEnd)
-                // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                .simultaneousGesture(TapGesture())
+                .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
             .scrollBounceBehavior(.basedOnSize)
@@ -530,6 +531,9 @@ private struct WitlyAskField: View {
                     field.stroke(accent.text, lineWidth: 2)
                 }
             }
+            // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,
+            // below the field.
+            .geometryGroup()
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .medium))

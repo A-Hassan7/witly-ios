@@ -149,7 +149,7 @@ struct TimelineMediaPreviewViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test(.enabled(if: !WitlyRedesign.isOn("WITLY_MESSAGE_MENU"), "The new menu asks with an alert."))
     mutating func redactConfirmation() async throws {
         // Given a view model with a loaded item.
         try await loadingItem()
@@ -190,6 +190,30 @@ struct TimelineMediaPreviewViewModelTests {
         
         // Then the item should be redacted with the reason and the view should be dismissed.
         #expect(timelineController.redactReasonReceivedArguments?.reason == "Wrong file")
+        try await deferred.fulfill()
+    }
+    
+    /// WITLY SEAM (message-menu)
+    @Test(.enabled(if: WitlyRedesign.isOn("WITLY_MESSAGE_MENU"), "Needs WITLY_MESSAGE_MENU=1."))
+    mutating func deletingWithTheNewMenuAsksForNoReason() async throws {
+        try await loadingItem()
+        guard case let .media(mediaItem) = context.viewState.currentItem else {
+            Issue.record("There should be a current item.")
+            return
+        }
+        
+        context.send(viewAction: .menuAction(.redact(isMedia: true), item: mediaItem))
+        #expect(context.redactConfirmationItem == nil)
+        #expect(!timelineController.redactReasonCalled)
+        let question = try #require(context.witlyDeleteQuestion)
+        #expect(question.title == "Delete for everyone?")
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0 == .dismiss }
+        await waitForConfirmation { confirmation in
+            timelineController.redactReasonClosure = { _, _ in confirmation() }
+            question.secondaryButton?.action?()
+        }
+        #expect(timelineController.redactReasonReceivedArguments?.reason == nil)
         try await deferred.fulfill()
     }
     

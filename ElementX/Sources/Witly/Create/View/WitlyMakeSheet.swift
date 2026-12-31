@@ -59,8 +59,7 @@ struct WitlyMakeSheet: View {
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.top, 26 - WitlyGrabberStrip.height)
                         .padding(.bottom, 6)
-                        // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                        .simultaneousGesture(TapGesture())
+                        .witlySteadyButtons()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -203,6 +202,7 @@ private struct WitlyMakeCompactView: View {
     let onCreations: () -> Void
     
     @FocusState private var focus: WitlyMakeKind.Box.Field?
+    @Environment(\.witlyFormNote) private var priceNote
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -280,7 +280,7 @@ private struct WitlyMakeCompactView: View {
     @ViewBuilder
     private var optionsButton: some View {
         if kind.takesPhotos {
-            Button {
+            WitlySteadyButton {
                 focus = nil
                 onOptions()
             } label: {
@@ -404,7 +404,7 @@ private struct WitlyMakeCompactView: View {
     private func kindButton(_ offered: WitlyMakeKind) -> some View {
         let isSelected = offered.id == kind.id
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
-        return Button { form.content.kind = offered.id } label: {
+        return WitlySteadyButton { form.content.kind = offered.id } label: {
             layout {
                 WitlyMakeSymbol(image: offered.image).font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note : .system(size: 18))
                 Text(offered.name)
@@ -428,15 +428,17 @@ private struct WitlyMakeCompactView: View {
     }
     
     private var priceAndMake: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-        return layout {
+        WitlyMakePriceRow {
             WitlyMakePrice(form: form, kind: kind)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        } make: {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, isBusy: form.isStarting) {
+                // Before the keyboard goes. Beside the price a part of this button can be in sight while the end of the price isn't.
+                let canOrder = form.canOrder(whilePriceIsCut: priceNote?.isCut == true)
                 focus = nil
-                onMake()
+                if canOrder {
+                    onMake()
+                }
             }
-            .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 138)
             .disabled(!form.canMake)
         }
     }
@@ -458,7 +460,7 @@ private struct WitlyMakePopularLink: View {
     @Environment(\.witlyAccent) private var accent
     
     var body: some View {
-        Button(action: onOpen) {
+        WitlySteadyButton(action: onOpen) {
             HStack(spacing: 10) {
                 WitlyMakeSymbol(image: Image(systemName: "face.smiling"))
                 Text(UntranslatedL10n.screenWitlyCreateSheetPopular)

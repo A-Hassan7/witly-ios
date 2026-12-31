@@ -46,11 +46,13 @@ final class WitlyLogOutUITests: XCTestCase {
     func testWithoutARecoveryCodeTheWarningOffersOne() {
         for isDark in [false, true] {
             let appearance = isDark ? "dark" : "light"
-            let app = launch("logOutAlertNoCode", isDark: isDark)
+            let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": "noCode"])
             let account = app.buttons["witly-board-account"].firstMatch
             XCTAssertTrue(account.waitForExistence(timeout: 20))
-            // Away from the bar at the bottom.
-            app.swipeUp()
+            if account.frame.midY > app.frame.midY {
+                // Away from the bar at the bottom.
+                app.swipeUp()
+            }
             account.tap()
             let logOut = app.buttons["witly-account-logout"].firstMatch
             XCTAssertTrue(logOut.waitForExistence(timeout: 10))
@@ -59,6 +61,7 @@ final class WitlyLogOutUITests: XCTestCase {
             let warning = app.alerts.firstMatch
             XCTAssertTrue(warning.waitForExistence(timeout: 20))
             XCTAssertTrue(warning.buttons["Log out"].exists)
+            XCTAssertTrue(warning.buttons["Cancel"].exists)
             XCTAssertFalse(warning.buttons["Settings"].exists)
             attach(app, "Warning-no-code-\(appearance)")
             
@@ -69,10 +72,10 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
-    private func launch(_ screen: String, isDark: Bool = false) -> XCUIApplication {
+    private func launch(_ screen: String, isDark: Bool = false, settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_DARK": isDark ? "1" : "0"]
+                                 "WITLY_DARK": isDark ? "1" : "0"].merging(settings) { $1 }
         for name in ["LOOK", "BAR", "BOARD"] {
             app.launchEnvironment["WITLY_\(name)"] = "1"
         }

@@ -71,6 +71,60 @@ final class WitlyNewUserUITests: XCTestCase {
         }
     }
     
+    /// The same on Connected apps. The chats stay when the app is removed, and then nothing says that it stopped.
+    func testAnAccountThatIsGoneStoppedOnConnectedAppsUntilItIsRemoved() {
+        for appearance in Appearance.allCases {
+            let app = launch("appsSignedOut", appearance)
+            let row = app.buttons["witlyPlatformOpen.WhatsApp"].firstMatch
+            let stopped = NSPredicate(format: "label CONTAINS 'Stopped'")
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            wait(for: [expectation(for: stopped, evaluatedWith: row)], timeout: 10)
+            attach(app, "appsSignedOut", appearance)
+            
+            row.tap()
+            XCTAssertTrue(app.staticTexts["WhatsApp stopped"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Reconnect"].firstMatch.isHittable)
+            let remove = app.buttons["witlyPlatformRemove.WhatsApp"].firstMatch
+            XCTAssertTrue(remove.exists)
+            attach(app, "appsSignedOut-Page", appearance)
+            
+            remove.tap()
+            let confirm = app.buttons["Remove WhatsApp"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            confirm.tap()
+            XCTAssertTrue(remove.waitForNonExistence(timeout: 10), "The page closes")
+            wait(for: [expectation(for: NSCompoundPredicate(notPredicateWithSubpredicate: stopped), evaluatedWith: row)], timeout: 10)
+            // Also after the list has asked the server how the app is.
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertFalse(stopped.evaluate(with: row), row.label)
+            XCTAssertFalse(app.staticTexts["Couldn’t remove WhatsApp"].exists)
+            attach(app, "appsSignedOut-Removed", appearance)
+        }
+    }
+    
+    /// Today's list has the same view model.
+    func testAnAccountThatIsGoneIsDisconnectedInTodaysList() {
+        for appearance in Appearance.allCases {
+            let app = launch("appsSignedOut", appearance, isRedesign: false)
+            let words = NSPredicate(format: "label BEGINSWITH 'WhatsApp' AND label CONTAINS 'Disconnected'")
+            XCTAssertTrue(app.descendants(matching: .any).matching(words).firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["Reconnect WhatsApp"].firstMatch.isHittable)
+            attach(app, "appsSignedOut-Today", appearance)
+        }
+    }
+    
+    /// The same on Flirting, which shows it only without a chat to list.
+    func testAnAccountThatIsGoneStoppedOnFlirting() {
+        for appearance in Appearance.allCases {
+            let app = launch("flirting-signed-out", appearance)
+            XCTAssertTrue(app.staticTexts["WhatsApp stopped"].firstMatch.waitForExistence(timeout: 20))
+            let reconnect = app.buttons["witly-flirting-connect_app"].firstMatch
+            XCTAssertTrue(reconnect.exists)
+            XCTAssertEqual(reconnect.label, "Reconnect")
+            attach(app, "flirting-signed-out", appearance)
+        }
+    }
+    
     func testChatsWithOnlyStoppedAppsOffersToReconnect() {
         for appearance in Appearance.allCases {
             let app = launch("inbox_stopped_three", appearance)
@@ -143,12 +197,16 @@ final class WitlyNewUserUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "witly-board-\(setting)", text)).firstMatch
     }
     
-    private func launch(_ screen: String, _ appearance: Appearance) -> XCUIApplication {
+    private func launch(_ screen: String, _ appearance: Appearance, isRedesign: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_DARK": appearance == .dark ? "1" : "0"]
-        for name in ["LOOK", "INBOX", "BOARD"] {
-            app.launchEnvironment["WITLY_\(name)"] = "1"
+        if isRedesign {
+            for name in ["LOOK", "INBOX", "BOARD"] {
+                app.launchEnvironment["WITLY_\(name)"] = "1"
+            }
+        } else {
+            app.launchEnvironment["WITLY_REDESIGN"] = "0"
         }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()

@@ -167,6 +167,11 @@ class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
         "appsRemove"
     }
     
+    /// Those with chats on the phone, also after the removal.
+    var appsWithChats: Set<WitlyPlatformIdentity> {
+        []
+    }
+    
     /// The status that answers the removal, and what the server says about the apps from then on.
     var outcome: (status: Int, apps: WitlyMadeUpAnswer) {
         (204, .init(WitlyMadeUp.appList([.whatsapp])))
@@ -183,11 +188,31 @@ class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
     override func start(in context: Context) -> CoordinatorProtocol? {
         let stackCoordinator = NavigationStackCoordinator()
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stackCoordinator, witlySession: WitlySession(),
-                                                            matrixDeviceID: nil, diagnostics: .live(dsn: nil))
+                                                            matrixDeviceID: nil, appsWithChats: Just(appsWithChats).eraseToAnyPublisher(),
+                                                            diagnostics: .live(dsn: nil))
         flowCoordinator.onReport = { }
         Self.shown = (stackCoordinator, flowCoordinator)
         flowCoordinator.startAsRoot { }
         return stackCoordinator
+    }
+}
+
+/// The account of WhatsApp is gone completely, and its chats are still there. They stay when it is removed.
+final class WitlyMadeUpAppsSignedOutScreen: WitlyMadeUpAppsRemoveScreen {
+    override class var name: String {
+        "appsSignedOut"
+    }
+    
+    override var appsWithChats: Set<WitlyPlatformIdentity> {
+        [.whatsapp]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var removal = WitlyMadeUpAnswer("", status: 204)
+        removal.changes = ["GET /bridges": "[]"]
+        return super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .signedOut])),
+                                      "GET /bridges/whatsapp/login": #"{"logins": []}"#,
+                                      "DELETE /bridges/whatsapp": removal]) { $1 }
     }
 }
 
@@ -460,6 +485,7 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 }
 
 /// The app with You open. Log out on its page Account looks for unsent messages for as long as it ever does, and then asks.
+/// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -472,30 +498,15 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
         clientProxy.isOnlyDeviceLeftReturnValue = .success(false)
+        guard ProcessInfo.witlySetting("WITLY_LOG_OUT") != "noCode" else {
+            clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+            return clientProxy
+        }
         clientProxy.secureBackupController = SecureBackupControllerMock(.init())
         clientProxy.witlyUnsentMessageCountClosure = {
             try? await Task.sleep(for: .seconds(8))
             return 0
         }
-        return clientProxy
-    }
-}
-
-/// The app with You open, for an account that has no recovery code yet. Log out on its page Account warns, and offers one.
-final class WitlyMadeUpLogOutAlertNoCodeScreen: WitlyMadeUpAppScreen {
-    override class var name: String {
-        "logOutAlertNoCode"
-    }
-    
-    override var route: AppRoute? {
-        .settings
-    }
-    
-    override var clientProxy: ClientProxyMock {
-        let clientProxy = super.clientProxy
-        clientProxy.isOnlyDeviceLeftReturnValue = .success(true)
-        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
-        clientProxy.witlyUnsentMessageCountReturnValue = 0
         return clientProxy
     }
 }

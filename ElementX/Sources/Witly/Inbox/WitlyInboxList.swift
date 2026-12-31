@@ -22,6 +22,7 @@ struct WitlyInboxList<Header: View, Content: View>: View {
     
     @State private var headerHeight: CGFloat = 0
     @State private var scroll = ScrollViewAdapter()
+    @State private var end = WitlyListEnd()
     @State private var reportAfterScroll: Task<Void, Never>?
     
     private var rooms: [HomeScreenRoom] {
@@ -40,6 +41,10 @@ struct WitlyInboxList<Header: View, Content: View>: View {
                     }
                 }
             }
+            // The bottom bar comes and goes without moving the list.
+            .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.height, $0.contentInsets.bottom, $0.contentSize.height] } action: { _, _ in
+                lookAtEnd()
+            }
             .introspect(.scrollView, on: .supportedVersions) { scrollView in
                 guard scrollView != scroll.scrollView else { return }
                 scroll.scrollView = scrollView
@@ -48,6 +53,7 @@ struct WitlyInboxList<Header: View, Content: View>: View {
         }
         .onReceive(scroll.didScroll) { _ in
             topPace.listMoved()
+            lookAtEnd()
             if isUserScrolling {
                 reportVisibleRows()
             } else {
@@ -63,6 +69,11 @@ struct WitlyInboxList<Header: View, Content: View>: View {
         }
         .onChange(of: rooms, initial: true) { roomsChanged() }
         .onChange(of: requestIDs) { roomsChanged() }
+    }
+    
+    private func lookAtEnd() {
+        guard let scrollView = scroll.scrollView else { return }
+        end.look(at: scrollView, isUserScrolling: isUserScrolling)
     }
     
     private func roomsChanged() {

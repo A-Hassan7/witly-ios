@@ -308,13 +308,13 @@ struct WitlyMessageMenuTests {
         defer { window.isHidden = true }
         
         // SwiftUI tells of its buttons only if something asks for them.
-        let automation = try Automation()
+        let automation = try WitlyTestAutomation()
         defer { automation.end() }
         // The button can be found before the finger is watched, so it waits for both.
-        try await waitUntil { finger(watchedIn: window) != nil }
-        try await waitUntil { button(label, in: window) != nil }
-        let finger = try #require(finger(watchedIn: window))
-        let button = try #require(button(label, in: window))
+        try await waitUntil { window.watchedFinger != nil }
+        try await waitUntil { window.accessibleButton(label) != nil }
+        let finger = try #require(window.watchedFinger)
+        let button = try #require(window.accessibleButton(label))
         
         finger.touched(at: 400)
         finger.moved(to: 340)
@@ -324,7 +324,7 @@ struct WitlyMessageMenuTests {
         try await waitUntil {
             switch label {
             case "Reply": hasReplied
-            case "Delete for everyone": viewModel.context.redactConfirmationInfo != nil
+            case "Delete for everyone": viewModel.context.redactConfirmationInfo != nil || viewModel.context.alertInfo != nil
             default: timelineController.toggleReactionToCalled
             }
         }
@@ -449,6 +449,46 @@ struct WitlyMessageMenuTests {
             }
         })
         #expect(!failedTimeline.redactReasonCalled)
+    }
+    
+    @Test("The question says what Slack does, has a Cancel, and asks for no reason",
+          arguments: [(.whatsapp, "This cannot be undone."), (.instagram, "This cannot be undone."), (.unknown, "This cannot be undone."),
+                      (.slack, "Workspace rules apply.")] as [(WitlyPlatformIdentity, String)])
+    func deleteQuestion(platform: WitlyPlatformIdentity, message: String) {
+        var isDeleted = false
+        let alert = AlertInfo.witlyDelete(id: "delete", on: platform) { isDeleted = true }
+        #expect(alert.title == "Delete for everyone?")
+        #expect(alert.message == message)
+        #expect(alert.textFields == nil)
+        #expect(alert.primaryButton.title == "Cancel")
+        #expect(alert.primaryButton.role == .cancel)
+        #expect(alert.primaryButton.action == nil)
+        #expect(alert.secondaryButton?.title == "Delete")
+        #expect(alert.secondaryButton?.role == .destructive)
+        alert.secondaryButton?.action?()
+        #expect(isDeleted)
+    }
+    
+    @Test("Return on a keyboard takes the way out of every question with a red button, and nothing else")
+    func returnKeyInAQuestion() throws {
+        let delete = AlertInfo.witlyDelete(id: "delete", on: .whatsapp) { }
+        #expect(delete.witlyShortcut(for: delete.primaryButton) == .defaultAction)
+        #expect(try delete.witlyShortcut(for: #require(delete.secondaryButton)) == nil)
+        
+        let settings = AlertInfoButton(title: "Settings", action: nil)
+        let logOut = AlertInfo.witlyLogOut(id: "logOut", unsent: nil, instead: settings) { }
+        #expect(logOut.witlyShortcut(for: logOut.primaryButton) == nil)
+        #expect(logOut.witlyShortcut(for: settings) == nil)
+        #expect(try logOut.witlyShortcut(for: #require(logOut.secondaryButton)) == .defaultAction)
+        
+        // The red one among the buttons above.
+        let above = AlertInfo(id: "above", title: "", primaryButton: .init(title: "Cancel", role: .cancel, action: nil),
+                              verticalButtons: [.init(title: "Delete", role: .destructive, action: nil)])
+        #expect(above.witlyShortcut(for: above.primaryButton) == .defaultAction)
+        
+        // Without a red one iOS decides, as before.
+        let plain = AlertInfo(id: "plain", title: "", primaryButton: .init(title: "Cancel", role: .cancel, action: nil), secondaryButton: settings)
+        #expect(plain.witlyShortcut(for: plain.primaryButton) == nil)
     }
     
     @Test("Report opens Element's page")
@@ -646,40 +686,6 @@ struct WitlyMessageMenuTests {
     }
     
     // MARK: - Helpers
-    
-    /// Turns on what XCUITest turns on as well, so that SwiftUI tells of its buttons. Only Apple's own library can do that.
-    private struct Automation {
-        private let set: @convention(c) (Int32) -> Void
-        private let wasOn: Int32
-        
-        init() throws {
-            let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-            let library = try #require(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
-            let get = try unsafeBitCast(#require(dlsym(library, "_AXSAutomationEnabled")), to: (@convention(c) () -> Int32).self)
-            set = try unsafeBitCast(#require(dlsym(library, "_AXSSetAutomationEnabled")), to: (@convention(c) (Int32) -> Void).self)
-            wasOn = get()
-            set(1)
-        }
-        
-        func end() {
-            set(wasOn)
-        }
-    }
-    
-    private func finger(watchedIn window: UIWindow) -> WitlyFinger? {
-        window.gestureRecognizers?.lazy.compactMap { ($0 as? WitlyFingerMoveWatch.Recognizer)?.finger }.first
-    }
-    
-    /// The first one whose label starts so, as VoiceOver finds it.
-    private func button(_ label: String, in element: NSObject) -> NSObject? {
-        if element.accessibilityTraits.contains(.button), element.accessibilityLabel?.hasPrefix(label) == true {
-            return element
-        }
-        let count = element.accessibilityElementCount()
-        let elements = count == NSNotFound ? [] : (0..<count).compactMap { element.accessibilityElement(at: $0) as? NSObject }
-        let views = (element as? UIView)?.subviews ?? []
-        return (elements + views).lazy.compactMap { button(label, in: $0) }.first
-    }
     
     private var failedText: TextRoomTimelineItem {
         var item = text(id: .event(uniqueID: .init("failed"), eventOrTransactionID: .transactionID("failed")), isOutgoing: true)

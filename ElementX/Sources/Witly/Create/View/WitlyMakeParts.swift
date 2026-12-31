@@ -27,7 +27,7 @@ struct WitlyMakeTextButton: View {
     @Environment(\.witlyAccent) private var accent
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(accent.text)
@@ -97,6 +97,13 @@ struct WitlyMakeCounter: View {
 
 /// The price, and what it means for the credits left. A tap shows the sum.
 struct WitlyMakePrice: View {
+    /// What it says. The kind also moves it.
+    private struct News: Equatable {
+        let kind: WitlyCreationKind
+        let price: WitlyCreationPrice
+        let balance: WitlyMakeForm.Balance
+    }
+    
     let form: WitlyMakeForm
     let kind: WitlyMakeKind
     var alignment = HorizontalAlignment.leading
@@ -107,7 +114,7 @@ struct WitlyMakePrice: View {
     var body: some View {
         if let price = form.price {
             VStack(alignment: alignment, spacing: 6) {
-                Button { form.showsSum.toggle() } label: {
+                WitlySteadyButton { form.showsSum.toggle() } label: {
                     VStack(alignment: alignment, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(UntranslatedL10n.screenWitlyCreateCredits(price.credits.formatted()))
@@ -133,6 +140,8 @@ struct WitlyMakePrice: View {
                 }
             }
             .multilineTextAlignment(alignment == .center ? .center : .leading)
+            // It has to be read before Make is tapped.
+            .witlyFormNote(news: News(kind: kind.id, price: price, balance: form.balance), isOpen: form.showsSum)
         }
     }
     
@@ -173,6 +182,31 @@ struct WitlyMakePrice: View {
     }
 }
 
+/// The price with Make beside it, or below it in large text, where the price needs the whole width.
+///
+/// Make never ends above the price. So whatever is scrolled, the keyboard can't cut the price while Make is whole.
+struct WitlyMakePriceRow<Price: View, Make: View>: View {
+    @ViewBuilder let price: Price
+    @ViewBuilder let make: Make
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    private var isBelow: Bool {
+        dynamicTypeSize >= .xxLarge
+    }
+    
+    var body: some View {
+        let layout = isBelow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 10))
+        layout {
+            price
+                // At least as high as the button, so that a short price stays level with its top.
+                .frame(maxWidth: .infinity, minHeight: isBelow ? nil : 48, alignment: .topLeading)
+            make
+                .frame(width: isBelow ? nil : 138)
+        }
+    }
+}
+
 /// The user says that everyone in the photos is fine with it.
 struct WitlyMakePhotoTick: View {
     @Bindable var form: WitlyMakeForm
@@ -195,7 +229,7 @@ private struct WitlyMakeTickStyle: ToggleStyle {
     }
     
     func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
+        WitlySteadyButton { configuration.isOn.toggle() } label: {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: WitlyTokens.Radius.tickBox)
                     .fill(configuration.isOn ? accent.text : .clear)
@@ -255,7 +289,7 @@ struct WitlyMakeNotice: View {
         VStack(alignment: .leading, spacing: 3) {
             if let onCreations {
                 // All of the text, as two words are too small to tap.
-                Button(action: onCreations) {
+                WitlySteadyButton(action: onCreations) {
                     texts.frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -263,7 +297,7 @@ struct WitlyMakeNotice: View {
                 texts
             }
             if let action {
-                Button(action: action.perform) {
+                WitlySteadyButton(action: action.perform) {
                     Text(action.title)
                         .font(WitlyTokens.Fonts.heading)
                         .foregroundStyle(accent.text)
@@ -418,7 +452,7 @@ struct WitlyMakeChoices<Value: Hashable>: View {
     
     private func button(_ choice: (value: Value, title: String)) -> some View {
         let isSelected = choice.value == selection
-        return Button { onSelect(choice.value) } label: {
+        return WitlySteadyButton { onSelect(choice.value) } label: {
             Text(choice.title)
                 .font(WitlyTokens.Fonts.heading)
                 .lineLimit(1)

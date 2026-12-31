@@ -71,6 +71,8 @@ struct WitlyHeldChatMenu: View {
         .padding(.bottom, 6)
         .frame(maxWidth: 420)
         .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.dialog))
+        // It is no sheet, but with large text a row is so high that a finger can move a lot and still lift over it.
+        .witlySteadyButtons()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.heldChat)
     }
@@ -81,6 +83,7 @@ struct WitlyHeldChatMenu: View {
                 WitlyBoardRow(icon: .compound(icon(of: action)),
                               title: action.title,
                               note: action == .report ? UntranslatedL10n.screenWitlyInboxReportNote : nil,
+                              isDanger: action.isDanger,
                               leads: action == .showInfo) { onAction(action) }
             }
         }
@@ -119,6 +122,7 @@ struct WitlyHeldChatMenu: View {
         case .mute(false): \.notifications
         case .showInfo: \.info
         case .report: \.chatProblem
+        case .remove: \.leave
         }
     }
 }

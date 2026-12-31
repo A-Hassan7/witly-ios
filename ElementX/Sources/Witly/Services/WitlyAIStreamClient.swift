@@ -28,6 +28,10 @@ nonisolated struct WitlyAIRawStreamEvent: Sendable {
 
 nonisolated struct WitlyAIStreamError: Error, Sendable {
     let message: String
+    /// What the server answered instead of the stream.
+    var status: Int?
+    /// The stream was open, and nothing came for as long as it may stay silent.
+    var isSilence = false
 }
 
 /// Reads the AGChat AI Server-Sent-Events relay (`GET /ai/stream/{stream_key}`).
@@ -73,10 +77,14 @@ nonisolated struct WitlyAIStreamClient: Sendable {
     /// The same stream with each event's payload left as it came, for features with events of their own.
     /// Ends after `done` or `error`. The server keeps the events for 5 minutes and always sends them from
     /// the start, so a dropped connection can be picked up again with the same key.
-    /// - Parameter idleTimeout: how long the connection may stay silent.
-    func rawEvents(streamKey: String, idleTimeout: TimeInterval = 60) -> AsyncThrowingStream<WitlyAIRawStreamEvent, Error> {
+    /// - Parameters:
+    ///   - idleTimeout: how long the connection may stay silent.
+    ///   - tellsSilence: throws `isSilence` when an open stream stayed silent, instead of the timeout that a bad connection
+    ///     gives as well.
+    func rawEvents(streamKey: String, idleTimeout: TimeInterval = 60, tellsSilence: Bool = false) -> AsyncThrowingStream<WitlyAIRawStreamEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
+                var isOpen = false
                 do {
                     let url = URL(string: "\(WitlyConfig.apiBase)/ai/stream/\(streamKey)")!
                     var request = URLRequest(url: url)
@@ -86,13 +94,13 @@ nonisolated struct WitlyAIStreamClient: Sendable {
                     WitlyLog.verbose("stream: opening")
                     
                     let (bytes, response) = try await urlSession.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse,
-                          (200..<300).contains(http.statusCode)
-                    else {
+                    let status = (response as? HTTPURLResponse)?.statusCode
+                    guard let status, (200..<300).contains(status) else {
                         WitlyLog.warning("stream: failed to open")
-                        continuation.finish(throwing: WitlyAIStreamError(message: "Couldn't open the stream."))
+                        continuation.finish(throwing: WitlyAIStreamError(message: "Couldn't open the stream.", status: status))
                         return
                     }
+                    isOpen = true
                     
                     var pendingEventName: String?
                     for try await line in bytes.lines {
@@ -117,6 +125,8 @@ nonisolated struct WitlyAIStreamClient: Sendable {
                     continuation.finish()
                 } catch is CancellationError {
                     continuation.finish()
+                } catch let error as URLError where error.code == .timedOut && isOpen && tellsSilence {
+                    continuation.finish(throwing: WitlyAIStreamError(message: "The stream stayed silent.", isSilence: true))
                 } catch {
                     continuation.finish(throwing: error)
                 }

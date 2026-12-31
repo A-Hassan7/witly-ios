@@ -20,6 +20,7 @@ struct WitlyBoardCoordinatorParameters {
     let isBugReportServiceEnabled: Bool
     let userIndicatorController: UserIndicatorControllerProtocol
     var showsWitlyInChat = WitlyRedesign.showsWitlyInChat
+    var hasDeveloperOptions = WitlyDevOnly.showsDeveloperOptions
     var notificationCenter: UserNotificationCenterProtocol = UNUserNotificationCenter.current()
     var platformsService: WitlyPlatformsService = AGChatAPIClient(session: WitlySession())
     var devicesService: WitlyDevicesService = AGChatAPIClient(session: WitlySession())
@@ -52,7 +53,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         if !parameters.isBugReportServiceEnabled {
             hidden.insert(.report)
         }
-        if !parameters.userSession.userSettings.app.developerOptionsEnabled {
+        if !parameters.hasDeveloperOptions || !parameters.userSession.userSettings.app.developerOptionsEnabled {
             hidden.insert(.developerOptions)
         }
         if !parameters.showsWitlyInChat || !parameters.assistant.styleControls.showsFlirting {
@@ -130,6 +131,12 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         AnyView(WitlyYourDevicesScreen(context: context) { [weak self] in self?.open(.knows) })
     }
     
+    /// - Parameter onClose: the page was closed, by the user or with everything else here.
+    func openCredits(onClose: (() -> Void)? = nil) {
+        push(.credits, WitlyCreditsScreen(model: model, assistant: parameters.assistant,
+                                          onPastQuestions: parameters.showsAskPage ? { [weak self] in self?.openPastQuestions() } : nil), onClose: onClose)
+    }
+    
     /// From the AI credits, in place of today's sheet.
     func openPastQuestions() {
         // A second quick tap.
@@ -162,11 +169,6 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         })
     }
     
-    private func openCredits() {
-        push(.credits, WitlyCreditsScreen(model: model, assistant: parameters.assistant,
-                                          onPastQuestions: parameters.showsAskPage ? { [weak self] in self?.openPastQuestions() } : nil))
-    }
-    
     private func openRules() {
         // A second quick tap. The page needs its coordinator to go when the lock closes.
         guard knowsFlowCoordinator?.hasScreens != true else { return }
@@ -192,11 +194,11 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
                                                          findField: WitlyIdeaCard.findField(clientProxy: parameters.userSession.clientProxy))
         inChatFlowCoordinator = flowCoordinator
         let directory = WitlyKnowsDirectory(clientProxy: parameters.userSession.clientProxy)
-        flowCoordinator.openFlirting { directory.chats }
+        flowCoordinator.openFlirting(appsWithChats: parameters.userSession.clientProxy.witlyAppsWithChats) { directory.chats }
     }
     
-    private func push(_ page: WitlyBoardPageCoordinator.Page, _ view: some View) {
-        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(page: page, view: AnyView(view)))
+    private func push(_ page: WitlyBoardPageCoordinator.Page, _ view: some View, onClose: (() -> Void)? = nil) {
+        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(page: page, view: AnyView(view)), dismissalCallback: onClose)
     }
 }
 

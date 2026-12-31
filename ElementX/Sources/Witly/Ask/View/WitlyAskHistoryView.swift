@@ -29,7 +29,7 @@ struct WitlyAskHistoryButton: View {
                 WitlyPillButton(title: UntranslatedL10n.screenWitlyAskHistoryTitle, icon: \.time) { isPresented = true }
             }
         }
-        // Opening another conversation would lose the answer that is on its way.
+        // The answer that is on its way shows here.
         .disabled(conversation.isAnswering)
         .opacity(conversation.isAnswering ? 0.4 : 1)
         .sheet(isPresented: $isPresented) {
@@ -53,10 +53,12 @@ struct WitlyAskHistoryView: View {
                     WitlyRoundButton(icon: \.delete, accessibilityLabel: UntranslatedL10n.screenWitlyAskHistoryDeleteAll) {
                         isDeleteAllPresented = true
                     }
-                    .confirmationDialog(UntranslatedL10n.screenWitlyAskHistoryDeleteAllTitle, isPresented: $isDeleteAllPresented, titleVisibility: .visible) {
+                    .alert(UntranslatedL10n.screenWitlyAskHistoryDeleteAllTitle, isPresented: $isDeleteAllPresented) {
                         Button(UntranslatedL10n.screenWitlyAskHistoryDeleteAll, role: .destructive) {
                             Task { await list.deleteAll() }
                         }
+                        Button(L10n.actionCancel, role: .cancel) { }
+                            .keyboardShortcut(.defaultAction)
                     }
                 }
             }

@@ -10,10 +10,13 @@ import SwiftUI
 struct WitlyHelpScreen: View {
     let appSettings: AppSettings
     let canReport: Bool
+    /// Whether seven taps on the version show Developer options.
+    var hasDeveloperOptions = WitlyDevOnly.showsDeveloperOptions
+    var hasPolicies = WitlyDevOnly.showsPolicies
     var version = "\(InfoPlistReader.main.bundleShortVersionString) (\(InfoPlistReader.main.bundleVersion))"
     let onOpen: (WitlySetting) -> Void
     
-    @State private var hasDeveloperOptions = false
+    @State private var showsDeveloperOptions = false
     @State private var isTestingNotePresented = false
     
     var body: some View {
@@ -22,19 +25,21 @@ struct WitlyHelpScreen: View {
             if canReport {
                 WitlyBoardGroup { row(.report) }
             }
-            WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsAbout) {
-                WitlyBoardRow(icon: .compound(\.info), title: L10n.commonPrivacyPolicy, leads: false) { isTestingNotePresented = true }
-                WitlyBoardRow(icon: .compound(\.document), title: UntranslatedL10n.screenWitlySettingsTerms, leads: false) { isTestingNotePresented = true }
+            if hasPolicies {
+                WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsAbout) {
+                    WitlyBoardRow(icon: .compound(\.info), title: L10n.commonPrivacyPolicy, leads: false) { isTestingNotePresented = true }
+                    WitlyBoardRow(icon: .compound(\.document), title: UntranslatedL10n.screenWitlySettingsTerms, leads: false) { isTestingNotePresented = true }
+                }
             }
             WitlyBoardGroup {
                 WitlyBoardRow(icon: .compound(\.info), title: UntranslatedL10n.screenWitlySettingsVersion, value: version)
-                    .onTapGesture(count: 7) { appSettings.developerOptionsEnabled.toggle() }
-                if hasDeveloperOptions {
+                    .witlyDeveloperOptionsTaps(isOn: hasDeveloperOptions) { appSettings.developerOptionsEnabled.toggle() }
+                if hasDeveloperOptions, showsDeveloperOptions {
                     row(.developerOptions)
                 }
             }
         }
-        .onReceive(appSettings.developerOptionsEnabledPublisher) { hasDeveloperOptions = $0 }
+        .onReceive(appSettings.developerOptionsEnabledPublisher) { showsDeveloperOptions = $0 }
         .sheet(isPresented: $isTestingNotePresented) { WitlyTestingNote() }
     }
     

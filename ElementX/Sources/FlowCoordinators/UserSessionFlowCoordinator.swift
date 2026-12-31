@@ -116,8 +116,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
         handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
-        self?.handleAppRoute(.settings, animated: true)
-        self?.settingsFlowCoordinator?.presentWitlyCredits() // WITLY SEAM (board)
+        self?.witlyShowCredits() // WITLY SEAM (board)
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
     }
@@ -197,7 +196,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: witlyShowsBar
             ? WitlyEmptyChatCoordinator() // WITLY SEAM (tabs)
-            : PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
+            : SplashScreenCoordinator()) // WITLY SEAM (empty page)
         chatsTabFlowCoordinator = ChatsTabFlowCoordinator(navigationSplitCoordinator: chatsSplitCoordinator,
                                                           flowParameters: flowParameters)
         chatsTabDetails = .init(tag: HomeTab.chats,
@@ -652,6 +651,20 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // MARK: - Settings
     
+    /// WITLY SEAM (board): "See credits". With the bar, Back goes to where the user came from.
+    private func witlyShowCredits() {
+        guard let witlyTabs else {
+            handleAppRoute(.settings, animated: true)
+            settingsFlowCoordinator?.presentWitlyCredits()
+            return
+        }
+        guard !witlyStaysOnDeletion else { return }
+        witlyAssistantNavigator.dismissSheet(animated: false)
+        witlyCloseAccountDeletion()
+        witlyTabs.visitYou()
+        settingsFlowCoordinator?.presentWitlyCredits { [weak witlyTabs] in witlyTabs?.visitEnded() }
+    }
+    
     /// WITLY SEAM (tabs): You has what Settings has, from the start and not as a sheet.
     private func witlyStartTabs() {
         guard let witlyTabs else { return }
@@ -767,7 +780,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         // WITLY SEAM (logout-confirm): without a code, the page behind this button offers one.
         // It stays "Settings" when there is a code that this device doesn't have, or when that isn't known.
         let hasNoCode = secureBackupController.recoveryState.value == .disabled
-        let settings = AlertInfoButton(title: hasNoCode ? L10n.bannerSetUpRecoverySubmit : L10n.commonSettings, role: .cancel) { [weak self] in
+        let settings = AlertInfoButton(title: hasNoCode ? L10n.bannerSetUpRecoverySubmit : L10n.commonSettings) { [weak self] in
             self?.handleAppRoute(.chatBackupSettings, animated: true)
         }
         
@@ -784,7 +797,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                title: L10n.screenSignoutRecoveryDisabledTitle,
                                                                // WITLY SEAM (own-devices)
                                                                warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, other: settings, logOut: logOut)
+                                                               unsent: unsent, instead: settings, logOut: logOut)
             return
         }
         
@@ -792,7 +805,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutKeyBackupDisabledTitle,
                                                                warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, other: settings, logOut: logOut)
+                                                               unsent: unsent, instead: settings, logOut: logOut)
             return
         }
         

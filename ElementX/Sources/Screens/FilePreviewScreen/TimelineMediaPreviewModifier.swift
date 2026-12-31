@@ -150,13 +150,14 @@ struct TimelineMediaPreviewModifier_Previews: PreviewProvider {
             .previewDisplayName("Download Error")
     }
     
-    static func makeViewModel(isDownloading: Bool = false, isDownloadError: Bool = false) -> TimelineMediaPreviewViewModel {
+    static func makeViewModel(isDownloading: Bool = false, isDownloadError: Bool = false, isOutgoing: Bool = false,
+                              sender: TimelineItemSender = .init(id: "", displayName: "Sally Sanderson")) -> TimelineMediaPreviewViewModel {
         let item = FileRoomTimelineItem(id: .randomEvent,
                                         timestamp: .mock,
-                                        isOutgoing: false,
+                                        isOutgoing: isOutgoing,
                                         isEditable: false,
                                         canBeRepliedTo: true,
-                                        sender: .init(id: "", displayName: "Sally Sanderson"),
+                                        sender: sender,
                                         content: .init(filename: "Important document.pdf",
                                                        caption: "A caption goes right here.",
                                                        source: try? .init(url: .mockMXCFile, mimeType: nil),
