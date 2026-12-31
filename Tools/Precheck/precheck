@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""The cheap checks before a Mac slot. How they fit together: docs/testing.md.
+
+  Tools/Precheck/precheck                stage 0: which checks this branch needs, format, lint and our own rules. Anywhere, in seconds.
+  Tools/Precheck/precheck --ask 243      the same, and notes in pull request 243 that it waits for a Mac slot from now on.
+  Tools/Precheck/precheck mac --pr 243   stage 1: builds the tests and runs those that belong to the changed files. On a Mac.
+  Tools/Precheck/precheck record …       writes down a full run, for the numbers below.
+  Tools/Precheck/precheck numbers        rounds and Mac minutes per pull request, and the wait for a slot.
+"""
+
+import argparse
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import kinds  # noqa: E402
+import mac  # noqa: E402
+import numbers_of_runs  # noqa: E402
+import rules  # noqa: E402
+import style  # noqa: E402
+from change import Change, Fault, git  # noqa: E402
+
+
+def read_change(options):
+    root = git("rev-parse", "--show-toplevel").strip()
+    if options.base == "origin/witly-dev" and not options.no_fetch:
+        # Seam numbers and the like are compared with what is merged by now. Without a connection the last known one has to do.
+        git("fetch", "--quiet", "--no-tags", "origin", "+refs/heads/witly-dev:refs/remotes/origin/witly-dev", root=root, check=False)
+    return Change(root, options.base)
+
+
+def show(findings):
+    on_github = os.environ.get("GITHUB_ACTIONS") == "true"
+    for level, finding in findings:
+        if on_github:
+            message = finding.message.replace("%", "%25").replace("\n", "%0A")
+            print("::{} file={},line={},title={}::{}".format(level, finding.path, finding.line, finding.rule, message))
+        else:
+            print("{}:{}: {}: {} [{}]".format(finding.path, finding.line, level, finding.message, finding.rule))
+
+
+def stage0(options):
+    started = time.time()
+    change = read_change(options)
+    kind, reasons = kinds.classify(change)
+    print("{} against {}: {} files{}".format(change.head[:9], options.base, len(change.files), ", with changes that aren't committed" if change.is_dirty else ""))
+    print("Verdict: {}".format(kind))
+    for reason in reasons:
+        print("  - " + reason)
+    
+    found, ignored = rules.look(change)
+    findings = rules.with_levels(found)
+    if not options.rules_only:
+        findings += style.check(change)
+    show(findings)
+    rules.show_ignored(ignored, os.environ.get("GITHUB_ACTIONS") == "true")
+    errors = sum(1 for level, _ in findings if level == "error")
+    if not errors:
+        print("Next: " + kinds.next_step(kind, reasons))
+        if options.ask and kind not in kinds.WITHOUT_MAC:
+            now = time.time()
+            numbers_of_runs.leave_line(options.ask, numbers_of_runs.line(change.head, "asked", now, now, "-"))
+    print("PRECHECK {}: stage 0, {}{}{}, {}, {:.0f} s".format("FAILED" if errors else "PASSED", kind, ", {} to fix".format(errors) if errors else "", rules.count_of(ignored), change.head, time.time() - started))
+    return 1 if errors else 0
+
+
+def stage1(options):
+    change = read_change(options)
+    kind, reasons = kinds.classify(change)
+    return mac.run(change, kind, reasons, options)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    
+    def add_change_options(target):
+        target.add_argument("--base", default="origin/witly-dev", help="what the branch goes into (default: origin/witly-dev). For one on top of another pull request, that one's branch")
+        target.add_argument("--no-fetch", action="store_true", help="compare with the base as it was last fetched")
+    
+    add_change_options(parser)
+    parser.add_argument("--rules-only", action="store_true", help="our own rules only, without SwiftLint and SwiftFormat")
+    parser.add_argument("--ask", type=int, metavar="PR", help="if it passes, write down in this pull request that it waits for a Mac slot from now on")
+    commands = parser.add_subparsers(dest="command", metavar="mac | record | numbers")
+    on_mac = commands.add_parser("mac", help="stage 1")
+    add_change_options(on_mac)
+    mac.add_options(on_mac)
+    numbers_of_runs.add_commands(commands)
+    options = parser.parse_args()
+    if options.command == "mac":
+        return stage1(options)
+    if options.command:
+        return options.run(options)
+    return stage0(options)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Fault as fault:
+        print("PRECHECK FAILED: {}".format(fault))
+        sys.exit(2)
