@@ -204,6 +204,13 @@ struct WitlyYouSafetyPagesTests {
     // MARK: - Blocked people
     
     @Test(arguments: [("@instagram_1001:made.up", "Robin Vale", "Robin Vale"),
+                      // On Matrix the first part of the ID may be the name. From another app it is only the ID.
+                      ("@robin:made.up", "robin", "robin"),
+                      ("@robin:made.up", "@robin:made.up", nil),
+                      ("@robin:made.up", nil, nil),
+                      ("@instagram_1001:made.up", "instagram_1001", nil),
+                      ("@messenger_1001:made.up", "messenger_1001", nil),
+                      ("@slack_t1-u2:made.up", "slack_t1-u2", nil),
                       ("@whatsapp_447700900142:made.up", "  ", "+44 7700 900142"),
                       ("@whatsapp_447700900142:made.up", nil, "+44 7700 900142"),
                       ("@whatsapp_447700900142:made.up", "whatsapp_447700900142", "+44 7700 900142"),
