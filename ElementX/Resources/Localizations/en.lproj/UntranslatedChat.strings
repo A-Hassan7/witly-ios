@@ -26,6 +26,8 @@
 "screen_witly_chat_reported_and_left" = "Chat reported and left";
 "screen_witly_chat_report_title" = "Report this chat?";
 "screen_witly_chat_report_message_title" = "Report this message?";
+/* Below the switch "Remove from Chats". */
+"screen_witly_chat_report_remove_note" = "It comes back when something new happens in it.";
 "screen_witly_chat_report_send" = "Send report";
 /* The app that the chat is from. Localazy: change %x$@ -> %x$s */
 "screen_witly_chat_report_foot" = "The report goes to your own private server. It won’t reach Witly support or %1$@. It might not get read.";

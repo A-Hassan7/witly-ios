@@ -95,7 +95,7 @@ final class WitlyQuestionsUITests: XCTestCase {
     /// It never ends here.
     func testWhatTheAppSaysWhileAGroupIsRemoved() {
         let app = launch("chatInfoGroupLeaving", settings: ["WITLY_CHAT_INFO": "1"])
-        let remove = app.buttons["Remove from Witly"].firstMatch
+        let remove = app.buttons["Remove from Chats"].firstMatch
         XCTAssertTrue(app.staticTexts["Chat info"].firstMatch.waitForExistence(timeout: 20))
         for _ in 0..<6 where !(remove.exists && remove.isHittable) {
             app.swipeUp()
@@ -112,7 +112,8 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     func testTheSwitchOfTheReportPage() {
         let app = launch("reportChat")
-        XCTAssertTrue(app.switches["Remove from Witly"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.switches["Remove from Chats"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["It comes back when something new happens in it."].exists)
         attach(app, "Report-Chat")
         XCTAssertFalse(app.switches["Leave chat"].exists)
     }

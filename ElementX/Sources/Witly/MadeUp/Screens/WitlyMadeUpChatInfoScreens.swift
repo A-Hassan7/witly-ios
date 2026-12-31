@@ -310,9 +310,10 @@ final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        let platform = WitlyMadeUp.chats[1].platform
+        let chat = WitlyMadeUp.chats[1]
         return AnyView(ElementNavigationStack { [viewModel] in
-            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: platform), witlyLeave: WitlyReportWords.leave(platform: platform))
+            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.platform),
+                             witlyIsRemoval: WitlyChatRemoval.isOnlyFromChats(chat.platform, isGroup: chat.isGroup))
         })
     }
 }

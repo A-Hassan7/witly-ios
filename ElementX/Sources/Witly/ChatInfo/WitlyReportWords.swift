@@ -16,12 +16,13 @@ enum WitlyReportWords {
         platform.displayName.map(UntranslatedL10n.screenWitlyChatReportFoot) ?? UntranslatedL10n.screenWitlyChatReportFootNoApp
     }
     
-    /// The switch that also leaves the chat. One from another app only goes from Witly, also a chat between two.
-    static func leave(roomID: String, clientProxy: ClientProxyProtocol) -> String {
-        leave(platform: clientProxy.roomSummaryForIdentifier(roomID)?.platform ?? .unknown)
+    /// Whether the switch that also leaves the chat only removes it from Chats (`WitlyChatRemoval`).
+    static func isRemoval(roomID: String, clientProxy: ClientProxyProtocol) -> Bool {
+        guard let summary = clientProxy.roomSummaryForIdentifier(roomID) else { return false }
+        return WitlyChatRemoval.isOnlyFromChats(summary.platform, isGroup: !summary.isDirect)
     }
     
-    static func leave(platform: WitlyPlatformIdentity) -> String {
-        platform.displayName == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction
+    static func leave(isRemoval: Bool) -> String {
+        isRemoval ? UntranslatedL10n.screenWitlyChatInfoRemoveAction : UntranslatedL10n.screenWitlyChatInfoLeaveAction
     }
 }

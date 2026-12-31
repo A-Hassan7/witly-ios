@@ -191,12 +191,19 @@ final class WitlyChatInfoModel {
 /// there, and the bridge brings them back with the next message or reaction. The words for it stay with what was tried with a real
 /// account. All other chats keep "Leave chat" and Element's question.
 enum WitlyChatRemoval {
-    /// To add Instagram or Slack, put it here.
+    /// To add groups from Instagram or Slack, put the app here.
     private static let groups: Set<WitlyPlatformIdentity> = [.whatsapp]
+    /// To add chats between two, put their app here. Only the page that reports a chat has words for them: the question in chat info
+    /// speaks of a group.
+    private static let chatsBetweenTwo: Set<WitlyPlatformIdentity> = []
+    
+    static func isOnlyFromChats(_ platform: WitlyPlatformIdentity, isGroup: Bool) -> Bool {
+        (isGroup ? groups : chatsBetweenTwo).contains(platform)
+    }
     
     /// The app in which the user stays in the group. Nil for a group that keeps "Leave chat".
     static func appKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
-        groups.contains(platform) ? platform.displayName : nil
+        isOnlyFromChats(platform, isGroup: true) ? platform.displayName : nil
     }
 }
 
