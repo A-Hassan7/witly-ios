@@ -238,7 +238,7 @@ struct WitlyInvitation {
     let room: HomeScreenRoom
     
     private var inviterName: String? {
-        room.inviter.flatMap { WitlyBridgeIdentity.knownName($0.displayName, of: $0.id) }
+        room.inviter.flatMap { WitlyPersonName.known($0.displayName, of: $0.id) }
     }
     
     var name: String {

@@ -269,6 +269,23 @@ struct UserSessionFlowCoordinatorTests {
         #expect(module.coordinator is SplashScreenCoordinator)
     }
     
+    /// WITLY SEAM (tabs)
+    @Test("With Witly's bar the side beside the chats has the mascot, on an iPhone as on an iPad")
+    func startingWithTheBarShowsTheMascotBesideTheChats() throws {
+        let root = NavigationRootCoordinator()
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: root,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyShowsBar: true)
+        coordinator.start()
+        
+        let tabs = try #require(root.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>)
+        let split = try #require(tabs.tabCoordinators.first as? NavigationSplitCoordinator)
+        let module = try #require(Mirror(reflecting: split).descendant("placeholderModule") as? NavigationModule)
+        #expect(module.coordinator is WitlyEmptyChatCoordinator)
+    }
+    
     @Test("The syncing indicator follows the session's loading state while it's reachable")
     func syncingIndicator() async throws {
         // Given a flow in its initial state.

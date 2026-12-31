@@ -54,7 +54,10 @@ struct WitlyChatInfoScreen: View {
                 tiles
                 moreRows
                 peopleRows
-                lastRows
+                // A group from an app where leaving is hidden has none of them on a server that takes no reports.
+                if state.reportRoomEnabled || state.dmRecipientInfo != nil || leaving != .hidden {
+                    lastRows
+                }
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.bottom, 24)
@@ -62,7 +65,7 @@ struct WitlyChatInfoScreen: View {
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoTitle)
         .witlyMutedNotice(model.alerts, hasProblem: context.alertInfo != nil)
         .onChange(of: state.areNotificationsMuted) { _, isMuted in model.alerts.changed(isMuted: isMuted) }
-        .modifier(WitlyChatInfoQuestions(context: context))
+        .modifier(WitlyChatInfoQuestions(context: context, removal: leaving.removal))
         .track(screen: .RoomDetails)
         .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
         .onAppear { model.pageAppeared() }
@@ -435,7 +438,7 @@ struct WitlyChatInfoScreen: View {
         }
     }
     
-    /// Report, block and leave, with today's questions. Steps 25 and 26 of the redesign change them.
+    /// Report, block and leave. Steps 25 and 26 of the redesign change them.
     private var lastRows: some View {
         WitlyBoardGroup {
             if state.reportRoomEnabled {
@@ -447,8 +450,15 @@ struct WitlyChatInfoScreen: View {
                           person.isIgnored ? .processTapUnignore : .processTapIgnore)
                     .disabled(state.isProcessingIgnoreRequest)
             }
-            actionRow(\.leave, UntranslatedL10n.screenWitlyChatInfoLeaveAction, .processTapLeave)
+            if leaving != .hidden {
+                actionRow(\.leave, leaving.removal == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction,
+                          .processTapLeave)
+            }
         }
+    }
+    
+    private var leaving: WitlyLeaving {
+        state.witlyLeaving(model.platform, isFromAnotherApp: model.isFromAnotherApp)
     }
     
     private func row(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, value: String? = nil, _ action: RoomDetailsScreenViewAction) -> some View {
@@ -492,21 +502,34 @@ private struct WitlyChatActionRow: View {
     }
 }
 
-/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`.
+/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`. Only a chat that goes
+/// from Chats has words of its own (`WitlyChatRemoval`).
 private struct WitlyChatInfoQuestions: ViewModifier {
     @Bindable var context: RoomDetailsScreenViewModel.Context
+    let removal: WitlyChatRemoval?
+    
+    private var leaveQuestion: Binding<WitlyLeaveQuestion?> {
+        Binding(get: { context.leaveRoomAlertItem.map { WitlyLeaveQuestion($0, removal: removal) } },
+                set: { question in
+                    if question == nil {
+                        context.leaveRoomAlertItem = nil
+                    }
+                })
+    }
     
     func body(content: Content) -> some View {
         content
             .alert(item: $context.alertInfo)
-            .alert(item: $context.leaveRoomAlertItem) { item in
-                Button(item.cancelTitle, role: .cancel) { }
-                Button(item.confirmationTitle, role: .destructive) { context.send(viewAction: .confirmLeave) }
-            } message: { item in
-                Text(item.subtitle)
+            .alert(item: leaveQuestion) { question in
+                Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
+                Button(question.confirmTitle, role: .destructive) { context.send(viewAction: .confirmLeave) }
+            } message: { question in
+                Text(question.message)
             }
             .alert(item: $context.ignoreUserRoomAlertItem) { item in
                 Button(item.cancelTitle, role: .cancel) { }
+                    .keyboardShortcut(item.action == .ignore ? .defaultAction : nil)
                 Button(item.confirmationTitle, role: item.action == .ignore ? .destructive : nil) { context.send(viewAction: item.viewAction) }
             } message: { item in
                 Text(item.description)

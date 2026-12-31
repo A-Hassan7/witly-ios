@@ -22,10 +22,15 @@ enum WitlyInbox {
     static let showsHeaderSpaceFilterButton = false
     
     /// Room-list filters offered as chips (Element's own order is kept).
-    static func isFilterVisible(_ filter: RoomListFilter) -> Bool {
+    ///
+    /// An invitation stands below every chat with a message, so the invites chip comes first while one waits. `RoomListFiltersState` leaves
+    /// it out when there is none. An active chip stays until it is tapped, also after the last invitation was answered.
+    /// - Parameter hasInvites: nil while nobody looks for invitations.
+    static func isFilterVisible(_ filter: RoomListFilter, hasInvites: Bool?) -> Bool {
         switch filter {
         case .unreads, .favourites, .rooms: true
-        case .mentions, .people, .invites, .lowPriority: false
+        case .invites: hasInvites != nil
+        case .mentions, .people, .lowPriority: false
         }
     }
     
@@ -56,12 +61,17 @@ extension RoomEventStringBuilder {
     /// A builder that renders messages without the "Sender:" prefix, for direct rooms where the sender is
     /// implied. The prefix is never stripped from a built string: the builder just isn't asked to add it,
     /// so state/membership sentences and emotes are untouched.
-    nonisolated func witlyPreviewBuilder(isDirect: Bool) -> RoomEventStringBuilder {
-        guard isDirect else { return self }
+    nonisolated func witlyPreviewBuilder(isDirect: Bool, platform: WitlyPlatformIdentity = .unknown) -> RoomEventStringBuilder {
+        guard isDirect else {
+            var builder = self
+            builder.witlyPlatform = platform
+            return builder
+        }
         
         return RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder,
                                       messageEventStringBuilder: .init(attributedStringBuilder: messageEventStringBuilder.attributedStringBuilder,
                                                                        style: .plain),
-                                      shouldPrefixSenderName: false)
+                                      shouldPrefixSenderName: false,
+                                      witlyPlatform: platform)
     }
 }

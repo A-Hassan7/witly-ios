@@ -37,7 +37,7 @@ struct WitlyOnboardingIntroScreen: View {
                 .padding(.horizontal, 20)
                 .frame(minHeight: geometry.size.height)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize) // swiftlint:disable:this witly_sheet_bounce
         }
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)

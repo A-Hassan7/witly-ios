@@ -16,9 +16,16 @@ class TimelineMediaPreviewController: QLPreviewController {
     
     private let headerHostingController: UIHostingController<HeaderView>
     private let detailsButtonHostingController: UIHostingController<DetailsButton>
+    private lazy var witlyDetailsArea = WitlyBarTapArea(around: detailsButtonHostingController.view) { [context] in // WITLY SEAM (tap area)
+        if let mediaItem = context.viewState.currentItem.mediaItem {
+            context.send(viewAction: .showItemDetails(mediaItem))
+        }
+    }
+    
     private let captionHostingController: UIHostingController<CaptionView>
     private let downloadIndicatorHostingController: UIHostingController<DownloadIndicatorView>
     private var detailsHostingController: UIHostingController<TimelineMediaPreviewDetailsView>?
+    private var witlyDetailsLimit = WitlySheetLimit() // WITLY SEAM (sheet height)
     
     private var barButtonTimer: Timer?
     
@@ -236,6 +243,7 @@ class TimelineMediaPreviewController: QLPreviewController {
     
     private func updateBarButtons() {
         guard let topItem = navigationBar?.topItem else { return }
+        witlyDetailsArea.add(to: navigationBar) // WITLY SEAM (tap area)
         
         if #available(iOS 27, *) {
             if topItem.rightBarButtonItem?.customView == nil {
@@ -371,9 +379,13 @@ class TimelineMediaPreviewController: QLPreviewController {
     // MARK: - Actions
     
     private func presentMediaDetails(for mediaItem: TimelineMediaPreviewItem.Media) {
+        witlyDetailsLimit = .init() // WITLY SEAM (sheet height)
         let safeArea = view.safeAreaInsets.bottom
         let sheetHeightBinding = Binding { safeArea } set: { [weak self] newValue, _ in
-            self?.detailsHostingController?.sheetPresentationController?.detents = [.height(newValue)]
+            // WITLY SEAM (sheet height): as `witlySheetHeight` does.
+            guard let self else { return }
+            let room = WitlySheetRoom.current
+            detailsHostingController?.sheetPresentationController?.detents = [room.detent(for: witlyDetailsLimit.settled(newValue, in: room))]
         }
         
         let hostingController = UIHostingController(rootView: TimelineMediaPreviewDetailsView(item: mediaItem,
@@ -383,6 +395,8 @@ class TimelineMediaPreviewController: QLPreviewController {
         hostingController.overrideUserInterfaceStyle = .dark
         hostingController.sheetPresentationController?.detents = [.height(safeArea)]
         hostingController.sheetPresentationController?.prefersGrabberVisible = true
+        // WITLY SEAM (sheet height): or it is a page on an iPhone on its side, with nothing that closes it.
+        hostingController.sheetPresentationController?.prefersEdgeAttachedInCompactHeight = true
         
         present(hostingController, animated: true)
         
@@ -425,7 +439,7 @@ private struct HeaderView: View {
     private var content: some View {
         if let mediaItem = currentItem.mediaItem {
             VStack(spacing: 0) {
-                Text(mediaItem.sender.displayName ?? mediaItem.sender.id)
+                Text(mediaItem.sender.witlyName) // WITLY SEAM (file-info)
                     .font(.compound.bodySMSemibold)
                     .foregroundStyle(.compound.textPrimary)
                 Text(mediaItem.timestamp.formatted(date: .abbreviated, time: .omitted))
@@ -453,6 +467,7 @@ private struct DetailsButton: View {
         if let mediaItem = currentItem.mediaItem {
             Button { context.send(viewAction: .showItemDetails(mediaItem)) } label: {
                 CompoundIcon(\.info)
+                    .witlyTapArea() // WITLY SEAM (tap area)
             }
             .accessibilityLabel(L10n.a11yInfo) // WITLY SEAM (icon names)
         }

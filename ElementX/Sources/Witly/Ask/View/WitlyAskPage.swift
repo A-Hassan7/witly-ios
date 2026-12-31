@@ -94,6 +94,7 @@ struct WitlyAskPage: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .background(WitlyTokens.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .witlyFindsWindowButtons()
         .navigationDestination(isPresented: $isPastShown) {
             WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
         }
@@ -147,9 +148,11 @@ struct WitlyAskPage: View {
                 .opacity(conversation.isAnswering ? 0.4 : 1)
             headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
         }
+        .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
         .padding(.leading, WitlyTokens.Space.screenEdge + 2)
         .padding(.trailing, WitlyTokens.Space.screenEdge - 6)
         .padding(.vertical, 6)
+        .witlyIsTopBar()
     }
     
     private func headerButton(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, action: @escaping () -> Void) -> some View {
@@ -197,7 +200,6 @@ struct WitlyAskPage: View {
                 .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
-            .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             // A conversation that is opened again shows its latest answer.
             .onAppear { showLatest(proxy) }

@@ -25,7 +25,7 @@ nonisolated struct RoomStateEventStringBuilder {
         
         let senderIsYou = isOutgoing
         let memberIsYou = memberUserID == userID
-        let member = memberDisplayName ?? memberUserID
+        let member = WitlyPersonName.modelName(memberDisplayName, of: memberUserID) ?? memberUserID // WITLY SEAM (person names)
         let senderDisplayName = sender.disambiguatedDisplayName ?? sender.id
         
         switch change {

@@ -77,6 +77,7 @@ private struct TimelineItemSendInfoLabel: View {
         case .sendingFailed: \.errorSolid
         case .encryptionAuthenticity(let authenticity): authenticity.icon
         case .encryptionForwarder: \.info
+        case .witlyUndelivered: \.errorSolid
         case .none: nil
         }
     }
@@ -86,6 +87,7 @@ private struct TimelineItemSendInfoLabel: View {
         case .sendingFailed: L10n.commonSendingFailed
         case .encryptionAuthenticity(let authenticity): authenticity.message
         case .encryptionForwarder(let forwarder): forwarder.message
+        case .witlyUndelivered: nil // The words beside it say it.
         case .none: nil
         }
     }
@@ -142,6 +144,7 @@ private struct TimelineItemSendInfo {
         case sendingFailed
         case encryptionAuthenticity(EncryptionAuthenticity)
         case encryptionForwarder(TimelineItemKeyForwarder)
+        case witlyUndelivered // WITLY SEAM (bridge notices)
     }
     
     /// Describes how the content and the send info should be arranged inside a bubble
@@ -159,7 +162,7 @@ private struct TimelineItemSendInfo {
     
     var foregroundStyle: Color {
         switch status {
-        case .sendingFailed:
+        case .sendingFailed, .witlyUndelivered:
             .compound.textCriticalPrimary
         case .encryptionAuthenticity(let authenticity):
             authenticity.foregroundStyle
@@ -183,6 +186,8 @@ private extension TimelineItemSendInfo {
         status =
             if case .sendingFailed = adjustedDeliveryStatus {
                 .sendingFailed
+            } else if let undelivered = timelineItem.properties.witlyUndelivered, undelivered.what != .deletion {
+                .witlyUndelivered
             } else if let authenticity = timelineItem.witlyVisibleEncryptionAuthenticity(ownUserID: ownUserID, isBridgedRoom: isBridgedRoom) {
                 .encryptionAuthenticity(authenticity)
             } else if let forwarder = timelineItem.properties.encryptionForwarder {
@@ -198,6 +203,8 @@ private extension TimelineItemSendInfo {
                 timelineItem.hasMediaCaption ? .overlay(capsuleStyle: false) : .horizontal()
             } else {
                 switch timelineItem {
+                case let notice as NoticeRoomTimelineItem where notice.content.witlyNotice != nil: // WITLY SEAM (bridge notices)
+                    .vertical(spacing: 2)
                 case is TextBasedRoomTimelineItem:
                     .overlay(capsuleStyle: false)
                 case let liveLocationTimelineItem as LiveLocationRoomTimelineItem:
@@ -233,7 +240,10 @@ private extension TimelineItemSendInfo {
 // WITLY SEAM (chat look)
 private extension TimelineItemSendInfo {
     var isFailed: Bool {
-        if case .sendingFailed = status { true } else { false }
+        switch status {
+        case .sendingFailed, .witlyUndelivered: true
+        default: false
+        }
     }
     
     var isWarning: Bool {

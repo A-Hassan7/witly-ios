@@ -60,6 +60,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
     private var witlyYouSubscription: AnyCancellable? // WITLY SEAM (tabs)
     private let witlyLogoutRun = WitlyLogoutRun() // WITLY SEAM (logout-run)
+    private let witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> // WITLY SEAM (chat-signal)
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
@@ -116,8 +117,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
         handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
-        self?.handleAppRoute(.settings, animated: true)
-        self?.settingsFlowCoordinator?.presentWitlyCredits() // WITLY SEAM (board)
+        self?.witlyShowCredits() // WITLY SEAM (board)
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
     }
@@ -179,7 +179,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
          appLockService: AppLockServiceProtocol,
          flowParameters: CommonFlowParameters,
          witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil, // WITLY SEAM (account-deletion)
+         witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> = WitlyNoSignal.said, // WITLY SEAM (chat-signal)
          witlyShowsBar: Bool = WitlyRedesign.showsBar) { // WITLY SEAM (tabs)
+        self.witlySaidByPages = witlySaidByPages // WITLY SEAM (chat-signal)
         self.navigationRootCoordinator = navigationRootCoordinator
         self.appLockService = appLockService
         self.flowParameters = flowParameters
@@ -464,26 +466,29 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
-        WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator) // WITLY SEAM (no-signal)
+        WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator, under: navigationRootCoordinator) // WITLY SEAM (no-signal, chat-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
                            witlyIsDeletingAccountSubject.removeDuplicates(), // WITLY SEAM (account-deletion)
-                           WitlyNoSignal.isShownByInbox.removeDuplicates()) // WITLY SEAM (no-signal)
+                           witlySaidByPages) // WITLY SEAM (no-signal)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlyInboxSaysSo in
+            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlySaid in
                 MXLog.info("Homeserver reachability: \(homeserverReachability)")
                 
                 guard let self else { return }
                 switch (networkReachability, homeserverReachability) {
-                case (.unreachable, _) where witlyInboxSaysSo: // WITLY SEAM (no-signal)
+                case (.unreachable, _) where witlySaid != .nothing: // WITLY SEAM (no-signal)
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 case (.unreachable, _):
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
-                                                                                 title: L10n.commonOffline,
+                                                                                 title: WitlyConnectionNotice.offlineTitle(), // WITLY SEAM (chat-signal)
                                                                                  persistent: true))
+                case (.reachable, .unreachable) where !witlyIsDeletingAccount && witlySaid == .everything: // WITLY SEAM (chat-signal)
+                    witlyDeletedAccountWatcher.homeserverBecameUnreachable()
+                    flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 case (.reachable, .unreachable) where !witlyIsDeletingAccount:
                     witlyDeletedAccountWatcher.homeserverBecameUnreachable()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
@@ -542,10 +547,13 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         userSession.clientProxy.loadingStatePublisher
             .dropFirst()
             .removeDuplicates()
+            .combineLatest(witlySaidByPages.map { $0 == .everything }.removeDuplicates()) // WITLY SEAM (chat-signal)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] state in
+            .sink { [weak self] state, witlyChatSaysSo in
                 guard let self else { return }
                 switch state {
+                case .loading where witlyChatSaysSo: // WITLY SEAM (chat-signal)
+                    flowParameters.userIndicatorController.retractIndicatorWithId(syncingIndicatorID)
                 case .loading:
                     if userSession.clientProxy.homeserverReachabilityPublisher.value == .reachable,
                        flowParameters.appMediator.networkMonitor.reachabilityPublisher.value == .reachable {
@@ -651,6 +659,20 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // MARK: - Settings
+    
+    /// WITLY SEAM (board): "See credits". With the bar, Back goes to where the user came from.
+    private func witlyShowCredits() {
+        guard let witlyTabs else {
+            handleAppRoute(.settings, animated: true)
+            settingsFlowCoordinator?.presentWitlyCredits()
+            return
+        }
+        guard !witlyStaysOnDeletion else { return }
+        witlyAssistantNavigator.dismissSheet(animated: false)
+        witlyCloseAccountDeletion()
+        witlyTabs.visitYou()
+        settingsFlowCoordinator?.presentWitlyCredits { [weak witlyTabs] in witlyTabs?.visitEnded() }
+    }
     
     /// WITLY SEAM (tabs): You has what Settings has, from the start and not as a sheet.
     private func witlyStartTabs() {
@@ -764,7 +786,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         let logOut: () -> Void = { [weak self] in self?.actionsSubject.send(.logout) }
-        let settings = AlertInfoButton(title: L10n.commonSettings, role: .cancel) { [weak self] in
+        let settings = AlertInfoButton(title: L10n.commonSettings) { [weak self] in
             self?.handleAppRoute(.chatBackupSettings, animated: true)
         }
         
@@ -781,7 +803,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                title: L10n.screenSignoutRecoveryDisabledTitle,
                                                                // WITLY SEAM (own-devices)
                                                                warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, other: settings, logOut: logOut)
+                                                               unsent: unsent, instead: settings, logOut: logOut)
             return
         }
         
@@ -789,7 +811,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutKeyBackupDisabledTitle,
                                                                warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, other: settings, logOut: logOut)
+                                                               unsent: unsent, instead: settings, logOut: logOut)
             return
         }
         
