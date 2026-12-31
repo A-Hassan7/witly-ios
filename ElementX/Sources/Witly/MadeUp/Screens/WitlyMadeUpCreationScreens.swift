@@ -214,8 +214,19 @@ final class WitlyMadeUpMakingTwoReadyScreen: WitlyMadeUpCreationReadyScreen {
     }
 }
 
+/// One wasn't made, and another waits behind it.
+final class WitlyMadeUpMakingBehindNotMadeScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-behind-not-made"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.failedPicture, WitlyMadeUp.runningPicture]
+    }
+}
+
 /// The pill in Chats, with `WITLY_INBOX=1`.
-final class WitlyMadeUpMakingChatsScreen: WitlyMadeUpCreationMakingScreen {
+class WitlyMadeUpMakingChatsScreen: WitlyMadeUpCreationMakingScreen {
     override class var name: String {
         "making-chats"
     }
@@ -226,7 +237,7 @@ final class WitlyMadeUpMakingChatsScreen: WitlyMadeUpCreationMakingScreen {
 }
 
 /// The pill in You, with `WITLY_BAR=1` and `WITLY_BOARD=1`.
-final class WitlyMadeUpMakingYouScreen: WitlyMadeUpCreationMakingScreen {
+class WitlyMadeUpMakingYouScreen: WitlyMadeUpCreationMakingScreen {
     override class var name: String {
         "making-you"
     }
@@ -237,7 +248,7 @@ final class WitlyMadeUpMakingYouScreen: WitlyMadeUpCreationMakingScreen {
 }
 
 /// The pill in Ask Witly, with `WITLY_BAR=1` and `WITLY_ASK=1`.
-final class WitlyMadeUpMakingAskScreen: WitlyMadeUpCreationMakingScreen {
+class WitlyMadeUpMakingAskScreen: WitlyMadeUpCreationMakingScreen {
     override class var name: String {
         "making-ask"
     }
@@ -248,6 +259,48 @@ final class WitlyMadeUpMakingAskScreen: WitlyMadeUpCreationMakingScreen {
     
     override var assistantAction: WitlyAssistantAction? {
         .showConversation(.inbox)
+    }
+}
+
+// The same places without a connection. Element's "Offline" lies over the top of all but Chats, which has "No signal" in its title.
+
+final class WitlyMadeUpMakingOfflineScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpMakingChatsOfflineScreen: WitlyMadeUpMakingChatsScreen {
+    override class var name: String {
+        "making-chats-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpMakingYouOfflineScreen: WitlyMadeUpMakingYouScreen {
+    override class var name: String {
+        "making-you-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpMakingAskOfflineScreen: WitlyMadeUpMakingAskScreen {
+    override class var name: String {
+        "making-ask-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
     }
 }
 

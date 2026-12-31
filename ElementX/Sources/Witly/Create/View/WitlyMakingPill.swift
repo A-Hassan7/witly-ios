@@ -55,6 +55,8 @@ struct WitlyMakingPill: View {
                 pictures(creations)
             }
         }
+        // A finger can go sideways or a little down and still be on it.
+        .witlySteadyButtons()
         .background {
             RoundedRectangle(cornerRadius: Self.radius)
                 .fill(fill)
@@ -69,6 +71,10 @@ struct WitlyMakingPill: View {
                 lift = max(0, distance)
             case .ended where distance > Self.enough:
                 status.putAway()
+                // What waited behind one that wasn't made takes its place. Without another it goes from where the finger left it.
+                if status.content != nil {
+                    lift = 0
+                }
             default:
                 withAnimation(WitlyTokens.Motion.toggle) { lift = 0 }
             }
@@ -90,7 +96,7 @@ struct WitlyMakingPill: View {
     
     private func words(_ title: String, of creation: WitlyCreation, isAlone: Bool) -> some View {
         let hasSymbol = isAlone && !status.isReady(creation)
-        return Button { onOpen(creation) } label: {
+        return WitlySteadyButton { onOpen(creation) } label: {
             HStack(spacing: gap) {
                 if hasSymbol {
                     symbol(of: creation.kind)
@@ -122,7 +128,7 @@ struct WitlyMakingPill: View {
     /// - Parameter isHidden: the words beside it say the same to VoiceOver.
     private func pictures(_ creations: [WitlyCreation], isHidden: Bool = false) -> some View {
         ForEach(creations) { creation in
-            Button { onOpen(creation) } label: {
+            WitlySteadyButton { onOpen(creation) } label: {
                 Group {
                     if status.isReady(creation) {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 11)
@@ -153,7 +159,7 @@ struct WitlyMakingPill: View {
     }
     
     private func failed(_ creation: WitlyCreation) -> some View {
-        Button { onTryAgain(creation) } label: {
+        WitlySteadyButton { onTryAgain(creation) } label: {
             HStack(spacing: 5) {
                 Text("\(UntranslatedL10n.screenWitlyCreateSheetFailedTitle) ·")
                     .foregroundStyle(WitlyTokens.muted)

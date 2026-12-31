@@ -20,6 +20,23 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertFalse(app.buttons["witly-creation-stop"].exists, "The swipe isn't a tap.")
     }
     
+    /// It stands where the other one stood, and not where the finger left that.
+    func testWhatWaitsBehindOneThatWasNotMadeTakesItsPlace() {
+        let app = open("making-behind-not-made")
+        let failed = app.buttons["witly-making-try-again"]
+        XCTAssertTrue(failed.waitForExistence(timeout: 20))
+        let place = failed.frame.minY
+        swipe(failed, by: -60)
+        XCTAssertTrue(failed.waitForNonExistence(timeout: 5))
+        let pill = pill(app, says: "Making your picture")
+        // Until it stands.
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(pill.frame.minY, place, accuracy: 1)
+        XCTAssertTrue(pill.isHittable)
+        pill.tap()
+        XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 10))
+    }
+    
     func testStoppingAsksFirst() {
         let app = open("creation-making")
         let pill = pill(app, says: "Making your picture")
