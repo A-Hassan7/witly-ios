@@ -16,6 +16,9 @@ import UIKit.UIGestureRecognizerSubclass
 ///
 /// There is a second way to the sheet: a scroll view that can't scroll hands the whole pull on to it (`handsOn`). One that can scroll, or that
 /// bounces, only gives it as much as the sheet needs to its full height. So the pull of such a scroll view is turned off too.
+///
+/// The sheet's own pull also kept a button under the finger from being pressed. While it is off, `takesFinger` says when that has to happen
+/// all the same, or a short pull at the grey handle would press it and bring the sheet down to half its height.
 final class WitlySheetPull {
     /// Less than the 10 points after which iOS takes a finger for a pull.
     static let slack: CGFloat = 4
@@ -27,38 +30,54 @@ final class WitlySheetPull {
     private var start: CGFloat?
     private var hasPulledDown = false
     private weak var sheet: UIViewController?
-    /// What can move the sheet that the finger is on.
-    private var pulls: [UIGestureRecognizer] = []
+    /// Where the finger went down.
+    private weak var view: UIView?
     private var turnedOff: [UIGestureRecognizer] = []
+    private var isSheetHeld = false
+    
+    /// Whether the finger has gone as far as a pull at the sheet, which is off. It is no tap any more. Never on text, where nothing gets pressed
+    /// and the finger may be moving the cursor or a selection.
+    private(set) var takesFinger = false
     
     func touched(_ view: UIView?, at y: CGFloat) {
         lifted()
         guard let view, let sheet = Self.sheet(around: view) else { return }
         self.sheet = sheet
-        pulls = Self.pullsHandedOn(from: view)
-        if !Self.isTakenByWhatScrolls(view) {
-            pulls += Self.pulls(at: sheet)
-        }
+        self.view = view
         start = y
     }
     
     func moved(to y: CGFloat) {
-        guard let start, let sheet, turnedOff.isEmpty else { return }
+        guard let start, let sheet, let view else { return }
+        if turnedOff.isEmpty {
+            turnOff(at: y, from: start, view: view, sheet: sheet)
+        }
+        if isSheetHeld, y < start - WitlyFinger.slack, !Self.isOnText(view) {
+            takesFinger = true
+        }
+    }
+    
+    private func turnOff(at y: CGFloat, from start: CGFloat, view: UIView, sheet: UIViewController) {
         if y > start + Self.wayDown {
             hasPulledDown = true
         }
         // One that comes back up would go on over the status bar.
         guard y < start - Self.slack || (hasPulledDown && y < start + WitlyFinger.slack) else { return }
-        // Asked anew each time, as one long pull can bring a low sheet to its full height and go on.
+        // All of it is asked anew each time. One long pull can bring a low sheet to its full height and go on, and what is in the sheet can
+        // change under the finger, so that something scrolls or no longer does.
         guard Self.hasFullHeight(sheet) else { return }
-        turnedOff = pulls.filter(\.isEnabled)
+        let isTaken = Self.isTakenByWhatScrolls(view)
+        turnedOff = (Self.pullsHandedOn(from: view) + (isTaken ? [] : Self.pulls(at: sheet))).filter(\.isEnabled)
         turnedOff.forEach { $0.isEnabled = false }
+        isSheetHeld = !isTaken && !turnedOff.isEmpty
     }
     
     func lifted() {
         turnedOff.forEach { $0.isEnabled = true }
         turnedOff = []
-        pulls = []
+        isSheetHeld = false
+        takesFinger = false
+        view = nil
         sheet = nil
         start = nil
         hasPulledDown = false
@@ -104,6 +123,12 @@ final class WitlySheetPull {
             inside.append(around)
         }
         return false
+    }
+    
+    /// Not on a button in a text field, such as the one that clears it.
+    static func isOnText(_ view: UIView) -> Bool {
+        let touched = sequence(first: view, next: \.superview).first { $0 is UIControl || $0 is UITextView }
+        return touched is UITextField || touched is UITextView
     }
     
     /// iOS has them on the view around the page. What scrolls has one of its own, which stays.
@@ -178,7 +203,8 @@ struct WitlySheetPullWatch: UIViewRepresentable {
         }
     }
     
-    /// Sees every touch and never recognizes anything, like the one of `WitlyFingerMoveWatch`.
+    /// Sees every touch, like the one of `WitlyFingerMoveWatch`. It recognizes only what the sheet's own pull would have, so that this cancels
+    /// the touch for a button in the same way.
     final class Recognizer: UIGestureRecognizer {
         private let pull = WitlySheetPull()
         /// The first one. Others don't count while it is down.
@@ -193,18 +219,25 @@ struct WitlySheetPullWatch: UIViewRepresentable {
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
             guard let touch, touches.contains(touch) else { return }
             pull.moved(to: touch.location(in: nil).y)
+            if state == .possible, pull.takesFinger {
+                cancelsTouchesInView = true
+                state = .began
+            } else if state == .began || state == .changed {
+                state = .changed
+            }
         }
         
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-            end(touches)
+            end(touches, as: .ended)
         }
         
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-            end(touches)
+            end(touches, as: .cancelled)
         }
         
         override func reset() {
             super.reset()
+            cancelsTouchesInView = false
             lift()
         }
         
@@ -212,14 +245,15 @@ struct WitlySheetPullWatch: UIViewRepresentable {
             false
         }
         
+        /// Asked once it has recognized. What scrolls goes on, such as a form that got the finger before the text field in it did.
         override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
-            false
+            !(preventedGestureRecognizer.view is UIScrollView)
         }
         
-        private func end(_ touches: Set<UITouch>) {
+        private func end(_ touches: Set<UITouch>, as end: State) {
             guard let touch, touches.contains(touch) else { return }
             lift()
-            state = .failed
+            state = state == .possible ? .failed : end
         }
         
         private func lift() {

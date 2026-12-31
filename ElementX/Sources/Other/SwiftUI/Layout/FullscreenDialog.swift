@@ -50,6 +50,9 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
         }
     }
     
+    /// WITLY SEAM (dialog buttons): of those that stay in place.
+    @State private var witlyButtonsHeight: CGFloat = 0
+    
     /// WITLY SEAM (dialog buttons): not with a background, which shows only while nothing is behind the buttons.
     private var witlyButtonsScroll: Bool {
         background == nil && witlyButtons.scroll(at: dynamicTypeSize, isSmallPhone: WitlyDialogButtons.isOnSmallPhone)
@@ -71,7 +74,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
             }
             
             if dynamicTypeSize < .accessibility1, !witlyButtonsScroll { // WITLY SEAM (dialog buttons)
-                standardLayout
+                ScrollViewReader { standardLayout(witlyScrollView: $0) } // WITLY SEAM (dialog buttons)
             } else {
                 ScrollViewReader { accessibilityLayout(witlyScrollView: $0) } // WITLY SEAM (dialog buttons)
             }
@@ -79,7 +82,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
     }
     
     /// A layout where the content scrolls with the bottom content overlaid. Used with regular font sizes.
-    var standardLayout: some View {
+    private func standardLayout(witlyScrollView: ScrollViewProxy) -> some View { // WITLY SEAM (dialog buttons): a function, for the scroll view.
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
@@ -91,6 +94,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                         .padding(.horizontal, horizontalPadding)
                         .padding(.top, topPadding)
                 }
+                .witlyShowsDialogField(in: geometry.size.height, above: witlyButtonsHeight, scrollView: witlyScrollView) // WITLY SEAM (dialog buttons)
             }
             .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
             .safeAreaInset(edge: .bottom) {
@@ -106,6 +110,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                 }
                 .witlyDialogButtonsTakePulls(witlyButtonsTakePulls) // WITLY SEAM (dialog buttons)
                 .background(bottomContentBackgroundStyle ?? AnyShapeStyle(Color.clear))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { witlyButtonsHeight = $0 } // WITLY SEAM (dialog buttons)
             }
         }
         .introspect(.scrollView, on: .supportedVersions, customize: updateBackgroundVisibility)
