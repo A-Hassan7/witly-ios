@@ -269,10 +269,12 @@ class KindTests(Case):
     RISKY = ["Services/" + name for name in (
         "UserSession/UserSessionStore", "UserSession/UserSessionManager", "UserSession/RestorationToken", "UserSession/SessionDirectories", "Client/ClientFactory",
         "Client/ClientProxy", "Timeline/TimelineController/TimelineController", "Room/JoinedRoomProxy", "Keychain/KeychainController")] + [
-        "Screens/Timeline/TimelineInteractionHandler", "Screens/Onboarding/IdentityConfirmationScreen/IdentityConfirmationScreenViewModel"] + ["Witly/" + name for name in (
+        "Screens/Timeline/TimelineInteractionHandler", "Screens/BlockedUsersScreen/BlockedUsersScreenViewModel",
+        "Screens/DeclineAndBlockScreen/DeclineAndBlockScreenViewModel", "Screens/ManageRoomMemberSheet/ManageRoomMemberSheetViewModel",
+        "Screens/KnockRequestsListScreen/KnockRequestsListScreenViewModel", "Screens/Onboarding/IdentityConfirmationScreen/IdentityConfirmationScreenViewModel"] + ["Witly/" + name for name in (
         "Services/SupabaseOAuthPresenter", "Services/AGChatAPIClient", "Services/WitlyInstallationSessionProvisioning", "Element/WitlyMissingIdentityRepair",
         "Element/WitlyInstallationCredentialStore", "Element/WitlyMatrix4SDefaultKeyRemoteProbe", "Ask/WitlyAssistant", "Settings/WitlyAccountManagementScreenViewModel",
-        "Create/WitlyCreationService", "Create/WitlyCreationStore")]
+        "You/WitlyBlockedPeopleScreen", "Groups/WitlyPersonModel", "Groups/View/WitlyJoinRequestsScreen", "Requests/WitlyRequests", "Create/WitlyCreationService", "Create/WitlyCreationStore")]
     
     def test_risky_by_path(self):
         before = {"ElementX/Sources/{}.swift".format(name): "if a { b() }\n" for name in self.RISKY}
@@ -285,11 +287,13 @@ class KindTests(Case):
             self.assertFalse(kinds.is_shared(reasons))
     
     def test_risky_by_what_the_file_says(self):
-        for word in ("credits.isUsedUp", "delete(id)", "canDeleteAccount", "session.signOut()", "actions.send(file)", "recoveryCode", "appLockService", "accessToken", "draft.make(in: store)", "sendTitle", "Button(role: .destructive)"):
+        for word in ("credits.isUsedUp", "delete(id)", "canDeleteAccount", "session.signOut()", "actions.send(file)", "recoveryCode", "appLockService", "accessToken", "banUser(id)", "model.ban(person)", "kickUser(id)", "ignoreUser(id)", "unblock(person)", "declineInvitation()", "onDecline", "isIgnored", "draft.make(in: store)", "sendTitle", "Button(role: .destructive)"):
             before = "func a() {{\n    {}\n}}\nfunc b() {{\n    if a { c() }\n}}\n".replace("{{", "{").replace("}}", "}").replace("{}", word)
             self.assertEqual(self.kind({APP: before}, {APP: before.replace("if a", "if !a")}), kinds.SHARED_OR_RISKY, word)
             # Also when the change takes it away.
             self.assertEqual(self.kind({APP: before}, {APP: before.replace(word, "d()")}), kinds.SHARED_OR_RISKY, word)
+        for word in ("banner.show()", "blockquote", "DispatchQueue.main.async(execute: block)", "bandwidth"):
+            self.assertEqual(self.kind({APP: word + "\na()\n"}, {APP: word + "\nb()\n"}), kinds.SMALL, word)
         self.assertEqual(self.kind({APP: "// About credits\na()\n"}, {APP: "// About credits\nb()\n"}), kinds.SMALL)
         change = self.change({"ElementX/Sources/Witly/Brand/A.swift": "a()\n"}, {"ElementX/Sources/Witly/Brand/A.swift": "b()\n"})
         self.assertNotIn("Xcode Cloud", kinds.next_step(*kinds.classify(change)))

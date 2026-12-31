@@ -12,7 +12,7 @@ A slot on a Mac is scarce: a full run takes 40 to 90 minutes. So the cheap check
 | 4 | **One full run** on the final commit, and QA where it is needed (`ElementX/Sources/Witly/AGENTS.md` §11) | A Mac or Xcode Cloud | 40 to 90 minutes | Only "docs only" |
 | 5 | **Merge** of that commit. A new commit, also a merge of the base, needs step 4 again | | | |
 
-**Risky areas always have the full run and QA**, however small the change: sign-in, keys and recovery, sending, deleting, log-out, credits, app lock.
+**Risky areas always have the full run and QA**, however small the change: sign-in, keys and recovery, sending, deleting, blocking, declining or banning people, log-out, credits, app lock.
 
 ## Stage 0
 
