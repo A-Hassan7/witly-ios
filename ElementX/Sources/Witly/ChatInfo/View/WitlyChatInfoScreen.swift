@@ -387,19 +387,26 @@ struct WitlyChatInfoScreen: View {
     
     // MARK: - Rows
     
+    @ViewBuilder
     private var moreRows: some View {
-        WitlyBoardGroup {
-            if model.takesPolls {
-                row(\.polls, L10n.screenPollsHistoryTitle, .processTapPolls)
-                    .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
+        let hasImagePacks = state.hasImagePacks && model.canChangeAccess(state)
+        let hasSecurity = model.hasSecurity(state)
+        if model.takesPolls || hasImagePacks || hasSecurity {
+            WitlyBoardGroup {
+                if model.takesPolls {
+                    row(\.polls, L10n.screenPollsHistoryTitle, .processTapPolls)
+                        .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
+                }
+                if hasImagePacks {
+                    row(\.reaction, L10n.screenRoomImagePacksTitle, .processTapImagePacks)
+                }
+                if hasSecurity {
+                    WitlyBoardRow(icon: .system(.shield), title: UntranslatedL10n.screenWitlyChatInfoSecurity) {
+                        model.openSecurity(context: context)
+                    }
+                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.security)
+                }
             }
-            if state.hasImagePacks, model.canChangeAccess(state) {
-                row(\.reaction, L10n.screenRoomImagePacksTitle, .processTapImagePacks)
-            }
-            WitlyBoardRow(icon: .system(.shield), title: UntranslatedL10n.screenWitlyChatInfoSecurity) {
-                model.openSecurity(context: context)
-            }
-            .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.security)
         }
     }
     
