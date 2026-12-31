@@ -49,6 +49,7 @@ struct WitlyPanelView: View {
             }
         }
         .padding(.top, 8)
+        .witlyIsTopBar()
     }
     
     private func tabButton(_ tab: WitlyPanelTab) -> some View {
