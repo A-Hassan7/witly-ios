@@ -73,60 +73,96 @@ nonisolated struct WitlyDialogFieldPlace: Hashable {
     }
 }
 
-/// Brings the field in use into view and keeps it there until somebody scrolls. SwiftUI scrolls to the cursor by itself, sometimes after this has
-/// scrolled, and then it leaves the lower edge of the field and the buttons behind the keyboard. So this looks again each time the page has moved
-/// and rests, the keyboard stands or the layout is another. It waits for none of that by the clock.
+/// Brings the field in use into view, and again if the page is then moved away from it. SwiftUI scrolls to the cursor by itself, sometimes after
+/// this has scrolled, and then it leaves the lower edge of the field and the buttons behind the keyboard. So for a short while this looks again
+/// each time the page has moved and rests, and once more when the keyboard stands.
 final class WitlyDialogScroll {
     /// In case something else always wants the page elsewhere.
     static let mostTries = 5
+    /// How long a layout has to stay as it is to count. One that changes from frame to frame, as while a sheet is pulled, must not scroll each time:
+    /// what it writes would change the layout again.
+    static let settleTime: Duration = .milliseconds(100)
+    /// How long the page is brought back. Whatever moves it later means to, such as VoiceOver on its way to the text above the field.
+    static let watchTime: Duration = .seconds(1)
     
-    private var field: UUID?
-    private var place: WitlyDialogFieldPlace?
+    private struct Spot: Equatable {
+        let field: UUID
+        let place: WitlyDialogFieldPlace
+    }
+    
+    private var spot: Spot?
+    /// Not yet the same for long enough.
+    private var nextSpot: Spot?
+    private var settling: Task<Void, Never>?
     private var scroll: ((WitlyDialogFieldPlace.Target) -> Void)?
     private var scrolled: CGFloat = 0
     private var isResting = true
+    private var isHandScrolling = false
     private var isScrolledByHand = false
     private var tries = 0
+    private var watchesUntil = ContinuousClock.now
     
     /// Another field is in use, or it is elsewhere, also because the keyboard came, went or has another height.
     func placed(_ field: UUID, at place: WitlyDialogFieldPlace, scroll: @escaping (WitlyDialogFieldPlace.Target) -> Void) {
         self.scroll = scroll
-        guard self.field != field || self.place != place else { return }
-        self.field = field
-        self.place = place
-        isScrolledByHand = false
-        tries = 0
-        look()
+        let new = Spot(field: field, place: place)
+        guard new != nextSpot ?? spot else { return }
+        nextSpot = new
+        settling?.cancel()
+        settling = Task { [weak self] in
+            try? await Task.sleep(for: Self.settleTime)
+            guard !Task.isCancelled else { return }
+            self?.settled()
+        }
     }
     
     func left(_ field: UUID) {
-        guard self.field == field else { return }
-        self.field = nil
-        place = nil
+        guard (nextSpot ?? spot)?.field == field else { return }
+        settling?.cancel()
+        nextSpot = nil
+        spot = nil
         scroll = nil
     }
     
     /// It stands now. What was asked for while it came up may not have counted.
     func keyboardStands() {
-        tries = 0
-        look()
+        watch()
     }
     
-    func moved(to scrolled: CGFloat) {
+    func moved(to scrolled: CGFloat, at now: ContinuousClock.Instant = .now) {
         self.scrolled = scrolled
-        look()
+        look(at: now)
     }
     
-    func changed(isResting: Bool, isByHand: Bool) {
+    func changed(isResting: Bool, isByHand: Bool, at now: ContinuousClock.Instant = .now) {
         self.isResting = isResting
+        // Also while the page still rolls on.
+        isHandScrolling = isByHand || (isHandScrolling && !isResting)
         if isByHand {
             isScrolledByHand = true
         }
-        look()
+        look(at: now)
     }
     
-    private func look() {
-        guard isResting, !isScrolledByHand, tries < Self.mostTries, let target = place?.target(scrolled: scrolled) else { return }
+    private func settled() {
+        spot = nextSpot
+        nextSpot = nil
+        if !isHandScrolling {
+            isScrolledByHand = false
+        }
+        watch()
+    }
+    
+    private func watch() {
+        let now = ContinuousClock.now
+        tries = 0
+        watchesUntil = now + Self.watchTime
+        look(at: now)
+    }
+    
+    private func look(at now: ContinuousClock.Instant) {
+        guard nextSpot == nil, now <= watchesUntil, isResting, !isScrolledByHand, tries < Self.mostTries,
+              let target = spot?.place.target(scrolled: scrolled) else { return }
         tries += 1
         scroll?(target)
     }

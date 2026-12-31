@@ -67,13 +67,13 @@ struct WitlyDialogButtonsTests {
     }
     
     @Test("Each time something else has moved the page away from the field it goes back, but not once somebody scrolls")
-    func thePageGoesBackToTheField() {
+    func thePageGoesBackToTheField() async throws {
         let scroll = WitlyDialogScroll()
         let field = UUID()
         let place = WitlyDialogFieldPlace(top: 300, bottom: 350, end: 600, height: 300)
         var asked = 0
         scroll.placed(field, at: place) { _ in asked += 1 }
-        #expect(asked == 1)
+        try await waitUntil { asked == 1 }
         // It scrolls there.
         scroll.changed(isResting: false, isByHand: false)
         scroll.moved(to: 150)
@@ -82,6 +82,7 @@ struct WitlyDialogButtonsTests {
         scroll.changed(isResting: true, isByHand: false)
         #expect(asked == 1)
         // SwiftUI scrolls to the cursor, later.
+        scroll.keyboardStands()
         scroll.moved(to: 160)
         #expect(asked == 2)
         scroll.moved(to: 300)
@@ -94,23 +95,75 @@ struct WitlyDialogButtonsTests {
         
         // A higher keyboard.
         scroll.placed(field, at: .init(top: 300, bottom: 350, end: 600, height: 310)) { _ in asked += 1 }
-        #expect(asked == 3)
+        try await waitUntil { asked == 3 }
         scroll.left(field)
         scroll.moved(to: 0)
         #expect(asked == 3)
     }
     
-    @Test("If something always moves the page away it stops trying, until the keyboard stands")
-    func itGivesUp() {
+    @Test("A layout that changes from frame to frame makes the page scroll once, when it stays as it is")
+    func aLayoutThatKeepsChanging() async throws {
+        let scroll = WitlyDialogScroll()
+        let field = UUID()
+        var heights: [CGFloat] = []
+        for step in 1...200 {
+            let height = CGFloat(300 - step)
+            scroll.placed(field, at: .init(top: 300, bottom: 350, end: 700, height: height)) { _ in heights.append(height) }
+            // Nor by any of what else happens meanwhile.
+            scroll.moved(to: CGFloat(step))
+            scroll.keyboardStands()
+        }
+        #expect(heights.isEmpty)
+        try await waitUntil { !heights.isEmpty }
+        // Long enough for all the others.
+        try await Task.sleep(for: WitlyDialogScroll.settleTime * 3)
+        #expect(heights == [100])
+    }
+    
+    @Test("A layout that changes under a scrolling finger doesn't take the page away from it")
+    func aLayoutThatChangesUnderAFinger() async throws {
+        let scroll = WitlyDialogScroll()
+        let field = UUID()
+        var asked = 0
+        scroll.changed(isResting: false, isByHand: true)
+        scroll.placed(field, at: .init(top: 300, bottom: 350, end: 600, height: 300)) { _ in asked += 1 }
+        try await Task.sleep(for: WitlyDialogScroll.settleTime * 3)
+        // It rolls on, and rests.
+        scroll.changed(isResting: false, isByHand: false)
+        scroll.changed(isResting: true, isByHand: false)
+        scroll.moved(to: 100)
+        #expect(asked == 0)
+        scroll.placed(field, at: .init(top: 300, bottom: 350, end: 600, height: 310)) { _ in asked += 1 }
+        try await waitUntil { asked == 1 }
+    }
+    
+    @Test("What moves the page later is left alone, such as VoiceOver on its way to the text above the field")
+    func whatMovesThePageLater() async throws {
         let scroll = WitlyDialogScroll()
         var asked = 0
         scroll.placed(UUID(), at: .init(top: 300, bottom: 350, end: 600, height: 300)) { _ in asked += 1 }
+        try await waitUntil { asked == 1 }
+        scroll.moved(to: 300)
+        let later = ContinuousClock.now + WitlyDialogScroll.watchTime + .milliseconds(1)
+        scroll.moved(to: 100, at: later)
+        scroll.changed(isResting: true, isByHand: false, at: later)
+        #expect(asked == 1)
+    }
+    
+    @Test("If something always moves the page away it stops trying, until the keyboard stands")
+    func itGivesUp() async throws {
+        let scroll = WitlyDialogScroll()
+        var asked = 0
+        scroll.placed(UUID(), at: .init(top: 300, bottom: 350, end: 600, height: 300)) { _ in asked += 1 }
+        try await waitUntil { asked == 1 }
+        scroll.keyboardStands()
+        #expect(asked == 2)
         for step in 1...20 {
             scroll.moved(to: CGFloat(step))
         }
-        #expect(asked == WitlyDialogScroll.mostTries)
+        #expect(asked == 1 + WitlyDialogScroll.mostTries)
         scroll.keyboardStands()
-        #expect(asked == WitlyDialogScroll.mostTries + 1)
+        #expect(asked == 2 + WitlyDialogScroll.mostTries)
     }
     
     /// The keyboard of an iPhone SE, and the same with the bar for passwords above the keys.
@@ -143,7 +196,8 @@ struct WitlyDialogButtonsTests {
             return room.maxY <= window.bounds.maxY - keyboard + 0.5 && whole.minY >= room.minY - 1.5 && whole.maxY <= room.maxY + 1.5 && showsButtons
         }
         try await waitUntil(shows)
-        // As SwiftUI does for the cursor, only later: the lower edge of the field and the buttons are behind the keyboard again.
+        // As SwiftUI does for the cursor once the keyboard stands: the lower edge of the field and the buttons are behind it again.
+        NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil)
         scrollView.contentOffset.y -= 60
         try #require(!shows())
         try await waitUntil(shows)
