@@ -4751,7 +4751,6 @@
           "children": [
             { "path": "ElementX-Bridging-Header.h" },
             { "path": "ElementX.entitlements" },
-            { "path": "Info.plist" },
             { "path": "PrivacyInfo.xcprivacy", "target-membership": [ "ElementX/resources" ] },
             { "path": "Settings.bundle", "target-membership": [ "ElementX/resources" ] },
             { "path": "target.yml", "target-membership": [ "ElementX/resources" ] },

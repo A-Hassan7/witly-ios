@@ -8,7 +8,8 @@ import SwiftUI
 
 /// What Witly Dev keeps for testers and the normal app doesn't have. Not a part of the redesign: it is the same in both looks.
 nonisolated enum WitlyDevOnly {
-    /// Starting a call, and "Join" where one runs. A debug build of the normal app has them with `WITLY_CALLS=1`.
+    /// Starting a call, "Join" where one runs, and the sign of a call on a chat in a list. A debug build of the normal app
+    /// has them with `WITLY_CALLS=1`.
     static let showsCalls = isOn("WITLY_CALLS")
     /// Developer options, and the seven taps on the version that show them. In a debug build of the normal app with
     /// `WITLY_DEVELOPER_OPTIONS=1`.
@@ -67,6 +68,38 @@ struct WitlyNoCallsHook: RoomScreenHookProtocol, RoomDetailsScreenHookProtocol, 
     }
 }
 #endif
+
+nonisolated extension RoomSummary {
+    /// The same chat, as if no call ran in it. The list draws the sign of a call from nothing else.
+    var witlyWithoutCall: RoomSummary {
+        RoomSummary(room: room,
+                    id: id,
+                    joinRequestType: joinRequestType,
+                    isJoined: isJoined,
+                    name: name,
+                    isDirect: isDirect,
+                    isSpace: isSpace,
+                    avatarURL: avatarURL,
+                    heroes: heroes,
+                    activeMembersCount: activeMembersCount,
+                    lastMessage: lastMessage,
+                    lastMessageDate: lastMessageDate,
+                    lastMessageState: lastMessageState,
+                    unreadMessagesCount: unreadMessagesCount,
+                    unreadMentionsCount: unreadMentionsCount,
+                    unreadNotificationsCount: unreadNotificationsCount,
+                    notificationMode: notificationMode,
+                    canonicalAlias: canonicalAlias,
+                    alternativeAliases: alternativeAliases,
+                    hasOngoingCall: false,
+                    activeCallIntent: nil,
+                    isMarkedUnread: isMarkedUnread,
+                    isFavourite: isFavourite,
+                    isTombstoned: isTombstoned,
+                    platform: platform,
+                    serviceRoom: serviceRoom)
+    }
+}
 
 // MARK: - Developer options
 
