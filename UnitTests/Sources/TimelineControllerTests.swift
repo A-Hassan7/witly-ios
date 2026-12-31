@@ -193,6 +193,28 @@ struct TimelineControllerTests {
         #expect(said.isEmpty)
     }
     
+    @Test("The mark changes at once when the connection breaks off during Try again")
+    func lostAnswer() async throws {
+        let userID = "@lostanswer:example.com"
+        roomProxy.ownUserID = userID
+        defer { WitlySentAgain.forget(userID: userID, defaults: .standard) }
+        let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$lostAnswer", from: WitlyMadeUp.me),
+                                                  WitlyMadeUp.notice("not_delivered", id: "$notice", from: WitlyMadeUp.whatsAppBot, about: "$lostAnswer")],
+                                    paginationState: .init(backward: .endReached, forward: .endReached))
+        let controller = makeController(liveTimeline: timeline)
+        try await waitForTimelineItems(controller)
+        #expect((controller.timelineItems.first as? TextRoomTimelineItem)?.localizedSendInfo == "Not sent")
+        
+        let sentAgain = WitlySentAgain(userID: userID)
+        #expect(sentAgain.insert("$lostAnswer"))
+        let deferred = deferFulfillment(controller.callbacks) { callback in
+            if case .updatedTimelineItems = callback { true } else { false }
+        }
+        sentAgain.setAnswerLost("$lostAnswer")
+        try await deferred.fulfill()
+        #expect((controller.timelineItems.first as? TextRoomTimelineItem)?.localizedSendInfo == "Might not have sent")
+    }
+    
     private func file() -> MediaInfo {
         .file(fileURL: URL(filePath: "/tmp/file.pdf"), fileInfo: FileInfo(mimetype: "application/pdf", size: 1, thumbnailInfo: nil, thumbnailSource: nil))
     }

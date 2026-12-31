@@ -18,11 +18,20 @@ nonisolated struct WitlyUndelivered: Hashable {
     let failedEventID: String
     let reason: String?
     /// False if it may have gone out all the same.
-    let isCertain: Bool
+    var isCertain: Bool
     /// Whether the bridge says that trying again makes sense.
     var mayRetry: Bool
     /// The name of the app that didn't get it.
     let app: String
+    /// The connection broke off while it was sent again.
+    var isUnanswered = false
+    
+    /// Nobody knows whether it went out, so it isn't sent once more.
+    mutating func setUnanswered() {
+        isUnanswered = true
+        isCertain = false
+        mayRetry = false
+    }
     
     /// Not for what would fail again, whatever the bridge says.
     var canTryAgain: Bool {
@@ -44,6 +53,7 @@ nonisolated struct WitlyUndelivered: Hashable {
     /// After a tap.
     var explanation: String {
         switch what {
+        case .message where isUnanswered: reasonText + "\n" + UntranslatedL10n.screenWitlyUndeliveredDroppedCheck(app)
         case .message: canTryAgain && !isCertain ? reasonText + "\n" + UntranslatedL10n.screenWitlyUndeliveredCheck(app) : reasonText
         case .edit: reasonText + "\n" + editNote
         case .deletion: UntranslatedL10n.screenWitlyUndeliveredDeletionNote
@@ -55,7 +65,10 @@ nonisolated struct WitlyUndelivered: Hashable {
     }
     
     private var reasonText: String {
-        switch reason {
+        guard !isUnanswered else {
+            return what == .edit ? UntranslatedL10n.screenWitlyUndeliveredEditDropped : UntranslatedL10n.screenWitlyUndeliveredDropped
+        }
+        return switch reason {
         case "too_large": UntranslatedL10n.screenWitlyUndeliveredLarge(app)
         // It came too late or once too often, or the chat takes no edits: the bridge doesn't say which.
         case "unsupported" where what == .edit: UntranslatedL10n.screenWitlyUndeliveredEditNotAllowed(app)
@@ -114,8 +127,10 @@ nonisolated struct WitlyUndeliveredNotices {
     private(set) var replaced = Set<String>()
     private let ownUserID: String
     
-    /// - Parameter itemProxies: The oldest first. A later notice about the same message counts.
-    init(in itemProxies: [TimelineItemProxy], ownUserID: String) {
+    /// - Parameters:
+    ///   - itemProxies: The oldest first. A later notice about the same message counts.
+    ///   - unanswered: The failed events that may or may not have been sent again (`WitlySentAgain`).
+    init(in itemProxies: [TimelineItemProxy], ownUserID: String, unanswered: Set<String> = []) {
         self.ownUserID = ownUserID
         for case .event(let event) in itemProxies {
             guard case .msgLike(let content) = event.content, case .message(let message) = content.kind,
@@ -128,8 +143,10 @@ nonisolated struct WitlyUndeliveredNotices {
             
             func mark(_ eventID: String?, _ what: WitlyUndelivered.What) {
                 guard let eventID else { return }
-                marks[eventID] = .init(what: what, failedEventID: failedEventID, reason: notice.details.reason, isCertain: notice.details.isCertain,
-                                       mayRetry: notice.details.mayRetry, app: app)
+                var mark = WitlyUndelivered(what: what, failedEventID: failedEventID, reason: notice.details.reason, isCertain: notice.details.isCertain,
+                                            mayRetry: notice.details.mayRetry, app: app)
+                if unanswered.contains(failedEventID) { mark.setUnanswered() }
+                marks[eventID] = mark
             }
             switch notice.details.what {
             case "edit": mark(notice.details.target, .edit)

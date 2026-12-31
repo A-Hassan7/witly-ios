@@ -1249,6 +1249,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     
     /// WITLY SEAM (bridge notices)
     private func witlyResend(_ undelivered: WitlyUndelivered, itemID: TimelineItemIdentifier) {
+        // While the question was open, the bridge may have taken its notice back or a newer edit may have taken its place.
+        guard timelineController.timelineItems.contains(where: {
+            ($0 as? EventBasedTimelineItemProtocol)?.properties.witlyUndelivered?.failedEventID == undelivered.failedEventID
+        }) else { return }
         let event = timelineController.debugInfo(for: itemID)
         Task { [weak self] in
             guard let self, let resend = state.witlyMessageChat?.resend,

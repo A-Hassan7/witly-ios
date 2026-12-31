@@ -305,6 +305,12 @@
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_connect" = "Connect %1$@ again, then try again.";
 "screen_witly_undelivered_wrong" = "Something went wrong.";
+/* When the connection broke off during "Try again". The mark is "Might not have sent" or "Edit might not have sent". */
+"screen_witly_undelivered_dropped" = "The connection dropped, so we can’t tell if it was sent.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_dropped_check" = "Check %1$@ before you send it again.";
+/* Above `screen_witly_undelivered_edit_maybe_note`. */
+"screen_witly_undelivered_edit_dropped" = "The connection dropped, so we can’t tell if it was changed.";
 /* Above "Try again". */
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_check" = "Check %1$@ first, or it may send twice.";

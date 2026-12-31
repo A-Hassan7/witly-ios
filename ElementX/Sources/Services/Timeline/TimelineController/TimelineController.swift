@@ -483,7 +483,8 @@ class TimelineController: TimelineControllerProtocol {
         callbacks.send(.isLive(activeTimelineItemProvider.kind == liveTimelineItemProvider.kind))
         
         let contentSizeChangePublisher = NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)
-        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.compactMap { [weak self] _ in
+        let answerLostPublisher = NotificationCenter.default.publisher(for: WitlySentAgain.answerLost) // WITLY SEAM (bridge notices)
+        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.merge(with: answerLostPublisher).compactMap { [weak self] _ in
             guard let activeTimelineProvider = self?.activeTimelineItemProvider else {
                 return nil
             }
@@ -523,6 +524,7 @@ class TimelineController: TimelineControllerProtocol {
         let ownUserID = roomProxy.ownUserID
         
         // WITLY SEAM (bridge notices)
+        let unanswered = WitlySentAgain(userID: ownUserID).unanswered
         let (builtItems, undelivered) = await Task.detached { [timelineItemFactory, activeTimeline] in
             var newTimelineItems = [RoomTimelineItemProtocol]()
             
@@ -557,7 +559,7 @@ class TimelineController: TimelineControllerProtocol {
                 }
             }
             
-            let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID)
+            let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID, unanswered: unanswered)
             return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
         }.value
         var newTimelineItems = builtItems

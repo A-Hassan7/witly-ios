@@ -772,8 +772,16 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Others may still see it.
     internal static var screenWitlyUndeliveredDeletionNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_deletion_note") }
+    /// The connection dropped, so we can’t tell if it was sent.
+    internal static var screenWitlyUndeliveredDropped: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_dropped") }
+    /// Check %1$@ before you send it again.
+    internal static func screenWitlyUndeliveredDroppedCheck(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_dropped_check", String(describing: p1))
+    }
     /// Edit not sent
     internal static var screenWitlyUndeliveredEdit: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit") }
+    /// The connection dropped, so we can’t tell if it was changed.
+    internal static var screenWitlyUndeliveredEditDropped: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_dropped") }
     /// Edit might not have sent
     internal static var screenWitlyUndeliveredEditMaybe: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_maybe") }
     /// %1$@ may still show the old text.

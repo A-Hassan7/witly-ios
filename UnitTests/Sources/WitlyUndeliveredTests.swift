@@ -115,17 +115,7 @@ struct WitlyUndeliveredTests {
     @Test("A tap on the mark shows the reason, with nothing but OK")
     func tap() throws {
         let rows = WitlyMadeUp.rows(of: [WitlyMadeUp.text("booked", id: "$mine", from: me), failed(["reason": "not_allowed"], about: "$mine")])
-        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: me.id))))
-        let viewModel = TimelineViewModel(roomProxy: JoinedRoomProxyMock(.init()),
-                                          timelineController: TimelineControllerMock(.init(timelineItems: rows)),
-                                          userSession: userSession,
-                                          mediaPlayerProvider: MediaPlayerProviderMock(),
-                                          userIndicatorController: UserIndicatorControllerMock(),
-                                          appMediator: AppMediatorMock(.init()),
-                                          analyticsService: AnalyticsServiceMock(.init()),
-                                          emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
-                                          timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        let viewModel = makeViewModel(TimelineControllerMock(.init(timelineItems: rows)))
         let itemID = try #require(rows.first).id
         viewModel.process(viewAction: .itemSendInfoTapped(itemID: itemID))
         #expect(viewModel.state.bindings.alertInfo?.title == "Not sent")
@@ -148,6 +138,21 @@ struct WitlyUndeliveredTests {
     ] as [([String: any Sendable], Bool)])
     func canTryAgain(field: [String: any Sendable], isOffered: Bool) {
         #expect(makeMark(field)?.canTryAgain == isOffered)
+    }
+    
+    @Test("Nothing goes out if the mark went away while the question was open", arguments: [false, true])
+    func noticeTakenBack(isTakenBack: Bool) throws {
+        let message = WitlyMadeUp.text("booked", id: "$mine", from: me)
+        let rows = WitlyMadeUp.rows(of: [message, failed(["retry": true, "reason": "timeout"], about: "$mine")])
+        let timelineController = TimelineControllerMock(.init(timelineItems: rows))
+        let viewModel = makeViewModel(timelineController)
+        try viewModel.process(viewAction: .itemSendInfoTapped(itemID: #require(rows.first).id))
+        let tryAgain = try #require(viewModel.state.bindings.alertInfo?.verticalButtons?.first)
+        if isTakenBack {
+            timelineController.timelineItems = WitlyMadeUp.rows(of: [message])
+        }
+        tryAgain.action?()
+        #expect(timelineController.debugInfoForCalled == !isTakenBack, "What goes out is read from there")
     }
     
     @Test("Before sending twice the user is told to look, but not for an edit")
@@ -254,6 +259,54 @@ struct WitlyUndeliveredTests {
         
         try WitlySentAgain.forget(userID: me.id, defaults: #require(defaults))
         #expect(!afterStart.sentAgain.contains("$mine"))
+    }
+    
+    @Test("When the connection broke off, the mark says that nobody knows, and doesn't offer to try again")
+    func unansweredWords() throws {
+        let message = WitlyMadeUp.text("booked", id: "$mine", from: me)
+        let notSent = failed(["reason": "timeout", "retry": true], about: "$mine")
+        let sent = try #require(WitlyMadeUp.rows(of: [message, notSent], unanswered: ["$mine"]).first as? TextRoomTimelineItem)
+        #expect(sent.localizedSendInfo == "Might not have sent")
+        #expect(sent.properties.witlyUndelivered?.explanation == "The connection dropped, so we can’t tell if it was sent.\nCheck WhatsApp before you send it again.")
+        #expect(sent.properties.witlyUndelivered?.canTryAgain == false)
+        #expect(sent.isCopyable)
+        
+        let notEdited = failed(["what": "edit", "retry": true, "target": "$mine"], about: "$edit")
+        let edited = try #require(WitlyMadeUp.rows(of: [message, notEdited], unanswered: ["$edit"]).first as? TextRoomTimelineItem)
+        #expect(edited.localizedSendInfo == "Edit might not have sent")
+        #expect(edited.properties.witlyUndelivered?.explanation == "The connection dropped, so we can’t tell if it was changed.\nWhatsApp may still show the old text.")
+        #expect(edited.properties.witlyUndelivered?.canTryAgain == false)
+    }
+    
+    @Test("That mark goes once the new message shows, or once the bridge takes its notice back")
+    func unansweredArrived() {
+        let message = WitlyMadeUp.text("booked", id: "$mine", from: me)
+        let arrived = WitlyMadeUp.rows(of: [message, failed([:], about: "$mine"), WitlyMadeUp.text("booked", id: "$new", from: me, retryOf: "$mine")],
+                                       unanswered: ["$mine"])
+        #expect(arrived.map(\.id.eventID) == ["$new"])
+        #expect((arrived.first as? TextRoomTimelineItem)?.properties.witlyUndelivered == nil)
+        let takenBack = WitlyMadeUp.rows(of: [message], unanswered: ["$mine"])
+        #expect((takenBack.first as? TextRoomTimelineItem)?.properties.witlyUndelivered == nil)
+    }
+    
+    @Test("Only a lost answer is kept as one, and not while it is still sending", arguments: [
+        (WitlyResender.Answer.sent, "$sent", false),
+        (.refused, "$refused", false),
+        (.unknown, "$unknown", true)
+    ])
+    func keepsLostAnswer(answer: WitlyResender.Answer, failedID: String, isKept: Bool) async throws {
+        let mark = WitlyUndelivered(what: .message, failedEventID: failedID, reason: nil, isCertain: true, mayRetry: true, app: "WhatsApp")
+        let sentAgain = try WitlySentAgain(userID: me.id, defaults: #require(defaults))
+        var isKeptMeanwhile: Bool?
+        let resender = try makeResender { isKeptMeanwhile = sentAgain.unanswered.contains(failedID)
+            return answer
+        }
+        _ = await resender.resend(mark, original: hi, latestEdit: nil)
+        #expect(isKeptMeanwhile == false)
+        #expect(sentAgain.unanswered == (isKept ? [failedID] : []))
+        
+        try WitlySentAgain.forget(userID: me.id, defaults: #require(defaults))
+        #expect(sentAgain.unanswered.isEmpty)
     }
     
     @Test("What the server refused can be tried once more")
@@ -388,6 +441,20 @@ struct WitlyUndeliveredTests {
     /// Each is a page of its own, on the same phone.
     private func makeResender(send: @escaping () async -> WitlyResender.Answer, delete: @escaping (String) async -> Void = { _ in }) throws -> WitlyResender {
         try .init(sentAgain: .init(userID: me.id, defaults: #require(defaults)), send: { _ in await send() }, delete: delete)
+    }
+    
+    private func makeViewModel(_ timelineController: TimelineControllerMock) -> TimelineViewModel {
+        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: me.id))))
+        return TimelineViewModel(roomProxy: JoinedRoomProxyMock(.init()),
+                                 timelineController: timelineController,
+                                 userSession: userSession,
+                                 mediaPlayerProvider: MediaPlayerProviderMock(),
+                                 userIndicatorController: UserIndicatorControllerMock(),
+                                 appMediator: AppMediatorMock(.init()),
+                                 analyticsService: AnalyticsServiceMock(.init()),
+                                 emojiProvider: EmojiProvider(userSettings: .mock()),
+                                 linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                 timelineControllerFactory: TimelineControllerFactoryMock(.init()))
     }
     
     /// On the message `$theirs`.

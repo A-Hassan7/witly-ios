@@ -68,7 +68,12 @@ nonisolated enum WitlyResend {
 /// The events that were sent again from this phone, so that none ever is twice, from whichever page and also after a start of the app.
 /// Every page asks the same list. Only IDs are kept.
 struct WitlySentAgain {
+    /// The mark on a message has other words from now on.
+    static let answerLost = Notification.Name("witly.sentAgain.answerLost")
+    
     private static let limit = 1000
+    /// On their way right now, from any page.
+    private static var sending = Set<String>()
     
     let userID: String
     var defaults: UserDefaults = .standard
@@ -80,25 +85,55 @@ struct WitlySentAgain {
     /// False if it was there.
     func insert(_ eventID: String) -> Bool {
         guard !contains(eventID) else { return false }
+        Self.sending.insert(eventID)
         defaults.set(Array((eventIDs + [eventID]).suffix(Self.limit)), forKey: Self.key(userID))
+        // From the start, as the app can be closed before there is an answer.
+        defaults.set(Array((unansweredIDs + [eventID]).suffix(Self.limit)), forKey: Self.unansweredKey(userID))
         return true
     }
     
+    /// It can be sent again once more.
     func remove(_ eventID: String) {
         defaults.set(eventIDs.filter { $0 != eventID }, forKey: Self.key(userID))
+        setAnswered(eventID)
+    }
+    
+    func setAnswered(_ eventID: String) {
+        Self.sending.remove(eventID)
+        defaults.set(unansweredIDs.filter { $0 != eventID }, forKey: Self.unansweredKey(userID))
+    }
+    
+    /// Nobody knows whether the user's server has it.
+    func setAnswerLost(_ eventID: String) {
+        Self.sending.remove(eventID)
+        NotificationCenter.default.post(name: Self.answerLost, object: nil)
+    }
+    
+    /// Those that may or may not have been sent again.
+    var unanswered: Set<String> {
+        Set(unansweredIDs).subtracting(Self.sending)
     }
     
     /// The account leaves this phone.
     static func forget(userID: String, defaults: UserDefaults) {
         defaults.removeObject(forKey: key(userID))
+        defaults.removeObject(forKey: unansweredKey(userID))
     }
     
     private var eventIDs: [String] {
         defaults.stringArray(forKey: Self.key(userID)) ?? []
     }
     
+    private var unansweredIDs: [String] {
+        defaults.stringArray(forKey: Self.unansweredKey(userID)) ?? []
+    }
+    
     private static func key(_ userID: String) -> String {
         "witly.sentAgain.\(userID)"
+    }
+    
+    private static func unansweredKey(_ userID: String) -> String {
+        "witly.sentAgain.unanswered.\(userID)"
     }
 }
 
@@ -125,6 +160,7 @@ struct WitlyResender {
         guard sentAgain.insert(undelivered.failedEventID) else { return true }
         switch await send(event) {
         case .sent:
+            sentAgain.setAnswered(undelivered.failedEventID)
             if undelivered.what == .message {
                 await delete(undelivered.failedEventID)
             }
@@ -133,7 +169,8 @@ struct WitlyResender {
             sentAgain.remove(undelivered.failedEventID)
             return false
         case .unknown:
-            // If it did arrive, the next sync shows it in the place of the failed one.
+            // If it did arrive, the next sync shows it in the place of the failed one. Until then the mark says that nobody knows.
+            sentAgain.setAnswerLost(undelivered.failedEventID)
             return true
         }
     }
