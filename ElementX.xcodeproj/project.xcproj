@@ -3647,6 +3647,7 @@
                     { "path": "WitlyChatAlerts.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatInfoModel.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOtherApp.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyReportWords.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     {
                       "kind": "group",
                       "path": "View",
@@ -4614,6 +4615,28 @@
                   ],
                 }, {
                   "kind": "variant-group",
+                  "name": "UntranslatedElement.strings",
+                  "target-membership": [
+                    "ElementX/resources",
+                  ],
+                  "children": [
+                    {
+                      "path": "en.lproj/UntranslatedElement.strings",
+                    },
+                  ],
+                }, {
+                  "kind": "variant-group",
+                  "name": "UntranslatedElement.stringsdict",
+                  "target-membership": [
+                    "ElementX/resources",
+                  ],
+                  "children": [
+                    {
+                      "path": "en.lproj/UntranslatedElement.stringsdict",
+                    },
+                  ],
+                }, {
+                  "kind": "variant-group",
                   "name": "UntranslatedInbox.strings",
                   "target-membership": [
                     "ElementX/resources",
@@ -5012,6 +5035,7 @@
             { "path": "WitlyCreationPriceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyDevicesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyElementWordsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyEmptyInboxTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyEncryptionReadinessTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyFingerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

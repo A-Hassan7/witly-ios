@@ -62,6 +62,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     let learnMoreURL: URL
     var mode: SecureBackupLogoutConfirmationScreenViewMode
     var userProfile: UserProfile
+    /// WITLY SEAM (own-devices): the homeserver didn't say whether this is the only device, so the page doesn't either.
+    var witlyMayHaveOtherDevice = false
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()
     
@@ -96,7 +98,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .confirmationOnly:
             L10n.screenSignoutOtherVerifiedDeviceDialogContent
         case .saveRecoveryKey:
-            L10n.screenSignoutSaveRecoveryKeySubtitle
+            witlyMayHaveOtherDevice ? L10n.screenSignoutOtherVerifiedDeviceDialogContent : L10n.screenSignoutSaveRecoveryKeySubtitle
         case .noRecovery:
             L10n.screenSignoutRecoveryDisabledSubtitle
         case .waitingToStart, .backupOngoing:

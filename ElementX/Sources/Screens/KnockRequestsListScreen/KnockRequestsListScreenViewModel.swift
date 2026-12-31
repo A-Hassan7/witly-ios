@@ -54,10 +54,10 @@ class KnockRequestsListScreenViewModel: KnockRequestsListScreenViewModelType, Kn
             }
             
             state.bindings.alertInfo = .init(id: .declineRequest,
-                                             title: L10n.screenKnockRequestsListDeclineAlertTitle,
-                                             // WITLY SEAM (groups): by name with the switch on.
-                                             message: L10n.screenKnockRequestsListDeclineAlertDescription(WitlyRedesign.showsChatInfo ? request.witlyName : request.userID),
-                                             primaryButton: .init(title: L10n.screenKnockRequestsListDeclineAlertConfirmButtonTitle,
+                                             // WITLY SEAM (groups): Witly's own words, by name and never by ID.
+                                             title: request.witlyKnownName.map(UntranslatedL10n.screenWitlyChatDeclineTitle) ?? UntranslatedL10n.screenWitlyChatDeclineTitleNoName,
+                                             message: UntranslatedL10n.screenWitlyChatDeclineMessage,
+                                             primaryButton: .init(title: L10n.actionDecline,
                                                                   role: .destructive) { [weak self] in self?.decline(request: request) },
                                              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
         case .ban(let eventID):
@@ -66,8 +66,10 @@ class KnockRequestsListScreenViewModel: KnockRequestsListScreenViewModelType, Kn
             }
             
             state.bindings.alertInfo = .init(id: .declineAndBan,
-                                             title: L10n.screenKnockRequestsListBanAlertTitle,
-                                             primaryButton: .init(title: L10n.screenKnockRequestsListBanAlertConfirmButtonTitle,
+                                             // WITLY SEAM (groups)
+                                             title: request.witlyKnownName.map(UntranslatedL10n.screenWitlyChatDeclineBanTitle) ?? UntranslatedL10n.screenWitlyChatDeclineBanTitleNoName,
+                                             message: UntranslatedL10n.screenWitlyChatDeclineBanMessage,
+                                             primaryButton: .init(title: L10n.screenKnockRequestsListDeclineAndBanActionTitle,
                                                                   role: .destructive) { [weak self] in self?.declineAndBan(request: request) },
                                              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
         }

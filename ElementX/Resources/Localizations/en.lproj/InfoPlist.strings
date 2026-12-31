@@ -1,6 +1,6 @@
-"NSCameraUsageDescription" = "To take pictures or videos and send them as a message Element X needs access to the camera.";
+"NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "Face ID is used to protect access to your account.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "To share your location live in chats, location access is needed when the app is in the background.";
 "NSLocationWhenInUseUsageDescription" = "This lets you send your current location or nearby places in chats, and lets Ask Witly find results near you if you turn that on.";
-"NSMicrophoneUsageDescription" = "To record and send messages with audio, Element X needs to access the microphone.";
-"NSPhotoLibraryUsageDescription" = "This shows your recent photos when you tap + in a chat. Only the ones you choose are sent.";
+"NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
+"NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

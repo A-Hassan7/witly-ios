@@ -19,6 +19,23 @@
 "screen_witly_chat_replaced_list_description" = "This chat has been replaced";
 "screen_witly_chat_reported" = "Chat reported";
 "screen_witly_chat_reported_and_left" = "Chat reported and left";
+"screen_witly_chat_report_title" = "Report this chat?";
+"screen_witly_chat_report_message_title" = "Report this message?";
+"screen_witly_chat_report_send" = "Send report";
+/* The app that the chat is from. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_report_foot" = "The report goes to your own private server. It won’t reach Witly support or %1$@. It might not get read.";
+/* For a chat that is from no app. */
+"screen_witly_chat_report_foot_no_app" = "The report goes to your own private server. It won’t reach Witly support. It might not get read.";
+/* Somebody asks to join a group. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_decline_title" = "Decline %1$@?";
+"screen_witly_chat_decline_title_no_name" = "Decline this request?";
+"screen_witly_chat_decline_message" = "They can ask to join again.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_decline_ban_title" = "Decline and ban %1$@?";
+"screen_witly_chat_decline_ban_title_no_name" = "Decline and ban this person?";
+"screen_witly_chat_decline_ban_message" = "They can’t ask to join again.";
+/* For VoiceOver, before a photo is sent. */
+"screen_witly_chat_crop" = "Crop";
 "screen_witly_chat_report_leave_failed_message" = "Your report was submitted successfully, but we couldn't leave the chat. Please try again.";
 "screen_witly_chat_report_leave_failed_title" = "Unable to leave chat";
 "screen_witly_chat_unsupported_call" = "Unsupported call. Ask the caller to try again using the latest version of the app.";
@@ -66,21 +83,19 @@
 "screen_witly_ideas_moods" = "Mood";
 /* For VoiceOver: the chosen mood. Localazy: change %x$@ -> %x$s */
 "screen_witly_ideas_mood_more" = "%1$@, refresh idea using AI credits";
-/* The user asked for one more idea in a mood that is switched off by now. Placeholder: waiting for the owner's approval. */
+/* The user asked for one more idea in a mood that is switched off by now. */
 "screen_witly_ideas_mood_gone" = "This mood isn’t available any more.";
 /* For VoiceOver. Localazy: change %x$@ -> %x$s */
 "screen_witly_ideas_position" = "Idea %1$d of %2$d: %3$@";
 "screen_witly_chat_info_unfavourite" = "Unfavourite";
-"screen_witly_chat_info_unfavourite_us" = "Unfavorite";
 "screen_witly_chat_info_only_witly" = "Mute and favourite only change Witly.";
-"screen_witly_chat_info_only_witly_us" = "Mute and favorite only change Witly.";
 "screen_witly_chat_info_media_all" = "See everything";
 "screen_witly_chat_info_pins" = "Pinned messages";
 "screen_witly_chat_info_pins_count" = "%1$d · Only you";
 "screen_witly_chat_info_group" = "Group";
 "screen_witly_chat_info_group_details" = "Group details";
 "screen_witly_chat_info_roles" = "Roles and permissions";
-"screen_witly_chat_info_report_note" = "Goes to your private server. No one may read it.";
+"screen_witly_chat_info_report_note" = "Goes to your private server. It might not get read.";
 "screen_witly_chat_info_security" = "Security and privacy";
 "screen_witly_chat_security_title" = "Who can read this chat?";
 "screen_witly_chat_security_servers" = "You and the people in it. Witly connects to %1$@ for you, so messages pass through Witly’s servers on the way here.";
@@ -163,7 +178,7 @@
 "screen_witly_message_edit_rule_slack" = "Editing and deleting depend on your Slack workspace.";
 "screen_witly_message_seen_read" = "Read";
 /* Localazy: change %x$@ -> %x$s */
-"screen_witly_message_seen_foot" = "Only receipts received from %1$@ appear here.";
+"screen_witly_message_seen_foot" = "You’ll only see read receipts that %1$@ passes on.";
 "screen_witly_message_forward_choose" = "Choose chats";
 "screen_witly_message_forward_send" = "Send · %1$d";
 /* The name of an app, such as WhatsApp. Localazy: change %x$@ -> %x$s */

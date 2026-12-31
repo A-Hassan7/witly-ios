@@ -1065,27 +1065,35 @@ struct WitlyPlatformsTests {
         // From the page of an app.
         list.context.send(viewAction: .openPage(.slack))
         let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
-        #expect(!page.reportsInSettings)
         page.onReport?()
         page.onReport?()
         #expect(stack.stackCoordinators.count == 3)
         #expect(stack.stackCoordinators.last is BlankFormCoordinator)
     }
     
-    /// It says where there is one, if there is.
+    /// Its list is the root of a stack of its own.
     @Test(arguments: [false, true])
-    func theSheetOverTheInboxHasNoReport(canReport: Bool) throws {
+    func theSheetOverTheInboxOpensOneReport(canReport: Bool) throws {
         let stack = NavigationStackCoordinator()
         let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
                                                  diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
-        flow.reportsInSettings = canReport
+        if canReport {
+            flow.onReport = { stack.push(BlankFormCoordinator()) }
+        }
         flow.startAsRoot { }
         let list = try #require(stack.rootCoordinator as? WitlyPlatformsCoordinator)
-        #expect(list.onReport == nil)
+        #expect((list.onReport != nil) == canReport)
+        list.onReport?()
+        list.onReport?()
+        #expect(stack.stackCoordinators.count == (canReport ? 1 : 0))
+        stack.pop()
+        
         list.context.send(viewAction: .openPage(.slack))
         let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
-        #expect(page.reportsInSettings == canReport)
-        #expect(page.onReport == nil)
+        #expect((page.onReport != nil) == canReport)
+        page.onReport?()
+        page.onReport?()
+        #expect(stack.stackCoordinators.count == (canReport ? 2 : 1))
     }
     
     /// Such as a report that the user is writing.
@@ -1159,7 +1167,7 @@ struct WitlyPlatformsTests {
         #expect(presentation(.disconnected).action == .reconnect)
         #expect(presentation(.needsAttention, canRetry: true).action == .retrySetup)
         #expect(presentation(.needsAttention, platform: .slack).action == nil)
-        #expect(presentation(.needsAttention, platform: .slack).note == "Slack couldn’t be set up. You can report this in Settings.")
+        #expect(presentation(.needsAttention, platform: .slack).note == "Slack couldn’t be set up.")
         #expect(presentation(.unknown).action == .refresh)
         for status in [WitlyPlatformStatus.checking, .settingUp, .connected, .connectedImportingHistory, .interrupted, .removing] {
             #expect(presentation(status).action == nil)
