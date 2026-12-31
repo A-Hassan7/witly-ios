@@ -44,16 +44,21 @@ struct WitlyPlusMenuTests {
         #expect(choices == [.photos, .file, .poll, .formatting])
     }
     
-    @Test
-    func theChatSaysWhereItIsFrom() {
+    @Test(arguments: [true, false])
+    func theChatSaysWhereItIsFrom(isMadeByBot: Bool) throws {
         let chat = WitlyMadeUp.chats[0]
+        let roomProxy = chat.roomProxy
+        if !isMadeByBot {
+            try withoutBot(roomProxy)
+        }
         let clientProxy = ClientProxyMock(.init())
         clientProxy.roomSummaryForIdentifierClosure = { id in id == chat.id ? chat.summary : nil }
-        let shown = WitlyPlusChat(roomProxy: chat.roomProxy, clientProxy: clientProxy)
+        let shown = WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy)
         
         #expect(shown.name == chat.name)
         #expect(shown.platform == .whatsapp)
-        #expect(!shown.hasBridgeBot)
+        #expect(shown.hasBridgeBot == isMadeByBot)
+        #expect(shown.isFromAnotherApp, "The app is known, with a bot or without")
     }
     
     @Test
@@ -86,11 +91,19 @@ struct WitlyPlusMenuTests {
         let roomProxy = WitlyMadeUp.chats[0].roomProxy
         let clientProxy = ClientProxyMock(.init())
         clientProxy.roomSummaryForIdentifierClosure = { _ in nil }
+        #expect(WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp, "Its bot made the chat")
+        
+        try withoutBot(roomProxy)
         #expect(!WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp)
         
         let member = try #require(roomProxy.membersPublisher.value.last as? RoomMemberProxyMock)
         member.isServiceMember = true
         #expect(WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp)
+    }
+    
+    /// The made-up chats from another app are made by its bridge's bot, as in the app.
+    private func withoutBot(_ roomProxy: JoinedRoomProxyMock) throws {
+        try #require(roomProxy.infoPublisher.value as? RoomInfoProxyMock).creators = []
     }
     
     // MARK: - Choosing
