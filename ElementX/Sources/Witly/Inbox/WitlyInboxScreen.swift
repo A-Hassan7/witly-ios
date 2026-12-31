@@ -334,12 +334,16 @@ struct WitlyInboxScreen: View {
             }
         case .rooms:
             ForEach(rows) { room in
-                // As drawn, a chat that was found can only be opened.
-                if room.type == .room, !isSearching {
-                    WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
-                } else {
-                    WitlyInboxListRow(room: room, context: context)
+                Group {
+                    // As drawn, a chat that was found can only be opened.
+                    if room.type == .room, !isSearching {
+                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
+                    } else {
+                        WitlyInboxListRow(room: room, context: context)
+                    }
                 }
+                // Moves the row as one while the list slides. Else its time was ahead of the rest.
+                .geometryGroup()
             }
             if isSearching {
                 // Also while chats are still coming in, which can take minutes. One that fits shows once it is there.
