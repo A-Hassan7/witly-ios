@@ -526,7 +526,7 @@ class TimelineController: TimelineControllerProtocol {
                 }
             }
             
-            return newTimelineItems
+            return WitlyTimelineRules.withoutEmptyDays(newTimelineItems) // WITLY SEAM (hidden rows)
         }.value
         
         // Kept while idle too, so the indicator doesn't flash between pages until the start of the timeline.

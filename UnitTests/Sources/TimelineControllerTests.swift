@@ -107,6 +107,27 @@ struct TimelineControllerTests {
         #expect((try? result.get()) == (clearsComposer ? 1 : nil), "Only a send where no file went fails.")
     }
     
+    @Test("A day with only hidden events has no line, and neither has the end of the chat")
+    func dayWithOnlyHiddenEvents() async throws {
+        func event(_ id: String, _ content: TimelineItemContent) -> TimelineItemProxy {
+            .event(EventTimelineItemProxy(item: .init(configuration: .init(eventID: id, sender: "@bob:matrix.org", content: content)), uniqueID: .init(id)))
+        }
+        let newName = TimelineItemContent.profileChange(displayName: "Bob", prevDisplayName: "B", avatarUrl: nil, prevAvatarUrl: nil)
+        let left = TimelineItemContent.roomMembership(userId: "@bob:matrix.org", userDisplayName: "Bob", change: .left, reason: nil)
+        let controller = makeController(liveTimeline: makeTimeline(itemProxies: [.virtual(.dateDivider(ts: 0), uniqueID: .init("day 1")),
+                                                                                 event("$name", newName),
+                                                                                 .virtual(.dateDivider(ts: 86_400_000), uniqueID: .init("day 2")),
+                                                                                 event("$left", left),
+                                                                                 event("$again", newName),
+                                                                                 .virtual(.readMarker, uniqueID: .init("new")),
+                                                                                 event("$last", newName)],
+                                                                   paginationState: .init(backward: .endReached, forward: .endReached)))
+        try await waitForTimelineItems(controller)
+        
+        #expect(controller.timelineItems.map(\.id.uniqueID.value) == ["day 2", "$left"])
+        #expect(controller.timelineItems.last is StateRoomTimelineItem, "One row that is left of several isn't folded")
+    }
+    
     // MARK: - Helpers
     
     @Test("A message that couldn't be deleted is reported", arguments: [false, true])
@@ -137,7 +158,10 @@ struct TimelineControllerTests {
         let itemProxies = eventIDs.enumerated().map { index, eventID in
             TimelineItemProxy.event(EventTimelineItemProxy(item: .init(configuration: .init(eventID: eventID)), uniqueID: .init("\(index)")))
         }
-        
+        return makeTimeline(kind: kind, itemProxies: itemProxies, paginationState: paginationState)
+    }
+    
+    private func makeTimeline(kind: TimelineKind = .live, itemProxies: [TimelineItemProxy], paginationState: TimelinePaginationState) -> TimelineProxyMock {
         let provider = TimelineItemProviderMock()
         provider.kind = kind
         provider.itemProxies = itemProxies
