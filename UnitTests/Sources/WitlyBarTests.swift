@@ -1182,6 +1182,104 @@ struct WitlyBarTests {
     }
 }
 
+/// "See credits" opens a page of You, and Back goes to where it was tapped.
+struct WitlyCreditsVisitTests {
+    @Test
+    func backFromTheCreditsLeadsToWhereTheyWereAskedFor() async throws {
+        let app = App()
+        for tab in [UserSessionFlowCoordinator.HomeTab.witlyAsk, .chats] {
+            app.tabs.selectedTab = tab
+            app.assistant.actions.send(.showCredits)
+            try await waitUntil { app.tabs.selectedTab == .witlyYou }
+            #expect(app.you.stackCoordinators.count == 1)
+            
+            app.you.pop()
+            #expect(app.tabs.selectedTab == tab)
+        }
+        
+        // Later You is as always.
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        app.you.pop()
+        #expect(app.tabs.selectedTab == .witlyYou)
+    }
+    
+    /// Such as by a second quick tap.
+    @Test
+    func creditsAskedForTwiceKnowTheWayBackToo() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyAsk
+        app.assistant.actions.send(.showCredits)
+        let page = try #require(app.you.stackCoordinators.last)
+        app.assistant.actions.send(.showCredits)
+        try await waitUntil { app.you.stackCoordinators.last !== page }
+        #expect(app.tabs.selectedTab == .witlyYou)
+        #expect(app.you.stackCoordinators.count == 1)
+        
+        app.you.pop()
+        #expect(app.tabs.selectedTab == .witlyAsk)
+    }
+    
+    /// On an iPad, where the bar stays.
+    @Test
+    func backFromTheCreditsStaysInYouIfTheUserWasElsewhereSince() {
+        let app = App()
+        app.tabs.selectedTab = .witlyAsk
+        app.assistant.actions.send(.showCredits)
+        app.tabs.selectedTab = .chats
+        app.tabs.selectedTab = .witlyYou
+        
+        app.you.pop()
+        #expect(app.tabs.selectedTab == .witlyYou)
+    }
+    
+    /// On an iPad, where the bar stays: iOS closes the pages of a tab that is tapped once more, before or after it says so.
+    @Test(arguments: [true, false])
+    func aTapOnYouLeadsToItsFirstPageAndNotAway(closesFirst: Bool) {
+        for origin in [UserSessionFlowCoordinator.HomeTab.witlyAsk, .chats] {
+            let app = App()
+            app.tabs.selectedTab = origin
+            app.assistant.actions.send(.showCredits)
+            
+            if closesFirst {
+                app.you.pop()
+            }
+            app.tabs.witlyBarSelection = .witlyYou
+            if !closesFirst {
+                app.you.pop()
+            }
+            #expect(app.tabs.selectedTab == .witlyYou)
+            #expect(app.you.stackCoordinators.isEmpty)
+        }
+    }
+    
+    /// Such as from a notification.
+    @Test
+    func aChatThatOpensOverTheCreditsStaysInFront() {
+        let app = App()
+        app.tabs.selectedTab = .witlyAsk
+        app.assistant.actions.send(.showCredits)
+        
+        app.flow.handleAppRoute(.room(roomID: "1", via: []), animated: false)
+        #expect(app.tabs.selectedTab == .chats)
+        #expect(app.you.stackCoordinators.isEmpty)
+    }
+    
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func backFromTheCreditsLeadsToTheChatThatWasFound() async throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("1")
+        app.assistant.actions.send(.showCredits)
+        try await waitUntil { app.tabs.selectedTab == .witlyYou }
+        
+        app.you.pop()
+        #expect(app.tabs.selectedTab == .search)
+        #expect(app.searchStack?.stackCoordinators.last is RoomScreenCoordinator)
+    }
+}
+
 // MARK: - Leaving the search
 
 extension WitlyBarTests {

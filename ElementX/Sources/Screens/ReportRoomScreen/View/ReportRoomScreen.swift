@@ -16,7 +16,9 @@ struct ReportRoomScreen: View {
     var body: some View {
         Form {
             reasonSection
-            leaveRoomSection
+            if context.viewState.witlyLeaving != .hidden { // WITLY SEAM (report words)
+                leaveRoomSection
+            }
         }
         .compoundList()
         .navigationTitle(UntranslatedL10n.screenWitlyChatReportTitle)
@@ -38,8 +40,14 @@ struct ReportRoomScreen: View {
     
     private var leaveRoomSection: some View {
         Section {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyChatInfoLeaveAction),
+            ListRow(label: .plain(title: WitlyReportWords.leave(isRemoval: context.viewState.witlyLeaving.removal != nil)), // WITLY SEAM (report words)
                     kind: .toggle($context.shouldLeaveRoom))
+        } footer: {
+            // WITLY SEAM (report words)
+            if context.viewState.witlyLeaving.removal != nil {
+                Text(UntranslatedL10n.screenWitlyChatReportRemoveNote)
+                    .compoundListSectionFooter()
+            }
         }
     }
     

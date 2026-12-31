@@ -267,6 +267,7 @@ struct WitlyChatSearchScreen: View {
         .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
         .background { WitlyPageMotionView(motion: search.motion) }
         .toolbar(.hidden, for: .navigationBar)
+        .witlyFindsWindowButtons()
         // For the way back from a chat.
         .navigationTitle(UntranslatedL10n.screenWitlyInboxFindTitle)
         // Also called when the tab is selected and left, and when a chat or Ask Witly covers the page.
@@ -306,6 +307,7 @@ struct WitlyChatSearchScreen: View {
             }
         }
         .accessibilityElement(children: .contain)
+        .witlyClearsWindowButtons(margin: 6)
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
     }
