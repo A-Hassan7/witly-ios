@@ -44,6 +44,47 @@ extension View {
             }
         }
     }
+    
+    /// Room for Element's message above what a page over a chat starts with, for a page with the system's bar. It scrolls with the page.
+    /// Without an open chat below, as after "Chat info" in Chats, the message stands at the very top, and there is no room.
+    func witlyRoomForConnection(_ connection: WitlyChatConnection = WitlyPageSignal.ask, over chats: WitlyInboxesOnScreen = WitlyNoSignal.chats) -> some View {
+        VStack(spacing: 0) {
+            WitlyConnectionRoom(connection: connection, chats: chats)
+            self
+        }
+    }
+}
+
+private struct WitlyConnectionRoom: View {
+    @ObservedObject var connection: WitlyChatConnection
+    let chats: WitlyInboxesOnScreen
+    /// Stays, so that nothing moves while the page closes.
+    @State private var isOverAChat = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            if isOverAChat {
+                WitlyPageSignalLine(connection: connection, isOverAChat: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onAppear {
+            if chats.coverOverChat != nil {
+                isOverAChat = true
+            }
+        }
+        // The page may not lie over the chat yet when it appears, and nothing tells when it does.
+        .task(id: connection.shown) {
+            while connection.shown != nil, !isOverAChat, !Task.isCancelled {
+                if chats.coverOverChat != nil {
+                    withAnimation(reduceMotion ? nil : .elementDefault) { isOverAChat = true }
+                } else {
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+            }
+        }
+    }
 }
 
 struct WitlyPageSignalLine: View {

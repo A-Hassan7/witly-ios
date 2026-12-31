@@ -72,6 +72,45 @@ struct WitlyPageSignalTests {
         try await waitUntil { abs(gap) < 1 }
     }
     
+    @Test("A page over a chat keeps the room of the message above its content, at every text size", arguments: [DynamicTypeSize.large, .accessibility5])
+    func roomOverAChat(textSize: DynamicTypeSize) async throws {
+        let chats = try await showChat()
+        pages.pushViewController(pageWithRoom(over: chats, textSize: textSize), animated: false)
+        try await waitUntil { next.window != nil && next.bounds.height > 0 }
+        let start = top
+        
+        network.send(.unreachable)
+        let message = UIHostingController(rootView: UserIndicatorToastView(indicator: .init(title: "No signal")).dynamicTypeSize(textSize))
+        let height = message.sizeThatFits(in: window.bounds.size).height
+        try await waitUntil { abs(top - start - 8 - height) < 1 }
+        
+        network.send(.reachable)
+        try await waitUntil { abs(top - start) < 1 }
+    }
+    
+    @Test("A page that opens over a chat without a connection has the room")
+    func roomFromTheStart() async throws {
+        network.send(.unreachable)
+        try await waitUntil { connection.shown == .noSignal }
+        let chats = try await showChat()
+        pages.pushViewController(pageWithRoom(over: chats), animated: false)
+        try await waitUntil { next.window != nil && top - pages.navigationBar.convert(pages.navigationBar.bounds, to: window).maxY > 30 }
+    }
+    
+    @Test("The same page without a chat below it has no room, as the message stands at the very top there")
+    func noRoomWithoutAChat() async throws {
+        pages.viewControllers = [pageWithRoom(over: .init())]
+        window.rootViewController = pages
+        window.isHidden = false
+        try await waitUntil { next.window != nil && next.bounds.height > 0 }
+        let start = top
+        network.send(.unreachable)
+        try await waitUntil { connection.shown == .noSignal }
+        // Longer than the page takes to look for a chat again.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(abs(top - start) < 1)
+    }
+    
     // MARK: - VoiceOver
     
     @Test("VoiceOver hears each trouble once, and \"Back online\" once all is well again")
@@ -194,6 +233,37 @@ struct WitlyPageSignalTests {
         window.rootViewController = pages
         window.isHidden = false
         try await waitUntil { next.window != nil && next.bounds.height > 0 && (isOverAChat || connection.place.isSeen) }
+    }
+    
+    /// Of what the page with the room starts with.
+    private var top: CGFloat {
+        next.convert(next.bounds, to: window).minY
+    }
+    
+    /// Built as chat info and "Photos and files" are.
+    private func pageWithRoom(over chats: WitlyInboxesOnScreen, textSize: DynamicTypeSize = .large) -> UIViewController {
+        UIHostingController(rootView: ScrollView {
+            Part(view: next)
+                .frame(height: 100)
+                .witlyRoomForConnection(connection, over: chats)
+        }
+        .dynamicTypeSize(textSize))
+    }
+    
+    /// An open chat that tells where its name is.
+    private func showChat() async throws -> WitlyInboxesOnScreen {
+        let chats = WitlyInboxesOnScreen(pause: .milliseconds(20))
+        let place = WitlyInboxPlace(noticesPages: true) { false }
+        let name = WitlyChatPlaceView.PlaceView(place: place, places: chats)
+        name.frame = CGRect(x: 0, y: 0, width: 150, height: 44)
+        let chat = UIViewController()
+        chat.navigationItem.titleView = name
+        pages.viewControllers = [chat]
+        window.rootViewController = pages
+        window.isHidden = false
+        place.page = chat.view
+        try await waitUntil { place.isSeen }
+        return chats
     }
     
     private func waitUntil(_ condition: () -> Bool) async throws {

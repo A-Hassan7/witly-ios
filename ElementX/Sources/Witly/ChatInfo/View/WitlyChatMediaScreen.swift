@@ -35,6 +35,7 @@ struct WitlyChatMediaScreen: View {
                     end
                 }
             }
+            .witlyRoomForConnection()
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 6)
         }
