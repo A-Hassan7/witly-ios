@@ -51,7 +51,7 @@ final class WitlyMakeUITests: XCTestCase {
         let bar = app.navigationBars.firstMatch.frame.maxY
         XCTAssertLessThan(description.frame.minY, bar, "It is higher than the room, with its end in sight.")
         
-        // The first key puts the simulator's own keyboard away, and is sometimes lost with it.
+        // The first key only puts the simulator's own keyboard away, in Apple's apps too.
         for _ in 0..<3 where description.frame.minY < bar - 20 {
             description.typeKey(.upArrow, modifierFlags: .command)
             _ = becomesTrue { description.frame.minY >= bar - 20 }
