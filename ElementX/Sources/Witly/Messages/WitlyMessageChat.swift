@@ -13,6 +13,10 @@ struct WitlyMessageChat {
     let editCount: (_ eventID: String) async -> Int?
     /// Sends again what couldn't be sent: the message, or an edit or a reaction. Nil if there is nothing to send any more.
     let retry: (_ itemID: TimelineItemIdentifier) -> (() -> Void)?
+    /// Sends again what reached the user's own server but not the other app, or removes a reaction once more. False if it didn't work.
+    let resend: (_ undelivered: WitlyUndelivered, _ original: String?, _ latestEdit: String?) async -> Bool
+    /// Whether that was done before, so that it isn't offered once more.
+    let wasSentAgain: (_ undelivered: WitlyUndelivered) -> Bool
 }
 
 extension WitlyMessageChat {
@@ -32,6 +36,9 @@ extension WitlyMessageChat {
                 return nil
             }
         }
+        let resender = WitlyResender(roomID: roomID, clientProxy: clientProxy)
+        resend = { await resender.resend($0, original: $1, latestEdit: $2) }
+        wasSentAgain = { resender.sentAgain.contains($0.failedEventID) }
         // As "Retry" after a tap on the red sign beside the message.
         retry = { itemID in
             guard let target = timelineController.pendingSendTarget(for: itemID) else { return nil }

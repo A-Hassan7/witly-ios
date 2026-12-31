@@ -23,7 +23,7 @@ nonisolated struct RoomInfoProxy: RoomInfoProxyProtocol {
     }
     
     var displayName: String? {
-        roomInfo.displayName
+        roomInfo.witlyDisplayName // WITLY SEAM (person names)
     }
     
     // periphery:ignore - might be useful to have
