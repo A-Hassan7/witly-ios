@@ -59,7 +59,9 @@ struct WitlyUndeliveredTests {
         #expect(row.localizedSendInfo == "Edit not sent")
         #expect(row.properties.witlyUndelivered?.explanation == "WhatsApp didn’t allow it.\nWhatsApp still shows the old text.")
         #expect(row.witlyCanBeEdited)
-        #expect(makeMark(["what": "edit", "reason": "unsupported"])?.explanation == "WhatsApp still shows the old text.", "It can have come too late")
+        let refused = makeMark(["what": "edit", "reason": "unsupported", "retry": true])
+        #expect(refused?.explanation == "WhatsApp didn’t allow this edit.\nWhatsApp still shows the old text.", "Such as one that came too late")
+        #expect(refused?.canTryAgain == false)
         #expect(makeMark(["what": "edit", "certain": false])?.explanation == "Something went wrong.\nWhatsApp may still show the old text.")
     }
     

@@ -780,6 +780,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyUndeliveredEditMaybeNote(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_maybe_note", String(describing: p1))
     }
+    /// %1$@ didn’t allow this edit.
+    internal static func screenWitlyUndeliveredEditNotAllowed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_not_allowed", String(describing: p1))
+    }
     /// %1$@ still shows the old text.
     internal static func screenWitlyUndeliveredEditNote(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_note", String(describing: p1))

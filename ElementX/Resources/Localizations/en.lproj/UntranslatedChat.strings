@@ -288,6 +288,8 @@
 "screen_witly_undelivered_edit_note" = "%1$@ still shows the old text.";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_edit_maybe_note" = "%1$@ may still show the old text.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_edit_not_allowed" = "%1$@ didn’t allow this edit.";
 "screen_witly_undelivered_reaction" = "Reaction not sent";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_deletion" = "Not deleted in %1$@";

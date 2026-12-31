@@ -45,8 +45,7 @@ nonisolated struct WitlyUndelivered: Hashable {
     var explanation: String {
         switch what {
         case .message: canTryAgain && !isCertain ? reasonText + "\n" + UntranslatedL10n.screenWitlyUndeliveredCheck(app) : reasonText
-        // It is also the reason of an edit that came too late, where the words about the kind of message would be wrong.
-        case .edit: reason == "unsupported" ? editNote : reasonText + "\n" + editNote
+        case .edit: reasonText + "\n" + editNote
         case .deletion: UntranslatedL10n.screenWitlyUndeliveredDeletionNote
         }
     }
@@ -58,6 +57,8 @@ nonisolated struct WitlyUndelivered: Hashable {
     private var reasonText: String {
         switch reason {
         case "too_large": UntranslatedL10n.screenWitlyUndeliveredLarge(app)
+        // It came too late or once too often, or the chat takes no edits: the bridge doesn't say which.
+        case "unsupported" where what == .edit: UntranslatedL10n.screenWitlyUndeliveredEditNotAllowed(app)
         case "unsupported": UntranslatedL10n.screenWitlyUndeliveredUnsupported(app)
         case "not_allowed": UntranslatedL10n.screenWitlyUndeliveredNotAllowed(app)
         case "not_logged_in": UntranslatedL10n.screenWitlyUndeliveredConnect(app)
