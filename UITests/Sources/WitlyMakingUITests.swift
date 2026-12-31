@@ -381,6 +381,55 @@ final class WitlyMakingUITests: XCTestCase {
     
     // MARK: - The pill
     
+    /// Up from the button that was tapped, over the sheet that closes, and never in two places. Slowly, for the pictures.
+    func testAfterMakeItComesUpFromTheButton() throws {
+        let app = open("stickers-slow", switches: ["WITLY_MAKE"], settings: ["WITLY_TRAVEL": "9", "WITLY_DARK": "0"])
+        let make = openMakeFromASticker(app)
+        make.tap()
+        // Nothing is looked up meanwhile, as a test would first wait until all stands still.
+        var pictures: [XCUIScreenshot] = []
+        let end = Date.now + 14
+        while Date.now < end {
+            pictures.append(XCUIScreen.main.screenshot())
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        _ = pill(app, says: "Making your meme")
+        let place = app.descendants(matching: .any)["witly-making"].firstMatch.frame
+        let last = XCUIScreen.main.screenshot()
+        // Close to its left end, where nothing is written on it.
+        let x = place.minX + 3
+        let color = try XCTUnwrap(column(of: last, x: x, in: app).dropFirst(Int(place.midY)).first)
+        
+        var heights: [CGFloat] = []
+        for picture in pictures {
+            let found = try runs(of: color, in: column(of: picture, x: x, in: app))
+            XCTAssertLessThanOrEqual(found.count, 1, "It is in two places.")
+            guard let height = found.first else { continue }
+            if height > place.midY + 20, heights.last.map({ $0 - height > 60 }) ?? true {
+                let attachment = XCTAttachment(screenshot: picture)
+                attachment.name = "On-Its-Way-\(Int(height))"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            heights.append(height)
+        }
+        // This end of it is only found once the pill has nearly all of its size, and it is more than half-way up then.
+        XCTAssertGreaterThan(heights.first ?? 0, place.midY + 100, "It comes from below: \(heights)")
+        XCTAssertGreaterThan(heights.count { $0 > place.midY + 20 }, 2, "\(heights)")
+        XCTAssertTrue(zip(heights, heights.dropFirst()).allSatisfy { $0 >= $1 - 2 }, "It only goes up: \(heights)")
+        XCTAssertEqual(heights.last ?? 0, place.midY, accuracy: 2)
+    }
+    
+    /// As fast as in the app, for a film. A tap on it works at once.
+    func testAfterMakeItCanBeOpened() {
+        let app = open("stickers", switches: ["WITLY_MAKE"])
+        openMakeFromASticker(app).tap()
+        let pill = pill(app, says: "Making your meme")
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-making-open").count, 1)
+        pill.tap()
+        XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 10))
+    }
+    
     func testEachOfTwoOpensItsOwn() {
         let app = open("creationsReady")
         let pill = pill(app, says: "1 ready · 1 making")
@@ -537,6 +586,51 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(pill.waitForExistence(timeout: 20), title)
         attach(app, "Pill")
         return pill
+    }
+    
+    /// - Returns: the button Make, once its sheet stands.
+    private func openMakeFromASticker(_ app: XCUIApplication) -> XCUIElement {
+        let sticker = app.buttons["witly-idea-peek"]
+        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
+        sticker.tap()
+        let make = app.buttons["witly-make-order"].firstMatch
+        XCTAssertTrue(make.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        return make
+    }
+    
+    /// The colours from top to bottom, one for each point.
+    private func column(of picture: XCUIScreenshot, x: CGFloat, in app: XCUIApplication) throws -> [[UInt8]] {
+        let image = try XCTUnwrap(picture.image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        let strip = try XCTUnwrap(image.cropping(to: .init(x: (x * scale).rounded(), y: 0, width: 1, height: CGFloat(image.height))))
+        var bytes = [UInt8](repeating: 0, count: strip.height * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 1, height: strip.height, bitsPerComponent: 8, bytesPerRow: 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(strip, in: .init(x: 0, y: 0, width: 1, height: strip.height))
+        }
+        return (0..<Int(CGFloat(strip.height) / scale)).map { point in
+            let start = Int(CGFloat(point) * scale) * 4
+            return Array(bytes[start..<start + 3])
+        }
+    }
+    
+    /// The middle of each stretch of this colour that is as high as the end of a pill.
+    private func runs(of color: [UInt8], in column: [[UInt8]]) -> [CGFloat] {
+        var found: [CGFloat] = []
+        var length = 0
+        for (y, other) in (column + [[]]).enumerated() {
+            if other.count == color.count, zip(other, color).allSatisfy({ abs(Int($0) - Int($1)) <= 3 }) {
+                length += 1
+            } else {
+                if length >= 12 {
+                    found.append(CGFloat(y) - CGFloat(length) / 2)
+                }
+                length = 0
+            }
+        }
+        return found
     }
     
     /// The card. It is modal, so for a test it is an alert.

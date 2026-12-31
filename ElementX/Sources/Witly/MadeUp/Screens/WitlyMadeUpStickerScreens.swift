@@ -53,6 +53,21 @@ final class WitlyMadeUpOneStickerScreen: WitlyMadeUpStickersScreen {
     }
 }
 
+/// Make takes two seconds to start one. A test can only take pictures of the pill on its way up if its tap on Make is over by then.
+final class WitlyMadeUpSlowStickersScreen: WitlyMadeUpStickersScreen {
+    override class var name: String {
+        "stickers-slow"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var answers = super.answers
+        for idea in ideas {
+            answers["POST /create/ideas/\(idea.id)"]?.delay = 2
+        }
+        return answers
+    }
+}
+
 /// The server found no emoji for it.
 final class WitlyMadeUpPlainStickerScreen: WitlyMadeUpStickersScreen {
     override class var name: String {

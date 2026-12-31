@@ -34,6 +34,8 @@ struct WitlyMakingPillContainer: View {
         WitlyMakingPill.height + 2 * paddingVertical
     }
     
+    static let paddingHorizontal: CGFloat = 12
+    
     private static var paddingVertical: CGFloat {
         isShort ? 3 : 6
     }
@@ -49,6 +51,7 @@ struct WitlyMakingPillContainer: View {
     @State private var sheet: Sheet?
     @State private var isOnScreen = false
     @State private var isPreparing = false
+    @State private var travelPlace = WitlyPillPlace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var store: WitlyCreationStore {
@@ -67,17 +70,26 @@ struct WitlyMakingPillContainer: View {
                 WitlyMakingPill(content: content, status: assistant.making, store: store, onOpen: open, onOpenAll: { sheet = .everything },
                                 onTryAgain: tryAgain)
                     .padding(.vertical, Self.paddingVertical)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Self.paddingHorizontal)
+                    // It has its room already, so that nothing moves once it is here.
+                    .opacity(travelPlace.isAwaited ? 0 : 1)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -6).combined(with: .opacity),
                                                                       removal: .offset(y: -18).combined(with: .opacity)))
             }
         }
         .frame(maxWidth: .infinity, minHeight: hasRoom == true ? Self.height : nil)
         .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: content == nil)
+        .background { WitlyPillMark { travelPlace.view = $0 }.allowsHitTesting(false) }
+        .onChange(of: content == nil && hasRoom != false, initial: true) { _, isFree in travelPlace.isFree = isFree }
+        .onChange(of: chat?.roomID, initial: true) { _, roomID in travelPlace.roomID = roomID }
         .sheet(item: $sheet) { page(of: $0) }
         .onChange(of: sheet == nil) { _, isGone in onPresented(!isGone) }
         .onReceive(assistant.actions) { _ in sheet = nil }
-        .onAppear { isOnScreen = true }
+        .onAppear {
+            isOnScreen = true
+            travelPlace.paddingTop = Self.paddingVertical
+            assistant.making.travel.add(travelPlace)
+        }
         .onDisappear { isOnScreen = false }
         .task {
             if !store.hasLoaded {

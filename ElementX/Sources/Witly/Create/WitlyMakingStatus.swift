@@ -38,6 +38,9 @@ final class WitlyMakingStatus {
     /// Said in words just now.
     private(set) var newID: WitlyCreation.ID?
     
+    /// How the pill comes up after a tap on Make.
+    @ObservationIgnored let travel = WitlyPillTravel()
+    
     @ObservationIgnored private var openedIDs: [WitlyCreation.ID] = []
     @ObservationIgnored private var words: Task<Void, Never>?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
