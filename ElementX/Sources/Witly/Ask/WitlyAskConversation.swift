@@ -83,6 +83,11 @@ final class WitlyAskConversation {
     @ObservationIgnored private let creations: WitlyCreationStore
     @ObservationIgnored private let history: WitlyAskHistory
     @ObservationIgnored private let area: WitlyAskArea
+    @ObservationIgnored private let kept: WitlyKeptQuestions
+    /// The user went on to something else before the answer to this was saved.
+    @ObservationIgnored var onLeft: (WitlyKeptQuestion) -> Void = { _ in }
+    /// The question that the server has taken and not answered yet.
+    @ObservationIgnored private var awaited: WitlyKeptQuestion?
     @ObservationIgnored private var hasAskedForArea = false
     @ObservationIgnored private var isDeleted = false
     /// Those that came from the history. What Witly knew then isn't kept.
@@ -94,8 +99,9 @@ final class WitlyAskConversation {
     }
     
     init(scope: WitlyAskScope, service: WitlyAskServiceProtocol, credits: WitlyCredits, creations: WitlyCreationStore, history: WitlyAskHistory,
-         area: WitlyAskArea) {
+         area: WitlyAskArea, kept: WitlyKeptQuestions = .init()) {
         self.area = area
+        self.kept = kept
         self.scope = scope
         self.service = service
         self.credits = credits
@@ -166,8 +172,11 @@ final class WitlyAskConversation {
     }
     
     func startOver() {
+        let leftQuestion = kept.question(in: id)
+        defer { leftQuestion.map(onLeft) }
         task?.cancel()
         task = nil
+        awaited = nil
         entries = []
         pastEntries = []
         references = [:]
@@ -238,13 +247,16 @@ final class WitlyAskConversation {
         areaPrompt = nil
     }
     
-    /// Goes on with a past conversation. The one that was here stays in the history.
+    /// Goes on with a past conversation, and with waiting for its answer. The one that was here stays in the history.
     func open(id: String, roomID: String?, entries saved: [WitlyAskSavedEntry]) {
         startOver()
         self.id = id
         self.roomID = roomID
         entries = Self.entries(from: saved, scope: creationScope)
         pastEntries = Set(entries.map(\.id))
+        if let question = kept.question(in: id) {
+            wait(for: question)
+        }
     }
     
     /// What to explain about an answer, if anything. Without references Witly may have looked in any chat and doesn't say
@@ -310,9 +322,17 @@ final class WitlyAskConversation {
     
     private func save() {
         guard !isDeleted else { return }
-        history.save(id: id, roomID: roomID, entries: Self.savedEntries(from: entries)) { [weak self, id] in
-            guard self?.id == id else { return }
-            self?.isDeleted = true
+        // Its answer is among the entries, or it was replaced by another question.
+        let answered = isAnswering ? nil : kept.question(in: id)
+        guard let save = history.save(id: id, roomID: roomID, entries: Self.savedEntries(from: entries)) else { return }
+        Task { [weak self, kept, id] in
+            let result = await save.value
+            if let answered, result != .failed {
+                kept.remove(answered)
+            }
+            if result == .deleted, self?.id == id {
+                self?.isDeleted = true
+            }
         }
     }
     
@@ -324,31 +344,64 @@ final class WitlyAskConversation {
         let entry = Entry(content: .progress([]))
         entries.insert(entry, at: index ?? entries.endIndex)
         isAnswering = true
+        save()
+        listen(in: entry.id) { [service, roomID, area] in
+            let rough = await area.current()
+            return Task.isCancelled ? nil : service.ask(question, roomID: roomID, history: history, area: rough)
+        }
+    }
+    
+    /// Goes on waiting for an answer after the app was closed, or after another conversation was open here.
+    private func wait(for question: WitlyKeptQuestion) {
+        let isQuestion = { (entry: Entry) in
+            guard case .question(question.question, _) = entry.content else { return false }
+            return true
+        }
+        let isOpen = { [entries] (index: Int) in
+            guard entries.indices.contains(index + 1), case .problem = entries[index + 1].content else { return false }
+            return true
+        }
+        let entry = Entry(content: .progress([]))
+        if let index = entries.indices.last(where: { isQuestion(entries[$0]) && isOpen($0) }) {
+            entries[index + 1] = entry
+        } else if entries.contains(where: isQuestion) {
+            // Saved, but the app was closed before it knew.
+            kept.remove(question)
+            return
+        } else {
+            entries += [.init(content: .question(question.question, photo: nil)), entry]
+        }
+        isAnswering = true
+        awaited = question
+        listen(in: entry.id, waited: .seconds(max(0, Date.now.timeIntervalSince(question.request.askedAt)))) { [service] in
+            service.answer(to: question.request)
+        }
+    }
+    
+    private func listen(in id: Entry.ID, waited: Duration = .zero,
+                        to makeEvents: @escaping () async -> AsyncThrowingStream<WitlyAskEvent, Error>?) {
         isSlow = false
         isUnavailable = false
         isOffline = false
-        save()
         
-        task = Task { [weak self, service, roomID, areaStore = area] in
+        task = Task { [weak self] in
             let slowTimer = Task { [weak self] in
-                try await Task.sleep(for: Self.slowAfter)
+                try await Task.sleep(for: max(.zero, Self.slowAfter - waited))
                 self?.isSlow = true
             }
             defer { slowTimer.cancel() }
             
-            let rough = await areaStore.current()
-            guard !Task.isCancelled else { return }
-            
+            guard let events = await makeEvents() else { return }
             do {
-                for try await event in service.ask(question, roomID: roomID, history: history, area: rough) {
+                for try await event in events {
                     guard !Task.isCancelled else { return }
-                    await self?.received(event, in: entry.id)
+                    await self?.received(event, in: id)
                 }
                 guard !Task.isCancelled else { return }
-                self?.finished(entry.id, error: nil)
+                self?.finished(id, error: nil)
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.finished(entry.id, error: error as? WitlyAskError ?? .failed)
+                self?.finished(id, error: error as? WitlyAskError ?? .failed)
             }
         }
     }
@@ -356,6 +409,11 @@ final class WitlyAskConversation {
     private func received(_ event: WitlyAskEvent, in id: Entry.ID) async {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch event {
+        case .taken(let request):
+            guard index > 0, case let .question(question, _) = entries[index - 1].content else { return }
+            let awaited = WitlyKeptQuestion(request: request, question: question, conversationID: self.id, roomID: roomID)
+            self.awaited = awaited
+            kept.keep(awaited)
         case .step(let step):
             // The stream sends a step again after the connection was lost.
             guard case let .progress(steps) = entries[index].content, !steps.contains(step) else { return }
@@ -379,10 +437,12 @@ final class WitlyAskConversation {
     private func finished(_ id: Entry.ID, error: WitlyAskError?) {
         isAnswering = false
         isSlow = false
+        defer { awaited = nil }
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         
         if case .progress = entries[index].content {
             entries[index].content = .problem(error ?? .failed)
+            awaited.map(kept.remove)
         } else {
             save()
         }
