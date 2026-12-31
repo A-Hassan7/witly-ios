@@ -1,0 +1,99 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Foundation
+import MatrixRustSDK
+
+// Events as they come from a bridge that has kinds for its notices, so that a made-up chat goes the same way as a real one.
+
+nonisolated extension WitlyMadeUp {
+    static let whatsAppBot = Person(name: "WhatsApp bridge bot", id: "@whatsappbot:example.com")
+    static let priyaOnWhatsApp = Person(name: "Priya", id: "@whatsapp_447700900001:example.com")
+    
+    /// - Parameters:
+    ///   - kind: What follows `com.witly.notice.`.
+    ///   - field: What the bridge says beside it.
+    ///   - body: What the person wrote with it.
+    ///   - failedID: For `not_delivered`, the event that it answers.
+    static func notice(_ kind: String, id: String, from sender: Person, field: [String: Any] = [:], body: String = "", about failedID: String? = nil,
+                       at date: Date = .mock) -> TimelineItemProxy {
+        let content: [String: Any] = ["msgtype": WitlyNotice.typePrefix + kind, "body": body, WitlyNoticeDetails.field: field.merging(["v": 1]) { $1 }]
+        let json = (try? JSONSerialization.data(withJSONObject: ["content": content])).flatMap { String(data: $0, encoding: .utf8) }
+        return event(.other(msgtype: WitlyNotice.typePrefix + kind, body: body), body: body, id: id, from: sender, json: json, about: failedID, at: date)
+    }
+    
+    /// Any type that the SDK doesn't know.
+    static func event(type: String, body: String, id: String, from sender: Person, json: String, about failedID: String? = nil) -> TimelineItemProxy {
+        event(.other(msgtype: type, body: body), body: body, id: id, from: sender, json: json, about: failedID, at: .mock)
+    }
+    
+    /// - Parameters:
+    ///   - firstID: The very first message that this one was sent again for.
+    ///   - editID: Its newest edit.
+    static func text(_ text: String, id: String, from sender: Person, retryOf firstID: String? = nil, editedBy editID: String? = nil, at date: Date = .mock) -> TimelineItemProxy {
+        let retry = firstID.map { #""\#(WitlyResend.field)":"\#($0)""# } ?? ""
+        let json = #"{"event_id":"\#(editID ?? id)","content":{\#(retry)}}"#
+        return event(.text(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json, about: nil, at: date)
+    }
+    
+    static func deletedMessage(id: String, from sender: Person, at date: Date = .mock) -> TimelineItemProxy {
+        event(.redacted, id: id, from: sender, json: nil, about: nil, at: date)
+    }
+    
+    /// The rows as the app makes them.
+    /// - Parameters:
+    ///   - unanswered: The failed events that may or may not have been sent again.
+    ///   - answered: Those that were.
+    static func rows(of events: [TimelineItemProxy], in platform: WitlyPlatformIdentity = .whatsapp, unanswered: Set<String> = [],
+                     answered: Set<String> = []) -> [RoomTimelineItemProtocol] {
+        var factory = RoomTimelineItemFactory(userID: me.id,
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
+                                              stateEventStringBuilder: RoomStateEventStringBuilder(userID: me.id))
+        factory.witlyPlatform = platform
+        let rows = events.compactMap { event -> RoomTimelineItemProtocol? in
+            if case .event(let event) = event { factory.buildTimelineItem(for: event, isDM: true) } else { nil }
+        }
+        return WitlyUndeliveredNotices(in: events, ownUserID: me.id, unanswered: unanswered, answered: answered).marked(rows)
+    }
+    
+    // MARK: - Private
+    
+    private static func event(_ type: MessageType, body: String, id: String, from sender: Person, json: String?, about failedID: String?, at date: Date) -> TimelineItemProxy {
+        event(.message(content: .init(msgType: type, body: body, isEdited: false, mentions: nil)), id: id, from: sender, json: json, about: failedID, at: date)
+    }
+    
+    private static func event(_ kind: MsgLikeKind, id: String, from sender: Person, json: String?, about failedID: String?, at date: Date) -> TimelineItemProxy {
+        let isOwn = sender == me
+        let profile = ProfileDetails.ready(displayName: sender.name, displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil)
+        let content = TimelineItemContent.msgLike(content: .init(kind: kind, inReplyTo: failedID.map { MadeUpReply($0) }, threadRoot: nil, threadSummary: nil))
+        let item = EventTimelineItem(configuration: .init(eventID: id, sender: sender.id, senderProfile: profile, isOwn: isOwn, isEditable: isOwn,
+                                                          canBeRepliedTo: true, latestJSON: json, timestamp: date, content: content))
+        return .event(.init(item: item, uniqueID: .init(id)))
+    }
+}
+
+/// Which event a made-up one answers.
+private final nonisolated class MadeUpReply: InReplyToDetails, @unchecked Sendable {
+    private let answeredID: String
+    
+    init(_ answeredID: String) {
+        self.answeredID = answeredID
+        super.init(noHandle: .init())
+    }
+    
+    required init(unsafeFromHandle handle: UInt64) {
+        fatalError("Only for made-up events")
+    }
+    
+    override func eventId() -> String {
+        answeredID
+    }
+    
+    override func event() -> EmbeddedEventDetails {
+        .unavailable
+    }
+}
+#endif

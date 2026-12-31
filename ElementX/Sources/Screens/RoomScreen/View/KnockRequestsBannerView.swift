@@ -102,6 +102,7 @@ private struct SingleKnockRequestBannerContent: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.compound(.secondary, size: .medium))
+            .witlyTapArea(around: onViewAll) // WITLY SEAM (tap area)
             
             if let onAccept {
                 Button { onAccept(request.eventID) } label: {
@@ -109,6 +110,7 @@ private struct SingleKnockRequestBannerContent: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.compound(.primary, size: .medium))
+                .witlyTapArea { onAccept(request.eventID) } // WITLY SEAM (tap area)
             }
         }
         .padding(.top, request.reason == nil ? 0 : 2)
@@ -157,6 +159,7 @@ private struct MultipleKnockRequestsBannerContent: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.compound(.primary, size: .medium))
+            .witlyTapArea(around: onViewAll) // WITLY SEAM (tap area)
         }
     }
 }
@@ -170,6 +173,7 @@ private struct KnockRequestsBannerDismissButton: View {
         } label: {
             CompoundIcon(\.close, size: .medium, relativeTo: .compound.bodySMSemibold)
                 .foregroundColor(.compound.iconTertiary)
+                .witlyTapArea() // WITLY SEAM (tap area)
         }
         .accessibilityLabel(L10n.actionClose) // WITLY SEAM (icon names)
         .alignmentGuide(.top) { _ in

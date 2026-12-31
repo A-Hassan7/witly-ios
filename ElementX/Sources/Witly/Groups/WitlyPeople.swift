@@ -28,7 +28,7 @@ enum WitlyGroupsA11yIdentifiers {
 extension UserProfile {
     /// The name, else the phone number, else "Unknown person". Never an ID.
     var witlyName: String {
-        WitlyBlockedPeopleScreen.name(of: self) ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        WitlyPersonName.shown(displayName, of: id)
     }
 }
 
@@ -52,7 +52,7 @@ extension KnockRequestProxyProtocol {
     
     /// The name, else the phone number, else nil.
     var witlyKnownName: String? {
-        WitlyBlockedPeopleScreen.name(of: UserProfile(userID: userID, displayName: displayName))
+        WitlyPersonName.known(displayName, of: userID)
     }
 }
 

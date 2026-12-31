@@ -20,6 +20,8 @@ final class WitlyChatsOff {
     
     /// Witly is off in a chat where it wasn't by the last answer, whichever device did it.
     @ObservationIgnored var onSwitchedOff: () -> Void = { }
+    /// Told of every list that is taken, also one from the backend.
+    @ObservationIgnored var onChange: (([String]) -> Void)?
     
     @ObservationIgnored private let service: WitlyContextServiceProtocol
     @ObservationIgnored private let defaults: UserDefaults?
@@ -83,5 +85,6 @@ final class WitlyChatsOff {
         if isMore {
             onSwitchedOff()
         }
+        onChange?(new)
     }
 }
