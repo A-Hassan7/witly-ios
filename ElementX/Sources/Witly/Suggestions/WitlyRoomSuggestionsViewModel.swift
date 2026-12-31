@@ -969,6 +969,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             topCardSince = now()
         }
         ideaCard?.onUse = { [weak self] in self?.ideaWasUsed($0) }
+        // Every view of the card follows this one too.
+        ideaCard?.onChange = { [weak self] in self?.objectWillChange.send() }
     }
     
     /// Also when it comes back once the keyboard is gone.
