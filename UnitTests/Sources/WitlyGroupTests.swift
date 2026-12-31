@@ -395,11 +395,11 @@ struct WitlyGroupTests {
         #expect(question(user).witlyPerson == "@omar:example.com")
     }
     
-    private func chosen(_ user: UserProfile) -> SelectedItemsCarousel.Item? {
+    private func chosen(_ user: ElementX.UserProfile) -> SelectedItemsCarousel.Item? {
         SelectedItemsCarousel(users: [user], mediaProvider: nil, isRemovable: { _ in true }, removeAction: { _ in }).items.first
     }
     
-    private func question(_ user: UserProfile, newestName: String? = nil) -> SendInviteConfirmationView {
+    private func question(_ user: ElementX.UserProfile, newestName: String? = nil) -> SendInviteConfirmationView {
         .init(userToInvite: .init(user: user, isUnknown: false), mediaProvider: nil, witlyName: newestName) { }
     }
     
