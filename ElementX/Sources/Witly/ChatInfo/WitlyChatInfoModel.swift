@@ -82,7 +82,7 @@ final class WitlyChatInfoModel {
     }
     
     /// A bridge's bot gives it away while the app itself isn't known.
-    private var isFromAnotherApp: Bool {
+    var isFromAnotherApp: Bool {
         platform != .unknown || botCount > 0
     }
     
@@ -187,43 +187,74 @@ final class WitlyChatInfoModel {
     }
 }
 
-/// Which chats from another app only go from Chats when the user leaves them here. Leaving isn't passed on, so the user stays in them
-/// there, and the bridge brings them back with the next message or reaction. The words for it stay with what was tried with a real
-/// account. All other chats keep "Leave chat" and Element's question.
-enum WitlyChatRemoval {
-    /// To add groups from Instagram or Slack, put the app here.
-    private static let groups: Set<WitlyPlatformIdentity> = [.whatsapp]
-    /// To add chats between two, put their app here. Only the page that reports a chat has words for them: the question in chat info
-    /// speaks of a group.
-    private static let chatsBetweenTwo: Set<WitlyPlatformIdentity> = [.whatsapp]
+/// What the redesign offers to somebody who wants to be rid of a chat.
+///
+/// Leaving isn't passed on to another app. The user stays in the chat there, and the bridge brings it back with the next message or
+/// reaction. So "Leave chat" is only for a chat from no other app.
+nonisolated enum WitlyLeaving: Hashable {
+    /// "Leave chat", with Element's question.
+    case leave
+    /// "Remove from Chats".
+    case remove(WitlyChatRemoval)
+    /// Nothing, as nobody has tried yet what happens in that app.
+    case hidden
     
-    static func isOnlyFromChats(_ platform: WitlyPlatformIdentity, isGroup: Bool) -> Bool {
-        (isGroup ? groups : chatsBetweenTwo).contains(platform)
+    /// The apps in which this was tried with a real account, in a group and in a chat between two. To switch Instagram or Slack on,
+    /// put it here.
+    private static let triedApps: Set<WitlyPlatformIdentity> = [.whatsapp]
+    
+    /// - Parameter isFromAnotherApp: whether it is from one, if that is known while the app itself isn't.
+    init(_ platform: WitlyPlatformIdentity, isGroup: Bool, isFromAnotherApp: Bool = false) {
+        if let appName = platform.displayName {
+            self = Self.triedApps.contains(platform) ? .remove(.init(appName: appName, isGroup: isGroup)) : .hidden
+        } else {
+            self = isFromAnotherApp ? .hidden : .leave
+        }
     }
     
-    /// The app in which the user stays in the group. Nil for a group that keeps "Leave chat".
-    static func appKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
-        isOnlyFromChats(platform, isGroup: true) ? platform.displayName : nil
+    var removal: WitlyChatRemoval? {
+        if case .remove(let removal) = self {
+            removal
+        } else {
+            nil
+        }
     }
 }
 
-/// What is asked before the user leaves a chat, or removes a group from Chats (`WitlyChatRemoval`).
+/// A chat from another app that only goes from Chats, and its words.
+nonisolated struct WitlyChatRemoval: Hashable {
+    let appName: String
+    let isGroup: Bool
+    
+    var question: String {
+        isGroup ? UntranslatedL10n.screenWitlyChatInfoRemoveTitle : UntranslatedL10n.screenWitlyChatInfoRemoveChatTitle
+    }
+    
+    var message: String {
+        isGroup ? UntranslatedL10n.screenWitlyChatInfoRemoveMessage(appName) : UntranslatedL10n.screenWitlyChatInfoRemoveChatMessage(appName)
+    }
+    
+    /// What the app says meanwhile.
+    var runningText: String {
+        isGroup ? UntranslatedL10n.screenWitlyChatInfoRemovingIndicator : UntranslatedL10n.screenWitlyChatInfoRemovingChatIndicator
+    }
+}
+
+/// What is asked before the user leaves a chat, or removes it from Chats.
 struct WitlyLeaveQuestion: AlertProtocol {
+    let roomID: String
+    /// Nil for a chat that keeps Element's words.
+    let removal: WitlyChatRemoval?
     let title: String
     let message: String
     let confirmTitle: String
     
-    /// - Parameter appName: The app in which the user stays in the group. Nil for all other chats, which keep Element's words.
-    init(_ item: LeaveRoomAlertItem, appName: String?) {
-        if let appName {
-            title = UntranslatedL10n.screenWitlyChatInfoRemoveTitle
-            message = UntranslatedL10n.screenWitlyChatInfoRemoveMessage(appName)
-            confirmTitle = L10n.actionRemove
-        } else {
-            title = item.title
-            message = item.subtitle
-            confirmTitle = item.confirmationTitle
-        }
+    init(_ item: LeaveRoomAlertItem, removal: WitlyChatRemoval?) {
+        roomID = item.roomID
+        self.removal = removal
+        title = removal?.question ?? item.title
+        message = removal?.message ?? item.subtitle
+        confirmTitle = removal == nil ? item.confirmationTitle : L10n.actionRemove
     }
 }
 
@@ -235,15 +266,15 @@ extension RoomDetailsScreenViewState {
         dmRecipientInfo == nil && (!isDirect || accountOwner != nil)
     }
     
-    /// The app in which the user stays in the group after removing it here (`WitlyChatRemoval`). Nil for all other chats, also for one
-    /// that began between two and has more people now.
-    func witlyAppKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
-        witlyIsGroup && !isDirect ? WitlyChatRemoval.appKeepingGroup(platform) : nil
+    /// What chat info offers in its last row. A chat that began between two and has more people now is not called a group.
+    func witlyLeaving(_ platform: WitlyPlatformIdentity, isFromAnotherApp: Bool = false) -> WitlyLeaving {
+        .init(platform, isGroup: !isDirect, isFromAnotherApp: isFromAnotherApp)
     }
     
     /// What the app says while the user leaves the chat. Today's chat info says "Leave chat" for every chat, and so this too.
     func witlyLeavingText(_ platform: WitlyPlatformIdentity, isNewChatInfo: Bool = WitlyRedesign.showsChatInfo) -> String {
-        isNewChatInfo && witlyAppKeepingGroup(platform) != nil ? UntranslatedL10n.screenWitlyChatInfoRemovingIndicator : UntranslatedL10n.screenWitlyChatInfoLeavingIndicator
+        guard isNewChatInfo, let removal = witlyLeaving(platform).removal else { return UntranslatedL10n.screenWitlyChatInfoLeavingIndicator }
+        return removal.runningText
     }
     
     /// What the tile "Notifications" says.

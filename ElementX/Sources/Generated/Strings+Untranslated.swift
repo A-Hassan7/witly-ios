@@ -292,12 +292,20 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Remove from Chats
     internal static var screenWitlyChatInfoRemoveAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_action") }
+    /// It stays on %1$@. It comes back here when something new happens in it.
+    internal static func screenWitlyChatInfoRemoveChatMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_chat_message", String(describing: p1))
+    }
+    /// Remove this chat?
+    internal static var screenWitlyChatInfoRemoveChatTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_chat_title") }
     /// You’ll still be in the group on %1$@. It comes back here when something new happens in it.
     internal static func screenWitlyChatInfoRemoveMessage(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_message", String(describing: p1))
     }
     /// Remove this group from Chats?
     internal static var screenWitlyChatInfoRemoveTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_title") }
+    /// Removing chat
+    internal static var screenWitlyChatInfoRemovingChatIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_removing_chat_indicator") }
     /// Removing group
     internal static var screenWitlyChatInfoRemovingIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_removing_indicator") }
     /// Report chat

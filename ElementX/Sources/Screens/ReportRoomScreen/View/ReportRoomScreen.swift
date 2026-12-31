@@ -12,12 +12,14 @@ import SwiftUI
 struct ReportRoomScreen: View {
     @Bindable var context: ReportRoomScreenViewModel.Context
     var witlyFoot = WitlyReportWords.foot(platform: .unknown) // WITLY SEAM (report words)
-    var witlyIsRemoval = false // WITLY SEAM (report words)
+    var witlyLeaving = WitlyLeaving.leave // WITLY SEAM (report words)
     
     var body: some View {
         Form {
             reasonSection
-            leaveRoomSection
+            if witlyLeaving != .hidden { // WITLY SEAM (report words)
+                leaveRoomSection
+            }
         }
         .compoundList()
         .navigationTitle(UntranslatedL10n.screenWitlyChatReportTitle)
@@ -39,11 +41,11 @@ struct ReportRoomScreen: View {
     
     private var leaveRoomSection: some View {
         Section {
-            ListRow(label: .plain(title: WitlyReportWords.leave(isRemoval: witlyIsRemoval)), // WITLY SEAM (report words)
+            ListRow(label: .plain(title: WitlyReportWords.leave(isRemoval: witlyLeaving.removal != nil)), // WITLY SEAM (report words)
                     kind: .toggle($context.shouldLeaveRoom))
         } footer: {
             // WITLY SEAM (report words)
-            if witlyIsRemoval {
+            if witlyLeaving.removal != nil {
                 Text(UntranslatedL10n.screenWitlyChatReportRemoveNote)
                     .compoundListSectionFooter()
             }

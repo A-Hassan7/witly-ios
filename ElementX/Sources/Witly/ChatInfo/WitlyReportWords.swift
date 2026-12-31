@@ -16,10 +16,12 @@ enum WitlyReportWords {
         platform.displayName.map(UntranslatedL10n.screenWitlyChatReportFoot) ?? UntranslatedL10n.screenWitlyChatReportFootNoApp
     }
     
-    /// Whether the switch that also leaves the chat only removes it from Chats (`WitlyChatRemoval`).
-    static func isRemoval(roomID: String, clientProxy: ClientProxyProtocol) -> Bool {
-        guard let summary = clientProxy.roomSummaryForIdentifier(roomID) else { return false }
-        return WitlyChatRemoval.isOnlyFromChats(summary.platform, isGroup: !summary.isDirect)
+    /// What the switch that also leaves the chat does. The page is the same in both looks, and only the redesign leaves the switch out.
+    static func leaving(roomID: String, clientProxy: ClientProxyProtocol,
+                        isRedesign: Bool = WitlyRedesign.showsInbox || WitlyRedesign.showsChatInfo) -> WitlyLeaving {
+        guard let summary = clientProxy.roomSummaryForIdentifier(roomID) else { return .leave }
+        let leaving = WitlyLeaving(summary.platform, isGroup: !summary.isDirect)
+        return leaving == .hidden && !isRedesign ? .leave : leaving
     }
     
     static func leave(isRemoval: Bool) -> String {
