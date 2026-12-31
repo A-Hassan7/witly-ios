@@ -210,6 +210,18 @@ struct WitlyInboxTopPaceTests {
         try await expect(nothing)
     }
     
+    @Test("The pill about what is being made comes and goes in the same way")
+    func thePillWaitsForTheFingerToo() async throws {
+        let making = WitlyInboxTopPace.Content(hasMaking: true)
+        start(nothing)
+        pace.isTouched = true
+        pace.want(making)
+        try await settle()
+        #expect(pace.content == nothing)
+        pace.isTouched = false
+        try await expect(making)
+    }
+    
     @Test
     func nothingComesWhileTheListIsMoving() async throws {
         start(nothing)

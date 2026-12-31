@@ -5,22 +5,25 @@
 
 import XCTest
 
-/// What is being made for a chat, on made-up data: hiding it, its page, stopping it, and several at once.
+/// The pill about what is being made, on made-up data: hiding it, its page, stopping it, several at once, and where it stands.
 @MainActor
 final class WitlyMakingUITests: XCTestCase {
-    func testTheCrossOnlyHidesIt() {
+    func testASwipeUpOnlyHidesIt() {
         let app = open("creation-making")
-        let close = app.buttons["witly-creation-card-close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 20))
-        XCTAssertEqual(close.label, "Put away")
-        close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        let pill = pill(app, says: "Making your picture")
+        // Down does nothing.
+        swipe(pill, by: 60)
+        XCTAssertTrue(pill.exists)
+        swipe(pill, by: -60)
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertFalse(app.buttons["witly-creation-stop"].exists, "The swipe isn't a tap.")
     }
     
     func testStoppingAsksFirst() {
         let app = open("creation-making")
-        openCard(app, title: "Making your picture…")
+        let pill = pill(app, says: "Making your picture")
+        pill.tap()
         let stop = app.buttons["witly-creation-stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         XCTAssertEqual(stop.label, "Stop making")
@@ -39,41 +42,102 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         question.buttons["Stop"].tap()
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["witly-creation-card-close"].waitForNonExistence(timeout: 5), "Its card goes too.")
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "The pill goes too.")
     }
     
-    func testSeveralOnOneLine() {
-        let app = open("creationsMaking")
-        openCard(app, title: "Making 2")
-        XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Still making your picture"].exists)
-        XCTAssertTrue(app.buttons["Still making your video"].exists)
-        attach(app, "Several-Page")
-    }
-    
-    func testOneReadyAndOneMaking() {
+    func testEachOfTwoOpensItsOwn() {
         let app = open("creationsReady")
-        openCard(app, title: "1 ready · 1 making")
-        XCTAssertTrue(app.buttons["Still making your video"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Just made"].exists)
-        attach(app, "One-Ready-Page")
+        let pill = pill(app, says: "1 ready · 1 making")
+        let pictures = app.buttons.matching(identifier: "witly-making-picture")
+        XCTAssertEqual(pictures.allElementsBoundByIndex.map(\.label), ["Meme ready, open in Make", "Making your video, open in Make"])
+        for picture in pictures.allElementsBoundByIndex {
+            XCTAssertGreaterThanOrEqual(picture.frame.width, 43.9)
+            XCTAssertGreaterThanOrEqual(picture.frame.height, 43.9)
+        }
+        
+        // The words open the one that is being made.
+        pill.tap()
+        XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(app.buttons["witly-creation-stop"].waitForNonExistence(timeout: 5))
+        
+        // Once the other one was opened, only this one is left.
+        pictures.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["witly-creation-send"].waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(self.pill(app, says: "Making your video").exists)
+    }
+    
+    func testTwoAtOnce() {
+        _ = pill(open("creationsMaking"), says: "Making 2")
+    }
+    
+    func testReadySaysSoAndThenOnlyItsPictureStays() {
+        let app = open("making-finish")
+        let pill = pill(app, says: "Picture ready")
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 6))
+        let picture = app.buttons["witly-making-picture"]
+        XCTAssertTrue(picture.exists)
+        XCTAssertEqual(picture.label, "Picture ready, open in Make")
+        attach(app, "Only-The-Picture")
+        picture.tap()
+        XCTAssertTrue(app.buttons["witly-creation-send"].waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(picture.waitForNonExistence(timeout: 5), "It was opened.")
+    }
+    
+    /// The app doesn't know the price that was agreed to any more, so the Make sheet asks.
+    func testTryAgain() {
+        let app = open("creation-not-made", switches: ["WITLY_MAKE"])
+        let again = app.buttons["witly-making-try-again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 20))
+        XCTAssertEqual(again.label, "Nothing was made, try again")
+        attach(app, "Nothing-Was-Made")
+        again.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
+        attach(app, "Try-Again")
+    }
+    
+    func testChats() {
+        let app = open("making-chats", switches: ["WITLY_INBOX"])
+        let pill = pill(app, says: "Making your picture")
+        pill.tap()
+        XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(pill.waitForExistence(timeout: 5))
+        // The list doesn't take the swipe.
+        swipe(pill, by: -60)
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5))
+        attach(app, "Chats-After-Swipe")
+    }
+    
+    func testYou() {
+        _ = pill(open("making-you", switches: ["WITLY_BAR", "WITLY_BOARD"]), says: "Making your picture")
+    }
+    
+    func testAskWitly() {
+        _ = pill(open("making-ask", switches: ["WITLY_BAR", "WITLY_ASK"]), says: "Making your picture")
     }
     
     // MARK: - Helpers
     
-    private func openCard(_ app: XCUIApplication, title: String) {
-        let card = app.buttons["witly-creation-card-open"]
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
-        XCTAssertTrue(card.label.hasPrefix(title), card.label)
-        attach(app, "Card")
-        card.tap()
+    private func pill(_ app: XCUIApplication, says title: String) -> XCUIElement {
+        let pill = app.buttons.matching(identifier: "witly-making-open").matching(NSPredicate(format: "label == %@", "\(title), open in Make")).firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 20), title)
+        attach(app, "Pill")
+        return pill
     }
     
-    private func open(_ screen: String) -> XCUIApplication {
+    private func swipe(_ element: XCUIElement, by distance: CGFloat) {
+        let start = element.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)))
+    }
+    
+    private func open(_ screen: String, switches: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
-            .merging(["WITLY_CREATIONS", "WITLY_IDEA_CARD", "WITLY_LOOK"].map { ($0, "1") }) { $1 }
+            .merging((["WITLY_CREATIONS", "WITLY_IDEA_CARD", "WITLY_LOOK"] + switches).map { ($0, "1") }) { $1 }
         app.launch()
         return app
     }

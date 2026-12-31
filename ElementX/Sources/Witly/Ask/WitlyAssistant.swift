@@ -31,6 +31,8 @@ enum WitlyAssistantAction {
 final class WitlyAssistant {
     let credits: WitlyCredits
     let creations: WitlyCreationStore
+    /// What the pill under the title of every page says about them.
+    @ObservationIgnored let making: WitlyMakingStatus
     /// Popular memes and GIFs, one for all screens.
     @ObservationIgnored let popular: WitlyPopular
     @ObservationIgnored let knows: WitlyKnows
@@ -59,8 +61,6 @@ final class WitlyAssistant {
     @ObservationIgnored var makeChatPicker: (() -> RoomSelectionScreenViewModel)?
     /// A chat shows one of Witly's sheets, which has to go before another can be shown.
     @ObservationIgnored var isPanelPresented = false
-    /// The open chats that show themselves when something for them is ready.
-    @ObservationIgnored var chatsWithDelivery: Set<String> = []
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
@@ -96,6 +96,7 @@ final class WitlyAssistant {
         credits = WitlyCredits(load: loadCredits)
         creations = WitlyCreationStore(service: creationService, memory: creationMemory, counts: ideaCounts,
                                        pollingInterval: creationPollingInterval)
+        making = WitlyMakingStatus(store: creations)
         knows.openMessage = { [actions] source in
             actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
         }
@@ -235,12 +236,6 @@ final class WitlyAssistant {
     func offersAnotherChat(for creation: WitlyCreation, shownIn place: Destination) -> Bool {
         guard let roomID = creations.roomID(of: creation) else { return false }
         return destination(of: creation, shownIn: place).roomID == roomID
-    }
-    
-    /// Whether its chat is open and shows it above the message field, so that nothing else has to tell that it is ready.
-    func isShownInItsChat(_ creation: WitlyCreation) -> Bool {
-        guard let roomID = creations.roomID(of: creation), chatsWithDelivery.contains(roomID) else { return false }
-        return creations.deliveries(in: roomID).contains { $0.id == creation.id }
     }
     
     func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {

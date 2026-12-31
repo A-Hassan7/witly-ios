@@ -231,10 +231,11 @@ struct WitlyFieldMascotButton: View {
     }
     
     private var value: String {
-        if state == .think {
-            UntranslatedL10n.screenWitlyAskStepThinking
+        // It also thinks while something is made, whether there is an idea or not.
+        if viewModel.hasWaitingIdea {
+            UntranslatedL10n.screenWitlyIdeasReady
         } else {
-            viewModel.hasWaitingIdea ? UntranslatedL10n.screenWitlyIdeasReady : ""
+            state == .think ? UntranslatedL10n.screenWitlyAskStepThinking : ""
         }
     }
 }

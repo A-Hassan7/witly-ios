@@ -54,8 +54,14 @@ struct WitlyCreationPage: View {
         .background(WitlyTokens.paper)
         .navigationTitle(UntranslatedL10n.screenWitlyCreationsOneTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { handler.isShown = true }
-        .onDisappear { handler.isShown = false }
+        .onAppear {
+            handler.isShown = true
+            assistant.making.pageOpened(id)
+        }
+        .onDisappear {
+            handler.isShown = false
+            assistant.making.pageClosed(id)
+        }
         .task {
             if assistant.credits.remaining == nil {
                 await assistant.credits.refresh()

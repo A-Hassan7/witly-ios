@@ -179,11 +179,16 @@
 "screen_witly_creations_card_edit" = "Tap to edit your description.";
 /* A kind in small letters, such as "Making your meme…". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_card_making" = "Making your %1$@…";
-/* Several in one chat: how many are ready, and how many are still being made. */
+/* Several at once: how many are ready, and how many are still being made. */
 "screen_witly_creations_card_several_making" = "Making %1$d";
-"screen_witly_creations_card_several_ready" = "%1$d ready";
 "screen_witly_creations_card_several_both" = "%1$d ready · %2$d making";
 "screen_witly_creations_card_keep_chatting" = "You can keep chatting.";
+/* In the pill under the title. A kind in small letters, such as "Making your picture". Localazy: change %x$@ -> %x$s */
+"screen_witly_making_title" = "Making your %1$@";
+/* For VoiceOver, such as "Picture ready, open in Make". Localazy: change %x$@ -> %x$s */
+"screen_witly_making_open" = "%1$@, open in Make";
+/* For VoiceOver. On the screen it is "Nothing was made · Try again". */
+"screen_witly_making_failed_label" = "Nothing was made, try again";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_used" = "Used %1$@ credits";
 /* The credits that are left. Localazy: change %x$@ -> %x$s */

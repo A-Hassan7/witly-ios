@@ -6,7 +6,7 @@
 import Foundation
 import Observation
 
-/// What this phone remembers about creations, by their id: which it asked for and still has to show in their chat, how the
+/// What this phone remembers about creations, by their id: which it asked for and still has to show in the pill, how the
 /// user liked them, and what was counted. Nothing of it leaves the phone, and no words, chats or pictures are in it.
 @Observable
 final class WitlyCreationMemory {
@@ -17,7 +17,7 @@ final class WitlyCreationMemory {
     
     private nonisolated struct Entry: Codable {
         var date: Date
-        /// Asked for on this phone, and neither sent nor put away since.
+        /// Asked for on this phone, and neither opened, sent nor put away since.
         var isAwaited = false
         /// Asked for on this phone, also after it was put away. Nil in what was saved before this was.
         var isOwn: Bool?
@@ -61,7 +61,7 @@ final class WitlyCreationMemory {
         defaults.removeObject(forKey: key)
     }
     
-    // MARK: - In its chat
+    // MARK: - In the pill
     
     func isAwaited(_ id: WitlyCreation.ID) -> Bool {
         entries[id]?.isAwaited ?? false
@@ -79,7 +79,7 @@ final class WitlyCreationMemory {
         }
     }
     
-    /// It isn't shown in its chat any more.
+    /// It isn't shown any more.
     func putAway(_ id: WitlyCreation.ID) {
         guard isAwaited(id) else { return }
         change(id) { $0.isAwaited = false }
