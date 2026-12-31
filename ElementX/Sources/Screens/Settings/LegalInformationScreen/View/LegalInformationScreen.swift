@@ -18,10 +18,12 @@ struct LegalInformationScreen: View {
             Section {
                 ListRow(label: .plain(title: L10n.commonCopyright),
                         kind: .button { openURL(context.viewState.copyrightURL) })
-                ListRow(label: .plain(title: L10n.commonAcceptableUsePolicy),
-                        kind: .button { openURL(context.viewState.acceptableUseURL) })
-                ListRow(label: .plain(title: L10n.commonPrivacyPolicy),
-                        kind: .button { openURL(context.viewState.privacyURL) })
+                if WitlyDevOnly.showsPolicies { // WITLY SEAM (no Element links): Element's own texts.
+                    ListRow(label: .plain(title: L10n.commonAcceptableUsePolicy),
+                            kind: .button { openURL(context.viewState.acceptableUseURL) })
+                    ListRow(label: .plain(title: L10n.commonPrivacyPolicy),
+                            kind: .button { openURL(context.viewState.privacyURL) })
+                }
             }
         }
         .compoundList()

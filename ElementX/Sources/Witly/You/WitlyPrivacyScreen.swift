@@ -12,6 +12,7 @@ struct WitlyPrivacyScreen: View {
     let context: WitlyPrivacySecurityScreenViewModel.Context
     let analytics: AnalyticsSettingsScreenViewModel.Context
     let model: WitlyBoardModel
+    var hasPolicies = WitlyDevOnly.showsPolicies
     let onOpen: (WitlySetting) -> Void
     
     @State private var isTestingNotePresented = false
@@ -29,13 +30,17 @@ struct WitlyPrivacyScreen: View {
                 WitlyToggleRow(icon: .compound(\.locationPin), title: UntranslatedL10n.screenWitlyAskAreaSettingTitle,
                                isOn: Binding { context.viewState.usesGeneralArea } set: { context.send(viewAction: .useGeneralArea($0)) })
             }
-            WitlyBoardGroup(title: UntranslatedL10n.screenWitlyPrivacySecurityDataSharingSectionTitle) {
-                if context.viewState.showShareAnalytics {
-                    WitlyToggleRow(icon: .compound(\.chart), title: UntranslatedL10n.screenWitlyPrivacySecurityShareAnalytics,
-                                   note: UntranslatedL10n.screenWitlyPrivacyAnalyticsNote,
-                                   isOn: Binding { analytics.enableAnalytics } set: { _ in analytics.send(viewAction: .toggleAnalytics) })
+            if context.viewState.showShareAnalytics || hasPolicies {
+                WitlyBoardGroup(title: UntranslatedL10n.screenWitlyPrivacySecurityDataSharingSectionTitle) {
+                    if context.viewState.showShareAnalytics {
+                        WitlyToggleRow(icon: .compound(\.chart), title: UntranslatedL10n.screenWitlyPrivacySecurityShareAnalytics,
+                                       note: UntranslatedL10n.screenWitlyPrivacyAnalyticsNote,
+                                       isOn: Binding { analytics.enableAnalytics } set: { _ in analytics.send(viewAction: .toggleAnalytics) })
+                    }
+                    if hasPolicies {
+                        WitlyBoardRow(icon: .compound(\.info), title: L10n.commonPrivacyPolicy, leads: false) { isTestingNotePresented = true }
+                    }
                 }
-                WitlyBoardRow(icon: .compound(\.info), title: L10n.commonPrivacyPolicy, leads: false) { isTestingNotePresented = true }
             }
         }
         .onAppear { model.updateFromPhone() }
