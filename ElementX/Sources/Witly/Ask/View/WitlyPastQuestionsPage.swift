@@ -42,8 +42,7 @@ struct WitlyPastQuestionsPage: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 12)
-            // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-            .simultaneousGesture(TapGesture())
+            .witlySteadyButtons()
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         .background(WitlyTokens.paper.ignoresSafeArea())
@@ -112,7 +111,7 @@ struct WitlyPastQuestionsPage: View {
     
     private func row(_ conversation: WitlyAskPastConversation) -> some View {
         HStack(spacing: 8) {
-            Button {
+            WitlySteadyButton {
                 Task {
                     guard await list.open(conversation) else { return }
                     if let onOpened {
@@ -143,7 +142,7 @@ struct WitlyPastQuestionsPage: View {
                 ProgressView()
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
             } else {
-                Button { confirm(.one(conversation)) } label: {
+                WitlySteadyButton { confirm(.one(conversation)) } label: {
                     CompoundIcon(\.delete)
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .foregroundStyle(WitlyTokens.danger)

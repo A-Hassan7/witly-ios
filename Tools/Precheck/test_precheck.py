@@ -126,6 +126,7 @@ class RuleTests(Case):
         self.assertEqual(found(page(send)), [(APP, 4)])
         self.assertEqual(found(page("WitlyThingButton(title: name) { viewModel.make(kind) }")), [(APP, 4)])
         self.assertEqual(found(page(send, "\n        .witlySteadyButtons()")), [])
+        self.assertEqual(found(page(send, "\n        .witlySteadyButtons(hasSwitch: true)")), [])
         self.assertEqual(found(page("WitlyMainButton(title: name) { context.send(viewAction: .close) }")), [])
         # The button is the same, but nothing around it is steady any more.
         self.assertEqual(found(page(send), page(send, "\n        .witlySteadyButtons()") ), [(APP, 4)])

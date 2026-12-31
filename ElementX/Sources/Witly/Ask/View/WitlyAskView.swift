@@ -45,6 +45,8 @@ struct WitlyAskView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
+                    // The tool to make something can be in the conversation.
+                    .witlySteadyButtons(hasSwitch: true)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .environment(\.witlyScrollTo) { proxy.scrollTo($0) }
@@ -305,7 +307,7 @@ struct WitlyAskIntroduction: View {
     }
     
     private func exampleButton(_ example: String) -> some View {
-        Button { onAsk(example) } label: {
+        WitlySteadyButton { onAsk(example) } label: {
             HStack(spacing: 8) {
                 Text(example)
                     .font(.compound.bodyMD)
@@ -328,7 +330,7 @@ struct WitlyAskIntroduction: View {
     }
     
     private var createCard: some View {
-        Button(action: onCreate) {
+        WitlySteadyButton(action: onCreate) {
             HStack(spacing: 12) {
                 CompoundIcon(\.image, size: .small, relativeTo: .compound.bodyMD)
                     .foregroundStyle(WitlyBrand.colorScheme.accentText)
