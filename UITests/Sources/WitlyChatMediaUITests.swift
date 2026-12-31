@@ -31,7 +31,7 @@ final class WitlyChatMediaUITests: XCTestCase {
             let app = open(screen)
             let item = findItem(title, in: app)
             item.tap()
-            XCTAssertTrue(becomesTrue { !(item.exists && item.isHittable) }, "\(title) did nothing")
+            XCTAssertTrue(infoButton(in: app).waitForExistence(timeout: 10), "\(title) did nothing")
             attach(app, "\(screen)-Tap")
             XCTAssertFalse(detailsBar(in: app).exists)
         }
@@ -61,49 +61,40 @@ final class WitlyChatMediaUITests: XCTestCase {
         }
     }
     
-    /// Its details open, and it looks as before: no other speed, no other place in it, and it doesn't play.
     func testHoldingAVoiceMessage() {
-        for part in Part.allCases {
-            for duration in [1, 2.5] {
-                let app = open("chatFiles")
-                let voice = findVoiceMessage(in: app)
-                let before = look(of: voice)
-                part.place(on: voice).press(forDuration: duration)
-                let details = detailsBar(in: app)
-                XCTAssertTrue(details.waitForExistence(timeout: 5), "Holding the \(part) for \(duration) seconds didn't open the details")
-                Thread.sleep(forTimeInterval: 1.5)
-                attach(app, "Voice-Hold-\(part)-\(duration)")
-                close(details, in: app)
-                XCTAssertTrue(becomesTrue { voice.isHittable })
-                // A message that loads shows it after two seconds.
-                Thread.sleep(forTimeInterval: 1)
-                XCTAssertTrue(becomesTrue { self.look(of: voice) == before }, "Holding the \(part) for \(duration) seconds also tapped it")
-            }
-        }
+        checkHoldingAVoiceMessage(for: 1)
+    }
+    
+    /// A test of its own, as one may only take two minutes.
+    func testHoldingAVoiceMessageForLong() {
+        checkHoldingAVoiceMessage(for: 2.5)
     }
     
     /// Four taps, so that it ends with the speed from before.
     func testTappingTheSpeed() {
         let app = open("chatFiles")
         let voice = findVoiceMessage(in: app)
-        let first = look(of: voice)
+        let first = speed(of: voice)
+        XCTAssertTrue(first.contains("×"), "The voice message has to say its speed, not \(first)")
         var last = first
         for _ in 0..<4 {
             Part.speed.place(on: voice).tap()
-            XCTAssertTrue(becomesTrue { self.look(of: voice) != last }, "A tap has to change the speed")
-            last = look(of: voice)
+            XCTAssertTrue(becomesTrue { self.speed(of: voice) != last }, "A tap has to change the speed")
+            last = speed(of: voice)
         }
         attach(app, "Voice-Speed")
         XCTAssertEqual(last, first)
         XCTAssertFalse(detailsBar(in: app).exists)
     }
     
-    /// The made-up message never comes, so its button shows that it loads.
+    /// The made-up message never comes, so its button shows that it loads, after two seconds.
     func testTappingPlay() {
         let app = open("chatFiles")
         let voice = findVoiceMessage(in: app)
         let before = look(of: voice)
         Part.play.place(on: voice).tap()
+        // Until then it only looks pressed.
+        Thread.sleep(forTimeInterval: 3)
         XCTAssertTrue(becomesTrue { self.look(of: voice) != before }, "A tap has to play it")
         attach(app, "Voice-Play")
         XCTAssertFalse(detailsBar(in: app).exists)
@@ -138,12 +129,36 @@ final class WitlyChatMediaUITests: XCTestCase {
         }
     }
     
+    /// Its details open, and it looks as before: no other speed, no other place in it, and it doesn't play.
+    private func checkHoldingAVoiceMessage(for duration: TimeInterval) {
+        for part in Part.allCases {
+            let app = open("chatFiles")
+            let voice = findVoiceMessage(in: app)
+            let before = look(of: voice)
+            part.place(on: voice).press(forDuration: duration)
+            let details = detailsBar(in: app)
+            XCTAssertTrue(details.waitForExistence(timeout: 5), "Holding the \(part) for \(duration) seconds didn't open the details")
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Voice-Hold-\(part)-\(duration)")
+            close(details, in: app)
+            XCTAssertTrue(becomesTrue { voice.isHittable })
+            // A message that loads shows it after two seconds.
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(becomesTrue { self.look(of: voice) == before }, "Holding the \(part) for \(duration) seconds also tapped it")
+        }
+    }
+    
     private func findVoiceMessage(in app: XCUIApplication) -> XCUIElement {
         let voice = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Voice message")).firstMatch
         XCTAssertTrue(voice.waitForExistence(timeout: 20))
         // Until the page stands.
         Thread.sleep(forTimeInterval: 1.5)
         return voice
+    }
+    
+    /// VoiceOver reads it after the name, such as "1.5×".
+    private func speed(of voice: XCUIElement) -> String {
+        voice.value as? String ?? ""
     }
     
     private func look(of voice: XCUIElement) -> Data {
@@ -168,7 +183,7 @@ final class WitlyChatMediaUITests: XCTestCase {
         
         // The next finger counts again.
         item.tap()
-        XCTAssertTrue(becomesTrue { !(item.exists && item.isHittable) }, "\(title) did nothing after it was held")
+        XCTAssertTrue(infoButton(in: app).waitForExistence(timeout: 10), "\(title) did nothing after it was held")
         XCTAssertFalse(details.exists)
     }
     
@@ -179,7 +194,7 @@ final class WitlyChatMediaUITests: XCTestCase {
         drawSideways(from: item.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.5)), by: distance)
         attach(app, "\(screen)-Sideways-\(Int(distance))")
         XCTAssertFalse(detailsBar(in: app).exists, "Going \(Int(distance)) points sideways from \(title) opened the details")
-        XCTAssertTrue(item.exists && item.isHittable, "Going \(Int(distance)) points sideways from \(title) opened it")
+        XCTAssertFalse(infoButton(in: app).exists, "Going \(Int(distance)) points sideways from \(title) opened it")
     }
     
     /// Slowly, longer than it takes to hold something.
@@ -197,6 +212,11 @@ final class WitlyChatMediaUITests: XCTestCase {
     
     private func detailsBar(in app: XCUIApplication) -> XCUIElement {
         app.navigationBars["File info"]
+    }
+    
+    /// Only there while a photo or file is open in full. Whether the page can still be tapped has no answer while one is opening.
+    private func infoButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Info"]
     }
     
     /// VoiceOver reads the size of a file after its name.
