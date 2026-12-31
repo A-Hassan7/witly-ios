@@ -15,6 +15,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private let encryption: Encryption
     private let witlyKeepCode: ((String) async -> Void)? // WITLY SEAM (kept-code)
     private let witlyBackupIsCertain: (() -> Void)? // WITLY SEAM (own-devices)
+    private let witlyBackupChoice: WitlyBackupChoice? // WITLY SEAM (backup-off)
     
     private let recoveryStateSubject = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
     private let keyBackupStateSubject = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.unknown)
@@ -38,10 +39,12 @@ class SecureBackupController: SecureBackupControllerProtocol {
         keyBackupStateSubject.asCurrentValuePublisher()
     }
     
-    init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil, witlyBackupIsCertain: (() -> Void)? = nil) {
+    init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil, witlyBackupIsCertain: (() -> Void)? = nil,
+         witlyBackupChoice: WitlyBackupChoice? = nil) {
         self.encryption = encryption
         self.witlyKeepCode = witlyKeepCode
         self.witlyBackupIsCertain = witlyBackupIsCertain
+        self.witlyBackupChoice = witlyBackupChoice
         
         backupStateListenerTaskHandle = encryption.backupStateListener(listener: SDKListener.onMainActor { [weak self] state in
             guard let self else { return }
@@ -65,6 +68,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             
             MXLog.info("Key backup state changed to: \(state), setting local state to \(keyBackupStateSubject.value)")
             
+            witlyCheckResumedBackup(state) // WITLY SEAM (backup-off): before the next line, as it ends an earlier look.
             if case .unknown = state {
                 updateBackupStateFromRemote()
             }
@@ -105,6 +109,31 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private func witlyOpenedRecovery() {
         if encryption.backupState() == .enabled {
             witlyBackupIsCertain?()
+        }
+    }
+    
+    /// WITLY SEAM (backup-off): the SDK reports a backup as enabled that the user has switched off, see `WitlyBackupChoice`.
+    private var witlyIsBackupLeftOver = false
+    private var witlyLastBackupState = BackupState.unknown
+    
+    /// A backup that is made or opened passes through other states first. One that comes out of nothing is only remembered.
+    private func witlyCheckResumedBackup(_ state: BackupState) {
+        let isResumed = state == .enabled && [.unknown, .resuming].contains(witlyLastBackupState)
+        witlyLastBackupState = state
+        witlyIsBackupLeftOver = false
+        remoteBackupStateTask = nil // Its answer would be about the state before.
+        guard isResumed, let witlyBackupChoice else { return }
+        
+        remoteBackupStateTask = Task { [weak self] in
+            // The phone knows it at once, also offline. The homeserver has the last word.
+            for ask in [witlyBackupChoice.isOffOnPhone, witlyBackupChoice.isOffOnServer] {
+                guard let isOff = await ask() else { continue }
+                guard let self, !Task.isCancelled else { return }
+                guard isOff != witlyIsBackupLeftOver else { continue }
+                MXLog.info("The resumed key backup is switched off for the account: \(isOff)")
+                witlyIsBackupLeftOver = isOff
+                keyBackupStateSubject.send(isOff ? .unknown : .enabled)
+            }
         }
     }
     
@@ -152,6 +181,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             return .failure(.failedDisablingBackup)
         }
         
+        witlyBackupIsCertain?() // WITLY SEAM (backup-off): an unfinished repair would make a new one.
         return .success(())
     }
     
@@ -250,6 +280,11 @@ class SecureBackupController: SecureBackupControllerProtocol {
                 MXLog.info("Enabling recovery")
             } else {
                 MXLog.info("Resetting recovery key")
+            }
+            
+            // WITLY SEAM (backup-off): the SDK would take the deleted backup for a working one, and the key would open nothing.
+            if witlyIsBackupLeftOver {
+                try await encryption.enableBackups()
             }
             
             let keyUploadErrored = Mutex(false)

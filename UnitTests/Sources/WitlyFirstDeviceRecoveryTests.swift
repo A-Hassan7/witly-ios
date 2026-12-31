@@ -91,6 +91,27 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(!recovery().isUnfinished)
     }
     
+    /// After a set-up that is finished, and one that was cut off before anything was written.
+    @Test(arguments: [true, false])
+    func aBackupThatTheUserSwitchedOffIsNotMadeAgain(isFinished: Bool) async throws {
+        becomeVerified()
+        server.state.withLock { $0.isBackupLocked = !isFinished }
+        await signUp()
+        #expect(recovery().isUnfinished == !isFinished)
+        server.state.withLock {
+            // What the SDK's switch leaves on the homeserver.
+            ($0.backup, $0.isBackupLocked, $0.isBackupKept, $0.isBackupDeleted) = (.unknown, false, false, true)
+            ($0.remote, $0.recovery, $0.isSwitchedOff) = (.absent, .disabled, true)
+        }
+        let calls = server.enableCalls
+        
+        let setup = openApp()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(server.enableCalls == calls)
+        server.state.withLock { #expect($0.isSwitchedOff && !$0.isShown) }
+        withExtendedLifetime(setup) { }
+    }
+    
     // MARK: Who may set it up
     
     @Test(arguments: [RecoveryState.disabled, .incomplete, .enabled])

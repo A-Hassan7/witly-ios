@@ -192,7 +192,7 @@ final nonisolated class WitlyBackupLetGo: Sendable {
         defaults.string(forKey: Self.key(userID, deviceID))?.isEmpty == false
     }
     
-    /// The SDK got the key of the account's backup, and uploads all keys of the phone to it.
+    /// The SDK got the key of the account's backup, and uploads all keys of the phone to it. Or the user has switched it off.
     func backupIsCertain(userID: String, deviceID: String) {
         guard isBackupUncertain(userID: userID, deviceID: deviceID) else { return }
         defaults.removeObject(forKey: Self.key(userID, deviceID))
