@@ -251,16 +251,10 @@ struct WitlyPopularTests {
         defer { files.removeAll() }
         let item = PopularFake.item("cat", kind: .gif)
         var isSent = false
-        var sent: (file: URL, roomID: String?)?
-        let cancellable = actions.sink { action in
-            if case .send(let file, let roomID) = action {
-                sent = (file, roomID)
-            }
-        }
-        defer { cancellable.cancel() }
-        
-        try await popular.send(item, foundWith: "karaoke", to: "!a:b", through: actions) { isSent = true }
-        let (file, roomID) = try #require(sent)
+        let sending = Sending(actions)
+        let task = Task { try await popular.send(item, foundWith: "karaoke", to: "!a:b", through: actions) { isSent = true } }
+        try await waitUntil { sending.sent != nil }
+        let (file, roomID) = try #require(sending.sent)
         #expect(roomID == "!a:b")
         #expect(file.lastPathComponent == "GIF.gif")
         #expect(try Data(contentsOf: file) == Data("hd.gif".utf8))
@@ -271,23 +265,23 @@ struct WitlyPopularTests {
         #expect(isSent)
         await klipy.waitUntilShared()
         #expect(await klipy.shared == ["cat karaoke"])
+        WitlySendAtOnce.finish(file)
+        try await task.value
     }
     
     @Test("One that was popular is shared without words, and a meme is a picture")
     func sendMeme() async throws {
         defer { files.removeAll() }
-        var file: URL?
-        let cancellable = actions.sink { action in
-            if case .send(let sent, nil) = action {
-                file = sent
-            }
-        }
-        defer { cancellable.cancel() }
-        try await popular.send(PopularFake.item("dog", kind: .meme), foundWith: "", to: nil, through: actions) { }
-        #expect(file?.lastPathComponent == "Meme.png")
-        try WitlySentFiles.sent([#require(file)])
+        let sending = Sending(actions)
+        let task = Task { try await popular.send(PopularFake.item("dog", kind: .meme), foundWith: "", to: "!a:b", through: actions) { } }
+        try await waitUntil { sending.sent != nil }
+        let file = try #require(sending.sent?.file)
+        #expect(file.lastPathComponent == "Meme.png")
+        WitlySentFiles.sent([file])
         await klipy.waitUntilShared()
         #expect(await klipy.shared == ["dog nil"])
+        WitlySendAtOnce.finish(file)
+        try await task.value
     }
     
     @Test("Nothing opens when the page was closed while the picture was loading")
@@ -296,7 +290,7 @@ struct WitlyPopularTests {
         var hasOpened = false
         let cancellable = actions.sink { _ in hasOpened = true }
         defer { cancellable.cancel() }
-        let task = Task { try await popular.send(PopularFake.item("cat", kind: .gif), foundWith: "", to: nil, through: actions) { } }
+        let task = Task { try await popular.send(PopularFake.item("cat", kind: .gif), foundWith: "", to: "!a:b", through: actions) { } }
         await klipy.waitUntilAsked(times: 1)
         task.cancel()
         await klipy.release("hd.gif")
@@ -307,10 +301,15 @@ struct WitlyPopularTests {
     
     @Test("What was put aside for sending goes with the account")
     func signOut() async throws {
-        try await popular.send(PopularFake.item("cat", kind: .gif), foundWith: "", to: nil, through: actions) { }
+        let sending = Sending(actions)
+        let task = Task { try await popular.send(PopularFake.item("cat", kind: .gif), foundWith: "", to: "!a:b", through: actions) { } }
+        try await waitUntil { sending.sent != nil }
         #expect(FileManager.default.fileExists(atPath: files.popular.path(percentEncoded: false)))
         files.removeAll()
         #expect(!FileManager.default.fileExists(atPath: files.popular.path(percentEncoded: false)))
+        // The page is gone too, which ends the wait for its chat.
+        task.cancel()
+        try await task.value
     }
     
     @Test("The largest that loads quickly is sent, else the smallest a chat app takes, else a still", arguments: [
@@ -334,6 +333,19 @@ struct WitlyPopularTests {
         #expect(await klipy.reported == ["cat offensive"])
         await klipy.fail(with: .failed)
         await #expect(throws: WitlyKlipyError.failed) { try await popular.report(item) }
+    }
+}
+
+/// Takes what is sent, as its chat does. The test says when it is there.
+private final class Sending {
+    private(set) var sent: (file: URL, roomID: String)?
+    private var cancellable: AnyCancellable?
+    
+    init(_ actions: PassthroughSubject<WitlyAssistantAction, Never>) {
+        cancellable = actions.sink { [weak self] action in
+            guard case .sendAtOnce(let file, let roomID) = action, WitlySendAtOnce.take([file]) != nil else { return }
+            self?.sent = (file, roomID)
+        }
     }
 }
 

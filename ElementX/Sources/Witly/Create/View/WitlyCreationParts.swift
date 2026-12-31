@@ -16,7 +16,11 @@ final class WitlyCreationHandler {
         case cancel(WitlyMakeForm.Notice)
     }
     
+    /// The chat picker is open for this one.
+    var choosingID: WitlyCreation.ID?
     private(set) var isBusy = false
+    /// The chat that the user picked for one, in place of its own.
+    private var chosen: (chat: WitlyAssistant.Destination, id: WitlyCreation.ID)?
     private(set) var savedID: WitlyCreation.ID?
     /// What there is to say, about which creation, and whether that was still being made.
     private var said: (note: Note, id: WitlyCreation.ID, isInProgress: Bool)?
@@ -29,16 +33,44 @@ final class WitlyCreationHandler {
         self.assistant = assistant
     }
     
-    /// Opens the media preview of the chat, or asks which chat first. It counts as sent once the user presses send there.
-    func send(_ creation: WitlyCreation, to roomID: String?) {
+    /// Sends it at once if the button names the chat. Otherwise the user picks one first, and the button then names that one.
+    func send(_ creation: WitlyCreation, to destination: WitlyAssistant.Destination) {
+        if let roomID = destination.namedRoomID {
+            send(creation, to: roomID)
+        } else {
+            choosingID = creation.id
+        }
+    }
+    
+    /// Closes what it was sent from, and opens the chat. It counts as sent once it is there.
+    func send(_ creation: WitlyCreation, to roomID: String) {
+        let store = assistant.creations
+        guard !isBusy(with: creation) else { return }
+        store.sendingIDs.insert(creation.id)
         withMarkedCopy(of: creation) { [weak self, assistant] file in
             guard self?.isShown == true else { return }
             WitlySentFiles.whenSent(file) { [weak store = assistant.creations, id = creation.id] in
                 guard let store, let creation = store.creation(id: id) else { return }
                 store.sent(creation)
             }
-            assistant.actions.send(.send(file: file, roomID: roomID))
+            await WitlySendAtOnce.send(file, to: roomID, through: assistant.actions)
+        } finally: {
+            store.sendingIDs.remove(creation.id)
         }
+    }
+    
+    /// Also while another screen sends it.
+    func isBusy(with creation: WitlyCreation) -> Bool {
+        isBusy || assistant.creations.sendingIDs.contains(creation.id)
+    }
+    
+    func choose(_ chat: WitlyAssistant.Destination, for id: WitlyCreation.ID) {
+        chosen = (chat, id)
+    }
+    
+    /// Where Send goes: to the chat that the user has picked, else to its own.
+    func goal(of creation: WitlyCreation, insteadOf destination: WitlyAssistant.Destination) -> WitlyAssistant.Destination {
+        chosen?.id == creation.id ? chosen?.chat ?? destination : destination
     }
     
     func save(_ creation: WitlyCreation) {
@@ -114,8 +146,9 @@ final class WitlyCreationHandler {
     
     // MARK: - Private
     
-    private func withMarkedCopy(of creation: WitlyCreation, _ action: @escaping (URL) async -> Void) {
+    private func withMarkedCopy(of creation: WitlyCreation, _ action: @escaping (URL) async -> Void, finally: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
+            defer { finally() }
             do {
                 let file = try await assistant.creations.file(for: creation)
                 try await action(WitlyCreationMedia.markedCopy(of: file, kind: creation.kind, label: UntranslatedL10n.screenWitlyCreateMadeWithAi))
@@ -151,6 +184,18 @@ final class WitlyCreationHandler {
         Task {
             await action()
             isBusy = false
+        }
+    }
+}
+
+extension View {
+    /// The chat picker for "Send to a chat" and "Send to another chat".
+    func witlyChoosesChat(for handler: WitlyCreationHandler, assistant: WitlyAssistant) -> some View {
+        let id = handler.choosingID
+        return witlyChoosesChat(isPresented: .init { id != nil } set: { handler.choosingID = $0 ? id : nil }, assistant: assistant) { chat in
+            if let id {
+                handler.choose(chat, for: id)
+            }
         }
     }
 }

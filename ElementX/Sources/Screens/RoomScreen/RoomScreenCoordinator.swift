@@ -283,6 +283,10 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         witlySuggestionsViewModel.showIdeas()
     }
     
+    func showWitlyEnd() { // WITLY SEAM (send-at-once)
+        timelineViewModel.context.send(viewAction: .scrollToBottom)
+    }
+    
     func clearMessageSelection() {
         timelineViewModel.clearMessageSelection()
     }

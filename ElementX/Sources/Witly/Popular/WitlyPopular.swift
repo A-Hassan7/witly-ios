@@ -51,12 +51,11 @@ final class WitlyPopular {
         try await ask { try await $0.report(item, reason: .offensive) }
     }
     
-    /// Opens the media preview of the chat, or asks which chat first. It counts as sent once the user presses send there, and only then
-    /// KLIPY hears of it.
+    /// Closes the page, opens the chat and sends it there. KLIPY hears of it once it is sent. Returns after that, or once the page is gone.
     /// - Parameters:
     ///   - words: the search that found it. Empty if it was among the popular ones.
     ///   - onSent: is called once it is really sent.
-    func send(_ item: WitlyKlipyItem, foundWith words: String, to roomID: String?, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
+    func send(_ item: WitlyKlipyItem, foundWith words: String, to roomID: String, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
               onSent: @escaping () -> Void) async throws {
         guard let (file, format) = item.fileToSend else { throw WitlyKlipyError.failed }
         let round = files.round
@@ -68,7 +67,7 @@ final class WitlyPopular {
             Task { try? await client?.shared(item, foundWith: words.isEmpty ? nil : words) }
             onSent()
         }
-        actions.send(.send(file: copy, roomID: roomID))
+        await WitlySendAtOnce.send(copy, to: roomID, through: actions)
     }
     
     // MARK: - Private
@@ -83,7 +82,7 @@ final class WitlyPopular {
         }
     }
     
-    /// The media preview takes a file. It is still read while it is being sent, so an older one goes with the next one.
+    /// A chat takes a file. It is still read while it is being sent, so an older one goes with the next one.
     private static func write(_ picture: Data, as name: String, in folder: URL) throws -> URL {
         let manager = FileManager.default
         for old in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? [] {

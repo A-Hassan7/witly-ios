@@ -193,16 +193,19 @@ struct WitlyInlineCreation: View {
     }
     
     var body: some View {
+        let goal = handler.goal(of: creation, insteadOf: destination)
         VStack(alignment: .leading, spacing: 6) {
-            WitlyCreationCard(creation: creation, store: assistant.creations, isBusy: handler.isBusy, sendTitle: destination.sendTitle,
+            WitlyCreationCard(creation: creation, store: assistant.creations, isBusy: handler.isBusy(with: creation), sendTitle: goal.sendTitle,
                               onOpen: { isOpen = true },
-                              onSend: { handler.send(creation, to: destination.namedRoomID) },
-                              onSendElsewhere: destination.offersAnotherChat ? { handler.send(creation, to: nil) } : nil,
+                              onSend: { handler.send(creation, to: goal) },
+                              onSendElsewhere: goal.offersAnotherChat ? { handler.choosingID = creation.id } : nil,
                               onCancel: { handler.cancel(creation, onStopped: onRemoved) })
             WitlyCreationNote(creation: creation, handler: handler, onCreations: showCreations)
         }
         .onAppear { handler.isShown = true }
         .onDisappear { handler.isShown = false }
+        // On a view of its own, beside the sheet below.
+        .background { Color.clear.witlyChoosesChat(for: handler, assistant: assistant) }
         .sheet(isPresented: $isOpen, onDismiss: openNextDraft) {
             ElementNavigationStack {
                 WitlyCreationPage(id: creation.id, assistant: assistant, place: destination, onClose: { isOpen = false }, onCreations: showCreations, onOpenTool: { draft in

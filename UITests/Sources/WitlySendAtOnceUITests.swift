@@ -1,0 +1,112 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// Send with the name of a chat on it, on made-up data: the picture is in that chat, once, without Element's preview.
+/// From the page for popular ones: `WitlyPopularUITests`.
+@MainActor
+final class WitlySendAtOnceUITests: XCTestCase {
+    func testTheCardInTheChat() {
+        let app = open("creation-ready")
+        let send = app.buttons["witly-creation-card-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        send.doubleTap()
+        Self.assertIsSentOnce(in: app)
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5), "The card goes once it is sent.")
+        attach(app, "Sent-From-Card")
+    }
+    
+    func testTheSheetOfTheCard() {
+        let app = open("creation-ready")
+        openSheet(app)
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertEqual(send.label, "Send to Priya")
+        send.doubleTap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+        Self.assertIsSentOnce(in: app)
+        attach(app, "Sent-From-Sheet")
+    }
+    
+    /// Over the inbox, so the chat opens too.
+    func testYourCreation() {
+        let app = open("app-creation")
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        XCTAssertEqual(send.label, "Send to Priya")
+        send.doubleTap()
+        Self.assertIsSentOnce(in: app)
+        attach(app, "Sent-From-Your-Creation")
+    }
+    
+    func testAnotherChat() {
+        let app = open("app-creation")
+        let another = app.buttons["Send to another chat"]
+        XCTAssertTrue(another.waitForExistence(timeout: 20))
+        another.tap()
+        let chat = app.buttons[A11yIdentifiers.roomSelectionScreen.roomName("Mum")].firstMatch
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        attach(app, "Choose-Another-Chat")
+        chat.tap()
+        XCTAssertTrue(chat.waitForNonExistence(timeout: 5))
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertEqual(send.label, "Send to Mum", "Nothing is sent yet, and the page is still there.")
+        attach(app, "Another-Chat-Chosen")
+        send.tap()
+        Self.assertIsSentOnce(in: app)
+        attach(app, "Sent-To-Another-Chat")
+    }
+    
+    func testOneThatFailsStandsInTheChat() {
+        let app = open("creation-ready", setting: ["WITLY_SEND": "failed"])
+        let send = app.buttons["witly-creation-card-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        send.tap()
+        Self.assertIsSentOnce(in: app)
+        let isNotSent = NSPredicate(format: "label CONTAINS 'Not sent'")
+        XCTAssertTrue(app.descendants(matching: .any).matching(isNotSent).firstMatch.waitForExistence(timeout: 5))
+        attach(app, "Not-Sent")
+    }
+    
+    // MARK: - Helpers
+    
+    /// For every way to send.
+    static func assertIsSentOnce(in app: XCUIApplication, line: UInt = #line) {
+        let pictures = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Image'"))
+        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 15), "It is in the chat.", line: line)
+        // Long enough for a second one.
+        RunLoop.current.run(until: .now.addingTimeInterval(3))
+        // A message can be there with what is around it.
+        let frames = pictures.allElementsBoundByIndex.map(\.frame)
+        let messages = frames.filter { frame in !frames.contains { $0 != frame && frame.contains($0) } }
+        XCTAssertEqual(Set(messages.map(\.debugDescription)).count, 1, line: line)
+        XCTAssertLessThan(messages.first?.maxY ?? .infinity, app.windows.firstMatch.frame.maxY, "It is in sight.", line: line)
+        XCTAssertFalse(app.buttons[A11yIdentifiers.mediaUploadPreviewScreen.send].exists, "Element's preview stays away.", line: line)
+    }
+    
+    private func openSheet(_ app: XCUIApplication) {
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'ready'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+    }
+    
+    private func open(_ screen: String, setting: [String: String] = [:]) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
+            .merging(["WITLY_CREATIONS", "WITLY_IDEA_CARD", "WITLY_LOOK"].map { ($0, "1") }) { $1 }
+            .merging(setting) { $1 }
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

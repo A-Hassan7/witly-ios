@@ -1,0 +1,78 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import Foundation
+
+/// Pictures and videos that go into a chat without Element's media preview, as the button that was tapped has named the chat.
+///
+/// `RoomFlowCoordinator` takes each of them once, so that nothing is sent twice.
+enum WitlySendAtOnce {
+    private enum Step {
+        case onItsWay, inItsChat
+    }
+    
+    /// Our server isn't asked for its limit, as that needs a connection. What is too big for it is refused, and stands in the chat as not
+    /// sent. Not `.max`, which is more than the export of a video can count.
+    private static let maxUploadSize: UInt = 1 << 30
+    
+    private static var steps: [URL: Step] = [:]
+    
+    /// Returns once the file is sent or can't be any more, so that its button can stay busy until then.
+    /// - Parameter limit: how long it may take to close the sheets and to open the chat. If that takes longer, Element's preview opens.
+    static func send(_ file: URL, to roomID: String, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
+                     atMost limit: Duration = .seconds(30)) async {
+        steps[file] = .onItsWay
+        actions.send(.sendAtOnce(file: file, roomID: roomID))
+        let end = ContinuousClock.now + limit
+        // Cancelled with the sheet that it was sent from. The file goes on its way.
+        while let step = steps[file], !Task.isCancelled {
+            if step == .onItsWay, ContinuousClock.now > end {
+                steps[file] = nil
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+    
+    /// The file that a chat was opened for, if it is one of these. Only the first time.
+    static func take(_ files: [URL]) -> URL? {
+        guard files.count == 1, let file = files.first, steps[file] == .onItsWay else { return nil }
+        steps[file] = .inItsChat
+        return file
+    }
+    
+    /// Sends a file that was taken. From then on it is a message like any other: one that fails says "Not sent" in the chat.
+    /// - Parameters:
+    ///   - sender: the chat's own timeline. `TimelineController` would empty the message field too.
+    ///   - willSend: is called right before the message is there.
+    static func deliver(_ file: URL, to sender: MediaSenderProtocol, preprocessor: MediaUploadingPreprocessor,
+                        userIndicatorController: UserIndicatorControllerProtocol, willSend: () -> Void) async {
+        defer { finish(file) }
+        switch await preprocessor.processMedia(at: [file], maxUploadSize: maxUploadSize) {
+        case .success(let media):
+            willSend()
+            switch await sender.sendMedia(media, caption: nil, galleryEnabled: false) {
+            case .success:
+                WitlySentFiles.sent([file])
+            case .failure:
+                WitlyLog.error("create: a file didn't get into its chat")
+                userIndicatorController.submitIndicator(.init(title: L10n.screenMediaUploadPreviewErrorFailedSending))
+            }
+        case .failure:
+            WitlyLog.error("create: couldn't prepare a file for its chat")
+            userIndicatorController.submitIndicator(.init(title: L10n.screenMediaUploadPreviewErrorFailedProcessing))
+        }
+    }
+    
+    /// It is in its chat, or can't get there.
+    static func finish(_ file: URL) {
+        steps[file] = nil
+    }
+    
+    /// At a sign-out.
+    static func forgetAll() {
+        steps = [:]
+    }
+}

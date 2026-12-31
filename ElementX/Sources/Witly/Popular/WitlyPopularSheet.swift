@@ -17,6 +17,8 @@ struct WitlyPopularSheet: View {
         let words: String
         let isFromFirstSearch: Bool
         var isReport = false
+        /// The chat that the user picked for it, where there was none.
+        var chosen: WitlyAssistant.Destination?
     }
     
     let assistant: WitlyAssistant
@@ -27,6 +29,7 @@ struct WitlyPopularSheet: View {
     
     @State private var search: WitlyPopularSearch
     @State private var opened: Opened?
+    @State private var isChoosingChat = false
     /// What came of a report.
     @State private var notice: String?
     @State private var detent = Self.lowDetent
@@ -52,7 +55,7 @@ struct WitlyPopularSheet: View {
                 .allowsHitTesting(opened == nil)
                 .accessibilityHidden(opened != nil)
             if let opened {
-                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, sendTitle: opened.isReport ? nil : destination.sendTitle,
+                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, sendTitle: opened.isReport ? nil : (opened.chosen ?? destination).sendTitle,
                                      onBack: { close() }, onConfirm: { try await confirm(opened) })
             }
         }
@@ -62,6 +65,7 @@ struct WitlyPopularSheet: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
+        .witlyChoosesChat(isPresented: $isChoosingChat, assistant: assistant) { opened?.chosen = $0 }
         .onAppear { search.start() }
         .onDisappear { search.stop() }
         .task(id: notice) {
@@ -108,10 +112,12 @@ struct WitlyPopularSheet: View {
             try Task.checkCancellation()
             close()
             notice = words
-        } else {
+        } else if let roomID = (opened.chosen ?? destination).namedRoomID {
             // This also closes the sheet, as every way out of one of Witly's sheets does.
-            try await assistant.popular.send(opened.item, foundWith: opened.words, to: destination.namedRoomID, through: assistant.actions,
+            try await assistant.popular.send(opened.item, foundWith: opened.words, to: roomID, through: assistant.actions,
                                              onSent: opened.isFromFirstSearch ? onSent : { })
+        } else {
+            isChoosingChat = true
         }
     }
 }

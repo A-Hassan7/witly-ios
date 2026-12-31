@@ -163,12 +163,12 @@ final class WitlyPopularUITests: XCTestCase {
         let send = app.buttons["witly-popular-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
-        send.tap()
-        XCTAssertTrue(send.waitForNonExistence(timeout: 10), "The sheet goes, for the preview of the chat.")
-        attach(app, "Popular-Sent-To-Preview")
+        send.doubleTap()
+        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
+        attach(app, "Popular-Sent")
     }
     
-    /// The page is over the Make sheet then, and both have to go for the preview of the chat.
+    /// The page is over the Make sheet then, and both have to go for the chat.
     func testSendingFromTheMakeSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
         let sticker = app.buttons["witly-idea-peek"]
@@ -193,8 +193,31 @@ final class WitlyPopularUITests: XCTestCase {
         send.tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
         XCTAssertTrue(title.waitForNonExistence(timeout: 5), "The Make sheet goes too.")
-        XCTAssertTrue(app.buttons[A11yIdentifiers.mediaUploadPreviewScreen.send].waitForExistence(timeout: 10), "The chat's preview opens.")
+        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
         attach(app, "Popular-Sent-From-Make")
+    }
+    
+    /// The name comes from the picked chat, and only the second tap on Send sends.
+    func testChoosingAChatFirst() {
+        let app = open("popular-no-chat")
+        let item = app.buttons["Preview Just one song"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        assertBecomesTrue { send.isEnabled }
+        XCTAssertEqual(send.label, "Send to a chat")
+        send.tap()
+        
+        let chat = app.buttons[A11yIdentifiers.roomSelectionScreen.roomName("Priya")].firstMatch
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons[A11yIdentifiers.roomSelectionScreen.share].exists)
+        attach(app, "Popular-Choose-Chat")
+        chat.tap()
+        XCTAssertTrue(chat.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Just one song"].exists, "The same one is still open.")
+        assertBecomesTrue { send.label == "Send to Priya" && send.isHittable }
+        attach(app, "Popular-Chat-Chosen")
     }
     
     // MARK: - Helpers

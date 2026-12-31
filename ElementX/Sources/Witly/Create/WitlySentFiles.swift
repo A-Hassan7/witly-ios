@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// Tells when Element's media preview has really sent a file that Witly handed to it. Opening the preview isn't sending yet.
+/// Tells when a file of Witly's is in its chat, sent at once or from Element's media preview. Opening the preview isn't sending yet.
 enum WitlySentFiles {
     private static var waiting: [URL: () -> Void] = [:]
     
@@ -13,7 +13,7 @@ enum WitlySentFiles {
         waiting[file] = action
     }
     
-    /// Called by `MediaUploadPreviewScreenViewModel`, for any files.
+    /// Called by `WitlySendAtOnce`, and by `MediaUploadPreviewScreenViewModel` for any files.
     static func sent(_ files: [URL]) {
         files.forEach { waiting.removeValue(forKey: $0)?() }
     }
@@ -21,5 +21,6 @@ enum WitlySentFiles {
     /// At a sign-out, those that were never sent.
     static func forgetAll() {
         waiting = [:]
+        WitlySendAtOnce.forgetAll()
     }
 }
