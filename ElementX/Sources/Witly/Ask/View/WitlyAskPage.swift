@@ -91,7 +91,7 @@ struct WitlyAskPage: View {
             header
                 // Over a chat Element's message stands below this bar, as on every page there.
                 .witlySaysConnection(room == nil ? WitlyPageSignal.ask : nil)
-                .witlyConnectionLine(room == nil ? WitlyPageSignal.ask : nil)
+                .witlyConnectionLine(WitlyPageSignal.ask, isOverAChat: room != nil)
             messages
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }

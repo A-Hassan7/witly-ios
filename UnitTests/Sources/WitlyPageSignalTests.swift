@@ -55,13 +55,21 @@ struct WitlyPageSignalTests {
         #expect(places.isShown.value)
     }
     
-    @Test("Without a connection of its own, as Ask Witly over a chat, a page has no line and says nothing")
-    func overAChat() async throws {
-        network.send(.unreachable)
-        try await waitUntil { connection.shown == .noSignal }
-        try await showPage(hasLine: false)
+    @Test("Ask Witly over a chat leaves the message to Element and keeps its room free, at every text size", arguments: [DynamicTypeSize.large, .accessibility5])
+    func overAChat(textSize: DynamicTypeSize) async throws {
+        try await showPage(isOverAChat: true, textSize: textSize)
         #expect(abs(gap) < 1)
+        
+        network.send(.unreachable)
+        let message = UIHostingController(rootView: UserIndicatorToastView(indicator: .init(title: "No signal")).dynamicTypeSize(textSize))
+        let height = message.sizeThatFits(in: window.bounds.size).height
+        #expect(height > 30)
+        try await waitUntil { abs(gap - 8 - height) < 1 }
         #expect(!places.isShown.value)
+        #expect(spoken.texts.isEmpty)
+        
+        network.send(.reachable)
+        try await waitUntil { abs(gap) < 1 }
     }
     
     // MARK: - VoiceOver
@@ -152,7 +160,9 @@ struct WitlyPageSignalTests {
     
     /// Built as the two pages are.
     private struct Page: View {
-        let connection: WitlyChatConnection?
+        let connection: WitlyChatConnection
+        let isOverAChat: Bool
+        let textSize: DynamicTypeSize
         let places: WitlyInboxesOnScreen
         let title: UIView
         let next: UIView
@@ -161,11 +171,11 @@ struct WitlyPageSignalTests {
             VStack(spacing: 0) {
                 Part(view: title)
                     .frame(height: 44)
-                    .witlyConnectionLine(connection)
+                    .witlyConnectionLine(connection, isOverAChat: isOverAChat)
                 Part(view: next)
             }
-            .dynamicTypeSize(.large)
-            .witlySaysConnection(connection, in: places)
+            .dynamicTypeSize(textSize)
+            .witlySaysConnection(isOverAChat ? nil : connection, in: places)
         }
     }
     
@@ -174,16 +184,16 @@ struct WitlyPageSignalTests {
         next.convert(next.bounds, to: window).minY - title.convert(title.bounds, to: window).maxY
     }
     
-    private func page(hasLine: Bool = true) -> UIViewController {
-        UIHostingController(rootView: Page(connection: hasLine ? connection : nil, places: places, title: title, next: next))
+    private func page(isOverAChat: Bool = false, textSize: DynamicTypeSize = .large) -> UIViewController {
+        UIHostingController(rootView: Page(connection: connection, isOverAChat: isOverAChat, textSize: textSize, places: places, title: title, next: next))
     }
     
-    private func showPage(hasLine: Bool = true) async throws {
-        pages.viewControllers = [page(hasLine: hasLine)]
+    private func showPage(isOverAChat: Bool = false, textSize: DynamicTypeSize = .large) async throws {
+        pages.viewControllers = [page(isOverAChat: isOverAChat, textSize: textSize)]
         pages.setNavigationBarHidden(true, animated: false)
         window.rootViewController = pages
         window.isHidden = false
-        try await waitUntil { next.window != nil && next.bounds.height > 0 && (!hasLine || connection.place.isSeen) }
+        try await waitUntil { next.window != nil && next.bounds.height > 0 && (isOverAChat || connection.place.isSeen) }
     }
     
     private func waitUntil(_ condition: () -> Bool) async throws {

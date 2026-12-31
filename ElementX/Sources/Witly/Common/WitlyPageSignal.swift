@@ -25,15 +25,11 @@ enum WitlyPageSignalA11yIdentifiers {
 extension View {
     /// The line about the connection right below this title. While there is nothing to say it takes no room, and else the page moves down.
     /// It has no space below it: the pill of what is being made brings its own.
-    @ViewBuilder
-    func witlyConnectionLine(_ connection: WitlyChatConnection?) -> some View {
-        if let connection {
-            VStack(spacing: 0) {
-                self
-                WitlyPageSignalLine(connection: connection)
-            }
-        } else {
+    /// - Parameter isOverAChat: Element's message stands here then (`WitlyConnectionNotice`), and the page only keeps the room for it.
+    func witlyConnectionLine(_ connection: WitlyChatConnection, isOverAChat: Bool = false) -> some View {
+        VStack(spacing: 0) {
             self
+            WitlyPageSignalLine(connection: connection, isOverAChat: isOverAChat)
         }
     }
     
@@ -54,17 +50,24 @@ struct WitlyPageSignalLine: View {
     static let space: CGFloat = 6
     
     @ObservedObject var connection: WitlyChatConnection
+    private let isOverAChat: Bool
     @State private var shown: WitlyConnectionTrouble?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    init(connection: WitlyChatConnection) {
+    init(connection: WitlyChatConnection, isOverAChat: Bool = false) {
         self.connection = connection
+        self.isOverAChat = isOverAChat
         _shown = State(initialValue: connection.shown)
     }
     
     var body: some View {
         VStack(spacing: 0) {
-            if let shown {
+            if let shown, isOverAChat {
+                // As high as the message at every text size.
+                UserIndicatorToastView(indicator: .init(title: shown.text))
+                    .hidden()
+                    .padding(.top, WitlyConnectionNotice.Spot.gap)
+            } else if let shown {
                 Text(shown.text)
                     .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)

@@ -160,7 +160,11 @@ final class WitlyChatSignalUITests: XCTestCase {
         // The buttons beside the title, which are as high as the sheet's own bar.
         checkIsBelow(app.buttons["New question"].firstMatch, message, in: app)
         attach(app, "Signal-\(screen)-Sheet")
-        app.buttons["Back to Priya"].firstMatch.tap()
+        // The first thing on the page, which makes room for the message.
+        let back = app.buttons["Back to Priya"].firstMatch
+        XCTAssertTrue(becomesTrue { back.frame.minY >= message.frame.maxY - 0.5 }, "\(message.frame) is over \(back.frame)")
+        XCTAssertTrue(back.isHittable)
+        back.tap()
         XCTAssertTrue(message.waitForNonExistence(timeout: 10))
     }
     
