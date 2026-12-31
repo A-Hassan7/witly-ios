@@ -1354,6 +1354,60 @@ extension WitlyBarTests {
     }
 }
 
+// MARK: - A quick tap in the search
+
+extension WitlyBarTests {
+    /// Before the field has opened, which takes half a second. iOS 27.0 lost the chat then, and later ones too.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test(arguments: [0, 100, 200, 400])
+    func aChatThatIsTappedWhileTheSearchOpensShows(milliseconds: Int) async throws {
+        let app = App()
+        let window = try await app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        try await Task.sleep(for: .milliseconds(milliseconds))
+        
+        // As the page does it.
+        let coordinator = try app.searchCoordinator()
+        search.open { coordinator.onOpen("1") }
+        
+        try await waitUntil { app.searchStack?.stackCoordinators.last is RoomScreenCoordinator }
+        try await waitUntil { window.rootViewController.map(pageCount) == 2 }
+        // It stays.
+        try await Task.sleep(for: .seconds(1))
+        #expect(window.rootViewController.map(pageCount) == 2)
+        #expect(search.isShown)
+    }
+    
+    /// The tap came too late.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func aChatDoesNotOpenOnceTheSearchWasLeft() async throws {
+        let app = App()
+        let window = try await app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        app.tabs.selectedTab = .chats
+        try await waitUntil { !search.isShown }
+        
+        var hasOpened = false
+        search.open { hasOpened = true }
+        
+        try await Task.sleep(for: .seconds(1))
+        #expect(!hasOpened)
+    }
+    
+    /// How many pages lie on top of each other on the screen, whatever the app thinks is open.
+    private func pageCount(in controller: UIViewController) -> Int {
+        let children = (controller as? UITabBarController)?.selectedViewController.map { [$0] } ?? controller.children
+        return max((controller as? UINavigationController)?.viewControllers.count ?? 0, children.map(pageCount).max() ?? 0)
+    }
+}
+
 extension WitlyBarTests {
     /// A new screen under Witly's sheets, which are still closing then, stayed empty.
     @Test(arguments: [false, true])

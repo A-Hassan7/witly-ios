@@ -70,6 +70,9 @@ final class WitlyChatSearch {
         case startsOver
     }
     
+    /// Of the page, whose field opens for half a second after the page.
+    @ObservationIgnored let motion = WitlyPageMotion()
+    
     @ObservationIgnored private var fieldTouchedAt: ContinuousClock.Instant?
     @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hasGivenUpCursor = false
@@ -150,6 +153,16 @@ final class WitlyChatSearch {
                     forget()
                 }
                 endWhenLeft()
+            }
+        }
+    }
+    
+    /// Opens a chat once the field stands. iOS 27.0 loses one that comes before that: the app has it open, but the page stays in front, and
+    /// then no other tap opens one either. Doesn't open it if the page was left meanwhile.
+    func open(_ action: @escaping () -> Void) {
+        motion.whenOver { [weak self] in
+            if self?.isShown == true {
+                action()
             }
         }
     }
@@ -298,6 +311,7 @@ struct WitlyChatSearchScreen: View {
         .background(WitlyTokens.paper)
         .background { WitlySearchFieldObserver(onClose: fieldClosed) }
         .background { WitlySearchFieldTouches { search.isFieldTouched = $0 } }
+        .background { WitlyPageMotionView(motion: search.motion) }
         .searchable(text: $search.typed, placement: .toolbarPrincipal, prompt: UntranslatedL10n.screenWitlyInboxFindPrompt)
         .searchFocused($isFocused)
         .autocorrectionDisabled()
@@ -354,9 +368,11 @@ struct WitlyChatSearchScreen: View {
     
     private func open(_ roomID: String) {
         search.isFieldTouched = false
-        onOpen(roomID)
-        // After that, as the search would end without a chat to open.
-        isFocused = false
+        search.open {
+            onOpen(roomID)
+            // After that, as the search would end without a chat to open.
+            isFocused = false
+        }
     }
 }
 

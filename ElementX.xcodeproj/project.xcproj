@@ -3815,6 +3815,7 @@
                     { "path": "WitlyInboxScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxTop.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxTopPace.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyPageMotion.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySearchFieldTouches.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
