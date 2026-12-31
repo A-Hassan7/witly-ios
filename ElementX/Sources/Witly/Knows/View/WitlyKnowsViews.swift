@@ -15,6 +15,7 @@ enum WitlyKnowsA11yIdentifiers {
     static let unlock = "witly-knows-unlock"
     static let list = "witly-knows-list"
     static let offListRow = "witly-knows-off_row"
+    static let listTryAgain = "witly-knows-list_try_again"
     static let forgetChat = "witly-knows-forget_chat"
     static let turnOff = "witly-knows-turn_off"
     static let turnOn = "witly-knows-turn_on"
@@ -396,7 +397,7 @@ struct WitlyKnowsEntryRow: View {
     
     var body: some View {
         WitlyKnowsSubjectRow(title: entry.chat.name,
-                             subtitle: entry.chat.isGroup ? UntranslatedL10n.screenWitlyKnowsGroupOf(entry.chat.peopleCount) : entry.firstLine,
+                             subtitle: entry.chat.isGroup && !entry.isFailed ? UntranslatedL10n.screenWitlyKnowsGroupOf(entry.chat.peopleCount) : entry.firstLine,
                              action: action) {
             RoomAvatarImage(avatar: entry.chat.avatar, avatarSize: .custom(40), mediaProvider: mediaProvider)
                 .accessibilityHidden(true)

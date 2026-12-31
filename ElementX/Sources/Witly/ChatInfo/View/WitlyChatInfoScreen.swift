@@ -59,6 +59,7 @@ struct WitlyChatInfoScreen: View {
                     lastRows
                 }
             }
+            .witlyRoomForConnection()
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.bottom, 24)
         }

@@ -12,7 +12,7 @@ import SwiftUI
 struct SendInviteConfirmationView: View {
     let userToInvite: UserToInvite
     let mediaProvider: MediaProviderProtocol?
-    var witlyName: String? // WITLY SEAM (groups): stands in place of the name and ID.
+    var witlyName: String? // WITLY SEAM (groups): a newer name than that of `userToInvite`.
     let onInvite: () -> Void
     
     @Environment(\.dismiss) private var dismiss
@@ -28,20 +28,17 @@ struct SendInviteConfirmationView: View {
         }
     }
     
-    private var subtitle: String {
-        let string: String
-        if let witlyName { // WITLY SEAM (groups)
-            string = witlyName
-        } else if let displayName = userToInvite.displayName {
-            string = L10n.commonNameAndId(displayName, userToInvite.id)
-        } else {
-            string = userToInvite.id
-        }
-        return if userToInvite.isUnknown {
+    var subtitle: String {
+        if userToInvite.isUnknown {
             L10n.screenBottomSheetCreateDmUnknownUserContent
         } else {
-            L10n.screenBottomSheetCreateDmMessage(string)
+            L10n.screenBottomSheetCreateDmMessage(witlyPerson)
         }
+    }
+    
+    /// WITLY SEAM (groups)
+    var witlyPerson: String {
+        UserProfile(userID: userToInvite.id, displayName: witlyName ?? userToInvite.displayName).witlyInvitedName
     }
     
     var body: some View {
@@ -74,6 +71,12 @@ struct SendInviteConfirmationView: View {
                     .font(.compound.headingMDBold)
                     .foregroundStyle(.compound.textPrimary)
                     .accessibilityAddTraits(.isHeader)
+                if userToInvite.isUnknown { // WITLY SEAM (groups): Element's words for a new contact don't say who it is.
+                    Text(witlyPerson)
+                        .multilineTextAlignment(.center)
+                        .font(.compound.bodyMDSemibold)
+                        .foregroundStyle(.compound.textPrimary)
+                }
                 Text(subtitle)
                     .multilineTextAlignment(.center)
                     .font(.compound.bodyMD)
