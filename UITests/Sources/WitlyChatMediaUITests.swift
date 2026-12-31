@@ -51,6 +51,9 @@ final class WitlyChatMediaUITests: XCTestCase {
         for (sender, name) in [("name", "Sally Sanderson"), ("number", "+44 7700 900123"), ("unknown", "Unknown person")] {
             let app = open("iconNames", settings: ["WITLY_ICON": "photo", "WITLY_SENDER": sender])
             XCTAssertTrue(infoButton(in: app).waitForExistence(timeout: 20))
+            // The bar above the photo.
+            attach(app, "Photo-Bar-\(sender)")
+            XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 5), name)
             infoButton(in: app).tap()
             XCTAssertTrue(detailsBar(in: app).waitForExistence(timeout: 10))
             // Until the sheet stands.
@@ -60,9 +63,7 @@ final class WitlyChatMediaUITests: XCTestCase {
                 XCTAssertTrue(app.staticTexts[words].firstMatch.exists, words)
             }
             XCTAssertTrue(app.buttons["Show in chat"].firstMatch.exists)
-            let addresses = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '@'")).allElementsBoundByIndex
-            // The bar of the photo behind the sheet is Element's.
-            XCTAssertFalse(addresses.contains { $0.frame.minY > detailsBar(in: app).frame.minY })
+            XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '@'")).firstMatch.exists)
         }
     }
     
