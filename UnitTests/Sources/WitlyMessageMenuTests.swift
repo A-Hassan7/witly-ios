@@ -479,18 +479,7 @@ struct WitlyMessageMenuTests {
     @Test("What was in the field before the edit comes back below the new quote", arguments: [false, true])
     func replyWhileEditingAfterWriting(isSuggest: Bool) {
         let draftService = ComposerDraftServiceMock(.init())
-        var draft: ComposerDraftProxy?
-        draftService.saveVolatileDraftClosure = { draft = $0 }
-        draftService.loadVolatileDraftClosure = { draft }
-        draftService.getReplyEventIDClosure = { .success(.init(details: .notLoaded(eventID: $0), isThreaded: false)) }
-        let composer = ComposerToolbarViewModel(roomProxy: JoinedRoomProxyMock(.init()),
-                                                wysiwygViewModel: WysiwygComposerViewModel(),
-                                                completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init()),
-                                                mediaProvider: MediaProviderMock(.init()),
-                                                mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                                userSettings: .mock(),
-                                                analyticsService: AnalyticsServiceMock(.init()),
-                                                composerDraftService: draftService)
+        let composer = makeComposer(keepingDraftsIn: draftService)
         composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
         composer.process(timelineAction: .setText(plainText: "My words", htmlText: nil))
         composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("$sent"), type: .default)))
@@ -505,6 +494,62 @@ struct WitlyMessageMenuTests {
         composer.process(timelineAction: .witlyIdeasPutAway)
         #expect(composer.state.composerMode.replyEventID == (isSuggest ? "$other" : "$text"))
         #expect(composer.context.plainComposerText.string == "My words")
+    }
+    
+    enum EndOfEdit: CaseIterable { case reply, suggest, cancel, sent }
+    
+    @Test("The text of an edit doesn't come back when the formatting bar was opened or closed during it", arguments: EndOfEdit.allCases, [false, true])
+    func formattingBarSwitchedWhileEditing(end: EndOfEdit, isDraftFormatted: Bool) async {
+        let editor = WysiwygComposerViewModel()
+        let composer = makeComposer(keepingDraftsIn: ComposerDraftServiceMock(.init()), editor: editor)
+        composer.context.composerFormattingEnabled = isDraftFormatted
+        composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
+        composer.process(timelineAction: .setText(plainText: "My words", htmlText: "My words"))
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("$sent"), type: .default)))
+        composer.process(timelineAction: .setText(plainText: "home by 8", htmlText: "home by 8"))
+        
+        // The view reports every switch of the bar, also one that a draft makes.
+        composer.context.composerFormattingEnabled = !isDraftFormatted
+        composer.process(viewAction: .didToggleFormattingOptions)
+        await nextMainTurn()
+        #expect((isDraftFormatted ? composer.context.plainComposerText.string : editor.content.markdown) == "home by 8")
+        
+        switch end {
+        case .reply:
+            _ = handledActions(of: .reply(isThread: false), on: text(), composer: composer)
+        case .suggest:
+            _ = handledActions(of: .suggestReply, on: text(), composer: composer)
+        case .cancel:
+            composer.process(viewAction: .cancelEdit)
+        case .sent:
+            composer.process(timelineAction: .clear)
+        }
+        #expect(composer.context.composerFormattingEnabled == isDraftFormatted)
+        composer.process(viewAction: .didToggleFormattingOptions)
+        await nextMainTurn()
+        #expect((isDraftFormatted ? editor.content.markdown : composer.context.plainComposerText.string) == "My words")
+        
+        // The user's own next switch takes the text along again.
+        composer.context.composerFormattingEnabled = !isDraftFormatted
+        composer.process(viewAction: .didToggleFormattingOptions)
+        await nextMainTurn()
+        #expect((isDraftFormatted ? composer.context.plainComposerText.string : editor.content.markdown) == "My words")
+    }
+    
+    @Test("Ideas that were put away take the quote back only while the text is the same", arguments: [false, true])
+    func bringIdeasBack(isTyping: Bool) {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
+        composer.context.plainComposerText = .init(string: "My words")
+        composer.process(timelineAction: .witlyReplyForIdeas(mode: reply(to: "$first")))
+        composer.process(timelineAction: .witlyIdeasPutAway)
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "My words, and more")
+        }
+        
+        composer.process(timelineAction: .witlyIdeasBroughtBack)
+        #expect(composer.state.composerMode == reply(to: isTyping ? "$other" : "$first"))
+        #expect(composer.context.plainComposerText.string == (isTyping ? "My words, and more" : "My words"))
     }
     
     @Test("Ideas about another message that are put away give the reply its own quote back")
@@ -856,6 +901,28 @@ struct WitlyMessageMenuTests {
                                        isViewSourceEnabled: isViewSourceEnabled, areThreadsEnabled: false, timelineKind: timelineKind,
                                        emojiProvider: EmojiProvider(userSettings: .mock()))
             .makeActions()
+    }
+    
+    private func makeComposer(keepingDraftsIn draftService: ComposerDraftServiceMock, editor: WysiwygComposerViewModel = .init()) -> ComposerToolbarViewModel {
+        var draft: ComposerDraftProxy?
+        draftService.saveVolatileDraftClosure = { draft = $0 }
+        draftService.loadVolatileDraftClosure = { draft }
+        draftService.getReplyEventIDClosure = { .success(.init(details: .notLoaded(eventID: $0), isThreaded: false)) }
+        return .init(roomProxy: JoinedRoomProxyMock(.init()),
+                     wysiwygViewModel: editor,
+                     completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init()),
+                     mediaProvider: MediaProviderMock(.init()),
+                     mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
+                     userSettings: .mock(),
+                     analyticsService: AnalyticsServiceMock(.init()),
+                     composerDraftService: draftService)
+    }
+    
+    /// After what the field has put off until then.
+    private func nextMainTurn() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
     }
     
     private func reply(to eventID: String) -> ComposerMode {

@@ -73,8 +73,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     }
     
     private var witlyReplaced: WitlyReplaced?
-    /// The reply to the message that the ideas are about, once they were put away.
-    private var witlyPutAwayMode: ComposerMode?
+    /// The reply to the message that the ideas are about, once they were put away, and what was in the field then.
+    private var witlyPutAway: (mode: ComposerMode, content: ComposerContent)?
+    /// What a draft switched the formatting bar to, until the view reports that switch.
+    private var witlyDraftFormatting: Bool?
     
     init(initialText: String? = nil,
          roomProxy: JoinedRoomProxyProtocol,
@@ -284,6 +286,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .selectedTextChanged:
             completionSuggestionService.processTextMessage(state.bindings.plainComposerText.string, selectedRange: context.viewState.bindings.selectedRange)
         case .didToggleFormattingOptions:
+            // WITLY SEAM (reply stays): a draft brings its own text. The other editor still has that of the edit.
+            let isFromDraft = witlyDraftFormatting == context.composerFormattingEnabled
+            witlyDraftFormatting = nil
+            guard !isFromDraft else { return }
             if context.composerFormattingEnabled {
                 guard !context.plainComposerText.string.isEmpty else {
                     return
@@ -303,7 +309,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .setMode(let mode):
             // WITLY SEAM (reply stays)
             witlyReplaced = nil
-            witlyPutAwayMode = nil
+            witlyPutAway = nil
             if state.composerMode.isComposingNewMessage, mode.isEdit {
                 handleSaveDraft(isVolatile: true)
             } else if state.composerMode.isEdit, mode.replyEventID != nil {
@@ -338,8 +344,9 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .witlyIdeasPutAway:
             witlyGoBackToReplaced()
         case .witlyIdeasBroughtBack:
-            guard let mode = witlyPutAwayMode, state.composerMode.replyEventID != nil else { return }
-            witlyReplyForIdeas(mode, focuses: false)
+            // Not once the text has changed: it was written for the message that the field replies to now.
+            guard let putAway = witlyPutAway, state.composerMode.replyEventID != nil, currentContent == putAway.content else { return }
+            witlyReplyForIdeas(putAway.mode, focuses: false)
         }
     }
     
@@ -364,6 +371,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     // MARK: - Private
     
     private func handleLoadDraft(_ draft: ComposerDraftProxy) {
+        // WITLY SEAM (reply stays)
+        let isFormatted = draft.htmlText != nil
+        witlyDraftFormatting = context.composerFormattingEnabled == isFormatted ? nil : isFormatted
+        
         if let html = draft.htmlText {
             context.composerFormattingEnabled = true
             DispatchQueue.main.async {
@@ -423,7 +434,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         } else {
             witlyReplaced = nil
         }
-        witlyPutAwayMode = nil
+        witlyPutAway = nil
         if focuses {
             set(mode: mode)
         } else {
@@ -437,7 +448,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         guard let replaced = witlyReplaced else { return }
         witlyReplaced = nil
         guard state.composerMode.replyEventID == replaced.ideasEventID, currentContent == replaced.content else { return }
-        witlyPutAwayMode = state.composerMode
+        witlyPutAway = (state.composerMode, replaced.content)
         // Not with `set(mode:)`, which brings the keyboard up.
         state.composerMode = replaced.mode
         if replaced.mode.isLoadingReply, let eventID = replaced.mode.replyEventID {

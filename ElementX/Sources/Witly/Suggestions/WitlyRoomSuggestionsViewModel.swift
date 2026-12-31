@@ -428,11 +428,14 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         hideEndedCards()
     }
     
-    /// The field replies to their message again too, or an idea would answer another one.
+    /// The field replies to their message again too, or an idea would answer another one. It doesn't once its text has changed. They are
+    /// then kept for "Suggest a reply".
     private func bringBackPutAway() {
         guard let ideaCard, let putAway, putAway.returnedTo == replyID, idea == nil, state.phase != .generating else { return }
         ideaCard.onBringBack?()
-        self.putAway = nil
+        if replyID == putAway.eventID {
+            self.putAway = nil
+        }
     }
     
     /// The message field can have its quote back before the chat has its messages.
