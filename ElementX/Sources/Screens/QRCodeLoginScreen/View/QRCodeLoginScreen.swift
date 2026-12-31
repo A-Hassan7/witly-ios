@@ -254,6 +254,7 @@ struct QRCodeLoginScreen: View {
                         
                         PINTextField(pinCode: $context.checkCodeInput, maxLength: 2, size: .medium)
                             .focused($checkCodeInputFocus)
+                            .witlyDialogField() // WITLY SEAM (dialog buttons)
                             .disabled(confirmCode.isSending)
                         
                         if case .confirmCode(.invalidCode) = context.viewState.state {

@@ -138,6 +138,35 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkItAnswersAfterSlowDrags([.init(screen: "encryptionReset", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
+    /// Where a code is typed in, before the keyboard is open.
+    func testSlowDragsWhereACodeIsEntered() {
+        checkItAnswersAfterSlowDrags([.init(screen: "enterRecoveryCode", button: "Confirm")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    /// Its button stays in place at every size but the accessibility ones. It is a full page, where nobody saw the app stop.
+    func testSlowDragsInTheLockPage() {
+        checkItAnswersAfterSlowDrags([.init(screen: "enterPIN", button: "Forgot PIN?")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    // MARK: - With the keyboard open
+    
+    func testTheRecoveryCodeAndItsButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "enterRecoveryCode", button: "Confirm"))
+    }
+    
+    func testThePasswordAndItsButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "encryptionResetPassword", button: "Reset identity"))
+    }
+    
+    func testTheNumberAndItsButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "connect", button: "Send me a code", environment: ["WITLY_CONNECT": "whatsAppNumber"]))
+    }
+    
+    /// The first of its two fields.
+    func testTheNameAndTheButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "connect", button: "Log in", environment: ["WITLY_CONNECT": "instagramLogin"]))
+    }
+    
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
     func testPullingDownWhatIsInALowSheetClosesIt() {
         let sheet = Sheet(screen: "chat-menu", button: "Chat info")
@@ -373,6 +402,46 @@ final class WitlySheetHeightUITests: XCTestCase {
                 XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(sheet.screen) doesn't answer")
                 attach(app, "\(sheet.screen)-\(size)-Dragged")
             }
+        }
+    }
+    
+    /// The first text field and the button have to show, and a slow pull must not stop the app. With the largest text there isn't room for both.
+    private func checkTheKeyboard(_ sheet: Sheet) throws {
+        executionTimeAllowance = 600
+        for size in [Size.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest] {
+            let app = open(sheet, size: size)
+            let name = "\(sheet.screen)-\(size)"
+            let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.secureTextFields.firstMatch
+            let keyboard = app.keyboards.firstMatch
+            if !keyboard.waitForExistence(timeout: 3) {
+                for _ in 0..<4 where !field.isHittable {
+                    app.swipeUp()
+                    Thread.sleep(forTimeInterval: 1)
+                }
+                field.tap()
+            }
+            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            // Until the page has scrolled.
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "\(name)-Keyboard")
+            
+            let bar = app.navigationBars.firstMatch
+            let button = button(sheet.button, in: app)
+            XCTAssertGreaterThanOrEqual(field.frame.minY, (bar.exists ? bar.frame.maxY : 20) - 0.5, "\(name): the text field is above what shows")
+            XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 0.5, "\(name): the keyboard covers the text field")
+            if size != .largest {
+                XCTAssertGreaterThanOrEqual(button.frame.minY, field.frame.maxY - 0.5, "\(name): the button covers the text field")
+                XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5, "\(name): the keyboard covers the button")
+            }
+            
+            let low = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.windows.firstMatch.frame.midX, dy: keyboard.frame.minY - 12))
+            let high = low.withOffset(.init(dx: 0, dy: -200))
+            for (start, end) in [(low, high), (low, high), (high, low)] {
+                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0)
+            }
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(name) doesn't answer")
+            attach(app, "\(name)-Keyboard-Dragged")
         }
     }
     

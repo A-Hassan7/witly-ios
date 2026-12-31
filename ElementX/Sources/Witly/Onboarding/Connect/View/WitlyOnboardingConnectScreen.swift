@@ -296,6 +296,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .multilineTextAlignment(.center)
                 
                 WitlyPhoneNumberField(value: $context.phoneNumber)
+                    .witlyDialogField()
             }
             .padding(.horizontal, 16)
         } bottomContent: {
@@ -396,6 +397,7 @@ struct WitlyOnboardingConnectScreen: View {
                     TextField("Username or email", text: $context.instagramUsername)
                         .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                                   accessibilityIdentifier: "witlyInstagramUsernameField"))
+                        .witlyDialogField()
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -404,6 +406,7 @@ struct WitlyOnboardingConnectScreen: View {
                     SecureField("Password", text: $context.instagramPassword)
                         .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                                   accessibilityIdentifier: "witlyInstagramPasswordField"))
+                        .witlyDialogField()
                         .textContentType(.password)
                         .submitLabel(.go)
                         .onSubmit { context.send(viewAction: .submitInstagramCredentials) }
@@ -482,11 +485,13 @@ struct WitlyOnboardingConnectScreen: View {
             SecureField(field.label, text: value)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .witlyDialogField()
                 .textContentType(.password)
         case .code:
             TextField(field.label, text: value)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .witlyDialogField()
                 .textContentType(.oneTimeCode)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
@@ -494,6 +499,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(field.label, text: value)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .witlyDialogField()
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         }
@@ -589,6 +595,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(UntranslatedL10n.screenWitlySlackEmailPlaceholder, text: $context.slackEmail)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlySlackEmailField"))
+                .witlyDialogField()
                 .witlySlackKeyboard(.email)
                 .submitLabel(.go)
                 .onSubmit { context.send(viewAction: .submitSlackEmail) }
@@ -605,6 +612,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(UntranslatedL10n.screenWitlySlackCodePlaceholder, text: $context.slackEmailCode)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlySlackCodeField"))
+                .witlyDialogField()
                 .witlySlackKeyboard(.asciiCode)
                 .multilineTextAlignment(.center)
                 .submitLabel(.go)
@@ -622,6 +630,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(UntranslatedL10n.screenWitlySlackMfaPlaceholder, text: $context.slackMFACode)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlySlackMFAField"))
+                .witlyDialogField()
                 .witlySlackKeyboard(.numberPad)
                 .multilineTextAlignment(.center)
         }

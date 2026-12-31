@@ -3750,6 +3750,7 @@
                     { "path": "WitlyClientRoomListing.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyCryptoIdentityStore.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyDialogButtons.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyDialogField.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyEncryptionAuthenticity.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyEncryptionReadiness.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyFirstDeviceRecovery.swift", "target-membership": [ "ElementX/compile-sources" ] },

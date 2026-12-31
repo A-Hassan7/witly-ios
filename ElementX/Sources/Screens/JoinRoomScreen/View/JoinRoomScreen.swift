@@ -137,6 +137,7 @@ struct JoinRoomScreen: View {
             HStack(spacing: 0) {
                 TextField(L10n.screenJoinRoomKnockMessageDescription, text: $context.knockMessage, axis: .vertical)
                     .focused($focus, equals: .knockMessage)
+                    .witlyDialogField() // WITLY SEAM (dialog buttons)
                     .onChange(of: context.knockMessage) { _, newValue in
                         context.knockMessage = String(newValue.prefix(maxKnockMessageLength))
                     }

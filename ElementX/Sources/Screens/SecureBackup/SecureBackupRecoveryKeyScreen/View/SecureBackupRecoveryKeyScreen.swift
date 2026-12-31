@@ -16,7 +16,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     private let textFieldIdentifier = "textFieldIdentifier"
     
     var body: some View {
-        FullscreenDialog {
+        FullscreenDialog(witlyButtons: witlyButtons) { // WITLY SEAM (dialog buttons)
             ScrollViewReader { reader in
                 mainContent
                     .onChange(of: focused) { _, newValue in
@@ -35,6 +35,14 @@ struct SecureBackupRecoveryKeyScreen: View {
         .presentationDetents([.large]) // When pushed on to a smaller sheet.
         .interactiveDismissDisabled()
         .alert(item: $context.alertInfo)
+    }
+    
+    /// WITLY SEAM (dialog buttons): the same before and after a code was entered.
+    private var witlyButtons: WitlyDialogButtons {
+        switch context.viewState.mode {
+        case .setupRecovery, .changeRecovery, .unknown: .scrollOnSmallPhone
+        case .fixRecovery, .checkRecovery: .scrollWithLargeText
+        }
     }
     
     private var mainContent: some View {
@@ -194,6 +202,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     private var checkRecoveryKeySection: some View {
         SecureField(L10n.screenRecoveryKeyConfirmKeyPlaceholder, text: $context.confirmationRecoveryKey)
             .focused($focused)
+            .witlyDialogField() // WITLY SEAM (dialog buttons)
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.screenRecoveryKeyCheckKeyTitle,
                                       footerText: context.viewState.keyValidity == .invalid ? L10n.screenRecoveryKeyConfirmErrorTitle : nil,
@@ -212,6 +221,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     private var confirmRecoveryKeySection: some View {
         SecureField(L10n.screenRecoveryKeyConfirmKeyPlaceholder, text: $context.confirmationRecoveryKey)
             .focused($focused)
+            .witlyDialogField() // WITLY SEAM (dialog buttons)
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.commonRecoveryKey,
                                       footerText: context.viewState.recoveryKeySubtitle,

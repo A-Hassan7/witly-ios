@@ -72,6 +72,7 @@ struct ServerSelectionScreen: View {
                                               footerText: Text(context.viewState.footerMessage),
                                               state: context.viewState.isShowingFooterError ? .error : .default,
                                               accessibilityIdentifier: A11yIdentifiers.changeServerScreen.server))
+                    .witlyDialogField() // WITLY SEAM (dialog buttons)
                     .keyboardType(.URL)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)

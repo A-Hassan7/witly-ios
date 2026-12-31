@@ -58,6 +58,7 @@ struct EncryptionResetPasswordScreen: View {
                 .background(Color.compound.bgSubtleSecondaryLevel0)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .focused($textFieldFocus)
+                .witlyDialogField() // WITLY SEAM (dialog buttons)
                 .submitLabel(.done)
                 .onSubmit {
                     context.send(viewAction: .submit)

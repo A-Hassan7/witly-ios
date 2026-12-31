@@ -11,14 +11,27 @@ import Testing
 struct WitlyDialogButtonsTests {
     @Test(arguments: [.xLarge, .xxLarge, .xxxLarge, .accessibility1, .accessibility5] as [DynamicTypeSize])
     func theyScrollWithLargeText(size: DynamicTypeSize) {
-        #expect(WitlyDialogButtons.scroll(at: size, isSmallPhone: false))
-        #expect(WitlyDialogButtons.scroll(at: size, isSmallPhone: true))
+        for isSmallPhone in [false, true] {
+            #expect(WitlyDialogButtons.scrollWithLargeText.scroll(at: size, isSmallPhone: isSmallPhone))
+            #expect(WitlyDialogButtons.scrollOnSmallPhone.scroll(at: size, isSmallPhone: isSmallPhone))
+            #expect(!WitlyDialogButtons.stay.scroll(at: size, isSmallPhone: isSmallPhone))
+        }
     }
     
     @Test(arguments: [.xSmall, .medium, .large] as [DynamicTypeSize])
-    func otherwiseOnlyOnASmallPhone(size: DynamicTypeSize) {
-        #expect(!WitlyDialogButtons.scroll(at: size, isSmallPhone: false))
-        #expect(WitlyDialogButtons.scroll(at: size, isSmallPhone: true))
+    func otherwiseOnlyOnASmallPhoneAndWhereThePageSaysSo(size: DynamicTypeSize) {
+        #expect(WitlyDialogButtons.scrollOnSmallPhone.scroll(at: size, isSmallPhone: true))
+        #expect(!WitlyDialogButtons.scrollOnSmallPhone.scroll(at: size, isSmallPhone: false))
+        #expect(!WitlyDialogButtons.scrollWithLargeText.scroll(at: size, isSmallPhone: true))
+        #expect(!WitlyDialogButtons.stay.scroll(at: size, isSmallPhone: true))
+    }
+    
+    /// The text field and all below it are to show, or the field goes to the upper edge.
+    @Test
+    func theFieldAndTheButtonsFitAboveTheKeyboard() {
+        #expect(WitlyDialogFieldPlace(top: 300, contentHeight: 560, height: 300).fitsWithButtons)
+        #expect(WitlyDialogFieldPlace(top: 300, contentHeight: 600, height: 300).fitsWithButtons)
+        #expect(!WitlyDialogFieldPlace(top: 300, contentHeight: 601, height: 300).fitsWithButtons)
     }
     
     @Test
