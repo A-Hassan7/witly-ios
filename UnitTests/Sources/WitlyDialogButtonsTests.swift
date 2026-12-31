@@ -166,38 +166,69 @@ struct WitlyDialogButtonsTests {
         #expect(asked == 2 + WitlyDialogScroll.mostTries)
     }
     
-    /// iOS puts the same part of the field and of the room it reckons with on each other. That room can be another than ours.
-    @Test("Where iOS stops above the upper edge the page asks for the field lower, until it is there, and where it stops right it doesn't",
-          arguments: [(20, 380), (20, 400), (20, 440), (64, 400), (0, 380)] as [(CGFloat, CGFloat)])
-    func theFieldBelowTheClock(tooFarUp: CGFloat, room: CGFloat) async throws {
+    /// Without a bar, with one, on a larger iPhone, and with a field that takes most of the room.
+    @Test("Where iOS goes on to the top of the screen, one more scroll puts the field below the clock",
+          arguments: [Room(inset: 20, height: 380), .init(inset: 64, height: 380), .init(inset: 106, height: 432),
+                      .init(inset: 64, height: 380, field: 300)])
+    func theFieldBelowTheClock(room: Room) async throws {
+        // iOS reckons with the room up to the top of the screen.
+        let rests = try await rests(in: room, tooFarUp: room.inset, height: room.height + room.inset)
+        #expect(rests == [300 + room.inset, 300])
+    }
+    
+    @Test("If iOS reckons with less room, the field gets closer to its place but never below it")
+    func theFieldGetsCloserFromOneSide() async throws {
+        let rests = try await rests(in: .init(inset: 64, height: 380), tooFarUp: 64, height: 380)
+        #expect(rests == rests.sorted(by: >))
+        #expect(try abs(#require(rests.last) - 300) <= WitlyDialogFieldPlace.slack)
+        #expect(rests.count <= WitlyDialogScroll.mostTries)
+    }
+    
+    @Test("Where iOS stops at the right place the page scrolls once")
+    func iOSStopsBelowTheClock() async throws {
+        #expect(try await rests(in: .init(inset: 20, height: 380), tooFarUp: 0, height: 380) == [300])
+    }
+    
+    @Test("What was measured doesn't count any more once the clock or the bar has another height, such as after turning the iPhone")
+    func anotherHeightOfTheClock() async throws {
         let scroll = WitlyDialogScroll()
-        let place = WitlyDialogFieldPlace(top: 300, bottom: 380, end: 900, height: 380)
-        let inset = max(tooFarUp, 20)
+        try await learn(scroll)
+        scroll.moved(to: 300, below: 20)
+        #expect(scroll.lower == 20)
+        scroll.moved(to: 300, below: 0)
+        #expect(scroll.lower == 0)
+    }
+    
+    @Test("If the layout changes while the page moves, where the page then rests still counts", arguments: [true, false])
+    func aLayoutThatChangesWhileThePageMoves(restsFirst: Bool) async throws {
+        let scroll = WitlyDialogScroll()
+        let field = UUID()
         var asked = 0
-        var scrolled: CGFloat = 0
-        scroll.placed(UUID(), at: place) { target in
-            #expect(target == .fieldAtTheTop)
-            asked += 1
-            scrolled = (place.top + tooFarUp - place.anchorAtTheTop(lower: scroll.lower).y * (room - 80)).rounded()
-        }
+        scroll.placed(field, at: .init(top: 300, bottom: 380, end: 900, height: 380)) { _ in asked += 1 }
         try await waitUntil { asked == 1 }
-        // It may take longer than the page is watched.
+        scroll.changed(isResting: false, isByHand: false)
+        // The bar for passwords comes late.
+        scroll.placed(field, at: .init(top: 300, bottom: 380, end: 900, height: 336)) { _ in asked += 1 }
+        if !restsFirst {
+            try await Task.sleep(for: WitlyDialogScroll.settleTime * 3)
+        }
+        scroll.moved(to: 320, below: 20)
+        scroll.changed(isResting: true, isByHand: false)
+        try await waitUntil { asked == 2 }
+        #expect(scroll.lower == 20)
+    }
+    
+    @Test("What was measured stays, also if VoiceOver later moves the page a little")
+    func aLittleWayLater() async throws {
+        let scroll = WitlyDialogScroll()
+        try await learn(scroll)
         let later = ContinuousClock.now + WitlyDialogScroll.watchTime + .milliseconds(1)
-        for _ in 0..<WitlyDialogScroll.mostTries {
+        for place in [300, 310] as [CGFloat] {
             scroll.changed(isResting: false, isByHand: false, at: later)
-            scroll.moved(to: scrolled, below: inset, at: later)
+            scroll.moved(to: place, below: 20, at: later)
             scroll.changed(isResting: true, isByHand: false, at: later)
         }
-        #expect(place.target(scrolled: scrolled) == nil)
-        #expect(asked <= WitlyDialogScroll.mostTries)
-        #expect((asked == 1) == (tooFarUp == 0))
-        
-        // Later the page is left where it is, such as by VoiceOver.
-        let before = asked
-        scroll.changed(isResting: false, isByHand: false, at: later)
-        scroll.moved(to: 310, below: inset, at: later)
-        scroll.changed(isResting: true, isByHand: false, at: later)
-        #expect(asked == before)
+        #expect(scroll.lower == 20)
     }
     
     @Test("If something else has moved the page far away, that says nothing about where iOS stops")
@@ -295,6 +326,14 @@ struct WitlyDialogButtonsTests {
     
     // MARK: - Helpers
     
+    nonisolated struct Room {
+        /// What the clock or a bar covers.
+        let inset: CGFloat
+        /// Between that and the keyboard.
+        let height: CGFloat
+        var field: CGFloat = 80
+    }
+    
     /// As high as the page for the password of "Reset identity".
     private struct PageWithAField: View {
         var buttonsHeight: CGFloat = 48
@@ -316,6 +355,40 @@ struct WitlyDialogButtonsTests {
                 Color.blue.frame(height: buttonsHeight)
             }
         }
+    }
+    
+    /// Where a page rests after each scroll that puts the field at the upper edge, until it leaves the field there. The right place is 300.
+    /// - Parameters:
+    ///   - tooFarUp: how far iOS goes on with `.top`.
+    ///   - height: of the room that iOS reckons with. It puts the same part of the field and of this room on each other.
+    private func rests(in room: Room, tooFarUp: CGFloat, height: CGFloat) async throws -> [CGFloat] {
+        let scroll = WitlyDialogScroll()
+        let place = WitlyDialogFieldPlace(top: 300, bottom: 300 + room.field, end: 900, height: room.height)
+        var rests: [CGFloat] = []
+        scroll.placed(UUID(), at: place) { target in
+            #expect(target == .fieldAtTheTop)
+            rests.append((300 + tooFarUp - place.anchorAtTheTop(lower: scroll.lower, inset: scroll.inset).y * (height - room.field)).rounded())
+        }
+        try await waitUntil { rests.count == 1 }
+        // It may take longer than the page is watched.
+        let later = ContinuousClock.now + WitlyDialogScroll.watchTime + .milliseconds(1)
+        for _ in 0...WitlyDialogScroll.mostTries {
+            scroll.changed(isResting: false, isByHand: false, at: later)
+            scroll.moved(to: rests[rests.count - 1], below: room.inset, at: later)
+            scroll.changed(isResting: true, isByHand: false, at: later)
+        }
+        return rests
+    }
+    
+    /// The page goes 20 points too far up, once.
+    private func learn(_ scroll: WitlyDialogScroll) async throws {
+        var asked = 0
+        scroll.placed(UUID(), at: .init(top: 300, bottom: 380, end: 900, height: 380)) { _ in asked += 1 }
+        try await waitUntil { asked == 1 }
+        scroll.changed(isResting: false, isByHand: false)
+        scroll.moved(to: 320, below: 20)
+        scroll.changed(isResting: true, isByHand: false)
+        try #require(asked == 2)
     }
     
     private func textField(in view: UIView) -> UITextField? {
