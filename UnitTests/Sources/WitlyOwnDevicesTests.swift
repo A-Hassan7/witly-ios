@@ -289,7 +289,169 @@ struct WitlyOwnDevicesTests {
         try await loggedOut.fulfill()
     }
     
+    // MARK: Messages that were never sent
+    
+    @Test
+    func everythingInTheSendQueuesIsCounted() async throws {
+        let client = ClientSDKMock(.init(userID: Self.session.userId, session: Self.session))
+        let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        client.getRoomRoomIdClosure = { RoomSDKMock(.init(membership: $0 == "!left:one.example.com" ? .left : .joined)) }
+        #expect(await proxy.witlyUnsentMessageCount() == 0)
+        
+        let subscription = TaskHandleSDKMock()
+        client.subscribeToSendQueueUpdatesListenerClosure = { listener in
+            for (room, transaction) in [("!one", "a"), ("!one", "b"), ("!one", "b"), ("!two", "a"), ("!left", "c")] {
+                listener.onUpdate(roomId: "\(room):one.example.com", update: .newLocalEvent(transactionId: transaction))
+            }
+            listener.onUpdate(roomId: "!two:one.example.com", update: .cancelledLocalEvent(transactionId: "other"))
+            return subscription
+        }
+        #expect(await proxy.witlyUnsentMessageCount() == 3)
+        #expect(subscription.cancelCalled)
+        
+        client.subscribeToSendQueueUpdatesListenerClosure = { _ in throw ClientProxyMockError.generic }
+        #expect(await proxy.witlyUnsentMessageCount() == nil)
+    }
+    
+    /// The SDK waits for a queue that is busy, and reports nothing until it has looked at all of them.
+    @Test
+    func aBusySendQueueDoesNotHoldUpTheLogOut() async throws {
+        let client = ClientSDKMock(.init(userID: Self.session.userId, session: Self.session))
+        let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        proxy.witlyUnsentMessagesTimeout = .milliseconds(100)
+        client.subscribeToSendQueueUpdatesListenerClosure = { _ in
+            try await Task.sleep(for: .seconds(10))
+            return TaskHandleSDKMock()
+        }
+        let start = ContinuousClock.now
+        #expect(await proxy.witlyUnsentMessageCount() == nil)
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+    
+    @Test
+    func theSentenceSaysHowMany() async {
+        let client = ClientProxyMock(.init(userID: Self.session.userId))
+        #expect(await WitlyLogoutCheck.unsentMessages(client) == nil)
+        client.witlyUnsentMessageCountReturnValue = 1
+        #expect(await WitlyLogoutCheck.unsentMessages(client) == "1 unsent message. If you log out now, it'll be lost.")
+        client.witlyUnsentMessageCountReturnValue = 2
+        #expect(await WitlyLogoutCheck.unsentMessages(client) == "2 unsent messages. If you log out now, they'll be lost.")
+        client.witlyUnsentMessageCountReturnValue = nil
+        #expect(await WitlyLogoutCheck.unsentMessages(client) == "You may have unsent messages. If you log out now, they'll be lost.")
+        // Before the session is there, nothing is asked.
+        #expect(await WitlyLogoutCheck.unsentMessages(nil) == nil)
+    }
+    
+    @Test
+    func everyQuestionOfTheLogOutButtonsNamesUnsentMessages() async throws {
+        // With the warning that stands above the sentence.
+        let cases: [(SecureBackupControllerMock.Configuration, String?)] = [
+            (.init(), nil),
+            (.init(recoveryState: .disabled), L10n.screenSignoutRecoveryDisabledSubtitle),
+            (.init(keyBackupState: .unknown), L10n.screenSignoutKeyBackupDisabledSubtitle)
+        ]
+        for (backup, warning) in cases {
+            for unsent in [0, 2, nil] as [Int?] {
+                let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup, unsent: unsent)
+                await flow.coordinator.runLogoutFlow()
+                let alert = try #require(flow.root.alertInfo)
+                #expect(alert.secondaryButton?.title == (warning == nil ? L10n.actionCancel : L10n.commonSettings))
+                #expect(alert.secondaryButton?.role == .cancel)
+                if unsent == 0 {
+                    #expect(alert.message == warning ?? UntranslatedL10n.screenWitlyLogoutConfirmMessage)
+                    #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyAccountLogoutTitle)
+                } else {
+                    let sentence = Self.sentence(unsent)
+                    #expect(alert.message == (warning.map { "\($0)\n\n\(sentence)" } ?? sentence))
+                    #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+                }
+            }
+        }
+    }
+    
+    @Test
+    func logOutAnywayLogsOut() async throws {
+        let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: .init(), unsent: 1)
+        await flow.coordinator.runLogoutFlow()
+        let loggedOut = deferFulfillment(flow.coordinator.actionsPublisher) { action in
+            if case .logout = action { true } else { false }
+        }
+        flow.root.alertInfo?.primaryButton.action?()
+        try await loggedOut.fulfill()
+    }
+    
+    /// That page asks by itself, see `SecureBackupLogoutConfirmationScreenViewModelTests`.
+    @Test
+    func thePageOfTheOnlyDeviceOpensWithoutAQuestion() async {
+        let flow = Flow(deviceIDs: [Self.ownDevice], backup: .init(), unsent: 2)
+        await flow.coordinator.runLogoutFlow()
+        #expect(flow.root.alertInfo == nil)
+        #expect(flow.showsRecoveryKeyWarning)
+    }
+    
+    /// Without an answer of the SDK, too.
+    @Test(arguments: [2, nil] as [Int?])
+    func forgotPINNamesUnsentMessages(unsent: Int?) async {
+        let sentence = Self.sentence(unsent)
+        let client = ClientProxyMock(.init(userID: Self.session.userId))
+        client.witlyUnsentMessageCountReturnValue = unsent
+        let check = WitlyLogoutCheck(clientProxy: client)
+        
+        // Nothing else would be lost.
+        client.secureBackupController = SecureBackupControllerMock(.init())
+        var warning = await check.warning(id: 0) { }
+        #expect(warning?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(warning?.message == sentence)
+        #expect(warning?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+        #expect(warning?.secondaryButton?.title == L10n.actionCancel)
+        
+        client.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        warning = await check.warning(id: 0) { }
+        #expect(warning?.title == L10n.screenSignoutRecoveryDisabledTitle)
+        #expect(warning?.message == "\(L10n.screenSignoutRecoveryDisabledSubtitle)\n\n\(sentence)")
+        #expect(warning?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+    }
+    
+    @Test(arguments: [2, nil] as [Int?])
+    func forgotPINOnBothPagesOnlyLogsOutAfterTheQuestion(unsent: Int?) async throws {
+        let client = ClientProxyMock(.init(userID: Self.session.userId))
+        client.secureBackupController = SecureBackupControllerMock(.init())
+        client.witlyUnsentMessageCountReturnValue = unsent
+        let appLockService = AppLockServiceMock.mock()
+        appLockService.witlyLogoutCheck.clientProxy = client
+        
+        let lockScreen = AppLockScreenViewModel(appLockService: appLockService)
+        lockScreen.context.send(viewAction: .forgotPIN)
+        let asked = deferFulfillment(lockScreen.context.$viewState) { $0.bindings.alertInfo?.id == .witlyLosesMessages }
+        let tooEarly = deferFailure(lockScreen.actions, timeout: .seconds(1)) { $0 == .forceLogout }
+        lockScreen.context.alertInfo?.primaryButton.action?()
+        try await asked.fulfill()
+        try await tooEarly.fulfill()
+        #expect(lockScreen.context.alertInfo?.message == Self.sentence(unsent))
+        let loggedOut = deferFulfillment(lockScreen.actions) { $0 == .forceLogout }
+        lockScreen.context.alertInfo?.primaryButton.action?()
+        try await loggedOut.fulfill()
+        
+        let settings = AppLockSetupPINScreenViewModel(initialMode: .unlock, isMandatory: false, appLockService: appLockService)
+        settings.context.send(viewAction: .forgotPIN)
+        let askedToo = deferFulfillment(settings.context.$viewState) { $0.bindings.alertInfo?.id == .witlyLosesMessages }
+        let tooEarlyToo = deferFailure(settings.actions, timeout: .seconds(1)) { $0 == .forceLogout }
+        settings.context.alertInfo?.primaryButton.action?()
+        try await askedToo.fulfill()
+        try await tooEarlyToo.fulfill()
+        #expect(settings.context.alertInfo?.message == Self.sentence(unsent))
+        let loggedOutToo = deferFulfillment(settings.actions) { $0 == .forceLogout }
+        settings.context.alertInfo?.primaryButton.action?()
+        try await loggedOutToo.fulfill()
+    }
+    
     // MARK: - Private
+    
+    private static func sentence(_ unsent: Int?) -> String {
+        unsent.map { UntranslatedL10n.screenWitlyLogoutUnsent($0) } ?? UntranslatedL10n.screenWitlyLogoutMaybeUnsent
+    }
     
     private nonisolated static func response(to request: URLRequest, status: Int = 200) throws -> URLResponse {
         let url = try #require(request.url)
@@ -322,9 +484,10 @@ struct WitlyOwnDevicesTests {
             return tabs?.sheetCoordinator as? NavigationStackCoordinator
         }
         
-        init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration, deviceID: String = ownDevice) {
+        init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration, deviceID: String = ownDevice, unsent: Int? = 0) {
             let clientProxy = ClientProxyMock(.init(userID: session.userId, deviceID: deviceID))
             clientProxy.secureBackupController = SecureBackupControllerMock(backup)
+            clientProxy.witlyUnsentMessageCountReturnValue = unsent
             clientProxy.isOnlyDeviceLeftClosure = { await .success(devices(deviceIDs).isOnlyDevice(session)) }
             let userSession = UserSessionMock(.init(clientProxy: clientProxy))
             coordinator = UserSessionFlowCoordinator(isNewLogin: false,

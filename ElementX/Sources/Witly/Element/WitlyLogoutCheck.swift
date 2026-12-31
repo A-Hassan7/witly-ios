@@ -41,10 +41,19 @@ final class WitlyLogoutCheck {
         return true
     }
     
+    /// The sentence about messages that were never sent, for the question before a logout. `nil` when there are none.
+    /// It has no number when nobody knows whether there are any.
+    static func unsentMessages(_ clientProxy: ClientProxyProtocol?) async -> String? {
+        guard let clientProxy else { return nil }
+        guard let count = await clientProxy.witlyUnsentMessageCount() else { return UntranslatedL10n.screenWitlyLogoutMaybeUnsent }
+        return count > 0 ? UntranslatedL10n.screenWitlyLogoutUnsent(count) : nil
+    }
+    
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.
     /// It has no Settings button, as Settings can't be opened from there.
     func warning<ID: Hashable>(id: ID, isAfterAlert: Bool = true, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
         let isUploaded = losesMessages ? false : await isBackedUp()
+        let unsent = await Self.unsentMessages(clientProxy)
         let title, message: String
         if losesMessages { // Asked again, as the last upload can show that the backup is gone.
             title = L10n.screenSignoutRecoveryDisabledTitle
@@ -53,28 +62,36 @@ final class WitlyLogoutCheck {
             let isOffline = clientProxy?.homeserverReachabilityPublisher.value != .reachable
             title = isOffline ? L10n.screenSignoutKeyBackupOfflineTitle : L10n.screenSignoutKeyBackupOngoingTitle
             message = isOffline ? L10n.screenSignoutKeyBackupOfflineSubtitle : L10n.screenSignoutKeyBackupOngoingSubtitle
-        } else {
+        } else if unsent == nil {
             return nil
+        } else {
+            title = UntranslatedL10n.screenWitlyLogoutConfirmTitle
+            message = ""
         }
         
         if isAfterAlert { // Otherwise SwiftUI dismisses it together with the alert that asked.
             try? await Task.sleep(for: .milliseconds(500))
         }
-        return .init(id: id,
-                     title: title,
-                     message: message,
-                     primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive, action: logOut),
-                     secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+        return .witlyLogOut(id: id, title: title, warning: message, unsent: unsent, logOut: logOut)
     }
 }
 
 extension AlertInfo {
-    /// The question of the Log out buttons, for the pages that log out without `runLogoutFlow()`.
-    static func witlyLogOut(id: T, logOut: @escaping () -> Void) -> Self {
-        .init(id: id,
-              title: UntranslatedL10n.screenWitlyLogoutConfirmTitle,
-              message: UntranslatedL10n.screenWitlyLogoutConfirmMessage,
-              primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive, action: logOut),
-              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+    /// The question before a logout. Messages that were never sent stand below the warning, or in place of the usual words.
+    /// - Parameter unsent: From `WitlyLogoutCheck.unsentMessages(_:)`.
+    /// - Parameter other: The button beside "Log out". Cancel, unless something else helps.
+    static func witlyLogOut(id: T,
+                            title: String = UntranslatedL10n.screenWitlyLogoutConfirmTitle,
+                            warning: String = "",
+                            unsent: String?,
+                            other: AlertButton = .init(title: L10n.actionCancel, role: .cancel, action: nil),
+                            logOut: @escaping () -> Void) -> Self {
+        let sentences = [warning, unsent ?? ""].filter { !$0.isEmpty }
+        return .init(id: id,
+                     title: title,
+                     message: sentences.isEmpty ? UntranslatedL10n.screenWitlyLogoutConfirmMessage : sentences.joined(separator: "\n\n"),
+                     primaryButton: .init(title: unsent == nil ? UntranslatedL10n.screenWitlyAccountLogoutTitle : UntranslatedL10n.screenWitlyLogoutAnyway,
+                                          role: .destructive, action: logOut),
+                     secondaryButton: other)
     }
 }

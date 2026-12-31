@@ -69,6 +69,22 @@ struct EncryptionResetScreenViewModelTests {
         try await deferred.fulfill()
     }
     
+    /// WITLY SEAM (unsent-messages)
+    @Test(arguments: [2, nil] as [Int?])
+    func signOutNamesUnsentMessages(unsent: Int?) async throws {
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.witlyUnsentMessageCountReturnValue = unsent
+        let viewModel = makeViewModel(mode: .noOptionsWithEncryptedRooms, clientProxy: clientProxy)
+        
+        let asked = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0 != nil }
+        viewModel.context.send(viewAction: .signOut)
+        try await asked.fulfill()
+        let sentence = unsent == nil ? UntranslatedL10n.screenWitlyLogoutMaybeUnsent : UntranslatedL10n.screenWitlyLogoutUnsent(2)
+        #expect(viewModel.context.alertInfo?.message == sentence)
+        #expect(viewModel.context.alertInfo?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+        #expect(viewModel.context.alertInfo?.secondaryButton?.title == L10n.actionCancel)
+    }
+    
     @Test
     func modeWithConfirmationOptionsIgnoresEncryptedRooms() async {
         // Encrypted rooms only choose between the no options modes, so skip going through every room when there are options.

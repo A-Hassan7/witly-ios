@@ -35,6 +35,27 @@ struct IdentityConfirmationScreenViewModelTests {
         try await deferred.fulfill()
     }
     
+    /// WITLY SEAM (unsent-messages)
+    @Test(arguments: [2, nil] as [Int?])
+    mutating func logoutNamesUnsentMessages(unsent: Int?) async throws {
+        setupViewModel(unsentMessages: unsent)
+        
+        let asked = deferFulfillment(context.observe(\.alertInfo)) { $0 != nil }
+        let notYet = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { $0 == .logoutWithoutConfirmation }
+        context.send(viewAction: .logout)
+        try await asked.fulfill()
+        try await notYet.fulfill()
+        let alert = try #require(context.alertInfo)
+        let sentence = unsent == nil ? UntranslatedL10n.screenWitlyLogoutMaybeUnsent : UntranslatedL10n.screenWitlyLogoutUnsent(2)
+        #expect(alert.message?.hasSuffix(sentence) == true)
+        #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+        #expect(alert.secondaryButton?.title == L10n.actionCancel)
+        
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .logoutWithoutConfirmation }
+        alert.primaryButton.action?()
+        try await deferred.fulfill()
+    }
+    
     @Test
     mutating func isUnverifiedListensToSecurityState() async throws {
         setupViewModel(verificationState: .unknown)
@@ -145,13 +166,14 @@ struct IdentityConfirmationScreenViewModelTests {
     
     // MARK: - Private
     
-    mutating func setupViewModel(verificationState: SessionVerificationState = .unverified, hasDevicesToVerifyAgainst: Bool = true,
+    mutating func setupViewModel(verificationState: SessionVerificationState = .unverified, hasDevicesToVerifyAgainst: Bool = true, unsentMessages: Int? = 0,
                                  witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) {
         let initialState = SessionSecurityState(verificationState: verificationState, recoveryState: .unknown)
         securityStateSubject = CurrentValueSubject<SessionSecurityState, Never>(initialState)
         
         let clientProxy = ClientProxyMock(.init())
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(hasDevicesToVerifyAgainst)
+        clientProxy.witlyUnsentMessageCountReturnValue = unsentMessages
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = securityStateSubject.asCurrentValuePublisher()
         
