@@ -49,6 +49,28 @@ final class WitlyMadeUpKnowsEmptyScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
+/// The server can't check some of the chats.
+final class WitlyMadeUpKnowsIncompleteScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsIncomplete"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(unchecked: Array(WitlyMadeUp.chats.dropFirst(2)))
+    }
+}
+
+/// It can't check any it knows something about, and nothing else is known.
+final class WitlyMadeUpKnowsUncheckedScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsUnchecked"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(isEmpty: true, unchecked: Array(WitlyMadeUp.chats.prefix(2)))
+    }
+}
+
 final class WitlyMadeUpKnowsLockedScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsLocked"

@@ -14,6 +14,7 @@ enum WitlyKnowsA11yIdentifiers {
     static let infoButton = "witly-knows-info"
     static let list = "witly-knows-list"
     static let offListRow = "witly-knows-off_row"
+    static let listTryAgain = "witly-knows-list_try_again"
     static let forgetChat = "witly-knows-forget_chat"
     static let turnOff = "witly-knows-turn_off"
     static let turnOn = "witly-knows-turn_on"

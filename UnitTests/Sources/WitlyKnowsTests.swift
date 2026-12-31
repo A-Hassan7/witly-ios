@@ -275,6 +275,37 @@ struct WitlyKnowsTests {
     }
     
     @Test
+    func aListWithChatsThatCouldNotBeCheckedSaysSo() async throws {
+        #expect(try await !makeLoader().overview().isIncomplete)
+        
+        let loader = makeLoader(.incomplete)
+        let overview = try await loader.overview()
+        #expect(overview.entries.map(\.chat.name) == ["Sam", "Friday football", "Jo"])
+        #expect(overview.isIncomplete)
+        // Also what shows at once when it loads again.
+        #expect(try await loader.overviewWithoutFailed()?.isIncomplete == true)
+        
+        // Nobody asks about a chat that Witly is off in, so it isn't missing.
+        loader.chatsOff.changed("!priya:example.com", isOff: true)
+        #expect(try await loader.overview().isIncomplete)
+        loader.chatsOff.changed("!mum:example.com", isOff: true)
+        #expect(try await !loader.overview().isIncomplete)
+    }
+    
+    @Test
+    func knownChatsThatCouldNotBeCheckedAreNeverNothing() async throws {
+        // The others answered that Witly knows nothing about them.
+        let overview = try await makeLoader(.noneChecked).overview()
+        #expect(overview.entries.isEmpty)
+        #expect(!overview.knowsYou)
+        #expect(overview.isIncomplete)
+        #expect(!overview.isEmpty)
+        
+        // Without any failure it is a new user.
+        #expect(try await makeLoader(.init()).overview().isEmpty)
+    }
+    
+    @Test
     func aGroupListsThoseWithACardFirst() async throws {
         let people = try await makeLoader().people(in: "!football:example.com")
         
@@ -296,6 +327,26 @@ struct WitlyKnowsTests {
         model.showsAll = true
         #expect(model.entries.count == 5)
         #expect(model.seeAllCount == nil)
+    }
+    
+    @Test
+    func checkingAgainAddsTheChatsThatWereMissing() async {
+        let service = MendingContextService(broken: .incomplete, mended: .samples)
+        let model = WitlyKnowsListModel(loader: .init(service: service, directory: WitlyPreviewKnowsDirectory.samples))
+        await model.load()
+        #expect(model.isIncomplete)
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Jo"])
+        
+        // Still broken: what was there stays.
+        await model.checkAgain()
+        #expect(model.isIncomplete)
+        #expect(!model.isCheckingAgain)
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Jo"])
+        
+        service.isMended = true
+        await model.checkAgain()
+        #expect(!model.isIncomplete)
+        #expect(model.seeAllCount == 5)
     }
     
     @Test
@@ -590,6 +641,71 @@ struct WitlyKnowsTests {
         configuration.protocolClasses = [KnowsURLProtocol.self]
         return WitlyContextService(apiClient: AGChatAPIClient(session: WitlySession(authService: SupabaseAuthService(), persistence: SignedIn()),
                                                               urlSession: URLSession(configuration: configuration)))
+    }
+}
+
+/// Some chats fail until it is mended.
+private final nonisolated class MendingContextService: WitlyContextServiceProtocol {
+    private let broken: WitlyPreviewContextService
+    private let mended: WitlyPreviewContextService
+    private let state = OSAllocatedUnfairLock(initialState: false)
+    
+    init(broken: WitlyPreviewContextService, mended: WitlyPreviewContextService) {
+        self.broken = broken
+        self.mended = mended
+    }
+    
+    var isMended: Bool {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+    
+    private var current: WitlyPreviewContextService {
+        isMended ? mended : broken
+    }
+    
+    func notes() async throws -> [WitlyContextNote] {
+        try await current.notes()
+    }
+    
+    func save(_ note: WitlyContextNote) async throws {
+        try await current.save(note)
+    }
+    
+    func brief(roomID: String) async throws -> WitlyContextSections {
+        try await current.brief(roomID: roomID)
+    }
+    
+    func summary() async throws -> WitlyContextSections {
+        try await current.summary()
+    }
+    
+    func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
+        try await current.describe(kind, roomID: roomID)
+    }
+    
+    func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck {
+        try await current.forgetCheck(roomID: roomID, id: id)
+    }
+    
+    func forget(roomID: String, id: String?, code: String) async throws {
+        try await current.forget(roomID: roomID, id: id, code: code)
+    }
+    
+    func offChats() async throws -> [String] {
+        try await current.offChats()
+    }
+    
+    func offCheck(roomID: String) async throws -> WitlyForgetCheck {
+        try await current.offCheck(roomID: roomID)
+    }
+    
+    func turnOff(roomID: String, code: String) async throws {
+        try await current.turnOff(roomID: roomID, code: code)
+    }
+    
+    func turnOn(roomID: String) async throws {
+        try await current.turnOn(roomID: roomID)
     }
 }
 

@@ -54,7 +54,7 @@ struct WitlyKnowsListPage: View {
             }
         } else if model.isSearching, offChats.isEmpty {
             WitlyKnowsHero(mascot: .none, size: 68, title: UntranslatedL10n.screenWitlyKnowsPageNobodyFound)
-        } else if offChats.isEmpty {
+        } else if offChats.isEmpty, !model.isIncomplete {
             WitlyKnowsGroupFooter(text: UntranslatedL10n.screenWitlyKnowsEmptyPeople)
         }
         if model.seeAllCount != nil {
@@ -63,6 +63,9 @@ struct WitlyKnowsListPage: View {
             }
             .padding(.top, 4)
         }
+        if model.isIncomplete {
+            incomplete
+        }
         if !offChats.isEmpty {
             WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyOffListHeading, hasPictures: true) {
                 ForEach(offChats) { chat in
@@ -70,6 +73,18 @@ struct WitlyKnowsListPage: View {
                         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.offListRow)
                 }
             }
+        }
+    }
+    
+    private var incomplete: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            WitlyKnowsGroupFooter(text: UntranslatedL10n.screenRoomlistPlatformsPartial)
+            WitlyTextButton(title: L10n.actionTryAgain, isSmall: true) {
+                Task { await model.checkAgain() }
+            }
+            .disabled(model.isCheckingAgain)
+            .padding(.horizontal, 12)
+            .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.listTryAgain)
         }
     }
 }

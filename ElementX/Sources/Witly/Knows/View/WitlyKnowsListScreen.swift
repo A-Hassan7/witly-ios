@@ -10,6 +10,8 @@ import SwiftUI
 @Observable
 final class WitlyKnowsListModel {
     private(set) var state: WitlyKnowsState<WitlyKnowsOverview> = .loading
+    /// While the chats that couldn't be checked are tried again.
+    private(set) var isCheckingAgain = false
     var query = ""
     var showsAll = false
     
@@ -40,6 +42,11 @@ final class WitlyKnowsListModel {
         let count = shownEntries.count
         guard !isSearching, !showsAll, count > Self.shortListCount else { return nil }
         return count
+    }
+    
+    /// Whether chats may be missing from the list because they couldn't be checked.
+    var isIncomplete: Bool {
+        state.value?.isIncomplete == true
     }
     
     /// The chats Witly is switched off in, those of them that are in the inbox.
@@ -73,6 +80,14 @@ final class WitlyKnowsListModel {
     
     func retry() async {
         state = .loading
+        await load()
+    }
+    
+    /// Tries the chats that couldn't be checked. What is on the screen stays.
+    func checkAgain() async {
+        guard !isCheckingAgain else { return }
+        isCheckingAgain = true
+        defer { isCheckingAgain = false }
         await load()
     }
 }
@@ -126,6 +141,7 @@ struct WitlyKnowsListScreen: View {
                         youSection
                     }
                     peopleSection
+                    incompleteSection
                     offSection
                 }
             } else {
@@ -228,10 +244,26 @@ struct WitlyKnowsListScreen: View {
                         .compoundListSectionHeader()
                 }
             }
-        } else if model.offChats.isEmpty {
+        } else if model.offChats.isEmpty, model.isSearching || !model.isIncomplete {
             Section { } footer: {
                 WitlyKnowsFooter(text: model.isSearching
                     ? UntranslatedL10n.screenWitlyKnowsNothingFound(model.query) : UntranslatedL10n.screenWitlyKnowsEmptyPeople)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var incompleteSection: some View {
+        if model.isIncomplete {
+            Section {
+                ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart),
+                        details: model.isCheckingAgain ? .isWaiting(true) : nil,
+                        kind: .button { Task { await model.checkAgain() } })
+                    .disabled(model.isCheckingAgain)
+                    .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.listTryAgain)
+            } footer: {
+                Text(UntranslatedL10n.screenRoomlistPlatformsPartial)
+                    .compoundListSectionFooter()
             }
         }
     }

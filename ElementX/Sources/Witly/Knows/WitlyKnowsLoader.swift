@@ -65,7 +65,7 @@ final class WitlyKnowsLoader {
         }
     }
     
-    /// The user and every chat with something to show. Chats that can't be loaded are left out.
+    /// The user and every chat with something to show. Chats that can't be loaded are left out, and `isIncomplete` says so.
     func overview() async throws -> WitlyKnowsOverview {
         async let notes = service.notes()
         async let summary = service.summary()
@@ -84,7 +84,8 @@ final class WitlyKnowsLoader {
             // It only matters when there is nobody else.
             guard !entries.isEmpty else { throw error }
         }
-        return try await .init(knowsYou: !Self.yourCard(notes: notes, summary: yours).isEmpty, entries: entries)
+        return try await .init(knowsYou: !Self.yourCard(notes: notes, summary: yours).isEmpty, entries: entries,
+                               isIncomplete: isMissingAny(of: chats))
     }
     
     /// The same without waiting for the chats that failed before, so that a change of the user's shows at once.
@@ -94,7 +95,12 @@ final class WitlyKnowsLoader {
         let missing = chats.map(\.id).filter { briefs[$0] == nil }
         guard !missing.isEmpty, failedRoomIDs.isSuperset(of: missing) else { return nil }
         let entries = try await entries(for: chats, notes: service.notes())
-        return entries.isEmpty ? nil : .init(knowsYou: true, entries: entries)
+        return entries.isEmpty ? nil : .init(knowsYou: true, entries: entries, isIncomplete: true)
+    }
+    
+    /// Every chat that was loaded is in memory, also one that Witly knows nothing about.
+    private func isMissingAny(of chats: [WitlyKnowsChat]) -> Bool {
+        chats.contains { briefs[$0.id] == nil && !chatsOff.isOff($0.id) }
     }
     
     private var shownChats: [WitlyKnowsChat] {
@@ -230,7 +236,8 @@ final class WitlyKnowsLoader {
         text.unicodeScalars.count
     }
     
-    /// Loads those that aren't in memory. Returns why, when after that not one of them is.
+    /// Loads those that aren't in memory. Returns why, when after that not one of them is. A chat that Witly knows nothing
+    /// about counts as loaded, so without an error there can still be some missing.
     private func loadBriefs(of roomIDs: [String]) async throws -> Error? {
         let missing = roomIDs.filter { briefs[$0] == nil }
         let service = service

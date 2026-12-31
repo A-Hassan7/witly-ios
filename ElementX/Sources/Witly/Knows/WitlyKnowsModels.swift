@@ -114,9 +114,12 @@ struct WitlyKnowsOverview: Equatable {
     var knowsYou = false
     /// Only chats with something to show, the most recent first.
     var entries: [WitlyKnowsEntry] = []
+    /// Whether some chats couldn't be checked. Witly may know something about them, so the list has to say so.
+    var isIncomplete = false
     
+    /// Whether Witly knows nothing at all. Never while some chats couldn't be checked.
     var isEmpty: Bool {
-        !knowsYou && entries.isEmpty
+        !knowsYou && entries.isEmpty && !isIncomplete
     }
 }
 

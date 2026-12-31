@@ -27,8 +27,10 @@ import Foundation
     /// Behind a lock that is open, or that waits for Face ID.
     /// - Parameters:
     ///   - offWords: What the user wrote about the chat that Witly is off in.
+    ///   - unchecked: Chats that the server can't check right now.
     ///   - strangers: More people in every group, with the names that their app gives.
-    static func knows(isEmpty: Bool = false, isOpen: Bool = true, offWords: String? = nil, strangers: [UserProfile] = []) -> WitlyKnows {
+    static func knows(isEmpty: Bool = false, isOpen: Bool = true, offWords: String? = nil, unchecked: [Chat] = [],
+                      strangers: [UserProfile] = []) -> WitlyKnows {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         // It never answers, so that the locked screen stays.
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
@@ -36,6 +38,9 @@ import Foundation
             return .cancelled
         }
         var service = isEmpty ? WitlyPreviewContextService() : knowsService
+        for chat in unchecked {
+            service.brokenBriefs[chat.id] = AGChatAPIError(status: 503, detail: "")
+        }
         if let offWords {
             service.notes.append(.init(kind: .chat, roomID: offChat.id, text: offWords))
         }

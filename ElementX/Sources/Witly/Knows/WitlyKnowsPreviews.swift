@@ -171,6 +171,22 @@ extension WitlyPreviewContextService {
     }()
 }
 
+extension WitlyPreviewContextService {
+    /// The server couldn't check two of the chats it knows something about.
+    static let incomplete: Self = {
+        var service = samples
+        service.brokenBriefs = notChecked(["!priya:example.com", "!mum:example.com"])
+        return service
+    }()
+    
+    /// It couldn't check any of those it knows something about, and knows nothing about the others.
+    static let noneChecked = Self(brokenBriefs: notChecked(["!sam:example.com", "!priya:example.com"]))
+    
+    private static func notChecked(_ roomIDs: [String]) -> [String: any Error] {
+        .init(uniqueKeysWithValues: roomIDs.map { ($0, AGChatAPIError(status: 503, detail: "")) })
+    }
+}
+
 extension WitlyPreviewKnowsDirectory {
     static let samples: Self = {
         func chat(_ id: String, _ name: String, _ platform: WitlyPlatformIdentity, peopleCount: Int = 2) -> WitlyKnowsChat {
@@ -215,6 +231,8 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         list(.preview(service: .init(isStuck: true))).previewDisplayName("List loading")
         list(.preview(service: .init(error: URLError(.notConnectedToInternet)))).previewDisplayName("Offline")
         list(.preview(service: .init(error: AGChatAPIError(status: 500, detail: "")))).previewDisplayName("Failed")
+        list(.preview(service: .incomplete)).previewDisplayName("Some not checked")
+        list(.preview(service: .noneChecked)).previewDisplayName("Known ones not checked")
         list(.preview(isOpen: false)).previewDisplayName("Locked")
         
         card(.chat(roomID: "!sam:example.com")).previewDisplayName("Person")
@@ -258,6 +276,8 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         list().previewDisplayName("New: list")
         list(.preview(service: .init(), directory: .samples)).previewDisplayName("New: brand new")
         list(.preview(service: .init(error: URLError(.notConnectedToInternet)))).previewDisplayName("New: offline")
+        list(.preview(service: .incomplete)).previewDisplayName("New: some not checked")
+        list(.preview(service: .noneChecked)).previewDisplayName("New: known ones not checked")
         list(.preview(isOpen: false)).previewDisplayName("New: locked")
         card(.chat(roomID: "!sam:example.com")).previewDisplayName("New: person")
         card(.chat(roomID: "!mum:example.com")).previewDisplayName("New: person, no titles")
