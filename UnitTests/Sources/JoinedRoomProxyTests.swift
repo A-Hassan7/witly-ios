@@ -128,6 +128,7 @@ struct JoinedRoomProxyTests {
         
         setMembers(members)
         room.idReturnValue = "!room:matrix.org"
+        room.ownUserIdReturnValue = "@me:matrix.org"
         room.roomInfoReturnValue = .mock(id: "!room:matrix.org")
         room.timelineWithConfigurationConfigurationReturnValue = makeTimeline()
         room.membersNoSyncReturnValue = membersIterator
