@@ -368,6 +368,7 @@ screens and tests give it a search.
 - **It opens low**, with four whole rows, and goes up to its full height for a search, when the cursor is in the field, or with its own handle, "Expand" and
   "Collapse" for VoiceOver. On a phone lower than 716, on its side and from the largest usual text size it has only the full height (`isAlwaysFull`).
 - **In dark the sheet has the lighter `WitlyTokens.input`**, and what lies in it takes `WitlyPopularWell`. The main button is the shared `WitlyMainButton`.
+- **The page of one picture has `witlySteadyButtons()`, though nothing scrolls on it:** a finger drawn slowly along "Send to …" would otherwise send.
 - **A GIF moves only while it can be seen**, and never with Reduce Motion.
 - **What is sent is what the preview shows** (`WitlyKlipyItem.fileToSend`): a GIF as a GIF file, never as an MP4, which Instagram's bridge refuses.
   The largest up to 5 MB, else the smallest below 20 MB, else a still. It is sent at once like a creation (§13), and KLIPY hears "shared"

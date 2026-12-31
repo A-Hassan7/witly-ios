@@ -212,6 +212,25 @@ final class WitlyPopularUITests: XCTestCase {
         attach(app, "Popular-Sent-From-Make")
     }
     
+    /// The finger starts on Send, moves for a second and lifts while it is still over it. The tap at the end shows that Send worked all
+    /// along, and the chat then has only what that tap sent.
+    func testASlowDragOnSendSendsNothing() {
+        let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
+        let send = openPreviewFromTheMakeSheet(app)
+        for way in [CGVector(dx: 80, dy: 0), CGVector(dx: -80, dy: 0), CGVector(dx: 0, dy: 18), CGVector(dx: 0, dy: -18)] {
+            let start = send.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(way), withVelocity: .init(max(abs(way.dx), abs(way.dy))), thenHoldForDuration: 0)
+            // Sending closes the page, which can come a moment later.
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertTrue(send.exists && send.isHittable && send.isEnabled, "Moving by \(way) pressed Send")
+            XCTAssertTrue(app.images["Just one song"].exists)
+        }
+        attach(app, "Popular-After-Slow-Drags")
+        send.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
+    }
+    
     /// The name comes from the picked chat, and only the second tap on Send sends.
     func testChoosingAChatFirst() {
         let app = open("popular-no-chat")
@@ -241,9 +260,19 @@ final class WitlyPopularUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    /// From the idea for a meme to make.
     private func sendFromTheMakeSheet(_ app: XCUIApplication) {
+        let send = openPreviewFromTheMakeSheet(app)
+        // A second tap must not send it twice.
+        send.doubleTap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Make something"].waitForNonExistence(timeout: 5), "The Make sheet goes too.")
+    }
+    
+    /// From the idea for a meme to make.
+    /// - Returns: Send, once it can be pressed.
+    private func openPreviewFromTheMakeSheet(_ app: XCUIApplication) -> XCUIElement {
         let sticker = app.buttons["witly-idea-peek"]
+        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
         assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
         sticker.tap()
         let title = app.staticTexts["Make something"]
@@ -256,10 +285,7 @@ final class WitlyPopularUITests: XCTestCase {
         let send = app.buttons["witly-popular-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
-        // A second tap must not send it twice.
-        send.doubleTap()
-        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "The Make sheet goes too.")
+        return send
     }
     
     private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryL", switches: [String] = []) -> XCUIApplication {

@@ -521,6 +521,8 @@ private struct WitlyPopularItemPage: View {
         .padding(.horizontal, WitlyPopularLayout.edge)
         .padding(.top, 9)
         .padding(.bottom, 6)
+        // Nothing scrolls here, but a finger drawn slowly along Send would still send.
+        .witlySteadyButtons()
         .background(WitlyTokens.input)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onBack)
