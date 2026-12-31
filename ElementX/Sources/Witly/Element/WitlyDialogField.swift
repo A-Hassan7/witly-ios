@@ -77,8 +77,8 @@ nonisolated struct WitlyDialogFieldPlace: Hashable {
     ///   - lower: how far below the place where iOS stops with `.top` it has to be.
     ///   - inset: the room above the page that the clock or a bar covers.
     func anchorAtTheTop(lower: CGFloat, inset: CGFloat) -> UnitPoint {
-        // The same part of the field and of the room are put on each other. As iOS goes on to the top of the screen, its room most likely begins
-        // there too. If it is smaller, the field only gets there in more steps, and never too low.
+        // The same part of the field and of the room are put on each other. If iOS goes on to the top of the screen, its room most likely
+        // begins there too. If it is smaller, the field only gets there in more steps, and never too low.
         let room = height + inset - (bottom - top)
         return lower > 0 && lower < room ? .init(x: 0.5, y: lower / room) : .top
     }
@@ -124,8 +124,8 @@ final class WitlyDialogScroll {
     /// Until this has seen where the page rests after it.
     private var asked: Request?
     
-    /// How much lower to ask for the upper edge. On iOS 27.0 and 27.3 the page goes on under the clock, to the top of the screen. It is measured, so
-    /// it stays 0 where the page stops at the right place.
+    /// How much lower to ask for the upper edge, if the page goes on under the clock. It is measured, so it stays 0 where the page stops at the
+    /// right place.
     private(set) var lower: CGFloat = 0
     
     /// Another field is in use, or it is elsewhere, also because the keyboard came, went or has another height.
