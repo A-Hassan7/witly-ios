@@ -384,6 +384,33 @@ struct WitlyOwnDevicesTests {
         #expect(await proxy.witlyUnsentMessageCount() == 1)
     }
     
+    /// It goes through the same queue. Otherwise the message would stay for the others without a warning.
+    @Test(.timeLimit(.minutes(1)))
+    func aDeletionThatWaitsOutsideOfTheQueueIsCounted() async throws {
+        let client = ClientSDKMock(.init(userID: Self.session.userId, session: Self.session))
+        let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let (released, release) = AsyncStream<Void>.makeStream()
+        let timeline = TimelineSDKMock()
+        timeline.redactEventEventOrTransactionIdReasonClosure = { _, _ in
+            start.yield()
+            for await _ in released { }
+        }
+        
+        var starts = started.makeAsyncIterator()
+        let deletion = Task {
+            await TimelineProxy(timeline: timeline, kind: .live, witlySends: proxy.witlySends)
+                .redact(.eventID("$one"), reason: nil)
+        }
+        _ = await starts.next()
+        #expect(await proxy.witlyUnsentMessageCount() == 1)
+        
+        release.finish()
+        _ = await deletion.value
+        #expect(await proxy.witlyUnsentMessageCount() == 0)
+    }
+    
     /// It could be counted twice, or not at all.
     @Test
     func aMessageThatGetsToItsQueueDuringTheCountIsCountedOnce() async throws {

@@ -221,6 +221,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     }
     
     func redact(_ eventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID, reason: String?) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Redacting timeline item: \(eventOrTransactionID)")
         
         do {
