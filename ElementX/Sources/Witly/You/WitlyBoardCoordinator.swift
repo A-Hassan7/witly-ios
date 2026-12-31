@@ -19,6 +19,7 @@ struct WitlyBoardCoordinatorParameters {
     let assistant: WitlyAssistant
     let isBugReportServiceEnabled: Bool
     let userIndicatorController: UserIndicatorControllerProtocol
+    var showsWitlyInChat = WitlyRedesign.showsWitlyInChat
     var notificationCenter: UserNotificationCenterProtocol = UNUserNotificationCenter.current()
     var platformsService: WitlyPlatformsService = AGChatAPIClient(session: WitlySession())
     var devicesService: WitlyDevicesService = AGChatAPIClient(session: WitlySession())
@@ -45,7 +46,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    /// Those that this build doesn't have.
+    /// Those that this build doesn't have, or that Developer options hide.
     var hiddenSettings: Set<WitlySetting> {
         var hidden = Set<WitlySetting>()
         if !parameters.isBugReportServiceEnabled {
@@ -54,7 +55,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         if !parameters.userSession.userSettings.app.developerOptionsEnabled {
             hidden.insert(.developerOptions)
         }
-        if !WitlyRedesign.showsWitlyInChat {
+        if !parameters.showsWitlyInChat || !parameters.assistant.styleControls.showsFlirting {
             hidden.insert(.flirting)
         }
         return hidden
@@ -154,7 +155,11 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     private func find() {
-        push(.find, WitlyFindSettingScreen(hidden: hiddenSettings) { [weak self] in self?.open($0) })
+        push(.find, WitlyFindSettingScreen(styleControls: parameters.assistant.styleControls) { [weak self] in
+            self?.hiddenSettings ?? []
+        } onOpen: { [weak self] in
+            self?.open($0)
+        })
     }
     
     private func openCredits() {
@@ -175,6 +180,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     private func openFlirting() {
+        guard parameters.assistant.styleControls.showsFlirting else { return }
         // A second quick tap. The page needs its coordinator to open a chat.
         guard inChatFlowCoordinator?.hasScreens != true else { return }
         let assistant = parameters.assistant

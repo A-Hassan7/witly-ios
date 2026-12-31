@@ -11,6 +11,7 @@ import Combine
 protocol RoomSelectionScreenViewModelProtocol {
     var actionsPublisher: AnyPublisher<RoomSelectionScreenViewModelAction, Never> { get }
     var context: RoomSelectionScreenViewModelType.Context { get }
+    var witlyIsSendingText: Bool { get } // WITLY SEAM (onboarding)
     
     func stop()
 }

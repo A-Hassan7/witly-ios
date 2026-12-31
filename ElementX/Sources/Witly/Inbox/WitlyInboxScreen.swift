@@ -23,6 +23,8 @@ enum WitlyInboxA11yIdentifiers {
     static let search = "witly-inbox-search"
     static let showAll = "witly-inbox-show_all"
     static let requests = "witly-inbox-requests"
+    static let requestsWaiting = "witly-inbox-requests_waiting"
+    static let requestsOnly = "witly-inbox-requests_only"
     static let noSignal = "witly-inbox-no_signal"
     static let stopped = "witly-inbox-stopped"
     static let notWorking = "witly-inbox-not_working"
@@ -46,8 +48,6 @@ struct WitlyInboxOpened {
 
 /// Chats: Witly's own list, on the chats, filters and actions of Element's `HomeScreenViewModel`.
 struct WitlyInboxScreen: View {
-    @Environment(\.witlyAccent) private var accent
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @ObservedObject var context: HomeScreenViewModel.Context
@@ -65,6 +65,8 @@ struct WitlyInboxScreen: View {
     var hasSearchField = !WitlyRedesign.hasSearchTab
     /// For pictures.
     var opensAppsMenu = false
+    /// For pictures: the row of filters is scrolled to its end.
+    var showsEndOfFilters = false
     var opened: WitlyInboxOpened?
     var onShowRequests: () -> Void = { }
     /// Opens Connected apps, or one step of it at once.
@@ -82,6 +84,7 @@ struct WitlyInboxScreen: View {
     @State private var isAppsMenuShown = false
     @State private var isAddingApp = false
     @State private var isOffline = false
+    @State private var topPace = WitlyInboxTopPace()
     @State private var isOnScreen = false
     /// Tells this inbox from the one that takes its place when the phone turns.
     @State private var inboxID = UUID()
@@ -138,8 +141,8 @@ struct WitlyInboxScreen: View {
             .overlay(alignment: .top) {
                 Group {
                     if isOffline {
-                        // Over the one in the list, so that nothing moves when the connection goes or comes back.
-                        top
+                        // Over the one in the list, so that it stays when the list scrolls.
+                        topWithoutSignal
                     } else {
                         Color.clear.frame(height: 0)
                     }
@@ -147,6 +150,7 @@ struct WitlyInboxScreen: View {
                 .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
             .background { WitlyInboxPlaceView(place: place) }
+            .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
             // For the way back from a chat.
@@ -193,7 +197,7 @@ struct WitlyInboxScreen: View {
     }
     
     private var list: some View {
-        WitlyInboxList(context: context, rows: rows, requestIDs: requests.requestIDs, onScroll: closeButtons) {
+        WitlyInboxList(context: context, rows: rows, requestIDs: requests.requestIDs, topPace: topPace, onScroll: closeButtons) {
             header
         } content: { height in
             content(height: height)
@@ -241,7 +245,8 @@ struct WitlyInboxScreen: View {
                         .padding(.bottom, 16)
                 }
                 if !isSearching {
-                    WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms) { isAppsMenuShown = true }
+                    WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
+                                        startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
                         .padding(.bottom, 10)
                     notices
                 }
@@ -253,42 +258,22 @@ struct WitlyInboxScreen: View {
     }
     
     private var top: some View {
-        // With large text the button goes below the title.
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
-            Text(title)
-                .font(WitlyTokens.Fonts.pageTitle)
-                .foregroundStyle(WitlyTokens.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-            if isOffline {
-                WitlyNoSignalLabel()
-            } else if context.viewState.roomListMode == .rooms, !isSearching {
-                requestsButton
-            }
-        }
-        .padding(.leading, WitlyTokens.Space.screenEdge + 2)
-        .padding(.trailing, WitlyTokens.Space.screenEdge)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
+        WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: topPace.content.isOffline ? .place : .none,
+                      mediaProvider: context.mediaProvider, onTitleHeight: { topPace.titleHeight = $0 }, onShowRequests: onShowRequests)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
-    private var requestsButton: some View {
-        Button(action: onShowRequests) {
-            Text(requests.count > 0 ? UntranslatedL10n.screenWitlyRequestsTitleCount(requests.count) : UntranslatedL10n.screenWitlyRequestsTitle)
-                .font(WitlyTokens.Fonts.heading)
-                .foregroundStyle(accent.text)
-                .lineLimit(1)
-                .padding(.horizontal, 15)
-                .frame(minHeight: WitlyTokens.tapSize)
-                .background(accent.tint, in: .capsule)
-                .contentShape(.capsule)
-                .fixedSize()
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.requests)
+    /// Over the one in the list, which keeps the same place for it.
+    private var topWithoutSignal: some View {
+        WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: .shown, mediaProvider: context.mediaProvider,
+                      onShowRequests: onShowRequests)
+    }
+    
+    /// What the top is to show, once it may change.
+    private var topContent: WitlyInboxTopPace.Content {
+        // Also on the pages without any chat, which don't have the row of filters with the other way to Requests.
+        let hasButton = !isLoading && !isSearching
+        return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil, isOffline: isOffline)
     }
     
     @ViewBuilder
@@ -349,21 +334,25 @@ struct WitlyInboxScreen: View {
             }
         case .rooms:
             ForEach(rows) { room in
-                // As drawn, a chat that was found can only be opened.
-                if room.type == .room, !isSearching {
-                    WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
-                } else {
-                    WitlyInboxListRow(room: room, context: context)
+                Group {
+                    // As drawn, a chat that was found can only be opened.
+                    if room.type == .room, !isSearching {
+                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
+                    } else {
+                        WitlyInboxListRow(room: room, context: context)
+                    }
                 }
+                // Moves the row as one while the list slides. Else its time was ahead of the rest.
+                .geometryGroup()
             }
             if isSearching {
                 // Also while chats are still coming in, which can take minutes. One that fits shows once it is there.
                 if searchAnswer.isNothing(rows, for: context.witlySearch) {
                     WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
                 }
-            } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty) {
+            } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty && requests.count == 0) {
                 footnote
-            } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news) {
+            } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news, requests: requests.count) {
                 WitlyInboxPlaceholders()
             } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
                                                             isAnswered: answeredRequest == request,
@@ -371,7 +360,7 @@ struct WitlyInboxScreen: View {
                                                             news: news,
                                                             requests: requests.count,
                                                             appStatus: context.witlySelection.app.flatMap { emptyInbox.report?.status(of: $0) }) {
-                WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
+                WitlyInboxNoMatchView(reason: reason, onShowAll: { context.witlySelection = .init() }, onShowRequests: onShowRequests)
             }
         }
     }
