@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import SwiftUI
 
 /// Opens "Witly in this chat" and "Flirting" on a navigation stack, and what they lead to. Keep it while it `hasScreens`.
@@ -51,11 +52,13 @@ final class WitlyInChatFlowCoordinator {
         openChat(roomID: roomID, from: currentCoordinator)
     }
     
-    /// - Parameter chats: those on the phone right now. Asked again while there are none.
-    func openFlirting(chats: @escaping () -> [WitlyKnowsChat]) {
+    /// - Parameters:
+    ///   - appsWithChats: `witlyAppsWithChats` of the client.
+    ///   - chats: those on the phone right now. Asked again while there are none.
+    func openFlirting(appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>, chats: @escaping () -> [WitlyKnowsChat]) {
         let previous = currentCoordinator
         Task { await assistant.styleControls.loadSwitches(from: apiClient) }
-        let model = WitlyFlirtingModel(chats: chats, apps: .init(service: apiClient))
+        let model = WitlyFlirtingModel(chats: chats, apps: .init(service: apiClient), appsWithChats: appsWithChats)
         push(WitlyFlirtingScreen(model: model, styleControls: assistant.styleControls, mediaProvider: mediaProvider) { [onConnectApp] step in
             onConnectApp(step)
         } onChoose: { [weak self] chat in

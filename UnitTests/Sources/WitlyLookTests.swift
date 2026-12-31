@@ -70,6 +70,22 @@ final class WitlyLookTests {
         #expect(defaults.string(forKey: "witly.theme.id") == "blue")
     }
     
+    /// Parts of the redesign can be on without it, as in Witly Dev. They have the colour of the theme, whatever was chosen under Look.
+    @Test(arguments: [(nil, WitlyAccent.violet), ("violet", .violet), ("midnight", .mint), ("coral", .violet), ("blue", .violet)] as [(String?, WitlyAccent)])
+    func withoutTheLookPageEverythingHasTheColourOfTodaysTheme(saved: String?, accent: WitlyAccent) {
+        defer { WitlyCompoundHook.apply(WitlyBrand.colorScheme, colors: Color.compound, uiColors: UIColor.compound) }
+        defaults.set(saved, forKey: "witly.theme.id")
+        let look = WitlyLook(defaults: defaults)
+        let themeStore = WitlyThemeStore(look: look, showsLook: false, defaults: defaults)
+        #expect(look.accent == accent)
+        #expect(defaults.string(forKey: "witly.theme.id") == saved, "It is there again with the Look page")
+        
+        themeStore.select(.midnight)
+        #expect(look.accent == .mint)
+        themeStore.select(.violet)
+        #expect(look.accent == .violet)
+    }
+    
     /// Until then a colour chosen there changes only the screens of the redesign.
     @Test
     func todaysThemesStayUntilLookIsSwitchedOn() {
@@ -117,6 +133,11 @@ final class WitlyLookTests {
         #expect(look.mascot == .mochi && look.accent == .blue)
         let usual = WitlyLook.madeUp(mascot: nil, colour: "brand_new")
         #expect(usual.mascot == .dub && usual.accent == .coral)
+        
+        look.follow(.violet)
+        #expect(look.accent == .blue)
+        usual.follow(.violet)
+        #expect(usual.accent == .violet)
     }
     #endif
     

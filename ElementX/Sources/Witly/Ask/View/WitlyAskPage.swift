@@ -530,6 +530,9 @@ private struct WitlyAskField: View {
                     field.stroke(accent.text, lineWidth: 2)
                 }
             }
+            // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,
+            // below the field.
+            .geometryGroup()
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .medium))
