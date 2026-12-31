@@ -99,9 +99,15 @@ final class WitlyMessageMenuUITests: XCTestCase {
         let app = launch()
         scrollToTheEnd(of: app)
         delete(in: app).tap()
-        XCTAssertTrue(app.staticTexts["Remove message?"].firstMatch.waitForExistence(timeout: 5))
+        let question = app.alerts["Delete for everyone?"].firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
         attach(app, "Delete-Asks")
+        XCTAssertTrue(question.staticTexts["This cannot be undone."].exists)
+        XCTAssertTrue(question.buttons["Delete"].exists)
+        XCTAssertEqual(question.textFields.count + question.textViews.count, 0, "It asks for no reason")
         XCTAssertFalse(delete(in: app).exists)
+        question.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
     }
     
     // MARK: - Today's menu

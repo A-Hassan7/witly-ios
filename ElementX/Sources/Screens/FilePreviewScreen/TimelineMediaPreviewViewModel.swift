@@ -122,7 +122,12 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
             case .downloadMedia:
                 Task { await saveCurrentItem() }
             case .redact:
-                state.bindings.redactConfirmationItem = item
+                if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
+                    let platform = timelineViewModel.context.viewState.witlyMessageChat?.platform() ?? .unknown
+                    state.bindings.witlyDeleteQuestion = .witlyDelete(id: UUID(), on: platform) { [weak self] in self?.redactItem(item, reason: "") }
+                } else {
+                    state.bindings.redactConfirmationItem = item
+                }
             case .forward(let itemID):
                 Task { await forwardItem(itemID: itemID) }
             default:
