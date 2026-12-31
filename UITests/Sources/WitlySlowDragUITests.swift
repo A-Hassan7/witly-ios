@@ -195,8 +195,13 @@ final class WitlySlowDragUITests: XCTestCase {
         checkSlowDrag(page, from: "Start over")
     }
     
+    /// At the usual size there is little or nothing to scroll, so only the finger moves.
     func testSaveANewRecoveryCode() {
-        checkSlowDrag(Self.newCode, from: "Save recovery code")
+        for size in [Size.usual, .largest] {
+            var page = Self.newCode
+            page.size = size
+            checkSlowDrag(page, from: "Save recovery code")
+        }
     }
     
     /// Also after a press of nearly a second, which a tap gesture wouldn't notice.
@@ -260,10 +265,10 @@ final class WitlySlowDragUITests: XCTestCase {
             let current = app ?? open(sheet)
             app = current
             let button = button(title, in: current)
-            scrollTo(button, in: current)
-            guard isOpen(sheet, in: current), button.isHittable else {
+            scrollTo(button, by: distance, in: current)
+            guard isOpen(sheet, in: current), hasRoom(for: distance, from: button, in: current) else {
                 attach(current, "\(sheet.screen)-\(title)-Missing")
-                XCTFail("\(title) can't be reached")
+                XCTFail("\(title) can't be reached, or there is no room to move by \(Int(distance)) points from it")
                 return
             }
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
@@ -304,11 +309,24 @@ final class WitlySlowDragUITests: XCTestCase {
     }
     
     /// Quickly, which presses nothing.
-    private func scrollTo(_ button: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<4 where !button.isHittable {
+    /// - Parameter distance: How far a finger then moves from the middle of the button.
+    private func scrollTo(_ button: XCUIElement, by distance: CGFloat = 0, in app: XCUIApplication) {
+        for _ in 0..<4 where !hasRoom(for: distance, from: button, in: app) {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+    
+    /// A button can be half below the lower edge. A finger that leaves the screen after a few points has hardly moved, and presses it.
+    private func hasRoom(for distance: CGFloat, from button: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard button.isHittable else { return false }
+        guard distance != 0 else { return true }
+        let screen = app.windows.firstMatch.frame
+        let start = button.frame.midY
+        guard start > screen.minY, start < screen.maxY else { return false }
+        let end = min(max(start + distance, screen.minY), screen.maxY)
+        // Twice what a finger may move in a press.
+        return abs(end - start) >= 20
     }
     
     /// Exactly this one goes first, as a line of the page behind can end with the same words. Otherwise a second line of the button

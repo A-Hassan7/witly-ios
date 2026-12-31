@@ -365,36 +365,41 @@ struct WitlyOnboardingConnectScreen: View {
             .frame(width: size, height: size)
     }
     
+    /// Nothing at all without an error: an empty stack would still get the space around it.
+    @ViewBuilder
     private var instagramErrorBlock: some View {
-        VStack(spacing: 8) {
-            if let errorMessage = context.viewState.errorMessage {
-                Text(errorMessage)
-                    .font(.compound.bodySM)
-                    .foregroundColor(.compound.textCriticalPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("witlyInstagramErrorMessage")
-            }
+        if let errorMessage = context.viewState.errorMessage {
+            Text(errorMessage)
+                .font(.compound.bodySM)
+                .foregroundColor(.compound.textCriticalPrimary)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("witlyInstagramErrorMessage")
         }
     }
     
     private var instagramLogin: some View {
         FullscreenDialog {
-            VStack(spacing: 16) {
-                instagramMark(size: 44)
-                Text("Log in to Instagram")
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.")
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
+            // With the space above the first field, 16 as between the lines.
+            VStack(spacing: 4) {
+                VStack(spacing: 16) {
+                    instagramMark(size: 44)
+                    Text("Log in to Instagram")
+                        .font(.compound.headingMDBold)
+                        .foregroundColor(.compound.textPrimary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.")
+                        .font(.compound.bodyMD)
+                        .foregroundColor(.compound.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
                 
                 VStack(spacing: 12) {
                     TextField("Username or email", text: $context.instagramUsername)
                         .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                                   accessibilityIdentifier: "witlyInstagramUsernameField"))
+                        // With the largest text the page puts the field at the upper edge, and this keeps it a little below.
+                        .padding(.top, 12)
                         .witlyDialogField()
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
