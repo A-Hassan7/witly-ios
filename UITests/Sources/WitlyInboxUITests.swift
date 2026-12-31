@@ -182,9 +182,16 @@ final class WitlyInboxUITests: XCTestCase {
         for identifier in ["witly-inbox-requests_waiting", "witly-inbox-requests"] {
             let button = app.buttons[identifier].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 20))
-            if !button.isHittable {
-                app.buttons["witly-inbox-apps"].firstMatch.swipeLeft()
+            // On a small iPhone the pill is outside of the screen, at the end of the row. Xcode 27.3 fails there when it is asked whether it can be
+            // tapped, instead of saying no.
+            for _ in 0..<3 where !app.frame.contains(button.frame) {
+                let row = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 0, dy: button.frame.midY))
+                row.withOffset(.init(dx: app.frame.width * 0.8, dy: 0))
+                    .press(forDuration: 0.05, thenDragTo: row.withOffset(.init(dx: app.frame.width * 0.1, dy: 0)))
+                Thread.sleep(forTimeInterval: 1)
             }
+            XCTAssertTrue(app.frame.contains(button.frame), "\(identifier) can't be reached")
+            XCTAssertTrue(button.isHittable, "\(identifier) can't be tapped")
             button.tap()
             XCTAssertTrue(page.waitForExistence(timeout: 5), identifier)
             attach(app, "Requests-Page")
