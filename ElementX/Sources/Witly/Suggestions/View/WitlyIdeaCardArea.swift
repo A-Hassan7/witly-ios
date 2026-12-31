@@ -19,7 +19,7 @@ struct WitlyIdeaCardArea: View {
     /// Counts what the phone answers with a light tap: using an idea and every swipe.
     @State private var touches = 0
     @State private var width: CGFloat?
-    /// Any touch in the chat ends the hint that the reply can be swiped.
+    /// Any touch in the chat ends the hint that the reply can be swiped. The buttons here ask it whether the finger moved.
     @State private var finger = WitlyFinger()
     
     var body: some View {
@@ -47,6 +47,8 @@ struct WitlyIdeaCardArea: View {
         }
         .background { ruler }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
+        // Most buttons here cost credits or lead away, and a finger that slowly moves over one must not press it.
+        .environment(\.witlyFinger, finger)
         .onAppear { finger.onTouch = { [weak viewModel = viewModel] in viewModel?.swipeHint.cancel() } }
         .onDisappear { viewModel.swipeHint.cancel() }
         .onChange(of: ideaToSwipe, initial: true) { offerSwipeHint() }

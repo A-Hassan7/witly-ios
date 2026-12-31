@@ -88,6 +88,8 @@ final class WitlyIdeaCard {
     }
     
     private(set) var row = Row.makeAndSuggestions
+    /// What the user has written for a hint and not sent yet. It stays when the card goes, as with a new message in the chat.
+    var hint = ""
     /// The card is open for an idea that isn't there yet.
     @ObservationIgnored private(set) var isThinking = false
     
@@ -838,7 +840,7 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     /// Whether a tap on the mascot puts something away.
-    private var isDubShowing: Bool {
+    var isDubShowing: Bool {
         isIdeaShowing || isThinkingShowing || isHintShowing
     }
     
@@ -916,6 +918,7 @@ extension WitlyRoomSuggestionsViewModel {
         } else if ideaCard.hasWaitingNote {
             ideaCard.showNote()
         } else if idea == nil {
+            guard !hasCardJustGone else { return }
             getIdea()
         } else if ideaCard.canGetRoom {
             ideaCard.openWithRoom()

@@ -1920,6 +1920,242 @@ extension WitlyMoodTests {
         #expect((request["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
     }
     
+    @Test("A hint that is sent twice makes one round")
+    func hintSentTwice() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.openMoods()
+        card.show(.hint)
+        card.hint = "Tell him yes"
+        viewModel.giveHint(card.hint)
+        #expect(card.hint.isEmpty)
+        viewModel.giveHint("Tell him yes")
+        #expect(card.row == .moods)
+        #expect(card.hint.isEmpty)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("A hint waits while a round or one more idea is being made, and stays written", arguments: [true, false])
+    func hintWhileThinking(isRound: Bool) async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = isRound ? makeViewModel() : try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        if isRound {
+            viewModel.fieldMascotTapped()
+        } else {
+            viewModel.moodTapped(Self.mood("dry"))
+        }
+        card.show(.hint)
+        card.hint = "Tell him yes"
+        #expect(!viewModel.canGiveHint)
+        viewModel.giveHint(card.hint)
+        #expect(card.row == .hint)
+        #expect(card.hint == "Tell him yes")
+        
+        try await waitUntil { viewModel.canGiveHint }
+        #expect(MoodURLProtocol.server.asked.count == (isRound ? 1 : 2))
+        viewModel.giveHint(card.hint)
+        #expect(viewModel.state.request == "Tell him yes")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == (isRound ? 2 : 3))
+    }
+    
+    @Test("A hint from the menu while a round is being made waits in the row")
+    func menuHintWhileThinking() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        viewModel.giveHint("Tell him yes")
+        #expect(viewModel.ideaCard?.row == .hint)
+        #expect(viewModel.ideaCard?.hint == "Tell him yes")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("What was written for a hint is still there after a new message has taken the card away")
+    func newMessageDuringHint() async throws {
+        let old = message("old", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = try await finishedRound(timelineController: timeline)
+        let card = try #require(viewModel.ideaCard)
+        card.show(.hint)
+        card.hint = "Tell him"
+        update(timeline, [old, message("new", at: clock.now.addingTimeInterval(60))])
+        #expect(!card.isOpen)
+        #expect(card.hint == "Tell him")
+        
+        clock.now += 1
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready }
+        card.show(.hint)
+        #expect(card.hint == "Tell him")
+        viewModel.stop()
+    }
+    
+    @Test("Without credits a hint stays written")
+    func hintWithoutCredits() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.assistant.credits.requestWasRefused()
+        viewModel.ideaCard?.show(.hint)
+        viewModel.ideaCard?.hint = "Tell him yes"
+        viewModel.giveHint("Tell him yes")
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.ideaCard?.hint == "Tell him yes")
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
+    @Test("A tap on the mascot just after a new message took the card away was meant to close it, and orders nothing")
+    func tapAsTheCardGoes() async throws {
+        let old = message("old", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = try await finishedRound(timelineController: timeline)
+        #expect(viewModel.isIdeaShowing)
+        update(timeline, [old, message("new", at: clock.now.addingTimeInterval(60))])
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.state.phase == .idle)
+        
+        clock.now += 1
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.state.phase == .generating)
+        viewModel.stop()
+    }
+    
+    @Test("Where Witly was switched off neither the mascot nor \"All\" nor a hint asks for anything")
+    func switchedOff() async throws {
+        let fresh = makeViewModel()
+        fresh.assistant.knows.loader.chatsOff.changed(fresh.roomID, isOff: true)
+        fresh.fieldMascotTapped()
+        #expect(fresh.state.phase == .idle)
+        #expect(!fresh.isThinkingShowing)
+        #expect(MoodURLProtocol.server.asked.isEmpty)
+        
+        let viewModel = try await finishedRound()
+        viewModel.openMoods()
+        clock.now += 1
+        viewModel.assistant.knows.loader.chatsOff.changed(viewModel.roomID, isOff: true)
+        viewModel.refreshAllMoods()
+        viewModel.giveHint("Tell him yes")
+        #expect(viewModel.state.phase == .ready)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    // MARK: Leaving during a round
+    
+    /// The first idea is there and the others are still to come, when the user leaves.
+    private func leaveDuringRound(_ assistant: WitlyAssistant, timelineController: TimelineControllerMock = .init(.init())) async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        let viewModel = makeViewModel(timelineController: timelineController, assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { viewModel.idea?.text == "First" }
+        viewModel.stop()
+        MoodURLProtocol.server.isLossHeld = false
+        // It is read to the end meanwhile.
+        try await Task.sleep(for: .milliseconds(300))
+    }
+    
+    @Test("A round that was being made when the user left is there when they are back, however late, and costs nothing more", arguments: [1, 600] as [TimeInterval])
+    func leftDuringRound(later: TimeInterval) async throws {
+        let assistant = WitlyAssistant.inert()
+        try await leaveDuringRound(assistant)
+        clock.now += later
+        let viewModel = makeViewModel(assistant: assistant)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+        #expect(!viewModel.isIdeaShowing, "nothing shows by itself in a chat that was just opened")
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("The same before the server has answered at all, also when the user is back sooner than the answer", arguments: [0, 0.8] as [TimeInterval])
+    func leftBeforeTheAnswer(away: TimeInterval) async throws {
+        MoodURLProtocol.server.askDelay = 0.4
+        let assistant = WitlyAssistant.inert()
+        let left = makeViewModel(assistant: assistant)
+        left.fieldMascotTapped()
+        try await waitUntil { MoodURLProtocol.server.asked.count == 1 }
+        left.stop()
+        try await Task.sleep(for: .seconds(away))
+        
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.isIdeaShowing }
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("When the connection broke while the user was away, it is read again for as long as the server has it", arguments: [(1, 1), (300, 2)] as [(TimeInterval, Int)])
+    func lostWhileAway(later: TimeInterval, asked: Int) async throws {
+        let assistant = WitlyAssistant.inert()
+        MoodURLProtocol.server.replies = []
+        MoodURLProtocol.server.repliesLosses = 2
+        MoodURLProtocol.server.isLossHeld = true
+        let left = makeViewModel(assistant: assistant)
+        left.fieldMascotTapped()
+        try await waitUntil { MoodURLProtocol.server.read.count == 1 }
+        left.stop()
+        try await waitUntil { MoodURLProtocol.server.read.count == 2 }
+        MoodURLProtocol.server.isLossHeld = false
+        try await Task.sleep(for: .milliseconds(300))
+        MoodURLProtocol.server.replies = [Self.card("r1:0", "First", mood: "dry")]
+        
+        clock.now += later
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.idea?.text == "First")
+        #expect(MoodURLProtocol.server.asked.count == asked)
+    }
+    
+    /// What makes the round that was left out of date.
+    enum Meanwhile: CaseIterable {
+        case theirMessage, ownMessage, switchedOff, forgotten
+    }
+    
+    @Test("It isn't shown after a newer message, or when Witly was switched off or forgot something of the chat meanwhile", arguments: Meanwhile.allCases)
+    func leftRoundIsOver(meanwhile: Meanwhile) async throws {
+        let assistant = WitlyAssistant.inert()
+        let old = message("old", at: clock.now)
+        try await leaveDuringRound(assistant, timelineController: .init(.init(timelineItems: [old])))
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        switch meanwhile {
+        case .switchedOff:
+            assistant.knows.loader.chatsOff.changed("!a:b", isOff: true)
+            assistant.knows.loader.chatsOff.changed("!a:b", isOff: false)
+        case .forgotten:
+            assistant.knows.loader.forgottenRooms.send("!a:b")
+        case .theirMessage, .ownMessage:
+            break
+        }
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        var items = [old]
+        if meanwhile == .theirMessage || meanwhile == .ownMessage {
+            items.append(message("new", at: clock.now.addingTimeInterval(60), isOutgoing: meanwhile == .ownMessage))
+        }
+        update(timeline, items)
+        #expect(viewModel.state.phase == .idle)
+        viewModel.stop()
+    }
+    
+    @Test("The user's own message from before the round doesn't end it when the chat is opened again")
+    func leftRoundAfterOwnMessage() async throws {
+        let assistant = WitlyAssistant.inert()
+        let mine = message("mine", at: clock.now.addingTimeInterval(-60), isOutgoing: true)
+        try await leaveDuringRound(assistant, timelineController: .init(.init(timelineItems: [mine])))
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        update(timeline, [mine])
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
     @Test("Make opens one empty sheet of that kind, and asks for nothing")
     func makeFromTheRow() async throws {
         let viewModel = try await finishedRound()
@@ -2305,6 +2541,8 @@ private final nonisolated class MoodURLProtocol: URLProtocol {
                        #"{"index":2,"id":"r1:2","format":"text","text":"Third","mood":{"id":"daft","name":"Daft","emoji":"🙂"}}"#]
         /// In place of `replies`.
         var repliesEvents: String?
+        /// How long the answer to `POST /suggestions` takes.
+        var askDelay: TimeInterval = 0
         /// How often the connection is lost while they are read.
         var repliesLosses = 0
         /// The first of them comes, and the connection is lost once this is false again.
@@ -2346,6 +2584,7 @@ private final nonisolated class MoodURLProtocol: URLProtocol {
         case let path where path.hasSuffix("/suggestions"):
             let body = Self.body(of: request)
             Self.state.withLock { $0.asked.append(body) }
+            Thread.sleep(forTimeInterval: server.askDelay)
             let isOneMore = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["mood"] != nil
             switch isOneMore ? server.moreStatus : 202 {
             case 202: answer(202, #"{"task_id":"t1","stream_key":"\#(isOneMore ? "more" : "replies")","request_id":"r1"}"#)

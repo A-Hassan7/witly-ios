@@ -146,8 +146,8 @@ struct WitlyIdeaCardView: View {
                 WitlyDubHintKey(action: onHint)
             }
         }
-        // VoiceOver may be on a mood below it.
-        .onChange(of: spokenText) { AccessibilityNotification.Announcement(isThinking ? UntranslatedL10n.screenWitlyAskStepThinking : text).post() }
+        // VoiceOver may be on a mood below it, or on the mascot when the card comes.
+        .onChange(of: spokenText, initial: true) { AccessibilityNotification.Announcement(isThinking ? UntranslatedL10n.screenWitlyAskStepThinking : text).post() }
         .onAppear {
             WitlyTokens.Motion.play(reduceMotion ? nil : WitlyTokens.Motion.cardColour) { hasGrown = true }
         }

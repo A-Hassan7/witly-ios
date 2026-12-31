@@ -29,7 +29,7 @@ struct WitlyDubRow: View {
                 case .makeAndSuggestions: makeAndSuggestions
                 case .moods: moods
                 case .make: kinds
-                case .hint: WitlyDubHint(onBack: { card.show(.moods) }, onSend: viewModel.giveHint)
+                case .hint: WitlyDubHint(card: card, canSend: viewModel.canGiveHint, onSend: viewModel.giveHint)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .trailing)
@@ -40,6 +40,9 @@ struct WitlyDubRow: View {
         // As the filters over the chats. Holding a button shows its words large.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .onChange(of: card.row) { focused = card.row }
+        .accessibilityElement(children: .contain)
+        // As on the card. Without it the gesture would leave the chat.
+        .accessibilityAction(.escape, card.putAway)
     }
     
     @ViewBuilder
@@ -48,7 +51,14 @@ struct WitlyDubRow: View {
             WitlyDubRowButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, icon: \.image, sides: isNarrow ? 16 : 21) { card.show(.make) }
                 .accessibilityFocused($focused, equals: .makeAndSuggestions)
                 .accessibilityIdentifier("witly-dub-make")
+            suggestions
+        } else {
+            suggestions
+                .accessibilityFocused($focused, equals: .makeAndSuggestions)
         }
+    }
+    
+    private var suggestions: some View {
         WitlyDubRowButton(title: UntranslatedL10n.screenWitlySuggestionsTitle, icon: \.chat, sides: isNarrow ? 16 : 21, isMain: true, action: viewModel.openMoods)
             .accessibilityIdentifier("witly-dub-suggestions")
     }
@@ -108,7 +118,7 @@ struct WitlyDubHintKey: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             VStack(spacing: 1) {
                 CompoundIcon(\.edit, size: .custom(17), relativeTo: WitlyTokens.Fonts.smallest)
                 Text(UntranslatedL10n.screenWitlyDubHint)
@@ -131,20 +141,22 @@ struct WitlyDubHintKey: View {
 private struct WitlyDubHint: View {
     @Environment(\.witlyAccent) private var accent
     
-    let onBack: () -> Void
+    /// Has the words, as this field goes with the card.
+    @Bindable var card: WitlyIdeaCard
+    /// Not while something is being made. What was written stays meanwhile.
+    let canSend: Bool
     let onSend: (String) -> Void
     
-    @State private var hint = ""
     @FocusState private var isFocused: Bool
     
-    private var isEmpty: Bool {
-        hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var isHeld: Bool {
+        !canSend || card.hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     
     var body: some View {
-        WitlyDubBackButton(label: UntranslatedL10n.screenWitlyDubBackToMoods, action: onBack)
+        WitlyDubBackButton(label: UntranslatedL10n.screenWitlyDubBackToMoods) { card.show(.moods) }
         HStack(spacing: 5) {
-            TextField(text: $hint) {
+            TextField(text: $card.hint) {
                 Text(UntranslatedL10n.screenWitlyDubHintField).foregroundStyle(WitlyTokens.muted)
             }
             .font(WitlyTokens.Fonts.body)
@@ -156,15 +168,15 @@ private struct WitlyDubHint: View {
             .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
             .accessibilityLabel(UntranslatedL10n.screenWitlyDubHintField)
             .accessibilityIdentifier("witly-dub-hint_field")
-            Button(action: send) {
+            WitlySteadyButton(action: send) {
                 CompoundIcon(\.sendSolid, size: .small, relativeTo: WitlyTokens.Fonts.body)
-                    .foregroundStyle(isEmpty ? WitlyTokens.muted : accent.onFill)
+                    .foregroundStyle(isHeld ? WitlyTokens.muted : accent.onFill)
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                    .background(isEmpty ? WitlyTokens.soft : accent.fill, in: .circle)
+                    .background(isHeld ? WitlyTokens.soft : accent.fill, in: .circle)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .disabled(isEmpty)
+            .disabled(isHeld)
             .accessibilityLabel(UntranslatedL10n.screenWitlyDubHintSend)
             .accessibilityIdentifier("witly-dub-hint_send")
         }
@@ -181,8 +193,8 @@ private struct WitlyDubHint: View {
     }
     
     private func send() {
-        guard !isEmpty else { return }
-        onSend(hint)
+        guard !isHeld else { return }
+        onSend(card.hint)
     }
 }
 
@@ -193,7 +205,7 @@ private struct WitlyDubBackButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             CompoundIcon(\.chevronLeft, size: .custom(23), relativeTo: WitlyTokens.Fonts.heading)
                 .foregroundStyle(accent.text)
                 .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
@@ -227,7 +239,7 @@ private struct WitlyDubRowButton: View {
     }
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: spacing) {
                 CompoundIcon(icon, size: .custom(iconSize), relativeTo: WitlyTokens.Fonts.heading)
                 Text(title)

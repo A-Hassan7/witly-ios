@@ -40,6 +40,7 @@ final class WitlyAssistant {
     @ObservationIgnored let swipeHintMemory: WitlySwipeHintMemory
     @ObservationIgnored let area: WitlyAskArea
     @ObservationIgnored let answeredMessages: WitlyAnsweredMessages
+    @ObservationIgnored let leftRounds = WitlyLeftRounds()
     @ObservationIgnored let thumbnails: WitlyAskThumbnailLoaderProtocol
     @ObservationIgnored let history: WitlyAskHistory
     @ObservationIgnored let sources: WitlyAskSourceLoaderProtocol
@@ -125,6 +126,9 @@ final class WitlyAssistant {
         // The credits may have been refilled meanwhile.
         notificationCenter.publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [credits] _ in Task { await credits.refresh() } }
+            .store(in: &cancellables)
+        knows.loader.forgottenRooms
+            .sink { [leftRounds] in leftRounds.forget(in: $0) }
             .store(in: &cancellables)
         knows.loader.onDrafted = { [credits] in await credits.refresh() }
         knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
@@ -277,6 +281,7 @@ final class WitlyAssistant {
     /// On any device. Witly looks in all chats for any question, so an answer that is still to come can say something from that
     /// chat wherever it was asked. All open conversations close, as after a Forget. Only what is typed on an empty page stays.
     private func chatWasSwitchedOff() {
+        leftRounds.forget(where: knows.loader.chatsOff.isOff)
         reader.stopAll()
         kept.remove { _ in true }
         conversations.values.filter { !$0.isEmpty }.forEach { $0.forget() }

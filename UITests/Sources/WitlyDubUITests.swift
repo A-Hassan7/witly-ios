@@ -200,6 +200,71 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 10))
     }
     
+    /// While replies are being made a hint can be written and not sent, and it stays when the row changes.
+    func testHintWhileThinking() {
+        let app = open("dubAgain")
+        let hint = app.buttons["witly-dub-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 20))
+        hint.tap()
+        let field = app.textFields["witly-dub-hint_field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        field.typeText("say yes")
+        XCTAssertFalse(app.buttons["witly-dub-hint_send"].isEnabled)
+        app.buttons["witly-dub-back"].tap()
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        hint.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "say yes")
+    }
+    
+    // MARK: - A finger that slowly moves over a button
+    
+    /// It would cost credits. The second reply is on the card, and a new round would start with the first.
+    func testSlowDragOnAll() {
+        let app = open("dubMoods")
+        let all = app.buttons["witly-dub-all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 20))
+        idea(1, in: app).swipeLeft()
+        XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        for distance in [CGFloat(20), -20, 40, -40, 60, -60] {
+            slowDrag(all, by: distance)
+            XCTAssertTrue(idea(2, in: app).exists, "Moving by \(Int(distance)) points pressed All")
+        }
+        attach(app, "slowDrag-All")
+    }
+    
+    func testSlowDragOnSend() {
+        let app = open("dubMoods")
+        let hint = app.buttons["witly-dub-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 20))
+        slowDrag(hint, by: -40)
+        XCTAssertTrue(hint.exists, "Moving pressed Hint")
+        hint.tap()
+        let field = app.textFields["witly-dub-hint_field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        field.typeText("say yes")
+        for distance in [CGFloat(20), -20, 40, -40, -60] {
+            slowDrag(app.buttons["witly-dub-hint_send"], by: distance)
+            XCTAssertTrue(field.exists, "Moving by \(Int(distance)) points pressed Send")
+        }
+        attach(app, "slowDrag-Send")
+    }
+    
+    /// The mascot has a tap of its own and isn't a button. The first tap costs credits too.
+    func testSlowDragOnTheMascot() {
+        let app = open("dub")
+        let dub = app.buttons["Dub, show reply ideas"]
+        XCTAssertTrue(dub.waitForExistence(timeout: 20))
+        for distance in [CGFloat(20), -20, 40, -40, 60, -60] {
+            slowDrag(dub, by: distance)
+            XCTAssertFalse(card(in: app).exists, "Moving by \(Int(distance)) points tapped the mascot")
+        }
+        attach(app, "slowDrag-Mascot")
+    }
+    
     func testWithoutSeveralMoods() {
         var app = open("dubOneMood")
         XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.waitForExistence(timeout: 20))
@@ -261,6 +326,14 @@ final class WitlyDubUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(card.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, place)
             XCTAssertLessThanOrEqual(card.frame.maxY, field.minY + 0.5, place)
         }
+    }
+    
+    /// It takes a second, and what it does can come a moment later.
+    private func slowDrag(_ button: XCUIElement, by distance: CGFloat) {
+        let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
+                    thenHoldForDuration: 0)
+        Thread.sleep(forTimeInterval: 1.5)
     }
     
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
