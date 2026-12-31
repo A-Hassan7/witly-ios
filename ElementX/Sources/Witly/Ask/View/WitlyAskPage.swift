@@ -43,7 +43,7 @@ struct WitlyAskPage: View {
     let assistant: WitlyAssistant
     /// The chat it is about.
     var room: WitlyAskRoom?
-    /// Goes back to that chat, or from the start page of the tab to Chats.
+    /// Goes back to that chat. Nil in the tab, whose start page has nothing behind it.
     var onBack: (() -> Void)?
     /// Told when the past questions open and close. The tab hides the bar for them, as it has the last word on that.
     var onPushedPage: (Bool) -> Void = { _ in }
@@ -99,6 +99,11 @@ struct WitlyAskPage: View {
             // Today's tool can't make one.
             .init(scope: conversation.creationScope, kind: hasMemes ? .meme : .image)
         }
+    }
+    
+    /// Not on the start page of the tab.
+    var showsBack: Bool {
+        onBack != nil || !conversation.isEmpty
     }
     
     /// Only one mascot moves at a time: the one that is working, or says what went wrong, stands above the notice.
@@ -210,7 +215,7 @@ struct WitlyAskPage: View {
     
     private var header: some View {
         HStack(spacing: 1) {
-            if onBack != nil {
+            if showsBack {
                 headerButton(\.chevronLeft, room.map { UntranslatedL10n.screenWitlyAskBackToChat($0.name) } ?? L10n.actionBack, color: accent.text, action: goBack)
             }
             Text(UntranslatedL10n.screenWitlyAskTitle)
@@ -219,7 +224,7 @@ struct WitlyAskPage: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.leading, onBack == nil ? 7 : 0)
+                .padding(.leading, showsBack ? 0 : 7)
             Spacer(minLength: 10)
             headerButton(\.history, UntranslatedL10n.screenWitlyAskPastTitle) { isPastShown = true }
                 // The answer that is on its way shows here.
@@ -237,12 +242,12 @@ struct WitlyAskPage: View {
         }
     }
     
-    /// In the tab first to the start page, where the conversation is among the recent questions.
-    private func goBack() {
-        if room == nil, !conversation.isEmpty {
-            conversation.leave()
+    /// To the chat it was opened from. In the tab to the start page, where the conversation is among the recent questions.
+    func goBack() {
+        if let onBack {
+            onBack()
         } else {
-            onBack?()
+            conversation.leave()
         }
     }
     

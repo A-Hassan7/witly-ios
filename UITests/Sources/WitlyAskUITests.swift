@@ -298,15 +298,14 @@ final class WitlyAskUITests: XCTestCase {
         let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 10))
         attach(app, "Start")
+        XCTAssertFalse(app.buttons["Back"].exists, "Nothing is behind the start page of a tab")
         recent.tap()
         XCTAssertTrue(text("Bohemian Rhapsody", in: app).waitForExistence(timeout: 10))
         attach(app, "Recent-Question")
         
         app.buttons["Back"].firstMatch.tapWhenThere()
-        XCTAssertTrue(hello.waitForExistence(timeout: 5), "Back leads to the start page first")
-        app.buttons["Back"].firstMatch.tapWhenThere()
-        XCTAssertTrue(hello.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.tabBars.buttons["Chats"].firstMatch.isSelected, "Then to Chats")
+        XCTAssertTrue(hello.waitForExistence(timeout: 5), "Back leads to the start page")
+        XCTAssertTrue(app.buttons["Back"].waitForNonExistence(timeout: 5))
     }
     
     /// With the largest text the page scrolls. A tap on a chip only fills the field in.

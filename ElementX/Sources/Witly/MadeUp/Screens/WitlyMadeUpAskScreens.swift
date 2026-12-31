@@ -347,7 +347,7 @@ private struct WitlyMadeUpAskView: View {
             case .past, .pastEnd, .noPast:
                 WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
             default:
-                WitlyAskPage(conversation: conversation, assistant: assistant, room: room, onBack: { }, isAddMenuShown: state == .menu)
+                WitlyAskPage(conversation: conversation, assistant: assistant, room: room, onBack: room == nil ? nil : { }, isAddMenuShown: state == .menu)
             }
         }
         .sheet(isPresented: .constant(state == .sources)) {

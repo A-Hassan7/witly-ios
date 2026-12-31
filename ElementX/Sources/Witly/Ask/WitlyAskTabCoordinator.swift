@@ -28,11 +28,8 @@ final class WitlyAskTabCoordinator: CoordinatorProtocol {
     let visit = Visit()
     private let assistant: WitlyAssistant
     private let mediaProvider: MediaProviderProtocol?
-    private let onBack: () -> Void
     
-    /// - Parameter onBack: leaves the start page.
-    init(assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?, onBack: @escaping () -> Void) {
-        self.onBack = onBack
+    init(assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?) {
         self.assistant = assistant
         self.mediaProvider = mediaProvider
     }
@@ -44,7 +41,7 @@ final class WitlyAskTabCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyAskTabView(visit: visit, assistant: assistant, mediaProvider: mediaProvider, onBack: onBack))
+        AnyView(WitlyAskTabView(visit: visit, assistant: assistant, mediaProvider: mediaProvider))
     }
 }
 
@@ -52,14 +49,13 @@ private struct WitlyAskTabView: View {
     let visit: WitlyAskTabCoordinator.Visit
     let assistant: WitlyAssistant
     let mediaProvider: MediaProviderProtocol?
-    let onBack: () -> Void
     
     var body: some View {
         // Not a group: a navigation stack with an `id` of its own can crash on iOS 26, see `ElementNavigationStack`.
         VStack(spacing: 0) {
             if WitlyRedesign.showsAskPage {
                 ElementNavigationStack {
-                    WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, onBack: onBack,
+                    WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant,
                                  onPushedPage: { visit.hasPushedPage = $0 })
                 }
             } else {

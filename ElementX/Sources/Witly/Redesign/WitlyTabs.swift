@@ -45,9 +45,7 @@ final class WitlyTabs {
     init(userSession: UserSessionProtocol, assistant: WitlyAssistant, navigationTabCoordinator: NavigationTabCoordinator<HomeTab>,
          hasSearch: Bool = WitlyRedesign.barHasSearch) {
         self.navigationTabCoordinator = navigationTabCoordinator
-        ask = WitlyAskTabCoordinator(assistant: assistant, mediaProvider: userSession.mediaProvider) { [weak navigationTabCoordinator] in
-            navigationTabCoordinator?.selectedTab = .chats
-        }
+        ask = WitlyAskTabCoordinator(assistant: assistant, mediaProvider: userSession.mediaProvider)
         picture = WitlyTabPicture(profile: userSession.clientProxy.userProfilePublisher, mediaProvider: userSession.mediaProvider)
         searchStack = hasSearch ? NavigationStackCoordinator() : nil
         
