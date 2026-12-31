@@ -70,6 +70,7 @@ struct WitlyKnowsEditorScreen: View {
                 }
             }
             .padding(16)
+            .witlySteadyButtons()
         }
         .scrollDismissesKeyboard(.interactively)
         // Also behind the keyboard, which has see-through corners.
@@ -152,7 +153,7 @@ struct WitlyKnowsEditorScreen: View {
     
     private var generateButton: some View {
         VStack(spacing: 8) {
-            Button(action: generate) {
+            WitlySteadyButton(action: generate) {
                 HStack(spacing: 8) {
                     Text(editor.isGenerating ? UntranslatedL10n.screenWitlyKnowsGenerating : UntranslatedL10n.screenWitlyKnowsGenerate)
                         .font(.compound.bodyLGSemibold)

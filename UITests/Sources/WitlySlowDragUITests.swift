@@ -95,7 +95,30 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(sheet, on: "Turn off and delete")
     }
     
+    // MARK: - What Witly knows
+    
+    /// It only unfolds the rest of the list, and is gone then.
+    func testShowAllBeforeForget() {
+        checkShowAll(isNewLook: true)
+    }
+    
+    func testShowAllBeforeForgetInTodaysLook() {
+        checkShowAll(isNewLook: false)
+    }
+    
+    func testForgetChat() {
+        let page = Sheet(screen: "knowsPerson", title: "Priya", environment: ["WITLY_SHEET": "1"])
+        checkSlowDrag(page, from: "Forget everything from this chat", opens: "Forget everything from your chat")
+        checkTap(page, on: "Forget everything from this chat", opens: "Forget everything from your chat")
+    }
+    
     // MARK: - A message
+    
+    func testChooseAChatToForwardTo() {
+        let page = Sheet(screen: "message-forward", title: "Choose chats", environment: ["WITLY_SHEET": "1"])
+        checkSlowDrag(page, from: "Priya", opens: "Send · 1")
+        checkTap(page, on: "Priya", opens: "Send · 1")
+    }
     
     /// The new menu asks in an alert, whose buttons are beside each other.
     func testDeleteForEveryone() {
@@ -493,6 +516,12 @@ final class WitlySlowDragUITests: XCTestCase {
                                         opener: "Delete for everyone")
     private static let removal = Sheet(screen: "message", title: "Remove message?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "0"],
                                        opener: "Remove message")
+    
+    private func checkShowAll(isNewLook: Bool) {
+        let sheet = Sheet(screen: "knowsForget", title: "Forget this?", environment: ["WITLY_KNOWS": isNewLook ? "1" : "0"])
+        checkSlowDrag(sheet, from: "Show all 4", opens: "2 lines about you")
+        checkTap(sheet, on: "Show all 4", opens: "2 lines about you")
+    }
     
     /// The button has another name once it is pressed.
     private func checkAnswer(from title: String) {

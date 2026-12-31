@@ -76,6 +76,31 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("So do the pages of What Witly knows that can be in a sheet, in both looks", arguments: [true, false])
+    func knowsPagesWatchFinger(isNewLook: Bool) async throws {
+        let knows = WitlyKnows.preview()
+        let rules = WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { _ in }
+        for view in [AnyView(WitlyKnowsPreviews_Previews.editor(.you)), AnyView(WitlyKnowsSetPINScreen(onSet: { }, onCancel: { })), AnyView(rules)] {
+            try await withWindow(showing: view.environment(\.witlyShowsNewKnows, isNewLook)) { window in
+                try await waitUntil { window.watchedFinger != nil }
+            }
+        }
+    }
+    
+    @Test("\"Show all\" before a Forget watches the finger, and VoiceOver still unfolds the list", arguments: [true, false])
+    func showAllBeforeForget(isNewLook: Bool) async throws {
+        let service = WitlyPreviewContextService(forgetCheckResult: .init(code: "1", also: [.init(id: "2", text: "Bring a cape")],
+                                                                          media: ["photo": 9], aboutYou: 2, askAnswers: 3))
+        let view = WitlyKnowsForgetScreen_Previews.screen(line: WitlyKnowsForgetScreen_Previews.line, service: service)
+            .environment(\.witlyShowsNewKnows, isNewLook)
+        try await withWindow(showing: view) { window in
+            let title = UntranslatedL10n.screenWitlyKnowsForgetShowAll(4)
+            let button = try await pulled(title, in: window)
+            #expect(button.accessibilityActivate())
+            try await waitUntil { window.accessibleButton(title) == nil }
+        }
+    }
+    
     #if DEBUG
     @Test("So do the other pages with buttons in what scrolls")
     func otherPagesWatchFinger() async throws {

@@ -54,7 +54,7 @@ struct WitlyKnowsInfoButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             CompoundIcon(\.info)
                 .foregroundStyle(.compound.iconSecondary)
                 .contentShape(Rectangle().inset(by: -10))
@@ -245,7 +245,7 @@ struct WitlyKnowsSetPINScreen: View {
                         WitlyTextButton(title: L10n.actionNotNow, action: onCancel)
                     } else {
                         WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
-                        Button(L10n.actionNotNow, action: onCancel)
+                        WitlySteadyButton(L10n.actionNotNow, action: onCancel)
                             .font(.compound.bodyLGSemibold)
                             .foregroundStyle(look.accentText)
                     }
@@ -253,6 +253,7 @@ struct WitlyKnowsSetPINScreen: View {
             }
             .padding(24)
             .padding(.top, 24)
+            .witlySteadyButtons()
         }
         .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
         .toolbarVisibility(.hidden, for: .navigationBar)

@@ -118,6 +118,27 @@ class RuleTests(Case):
         # What was there before isn't this change's.
         self.assertEqual(found(sheet(plain) + "// End\n", sheet(plain)), [])
     
+    def test_steady_buttons_in_a_frame(self):
+        frame = ("struct WitlyFrame<Content: View>: View {{\n    @ViewBuilder let content: Content\n    var body: some View {{\n        ScrollView {{\n"
+                 "            VStack {{ content }}{}\n        }}\n    }}\n}}\n")
+        
+        def found(button, after="", more=""):
+            sheet = ("struct WitlyThing: View {\n    var body: some View {\n        WitlyFrame {\n            " + button +
+                     "\n        }\n        .presentationDetents([.large])\n    }\n}\n")
+            return self.found("steady-buttons", {}, {APP: sheet + frame.format(after) + more})
+        
+        steady = "\n                .witlySteadyButtons()"
+        plain, shared = "Button(action: open) { Text(name) }", "WitlyPillButton(title: name, action: open)"
+        self.assertEqual(found(plain), [(APP, 4)])
+        self.assertEqual(found(plain, steady), [(APP, 4)])
+        self.assertEqual(found(shared), [(APP, 4)])
+        self.assertEqual(found(shared, steady), [])
+        self.assertEqual(found("WitlySteadyButton(action: open) { Text(name) }", steady), [])
+        # Another sheet that is steady around the same frame says nothing about this one.
+        other = ("struct WitlyOther: View {\n    var body: some View {\n        ScrollView {\n            WitlyFrame { rows }" + steady +
+                 "\n        }\n    }\n}\n")
+        self.assertEqual(found(shared, more=other), [(APP, 4)])
+    
     def test_steady_buttons_that_send(self):
         def page(button, after=""):
             return "struct WitlyThing: View {\n    var body: some View {\n        VStack {\n            " + button + "\n        }" + after + "\n    }\n}\n"
