@@ -85,7 +85,7 @@ struct DeclineAndBlockScreenViewModelTests {
         room.rejectInvitationReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
         clientProxy.roomForIdentifierClosure = { _ in .invited(room) }
         
-        let asked = deferFulfillment(context.$viewState) { $0.bindings.alert != nil }
+        let asked = deferFulfillment(context.observe(\.viewState.bindings.alert)) { $0 != nil }
         context.send(viewAction: .decline)
         try await asked.fulfill()
         
