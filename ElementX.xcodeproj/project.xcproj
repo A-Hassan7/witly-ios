@@ -5348,6 +5348,7 @@
             { "path": "WitlySlowScrollUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyTapAreaUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyWallpaperUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyYouUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
           ],
         }, {
           "kind": "group",

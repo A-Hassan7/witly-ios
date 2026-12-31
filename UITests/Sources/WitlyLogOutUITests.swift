@@ -12,8 +12,6 @@ final class WitlyLogOutUITests: XCTestCase {
         let app = launch()
         let account = app.buttons["witly-board-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 20))
-        // Away from the bar at the bottom.
-        app.swipeUp()
         account.tap()
         let logOut = app.buttons["witly-account-logout"].firstMatch
         XCTAssertTrue(logOut.waitForExistence(timeout: 10))

@@ -1,0 +1,131 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// You and its page Account on made-up data, with pictures in light and dark. Run it on an iPhone.
+@MainActor
+final class WitlyYouUITests: XCTestCase {
+    private enum Appearance: String, CaseIterable {
+        case light, dark
+    }
+    
+    override func setUp() async throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+    }
+    
+    func testTheAccountComesFirst() {
+        for appearance in Appearance.allCases {
+            let app = launch("board", appearance)
+            let account = button("account", in: app)
+            wait(for: account, toSay: "2 devices")
+            XCTAssertEqual(account.label, "Sam, Account, 2 devices")
+            checkOrder(["account", "rules", "connectedApps", "look", "knows"], in: app)
+            XCTAssertFalse(app.buttons["witly-board-needs"].exists)
+            XCTAssertFalse(app.buttons["witly-board-profile"].exists, "The profile is on Account.")
+            XCTAssertEqual(button("knows", in: app).label, "What Witly knows, Locked")
+            wait(for: button("privacy", in: app), toSay: "Code saved")
+            attach(app, "board", appearance)
+        }
+    }
+    
+    func testWhatNeedsTheUserStandsUnderTheRules() {
+        for appearance in Appearance.allCases {
+            let app = launch("boardNeeds", appearance)
+            XCTAssertTrue(app.buttons["witly-board-needs"].firstMatch.waitForExistence(timeout: 20))
+            wait(for: button("needs", in: app), toSay: "2 things need you")
+            wait(for: button("privacy", in: app), toSay: "Code needed")
+            checkOrder(["account", "rules", "needs", "connectedApps", "look", "knows"], in: app)
+            attach(app, "boardNeeds", appearance)
+        }
+    }
+    
+    /// In the whole app: the page Account opens from the top of You, its first row opens the profile, and both lead back.
+    func testTheProfileIsTheFirstRowOfAccount() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOut", appearance, ["WITLY_BAR": "1"])
+            let account = button("account", in: app)
+            XCTAssertTrue(account.waitForExistence(timeout: 20))
+            account.tap()
+            
+            let profile = button("profile", in: app)
+            let logOut = app.buttons["witly-account-logout"].firstMatch
+            XCTAssertTrue(profile.waitForExistence(timeout: 10))
+            XCTAssertTrue(logOut.waitForExistence(timeout: 10))
+            XCTAssertLessThan(profile.frame.maxY, logOut.frame.minY + 0.5)
+            attach(app, "account", appearance)
+            
+            profile.tap()
+            let bar = app.navigationBars["Profile"].firstMatch
+            XCTAssertTrue(bar.waitForExistence(timeout: 10))
+            bar.buttons.firstMatch.tap()
+            XCTAssertTrue(logOut.waitForExistence(timeout: 10))
+        }
+    }
+    
+    /// One tile in each row, from the top and from the end of the page. Look at the pictures: no word may break.
+    func testLargeText() {
+        for (name, size) in [("large", "AccessibilityM"), ("largest", "AccessibilityXXXL")] {
+            var app = launch("board", .light, size: size)
+            wait(for: button("account", in: app), toSay: "2 devices")
+            attach(app, "board-\(name)", .light)
+            let height = button("account", in: app).frame.height
+            app.swipeUp()
+            attach(app, "board-\(name)-tiles", .light)
+            let (apps, notifications) = (button("connectedApps", in: app), button("notifications", in: app))
+            XCTAssertLessThanOrEqual(apps.frame.maxY, notifications.frame.minY + 0.5, "One tile in each row")
+            app = launch("boardLongName", .light, size: size)
+            wait(for: button("account", in: app), toSay: "2 devices")
+            attach(app, "board-\(name)-name", .light)
+            XCTAssertTrue(button("account", in: app).label.hasPrefix("Christopher"))
+            XCTAssertLessThanOrEqual(button("account", in: app).frame.height, height + 0.5, "A long name stays on one line")
+            app = launch("boardEnd", .light, size: size)
+            XCTAssertTrue(button("help", in: app).waitForExistence(timeout: 20))
+            attach(app, "board-\(name)-end", .light)
+            app = launch("account", .light, size: size)
+            XCTAssertTrue(button("profile", in: app).waitForExistence(timeout: 20))
+            attach(app, "account-\(name)", .light)
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func button(_ setting: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons["witly-board-\(setting)"].firstMatch
+    }
+    
+    /// The names of the settings from the top to the bottom.
+    private func checkOrder(_ settings: [String], in app: XCUIApplication) {
+        let frames = settings.map { button($0, in: app).frame }
+        for (index, (above, below)) in zip(frames, frames.dropFirst()).enumerated() {
+            XCTAssertLessThanOrEqual(above.maxY, below.minY + 0.5, "\(settings[index]) is above \(settings[index + 1])")
+        }
+    }
+    
+    private func wait(for element: XCUIElement, toSay text: String) {
+        let expectation = expectation(for: NSPredicate(format: "exists == true AND label CONTAINS %@", text), evaluatedWith: element)
+        wait(for: [expectation], timeout: 20)
+    }
+    
+    private func launch(_ screen: String, _ appearance: Appearance, _ settings: [String: String] = [:], size: String = "L") -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1",
+                                 "WITLY_DARK": appearance == .dark ? "1" : "0"].merging(settings) { $1 }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+        app.launch()
+        return app
+    }
+    
+    /// Once nothing moves any more.
+    private func attach(_ app: XCUIApplication, _ name: String, _ appearance: Appearance) {
+        Thread.sleep(forTimeInterval: 1)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "you-\(name)-\(appearance.rawValue)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

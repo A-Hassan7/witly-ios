@@ -19,7 +19,7 @@ enum WitlyBoardA11yIdentifiers {
     }
 }
 
-/// "You": what needs the user first, then what they change most as tiles, then the rest as rows.
+/// "You": the account first, then the user's rules and what needs them, then what they change most as tiles, then the rest as rows.
 struct WitlyBoardScreen: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.witlyMascot) private var mascot
@@ -37,14 +37,19 @@ struct WitlyBoardScreen: View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
                 top
-                if !model.needs.isEmpty {
-                    needsButton
+                VStack(spacing: WitlyTokens.Space.betweenTiles) {
+                    accountTile
+                    rulesTile
+                    if !model.needs.isEmpty {
+                        needsButton
+                    }
+                    tiles
                 }
-                tiles
                 rows
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 6)
+            .witlySteadyButtons()
         }
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
@@ -75,19 +80,16 @@ struct WitlyBoardScreen: View {
                 title.lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
                 findButton()
-                profileButton
             }
             .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 12) {
-                    title
-                    Spacer(minLength: 0)
-                    profileButton
-                }
-                .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
+                title
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
                 findButton(isWide: true)
             }
         }
+        .padding(.horizontal, 2)
     }
     
     private var title: some View {
@@ -99,7 +101,7 @@ struct WitlyBoardScreen: View {
     
     /// On a line of its own it is as wide as the page, and its text can go on in a second line.
     private func findButton(isWide: Bool = false) -> some View {
-        Button(action: onFind) {
+        WitlySteadyButton(action: onFind) {
             HStack(spacing: 8) {
                 CompoundIcon(\.search, size: .small, relativeTo: WitlyTokens.Fonts.preview)
                     .accessibilityHidden(true)
@@ -119,16 +121,38 @@ struct WitlyBoardScreen: View {
         .accessibilityIdentifier(WitlyBoardA11yIdentifiers.find)
     }
     
-    private var profileButton: some View {
-        Button { onOpen(.profile) } label: {
-            LoadableAvatarImage(url: model.profile.avatarURL, name: model.profile.displayName, contentID: model.profile.id,
-                                avatarSize: .user(on: .chats), mediaProvider: model.mediaProvider)
-                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
-                .contentShape(.circle)
+    // MARK: - Account and rules
+    
+    private var accountTile: some View {
+        WitlySteadyButton { onOpen(.account) } label: {
+            HStack(spacing: 13) {
+                LoadableAvatarImage(url: model.profile.avatarURL, name: model.profile.displayName, contentID: model.profile.id,
+                                    avatarSize: .custom(56), mediaProvider: model.mediaProvider)
+                    // It would grow with the text and take its room.
+                    .dynamicTypeSize(.large)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    WitlyWholeWords(text: model.accountTexts[0])
+                        .font(WitlyTokens.Fonts.tileTitle)
+                        .foregroundStyle(WitlyTokens.ink)
+                    if model.accountTexts.count > 1 {
+                        facts(WitlyBoardModel.joined(model.accountTexts.dropFirst()))
+                            .foregroundStyle(WitlyTokens.muted)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                WitlyBoardChevron()
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 15)
+            .frame(minHeight: 81)
+            .background(WitlyTokens.soft, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.tile))
+            .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
-        .accessibilityLabel(WitlySetting.profile.title)
-        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(.profile))
+        .accessibilityLabel(model.accountTexts.joined(separator: ", "))
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(.account))
     }
     
     // MARK: - What needs the user
@@ -141,7 +165,7 @@ struct WitlyBoardScreen: View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 11))
-        return Button {
+        return WitlySteadyButton {
             if isList {
                 areNeedsPresented = true
             } else {
@@ -178,7 +202,7 @@ struct WitlyBoardScreen: View {
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 14)
-            .frame(minHeight: 52)
+            .frame(minHeight: 54)
             .background(accent.tint, in: RoundedRectangle(cornerRadius: 19))
             .contentShape(.rect)
         }
@@ -188,24 +212,22 @@ struct WitlyBoardScreen: View {
     
     // MARK: - Tiles
     
+    @ViewBuilder
     private var tiles: some View {
-        VStack(spacing: WitlyTokens.Space.betweenTiles) {
-            rulesTile
-            if dynamicTypeSize.isAccessibilitySize {
-                appsTile
-                notificationsTile
-                lookTile
-                privacyTile
-            } else {
-                Grid(horizontalSpacing: WitlyTokens.Space.betweenTiles, verticalSpacing: WitlyTokens.Space.betweenTiles) {
-                    GridRow {
-                        appsTile
-                        notificationsTile
-                    }
-                    GridRow {
-                        lookTile
-                        privacyTile
-                    }
+        if dynamicTypeSize.isAccessibilitySize {
+            appsTile
+            notificationsTile
+            lookTile
+            privacyTile
+        } else {
+            Grid(horizontalSpacing: WitlyTokens.Space.betweenTiles, verticalSpacing: WitlyTokens.Space.betweenTiles) {
+                GridRow {
+                    appsTile
+                    notificationsTile
+                }
+                GridRow {
+                    lookTile
+                    privacyTile
                 }
             }
         }
@@ -214,11 +236,11 @@ struct WitlyBoardScreen: View {
     private var rulesTile: some View {
         // As in the rows: with the largest text sizes the words go under the mascot, with the arrow at its right.
         let isLarge = dynamicTypeSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
-        return Button { onOpen(.rules) } label: {
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 13))
+        return WitlySteadyButton { onOpen(.rules) } label: {
             layout {
                 HStack(alignment: .top, spacing: 12) {
-                    WitlyMascotView(.idea, size: 64, isAnimated: true)
+                    WitlyMascotView(.idea, size: 59, isAnimated: true)
                     if isLarge {
                         Spacer(minLength: 0)
                         WitlyBoardChevron()
@@ -226,10 +248,10 @@ struct WitlyBoardScreen: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(WitlySetting.rules.title)
-                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .font(WitlyTokens.Fonts.tileTitle)
                         .foregroundStyle(accent.text)
                     Text(UntranslatedL10n.screenWitlySettingsRulesSubtitle)
-                        .font(WitlyTokens.Fonts.body)
+                        .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.ink)
                 }
                 .multilineTextAlignment(.leading)
@@ -240,7 +262,7 @@ struct WitlyBoardScreen: View {
             }
             .padding(.vertical, 10)
             .padding(.horizontal, WitlyTokens.Space.insideTile)
-            .frame(minHeight: 92)
+            .frame(minHeight: 101)
             .background(accent.tint, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.tile))
             .contentShape(.rect)
         }
@@ -277,28 +299,44 @@ struct WitlyBoardScreen: View {
     }
     
     private func tile(_ setting: WitlySetting, text: String, @ViewBuilder art: () -> some View) -> some View {
-        Button { onOpen(setting) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 4, content: art)
-                    .frame(minHeight: 30)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(setting.title)
-                        .font(WitlyTokens.Fonts.bodyStrong)
-                        .foregroundStyle(WitlyTokens.ink)
-                    // Where both parts don't fit in one line, each has its own, so that none ends with the dot.
-                    ViewThatFits(in: .horizontal) {
-                        Text(text)
-                            .lineLimit(1)
-                        Text(text.replacing(WitlyBoardModel.separator, with: "\n"))
-                    }
-                    .font(WitlyTokens.Fonts.note)
+        WitlySteadyButton { onOpen(setting) } label: {
+            let picture = HStack(spacing: 4, content: art)
+                .frame(minHeight: 30)
+                .accessibilityHidden(true)
+            let words = VStack(alignment: .leading, spacing: 2) {
+                Text(setting.title)
+                    .font(WitlyTokens.Fonts.bodyStrong)
+                    .foregroundStyle(WitlyTokens.ink)
+                facts(text)
                     .foregroundStyle(WitlyTokens.muted)
+            }
+            .multilineTextAlignment(.leading)
+            let isLarge = dynamicTypeSize.isAccessibilitySize
+            Group {
+                if isLarge {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            picture
+                            WitlyWidestWordLayout {
+                                words
+                                widths(of: setting.title, text)
+                            }
+                        }
+                        // A word would break beside the picture.
+                        VStack(alignment: .leading, spacing: 10) {
+                            picture
+                            words
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        picture
+                        words
+                    }
                 }
-                .multilineTextAlignment(.leading)
             }
             .padding(WitlyTokens.Space.insideTile)
-            .frame(maxWidth: .infinity, minHeight: 106, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: isLarge ? 72 : 111, maxHeight: .infinity, alignment: isLarge ? .leading : .topLeading)
             .background(WitlyTokens.soft, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.tile))
             .contentShape(.rect)
         }
@@ -306,13 +344,36 @@ struct WitlyBoardScreen: View {
         .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(setting))
     }
     
+    /// Where two facts don't fit in one line, each has its own, so that none ends with the dot.
+    private func facts(_ text: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text)
+                .lineLimit(1)
+            Text(text.replacing(WitlyBoardModel.separator, with: "\n"))
+        }
+        .font(WitlyTokens.Fonts.note)
+    }
+    
+    /// Every word of a tile by itself, to find the widest.
+    private func widths(of title: String, _ text: String) -> some View {
+        VStack(spacing: 0) {
+            Text(WitlyWholeWords.words(in: title).joined(separator: "\n"))
+                .font(WitlyTokens.Fonts.bodyStrong)
+            Text(WitlyWholeWords.words(in: text).joined(separator: "\n"))
+                .font(WitlyTokens.Fonts.note)
+        }
+        .fixedSize()
+        .hidden()
+    }
+    
     // MARK: - Rows
     
     private var rows: some View {
         WitlyBoardGroup {
-            row(.knows, value: UntranslatedL10n.screenWitlySettingsLocked)
+            // The padlock says it to those who see it.
+            row(.knows)
+                .accessibilityLabel([WitlySetting.knows.title, UntranslatedL10n.screenWitlySettingsLocked].joined(separator: ", "))
             row(.credits, note: model.creditsNote, value: model.creditsText)
-            row(.account, value: model.devicesText)
             row(.help)
         }
     }
