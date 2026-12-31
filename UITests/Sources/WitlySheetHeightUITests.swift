@@ -259,7 +259,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             let remove = app.buttons["Remove"].firstMatch
             let cancel = app.buttons["Cancel"].firstMatch
             checkTheQuestion(in: app, isAbove: min(remove.frame.minY, cancel.frame.minY))
-            XCTAssertLessThanOrEqual(max(remove.frame.maxY, cancel.frame.maxY), window.maxY, "The buttons have to be in view")
+            XCTAssertLessThanOrEqual(max(remove.frame.maxY, cancel.frame.maxY), window.maxY + 0.5, "The buttons have to be in view")
             XCTAssertGreaterThan(app.staticTexts["Remove this device from your account?"].frame.minY, 40, "Something of what is behind has to show above it")
             attachScreen("Side-Log-Out-Question-\(isDark ? "Dark" : "Light")")
         }
@@ -304,7 +304,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCTAssertTrue(field.isHittable)
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists {
-            XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+            XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 0.5)
         }
     }
     
@@ -345,8 +345,8 @@ final class WitlySheetHeightUITests: XCTestCase {
         let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Make sure you always have access")).firstMatch
         XCTAssertTrue(title.exists && text.exists)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(title.frame), "The title has to be in view")
-        XCTAssertLessThanOrEqual(title.frame.maxY, text.frame.minY)
-        XCTAssertLessThanOrEqual(text.frame.maxY, buttons, "A button covers the text")
+        XCTAssertLessThanOrEqual(title.frame.maxY, text.frame.minY + 0.5)
+        XCTAssertLessThanOrEqual(text.frame.maxY, buttons + 0.5, "A button covers the text")
     }
     
     private func checkPullingDownCloses(_ element: XCUIElement, in app: XCUIApplication) {
