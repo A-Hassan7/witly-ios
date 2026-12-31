@@ -141,7 +141,7 @@ struct WitlyFormReachTests {
 struct WitlyFormNoteTests {
     @Test
     func typingBringsTheNoteToo() async throws {
-        let shown = try await ShownNote(between: 100)
+        let shown = try await ShownNote(noteTop: 220)
         defer { shown.close() }
         #expect(shown.isNoteCut, "it is before anything is typed")
         shown.field.insertText("a")
@@ -151,7 +151,7 @@ struct WitlyFormNoteTests {
     /// The note is too near to the top to be left out.
     @Test
     func theFirstLinesGiveWayToTheNote() async throws {
-        let shown = try await ShownNote(above: 20, between: 50, text: (1...9).map { "Line \($0)" }.joined(separator: "\n"))
+        let shown = try await ShownNote(above: 20, noteTop: 270, text: (1...8).map { "Line \($0)" }.joined(separator: "\n"))
         defer { shown.close() }
         shown.field.selectedRange = .init(location: (shown.field.text as NSString).length, length: 0)
         #expect(shown.isNoteCut, "it is before anything is typed")
@@ -162,7 +162,7 @@ struct WitlyFormNoteTests {
     
     @Test
     func withoutRoomForBothTheNoteIsLeftOut() async throws {
-        let shown = try await ShownNote(between: 240)
+        let shown = try await ShownNote(noteTop: 360)
         defer { shown.close() }
         // By hand, until the start of the note is in sight and the field still is.
         shown.form.setContentOffset(.init(x: 0, y: 95 - shown.form.adjustedContentInset.top), animated: false)
@@ -176,16 +176,16 @@ struct WitlyFormNoteTests {
 private final class ShownNote {
     let field: UITextView
     let form: UIScrollView
-    private let between: CGFloat
+    private let noteTop: CGFloat
     private let window: UIWindow
     
-    init(above: CGFloat = 100, between: CGFloat, text: String = "Words") async throws {
+    init(above: CGFloat = 100, noteTop: CGFloat, text: String = "Words") async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: NoteForm(above: above, between: between, text: text))
+        window.rootViewController = UIHostingController(rootView: NoteForm(above: above, noteTop: noteTop, text: text))
         window.makeKeyAndVisible()
         self.window = window
-        self.between = between
+        self.noteTop = noteTop
         var found: UITextView?
         try await waitUntil {
             window.layoutIfNeeded()
@@ -212,7 +212,7 @@ private final class ShownNote {
     
     /// As `NoteForm` places it.
     var note: CGRect {
-        .init(x: 0, y: fieldFrame.maxY + between, width: 100, height: NoteForm.noteHeight)
+        .init(x: 0, y: noteTop, width: 100, height: NoteForm.noteHeight)
     }
     
     var isNoteCut: Bool {
@@ -254,7 +254,8 @@ private struct NoteForm: View {
     static let noteHeight: CGFloat = 80
     
     let above: CGFloat
-    let between: CGFloat
+    /// Not a distance to the field: a line of text is higher on some phones, as on Xcode Cloud, and the note would have another place there.
+    let noteTop: CGFloat
     
     @State var text: String
     @FocusState private var isFocused: Bool
@@ -262,11 +263,13 @@ private struct NoteForm: View {
     var body: some View {
         WitlyFormScrollView {
             VStack(spacing: 0) {
-                Color.clear.frame(height: above)
-                TextField("", text: $text, axis: .vertical)
-                    .focused($isFocused)
-                    .witlyKeepsAboveKeyboard(text: text, isFocused: isFocused)
-                Color.clear.frame(height: between)
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: above)
+                    TextField("", text: $text, axis: .vertical)
+                        .focused($isFocused)
+                        .witlyKeepsAboveKeyboard(text: text, isFocused: isFocused)
+                }
+                .frame(height: noteTop, alignment: .top)
                 Color.red.frame(height: Self.noteHeight)
                     .witlyFormNote(news: 0)
                 Color.clear.frame(height: 400)
