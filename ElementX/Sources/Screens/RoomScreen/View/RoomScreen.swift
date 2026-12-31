@@ -92,6 +92,7 @@ struct RoomScreen: View {
                 .animation(.elementDefault, value: markAsReadSource)
             }
             .background { WitlyChatWallpaper() } // WITLY SEAM (chat look): on the page, and behind what stands above the composer.
+            .background { WitlyChatPageView(place: witlySuggestionsViewModel.connection.place) } // WITLY SEAM (chat-signal)
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .topBanners([
                 TopBannerLayer(verticalBanners: [
@@ -386,6 +387,7 @@ struct RoomScreen: View {
                 } label: {
                     CompoundIcon(\.threads)
                 }
+                .accessibilityLabel(L10n.commonThreads) // WITLY SEAM (icon names)
             }
         }
         

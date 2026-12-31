@@ -31,12 +31,12 @@ struct MultiAccountAnnouncementView: View {
                 content
                     .readHeight($contentHeight)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
             .backportSafeAreaBar(edge: .bottom, spacing: 0) {
                 addAccountButton
                     .readHeight($buttonHeight)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
+            .witlyReadsSheetBar($navigationBarHeight) // WITLY SEAM (sheet height)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     ToolbarButton(role: .close) { context.send(viewAction: .dismissMultiAccountAnnouncement) }
