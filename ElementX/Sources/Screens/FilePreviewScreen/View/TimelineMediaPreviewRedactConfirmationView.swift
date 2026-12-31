@@ -32,11 +32,11 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
                     .padding(.bottom, 40)
                 buttons
             }
+            .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
             .readHeight($sheetHeight)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .padding(.top, topPadding) // For the drag indicator
-        .presentationDetents([.height(sheetHeight + topPadding)])
+        .witlySheetHeight(sheetHeight + topPadding) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
         .presentationBackground(.compound.bgCanvasDefault)
         .presentationColorScheme(preferredColorScheme)
@@ -106,12 +106,12 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
     
     private var buttons: some View {
         VStack(spacing: 16) {
-            Button(L10n.actionRemove, role: .destructive) {
+            WitlySteadyButton(L10n.actionRemove, role: .destructive) { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .redactConfirmation(item: item, reason: reason))
             }
             .buttonStyle(.compound(.primary))
             
-            Button(L10n.actionCancel) {
+            WitlySteadyButton(L10n.actionCancel) { // WITLY SEAM (slow scroll)
                 dismiss()
             }
             .buttonStyle(.compound(.tertiary))

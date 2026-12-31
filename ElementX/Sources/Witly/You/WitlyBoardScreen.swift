@@ -367,11 +367,11 @@ struct WitlyBoardNeedsSheet: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 28)
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background { WitlyTokens.paper.ignoresSafeArea() }
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
     }
 }

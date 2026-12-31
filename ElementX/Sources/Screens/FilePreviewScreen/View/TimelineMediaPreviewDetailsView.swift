@@ -29,11 +29,10 @@ struct TimelineMediaPreviewDetailsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { sheetHeight = $0 + topPadding }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(L10n.screenMediaDetailsTitle)
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.height(sheetHeight)])
+        .witlySheetHeight(sheetHeight) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
         .presentationBackground(.compound.bgCanvasDefault)
         .presentationColorScheme(preferredColorScheme)

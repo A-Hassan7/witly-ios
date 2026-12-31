@@ -22,7 +22,6 @@ struct WitlyChatPinsScreen: View {
                                    message: UntranslatedL10n.screenWitlyChatPinsEmptyMessage)
                         .padding(.top, 40)
                 }
-                .scrollBounceBehavior(.basedOnSize)
             } else {
                 TimelineView(timelineContext: timelineContext)
                     .safeAreaInset(edge: .top, spacing: 0) {
