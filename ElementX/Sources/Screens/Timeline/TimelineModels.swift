@@ -164,6 +164,9 @@ struct TimelineViewState: BindableState {
     // WITLY SEAM (message-menu)
     var witlyMessageChat: WitlyMessageChat?
     
+    /// WITLY SEAM (person names): the app that the chat is from.
+    var witlyPlatform = WitlyPlatformIdentity.unknown
+    
     var emojiProvider: EmojiProviderProtocol
     
     var linkMetadataProvider: LinkMetadataProviderProtocol?
@@ -303,6 +306,7 @@ struct RoomMemberState {
     let displayName: String?
     let avatarURL: URL?
     let status: UserStatus
+    var witlyHasSameName = false // WITLY SEAM (person names)
 }
 
 /// Used as the state for the TimelineView, to avoid having the context continuously refresh the list of items on each small change.

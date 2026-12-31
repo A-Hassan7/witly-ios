@@ -28,6 +28,7 @@ nonisolated struct RoomEventStringBuilder {
             return nil
         }
         
+        let sender = sender.witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
         let displayName = sender.disambiguatedDisplayName ?? sender.id
         
         switch content {
