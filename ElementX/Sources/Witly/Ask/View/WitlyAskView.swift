@@ -182,16 +182,26 @@ struct WitlyAskView: View {
                             actionTitle: L10n.actionTryAgain, actionIdentifier: "witlyAskRefusalTryAgain") { conversation.tryAgain(entryID) }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("witlyAskRefusal")
-        case .outOfCredits, .ended:
+        case .outOfCredits, .helpLimit, .ended:
             // Shown below, for as long as it is so.
             EmptyView()
         }
     }
     
+    var usedUpWords: WitlyAskUsedUpWords {
+        .init(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
+              message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
+              credits: assistant.credits)
+    }
+    
     @ViewBuilder
     private var notices: some View {
         if assistant.credits.isUsedUp {
-            WitlyCreditsUsedUpCard(credits: assistant.credits) { assistant.actions.send(.showCredits) }
+            let words = usedUpWords
+            TimelineView(.everyMinute) { time in
+                WitlyNoticeCard(title: words.at(time.date).title, message: words.at(time.date).message,
+                                actionTitle: UntranslatedL10n.screenWitlyCreditsAction) { assistant.actions.send(.showCredits) }
+            }
         } else if assistant.credits.isNearlyUsedUp, !conversation.isAnswering {
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsNearlyUsedUpTitle,
                             message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsNearlyUsedUpMessage($0) })

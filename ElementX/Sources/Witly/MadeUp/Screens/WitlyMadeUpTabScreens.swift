@@ -32,15 +32,29 @@ final class WitlyMadeUpAskTabLongScreen: WitlyMadeUpAskTabScreen {
 }
 
 /// The same with no credits left, for "See credits" on the page and in Create.
-final class WitlyMadeUpAskTabNoCreditsScreen: WitlyMadeUpAskTabScreen {
+class WitlyMadeUpAskTabNoCreditsScreen: WitlyMadeUpAskTabScreen {
     override class var name: String {
         "askTabNoCredits"
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging([
-            "GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_used": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#
+            "GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_used": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z", "help_answers": true}"#
         ]) { $1 }
+    }
+}
+
+/// The same after 30 free questions about Witly today, so the next one is refused.
+final class WitlyMadeUpAskTabHelpLimitScreen: WitlyMadeUpAskTabNoCreditsScreen {
+    override class var name: String {
+        "askTabHelpLimit"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let limit = WitlyMadeUp.helpLimit
+        let refusal: [String: Any] = ["code": "credit_exceeded", "message": "Token budget exceeded",
+                                      "daily_limit": ["questions": limit.questions, "resets_at": limit.resetsAt.formatted(.iso8601)] as [String: Any]]
+        return super.answers.merging(["POST /ask": .init(WitlyMadeUp.json(["detail": refusal]), status: 402)]) { $1 }
     }
 }
 
