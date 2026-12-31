@@ -16,7 +16,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     private let textFieldIdentifier = "textFieldIdentifier"
     
     var body: some View {
-        FullscreenDialog {
+        FullscreenDialog(witlyButtons: witlyButtons) { // WITLY SEAM (dialog buttons)
             ScrollViewReader { reader in
                 mainContent
                     .onChange(of: focused) { _, newValue in
@@ -35,6 +35,14 @@ struct SecureBackupRecoveryKeyScreen: View {
         .presentationDetents([.large]) // When pushed on to a smaller sheet.
         .interactiveDismissDisabled()
         .alert(item: $context.alertInfo)
+    }
+    
+    /// WITLY SEAM (dialog buttons): the same before and after a code was entered.
+    private var witlyButtons: WitlyDialogButtons {
+        switch context.viewState.mode {
+        case .setupRecovery, .changeRecovery, .unknown: .scrollOnSmallPhone
+        case .fixRecovery, .checkRecovery: .scrollWithLargeText
+        }
     }
     
     private var mainContent: some View {
@@ -100,7 +108,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     
     private var incompleteVerificationActionButtons: some View {
         VStack(spacing: 16) {
-            Button {
+            WitlySteadyButton { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .confirmKey)
             } label: {
                 Text(L10n.actionConfirm)
@@ -112,7 +120,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     }
     
     private var checkActionButtons: some View {
-        Button(L10n.actionContinue) {
+        WitlySteadyButton(L10n.actionContinue) { // WITLY SEAM (slow scroll)
             context.send(viewAction: .submitCheckedKey)
         }
         .buttonStyle(.compound(.primary))
@@ -121,7 +129,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     }
     
     private var completedActionButtons: some View {
-        Button(context.viewState.completionButtonTitle) {
+        WitlySteadyButton(context.viewState.completionButtonTitle) { // WITLY SEAM (slow scroll)
             context.send(viewAction: .complete)
         }
         .buttonStyle(.compound(.primary))
@@ -134,13 +142,11 @@ struct SecureBackupRecoveryKeyScreen: View {
                 ShareLink(item: recoveryKey) {
                     Label(L10n.screenRecoveryKeySaveAction, icon: \.download)
                 }
-                .buttonStyle(.compound(.secondary))
-                .simultaneousGesture(TapGesture().onEnded { _ in
-                    context.send(viewAction: .keySaved)
-                })
+                // WITLY SEAM (slow scroll): one press for both, or "Continue" can stay grey after the code was saved.
+                .buttonStyle(WitlySteadyShareStyle { context.send(viewAction: .keySaved) })
             }
             
-            Button {
+            WitlySteadyButton { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .confirmKeySaved)
             } label: {
                 Text(L10n.actionContinue)
@@ -194,6 +200,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     private var checkRecoveryKeySection: some View {
         SecureField(L10n.screenRecoveryKeyConfirmKeyPlaceholder, text: $context.confirmationRecoveryKey)
             .focused($focused)
+            .witlyDialogField() // WITLY SEAM (dialog buttons)
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.screenRecoveryKeyCheckKeyTitle,
                                       footerText: context.viewState.keyValidity == .invalid ? L10n.screenRecoveryKeyConfirmErrorTitle : nil,
@@ -212,6 +219,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     private var confirmRecoveryKeySection: some View {
         SecureField(L10n.screenRecoveryKeyConfirmKeyPlaceholder, text: $context.confirmationRecoveryKey)
             .focused($focused)
+            .witlyDialogField() // WITLY SEAM (dialog buttons)
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.commonRecoveryKey,
                                       footerText: context.viewState.recoveryKeySubtitle,

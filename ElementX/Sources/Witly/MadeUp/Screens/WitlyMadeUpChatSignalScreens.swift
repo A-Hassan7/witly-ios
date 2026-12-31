@@ -7,6 +7,28 @@
 import Combine
 import Foundation
 
+extension WitlyMadeUp {
+    /// None at first, and back after some seconds. `WITLY_LATER` says after how many.
+    static var networkThatComesBack: CurrentValuePublisher<NetworkMonitorReachability, Never> {
+        let network = CurrentValueSubject<NetworkMonitorReachability, Never>(.unreachable)
+        Task {
+            try? await Task.sleep(for: .seconds(laterDelay))
+            network.send(.reachable)
+        }
+        return network.asCurrentValuePublisher()
+    }
+    
+    /// It answers for two seconds.
+    static var serverThatStopsAnswering: CurrentValuePublisher<HomeserverReachability, Never> {
+        let server = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            server.send(.unreachable)
+        }
+        return server.asCurrentValuePublisher()
+    }
+}
+
 /// The app with the first chat open and no connection. Start these with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1` for the new top bar.
 class WitlyMadeUpChatOfflineScreen: WitlyMadeUpChatScreen {
     override class var name: String {
@@ -38,12 +60,7 @@ final class WitlyMadeUpChatOfflineBackScreen: WitlyMadeUpChatOfflineScreen {
     }
     
     override var network: CurrentValuePublisher<NetworkMonitorReachability, Never> {
-        let network = CurrentValueSubject<NetworkMonitorReachability, Never>(.unreachable)
-        Task {
-            try? await Task.sleep(for: .seconds(WitlyMadeUp.laterDelay))
-            network.send(.reachable)
-        }
-        return network.asCurrentValuePublisher()
+        WitlyMadeUp.networkThatComesBack
     }
 }
 
@@ -68,12 +85,7 @@ class WitlyMadeUpChatUnreachableScreen: WitlyMadeUpChatScreen {
             let opened = id == chat.id ? chat : WitlyMadeUp.chats.first { $0.id == id }
             return opened.map { .joined($0.infoRoomProxy(hasPins: true)) }
         }
-        let server = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
-        clientProxy.homeserverReachabilityPublisher = server.asCurrentValuePublisher()
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            server.send(.unreachable)
-        }
+        clientProxy.homeserverReachabilityPublisher = WitlyMadeUp.serverThatStopsAnswering
         return clientProxy
     }
 }

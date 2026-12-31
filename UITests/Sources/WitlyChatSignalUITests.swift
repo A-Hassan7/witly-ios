@@ -41,6 +41,28 @@ final class WitlyChatSignalUITests: XCTestCase {
         checkChatInfo("chat_unreachable", spoken: "WhatsApp, Server unreachable", message: "Server unreachable")
     }
     
+    /// Both pages make room for the message, so that it covers nothing they start with.
+    func testTheNewChatInfoWithoutAConnection() {
+        let (app, message) = openChatInfo("chat_offline", spoken: "WhatsApp, No signal", message: "No signal")
+        checkIsBelow(app.navigationBars.firstMatch, message, in: app)
+        checkStartsBelow(message, app.staticTexts["Priya"].firstMatch, name: "Signal-NewChatInfo", in: app)
+    }
+    
+    func testPhotosAndFilesWithoutAConnection() {
+        let (app, message) = openChatInfo("chat_offline", spoken: "WhatsApp, No signal", message: "No signal")
+        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Photos and files")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        tile.tap()
+        let photos = app.buttons["Photos and videos"].firstMatch
+        XCTAssertTrue(photos.waitForExistence(timeout: 10))
+        checkIsBelow(app.navigationBars.firstMatch, message, in: app)
+        checkStartsBelow(message, photos, name: "Signal-Media", in: app)
+        let files = app.buttons["Files"].firstMatch
+        XCTAssertTrue(files.isHittable)
+        files.tap()
+        XCTAssertTrue(becomesTrue { files.isSelected })
+    }
+    
     func testASheetOverTheNameWithoutAConnection() {
         checkSheet("chat_offline", spoken: "WhatsApp, No signal", message: "No signal")
     }
@@ -146,6 +168,26 @@ final class WitlyChatSignalUITests: XCTestCase {
         XCTAssertTrue(findTitle(in: app).label.hasSuffix(spoken))
     }
     
+    /// Chat info in the new look, opened from the chat.
+    private func openChatInfo(_ screen: String, spoken: String, message: String) -> (app: XCUIApplication, message: XCUIElement) {
+        let app = open(screen, hasNewChatInfo: true)
+        let title = findTitle(in: app)
+        XCTAssertTrue(becomesTrue(within: 15) { title.label.hasSuffix(spoken) }, title.label)
+        let message = app.staticTexts[message].firstMatch
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        title.tap()
+        XCTAssertTrue(app.staticTexts["Chat info"].firstMatch.waitForExistence(timeout: 10))
+        return (app, message)
+    }
+    
+    /// What the page starts with stands below the message.
+    private func checkStartsBelow(_ message: XCUIElement, _ first: XCUIElement, name: String, in app: XCUIApplication) {
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let isBelow = becomesTrue { first.frame.minY >= message.frame.maxY - 0.5 }
+        attach(app, name)
+        XCTAssertTrue(isBelow, "\(message.frame) is over \(first.frame)")
+    }
+    
     /// Ask Witly about the chat is a sheet over nearly all of the screen.
     private func checkSheet(_ screen: String, spoken: String, message: String) {
         let app = open(screen)
@@ -160,7 +202,11 @@ final class WitlyChatSignalUITests: XCTestCase {
         // The buttons beside the title, which are as high as the sheet's own bar.
         checkIsBelow(app.buttons["New question"].firstMatch, message, in: app)
         attach(app, "Signal-\(screen)-Sheet")
-        app.buttons["Back to Priya"].firstMatch.tap()
+        // The first thing on the page, which makes room for the message.
+        let back = app.buttons["Back to Priya"].firstMatch
+        XCTAssertTrue(becomesTrue { back.frame.minY >= message.frame.maxY - 0.5 }, "\(message.frame) is over \(back.frame)")
+        XCTAssertTrue(back.isHittable)
+        back.tap()
         XCTAssertTrue(message.waitForNonExistence(timeout: 10))
     }
     
@@ -180,7 +226,7 @@ final class WitlyChatSignalUITests: XCTestCase {
         return title
     }
     
-    private func open(_ screen: String, hasNewLook: Bool = true, isDark: Bool = false, textSize: String = "L", chat: String? = nil, later: TimeInterval? = nil) -> XCUIApplication {
+    private func open(_ screen: String, hasNewLook: Bool = true, hasNewChatInfo: Bool = false, isDark: Bool = false, textSize: String = "L", chat: String? = nil, later: TimeInterval? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_DARK": isDark ? "1" : "0"]
@@ -188,6 +234,9 @@ final class WitlyChatSignalUITests: XCTestCase {
             for name in ["WITLY_LOOK", "WITLY_IDEA_CARD", "WITLY_INBOX", "WITLY_BAR", "WITLY_ASK"] {
                 app.launchEnvironment[name] = "1"
             }
+        }
+        if hasNewChatInfo {
+            app.launchEnvironment["WITLY_CHAT_INFO"] = "1"
         }
         if let chat {
             app.launchEnvironment["WITLY_CHAT"] = chat

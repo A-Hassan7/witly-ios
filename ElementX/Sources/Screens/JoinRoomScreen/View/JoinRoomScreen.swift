@@ -137,6 +137,7 @@ struct JoinRoomScreen: View {
             HStack(spacing: 0) {
                 TextField(L10n.screenJoinRoomKnockMessageDescription, text: $context.knockMessage, axis: .vertical)
                     .focused($focus, equals: .knockMessage)
+                    .witlyDialogField() // WITLY SEAM (dialog buttons)
                     .onChange(of: context.knockMessage) { _, newValue in
                         context.knockMessage = String(newValue.prefix(maxKnockMessageLength))
                     }
@@ -208,7 +209,7 @@ struct JoinRoomScreen: View {
                     bottomErrorMessage(title: L10n.screenJoinRoomBanMessage, subtitle: nil)
                 }
                 
-                Button(L10n.screenJoinRoomForgetAction) {
+                WitlySteadyButton(L10n.screenJoinRoomForgetAction) { // WITLY SEAM (slow scroll): it asks nothing.
                     context.send(viewAction: .forget)
                 }
                 .buttonStyle(.compound(.primary))

@@ -51,6 +51,14 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
             viewModel.show(.madeUp("fi.mau.meta.instagram.web_captcha", field: "captcha_token", isCookie: false))
         case "instagramOther":
             viewModel.show(.madeUp("example", field: "example", isCookie: true))
+        case "instagramLogin":
+            viewModel.state.platform = .instagram
+            viewModel.state.phase = .instagramLogin
+        case "instagramWaiting":
+            viewModel.state.platform = .instagram
+            viewModel.state.phase = .instagramWaiting(.init(loginId: "example", stepId: "example", instructions: nil, displayCode: nil, txnId: nil))
+        case "whatsAppNumber":
+            viewModel.state.phase = .phone
         default:
             viewModel.state.phase = .ready
         }

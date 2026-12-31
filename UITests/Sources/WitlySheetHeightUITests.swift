@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import os
 import XCTest
 
 /// Sheets that are as high as their content. **Run it on an iPhone SE (3rd generation) with iOS 27.3**: there the app stopped answering for good
@@ -111,47 +110,106 @@ final class WitlySheetHeightUITests: XCTestCase {
                                       .init(screen: "question-not-sent", button: "Cancel for now")])
     }
     
-    /// These have a navigation bar, whose height counts for the sheet. Only the sizes at which they answer: the others are below.
-    func testSlowDragsInQuestionsBeforeALogOut() {
-        checkItAnswersAfterSlowDrags([noCode], sizes: [.usual, .extraLarge, .largest])
-        checkItAnswersAfterSlowDrags([removeDevice], sizes: [.usual, .extraLarge, .extraExtraLarge, .largest])
-    }
+    // One page of Element's in three modes, with a navigation bar and buttons at the lower edge. It stopped the app at large text sizes while its
+    // buttons stayed in place, the sooner the more is in it. Now they scroll with the rest (`WitlyDialogButtons`), so each mode has all sizes.
     
-    /// This one stopped at the usual size, until the pull no longer changed the height that the sheet asks for.
     func testSlowDragsInTheLogOutFromTheOnlyDevice() {
-        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.usual, .largest])
+        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
-    // One test for each size at which a page stops, as an app that has stopped ends its test.
-    
-    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
-    func testSlowDragsInTheLogOutFromTheOnlyDeviceWithExtraLargeText() {
-        checkThatIsKnownToStop(onlyDevice, size: .extraLarge)
+    func testSlowDragsInTheLogOutWithoutACode() {
+        checkItAnswersAfterSlowDrags([noCode], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
-    func testSlowDragsInTheLogOutFromTheOnlyDeviceWithExtraExtraLargeText() {
-        checkThatIsKnownToStop(onlyDevice, size: .extraExtraLarge)
+    func testSlowDragsInRemoveThisDevice() {
+        checkItAnswersAfterSlowDrags([removeDevice], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
-    func testSlowDragsInTheLogOutFromTheOnlyDeviceWithExtraExtraExtraLargeText() {
-        checkThatIsKnownToStop(onlyDevice, size: .extraExtraExtraLarge)
+    /// The same layout in large sheets without `witlySheetHeight`. Nobody saw one of these stop, and only the first was tried before.
+    func testSlowDragsInALargeSheetOfElements() {
+        checkItAnswersAfterSlowDrags([.init(screen: "logOutCodeChecked", button: "Log out")], sizes: [.usual, .extraExtraLarge, .largest])
     }
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
-    func testSlowDragsInTheLogOutWithoutACodeWithExtraExtraLargeText() {
-        checkThatIsKnownToStop(noCode, size: .extraExtraLarge)
+    func testSlowDragsInANewRecoveryCode() {
+        checkItAnswersAfterSlowDrags([.init(screen: "newRecoveryCode", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
-    func testSlowDragsInTheLogOutWithoutACodeWithExtraExtraExtraLargeText() {
-        checkThatIsKnownToStop(noCode, size: .extraExtraExtraLarge)
+    func testSlowDragsInTheResetOfTheEncryption() {
+        checkItAnswersAfterSlowDrags([.init(screen: "encryptionReset", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
-    func testSlowDragsInRemoveThisDeviceWithExtraExtraExtraLargeText() {
-        checkThatIsKnownToStop(removeDevice, size: .extraExtraExtraLarge)
+    /// Where a code is typed in, before the keyboard is open.
+    func testSlowDragsWhereACodeIsEntered() {
+        checkItAnswersAfterSlowDrags([.init(screen: "enterRecoveryCode", button: "Confirm")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    /// Its button stays in place at every size but the accessibility ones. It is a full page, where nobody saw the app stop.
+    func testSlowDragsInTheLockPage() {
+        checkItAnswersAfterSlowDrags([.init(screen: "enterPIN", button: "Forgot PIN?")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    // MARK: - With the keyboard open
+    
+    func testTheRecoveryCodeAndItsButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "enterRecoveryCode", button: "Confirm"))
+    }
+    
+    func testThePasswordAndItsButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "encryptionResetPassword", button: "Reset identity"))
+    }
+    
+    func testTheNumberAndItsButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "connect", button: "Send me a code", environment: ["WITLY_CONNECT": "whatsAppNumber"]))
+    }
+    
+    /// The first of its two fields.
+    func testTheNameAndTheButtonShowAboveTheKeyboard() throws {
+        try checkTheKeyboard(.init(screen: "connect", button: "Log in", environment: ["WITLY_CONNECT": "instagramLogin"]))
+    }
+    
+    /// "Next" on the keyboard moves the cursor to the second field, and all of that shows with the button below it.
+    func testNextGoesToThePasswordWhichShowsAboveTheKeyboard() throws {
+        executionTimeAllowance = 600
+        for size in [Size.usual, .extraLarge, .extraExtraExtraLarge, .largest] {
+            let app = open(.init(screen: "connect", button: "Log in", environment: ["WITLY_CONNECT": "instagramLogin"]), size: size)
+            let field = app.textFields.firstMatch
+            let password = app.secureTextFields.firstMatch
+            let keyboard = app.keyboards.firstMatch
+            for _ in 0..<4 where !field.isHittable {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            field.tap()
+            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            field.typeText("nina")
+            // Until the page has scrolled.
+            Thread.sleep(forTimeInterval: 1)
+            
+            // On some iPhones the key only has a sign on it. A new line does the same.
+            let next = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'next' OR identifier ==[c] 'next'")).firstMatch
+            if next.exists, next.isHittable {
+                next.tap()
+            } else {
+                field.typeText("\n")
+            }
+            let hasCursor = XCTNSPredicateExpectation(predicate: .init(format: "hasKeyboardFocus == true"), object: password)
+            XCTAssertEqual(XCTWaiter().wait(for: [hasCursor], timeout: 5), .completed, "\(size): the cursor isn't in the password field")
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "connect-\(size)-Next")
+            
+            XCTAssertTrue(keyboard.exists, "\(size): the keyboard has gone")
+            let bar = app.navigationBars.firstMatch
+            let button = button("Log in", in: app)
+            // The text of the field has 11 points of its background above and below it.
+            let whole = password.frame.insetBy(dx: 0, dy: -11)
+            XCTAssertGreaterThanOrEqual(whole.minY, (bar.exists ? bar.frame.maxY : 20) - 0.5, "\(size): the password field is above what shows")
+            XCTAssertLessThanOrEqual(whole.maxY, keyboard.frame.minY + 0.5, "\(size): the keyboard covers the password field")
+            XCTAssertLessThanOrEqual(whole.maxY, button.frame.minY + 0.5, "\(size): the button covers the password field")
+            XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5, "\(size): the keyboard covers the button")
+            
+            app.typeText("abc")
+            XCTAssertEqual((password.value as? String)?.count, 3, "\(size): what is typed doesn't go to the password field")
+        }
     }
     
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
@@ -251,6 +309,15 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
+    /// Where not all of it fits, "OK" has to be reached by scrolling.
+    func testTheNoteAboutCaptionsOnItsSideWithTheLargestText() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let note = Sheet(screen: "question-captions", button: "OK")
+        let app = open(note, size: .largest)
+        attachScreen("Side-question-captions-Largest")
+        checkAnswer(of: app, to: note, size: .largest)
+    }
+    
     /// Its two buttons stay in place upright, and covered the title and the text here.
     func testTheQuestionBeforeALogOutCanBeReadOnItsSide() {
         for isDark in [false, true] {
@@ -272,11 +339,15 @@ final class WitlySheetHeightUITests: XCTestCase {
             attachScreen("Side-Log-Out-Question-\(size)")
             checkTheQuestion(in: app, isAbove: app.buttons["Remove"].firstMatch.frame.minY)
             let cancel = app.buttons["Cancel"].firstMatch
-            for _ in 0..<4 where !cancel.isHittable {
+            // To the end. A half visible button can be pressed already.
+            for _ in 0..<6 {
+                let before = cancel.frame.minY
                 app.swipeUp()
                 Thread.sleep(forTimeInterval: 1)
+                if abs(cancel.frame.minY - before) < 1 { break }
             }
             attachScreen("Side-Log-Out-Question-\(size)-End")
+            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.windows.firstMatch.frame.maxY + 0.5, "Cancel has to be in view at the end")
             cancel.tap()
             XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "Cancel has to close it")
         }
@@ -392,43 +463,44 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
-    /// **A known fault that is still there** (31 Dec 2026, A-Hassan7/witly-ios#239). On an iPhone SE with iOS 27.3 one slow pull up at a question before
-    /// a log-out stops the app for good, once the text is too large for all of it to fit. The more is in it, the smaller that text is. The cause isn't
-    /// known. A test that passes is no failure here, so look at the result: "expected failure" means that the app stopped. Everywhere else, and for a
-    /// page that doesn't open or an app that crashes, it is a usual test. Take this away with the cure.
-    private func checkThatIsKnownToStop(_ sheet: Sheet, size: Size) {
-        // XCTest waited nearly nine minutes for a stopped app. A test that reaches its limit has failed, whatever was expected.
-        executionTimeAllowance = 900
-        let app = open(sheet, size: size)
-        let watch = expectToStop(app)
-        attach(app, "\(sheet.screen)-\(size)-Open")
-        watch?.start()
-        for drag in slowDrags(in: app) {
-            drag()
-            if let watch, watch.hasEndedApp {
-                XCTFail("\(sheet.screen) didn't answer for a minute")
+    /// The first text field and the button have to show, and a slow pull must not stop the app. With the largest text there isn't room for both.
+    private func checkTheKeyboard(_ sheet: Sheet) throws {
+        executionTimeAllowance = 600
+        for size in [Size.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest] {
+            let app = open(sheet, size: size)
+            let name = "\(sheet.screen)-\(size)"
+            let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.secureTextFields.firstMatch
+            let keyboard = app.keyboards.firstMatch
+            if !keyboard.waitForExistence(timeout: 3) {
+                for _ in 0..<4 where !field.isHittable {
+                    app.swipeUp()
+                    Thread.sleep(forTimeInterval: 1)
+                }
+                field.tap()
             }
-            // Each further step would wait as long again.
-            if watch?.sawFailure == true { return }
+            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            // Until the page has scrolled.
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "\(name)-Keyboard")
+            
+            let bar = app.navigationBars.firstMatch
+            let button = button(sheet.button, in: app)
+            XCTAssertGreaterThanOrEqual(field.frame.minY, (bar.exists ? bar.frame.maxY : 20) - 0.5, "\(name): the text field is above what shows")
+            XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 0.5, "\(name): the keyboard covers the text field")
+            if size != .largest {
+                XCTAssertGreaterThanOrEqual(button.frame.minY, field.frame.maxY - 0.5, "\(name): the button covers the text field")
+                XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5, "\(name): the keyboard covers the button")
+            }
+            
+            let low = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.windows.firstMatch.frame.midX, dy: keyboard.frame.minY - 12))
+            let high = low.withOffset(.init(dx: 0, dy: -200))
+            for (start, end) in [(low, high), (low, high), (high, low)] {
+                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0)
+            }
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(name) doesn't answer")
+            attach(app, "\(name)-Keyboard-Dragged")
         }
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(sheet.screen) doesn't answer")
-        if watch?.sawFailure == true { return }
-        watch?.stop()
-        attach(app, "\(sheet.screen)-\(size)-Dragged")
-    }
-    
-    /// - Returns: nil on a device where the page isn't known to stop.
-    private func expectToStop(_ app: XCUIApplication) -> FreezeWatch? {
-        guard #available(iOS 27.3, *), app.windows.firstMatch.frame.height == 667 else { return nil }
-        let watch = FreezeWatch(app)
-        // XCTest can leave a test in the middle of a line, so not with `defer`.
-        addTeardownBlock { watch.stop() }
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        options.issueMatcher = { watch.covers($0) }
-        XCTExpectFailure("A-Hassan7/witly-ios#239, 31 Dec 2026: a question before a log-out stops the app on an iPhone SE with iOS 27.3", options: options)
-        return watch
     }
     
     /// 300 points up in two seconds, twice, as that was enough. Then back down.
@@ -531,62 +603,5 @@ final class WitlySheetHeightUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-}
-
-/// Ends an app that has stopped, from another thread: XCTest waits minutes for such an app and can't be told to wait less. If the app can't be
-/// ended, the test only takes longer. At a page that answers each drag takes a few seconds.
-private final class FreezeWatch: Sendable {
-    private struct State {
-        var isOver = false
-        var hasEndedApp = false
-        var sawFailure = false
-    }
-    
-    private let state = OSAllocatedUnfairLock(initialState: State())
-    /// Nil if it isn't known. In a simulator it is that of a process of the Mac.
-    private let processID: pid_t?
-    
-    var hasEndedApp: Bool {
-        state.withLock { $0.hasEndedApp }
-    }
-    
-    var sawFailure: Bool {
-        state.withLock { $0.sawFailure }
-    }
-    
-    /// XCTest says the process only in this text.
-    @MainActor init(_ app: XCUIApplication) {
-        processID = app.debugDescription.firstMatch(of: /pid: (\d+)/).flatMap { pid_t($0.1) }.flatMap { $0 > 1 ? $0 : nil }
-    }
-    
-    func start() {
-        #if targetEnvironment(simulator)
-        guard let processID else { return NSLog("FreezeWatch: the process of the app isn't known") }
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 60) { [state] in
-            let result: Int32? = state.withLock {
-                guard !$0.isOver else { return nil }
-                let result = kill(processID, SIGKILL)
-                $0.hasEndedApp = result == 0
-                return result
-            }
-            if let result {
-                NSLog("FreezeWatch: the app didn't answer for a minute, ending it: \(result)")
-            }
-        }
-        #endif
-    }
-    
-    func stop() {
-        state.withLock { $0.isOver = true }
-    }
-    
-    /// A crash isn't what is expected, unless this ended the app.
-    func covers(_ issue: XCTIssue) -> Bool {
-        let isCrash = issue.compactDescription.contains("crashed")
-        return state.withLock {
-            $0.sawFailure = true
-            return $0.hasEndedApp || !isCrash
-        }
     }
 }

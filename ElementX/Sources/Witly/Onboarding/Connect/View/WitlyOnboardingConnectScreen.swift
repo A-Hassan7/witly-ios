@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
 struct WitlyOnboardingConnectScreen: View {
     @Bindable var context: WitlyOnboardingConnectViewModel.Context
     @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var isInstagramPasswordFocused: Bool
     
     var body: some View {
         Group {
@@ -218,26 +219,19 @@ struct WitlyOnboardingConnectScreen: View {
                     }
                     .buttonStyle(.compound(.primary))
                     .accessibilityIdentifier("witlyConnectRetryButton")
-                } else if context.viewState.platform == .slack {
-                    Text("Preparing your Slack connection")
+                } else if context.viewState.platform != .whatsapp {
+                    Text(UntranslatedL10n.screenWitlyPreparingTitle(context.viewState.platform.name))
                         .font(.compound.headingMDBold)
                         .foregroundColor(.compound.textPrimary)
                         .multilineTextAlignment(.center)
-                    WitlyIndeterminateBar()
-                        .frame(width: 200)
-                } else if context.viewState.platform == .instagram {
-                    Text("Getting Instagram ready…")
-                        .font(.compound.headingMDBold)
-                        .foregroundColor(.compound.textPrimary)
-                        .multilineTextAlignment(.center)
-                    Text("This only takes a moment.")
+                    Text(UntranslatedL10n.screenWitlyPreparingMessage)
                         .font(.compound.bodyMD)
                         .foregroundColor(.compound.textSecondary)
                         .multilineTextAlignment(.center)
                     WitlyIndeterminateBar()
                         .frame(width: 200)
                 } else {
-                    Text("Getting WhatsApp ready…")
+                    Text(UntranslatedL10n.screenWitlyPreparingTitle(context.viewState.platform.name))
                         .font(.compound.headingMDBold)
                         .foregroundColor(.compound.textPrimary)
                         .multilineTextAlignment(.center)
@@ -294,6 +288,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .multilineTextAlignment(.center)
                 
                 WitlyPhoneNumberField(value: $context.phoneNumber)
+                    .witlyDialogField()
             }
             .padding(.horizontal, 16)
         } bottomContent: {
@@ -348,7 +343,7 @@ struct WitlyOnboardingConnectScreen: View {
             }
             .padding(.horizontal, 16)
         } bottomContent: {
-            Button(L10n.actionStartOver) {
+            WitlySteadyButton(L10n.actionStartOver) {
                 context.send(viewAction: .startOver)
             }
             .buttonStyle(.compound(.tertiary))
@@ -364,20 +359,21 @@ struct WitlyOnboardingConnectScreen: View {
             .frame(width: size, height: size)
     }
     
+    /// Nothing at all without an error: an empty stack would still get the space around it.
+    @ViewBuilder
     private var instagramErrorBlock: some View {
-        VStack(spacing: 8) {
-            if let errorMessage = context.viewState.errorMessage {
-                Text(errorMessage)
-                    .font(.compound.bodySM)
-                    .foregroundColor(.compound.textCriticalPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("witlyInstagramErrorMessage")
-            }
+        if let errorMessage = context.viewState.errorMessage {
+            Text(errorMessage)
+                .font(.compound.bodySM)
+                .foregroundColor(.compound.textCriticalPrimary)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("witlyInstagramErrorMessage")
         }
     }
     
     private var instagramLogin: some View {
-        FullscreenDialog {
+        // They scroll at every size, so that the page moves to the field that is in use and to the buttons.
+        FullscreenDialog(witlyButtons: .scroll) {
             VStack(spacing: 16) {
                 instagramMark(size: 44)
                 Text("Log in to Instagram")
@@ -394,18 +390,26 @@ struct WitlyOnboardingConnectScreen: View {
                     TextField("Username or email", text: $context.instagramUsername)
                         .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                                   accessibilityIdentifier: "witlyInstagramUsernameField"))
+                        // With the largest text the page puts the field at the upper edge, and this keeps it a little below.
+                        .padding(.top, 12)
+                        .witlyDialogField()
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.next)
+                        .onSubmit { isInstagramPasswordFocused = true }
                     SecureField("Password", text: $context.instagramPassword)
                         .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                                   accessibilityIdentifier: "witlyInstagramPasswordField"))
+                        .focused($isInstagramPasswordFocused)
+                        .witlyDialogField()
                         .textContentType(.password)
                         .submitLabel(.go)
                         .onSubmit { context.send(viewAction: .submitInstagramCredentials) }
                 }
+                // The space above the first field is part of the 16.
+                .padding(.top, -12)
             }
             .padding(.horizontal, 16)
         } bottomContent: {
@@ -414,13 +418,13 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button("Log in") {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyInstagramLogIn) {
                     context.send(viewAction: .submitInstagramCredentials)
                 }
                 .buttonStyle(.compound(.primary))
                 .disabled(context.viewState.isLoading)
                 .accessibilityIdentifier("witlyInstagramLoginButton")
-                Button("Skip for now") {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyInstagramSkip) {
                     context.send(viewAction: .skip)
                 }
                 .buttonStyle(.compound(.tertiary))
@@ -462,7 +466,7 @@ struct WitlyOnboardingConnectScreen: View {
                 .buttonStyle(.compound(.primary))
                 .disabled(context.viewState.isLoading)
                 .accessibilityIdentifier("witlyInstagramVerifyButton")
-                Button(L10n.actionStartOver) {
+                WitlySteadyButton(L10n.actionStartOver) {
                     context.send(viewAction: .startOver)
                 }
                 .buttonStyle(.compound(.tertiary))
@@ -480,11 +484,13 @@ struct WitlyOnboardingConnectScreen: View {
             SecureField(field.label, text: value)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .witlyDialogField()
                 .textContentType(.password)
         case .code:
             TextField(field.label, text: value)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .witlyDialogField()
                 .textContentType(.oneTimeCode)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
@@ -492,6 +498,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(field.label, text: value)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .witlyDialogField()
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         }
@@ -525,7 +532,7 @@ struct WitlyOnboardingConnectScreen: View {
             }
             .padding(.horizontal, 16)
         } bottomContent: {
-            Button(L10n.actionStartOver) {
+            WitlySteadyButton(L10n.actionStartOver) {
                 context.send(viewAction: .startOver)
             }
             .buttonStyle(.compound(.tertiary))
@@ -559,7 +566,7 @@ struct WitlyOnboardingConnectScreen: View {
                 .buttonStyle(.compound(.primary))
                 .disabled(context.viewState.isLoading)
                 .accessibilityIdentifier("witlyInstagramOpenChallengeButton")
-                Button(L10n.actionStartOver) {
+                WitlySteadyButton(L10n.actionStartOver) {
                     context.send(viewAction: .startOver)
                 }
                 .buttonStyle(.compound(.tertiary))
@@ -587,6 +594,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(UntranslatedL10n.screenWitlySlackEmailPlaceholder, text: $context.slackEmail)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlySlackEmailField"))
+                .witlyDialogField()
                 .witlySlackKeyboard(.email)
                 .submitLabel(.go)
                 .onSubmit { context.send(viewAction: .submitSlackEmail) }
@@ -603,6 +611,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(UntranslatedL10n.screenWitlySlackCodePlaceholder, text: $context.slackEmailCode)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlySlackCodeField"))
+                .witlyDialogField()
                 .witlySlackKeyboard(.asciiCode)
                 .multilineTextAlignment(.center)
                 .submitLabel(.go)
@@ -620,6 +629,7 @@ struct WitlyOnboardingConnectScreen: View {
             TextField(UntranslatedL10n.screenWitlySlackMfaPlaceholder, text: $context.slackMFACode)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlySlackMFAField"))
+                .witlyDialogField()
                 .witlySlackKeyboard(.numberPad)
                 .multilineTextAlignment(.center)
         }

@@ -18,15 +18,19 @@ struct UserProfileListRow: View {
     let kind: ListRow<LoadableAvatarImage, EmptyView, EmptyView, Bool>.Kind<EmptyView, Bool>
     
     var isUnknownProfile: Bool {
-        !user.isVerified && membership == nil
+        !user.isVerified && membership == nil && user.witlyNameFromAnotherApp == nil // WITLY SEAM (groups)
     }
     
-    private var subtitle: String? {
+    var title: String {
+        user.witlyNameFromAnotherApp ?? user.displayName ?? user.id // WITLY SEAM (groups)
+    }
+    
+    var subtitle: String? {
         guard !isUnknownProfile else { return UntranslatedL10n.screenWitlyChatInviteUnknownProfile }
         
         if let membershipText = membership?.localizedDescription {
             return membershipText
-        } else if user.displayName != nil {
+        } else if user.displayName != nil, user.witlyNameFromAnotherApp == nil { // WITLY SEAM (groups)
             return user.id
         } else {
             return nil
@@ -34,7 +38,7 @@ struct UserProfileListRow: View {
     }
     
     var body: some View {
-        ListRow(label: .avatar(title: user.displayName ?? user.id,
+        ListRow(label: .avatar(title: title,
                                description: subtitle,
                                icon: avatar,
                                role: isUnknownProfile ? .error : nil),
