@@ -16,6 +16,8 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     var file: Data?
     /// Never comes, to keep a screen waiting.
     var isMissing = false
+    /// As on a phone without a connection.
+    var isOffline = false
     /// What other requests get from then on, by method and path.
     var changes: [String: WitlyMadeUpAnswer] = [:]
     
@@ -65,6 +67,10 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
             answers.merge(answer?.changes ?? [:]) { $1 }
             return answer
         } ?? .init(#"{"detail": "Not in the made-up data"}"#, status: 404)
+        guard !answer.isOffline else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         guard !answer.isMissing, let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
                                                                 headerFields: ["Content-Type": "application/json"]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
