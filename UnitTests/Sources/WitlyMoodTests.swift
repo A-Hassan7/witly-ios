@@ -1635,11 +1635,18 @@ extension WitlyMoodTests {
         let viewModel = makeViewModel(assistant: balance.assistant)
         let card = try #require(viewModel.ideaCard)
         card.fieldHeight = 60
-        card.roomHeight = 700
+        // Not enough for the card, so the idea waits.
+        card.roomHeight = 100
         let window = try showArea(of: viewModel, card)
         defer { window.isHidden = true }
         viewModel.generate()
-        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && card.isUp && card.isWaiting }
+        #expect(!viewModel.isCardUp)
+        
+        // A card that comes says it for any low balance. It no longer waits once it has had its turn, and only then may the balance fall.
+        card.roomHeight = 700
+        try await waitUntil { viewModel.isCardUp && !card.isWaiting }
+        #expect(!card.saysCreditsAreLow)
         
         // As after a question to Ask Witly, or when a picture is ready.
         balance.remaining = 12000
