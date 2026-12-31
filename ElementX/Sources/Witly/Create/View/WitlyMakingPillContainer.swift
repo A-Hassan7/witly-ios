@@ -74,7 +74,7 @@ struct WitlyMakingPillContainer: View {
     
     var body: some View {
         let content = hasRoom == false ? nil : assistant.making.content
-        let notStopped = self.notStopped
+        let notStopped = notStopped
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
