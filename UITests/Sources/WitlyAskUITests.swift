@@ -350,6 +350,31 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(back.waitForNonExistence(timeout: 5), "Without the keyboard a pull closes the sheet")
     }
     
+    /// Only an iPad has room beside a sheet.
+    func testATapBesideTheSheetClosesTheKeyboardFirst() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "An iPhone's sheet is as wide as the screen.")
+        let app = launch("chat")
+        openAsk(in: app)
+        let field = field("Message Witly", in: app)
+        let keyboard = app.keyboards.firstMatch
+        let back = app.buttons["Back to Priya"].firstMatch
+        field.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The simulator needs its own keyboard, without a hardware one")
+        field.typeText("Who else")
+        Thread.sleep(forTimeInterval: 1)
+        
+        let beside = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: app.frame.height * 0.3))
+        beside.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "The first tap puts the keyboard away")
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "Tap-Beside-The-Sheet")
+        XCTAssertTrue(back.exists && back.isHittable, "The sheet stays open")
+        XCTAssertEqual(field.value as? String, "Who else", "What was typed stays")
+        
+        beside.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "The second tap closes the sheet")
+    }
+    
     /// Types something, and puts the keyboard away in each way. What was typed has to stay.
     private func checkKeyboardGoes(in app: XCUIApplication, from fieldName: String, name: String) {
         let field = field(fieldName, in: app)

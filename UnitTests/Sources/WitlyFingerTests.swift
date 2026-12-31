@@ -44,6 +44,33 @@ struct WitlyFingerTests {
         #expect(isDownAtLift == false)
     }
     
+    @Test("A page in a sheet hears of a tap beside it, and of nothing else",
+          arguments: [(true, 0, true), (true, 40, false), (false, 0, false)] as [(Bool, CGFloat, Bool)])
+    func tapsBeside(isBeside: Bool, distance: CGFloat, isHeard: Bool) {
+        var taps = 0
+        finger.onTapBeside = { taps += 1 }
+        finger.touched(at: 400, isBeside: isBeside)
+        finger.moved(to: 400 + distance)
+        #expect(taps == 0)
+        finger.lifted(at: now)
+        #expect(taps == (isHeard ? 1 : 0))
+        
+        // The next one is on the page.
+        finger.touched(at: 400)
+        finger.lifted(at: now)
+        #expect(taps == (isHeard ? 1 : 0))
+    }
+    
+    @Test("A finger counts for 0.3 seconds after it has lifted, and not before the first touch")
+    func isDownOrJustLifted() {
+        #expect(!finger.isDownOrJustLifted(at: now))
+        finger.touched(at: 400)
+        #expect(finger.isDownOrJustLifted(at: now + .seconds(60)))
+        finger.lifted(at: now)
+        #expect(finger.isDownOrJustLifted(at: now + .milliseconds(299)))
+        #expect(!finger.isDownOrJustLifted(at: now + .milliseconds(300)))
+    }
+    
     @Test("Many small steps count together")
     func movedSlowly() {
         finger.touched(at: 400)
