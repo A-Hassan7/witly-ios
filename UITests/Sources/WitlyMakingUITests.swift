@@ -404,6 +404,21 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertEqual(pictures.count, 0)
     }
     
+    /// Deleted on another phone while its page is open. The page closes and doesn't go to the other one, which stays in the pill.
+    func testThePageClosesOnceItsCreationIsGone() {
+        let app = open("making-gone")
+        pill(app, says: "1 ready · 1 making").tap()
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 2)
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 50))
+        XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 5))
+        let picture = app.buttons["Meme ready, open in Make"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 5), "Nobody has seen it yet.")
+        XCTAssertFalse(app.buttons["witly-creation-send"].exists)
+        attach(app, "Page-Gone")
+    }
+    
     func testTwoAtOnce() {
         _ = pill(open("creationsMaking"), says: "Making 2")
     }

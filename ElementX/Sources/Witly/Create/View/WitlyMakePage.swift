@@ -102,14 +102,13 @@ struct WitlyMakePage: View {
             }
         }
         .sheet(item: $sheet) { page(of: $0) }
+        .onChange(of: sheet == nil) { closeIfGone() }
         .onChange(of: store.creation(id: selectedID)?.isInProgress) { _, isInProgress in
             // There is nothing left to stop.
             if isInProgress != true {
                 creationToStop = nil
             }
-            if isInProgress == nil {
-                selectedIsGone()
-            }
+            closeIfGone()
         }
         .onChange(of: creationToStop == nil) { _, isAnswered in
             // VoiceOver goes back to the button. After "Stop" there is none.
@@ -131,9 +130,7 @@ struct WitlyMakePage: View {
         .task {
             guard store.creation(id: selectedID) == nil else { return }
             await store.refresh()
-            if store.creation(id: selectedID) == nil {
-                selectedIsGone()
-            }
+            closeIfGone()
         }
     }
     
@@ -264,14 +261,14 @@ struct WitlyMakePage: View {
         }
     }
     
-    /// Stopped or deleted on another device. Stopping it here closes the page by itself.
-    private func selectedIsGone() {
-        guard !isClosing, !(handler.isBusy && stopped?.id == selectedID) else { return }
-        if let other = ids.first(where: { store.creation(id: $0) != nil }) {
-            selectedID = other
-        } else {
-            onClose()
-        }
+    /// Closes the page if its creation was stopped or deleted on another device. It doesn't go to another tab: that one would open by itself, and
+    /// leave the pill without being seen. What is typed in a sheet over the page isn't lost, so the page waits for that. Stopping it here closes
+    /// the page by itself.
+    private func closeIfGone() {
+        guard store.creation(id: selectedID) == nil, handler.isShown, !isClosing, sheet == nil,
+              !(handler.isBusy && stopped?.id == selectedID) else { return }
+        isClosing = true
+        onClose()
     }
     
     private func tryAgain(_ creation: WitlyCreation) {

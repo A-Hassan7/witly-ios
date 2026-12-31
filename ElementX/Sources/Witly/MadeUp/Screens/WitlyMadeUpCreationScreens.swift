@@ -108,6 +108,19 @@ extension WitlyMadeUp {
         return all
     }
     
+    /// The video that is being made is gone the third time the app asks, some 30 seconds after the chat has opened.
+    static var goneAnswers: [String: WitlyMadeUpAnswer] {
+        let path = "GET /create/\(runningVideo.id)"
+        var next = WitlyMadeUpAnswer("{}", status: 404)
+        next.changes = answers(with: [readyMeme])
+        for _ in 0..<2 {
+            var answer = WitlyMadeUpAnswer(json(object(runningVideo)))
+            answer.changes = [path: next]
+            next = answer
+        }
+        return [path: next]
+    }
+    
     private static func picture(number: Int, height: Int) -> Data {
         let size = CGSize(width: 1024, height: height)
         let colors: [UIColor] = [.systemIndigo, .systemTeal, .systemOrange, .systemPink, .systemGreen]
@@ -167,6 +180,21 @@ final class WitlyMadeUpCreationsReadyScreen: WitlyMadeUpCreationReadyScreen {
     
     override var creations: [WitlyCreation] {
         [WitlyMadeUp.runningVideo, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// The same, until the one that is being made is deleted on another phone, after some 30 seconds.
+final class WitlyMadeUpMakingGoneScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-gone"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningVideo, WitlyMadeUp.readyMeme]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.goneAnswers) { $1 }
     }
 }
 

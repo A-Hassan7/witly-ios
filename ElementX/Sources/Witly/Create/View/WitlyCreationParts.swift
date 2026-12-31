@@ -116,13 +116,14 @@ final class WitlyCreationHandler {
     }
     
     /// Stops one that is being made. One that was done by then has been paid for, so it stays and shows as ready.
+    /// - Parameter onStopped: not called once the page was closed, as it would close what was opened meanwhile.
     func cancel(_ creation: WitlyCreation, onStopped: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             do {
                 if let made = try await assistant.creations.stop(creation) {
                     await assistant.creations.refresh()
                     self?.say(.cancel(.alreadyMade(isCharged: made.credits ?? 0 > 0)), about: made)
-                } else {
+                } else if self?.isShown == true {
                     onStopped()
                 }
             } catch {

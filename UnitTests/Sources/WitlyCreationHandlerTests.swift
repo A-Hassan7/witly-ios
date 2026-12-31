@@ -129,6 +129,19 @@ struct WitlyCreationHandlerTests {
         #expect(handler.note(about: ready) == .cancel(.alreadyMade(isCharged: true)))
     }
     
+    @Test("Once the page was closed the answer to Stop closes nothing, as that would be another page", arguments: [true, false])
+    func stoppingClosesOnlyItsOwnPage(isShown: Bool) async throws {
+        let assistant = makeAssistant(MakingServer())
+        let creation = try await make(in: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        var isClosed = false
+        handler.cancel(creation) { isClosed = true }
+        handler.isShown = isShown
+        try await waitUntil { !handler.isBusy }
+        #expect(assistant.creations.creation(id: creation.id) == nil, "It is stopped either way.")
+        #expect(isClosed == isShown)
+    }
+    
     @Test("Every page knows at once, and is told only once")
     func aLateCancelTellsThatItIsReady() async throws {
         let server = MakingServer()
