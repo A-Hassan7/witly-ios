@@ -29,7 +29,6 @@ struct TimelineMediaPreviewDetailsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { sheetHeight = $0 + topPadding }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(L10n.screenMediaDetailsTitle)
             .navigationBarTitleDisplayMode(.inline)
         }

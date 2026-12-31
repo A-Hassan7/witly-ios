@@ -9,94 +9,10 @@ import Testing
 
 /// How high a sheet is that takes its height from its content. `WitlySheetHeightUITests` tries it on a small iPhone.
 struct WitlySheetHeightTests {
-    private let start = ContinuousClock.now
-    
     /// An iPhone SE, which keeps 20 free at the top.
     private let small = WitlySheetRoom(windowHeight: 667, topInset: 20)
     private let smallOnItsSide = WitlySheetRoom(windowHeight: 375, isOnItsSide: true)
     private let usual = WitlySheetRoom(windowHeight: 874, topInset: 62, bottomInset: 34)
-    
-    // MARK: - The height of the content
-    
-    @Test
-    func itIsAWholeNumber() {
-        var height = WitlySheetHeight()
-        height.want(400.2, at: start)
-        #expect(height.value == 401)
-        height.want(400.6, at: start)
-        #expect(height.value == 401)
-        // A point less is only another rounding.
-        height.want(399.9, at: start)
-        #expect(height.value == 401)
-    }
-    
-    @Test
-    func itFollowsTheContent() {
-        var height = WitlySheetHeight()
-        height.want(560, at: start)
-        height.want(900, at: start)
-        #expect(height.value == 900)
-        height.want(320, at: start)
-        #expect(height.value == 320)
-        height.want(380, at: start)
-        #expect(height.value == 380)
-    }
-    
-    @Test
-    func twoHeightsThatTakeTurnsEndAtTheHigherOne() {
-        var height = WitlySheetHeight()
-        var seen = [CGFloat]()
-        for turn in 0..<100 {
-            height.want(turn.isMultiple(of: 2) ? 580 : 612, at: start)
-            seen.append(height.value ?? 0)
-        }
-        #expect(seen.first == 580)
-        #expect(seen.dropFirst().allSatisfy { $0 == 612 })
-    }
-    
-    @Test
-    func threeHeightsThatTakeTurnsEndAtTheHighestOne() {
-        var height = WitlySheetHeight()
-        for turn in 0..<99 {
-            height.want([580, 640, 612][turn % 3], at: start)
-        }
-        let settled = height.value
-        #expect(settled == 640)
-        for turn in 0..<99 {
-            height.want([580, 640, 612][turn % 3], at: start)
-            #expect(height.value == settled)
-        }
-    }
-    
-    /// Such as an error that goes again.
-    @Test
-    func itGoesBackAfterAWhile() {
-        var height = WitlySheetHeight()
-        height.want(300, at: start)
-        height.want(340, at: start + .seconds(1))
-        height.want(300, at: start + .seconds(3))
-        #expect(height.value == 300)
-    }
-    
-    /// A low sheet is narrower, so its lines break sooner and it needs more height, which makes it wide again.
-    @Test
-    func aSheetWhoseWidthDependsOnItsHeightComesToRest() {
-        func needed(by sheet: CGFloat) -> CGFloat {
-            sheet < 600 ? 612 : 580
-        }
-        var height = WitlySheetHeight()
-        height.want(580, at: start)
-        var changes = 0
-        for _ in 0..<100 {
-            let before = height.value ?? 0
-            height.want(needed(by: before), at: start)
-            changes += height.value == before ? 0 : 1
-        }
-        #expect(changes == 1)
-        #expect(height.value == 612)
-    }
-    
-    // MARK: - The room for it
     
     @Test
     func aSheetThatFitsIsAsHighAsItsContent() {
@@ -104,6 +20,14 @@ struct WitlySheetHeightTests {
         #expect(small.detents(for: 607, or: [], standsLowOnItsSide: true) == [.height(607)])
         #expect(usual.detents(for: 700, or: [], standsLowOnItsSide: true) == [.height(700)])
         #expect(usual.detents(for: 569, or: [.large], standsLowOnItsSide: false) == [.height(569), .large])
+    }
+    
+    /// Or a line could be cut by less than a point.
+    @Test
+    func itIsAWholeNumber() {
+        #expect(small.detents(for: 400.2, or: [], standsLowOnItsSide: true) == [.height(401)])
+        #expect(smallOnItsSide.detents(for: 200.2, or: [], standsLowOnItsSide: true) == [.height(201)])
+        #expect(small.detents(for: 607.5, or: [], standsLowOnItsSide: true) == [.large])
     }
     
     @Test(arguments: [608, 700, 1400] as [CGFloat])

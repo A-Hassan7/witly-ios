@@ -6,8 +6,8 @@
 import XCTest
 
 /// Sheets that are as high as their content. **Run it on an iPhone SE (3rd generation) with iOS 27.3**: there the app stopped answering for good
-/// when a finger moved once, slowly, in the menu of a message or in a creation. It then fails because the app says nothing any more.
-/// On iOS 27.0 and on a larger iPhone it passes without the fix too, and proves nothing.
+/// when a finger pulled once, slowly, at a sheet with `.scrollBounceBehavior(.basedOnSize)` whose content just fitted: the menu of a message and a
+/// creation. It then fails because the app says nothing any more. On iOS 27.0 and on a larger iPhone it passes without the fix too, and proves nothing.
 /// The tests for an iPhone on its side are for any iPhone.
 @MainActor
 final class WitlySheetHeightUITests: XCTestCase {
@@ -82,6 +82,36 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     func testSlowDragsInACreationWithLargerText() {
         checkSlowDrags(creation, size: .extraExtraExtraLarge)
+    }
+    
+    /// Nobody saw one of these stop, but each had what stopped the other two. The size at which the content just fits differs, so each has two.
+    func testSlowDragsInOurOtherSheets() {
+        checkItAnswersAfterSlowDrags([.init(screen: "make-picture", button: "Photos and shape", environment: ["WITLY_MAKE": "1"]),
+                                      .init(screen: "plus-own", button: "File"),
+                                      .init(screen: "chat-menu", button: "Chat info"),
+                                      .init(screen: "inbox_apps", button: "WhatsApp")])
+    }
+    
+    func testSlowDragsInOurQuestions() {
+        checkItAnswersAfterSlowDrags([.init(screen: "requests_join", button: "Accept"),
+                                      .init(screen: "boardNeedsSheet", button: "Save recovery code"),
+                                      .init(screen: "testingNote", button: "Done"),
+                                      .init(screen: "devicesSignOut", button: "Cancel")])
+    }
+    
+    /// The last one is a large sheet with a `FullscreenDialog`, whose content fits at these sizes.
+    func testSlowDragsInQuestionsOfElements() {
+        checkItAnswersAfterSlowDrags([.init(screen: "question-invite", button: "Cancel"),
+                                      .init(screen: "question-remove-file", button: "Cancel"),
+                                      .init(screen: "question-not-sent", button: "Cancel for now"),
+                                      .init(screen: "logOutOnlyDevice", button: "Check my recovery code")])
+    }
+    
+    /// What is in a low sheet bounces, and pulling at it still closes the sheet.
+    func testPullingDownWhatIsInALowSheetClosesIt() {
+        let sheet = Sheet(screen: "chat-menu", button: "Chat info")
+        let app = open(sheet, size: .usual)
+        checkPullingDownCloses(button(sheet.button, in: app), in: app)
     }
     
     func testMakeSheet() {
@@ -221,16 +251,34 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkAnswer(of: app, to: sheet, size: size)
     }
     
-    /// 300 points up in two seconds, twice, as that was enough. Then back down.
     private func checkSlowDrags(_ sheet: Sheet, size: Size) {
         let app = open(sheet, size: size)
+        dragSlowly(in: app, sheet, size: size)
+        checkAnswer(of: app, to: sheet, size: size)
+    }
+    
+    /// Presses nothing afterwards, as the last finger that goes down closes a low sheet.
+    private func checkItAnswersAfterSlowDrags(_ sheets: [Sheet]) {
+        executionTimeAllowance = 600
+        for sheet in sheets {
+            for size in [Size.usual, .extraExtraExtraLarge] {
+                let app = open(sheet, size: size)
+                dragSlowly(in: app, sheet, size: size)
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(sheet.screen) doesn't answer")
+                attach(app, "\(sheet.screen)-\(size)-Dragged")
+            }
+        }
+    }
+    
+    /// 300 points up in two seconds, twice, as that was enough. Then back down.
+    private func dragSlowly(in app: XCUIApplication, _ sheet: Sheet, size: Size) {
         let low = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.8))
         let high = low.withOffset(.init(dx: 0, dy: -300))
         attach(app, "\(sheet.screen)-\(size)-Open")
         for (start, end) in [(low, high), (low, high), (high, low)] {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0)
         }
-        checkAnswer(of: app, to: sheet, size: size)
     }
     
     /// An app that hangs doesn't say what is on its screen, so this fails after a while.

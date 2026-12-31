@@ -205,7 +205,6 @@ struct WitlyPhotosOffPage: View {
             ScrollView {
                 WitlyPhotosOffWords(isOnItsSide: isOnItsSide)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .witlyFadesWhereCut(height: 24)
             WitlyPhotosOffButton(isOnItsSide: isOnItsSide, bottomInset: bottomInset, action: openSettings)
         }

@@ -38,7 +38,6 @@ struct WitlySeenBySheet: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.bottom, WitlyTokens.Space.screenEdge)
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .witlySheetHeight(nil, or: [.medium, .large])

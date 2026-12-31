@@ -74,7 +74,7 @@ struct WitlyRequestsScreen: View {
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize) // swiftlint:disable:this witly_sheet_bounce
         }
         .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
         .navigationTitle(UntranslatedL10n.screenWitlyRequestsTitle)
@@ -350,7 +350,6 @@ private struct WitlyQuestionSheet<Answers: View>: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)

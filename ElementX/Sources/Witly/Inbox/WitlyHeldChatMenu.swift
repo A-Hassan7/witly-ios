@@ -61,7 +61,7 @@ struct WitlyHeldChatMenu: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize) // swiftlint:disable:this witly_sheet_bounce
             .frame(maxHeight: listHeight)
             // One and a half rows, as in "Show chats from". The line below the rows counts as one.
             .witlyFadesWhereCut(height: groupHeight / CGFloat(actions.count + 1) * 1.5)

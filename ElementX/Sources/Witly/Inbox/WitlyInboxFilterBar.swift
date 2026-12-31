@@ -133,7 +133,6 @@ struct WitlyInboxAppsSheet: View {
                     .witlySteadyButtons()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choicesHeight = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .witlyFadesWhereCut(height: fadeHeight)
             cancel
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cancelHeight = $0 }

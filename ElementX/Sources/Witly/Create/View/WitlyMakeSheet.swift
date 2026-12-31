@@ -62,7 +62,6 @@ struct WitlyMakeSheet: View {
                         .witlySteadyButtons()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
                 }
-                .scrollBounceBehavior(.basedOnSize)
                 .witlyScrollsBelowGrabber()
             }
         }

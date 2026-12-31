@@ -9,8 +9,9 @@ extension View {
     /// For a sheet that is as high as its content, in place of `presentationDetents`. If the content doesn't fit on the screen the sheet
     /// is a usual large one, so what is in it has to scroll.
     ///
-    /// On iOS 27.3 the app stopped answering for good when a finger moved in a sheet that asked for more height than a small iPhone has, and
-    /// so scrolled. A large one that scrolls has no such fault, and neither has one that is high enough for its content. iOS 27.0 has it in none.
+    /// What is in it always bounces, also if it fits, which is how iOS does it by itself. **Never `.scrollBounceBehavior(.basedOnSize)` in a
+    /// sheet**, however high: on an iPhone SE with iOS 27.3 one slow pull up stopped the app for good. As the pulled sheet went back, its scroll view
+    /// got an inset at the top and lost it again, without end. iOS 27.0 doesn't do that. SwiftLint refuses it (`witly_sheet_bounce`).
     ///
     /// An iPhone on its side makes a page of every sheet, without a grabber, and nothing shows how to close it. With this it stays a sheet
     /// at the lower edge, with a strip of what is behind it above.
@@ -23,42 +24,6 @@ extension View {
                           standsLowOnItsSide: Bool = true, isPopover: Bool = false) -> some View {
         modifier(WitlySheetHeightModifier(height: height, others: others, selection: selection, standsLowOnItsSide: standsLowOnItsSide,
                                           isPopover: isPopover))
-    }
-}
-
-/// The height a sheet takes from its content.
-///
-/// A sheet on iOS 26 or newer is narrower while it is low than when it is high. So its height decides its width, the width where the
-/// lines break, and the lines its height: two heights could take turns, each the reason for the other. This stops that. Whether it is part
-/// of the fault above isn't known.
-nonisolated struct WitlySheetHeight: Equatable {
-    /// How long a height counts as one it has just had.
-    static let memory: Duration = .milliseconds(500)
-    
-    private struct Earlier: Equatable {
-        let height: CGFloat
-        var time: ContinuousClock.Instant
-    }
-    
-    private(set) var value: CGFloat?
-    private var earlier = [Earlier]()
-    
-    /// Whole points, so that a rounding doesn't count as a change. It doesn't go back down to a height it has just had, as that is how two take turns:
-    /// the higher one stays, where nothing is cut.
-    mutating func want(_ height: CGFloat, at time: ContinuousClock.Instant) {
-        let wanted = height.rounded(.up)
-        guard let value else {
-            value = wanted
-            return
-        }
-        earlier.removeAll { time - $0.time > Self.memory }
-        guard wanted > value || value - wanted > 1 else { return }
-        if wanted < value, let index = earlier.firstIndex(where: { abs($0.height - wanted) <= 1 }) {
-            earlier[index].time = time
-            return
-        }
-        earlier.append(.init(height: value, time: time))
-        self.value = wanted
     }
 }
 
@@ -83,9 +48,9 @@ nonisolated struct WitlySheetRoom: Equatable {
     /// - Parameter height: what the content needs, or nil if it doesn't matter.
     func detents(for height: CGFloat?, or others: Set<PresentationDetent>, standsLowOnItsSide: Bool) -> Set<PresentationDetent> {
         if isOnItsSide, standsLowOnItsSide {
-            return [.height(min(height ?? .infinity, highestOnItsSide))]
+            return [.height(min(height?.rounded(.up) ?? .infinity, highestOnItsSide))]
         }
-        guard let height else { return others.isEmpty ? [.large] : others }
+        guard let height = height?.rounded(.up) else { return others.isEmpty ? [.large] : others }
         // The others are left out too: each would be lower than what is in it.
         return fits(height) ? others.union([.height(height)]) : [.large]
     }
@@ -103,6 +68,7 @@ extension WitlySheetRoom {
     
     /// The same for a sheet that UIKit presents. It also needs `prefersEdgeAttachedInCompactHeight`.
     func detent(for height: CGFloat) -> UISheetPresentationController.Detent {
+        let height = height.rounded(.up)
         if isOnItsSide {
             let low = min(height, highestOnItsSide)
             return .custom { _ in low }
@@ -126,14 +92,15 @@ private struct WitlySheetHeightModifier: ViewModifier {
     let standsLowOnItsSide: Bool
     let isPopover: Bool
     
-    @State private var keeper = Keeper()
     /// Nil until the sheet is in a window.
     @State private var room: WitlySheetRoom?
     
     func body(content: Content) -> some View {
         let room = room ?? .current
-        let detents = room.detents(for: keeper.settled(height), or: others, standsLowOnItsSide: standsLowOnItsSide)
+        let detents = room.detents(for: height, or: others, standsLowOnItsSide: standsLowOnItsSide)
         sheet(content, detents: detents)
+            // Said here too, as a sheet takes over what the page behind it has.
+            .scrollBounceBehavior(.automatic)
             .presentationCompactAdaptation(adaptation)
             .background {
                 WitlySheetRoomReader { new in
@@ -166,17 +133,6 @@ private struct WitlySheetHeightModifier: ViewModifier {
             })
         } else {
             content.presentationDetents(detents)
-        }
-    }
-    
-    /// Not observed: a new height is known while the sheet is laid out, and must not lay it out once more.
-    private final class Keeper {
-        private var height = WitlySheetHeight()
-        
-        func settled(_ wanted: CGFloat?) -> CGFloat? {
-            guard let wanted else { return nil }
-            height.want(wanted, at: .now)
-            return height.value
         }
     }
 }

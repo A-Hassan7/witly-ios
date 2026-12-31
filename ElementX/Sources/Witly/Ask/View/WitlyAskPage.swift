@@ -197,7 +197,6 @@ struct WitlyAskPage: View {
                 .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
-            .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             // A conversation that is opened again shows its latest answer.
             .onAppear { showLatest(proxy) }

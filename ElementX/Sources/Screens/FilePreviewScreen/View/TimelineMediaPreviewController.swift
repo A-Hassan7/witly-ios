@@ -19,7 +19,6 @@ class TimelineMediaPreviewController: QLPreviewController {
     private let captionHostingController: UIHostingController<CaptionView>
     private let downloadIndicatorHostingController: UIHostingController<DownloadIndicatorView>
     private var detailsHostingController: UIHostingController<TimelineMediaPreviewDetailsView>?
-    private var witlyDetailsHeight = WitlySheetHeight() // WITLY SEAM (sheet height)
     
     private var barButtonTimer: Timer?
     
@@ -372,13 +371,10 @@ class TimelineMediaPreviewController: QLPreviewController {
     // MARK: - Actions
     
     private func presentMediaDetails(for mediaItem: TimelineMediaPreviewItem.Media) {
-        witlyDetailsHeight = .init() // WITLY SEAM (sheet height)
         let safeArea = view.safeAreaInsets.bottom
         let sheetHeightBinding = Binding { safeArea } set: { [weak self] newValue, _ in
             // WITLY SEAM (sheet height): as `witlySheetHeight` does.
-            guard let self else { return }
-            witlyDetailsHeight.want(newValue, at: .now)
-            detailsHostingController?.sheetPresentationController?.detents = [WitlySheetRoom.current.detent(for: witlyDetailsHeight.value ?? newValue)]
+            self?.detailsHostingController?.sheetPresentationController?.detents = [WitlySheetRoom.current.detent(for: newValue)]
         }
         
         let hostingController = UIHostingController(rootView: TimelineMediaPreviewDetailsView(item: mediaItem,

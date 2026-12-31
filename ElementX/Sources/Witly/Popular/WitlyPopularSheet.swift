@@ -494,7 +494,6 @@ private struct WitlyPopularItemPage: View {
             .padding(.bottom, 6)
             .simultaneousGesture(TapGesture())
         }
-        .scrollBounceBehavior(.basedOnSize)
         .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .onDisappear { task?.cancel() }

@@ -22,7 +22,7 @@ struct SearchScreenHistoryLimitSheet: View {
                 content
                     .readHeight($contentHeight)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
             .backportSafeAreaBar(edge: .bottom, spacing: 0) {
                 gotItButton
                     .readHeight($buttonHeight)
