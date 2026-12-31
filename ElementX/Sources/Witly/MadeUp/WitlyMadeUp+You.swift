@@ -25,7 +25,7 @@ extension WitlyMadeUp {
                      appLockService: appLockService,
                      analytics: AnalyticsServiceMock(.init()),
                      assistant: .inert(styleControls: .init(showsFlirting: userSettings.app.witlyFlirtingEnabledPublisher),
-                                       loadCredits: { try await apiClient.getCredits() }),
+                                       loadCredits: { try await AGChatAPIClient(session: WitlySession()).getCredits() }),
                      isBugReportServiceEnabled: true,
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationCenter: notificationCenter,

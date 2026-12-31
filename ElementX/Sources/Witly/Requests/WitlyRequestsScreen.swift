@@ -347,6 +347,7 @@ private struct WitlyQuestionSheet<Answers: View>: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 28)
             .padding(.bottom, 4)
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)

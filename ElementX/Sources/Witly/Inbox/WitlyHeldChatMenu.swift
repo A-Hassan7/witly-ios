@@ -71,6 +71,8 @@ struct WitlyHeldChatMenu: View {
         .padding(.bottom, 6)
         .frame(maxWidth: 420)
         .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.dialog))
+        // It is no sheet, but with large text a row is so high that a finger can move a lot and still lift over it.
+        .witlySteadyButtons()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.heldChat)
     }
