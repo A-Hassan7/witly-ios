@@ -13,11 +13,34 @@ final class WitlyChatInfoUITests: XCTestCase {
     }
     
     func testBetweenTwo() {
-        checkNewLook("chatInfoApp", name: "person", hasLink: false)
+        checkNewLook("chatInfoApp", name: "person") { app, appearance in
+            // Its page would only have what is a tile here.
+            let polls = scroll(to: app.buttons["room_details-polls_history"].firstMatch, in: app)
+            let profile = scroll(to: app.buttons["Profile"].firstMatch, in: app)
+            XCTAssertTrue(polls.exists && profile.exists)
+            XCTAssertFalse(app.buttons["witly-chat_info-security"].exists)
+            XCTAssertLessThan(profile.frame.minY - polls.frame.maxY, 40, "Nothing is left in its place")
+            attach(app, "person-rows", appearance)
+        }
     }
     
     func testAGroup() {
-        checkNewLook("chatInfoGroupApp", name: "group", hasLink: true)
+        checkNewLook("chatInfoGroupApp", name: "group") { app, appearance in
+            let security = scroll(to: app.buttons["witly-chat_info-security"].firstMatch, in: app)
+            XCTAssertTrue(security.isHittable)
+            attach(app, "group-rows", appearance)
+            security.tap()
+            
+            let bar = app.navigationBars["Security and privacy"].firstMatch
+            XCTAssertTrue(bar.waitForExistence(timeout: 10))
+            let witly = app.buttons["witly-chat_info-witly_switch"].firstMatch
+            XCTAssertTrue(witly.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons.matching(.init(format: "label CONTAINS 'Share private link'")).firstMatch.exists)
+            XCTAssertFalse(app.staticTexts["Who can read this chat?"].exists, "Its texts aren't approved.")
+            XCTAssertFalse(app.staticTexts.matching(.init(format: "label CONTAINS 'Witly’s servers'")).firstMatch.exists)
+            XCTAssertLessThan(witly.frame.minY - bar.frame.maxY, 40, "Nothing is left in its place")
+            attach(app, "group-security", appearance)
+        }
     }
     
     /// Element's page, which today's look keeps.
@@ -33,7 +56,7 @@ final class WitlyChatInfoUITests: XCTestCase {
     // MARK: - Helpers
     
     /// With the new look alone, as Witly Dev has it: nothing here switches chat info on by itself.
-    private func checkNewLook(_ screen: String, name: String, hasLink: Bool) {
+    private func checkNewLook(_ screen: String, name: String, then check: (XCUIApplication, Appearance) -> Void) {
         continueAfterFailure = false
         // Every start loads the whole app.
         executionTimeAllowance = 300
@@ -42,21 +65,7 @@ final class WitlyChatInfoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["witly-chat_info-mute"].firstMatch.waitForExistence(timeout: 20))
             attach(app, "\(name)-top", appearance)
             XCTAssertFalse(app.staticTexts["New members see history"].exists)
-            
-            let security = scroll(to: app.buttons["witly-chat_info-security"].firstMatch, in: app)
-            XCTAssertTrue(security.isHittable)
-            attach(app, "\(name)-rows", appearance)
-            security.tap()
-            
-            let bar = app.navigationBars["Security and privacy"].firstMatch
-            XCTAssertTrue(bar.waitForExistence(timeout: 10))
-            let witly = app.buttons["witly-chat_info-witly_switch"].firstMatch
-            XCTAssertTrue(witly.waitForExistence(timeout: 10))
-            XCTAssertFalse(app.staticTexts["Who can read this chat?"].exists, "Its texts aren't approved.")
-            XCTAssertFalse(app.staticTexts.matching(.init(format: "label CONTAINS 'Witly’s servers'")).firstMatch.exists)
-            XCTAssertLessThan(witly.frame.minY - bar.frame.maxY, 40, "Nothing is left in its place")
-            XCTAssertEqual(app.buttons.matching(.init(format: "label CONTAINS 'Share private link'")).firstMatch.exists, hasLink)
-            attach(app, "\(name)-security", appearance)
+            check(app, appearance)
         }
     }
     

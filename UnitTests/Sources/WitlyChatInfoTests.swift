@@ -219,21 +219,21 @@ struct WitlyChatInfoTests {
         try await deferred.fulfill()
     }
     
-    @Test("Who can read a chat isn't said, and Security and privacy is there for its other rows")
+    @Test("Security and privacy has a row only for what isn't on chat info itself")
     func securityWithoutReaders() async throws {
         #expect(!WitlyRedesign.showsChatReaders)
         let person = WitlyMadeUpChatInfo(chat: priya)
+        try await wait(for: person) { $0.dmRecipientInfo != nil }
         #expect(!person.model.showsReaders)
-        #expect(person.model.hasSecurity(person.viewModel.context.viewState), "Witly in this chat")
+        #expect(person.model.chatSwitch != nil)
+        #expect(!person.model.hasSecurity(person.viewModel.context.viewState), "Witly in this chat is a tile already")
         
-        let group = WitlyMadeUpChatInfo(chat: flat, isAdmin: true)
+        let group = WitlyMadeUpChatInfo(chat: flat)
         try await wait(for: group) { $0.witlySharedLink != nil }
-        #expect(makeModel(roomProxy: flat.roomProxy).hasSecurity(group.viewModel.context.viewState), "Share private link")
+        #expect(group.model.hasSecurity(group.viewModel.context.viewState), "Share private link")
         
-        // With neither of the two the page would be empty.
-        let state = person.viewModel.context.viewState
-        #expect(!makeModel(roomProxy: priya.roomProxy).hasSecurity(state))
-        #expect(makeModel(roomProxy: priya.roomProxy, showsReaders: true).hasSecurity(state))
+        // Once its texts are approved.
+        #expect(makeModel(roomProxy: priya.roomProxy, showsReaders: true).hasSecurity(person.viewModel.context.viewState))
     }
     
     @Test("Who can read a chat names its app, and Witly's AI while Witly may be on")

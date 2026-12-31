@@ -128,9 +128,10 @@ final class WitlyChatInfoModel {
             .store(in: &cancellables)
     }
     
-    /// Whether "Security and privacy" has anything on it. Without, chat info has no row for it.
+    /// Whether "Security and privacy" has something that isn't on chat info itself, as "Witly in this chat" is. Else there is no row
+    /// for it, as in a chat between two while the page doesn't say who can read it.
     func hasSecurity(_ state: RoomDetailsScreenViewState) -> Bool {
-        showsReaders || chatSwitch != nil || state.witlySharedLink != nil
+        showsReaders || state.witlySharedLink != nil
     }
     
     /// "Security and privacy", which Element doesn't have.
