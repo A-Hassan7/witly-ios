@@ -174,7 +174,7 @@ final class WitlyMadeUpTestingNoteScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) { WitlyTestingNote() })
+        AnyView(WitlyMadeUpSheet { _ in WitlyTestingNote() })
     }
 }
 

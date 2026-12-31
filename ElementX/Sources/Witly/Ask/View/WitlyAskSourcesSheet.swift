@@ -50,6 +50,7 @@ struct WitlyAskSourcesSheet: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 28)
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -91,7 +92,7 @@ private struct WitlyAskSourceRow: View {
     @State private var content = Content.loading
     
     var body: some View {
-        Button(action: onOpen) {
+        WitlySteadyButton(action: onOpen) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     // Large words need the whole width.
@@ -235,7 +236,7 @@ private struct WitlyAskWebsiteRows: View {
                             .padding(.leading, 50)
                             .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
                     }
-                    Button { openURL(website.url) } label: { row(website) }
+                    WitlySteadyButton { openURL(website.url) } label: { row(website) }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                         .accessibilityRemoveTraits(.isButton)
