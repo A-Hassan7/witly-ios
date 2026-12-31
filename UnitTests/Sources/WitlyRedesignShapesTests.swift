@@ -179,7 +179,8 @@ struct WitlyRedesignShapesTests {
         }
     }
     
-    /// As wide as on an iPhone SE, as narrow as in an empty inbox, and with the room of a single line.
+    /// As wide as on an iPhone SE, as narrow as in an empty inbox, and with the room of a single line. The height is the one of the fill,
+    /// so the title may not stick out of it either.
     @MainActor
     @Test(arguments: DynamicTypeSize.allCases, [UntranslatedL10n.screenWitlyOffConfirm, UntranslatedL10n.screenWitlyInboxConnectAnother])
     func aLongTitleOnTheMainButtonIsNeverCut(size: DynamicTypeSize, title: String) {
@@ -258,8 +259,7 @@ struct WitlyRedesignShapesTests {
     }
 }
 
-/// Offers what is in it this much room, as a page does, and takes the size that it wants. A hosting controller with too little room itself
-/// once gave back the height it was offered.
+/// Offers what is in it this much room, as a page does, and takes the size that it wants.
 private nonisolated struct WitlyOffer: Layout {
     let size: CGSize
     
