@@ -332,6 +332,32 @@ struct WitlyGroupTests {
         #expect(WitlySeenBySheet.name(of: userID, in: members("Robin Vale")) == "Robin Vale")
     }
     
+    @Test("Where people are invited, those from other apps have no ID, and those on Matrix keep it", arguments: [
+        ("@whatsapp_447700900123:example.com", "Priya", "Priya", nil), ("@slack_t01-u1234:example.com", "Maya", "Maya", nil),
+        ("@whatsapp_447700900123:example.com", nil, "+44 7700 900123", nil), ("@whatsapp_lid-1234:example.com", nil, "Unknown person", nil),
+        ("@instagram_1001:example.com", "Unknown user", "Unknown person", nil), ("@ines:example.com", "Ines", "Ines", "@ines:example.com")
+    ] as [(String, String?, String, String?)])
+    func invitedPeople(userID: String, name: String?, title: String, subtitle: String?) {
+        let user = UserProfile(userID: userID, displayName: name)
+        let row = UserProfileListRow(user: user, membership: nil, mediaProvider: nil, kind: .label)
+        #expect(row.title == title)
+        #expect(row.subtitle == subtitle)
+        #expect(!row.isUnknownProfile)
+        #expect(UserProfileListRow(user: user, membership: .join, mediaProvider: nil, kind: .label).subtitle == L10n.screenInviteUsersAlreadyAMember)
+        
+        let question = SendInviteConfirmationView(userToInvite: .init(user: user, isUnknown: false), mediaProvider: nil) { }
+        #expect(question.subtitle.contains(title))
+        #expect(question.subtitle.contains(userID) == (subtitle != nil))
+    }
+    
+    @Test("Somebody on Matrix without a name is shown by the ID where people are invited, with today's warning")
+    func invitedPersonWithoutAName() {
+        let row = UserProfileListRow(user: .init(userID: "@omar:example.com"), membership: nil, mediaProvider: nil, kind: .label)
+        #expect(row.title == "@omar:example.com")
+        #expect(row.isUnknownProfile)
+        #expect(row.subtitle == UntranslatedL10n.screenWitlyChatInviteUnknownProfile)
+    }
+    
     @Test("Somebody from another app can't be verified, somebody who uses Matrix can", arguments: [
         ("@whatsapp_447700900142:example.com", false), ("@instagram_1234:example.com", false), ("@slack_t01-u1234:example.com", false), ("@whatsappbot:example.com", false),
         ("@jonah:example.com", true)

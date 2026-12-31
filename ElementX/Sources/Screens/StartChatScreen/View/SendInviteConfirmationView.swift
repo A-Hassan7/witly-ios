@@ -28,9 +28,9 @@ struct SendInviteConfirmationView: View {
         }
     }
     
-    private var subtitle: String {
+    var subtitle: String {
         let string: String
-        if let witlyName { // WITLY SEAM (groups)
+        if let witlyName = witlyName ?? userToInvite.user.witlyNameFromAnotherApp { // WITLY SEAM (groups)
             string = witlyName
         } else if let displayName = userToInvite.displayName {
             string = L10n.commonNameAndId(displayName, userToInvite.id)

@@ -62,6 +62,17 @@ final class WitlyMadeUpPeopleNobodyScreen: WitlyMadeUpPeopleScreen {
     }
 }
 
+/// Element's page for inviting people. Those from other apps have no ID, and those on Matrix do.
+final class WitlyMadeUpInvitePeopleScreen: WitlyMadeUpPeopleScreen {
+    override class var name: String {
+        "invitePeople"
+    }
+    
+    override var page: AnyView {
+        AnyView(group.invite)
+    }
+}
+
 // MARK: - A person
 
 /// Opened from a group, with a chat between the two and something new in What Witly knows.
@@ -342,6 +353,23 @@ struct WitlyMadeUpGroup {
         let viewModel = RoomMembersListScreenViewModel(userSession: userSession, roomProxy: roomProxy, userIndicatorController: UserIndicatorControllerMock(),
                                                        analytics: AnalyticsServiceMock(.init()))
         return WitlyPeopleScreen(context: viewModel.context, ownUserID: roomProxy.ownUserID, query: query)
+            .modifier(WitlyMadeUpKept(objects: [viewModel]))
+    }
+    
+    var invite: some View {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.recentConversationCounterpartsReturnValue = [
+            .init(userID: WitlyMadeUp.priyaOnWhatsApp.id, displayName: WitlyMadeUp.priyaOnWhatsApp.name),
+            .init(userID: "@whatsapp_447700900142:example.com"),
+            .init(userID: "@whatsapp_lid-1234:example.com"),
+            .init(userID: "@instagram_1001:example.com", displayName: "Robin Vale"),
+            .init(userID: "@ines:example.com", displayName: "Ines"),
+            .init(userID: "@omar:example.com")
+        ]
+        let viewModel = InviteUsersScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), roomType: .existingRoom(roomProxy: roomProxy),
+                                                   isSkippable: false, userDiscoveryService: UserDiscoveryServiceMock(),
+                                                   userIndicatorController: UserIndicatorControllerMock())
+        return InviteUsersScreen(context: viewModel.context)
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     

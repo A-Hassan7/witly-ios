@@ -32,6 +32,14 @@ extension UserProfile {
     }
 }
 
+extension UserProfile {
+    /// Where somebody is invited or a chat with them is started. Nil for people on Matrix, who keep their ID there: anybody can take
+    /// another person's name, so only the ID tells two of them apart.
+    var witlyNameFromAnotherApp: String? {
+        WitlyBridgeIdentity.isBridgeIdentity(userID: id) ? witlyName : nil
+    }
+}
+
 extension RoomMemberDetailsScreenViewState {
     /// Element's rule, which leaves out the people from other apps, and not for a bridge's bot either.
     var witlyShowsVerify: Bool {

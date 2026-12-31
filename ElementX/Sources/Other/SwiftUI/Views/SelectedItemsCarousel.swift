@@ -37,7 +37,7 @@ struct SelectedItemsCarousel: View {
          removeAction: @escaping (UserProfile) -> Void) {
         let items = users.map { user in
             Item(id: user.id,
-                 title: user.displayName ?? user.id,
+                 title: user.witlyNameFromAnotherApp ?? user.displayName ?? user.id, // WITLY SEAM (groups)
                  avatar: .user(url: user.avatarURL, name: user.displayName, contentID: user.id),
                  removeAction: isRemovable(user) ? { removeAction(user) } : nil)
         }
