@@ -17,17 +17,31 @@ final class WitlyFinger {
     
     private var start: CGFloat?
     private var hasMoved = false
+    private var hasHeld = false
     private var liftedAt: ContinuousClock.Instant?
     
     /// Up or down, also if it came back.
     func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
-        hasMoved && liftedAt.map { now - $0 < Self.time } != false
+        hasMoved && isRecent(at: now)
     }
     
-    /// What a button does when a finger presses it: nothing if it scrolled.
+    /// Whether it held a button. The button takes the lifting for a tap.
+    func isHolding(at now: ContinuousClock.Instant = .now) -> Bool {
+        hasHeld && isRecent(at: now)
+    }
+    
+    /// Asked once a button was pressed for long enough.
+    /// - Returns: whether the finger holds it. Not if it scrolled, and only once until it lifts.
+    func holds() -> Bool {
+        guard start != nil, !hasMoved, !hasHeld else { return false }
+        hasHeld = true
+        return true
+    }
+    
+    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton`.
     func pressing(_ action: @escaping () -> Void) -> () -> Void {
         {
-            guard !self.isScrolling() else { return }
+            guard !self.isScrolling(), !self.isHolding() else { return }
             action()
         }
     }
@@ -35,6 +49,7 @@ final class WitlyFinger {
     func touched(at y: CGFloat) {
         start = y
         hasMoved = false
+        hasHeld = false
         liftedAt = nil
     }
     
@@ -46,6 +61,10 @@ final class WitlyFinger {
     func lifted(at now: ContinuousClock.Instant = .now) {
         start = nil
         liftedAt = now
+    }
+    
+    private func isRecent(at now: ContinuousClock.Instant) -> Bool {
+        liftedAt.map { now - $0 < Self.time } != false
     }
 }
 
