@@ -29,10 +29,16 @@ struct WitlyIdeaCardView: View {
     static let emojiSize: CGFloat = 38
     
     let text: String
+    /// An idea is being made. The words give way to "Thinking…", with room for two lines.
+    var isThinking = false
+    /// On a screen at most 355 wide.
+    var isNarrow = false
     /// Of the card. Nil for as high as the idea needs.
     var maxHeight: CGFloat?
     /// Nil for an idea by itself.
     var place: Place?
+    /// Nil without "Hint" beside the card.
+    var onHint: (() -> Void)?
     let onUse: () -> Void
     let onPutAway: () -> Void
     /// To the next idea with 1, and back with -1.
@@ -48,7 +54,7 @@ struct WitlyIdeaCardView: View {
     }
     
     private var verticalPadding: CGFloat {
-        Self.verticalPadding(isEmoji: isEmoji)
+        Self.verticalPadding(isEmoji: isEmoji, isNarrow: isNarrow)
     }
     
     private var lineHeight: CGFloat {
@@ -73,8 +79,8 @@ struct WitlyIdeaCardView: View {
         text.filter { !$0.isWhitespace }.allSatisfy { $0.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F } }
     }
     
-    fileprivate static func verticalPadding(isEmoji: Bool) -> CGFloat {
-        isEmoji ? 4 : 10
+    fileprivate static func verticalPadding(isEmoji: Bool, isNarrow: Bool = false) -> CGFloat {
+        isEmoji ? 4 : isNarrow ? 7 : 10
     }
     
     private static func lineHeight(isEmoji: Bool, dynamicTypeSize: DynamicTypeSize, emojiSize: CGFloat) -> CGFloat {
@@ -89,10 +95,14 @@ struct WitlyIdeaCardView: View {
         WitlyIdeaCardLayout(maxHeight: maxHeight.map { max(48, $0) }) {
             // Only an idea that is higher than the room above the field scrolls.
             ViewThatFits(in: .vertical) {
-                WitlyIdeaWords(text: text)
-                    .opacity(hasGrown ? 1 : 0)
-                scrollingWords
-                    .frame(maxHeight: maxHeightOfLines)
+                if isThinking {
+                    thinkingWords
+                } else {
+                    WitlyIdeaWords(text: text, isNarrow: isNarrow)
+                        .opacity(hasGrown ? 1 : 0)
+                    scrollingWords
+                        .frame(maxHeight: maxHeightOfLines)
+                }
             }
             .background(hasGrown ? WitlyTokens.Chat.paper : accent.fill, in: shape)
             .overlay { shape.strokeBorder(accent.text, style: .init(lineWidth: 2, dash: [5, 4])) }
@@ -104,31 +114,39 @@ struct WitlyIdeaCardView: View {
                 }
             }
             .contentShape(shape)
-            .onTapGesture(perform: onUse)
+            .onTapGesture(perform: use)
             .witlySwipeBeforeBack(isExclusive: true, onChange: swiped)
             .offset(dragged)
-            .modifier(WitlyNextIdea(id: place?.id, offset: reduceMotion ? nil : arrivalOffset))
+            .modifier(WitlyNextIdea(id: place?.id, offset: reduceMotion || isThinking ? nil : arrivalOffset))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenText)
-            .accessibilityHint(UntranslatedL10n.screenWitlySuggestionsInsertHint)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default, onUse)
+            .accessibilityHint(isThinking ? "" : UntranslatedL10n.screenWitlySuggestionsInsertHint)
+            .accessibilityAddTraits(isThinking ? [] : .isButton)
+            .accessibilityAction(.default, use)
             .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, onPutAway)
             .accessibilityActions {
                 if hasOthers {
-                    Button(L10n.actionNext) { onStep?(1) }
+                    Button(UntranslatedL10n.screenWitlyDubNext) { onStep?(1) }
                 }
+                if hasPrevious {
+                    Button(UntranslatedL10n.screenWitlyDubPrevious) { onStep?(-1) }
+                }
+            }
+            .accessibilityIdentifier(identifier)
+            
+            if let onHint {
+                WitlyDubHintKey(action: onHint)
             }
         }
         // VoiceOver may be on a mood below it.
-        .onChange(of: place?.id) { AccessibilityNotification.Announcement(spokenText).post() }
+        .onChange(of: spokenText) { AccessibilityNotification.Announcement(isThinking ? UntranslatedL10n.screenWitlyAskStepThinking : text).post() }
         .onAppear {
             WitlyTokens.Motion.play(reduceMotion ? nil : WitlyTokens.Motion.cardColour) { hasGrown = true }
         }
     }
     
     private var hasOthers: Bool {
-        onStep != nil && (place?.count ?? 0) > 1
+        !isThinking && onStep != nil && (place?.count ?? 0) > 1
     }
     
     /// Back stops at the first idea, though after the last one the first comes again.
@@ -150,13 +168,39 @@ struct WitlyIdeaCardView: View {
     }
     
     private var spokenText: String {
-        guard hasOthers, let place else { return text }
-        return UntranslatedL10n.screenWitlyIdeasPosition(place.number, place.count, text)
+        isThinking ? UntranslatedL10n.screenWitlyAskStepThinking : UntranslatedL10n.screenWitlyDubUse(text)
+    }
+    
+    /// Says which idea of the round it is, for UI tests.
+    private var identifier: String {
+        guard !isThinking else { return "witly-idea-thinking" }
+        return place.map { "witly-idea-\($0.number)-of-\($0.count)" } ?? "witly-idea"
+    }
+    
+    private func use() {
+        guard !isThinking else { return }
+        onUse()
+    }
+    
+    /// The empty words keep the room of two lines at every text size.
+    private var thinkingWords: some View {
+        Text(verbatim: "\n")
+            .font(WitlyTokens.Fonts.body)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .leading) {
+                Text(UntranslatedL10n.screenWitlyAskStepThinking)
+                    .font(WitlyTokens.Fonts.bodyStrong)
+                    .foregroundStyle(accent.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
+            .padding(.horizontal, isNarrow ? 12 : 15)
+            .padding(.vertical, isNarrow ? 7 : 10)
     }
     
     private var scrollingWords: some View {
         WitlyWholeLinesScrollView(line: lineHeight) {
-            WitlyIdeaWords(text: text, isScrolling: true)
+            WitlyIdeaWords(text: text, isScrolling: true, isNarrow: isNarrow)
                 .opacity(hasGrown ? 1 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -209,6 +253,7 @@ struct WitlyIdeaWords: View {
     var lineLimit: Int?
     /// The space above and below then belongs to the card, so that the text goes under it.
     var isScrolling = false
+    var isNarrow = false
     
     var body: some View {
         let isEmoji = WitlyIdeaCardView.isEmoji(text)
@@ -217,8 +262,8 @@ struct WitlyIdeaWords: View {
             .foregroundStyle(WitlyTokens.ink)
             .multilineTextAlignment(.leading)
             .lineLimit(lineLimit)
-            .padding(.horizontal, isEmoji ? 16 : 15)
-            .padding(.vertical, isScrolling ? 0 : WitlyIdeaCardView.verticalPadding(isEmoji: isEmoji))
+            .padding(.horizontal, isEmoji ? 16 : isNarrow ? 12 : 15)
+            .padding(.vertical, isScrolling ? 0 : WitlyIdeaCardView.verticalPadding(isEmoji: isEmoji, isNarrow: isNarrow))
             .frame(minHeight: isScrolling ? nil : 48)
     }
 }
@@ -244,7 +289,7 @@ private struct WitlyNextIdea: ViewModifier {
     }
 }
 
-/// Puts the card at the trailing side, at most 80% wide and with 70 free beside it.
+/// Puts the card at the trailing side, at most 86% wide. A second view, "Hint", stands beside its middle, and the card leaves 68 free for it.
 struct WitlyIdeaCardLayout: Layout {
     /// Doesn't come from the proposal: a stack also proposes the height that the card has already, and a share of that would
     /// cut the idea.
@@ -252,17 +297,21 @@ struct WitlyIdeaCardLayout: Layout {
     
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let card = subviews.first else { return .zero }
-        let size = card.sizeThatFits(limited(proposal.width))
-        return .init(width: proposal.replacingUnspecifiedDimensions(by: size).width, height: size.height)
+        let size = card.sizeThatFits(limited(proposal.width, hasHint: subviews.count > 1))
+        let hintHeight = subviews.dropFirst().first?.sizeThatFits(.unspecified).height ?? 0
+        return .init(width: proposal.replacingUnspecifiedDimensions(by: size).width, height: max(size.height, hintHeight))
     }
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: .init(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing,
-                              proposal: limited(bounds.width))
+        guard let card = subviews.first else { return }
+        let proposal = limited(bounds.width, hasHint: subviews.count > 1)
+        card.place(at: .init(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: proposal)
+        guard let hint = subviews.dropFirst().first else { return }
+        hint.place(at: .init(x: bounds.maxX - card.sizeThatFits(proposal).width - 12, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
     }
     
-    private func limited(_ width: CGFloat?) -> ProposedViewSize {
-        .init(width: width.map { max(0, min($0 * 0.8, $0 - 70)) }, height: maxHeight)
+    private func limited(_ width: CGFloat?, hasHint: Bool) -> ProposedViewSize {
+        .init(width: width.map { max(0, hasHint ? min($0 * 0.86, $0 - 68) : $0 * 0.86) }, height: maxHeight)
     }
 }
 

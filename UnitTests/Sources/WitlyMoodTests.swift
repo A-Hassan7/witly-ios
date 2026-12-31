@@ -170,16 +170,6 @@ struct WitlyIdeaDeckTests {
     
     // MARK: - The row
     
-    @Test("The row is as wide as its moods, until the stickers need the room", arguments: [(150, 150), (900, 330)] as [(CGFloat, CGFloat)])
-    func rowWidth(needed: CGFloat, shown: CGFloat) {
-        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
-        render(WitlyMoodRowLayout {
-            Stretchy(needed: needed, measured: measured) { Color.red }
-        }
-        .frame(width: 400))
-        #expect(measured.withLock { $0 }?.width == shown)
-    }
-    
     @Test("A long name wraps where the row ends, and a short one stays as it is", arguments: [(80, 80), (500, 268)] as [(CGFloat, CGFloat)])
     func longName(needed: CGFloat, shown: CGFloat) {
         let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
@@ -485,7 +475,7 @@ struct WitlyMoodTests {
         card.rowHeights[.note] = 170
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
         
         viewModel.fieldMascotTapped()
         #expect(card.note == nil)
@@ -689,7 +679,7 @@ struct WitlyMoodTests {
         #expect(composer.context.composerFocused)
         #expect(card.hasWaitingNote)
         #expect(card.noteToSay == .outOfCredits)
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
         
         if isTyping {
             composer.context.plainComposerText = .init(string: "My own words, and more")
@@ -843,7 +833,7 @@ struct WitlyMoodTests {
         #expect(viewModel.fieldMascot == .idea)
         guard !comesBack else { return }
         
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
         viewModel.fieldMascotTapped()
         #expect(viewModel.isIdeaShowing)
         #expect(composer.context.plainComposerText.string == (isTyping ? draft + " and more" : draft))
@@ -883,14 +873,14 @@ struct WitlyMoodTests {
         try await waitUntil { viewModel.state.phase == .ready }
         let draft = NSAttributedString(string: "Give me teh", attributes: [.link: URL(filePath: "/a")])
         composer.context.plainComposerText = draft
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
         
         viewModel.fieldMascotTapped()
         viewModel.ideaCard?.roomHeight = 300
         viewModel.cardIsThere()
         #expect(composer.context.plainComposerText == draft)
         #expect(viewModel.isIdeaShowing)
-        #expect(viewModel.fieldMascotLabel == "Put away")
+        #expect(viewModel.fieldMascotLabel == "Put Dub away")
         
         // The keyboard corrects the last word as it goes.
         composer.context.plainComposerText = .init(string: "Give me the")
@@ -902,7 +892,7 @@ struct WitlyMoodTests {
         composer.context.composerFocused = true
         composer.context.plainComposerText = .init(string: "Give me the cape")
         #expect(!viewModel.isIdeaShowing)
-        #expect(viewModel.fieldMascotLabel == "Reply ideas")
+        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
     }
     
     @Test("Nothing is asked for in a chat that is only for reading by now, or where Witly was switched off", arguments: [true, false])
@@ -1358,7 +1348,7 @@ struct WitlyMoodTests {
     @Test("Closing the menu without a choice asks for nothing")
     func menuClosed() {
         let viewModel = makeViewModel()
-        viewModel.fieldMascotTapped()
+        viewModel.fieldMascotHeld()
         viewModel.isMascotMenuPresented = false
         viewModel.mascotMenuClosed()
         #expect(viewModel.state.phase == .idle)
@@ -1665,17 +1655,212 @@ extension WitlyMoodTests {
     }
 }
 
-// MARK: - The row beside the stickers
+// MARK: - The row under the card
 
 extension WitlyMoodTests {
-    @Test("A full row of moods starts 82 from the safe area, also without stickers, and ends 12 before the other side",
+    @Test("The first tap on the mascot makes one round, and says so until the first reply is there. After that a tap is free")
+    func firstTap() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isThinkingShowing)
+        #expect(viewModel.isCardThinking)
+        #expect(viewModel.fieldMascot == .think)
+        #expect(viewModel.fieldMascotLabel == "Put Dub away")
+        #expect(viewModel.ideaCard?.row == .makeAndSuggestions)
+        
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isCardThinking)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.ideaCard?.row == .makeAndSuggestions)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A second tap while Witly thinks puts the card away and costs nothing more, and the reply waits")
+    func secondTap() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isThinkingShowing)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("Typing while Witly thinks puts the card away, and the reply waits")
+    func typingWhileThinking() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        composer.context.plainComposerText = .init(string: "My own words")
+        #expect(!viewModel.isThinkingShowing)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+    }
+    
+    @Test("Without credits a tap says so, and the server isn't asked")
+    func tapWithoutCredits() {
+        let assistant = WitlyAssistant.inert()
+        assistant.credits.requestWasRefused()
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(!viewModel.isThinkingShowing)
+        #expect(viewModel.ideaCard?.isOpen == false)
+        #expect(MoodURLProtocol.server.asked.isEmpty)
+    }
+    
+    @Test("When the round fails the card goes, and the line says so")
+    func failedWhileThinking() async throws {
+        MoodURLProtocol.server.repliesEvents = ""
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.ideaCard?.note == .failed }
+        #expect(!viewModel.isThinkingShowing)
+        #expect(viewModel.ideaCard?.isOpen == false)
+    }
+    
+    @Test("A tap swaps what is in the row, and each time the card comes the row starts with Make and Suggestions")
+    func rows() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.openMoods()
+        #expect(card.row == .moods)
+        #expect(viewModel.idea?.text == "First", "the reply stays")
+        card.show(.make)
+        #expect(card.row == .make)
+        
+        viewModel.fieldMascotTapped()
+        card.show(.moods)
+        viewModel.fieldMascotTapped()
+        #expect(card.row == .makeAndSuggestions)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("An idea that comes by itself brings the same row")
+    func rowOfAnAutomaticIdea() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        card.show(.make)
+        card.roundStarted(isAsked: false, isForNews: true)
+        #expect(!viewModel.isRowUp(isOnSide: false))
+        card.ideaArrived()
+        try await waitUntil { viewModel.isCardUp }
+        #expect(viewModel.isRowUp(isOnSide: false))
+        #expect(card.row == .makeAndSuggestions)
+    }
+    
+    @Test("\"All\" makes one new round without the last hint, and not for the second of two quick taps on Suggestions")
+    func allMoods() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.giveHint("Tell him yes")
+        try await waitUntil { viewModel.state.phase == .ready }
+        clock.now += 1
+        
+        viewModel.openMoods()
+        viewModel.refreshAllMoods()
+        #expect(viewModel.state.phase == .ready)
+        
+        clock.now += 1
+        viewModel.refreshAllMoods()
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.isThinkingShowing)
+        #expect(viewModel.ideaCard?.row == .moods)
+        #expect(viewModel.rowMoods.map(\.id) == ["dry", "kind", "daft"], "those of the round before, until the new ones are there")
+        viewModel.refreshAllMoods()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.ideaCard?.row == .moods)
+        #expect(MoodURLProtocol.server.asked.count == 3)
+        let request = try #require(requests().last)
+        #expect(request["mood"] == nil)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String != "Tell him yes")
+    }
+    
+    @Test("\"All\" waits for the one more that is being made")
+    func allMoodsDuringOneMore() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.refreshAllMoods()
+        #expect(viewModel.moodInProgress == "dry")
+        #expect(viewModel.state.phase == .ready)
+        viewModel.stop()
+    }
+    
+    @Test("While the first replies are made the row has the moods of the catalog")
+    func moodsWhileThinking() async throws {
+        // The round starts and says nothing more.
+        MoodURLProtocol.server.replies = []
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        MoodURLProtocol.server.moodsLeft = ["kind", "dry"]
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.rowMoods.isEmpty)
+        viewModel.openMoods()
+        try await waitUntil { viewModel.rowMoods.map(\.id) == ["kind", "dry"] }
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.isRoundInProgress)
+        viewModel.stop()
+        MoodURLProtocol.server.isLossHeld = false
+    }
+    
+    @Test("A hint from the row makes a new round, and an empty one makes none")
+    func hintFromTheRow() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.openMoods()
+        viewModel.ideaCard?.show(.hint)
+        viewModel.giveHint("  ")
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.ideaCard?.row == .hint)
+        
+        viewModel.giveHint(" Tell him yes ")
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.ideaCard?.row == .moods)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        let request = try #require(requests().last)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
+    }
+    
+    @Test("Make opens one empty sheet of that kind, and asks for nothing")
+    func makeFromTheRow() async throws {
+        let viewModel = try await finishedRound()
+        #expect(viewModel.kindsToMake == [.meme, .image, .video])
+        viewModel.make(.image)
+        viewModel.make(.video)
+        #expect(viewModel.draftToMake?.kind == .image)
+        #expect(viewModel.assistant.isPanelPresented)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        viewModel.assistant.actions.send(.showCredits)
+        #expect(viewModel.draftToMake == nil)
+        viewModel.make(.video)
+        #expect(viewModel.draftToMake?.kind == .video)
+        viewModel.stop()
+        #expect(viewModel.draftToMake == nil)
+    }
+}
+
+// MARK: - Where the moods are
+
+extension WitlyMoodTests {
+    @Test("A full row of moods fills what is left between the way back and \"All\"",
           arguments: [(402, 0, 8), (375, 0, 8), (874, 62, 24)] as [(CGFloat, CGFloat, Int)])
     func fullRow(width: CGFloat, safeArea: CGFloat, count: Int) async throws {
         let row = try await moodRow((0..<count).map { "Mood \($0)" }, width: width, safeArea: safeArea, textSize: .large)
-        #expect(abs(row.minX - safeArea - 82) < 0.5)
-        #expect(abs(row.maxX - (width - safeArea - 12)) < 0.5)
-        #expect(row.minX - safeArea >= 16 + WitlyIdeaPeekButton.size.width + 8, "the stickers are 16 from the edge")
-        #expect(abs(row.height - WitlyMoodRow.height) < 0.5)
+        // 12 from the edge, the button of 44 and 7 between the two.
+        #expect(abs(row.minX - safeArea - 63) < 0.5)
+        let end = width - safeArea - 12 - row.maxX
+        #expect(end > 7 + 44 && end < 7 + 90, "\(end) for \"All\"")
+        #expect(abs(row.height - WitlyDubRow.height) < 0.5)
     }
     
     @Test("A mood of one very long word takes two lines and no more, and the row starts where it always does")
@@ -1683,13 +1868,13 @@ extension WitlyMoodTests {
         let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
         let others = (1..<8).map { "Mood \($0)" }
         let twoLines = try await moodRow(["Straight to the point"] + others, width: 375, textSize: largest)
-        #expect(twoLines.height > WitlyMoodRow.height + 5)
+        #expect(twoLines.height > WitlyDubRow.height + 5)
         
         // The longest that the server takes.
         let row = try await moodRow([String(repeating: "wonder", count: 7).prefix(40).capitalized] + others, width: 375, textSize: largest)
         #expect(abs(row.height - twoLines.height) < 0.5)
-        #expect(abs(row.minX - 82) < 0.5)
-        #expect(abs(row.maxX - 363) < 0.5)
+        #expect(abs(row.minX - 63) < 0.5)
+        #expect(abs(row.maxX - twoLines.maxX) < 0.5)
     }
     
     /// Where the row is under the card of a round with these moods, the first of them chosen.
@@ -1703,6 +1888,7 @@ extension WitlyMoodTests {
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.state.moods.count == names.count)
+        viewModel.openMoods()
         
         let window = try await window(of: viewModel, card, size: .init(width: width, height: 402), safeArea: safeArea, textSize: textSize)
         defer { window.isHidden = true }
@@ -1752,7 +1938,8 @@ extension WitlyMoodTests {
         var heightWithKeyboard: CGFloat {
             switch self {
             case .largestText: 422
-            case .smallPhone: 343
+            // The card gets no more than about a sixth of the screen there.
+            case .smallPhone: 200
             case .onItsSide: 150
             }
         }
@@ -1856,12 +2043,12 @@ extension WitlyMoodTests {
         card.expectIdea()
         card.roundEnded(with: note)
         card.rowHeights[.note] = 120
-        card.roomHeight = 60 + 21 + 120 + 145
+        card.roomHeight = 60 + 18 + 120 + 145
         #expect(!viewModel.isIdeaShowing, "one line of the two would fit")
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
         
-        card.roomHeight = 60 + 21 + 120 + 146
+        card.roomHeight = 60 + 18 + 120 + 146
         #expect(viewModel.isIdeaShowing)
         #expect(card.maxHeight(isOnSide: true) == 146)
         #expect(card.maxHeight(isOnSide: false) == 146, "also where that is more than its share of the room")
@@ -1875,7 +2062,7 @@ extension WitlyMoodTests {
         card.expectIdea()
         card.roundEnded(with: .outOfCredits)
         card.rowHeights[.note] = 120
-        card.roomHeight = 60 + 21 + 120 + 83
+        card.roomHeight = 60 + 18 + 120 + 83
         #expect(viewModel.isIdeaShowing)
         #expect(card.maxHeight(isOnSide: true) == 83)
     }
@@ -1952,7 +2139,7 @@ extension WitlyMoodTests {
         card.leastHeight = 83
         card.leastHeightBesideNote = 146
         card.leastNoteHeights = [:]
-        card.roomHeight = 60 + 21 + height
+        card.roomHeight = 60 + 18 + height
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         return (viewModel, card)

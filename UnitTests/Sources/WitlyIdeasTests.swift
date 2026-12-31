@@ -466,6 +466,7 @@ struct WitlyIdeasTests {
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.peekingIdeas.isEmpty)
         #expect(viewModel.frontIdea == nil)
+        viewModel.stop()
     }
     
     @Test("They never stand there without the card: once a reply was used and sent, both are over until the next round")
@@ -476,14 +477,11 @@ struct WitlyIdeasTests {
         viewModel.ideaCard?.userAnswered()
         #expect(viewModel.fieldMascot == .rest)
         
+        IdeasURLProtocol.server.ideas = [Self.meme("i3")]
         viewModel.fieldMascotTapped()
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.peekingIdeas.isEmpty)
-        #expect(viewModel.isMascotMenuPresented, "Without a card the mascot opens its menu")
-        viewModel.isMascotMenuPresented = false
-        
-        IdeasURLProtocol.server.ideas = [Self.meme("i3")]
-        viewModel.generate()
+        #expect(viewModel.state.phase == .generating, "Without a card the mascot asks for the next round")
         try await waitUntil { viewModel.state.phase == .ready && !viewModel.state.ideas.isEmpty }
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.peekingIdeas.map(\.id) == ["i3"])
@@ -515,6 +513,7 @@ struct WitlyIdeasTests {
         #expect(viewModel.state == .idle)
         viewModel.fieldMascotTapped()
         #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.stop()
     }
     
     @Test("The first idea has the first colour and the second the other, and each keeps its own until it goes")
@@ -577,6 +576,21 @@ struct WitlyIdeasTests {
         viewModel.ideaCard?.offersMaking = false
         #expect(viewModel.peekingIdeas.isEmpty)
         #expect(viewModel.isIdeaShowing)
+        viewModel.ideaCard?.offersMaking = true
+        viewModel.ideaCard?.showsStickers = false
+        #expect(viewModel.peekingIdeas.isEmpty)
+    }
+    
+    @Test("The row under the card has their place, so the server isn't asked for any")
+    func noIdeasForTheRow() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        let viewModel = makeViewModel(ideaCard: .init(composer: composer.context))
+        #expect(viewModel.ideaCard?.showsStickers == false)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(IdeasURLProtocol.server.asked.isEmpty)
+        #expect(viewModel.state.ideas.isEmpty)
     }
     
     @Test("An idea of a kind that can't be made now doesn't peek out")
@@ -587,9 +601,11 @@ struct WitlyIdeasTests {
         let assistant = makeAssistant(kinds: list.makeKinds)
         let viewModel = try await roundWithCard([Self.meme("i1"), Self.picture("i2")], assistant: assistant)
         #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"], "Not known yet")
+        #expect(viewModel.kindsToMake == [.meme, .image, .video])
         
         await assistant.creations.refresh()
         #expect(assistant.creations.makeKinds?.map(\.id) == [.image])
+        #expect(viewModel.kindsToMake == [.image])
         #expect(viewModel.peekingIdeas.map(\.id) == ["i2"])
     }
     
@@ -837,6 +853,7 @@ struct WitlyIdeasTests {
         let viewModel = makeViewModel(clock: clock, assistant: assistant, timelineController: timelineController)
         let card = WitlyIdeaCard(composer: composer.context)
         card.offersMaking = true
+        card.showsStickers = true
         viewModel.ideaCard = card
         return viewModel
     }

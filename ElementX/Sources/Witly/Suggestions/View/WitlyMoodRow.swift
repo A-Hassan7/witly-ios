@@ -6,12 +6,9 @@
 import Compound
 import SwiftUI
 
-/// The moods of a round under its idea card, any number of them. It scrolls when they don't fit, with the chosen one in view.
+/// The moods of a round in the row under its idea card, any number of them. It takes the width that is left, and scrolls when they don't fit, with
+/// the chosen one in view.
 struct WitlyMoodRow: View {
-    /// Of a row with names of one line, at the usual text size.
-    static let height: CGFloat = 50
-    static let spaceBelow: CGFloat = 8
-    
     let moods: [WitlyMood]
     /// Nil while the idea on the card has no mood.
     let chosen: WitlyMood.ID?
@@ -19,39 +16,35 @@ struct WitlyMoodRow: View {
     var endedMoods: Set<WitlyMood.ID> = []
     /// The one that one more idea is being made in.
     var moodInProgress: WitlyMood.ID?
+    /// Whether holding a mood shows it large, as at the accessibility text sizes. The text in the row itself doesn't get that large.
+    var isHoldToRead = false
     let onTap: (WitlyMood) -> Void
     
-    /// Before the limit for this row, so whether holding a mood shows it large.
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var width: CGFloat?
     @State private var touch = WitlyMoodTouch()
     
     var body: some View {
         ScrollViewReader { scroller in
-            WitlyMoodRowLayout {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 4) {
-                        ForEach(moods) { mood in
-                            WitlyMoodButton(touch: touch, isHoldToRead: dynamicTypeSize.isAccessibilitySize, mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
-                                            isInProgress: mood.id == moodInProgress,
-                                            maxWidth: width.map { WitlyMoodRowLayout.maxWidth(in: $0) - WitlyMoodButton.roomBeside }) { onTap(mood) }
-                                .id(mood.id)
-                        }
+            ScrollView(.horizontal) {
+                HStack(spacing: 2) {
+                    ForEach(moods) { mood in
+                        WitlyMoodButton(touch: touch, isHoldToRead: isHoldToRead, mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
+                                        isInProgress: mood.id == moodInProgress,
+                                        maxWidth: width.map { max(WitlyTokens.tapSize, $0 - WitlyMoodButton.roomBeside) }) { onTap(mood) }
+                            .id(mood.id)
                     }
-                    .padding(3)
-                    // The chosen one is wider than the others, so where it is isn't known before.
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in reveal(with: scroller) }
                 }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .background(WitlyTokens.Chat.paper, in: shape)
-                .clipShape(shape)
-                .contentShape(shape)
-                .witlySwipeBeforeBack(isExclusive: false, onTouch: { touch.began() }, onTouchEnd: { touch.ended() },
-                                      onChange: { touch.swiped($0.state) })
-                .overlay { shape.stroke(Color(white: 0.53).opacity(0.27), lineWidth: 0.5) }
-                .background { shape.fill(WitlyTokens.Chat.paper).shadow(color: .black.opacity(0.13), radius: 2.5, y: 1) }
+                .padding(2)
+                // The chosen one is wider than the others, so where it is isn't known before.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in reveal(with: scroller) }
             }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .clipShape(shape)
+            .contentShape(shape)
+            .witlySwipeBeforeBack(isExclusive: false, onTouch: { touch.began() }, onTouchEnd: { touch.ended() },
+                                  onChange: { touch.swiped($0.state) })
+            .modifier(WitlyDubKeyBackground(shape: shape))
             .onChange(of: chosen, initial: true) { reveal(with: scroller) }
         }
         // A tap on a button comes with an animation of the system, in which the emoji would slide over the name.
@@ -123,7 +116,7 @@ private struct WitlyMoodButton: View {
     static let roomBeside: CGFloat = 62
     
     @Environment(\.witlyAccent) private var accent
-    @ScaledMetric(relativeTo: .body) private var emojiSize: CGFloat = 23
+    @ScaledMetric(relativeTo: .body) private var emojiSize: CGFloat = 22
     
     let touch: WitlyMoodTouch
     let isHoldToRead: Bool
@@ -158,7 +151,7 @@ private struct WitlyMoodButton: View {
                             .padding(.vertical, 5)
                     }
                     if asksForMore {
-                        CompoundIcon(\.restart, size: .xSmall, relativeTo: WitlyTokens.Fonts.mood)
+                        CompoundIcon(\.restart, size: .custom(15), relativeTo: WitlyTokens.Fonts.mood)
                     }
                 }
                 .padding(.leading, isChosen ? 9 : 2)
@@ -187,35 +180,6 @@ private struct WitlyMoodButtonStyle: ButtonStyle {
     
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed && !isSwipe ? 0.6 : 1)
-    }
-}
-
-/// Puts the row at the trailing side, as wide as its moods and at most as wide as fits beside the stickers. They peek out at the
-/// other side.
-struct WitlyMoodRowLayout: Layout {
-    /// The stickers end 74 from the edge and the row 8 further on, of which 12 are the space beside the row. It is free without
-    /// stickers too, so that the row stays as wide as it is when they come and go.
-    nonisolated static let roomForStickers: CGFloat = 70
-    
-    nonisolated static func maxWidth(in width: CGFloat) -> CGFloat {
-        max(0, width - roomForStickers)
-    }
-    
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let row = subviews.first else { return .zero }
-        let size = row.sizeThatFits(self.proposal(for: row, in: proposal.width))
-        return .init(width: proposal.width ?? size.width, height: size.height)
-    }
-    
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let row = subviews.first else { return }
-        row.place(at: .init(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: self.proposal(for: row, in: bounds.width))
-    }
-    
-    /// What scrolls takes all the width it is offered, so it is offered no more than it needs.
-    private func proposal(for row: LayoutSubview, in width: CGFloat?) -> ProposedViewSize {
-        let needed = row.sizeThatFits(.unspecified).width
-        return .init(width: width.map { min(needed, Self.maxWidth(in: $0)) } ?? needed, height: nil)
     }
 }
 

@@ -3933,6 +3933,7 @@
                         { "path": "WitlyMadeUpColoursScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpCreationScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpDevSwitchesScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyMadeUpDubScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpGroupScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpIconNamesScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpIdeaScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4188,6 +4189,7 @@
                       "children": [
                         { "path": "WitlyButtonRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyChatField.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyDubRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyIdeaCardArea.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyIdeaCardView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyIdeaPeek.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5285,6 +5287,7 @@
             { "path": "WitlyChatMediaUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyConnectedAppsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDevSwitchesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyDubUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFlirtingOptionUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

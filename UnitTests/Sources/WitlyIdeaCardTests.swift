@@ -426,20 +426,35 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.maxHeight(isOnSide: false) == 48)
     }
     
+    @Test("Upright a long idea gets no more than about a sixth of the screen, or a fifth of a small one, except with the largest text")
+    func maxHeightOfScreen() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        card.roomHeight = 700
+        card.fieldHeight = 60
+        card.phoneHeight = 800
+        #expect(card.maxHeight(isOnSide: false).map { abs($0 - 136) < 0.01 } == true)
+        #expect(card.maxHeightAboveMoods(isOnSide: false).map { abs($0 - 136) < 0.01 } == true)
+        card.phoneHeight = 600
+        #expect(card.maxHeight(isOnSide: false).map { abs($0 - 120) < 0.01 } == true)
+        #expect(card.maxHeight(isOnSide: true) == 622)
+        card.hasLargestText = true
+        #expect(card.maxHeight(isOnSide: false) == 384)
+    }
+    
     @Test("On an iPhone on its side an idea may go up to the top bar, with the space around the card")
     func maxHeightOnSide() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
         #expect(card.maxHeight(isOnSide: true) == nil)
         card.roomHeight = 304
         card.fieldHeight = 105
-        // 8 above the card and 13 below it. A sum in the expectation would be compared as an integer, and never be equal.
-        #expect(card.maxHeight(isOnSide: true) == 178)
+        // 10 above the card and 8 below it. A sum in the expectation would be compared as an integer, and never be equal.
+        #expect(card.maxHeight(isOnSide: true) == 181)
         
         // A warning and "Not encrypted" take their part of the room.
         card.rowHeights = [.warning: 40, .notices: 24]
-        #expect(card.maxHeight(isOnSide: true) == 114)
+        #expect(card.maxHeight(isOnSide: true) == 117)
         card.rowHeights[.warning] = 0
-        #expect(card.maxHeight(isOnSide: true) == 154)
+        #expect(card.maxHeight(isOnSide: true) == 157)
         
         card.roomHeight = 101
         #expect(card.maxHeight(isOnSide: true) == 48)
@@ -484,8 +499,8 @@ struct WitlyIdeaCardLayoutTests {
         try await waitUntil { card.rowHeights[.note, default: 0] > 40 }
         let maxHeight = try #require(card.maxHeight(isOnSide: true))
         let noteHeight = try #require(card.rowHeights[.note])
-        // 8 above the card and 13 below it.
-        let whole = maxHeight + noteHeight + 21
+        // 10 above the card and 8 below it.
+        let whole = maxHeight + noteHeight + 18
         #expect(abs(whole - 540) < 1, "the two together have the room above the field")
         
         card.clearNote()
@@ -499,10 +514,10 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.hasRoomForMoods(isOnSide: false))
         card.roomHeight = 700
         card.fieldHeight = 60
-        #expect(card.maxHeightAboveMoods(isOnSide: false) == 326)
+        #expect(card.maxHeightAboveMoods(isOnSide: false) == 328)
         #expect(card.hasRoomForMoods(isOnSide: false))
         card.roomHeight = 304
-        #expect(card.maxHeightAboveMoods(isOnSide: true) == 165)
+        #expect(card.maxHeightAboveMoods(isOnSide: true) == 170)
         #expect(card.hasRoomForMoods(isOnSide: true))
     }
     
@@ -513,7 +528,7 @@ struct WitlyIdeaCardLayoutTests {
         card.roomHeight = 257
         card.fieldHeight = 80
         card.leastHeight = 48
-        #expect(card.hasRoomForMoods(isOnSide: false), "48 and 58 are just 60% of 177")
+        #expect(card.hasRoomForMoods(isOnSide: false), "48 and 56 are less than 60% of 177")
         // With the largest text.
         card.leastHeight = 83
         #expect(!card.hasRoomForMoods(isOnSide: false))
@@ -535,8 +550,8 @@ struct WitlyIdeaCardLayoutTests {
         composer.context.composerFocused = true
         #expect(!card.hasRoom)
         #expect(card.canGetRoom)
-        // 60, 48 and 21.
-        card.roomHeight = 129
+        // 60, 48 and 18.
+        card.roomHeight = 126
         #expect(card.hasRoom)
         card.rowHeights[.notices] = 24
         #expect(!card.hasRoom)
@@ -643,15 +658,15 @@ struct WitlyIdeaCardLayoutTests {
                 WitlyIdeaCardLayout(maxHeight: 384) {
                     ScrollingText(neededHeight: needed, measured: measured) { Color.red }
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 13)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
             }
             Color.blue.frame(height: 60)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 400))
         let size = measured.withLock { $0 }
-        #expect(size == CGSize(width: 320, height: shown))
+        #expect(size == CGSize(width: 344, height: shown))
     }
     
     @Test("\"Draft replaced\" stands above the message field, and takes no room")
@@ -748,12 +763,14 @@ struct WitlyIdeaCardRoundTests {
         #expect(!viewModel.isIdeaShowing)
     }
     
-    @Test("Tapping the mascot without an idea opens its menu and asks for nothing")
+    @Test("Tapping the mascot without an idea asks for one, and shows at once that it is being made")
     func tapMascotWithoutIdea() {
         viewModel.fieldMascotTapped()
-        #expect(viewModel.isMascotMenuPresented)
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.isThinkingShowing)
+        #expect(!viewModel.isMascotMenuPresented)
         #expect(!viewModel.isPanelPresented)
-        #expect(viewModel.state.phase == .idle)
+        viewModel.stop()
     }
     
     @Test("Holding the mascot opens its menu and asks for nothing")

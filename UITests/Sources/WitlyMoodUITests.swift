@@ -76,12 +76,12 @@ final class WitlyMoodUITests: XCTestCase {
             openKeyboard(in: app)
             XCTAssertTrue(idea(1, of: 5, in: app).waitForNonExistence(timeout: 5), "large text \(hasLargeText)")
             XCTAssertFalse(app.buttons["witly-mood-dry"].exists)
-            XCTAssertTrue(app.buttons["Show reply ideas"].exists)
+            XCTAssertTrue(app.buttons["Dub, show reply ideas"].exists)
             checkNothingIsCovered(in: app, "keyboard open, large text \(hasLargeText)")
             
             field(in: app).typeText("ok")
-            XCTAssertTrue(app.buttons["Show reply ideas"].exists, "it still waits after typing")
-            app.buttons["Show reply ideas"].tap()
+            XCTAssertTrue(app.buttons["Dub, show reply ideas"].exists, "it still waits after typing")
+            app.buttons["Dub, show reply ideas"].tap()
             XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 5), "a tap on the mascot brings it")
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
             checkNothingIsCovered(in: app, "after the tap, large text \(hasLargeText)")
@@ -108,16 +108,16 @@ final class WitlyMoodUITests: XCTestCase {
                 XCTAssertFalse(app.buttons[button].exists, place)
                 XCTAssertFalse(idea(1, of: 5, in: app).exists, place)
                 
-                app.buttons["Show reply ideas"].tap()
+                app.buttons["Dub, show reply ideas"].tap()
                 XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 5), place)
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), place)
                 checkNothingIsCovered(in: app, place, note: button)
                 XCTAssertEqual(idea(1, of: 5, in: app).exists, fitsBoth, place + ", as before the field was tapped")
                 if fitsBoth {
-                    app.buttons["Put away"].tap()
+                    app.buttons["Put Dub away"].tap()
                     XCTAssertTrue(idea(1, of: 5, in: app).waitForNonExistence(timeout: 5), place)
                 } else {
-                    app.buttons["Show reply ideas"].tap()
+                    app.buttons["Dub, show reply ideas"].tap()
                     XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 5), place)
                     XCTAssertFalse(app.buttons[button].exists, place)
                     checkNothingIsCovered(in: app, place + ", the card")
@@ -140,13 +140,13 @@ final class WitlyMoodUITests: XCTestCase {
             // While the phone turns.
             Thread.sleep(forTimeInterval: 1.5)
             // So that the line at the end is the new one.
-            app.buttons["Put away"].tap()
+            app.buttons["Put Dub away"].tap()
             XCTAssertTrue(idea(1, of: 5, in: app).waitForNonExistence(timeout: 5))
             XCTAssertTrue(credits.waitForNonExistence(timeout: 5))
             openKeyboard(in: app)
             field(in: app).typeText("ok")
             
-            app.buttons["Reply ideas"].press(forDuration: 1)
+            app.buttons["Dub, show reply ideas"].press(forDuration: 1)
             let refresh = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Refresh this idea")).firstMatch
             XCTAssertTrue(refresh.waitForExistence(timeout: 5))
             refresh.tap()
@@ -284,7 +284,7 @@ final class WitlyMoodUITests: XCTestCase {
         XCTAssertLessThanOrEqual(field.maxY, (keyboard.exists ? keyboard.frame.minY : app.frame.maxY) + 0.5, "the field, \(place)")
         XCTAssertGreaterThanOrEqual(field.height, 20 - 0.5, "the field, \(place)")
         let top = app.navigationBars.firstMatch.frame.maxY
-        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Idea ")).firstMatch
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'witly-idea-' AND identifier != 'witly-idea-peek'")).firstMatch
         if card.exists {
             XCTAssertGreaterThanOrEqual(card.frame.minY, top - 1, "the card, \(place)")
             XCTAssertLessThanOrEqual(card.frame.maxY, field.minY + 0.5, "the card, \(place)")
@@ -311,7 +311,7 @@ final class WitlyMoodUITests: XCTestCase {
     }
     
     private func idea(_ number: Int, of count: Int, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Idea \(number) of \(count)")).firstMatch
+        app.descendants(matching: .any).matching(identifier: "witly-idea-\(number)-of-\(count)").firstMatch
     }
     
     private func checkNoNewIdea(in app: XCUIApplication, moods: Int, _ swipe: String) {

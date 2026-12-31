@@ -83,11 +83,25 @@
 "screen_witly_ideas_hint_note" = "Only Witly sees your hint. Asking for a new idea uses AI credits.";
 "screen_witly_ideas_moods" = "Mood";
 /* For VoiceOver: the chosen mood. Localazy: change %x$@ -> %x$s */
-"screen_witly_ideas_mood_more" = "%1$@, refresh idea using AI credits";
+"screen_witly_ideas_mood_more" = "%1$@, one more in this mood";
 /* The user asked for one more idea in a mood that is switched off by now. */
 "screen_witly_ideas_mood_gone" = "This mood isn’t available any more.";
-/* For VoiceOver. Localazy: change %x$@ -> %x$s */
-"screen_witly_ideas_position" = "Idea %1$d of %2$d: %3$@";
+/* The mascot in the message field and the row under its reply idea. */
+"screen_witly_dub_show" = "Dub, show reply ideas";
+"screen_witly_dub_put_away" = "Put Dub away";
+/* For VoiceOver: the reply idea. Localazy: change %x$@ -> %x$s */
+"screen_witly_dub_use" = "Use reply, %1$@";
+"screen_witly_dub_next" = "Next reply";
+"screen_witly_dub_previous" = "Previous reply";
+"screen_witly_dub_back" = "Back to Make and Suggestions";
+"screen_witly_dub_back_to_moods" = "Back to moods";
+"screen_witly_dub_all" = "All";
+/* In place of "All" when the ideas have no moods */
+"screen_witly_dub_more" = "More";
+"screen_witly_dub_all_moods" = "New ideas in all moods";
+"screen_witly_dub_hint" = "Hint";
+"screen_witly_dub_hint_field" = "Give Witly a hint";
+"screen_witly_dub_hint_send" = "Get ideas with this hint";
 "screen_witly_chat_info_unfavourite" = "Unfavourite";
 "screen_witly_chat_info_only_witly" = "Mute and favourite only change Witly.";
 "screen_witly_chat_info_media_all" = "See everything";

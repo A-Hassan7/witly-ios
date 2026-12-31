@@ -1,0 +1,254 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import SwiftUI
+
+/// Priya's chat before the first tap on the mascot, whatever the switch says. From there every tap works, with five moods. The subclasses are
+/// what each tap leads to, with names that `scripts/cloud-pictures.py` of AGChat can take.
+class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
+    enum Case {
+        case resting
+        /// The first reply, with Make and Suggestions.
+        case reply
+        /// The same, for a message that came in while the chat was open.
+        case arrived
+        /// The first reply is being made, and never comes.
+        case thinking
+        case moods
+        /// The reply in the second mood.
+        case next
+        /// New replies in all moods are being made, and never come.
+        case again
+        case make
+        case hint
+        /// The user put it away again.
+        case away
+    }
+    
+    override class var name: String {
+        "dub"
+    }
+    
+    var shown: Case {
+        .resting
+    }
+    
+    var moods: [WitlyMood] {
+        WitlyMadeUp.moods
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var answers = WitlyMadeUp.ideaAnswers(WitlyMadeUp.replies.prefix(max(3, moods.count)).map(\.text), moods: moods)
+        if shown == .thinking {
+            answers["POST /suggestions"]?.isMissing = true
+        }
+        return super.answers.merging(answers) { $1 }
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpDubView(shown: shown))
+    }
+}
+
+final class WitlyMadeUpDubReplyScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubReply"
+    }
+    
+    override var shown: Case {
+        .reply
+    }
+}
+
+final class WitlyMadeUpDubArrivedScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubArrived"
+    }
+    
+    override var shown: Case {
+        .arrived
+    }
+}
+
+final class WitlyMadeUpDubThinkingScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubThinking"
+    }
+    
+    override var shown: Case {
+        .thinking
+    }
+}
+
+class WitlyMadeUpDubMoodsScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubMoods"
+    }
+    
+    override var shown: Case {
+        .moods
+    }
+}
+
+final class WitlyMadeUpDubOneMoodScreen: WitlyMadeUpDubMoodsScreen {
+    override class var name: String {
+        "dubOneMood"
+    }
+    
+    override var moods: [WitlyMood] {
+        Array(WitlyMadeUp.moods.prefix(1))
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.ideaAnswers([WitlyMadeUp.replies[0].text], moods: moods)) { $1 }
+    }
+}
+
+/// As from an older server.
+final class WitlyMadeUpDubNoMoodsScreen: WitlyMadeUpDubMoodsScreen {
+    override class var name: String {
+        "dubNoMoods"
+    }
+    
+    override var moods: [WitlyMood] {
+        []
+    }
+}
+
+final class WitlyMadeUpDubNextScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubNext"
+    }
+    
+    override var shown: Case {
+        .next
+    }
+}
+
+final class WitlyMadeUpDubAgainScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubAgain"
+    }
+    
+    override var shown: Case {
+        .again
+    }
+}
+
+final class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubMake"
+    }
+    
+    override var shown: Case {
+        .make
+    }
+}
+
+final class WitlyMadeUpDubHintScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubHint"
+    }
+    
+    override var shown: Case {
+        .hint
+    }
+}
+
+final class WitlyMadeUpDubAwayScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubAway"
+    }
+    
+    override var shown: Case {
+        .away
+    }
+}
+
+/// The credits are running low, which it says once the round is there.
+final class WitlyMadeUpDubLowScreen: WitlyMadeUpDubMoodsScreen {
+    override class var name: String {
+        "dubLow"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_remaining": 12000, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#]) { $1 }
+    }
+}
+
+/// The first tap without credits.
+final class WitlyMadeUpDubOutScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubOut"
+    }
+    
+    override var shown: Case {
+        .reply
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#,
+                               "POST /suggestions": .init(#"{"detail": {"code": "credit_exceeded", "message": "Token budget exceeded"}}"#, status: 402)]) { $1 }
+    }
+}
+
+private struct WitlyMadeUpDubView: View {
+    let shown: WitlyMadeUpDubScreen.Case
+    @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
+    
+    var body: some View {
+        chat.screen
+            .task {
+                await chat.waitUntilOpen()
+                await start()
+            }
+    }
+    
+    private func start() async {
+        let suggestions = chat.suggestions
+        guard let card = suggestions.ideaCard else { return }
+        card.offersMaking = true
+        switch shown {
+        case .resting:
+            return
+        case .arrived:
+            suggestions.generate(isAutomatic: true)
+            await waitForRound()
+            card.roundStarted(isAsked: false, isForNews: true)
+            card.ideaArrived()
+            return
+        default:
+            suggestions.fieldMascotTapped()
+        }
+        await waitForRound()
+        switch shown {
+        case .resting, .reply, .arrived, .thinking:
+            break
+        case .moods:
+            suggestions.openMoods()
+        case .next:
+            suggestions.openMoods()
+            suggestions.stepIdea(by: 1)
+        case .again:
+            suggestions.openMoods()
+            WitlyMadeUpServer.answers.withLock { $0["POST /suggestions"]?.isMissing = true }
+            suggestions.generate()
+        case .make:
+            card.show(.make)
+        case .hint:
+            card.show(.hint)
+        case .away:
+            suggestions.fieldMascotTapped()
+        }
+    }
+    
+    private func waitForRound() async {
+        while [.idle, .generating, .streaming].contains(chat.suggestions.state.phase), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+}
+#endif

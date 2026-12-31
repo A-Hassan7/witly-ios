@@ -448,6 +448,34 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyDetailsFoot(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_foot", String(describing: p1))
     }
+    /// All
+    internal static var screenWitlyDubAll: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_all") }
+    /// New ideas in all moods
+    internal static var screenWitlyDubAllMoods: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_all_moods") }
+    /// Back to Make and Suggestions
+    internal static var screenWitlyDubBack: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_back") }
+    /// Back to moods
+    internal static var screenWitlyDubBackToMoods: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_back_to_moods") }
+    /// Hint
+    internal static var screenWitlyDubHint: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_hint") }
+    /// Give Witly a hint
+    internal static var screenWitlyDubHintField: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_hint_field") }
+    /// Get ideas with this hint
+    internal static var screenWitlyDubHintSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_hint_send") }
+    /// More
+    internal static var screenWitlyDubMore: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_more") }
+    /// Next reply
+    internal static var screenWitlyDubNext: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_next") }
+    /// Previous reply
+    internal static var screenWitlyDubPrevious: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_previous") }
+    /// Put Dub away
+    internal static var screenWitlyDubPutAway: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_put_away") }
+    /// Dub, show reply ideas
+    internal static var screenWitlyDubShow: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_show") }
+    /// Use reply, %1$@
+    internal static func screenWitlyDubUse(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_use", String(describing: p1))
+    }
     /// AI credits are running low
     internal static var screenWitlyIdeasCreditsLow: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_credits_low") }
     /// Couldn’t get suggestions.
@@ -466,7 +494,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyIdeasMemeLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_meme_label") }
     /// This mood isn’t available any more.
     internal static var screenWitlyIdeasMoodGone: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_mood_gone") }
-    /// %1$@, refresh idea using AI credits
+    /// %1$@, one more in this mood
     internal static func screenWitlyIdeasMoodMore(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_mood_more", String(describing: p1))
     }
@@ -480,10 +508,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyIdeasPopularGifLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_popular_gif_label") }
     /// Popular meme idea
     internal static var screenWitlyIdeasPopularMemeLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_popular_meme_label") }
-    /// Idea %1$d of %2$d: %3$@
-    internal static func screenWitlyIdeasPosition(_ p1: Int, _ p2: Int, _ p3: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_position", p1, p2, String(describing: p3))
-    }
     /// Put away
     internal static var screenWitlyIdeasPutAway: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_put_away") }
     /// idea ready

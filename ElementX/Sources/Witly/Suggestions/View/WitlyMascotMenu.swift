@@ -55,7 +55,7 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
 }
 
 extension WitlyRoomSuggestionsViewModel {
-    /// Holding the mascot in the message field, or tapping it without an idea.
+    /// Holding the mascot in the message field.
     func openMascotMenu() {
         mascotMenuChoice = nil
         mascotMenuIdea = idea
@@ -87,7 +87,7 @@ extension WitlyRoomSuggestionsViewModel {
         case .row(.popular): isPopularPresented = true
         case .row(.chat): onMenuItem?(.witly)
         case .row(.ask): onMenuItem?(.ask)
-        case .hint(let hint): generate(customIntent: hint)
+        case .hint(let hint): giveHint(hint)
         case nil: break
         }
     }

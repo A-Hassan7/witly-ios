@@ -207,7 +207,7 @@ nonisolated enum WitlyTokens {
         static let insideRowHorizontal: CGFloat = 14
     }
     
-    /// With Reduce Motion none of these is used: what changes is swapped at once.
+    /// With Reduce Motion none of these is used, except `dubRow(reduceMotion:)`: what changes is swapped at once.
     enum Motion {
         /// Once, when the mascot gets an idea.
         static let wink: TimeInterval = 0.5
@@ -222,6 +222,11 @@ nonisolated enum WitlyTokens {
         static let cardRoom = Animation.easeOut(duration: 0.25)
         /// The row of moods under the card, from the same moment.
         static let moodsCome = Animation.easeIn(duration: 0.25)
+        /// Another row comes in place of the one under the card. With Reduce Motion it only fades.
+        static func dubRow(reduceMotion: Bool) -> Animation {
+            reduceMotion ? .easeInOut(duration: 0.12) : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.21)
+        }
+        
         /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
         static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70

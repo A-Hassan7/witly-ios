@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// What stands between the chat and the message field: the idea card, or what there is to say in its place. Usually nothing.
+/// What stands between the chat and the message field: the idea card with its row, or what there is to say in its place. Usually nothing.
 struct WitlyIdeaCardArea: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
@@ -17,6 +17,7 @@ struct WitlyIdeaCardArea: View {
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and every swipe.
     @State private var touches = 0
+    @State private var width: CGFloat?
     
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +39,8 @@ struct WitlyIdeaCardArea: View {
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
         .onChange(of: leastNoteHeights, initial: true) { card.leastNoteHeights = leastNoteHeights }
         .onChange(of: isOnSide, initial: true) { card.isOnSide = isOnSide }
+        .onChange(of: dynamicTypeSize.isAccessibilitySize, initial: true) { card.hasLargestText = dynamicTypeSize.isAccessibilitySize }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: card.noteToSay) {
             if let note = card.noteToSay {
                 AccessibilityNotification.Announcement(WitlyIdeaNote.text(note)).post()
@@ -66,14 +69,16 @@ struct WitlyIdeaCardArea: View {
                 // Only here, as the notice comes at the moment in which the card goes without a movement.
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
             
-            if viewModel.isCardUp, let idea = viewModel.idea {
-                let round = viewModel.state
-                let cards = round.cards
-                let hasMoods = round.moods.count > 1 && card.hasRoomForMoods(isOnSide: isOnSide)
-                WitlyIdeaCardView(text: idea.text,
-                                  maxHeight: hasMoods ? card.maxHeightAboveMoods(isOnSide: isOnSide) : card.maxHeight(isOnSide: isOnSide),
-                                  place: .init(id: idea.id, number: (cards.firstIndex(of: idea) ?? 0) + 1, count: cards.count,
-                                               isAfterLast: round.deck.movesForward)) {
+            let hasRow = viewModel.isRowUp(isOnSide: isOnSide)
+            if viewModel.isCardUp {
+                let idea = viewModel.idea
+                WitlyIdeaCardView(text: idea?.text ?? "",
+                                  isThinking: viewModel.isCardThinking,
+                                  isNarrow: isNarrow,
+                                  maxHeight: hasRow ? card.maxHeightAboveMoods(isOnSide: isOnSide) : card.maxHeight(isOnSide: isOnSide),
+                                  place: idea.map(place),
+                                  onHint: hasRow && card.row == .moods ? { card.show(.hint) } : nil) {
+                    guard let idea else { return }
                     touches += 1
                     viewModel.insertSuggestion(idea)
                 } onPutAway: {
@@ -86,27 +91,38 @@ struct WitlyIdeaCardArea: View {
                 .padding(.top, WitlyIdeaCard.spaceAbove)
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .padding(.bottom, WitlyIdeaCard.spaceBelow)
-                .transition(transition(hasMoods: hasMoods))
-                
-                if hasMoods {
-                    WitlyMoodRow(moods: round.moods, chosen: idea.mood?.id, endedMoods: round.deck.endedMoods,
-                                 moodInProgress: viewModel.moodInProgress, onTap: viewModel.moodTapped)
-                        .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                        .padding(.bottom, WitlyMoodRow.spaceBelow)
-                        // Hardly to be seen at first, while the card passes behind it and the messages aren't out of its place yet.
-                        .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(WitlyTokens.Motion.moodsCome),
-                                                                           removal: .opacity))
-                }
+                .transition(transition(hasRow: hasRow))
+            }
+            
+            if hasRow {
+                WitlyDubRow(viewModel: viewModel, card: card, isNarrow: isNarrow)
+                    .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                    .padding(.top, viewModel.isCardUp ? 0 : WitlyIdeaCard.spaceBelow)
+                    .padding(.bottom, WitlyDubRow.spaceBelow)
+                    // Hardly to be seen at first, while the card passes behind it and the messages aren't out of its place yet.
+                    .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(WitlyTokens.Motion.moodsCome),
+                                                                       removal: .opacity))
             }
         }
         .frame(maxWidth: .infinity)
+        // "Hint" comes and goes with the moods, and the card makes room for it.
+        .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: card.row)
+    }
+    
+    private func place(of idea: WitlySuggestion) -> WitlyIdeaCardView.Place {
+        let round = viewModel.state
+        return .init(id: idea.id, number: (round.cards.firstIndex(of: idea) ?? 0) + 1, count: round.cards.count, isAfterLast: round.deck.movesForward)
+    }
+    
+    private var isNarrow: Bool {
+        width.map { $0 <= 355 } ?? false
     }
     
     /// Always there with an idea, so that its height is known before a note comes.
     @ViewBuilder
     private var ruler: some View {
         if let idea = viewModel.idea {
-            WitlyIdeaCardLayout(maxHeight: nil) { WitlyIdeaWords(text: idea.text, lineLimit: 2) }
+            WitlyIdeaCardLayout(maxHeight: nil) { WitlyIdeaWords(text: idea.text, lineLimit: 2, isNarrow: isNarrow) }
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.leastHeightBesideNote = ceil($0) }
                 .hidden()
@@ -134,10 +150,10 @@ struct WitlyIdeaCardArea: View {
         card.hasReplacedDraft && card.canTakeIdea
     }
     
-    private func transition(hasMoods: Bool) -> AnyTransition {
+    private func transition(hasRow: Bool) -> AnyTransition {
         reduceMotion ? .identity : .init(WitlyIdeaCardTransition(card: card, isRightToLeft: layoutDirection == .rightToLeft,
                                                                  fieldHeight: hasButtonRow ? card.fieldHeight : nil,
-                                                                 moodsHeight: hasMoods ? WitlyMoodRow.height + WitlyMoodRow.spaceBelow : 0))
+                                                                 moodsHeight: hasRow ? WitlyDubRow.height + WitlyDubRow.spaceBelow : 0))
     }
 }
 
@@ -151,6 +167,8 @@ extension View {
         if let card {
             frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.roomHeight = $0 }
+                // With the bars and the keyboard.
+                .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { card.phoneHeight = $0 }
         } else {
             self
         }
@@ -169,7 +187,7 @@ extension View {
     
     /// Leaves the idea card less room by the height of this row, which may be empty. In a chat without the card nothing changes.
     @ViewBuilder
-    func witlyRowAboveCard(_ row: WitlyIdeaCard.Row, _ card: WitlyIdeaCard?) -> some View {
+    func witlyRowAboveCard(_ row: WitlyIdeaCard.Neighbour, _ card: WitlyIdeaCard?) -> some View {
         if let card {
             // The stack is there without a row in it too, and then has no height.
             VStack(spacing: 0) { self }

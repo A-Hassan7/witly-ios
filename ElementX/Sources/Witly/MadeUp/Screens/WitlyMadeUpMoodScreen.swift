@@ -7,7 +7,7 @@
 import Combine
 import SwiftUI
 
-/// Priya's chat with an idea in each of several moods, whatever the switch says. `WITLY_MOODS` is how many: 0, 1, 3, 5 (without it
+/// Priya's chat with an idea in each of several moods and the moods in the row under it, whatever the switch says. `WITLY_MOODS` is how many: 0, 1, 3, 5 (without it
 /// as well), 8, or up to 30 for a row that is full on an iPhone on its side too. `WITLY_IDEA=long` makes the first idea a long one, `WITLY_IDEA=short`
 /// one of a single line, and `WITLY_IDEA=pictures` puts two ideas for pictures beside the card.
 /// `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
@@ -163,12 +163,14 @@ private struct WitlyMadeUpMoodView: View {
         }
         if WitlyMadeUpMoodScreen.hasPictures {
             suggestions.ideaCard?.offersMaking = true
+            suggestions.ideaCard?.showsStickers = true
         }
         guard shown != .menuEmpty else { return suggestions.openMascotMenu() }
         suggestions.generate()
         while suggestions.state.phase != .ready, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
         }
+        suggestions.openMoods()
         switch shown {
         case .first, .low, .longNames, .menuEmpty:
             break
