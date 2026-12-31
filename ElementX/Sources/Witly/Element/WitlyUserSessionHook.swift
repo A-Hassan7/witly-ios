@@ -9,9 +9,17 @@ import MatrixRustSDK
 nonisolated struct WitlyUserSessionHook: UserSessionHookProtocol {
     /// Witly Dev has a row of its own there. Without somebody signed in, as on Element's own sign-in, Developer options ask `AppHooks` itself.
     var developerOptionsScreenHook: DeveloperOptionsScreenHookProtocol = DefaultDeveloperOptionsScreenHook()
+    var showsCalls = WitlyDevOnly.showsCalls
     
     func makeUserHooks(for clientProxy: ClientProxyProtocol) -> UserHooks {
-        UserHooks(createRoomScreenHook: WitlyCreateRoomScreenHook(), developerOptionsScreenHook: developerOptionsScreenHook)
+        #if !WITLY_DEV
+        if !showsCalls {
+            let noCalls = WitlyNoCallsHook()
+            return UserHooks(roomScreenHook: noCalls, roomDetailsScreenHook: noCalls, roomMemberDetailsScreenHook: noCalls, userProfileScreenHook: noCalls,
+                             createRoomScreenHook: WitlyCreateRoomScreenHook(), developerOptionsScreenHook: developerOptionsScreenHook)
+        }
+        #endif
+        return UserHooks(createRoomScreenHook: WitlyCreateRoomScreenHook(), developerOptionsScreenHook: developerOptionsScreenHook)
     }
     
     func updateRestoredClient(_ client: ClientProtocol) async { }
