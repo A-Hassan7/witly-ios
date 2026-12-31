@@ -1366,7 +1366,7 @@ extension WitlyBarTests {
         defer { window.isHidden = true }
         app.tabs.selectedTab = .search
         let search = try app.search()
-        try await waitUntil { search.isShown }
+        try await waitUntil { search.isShown && window.rootViewController.map(showsSearchField) == true }
         try await Task.sleep(for: .milliseconds(milliseconds))
         
         try app.searchCoordinator().open("1") { }
@@ -1388,7 +1388,7 @@ extension WitlyBarTests {
         defer { window.isHidden = true }
         app.tabs.selectedTab = .search
         let search = try app.search()
-        try await waitUntil { search.isShown }
+        try await waitUntil { search.isShown && window.rootViewController.map(showsSearchField) == true }
         // Once the field stands, so that the chat wouldn't wait for it until the search has ended.
         await withCheckedContinuation { continuation in
             search.motion.whenOver { continuation.resume() }
@@ -1403,6 +1403,16 @@ extension WitlyBarTests {
         try await Task.sleep(for: .seconds(1))
         #expect(!hasOpened)
         #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+    }
+    
+    /// SwiftUI says that the page has appeared a moment before it is on the screen. Nobody can tap in it until then, and the field, which
+    /// opens with it, doesn't move yet.
+    private func showsSearchField(in controller: UIViewController) -> Bool {
+        if let page = (controller as? UINavigationController)?.topViewController, page.navigationItem.searchController != nil {
+            return page.viewIfLoaded?.window != nil
+        }
+        let children = (controller as? UITabBarController)?.selectedViewController.map { [$0] } ?? controller.children
+        return children.contains(where: showsSearchField)
     }
     
     /// How many pages lie on top of each other on the screen, whatever the app thinks is open.

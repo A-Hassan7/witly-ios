@@ -181,6 +181,9 @@ struct WitlyIdeasTests {
         update(timeline, [message("first", at: 50), message("new", at: 100)])
         
         try await waitForTheRoundOfAnotherChat()
+        if hasField { // On a busy Mac its own round can end after the other one.
+            try await waitUntil { viewModel.state.phase == .ready }
+        }
         #expect(IdeasURLProtocol.server.rounds == (hasField ? 2 : 1))
         #expect(viewModel.state.phase == (hasField ? .ready : .idle))
     }
