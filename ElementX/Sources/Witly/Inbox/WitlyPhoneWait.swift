@@ -182,6 +182,8 @@ nonisolated struct WitlyHistoryImport: Decodable, Equatable {
     private func end() {
         ending?.cancel()
         ending = nil
+        // The next wait has its own time, also if the inbox never stopped saying it.
+        seenSince = nil
         if isWaiting {
             isWaiting = false
         }

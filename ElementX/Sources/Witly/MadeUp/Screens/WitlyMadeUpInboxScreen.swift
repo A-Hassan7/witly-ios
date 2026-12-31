@@ -760,7 +760,7 @@ final class WitlyMadeUpInboxPhoneAppScreen: WitlyMadeUpInboxPhoneScreen {
 }
 
 /// Without any chat. The server already calls WhatsApp connected, as it only estimates how long an import takes.
-final class WitlyMadeUpInboxEmptyPhoneScreen: WitlyMadeUpInboxPhoneScreen {
+class WitlyMadeUpInboxEmptyPhoneScreen: WitlyMadeUpInboxPhoneScreen {
     override class var name: String {
         "inbox_empty_waiting_for_phone"
     }
@@ -771,6 +771,16 @@ final class WitlyMadeUpInboxEmptyPhoneScreen: WitlyMadeUpInboxPhoneScreen {
     
     override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
         [.whatsapp: .connected]
+    }
+}
+
+final class WitlyMadeUpInboxEmptyPhoneOfflineScreen: WitlyMadeUpInboxEmptyPhoneScreen {
+    override class var name: String {
+        "inbox_empty_waiting_for_phone_offline"
+    }
+    
+    override var isOffline: Bool {
+        true
     }
 }
 

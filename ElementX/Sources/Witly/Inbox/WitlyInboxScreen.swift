@@ -196,9 +196,14 @@ struct WitlyInboxScreen: View {
                        appStatus: app == .whatsapp && isWaitingForPhone ? .connectedImportingHistory : app.flatMap { emptyInbox.report?.status(of: $0) })
     }
     
+    /// Whether a page may say it. Without a connection it has its usual words. "Syncing" is short, and the text would change back and forth.
+    private var canPageSayPhoneWait: Bool {
+        isWaitingForPhone && !isOffline && phoneWait.trouble?.isOutage != true
+    }
+    
     /// With only WhatsApp chosen and none of its chats there, the list itself says that they are being brought in.
     private var saysPhoneWaitInList: Bool {
-        isWaitingForPhone && context.witlySelection.app == .whatsapp && noMatch == .bringingInChatsOfApp
+        canPageSayPhoneWait && context.witlySelection.app == .whatsapp && noMatch == .bringingInChatsOfApp
     }
     
     /// Under the title. What is wrong with the connection goes first, also before the list may move.
@@ -207,7 +212,7 @@ struct WitlyInboxScreen: View {
     }
     
     private var saysPhoneWait: Bool {
-        !isCovered && (showsPhoneLine || saysPhoneWaitInList || emptyPage == .bringingIn && isWaitingForPhone)
+        !isCovered && (showsPhoneLine || saysPhoneWaitInList || emptyPage == .bringingIn && canPageSayPhoneWait)
     }
     
     private var apps: [WitlyInboxApp] {
@@ -532,7 +537,7 @@ struct WitlyInboxScreen: View {
                 .opacity(context.viewState.roomListMode == .awaitingCachedRooms ? 0 : 1)
         case .empty:
             if let emptyPage {
-                WitlyEmptyInboxPageView(page: emptyPage, isWaitingForPhone: isWaitingForPhone, isRetrying: emptyInbox.isRetrying,
+                WitlyEmptyInboxPageView(page: emptyPage, isWaitingForPhone: canPageSayPhoneWait, isRetrying: emptyInbox.isRetrying,
                                         canReport: onReportProblem != nil, onAction: act)
                     .frame(maxWidth: .infinity, minHeight: height)
             } else {

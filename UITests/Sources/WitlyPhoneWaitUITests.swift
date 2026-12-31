@@ -45,6 +45,15 @@ final class WitlyPhoneWaitUITests: XCTestCase {
         XCTAssertFalse(line(in: app).exists)
     }
     
+    func testThePageHasItsUsualWordsWithoutASignal() {
+        let app = open("inbox_empty_waiting_for_phone_offline")
+        XCTAssertTrue(app.staticTexts["Bringing in your chats"].firstMatch.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 4)
+        attach(app, "Phone-Page-Offline")
+        XCTAssertTrue(app.staticTexts[usualWords].exists)
+        XCTAssertFalse(app.staticTexts[words].exists)
+    }
+    
     func testSyncingGoesFirst() {
         let app = open("inbox_waiting_for_phone_syncing", later: 15)
         XCTAssertTrue(app.buttons["Unread"].firstMatch.waitForExistence(timeout: 10))
