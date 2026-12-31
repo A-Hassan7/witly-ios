@@ -1241,9 +1241,15 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
+    /// Whether the credits run low and there is a reply with room above it to say so. That room can come after the credits are counted, as
+    /// the parts of the chat are measured one after the other, and a keyboard or a note goes.
+    var hasPlaceForLowCredits: Bool {
+        isIdeaShowing && ideaCard?.hasRoomForLowCredits == true && assistant.credits.isNearlyUsedUp
+    }
+    
     /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet.
-    private func sayIfCreditsAreLow() {
-        guard let ideaCard, isIdeaShowing, ideaCard.hasRoomForLowCredits, !assistant.isPanelPresented,
+    func sayIfCreditsAreLow() {
+        guard let ideaCard, hasPlaceForLowCredits, !assistant.isPanelPresented,
               assistant.credits.takeLowNotice(now: now()) else { return }
         ideaCard.sayCreditsAreLow()
     }

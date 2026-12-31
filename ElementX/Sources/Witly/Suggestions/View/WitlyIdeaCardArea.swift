@@ -68,6 +68,7 @@ struct WitlyIdeaCardArea: View {
                 AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasCreditsLow).post()
             }
         }
+        .onChange(of: viewModel.hasPlaceForLowCredits, initial: true) { viewModel.sayIfCreditsAreLow() }
         .onChange(of: viewModel.isCardUp, initial: true) {
             if viewModel.isCardUp {
                 viewModel.cardIsThere()

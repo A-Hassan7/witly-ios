@@ -1589,6 +1589,40 @@ extension WitlyMoodTests {
         #expect(card.saysCreditsAreLow)
     }
     
+    @Test("Without room for it when the credits are counted it isn't lost: it comes once there is room")
+    func lowOnceThereIsRoom() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        // Enough for the card, which needs about 66, but not for the line above it too.
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            .environment(\.dynamicTypeSize, .large))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(viewModel.isIdeaShowing)
+        #expect(!card.saysCreditsAreLow)
+        
+        card.roomHeight = 700
+        try await waitUntil { card.saysCreditsAreLow }
+        #expect(card.isLowCreditsLineThere)
+        #expect(balance.loads == 1)
+        
+        // Still once a day at most.
+        card.putLowCreditsAway()
+        card.roomHeight = 160
+        try await Task.sleep(for: .milliseconds(100))
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+    }
+    
     @Test("The line about low credits takes its height from the card's room, and stays away where the card or the row would have to go")
     func roomForLowCredits() async throws {
         let viewModel = try await finishedRound()
