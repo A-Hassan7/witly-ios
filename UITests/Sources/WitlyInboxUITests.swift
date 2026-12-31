@@ -333,7 +333,7 @@ final class WitlyInboxUITests: XCTestCase {
         
         let chat = try XCTUnwrap(before.min { abs($0.value.midY - app.frame.midY) < abs($1.value.midY - app.frame.midY) })
         app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: chat.value.midX, dy: chat.value.midY)).tap()
-        XCTAssertTrue(app.buttons["Chat options"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(filter.waitForNonExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 2)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(filter.waitForExistence(timeout: 5))
