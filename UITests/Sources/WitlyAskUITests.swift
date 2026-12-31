@@ -752,6 +752,33 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 10))
     }
     
+    /// The page behind the price is lower, so this shows that a later change arrives too, also at the usual text size.
+    func testTheMakeSheetChangesItsHeightAsInAChat() {
+        let ask = launch("askTab")
+        plus(in: ask).tapWhenThere()
+        ask.buttons["Make something"].firstMatch.tapWhenThere()
+        let inAsk = checkBill(in: ask, "Make-Bill-From-Ask")
+        let chat = launch("dubMake")
+        chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
+        let inAChat = checkBill(in: chat, "Make-Bill-From-A-Chat")
+        XCTAssertEqual(inAsk.bill, inAChat.bill, accuracy: 1.5)
+        XCTAssertEqual(inAsk.back, inAChat.back, accuracy: 1.5)
+        XCTAssertGreaterThan(abs(inAsk.bill - inAsk.back), 10, "The two pages are as high as each other, so this proves nothing")
+    }
+    
+    /// Where the button at the top right is on the page behind the price, and back on the form.
+    private func checkBill(in app: XCUIApplication, _ name: String) -> (bill: CGFloat, back: CGFloat) {
+        _ = checkMakeSheet(in: app, "\(name)-Before")
+        app.buttons["witly-make-price"].firstMatch.tap()
+        let back = app.buttons["Back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), name)
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, name)
+        let bill = back.frame.minY
+        back.tap()
+        return (bill, checkMakeSheet(in: app, "\(name)-Back").top)
+    }
+    
     private func checkMakeSheetIsAsHighAsInAChat(_ name: String, textSize: String) {
         let ask = launch("askTab", textSize: textSize)
         plus(in: ask).tapWhenThere()
@@ -771,7 +798,7 @@ final class WitlyAskUITests: XCTestCase {
         let price = app.buttons["witly-make-price"].firstMatch
         XCTAssertTrue(price.waitForExistence(timeout: 20), name)
         XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), name)
-        // Until it has come up and asked for its height once more.
+        // Until it has come up and checked its height.
         Thread.sleep(forTimeInterval: 2.5)
         attach(app, name)
         let words = app.textFields["witly-make-lettering"].firstMatch
