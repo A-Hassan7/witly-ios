@@ -97,14 +97,28 @@ nonisolated struct WitlyIdeasService: Sendable {
     ///   - repliesID: the `request_id` of the replies.
     ///   - isRefresh: the user asked for new suggestions, so it doesn't matter when Witly last looked.
     func ideas(besideReplies repliesID: String, isRefresh: Bool) -> AsyncThrowingStream<WitlyIdea, Error> {
+        ideas { try await $0.postIdeas(repliesID: repliesID, isRefresh: isRefresh) }
+    }
+    
+    /// The same for the Make sheet, which was opened for this kind. One at most, and of that kind.
+    func ideas(for kind: WitlyCreationKind, in roomID: String) -> AsyncThrowingStream<WitlyIdea, Error> {
+        ideas { try await $0.postIdeas(roomID: roomID, kind: kind) }
+    }
+    
+    /// Throws when the look failed or its connection closed before Witly had said everything.
+    /// - Parameter ask: gives the key of the stream, or nil when Witly doesn't look now.
+    private func ideas(ask: @escaping @Sendable (AGChatAPIClient) async throws -> String?) -> AsyncThrowingStream<WitlyIdea, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    if let streamKey = try await apiClient.postIdeas(repliesID: repliesID, isRefresh: isRefresh) {
+                    if let streamKey = try await ask(apiClient) {
+                        var isDone = false
                         for try await event in streamClient.rawEvents(streamKey: streamKey, idleTimeout: Self.idleTimeout) {
+                            isDone = event.name == "done"
                             guard let idea = WitlyIdea(event) else { continue }
                             continuation.yield(idea)
                         }
+                        guard isDone else { throw WitlyAIStreamError(message: "Witly couldn't look for ideas.") }
                     }
                     continuation.finish()
                 } catch {

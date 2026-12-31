@@ -2132,6 +2132,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetDescribe(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_describe", String(describing: p1))
     }
+    /// Describe the %1$@, or wait for an idea…
+    internal static func screenWitlyCreateSheetDescribeOrWait(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_describe_or_wait", String(describing: p1))
+    }
     /// Describe the %1$@…
     internal static func screenWitlyCreateSheetDescribePlaceholder(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_describe_placeholder", String(describing: p1))
@@ -2172,6 +2176,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetLetteringMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_lettering_missing") }
     /// Shorten the words on the meme.
     internal static var screenWitlyCreateSheetLetteringTooLong: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_lettering_too_long") }
+    /// Looking…
+    internal static var screenWitlyCreateSheetLooking: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_looking") }
+    /// Looking for an idea
+    internal static var screenWitlyCreateSheetLookingSpoken: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_looking_spoken") }
     /// Make
     internal static var screenWitlyCreateSheetMake: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_make") }
     /// Your request may have gone through. Trying again won’t make it twice.

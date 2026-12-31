@@ -73,6 +73,40 @@ struct WitlyMakeIdeaTests {
         #expect(ideas.ideas == [.video])
     }
     
+    @Test("The first place without an idea waits while Witly looks, also after a tap elsewhere, and then has what it found")
+    func waitingPlace() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        #expect(ideas.waitingPlace == 0)
+        ideas.settle()
+        ideas.take([], isLooking: true)
+        #expect(ideas.waitingPlace == 0)
+        ideas.take([.video, .meme], isLooking: true)
+        #expect(ideas.ideas == [.video], "The other place can be under the finger")
+        #expect(ideas.waitingPlace == nil)
+        ideas.take([.video, .meme], isLooking: true)
+        #expect(ideas.ideas == [.video])
+        
+        #expect(WitlyMakeSheetIdeas([.video], isLooking: true).waitingPlace == 1)
+        #expect(WitlyMakeSheetIdeas([.video, .image], isLooking: true).waitingPlace == nil)
+    }
+    
+    @Test("When Witly has found nothing the usual one is back, and the place doesn't wait again")
+    func nothingFound() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        ideas.take([], isLooking: false)
+        #expect(ideas.waitingPlace == nil)
+        ideas.take([], isLooking: true)
+        #expect(ideas.waitingPlace == nil)
+        ideas.take([.meme])
+        #expect(ideas.ideas == [.meme], "Late, but nobody has begun with anything")
+        
+        let settled = WitlyMakeSheetIdeas([], isLooking: true)
+        settled.settle()
+        settled.take([], isLooking: false)
+        settled.take([.meme])
+        #expect(settled.ideas.isEmpty)
+    }
+    
     @Test("A tap on an idea fills everything in and spends nothing")
     func chooseIdea() async {
         let form = await emptyForm(.meme)

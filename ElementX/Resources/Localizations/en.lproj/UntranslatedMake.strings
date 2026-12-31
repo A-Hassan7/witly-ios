@@ -109,6 +109,12 @@
 /* A kind in small letters, such as "Describe the picture". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_describe" = "Describe the %1$@";
 "screen_witly_create_sheet_describe_placeholder" = "Describe the %1$@…";
+/* The same while Witly looks for an idea that would be filled in there. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_describe_or_wait" = "Describe the %1$@, or wait for an idea…";
+/* Below the mascot in place of the first picture, while Witly looks for an idea */
+"screen_witly_create_sheet_looking" = "Looking…";
+/* VoiceOver says it then */
+"screen_witly_create_sheet_looking_spoken" = "Looking for an idea";
 /* Ideas to start from: what stands below the picture, what is to be seen, and the words on the meme */
 "screen_witly_create_sheet_idea_cat" = "Not today";
 "screen_witly_create_sheet_idea_cat_scene" = "A grumpy cat that refuses to leave the sofa.";

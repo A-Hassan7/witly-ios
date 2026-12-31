@@ -20,6 +20,21 @@ struct WitlyIdeaLook {
     }
 }
 
+/// In which chats Witly has looked for an idea because the Make sheet was opened without one. It looks once until there is a new message, as
+/// it would only say the same again. Only in memory.
+final class WitlyMakeSheetLooks {
+    private var moments: [String: WitlyRoomTimelineWatcher.Moment] = [:]
+    
+    /// What there was in the chat then. Nil if Witly hasn't looked.
+    func moment(in roomID: String) -> WitlyRoomTimelineWatcher.Moment? {
+        moments[roomID]
+    }
+    
+    func looked(in roomID: String, at moment: WitlyRoomTimelineWatcher.Moment) {
+        moments[roomID] = moment
+    }
+}
+
 /// The last reply ideas of each chat, for when the user comes back to it: they have been paid for. Only in memory, so they are gone
 /// once the app is closed or the account signs out. `WitlyRoomSuggestionsViewModel` says what is kept and until when.
 final class WitlyKeptRounds {

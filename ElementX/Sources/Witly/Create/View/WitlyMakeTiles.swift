@@ -9,6 +9,8 @@ import SwiftUI
 /// Two ideas to start from, and the way to the popular memes and GIFs. A tap on an idea only fills the sheet in.
 struct WitlyMakeTiles: View {
     let ideas: [WitlyMakeIdea]
+    /// Witly looks for the idea that comes here.
+    let waitingPlace: Int?
     let isChosen: (WitlyMakeIdea) -> Bool
     let onChoose: (WitlyMakeIdea) -> Void
     /// Nil while the server has them switched off.
@@ -37,14 +39,15 @@ struct WitlyMakeTiles: View {
     @ViewBuilder
     private var tiles: some View {
         // By place, so that one that takes the place of another fades in there, and VoiceOver stays on it.
-        ForEach(Array(ideas.enumerated()), id: \.offset) { _, idea in
-            tile(idea.caption, pictureID: idea.id, isSelected: isChosen(idea)) { onChoose(idea) } picture: {
-                switch idea {
-                case .witly(let idea):
-                    WitlyTokens.Make.grounds[idea.place % WitlyTokens.Make.grounds.count]
-                        .overlay { emoji(of: idea) }
-                case .cat: drawing(Asset.witlyPrintCat)
-                case .snail: drawing(Asset.witlyPrintSnail)
+        ForEach(Array(ideas.enumerated()), id: \.offset) { place, idea in
+            // On top of each other while one fades into the other, or they would need two places.
+            ZStack(alignment: .top) {
+                if place == waitingPlace {
+                    waitingTile
+                        .transition(.opacity)
+                } else {
+                    tile(of: idea)
+                        .transition(.opacity)
                 }
             }
         }
@@ -56,6 +59,28 @@ struct WitlyMakeTiles: View {
         }
     }
     
+    private func tile(of idea: WitlyMakeIdea) -> some View {
+        tile(idea.caption, pictureID: idea.id, isSelected: isChosen(idea)) { onChoose(idea) } picture: {
+            switch idea {
+            case .witly(let idea):
+                WitlyTokens.Make.grounds[idea.place % WitlyTokens.Make.grounds.count]
+                    .overlay { emoji(of: idea) }
+            case .cat: drawing(Asset.witlyPrintCat)
+            case .snail: drawing(Asset.witlyPrintSnail)
+            }
+        }
+    }
+    
+    /// No button, as there is nothing to choose yet.
+    private var waitingTile: some View {
+        label(UntranslatedL10n.screenWitlyCreateSheetLooking, pictureID: "looking") {
+            WitlyTokens.Make.note
+                .overlay { WitlyMascotView(.think, size: 44, isAnimated: true) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("witly-make-looking")
+    }
+    
     /// With large text on a short phone there are only words. The pictures would leave no room for the note.
     private var showsPictures: Bool {
         !(dynamicTypeSize.isAccessibilitySize && room.isShort)
@@ -63,39 +88,43 @@ struct WitlyMakeTiles: View {
     
     private func tile(_ caption: String, pictureID: String, isSelected: Bool = false, action: @escaping () -> Void,
                       @ViewBuilder picture: () -> some View) -> some View {
-        let isLarge = dynamicTypeSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 8))
-        return WitlySteadyButton(action: action) {
-            layout {
-                if showsPictures {
-                    ZStack { picture().id(pictureID).transition(.opacity) }
-                        .frame(width: isLarge ? 104 : nil, height: room.isShort ? 64 : 86)
-                        .frame(maxWidth: isLarge ? nil : .infinity)
-                        .clipShape(.rect(cornerRadius: 16))
-                        .overlay {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 20)
-                                    .strokeBorder(WitlyTokens.muted, lineWidth: 1.5)
-                                    .padding(-4.5)
-                            }
-                        }
-                        .accessibilityHidden(true)
-                }
-                Text(caption)
-                    .contentTransition(.opacity)
-                    .font((room.isNarrow ? WitlyTokens.Fonts.smallest : WitlyTokens.Fonts.note).weight(.medium))
-                    .foregroundStyle(WitlyTokens.ink)
-                    .underline(isSelected && !showsPictures)
-                    .multilineTextAlignment(isLarge ? .leading : .center)
-                    .lineLimit(isLarge ? nil : 2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: isLarge ? .leading : .center)
-            }
-            .frame(minHeight: WitlyTokens.tapSize)
-            .contentShape(.rect)
+        WitlySteadyButton(action: action) {
+            label(caption, pictureID: pictureID, isSelected: isSelected, picture: picture)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+    
+    private func label(_ caption: String, pictureID: String, isSelected: Bool = false, @ViewBuilder picture: () -> some View) -> some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 8))
+        return layout {
+            if showsPictures {
+                ZStack { picture().id(pictureID).transition(.opacity) }
+                    .frame(width: isLarge ? 104 : nil, height: room.isShort ? 64 : 86)
+                    .frame(maxWidth: isLarge ? nil : .infinity)
+                    .clipShape(.rect(cornerRadius: 16))
+                    .overlay {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 20)
+                                .strokeBorder(WitlyTokens.muted, lineWidth: 1.5)
+                                .padding(-4.5)
+                        }
+                    }
+                    .accessibilityHidden(true)
+            }
+            Text(caption)
+                .contentTransition(.opacity)
+                .font((room.isNarrow ? WitlyTokens.Fonts.smallest : WitlyTokens.Fonts.note).weight(.medium))
+                .foregroundStyle(WitlyTokens.ink)
+                .underline(isSelected && !showsPictures)
+                .multilineTextAlignment(isLarge ? .leading : .center)
+                .lineLimit(isLarge ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: isLarge ? .leading : .center)
+        }
+        .frame(minHeight: WitlyTokens.tapSize)
     }
     
     private func drawing(_ image: ImageAsset, saturation: Double = 0.73) -> some View {

@@ -1480,6 +1480,132 @@ extension WitlyIdeasTests {
         #expect(viewModel.lateIdeaToFillIn(for: .meme) == nil)
     }
     
+    @Test("Opened without an idea the Make sheet has Witly look for one, for its kind", arguments: [WitlyCreationKind.meme, .image, .video])
+    func makeSheetLooks(kind: WitlyCreationKind) async throws {
+        let viewModel = try await roundWithoutIdeas()
+        IdeasURLProtocol.server.askedIdeas = [kind == .meme ? Self.meme("i1") : Self.picture("i1").replacing("\"image\"", with: "\"\(kind.rawValue)\"")]
+        viewModel.make(kind)
+        #expect(viewModel.isLookingForMakeSheet)
+        #expect(viewModel.lateIdeaToFillIn(for: kind) == nil)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(viewModel.lateIdeaToFillIn(for: kind)?.id == "i1")
+        #expect(IdeasURLProtocol.server.asked.count == 2)
+        let body = try JSONSerialization.jsonObject(with: #require(IdeasURLProtocol.server.asked.last)) as? NSDictionary
+        #expect(body == ["room_id": "!a:b", "kind": kind.rawValue, "asked": true])
+        #expect(IdeasURLProtocol.server.rounds == 1)
+    }
+    
+    @Test("Not when there is one that fits")
+    func makeSheetWithAnIdeaDoesNotLook() async throws {
+        let viewModel = try await roundForMakeSheet([Self.meme("i1")])
+        viewModel.make(.image)
+        #expect(!viewModel.isLookingForMakeSheet)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(IdeasURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("Once until there is a new message, also when the chat was left meanwhile")
+    func makeSheetLooksOnce() async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = try await roundWithoutIdeas(assistant)
+        viewModel.make(.meme)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        viewModel.draftToMake = nil
+        viewModel.make(.image)
+        #expect(!viewModel.isLookingForMakeSheet)
+        viewModel.stop()
+        
+        let back = makeViewModelForMakeSheet(assistant: assistant)
+        #expect(back.state.suggestions.count == 1)
+        back.make(.meme)
+        #expect(!back.isLookingForMakeSheet)
+        #expect(IdeasURLProtocol.server.asked.count == 2)
+        
+        // As if it had looked before the newest message.
+        assistant.makeSheetLooks.looked(in: "!a:b", at: .init(date: .distantPast, unconfirmedCount: 0))
+        back.draftToMake = nil
+        back.make(.meme)
+        #expect(back.isLookingForMakeSheet)
+    }
+    
+    @Test("With an answer that Witly doesn't look, also from an older server, the sheet stops waiting and doesn't ask again", arguments: [204, 422])
+    func makeSheetIsNotLookedFor(status: Int) async throws {
+        let viewModel = try await roundWithoutIdeas()
+        IdeasURLProtocol.server.ideasStatus = status
+        viewModel.make(.meme)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        viewModel.draftToMake = nil
+        viewModel.make(.meme)
+        #expect(!viewModel.isLookingForMakeSheet)
+    }
+    
+    @Test("When that failed the sheet stops waiting, and the next one asks again", arguments: [false, true])
+    func makeSheetLookFailed(isOnTheWay: Bool) async throws {
+        let viewModel = try await roundWithoutIdeas()
+        if isOnTheWay {
+            IdeasURLProtocol.server.isAskedFailing = true
+        } else {
+            IdeasURLProtocol.server.ideasStatus = 500
+        }
+        viewModel.make(.meme)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(viewModel.state.phase == .ready)
+        viewModel.draftToMake = nil
+        viewModel.make(.meme)
+        #expect(viewModel.isLookingForMakeSheet)
+    }
+    
+    @Test("The sheet doesn't wait for long. What comes after that is a late idea")
+    func makeSheetLookTakesTooLong() async throws {
+        let viewModel = try await roundWithoutIdeas()
+        viewModel.makeSheetLookLimit = .milliseconds(100)
+        IdeasURLProtocol.server.askedIdeas = [Self.meme("i1")]
+        IdeasURLProtocol.server.ideasDelay = 0.6
+        viewModel.make(.meme)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(viewModel.state.ideas.isEmpty)
+        try await waitUntil { viewModel.lateIdeaToFillIn(for: .meme)?.id == "i1" }
+    }
+    
+    @Test("While Witly still looks beside the replies the sheet waits for that, and asks for nothing more if it finds one")
+    func makeSheetWaitsForTheLookBesideTheReplies() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        IdeasURLProtocol.server.ideasDelay = 0.5
+        let viewModel = makeViewModelForMakeSheet()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
+        viewModel.make(.meme)
+        #expect(viewModel.isLookingForMakeSheet)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(viewModel.lateIdeaToFillIn(for: .meme)?.id == "i1")
+        #expect(IdeasURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("Never where Witly is off, and a chat where it is switched off stops looking")
+    func makeSheetWhereWitlyIsOff() async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = try await roundWithoutIdeas(assistant)
+        IdeasURLProtocol.server.ideasDelay = 0.3
+        viewModel.make(.meme)
+        #expect(viewModel.isLookingForMakeSheet)
+        viewModel.turnedOff()
+        #expect(!viewModel.isLookingForMakeSheet)
+        
+        assistant.knows.loader.chatsOff.changed("!a:b", isOff: true)
+        viewModel.draftToMake = nil
+        viewModel.make(.meme)
+        #expect(!viewModel.isLookingForMakeSheet)
+    }
+    
+    /// Witly has looked beside the replies, and found nothing.
+    private func roundWithoutIdeas(_ assistant: WitlyAssistant = .inert()) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModelForMakeSheet(assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        return viewModel
+    }
+    
     /// The replies are there, and Witly still looks for the one idea that it will have.
     private func leaveDuringLook(_ assistant: WitlyAssistant, clock: Clock? = nil) async throws {
         IdeasURLProtocol.server.ideas = [Self.meme("i1")]
@@ -1498,6 +1624,9 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
     struct Server {
         var ideasStatus = 202
         var ideas: [String] = []
+        /// For the Make sheet.
+        var askedIdeas: [String] = []
+        var isAskedFailing = false
         /// Before the request for replies is answered.
         var answerDelay: TimeInterval = 0
         var replies = [#"{"index":0,"id":"r1:0","format":"text","text":"Reply"}"#]
@@ -1535,9 +1664,13 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         case let path where path.hasSuffix("/ideas"):
             let body = Self.body(of: request)
             Self.state.withLock { $0.asked.append(body) }
-            answer(server.ideasStatus, server.ideasStatus == 202 ? #"{"request_id":"r2","stream_key":"idea-cards"}"# : "")
+            let isForSheet = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["asked"] != nil
+            answer(server.ideasStatus, server.ideasStatus == 202 ? #"{"request_id":"r2","stream_key":"\#(isForSheet ? "asked-cards" : "idea-cards")"}"# : "")
         case let path where path.hasSuffix("/ai/stream/replies"):
             answer(200, Self.stream(server.replies))
+        case let path where path.hasSuffix("/ai/stream/asked-cards"):
+            Thread.sleep(forTimeInterval: server.ideasDelay)
+            answer(200, server.isAskedFailing ? "event: error\ndata: {\"code\":\"ideas_failed\"}\n\n" : Self.stream(server.askedIdeas))
         case let path where path.hasSuffix("/ai/stream/idea-cards"):
             Self.state.withLock { $0.ideaStreams += 1 }
             Thread.sleep(forTimeInterval: server.ideasDelay)

@@ -196,6 +196,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// What `ideasTask` reads. Nil once Witly has said all of its ideas, or that it has none. Unlike `isLookingForIdeas`
     /// it stays when the connection broke, so that coming back to the chat asks again.
     private var ideaLook: WitlyIdeaLook?
+    /// The Make sheet was opened without an idea, and shows that Witly looks for one.
+    @Published private(set) var isLookingForMakeSheet = false
+    private var makeSheetLookTask: Task<Void, Never>?
+    private var makeSheetLookLimitTask: Task<Void, Never>?
+    /// How long the sheet shows it. What comes later is a late idea like any other.
+    var makeSheetLookLimit = Duration.seconds(20)
     private var endOfCardsTask: Task<Void, Never>?
     /// The latest round had cards that this build can't show.
     private var hasSkippedCards = false
@@ -880,8 +886,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Witly's ideas for the Make sheet, the best first. Unlike `peekingIdeas` they are there without the card too, as the sheet is also opened
     /// from a menu. They stay and go with the replies of their round.
     var ideasToMake: [WitlyIdea] {
-        guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, !ideaCard.isDone, !isRoundOver, !isOff else { return [] }
-        return state.ideas.filter { canBeMade($0) }
+        hasPlaceForIdeasToMake ? state.ideas.filter { canBeMade($0) } : []
+    }
+    
+    private var hasPlaceForIdeasToMake: Bool {
+        guard let ideaCard else { return false }
+        return ideaCard.offersMaking && !ideaCard.hasWarning && !ideaCard.isDone && !isRoundOver && !isOff
     }
     
     /// What the Make sheet is filled in with for this kind: the best idea of that kind. Without one a picture or a video takes the best of any
@@ -894,7 +904,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The same for a sheet that was opened without one and is still untouched. One of another kind waits until Witly has said all of them, as
     /// they come one after the other and the next can be of this kind.
     func lateIdeaToFillIn(for kind: WitlyCreationKind) -> WitlyIdea? {
-        guard let idea = ideaToFillIn(for: kind), idea.format.kind == kind || !isLookingForIdeas else { return nil }
+        guard let idea = ideaToFillIn(for: kind), idea.format.kind == kind || !(isLookingForIdeas || isLookingForMakeSheet) else { return nil }
         return idea
     }
     
@@ -905,9 +915,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         return assistant.creations.makeKinds?.contains { $0.id == kind } ?? true
     }
     
-    /// Opens the Make sheet, filled in with an idea for that kind if there is one. Nothing is made or charged before Make there.
+    /// Opens the Make sheet, filled in with an idea for that kind if there is one. Without one Witly looks for it. Nothing is made or charged
+    /// before Make there.
     func make(_ kind: WitlyCreationKind) {
         guard draftToMake == nil else { return }
+        // First, so that the sheet comes up with it.
+        lookForMakeSheet(kind)
         draftToMake = .init(scope: .room(id: roomID), kind: kind)
     }
     
@@ -1307,6 +1320,10 @@ extension WitlyRoomSuggestionsViewModel {
         ideasTask?.cancel()
         isLookingForIdeas = false
         ideaLook = nil
+        makeSheetLookTask?.cancel()
+        makeSheetLookTask = nil
+        makeSheetLookLimitTask?.cancel()
+        isLookingForMakeSheet = false
         endOneMore()
     }
     
@@ -1334,6 +1351,56 @@ extension WitlyRoomSuggestionsViewModel {
             }
             guard !Task.isCancelled else { return }
             self?.isLookingForIdeas = false
+        }
+    }
+    
+    /// One look until there is a new message. If Witly still looks beside the replies, that one comes first, and is enough if it finds something.
+    private func lookForMakeSheet(_ kind: WitlyCreationKind) {
+        // Without credits the server doesn't look, and that must not count as having looked.
+        guard hasPlaceForIdeasToMake, !assistant.credits.isUsedUp, state.phase == .ready || state.phase == .streaming, ideaToFillIn(for: kind) == nil,
+              ideasToMake.count < WitlyMakeIdea.count, makeSheetLookTask != nil || isLookingForIdeas || canLookForMakeSheet else { return }
+        isLookingForMakeSheet = true
+        makeSheetLookLimitTask?.cancel()
+        makeSheetLookLimitTask = Task { [weak self, makeSheetLookLimit] in
+            try? await Task.sleep(for: makeSheetLookLimit)
+            guard !Task.isCancelled else { return }
+            self?.isLookingForMakeSheet = false
+        }
+        // It goes on when the sheet is closed, and the sheet can be open again by now.
+        guard makeSheetLookTask == nil else { return }
+        makeSheetLookTask = Task { [weak self, ideasTask] in
+            await ideasTask?.value
+            guard !Task.isCancelled else { return }
+            await self?.askForMakeSheet(kind)
+            guard !Task.isCancelled, let self else { return }
+            makeSheetLookTask = nil
+            makeSheetLookLimitTask?.cancel()
+            isLookingForMakeSheet = false
+        }
+    }
+    
+    private var canLookForMakeSheet: Bool {
+        assistant.makeSheetLooks.moment(in: roomID).map { watcher.hasNewMessages(since: $0) } ?? true
+    }
+    
+    private func askForMakeSheet(_ kind: WitlyCreationKind) async {
+        // Not for a sheet that was closed meanwhile, or has waited long enough.
+        guard isLookingForMakeSheet, draftToMake != nil, canLookForMakeSheet, ideaToFillIn(for: kind) == nil else { return }
+        let moment = watcher.moment
+        do {
+            for try await idea in ideasService.ideas(for: kind, in: roomID) {
+                guard !Task.isCancelled else { return }
+                WitlyLog.info("ideas: received a \(idea.format) for the Make sheet")
+                guard canShow(idea) else { continue }
+                latestRound.add(idea)
+                hideEndedCards()
+            }
+            guard !Task.isCancelled else { return }
+            assistant.makeSheetLooks.looked(in: roomID, at: moment)
+        } catch {
+            // Without a connection, or when it failed, Witly hasn't looked, so the next sheet can ask again.
+            guard !Task.isCancelled else { return }
+            WitlyLog.warning("ideas: failed for the Make sheet: \(type(of: error))")
         }
     }
     

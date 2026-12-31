@@ -48,7 +48,8 @@ struct WitlySuggestionsBarContainer: View {
         }
         .sheet(item: $viewModel.draftToMake) { draft in
             WitlyMakeSheet(assistant: viewModel.assistant, draft: draft, chosenIdea: viewModel.ideaToFillIn(for: draft.kind),
-                           lateIdea: viewModel.lateIdeaToFillIn(for: draft.kind), ideas: viewModel.ideasToMake,
+                           lateIdea: viewModel.lateIdeaToFillIn(for: draft.kind), isLooking: viewModel.isLookingForMakeSheet,
+                           ideas: viewModel.ideasToMake,
                            onIdeaOver: { viewModel.removeIdea($0) }) { _ in viewModel.ideaCard?.show(.makeAndSuggestions) }
         }
         .sheet(item: $viewModel.photoToMakeFrom) { photo in

@@ -183,6 +183,29 @@ final class WitlyMadeUpDubMakeLateScreen: WitlyMadeUpDubMakeIdeasScreen {
     }
 }
 
+/// Witly has no idea beside the replies, and looks for one when the sheet is opened. It takes 6 seconds, and finds one only for a meme.
+final class WitlyMadeUpDubMakeLookScreen: WitlyMadeUpDubMakeIdeasScreen {
+    override class var name: String {
+        "dubMakeLook"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var answers = super.answers.merging(WitlyMadeUp.stickerAnswers(Array(WitlyMadeUp.ideas.prefix(1)))) { $1 }
+        var nothing = WitlyMadeUpAnswer("event: done\ndata: {}\n\n")
+        answers["GET /ai/stream/made-up-no-stickers"] = nothing
+        nothing.delay = 6
+        answers["GET /ai/stream/made-up-no-stickers-late"] = nothing
+        answers["GET /ai/stream/made-up-stickers"]?.delay = 6
+        // Beside the replies, which name no kind.
+        var asked = WitlyMadeUpAnswer(#"{"request_id": "stickers", "stream_key": "made-up-no-stickers"}"#)
+        asked.jsonByKind = ["meme": #"{"request_id": "stickers", "stream_key": "made-up-stickers"}"#,
+                            "image": #"{"request_id": "stickers", "stream_key": "made-up-no-stickers-late"}"#,
+                            "video": #"{"request_id": "stickers", "stream_key": "made-up-no-stickers-late"}"#]
+        answers["POST /ideas"] = asked
+        return answers
+    }
+}
+
 final class WitlyMadeUpDubHintScreen: WitlyMadeUpDubScreen {
     override class var name: String {
         "dubHint"

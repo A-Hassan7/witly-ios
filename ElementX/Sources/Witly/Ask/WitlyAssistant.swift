@@ -46,6 +46,7 @@ final class WitlyAssistant {
     @ObservationIgnored let answeredMessages: WitlyAnsweredMessages
     @ObservationIgnored let leftRounds = WitlyLeftRounds()
     @ObservationIgnored let keptRounds = WitlyKeptRounds()
+    @ObservationIgnored let makeSheetLooks = WitlyMakeSheetLooks()
     @ObservationIgnored let thumbnails: WitlyAskThumbnailLoaderProtocol
     @ObservationIgnored let history: WitlyAskHistory
     @ObservationIgnored let sources: WitlyAskSourceLoaderProtocol
