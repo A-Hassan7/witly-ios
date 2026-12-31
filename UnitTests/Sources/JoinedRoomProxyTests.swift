@@ -205,7 +205,7 @@ private extension RoomMember {
 }
 
 extension RoomInfo {
-    static func mock(id: String) -> RoomInfo {
+    static func mock(id: String, isDirect: Bool = false) -> RoomInfo {
         RoomInfo(id: id,
                  encryptionState: .notEncrypted,
                  creators: nil,
@@ -213,7 +213,7 @@ extension RoomInfo {
                  rawName: nil,
                  topic: nil,
                  avatarUrl: nil,
-                 isDirect: false,
+                 isDirect: isDirect,
                  isDm: false,
                  isPublic: nil,
                  isSpace: false,
