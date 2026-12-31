@@ -330,6 +330,93 @@ struct WitlyOwnDevicesTests {
         #expect(ContinuousClock.now - start < .seconds(5))
     }
     
+    /// The SDK deletes a message that was removed during its sending, and the connection hangs. What is sent then is in no queue.
+    @Test(.timeLimit(.minutes(1)))
+    func whatWaitsOutsideOfTheQueueIsCounted() async throws {
+        let client = ClientSDKMock(.init(userID: Self.session.userId, session: Self.session))
+        let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        client.getRoomRoomIdClosure = { _ in RoomSDKMock(.init(membership: .joined)) }
+        #expect(await proxy.witlyUnsentMessageCount() == 0)
+        
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let (messageReleased, releaseMessage) = AsyncStream<Void>.makeStream()
+        let (fileReleased, releaseFile) = AsyncStream<Void>.makeStream()
+        let timeline = TimelineSDKMock()
+        timeline.sendMsgClosure = { _ in
+            start.yield()
+            for await _ in messageReleased { }
+            return SendHandleSDKMock()
+        }
+        let file = SendAttachmentJoinHandleSDKMock()
+        file.joinClosure = {
+            start.yield()
+            for await _ in fileReleased { }
+        }
+        timeline.sendFileParamsFileInfoReturnValue = file
+        
+        // Two chats, or two pages of one.
+        var starts = started.makeAsyncIterator()
+        let message = Task {
+            await TimelineProxy(timeline: timeline, kind: .live, witlySends: proxy.witlySends)
+                .sendMessage("Hello", html: nil, intentionalMentions: .empty)
+        }
+        _ = await starts.next()
+        #expect(await proxy.witlyUnsentMessageCount() == 1)
+        
+        let attachment = Task {
+            await TimelineProxy(timeline: timeline, kind: .detached, witlySends: proxy.witlySends)
+                .sendFile(url: URL(filePath: "/file"), fileInfo: .init(mimetype: nil, size: nil, thumbnailInfo: nil, thumbnailSource: nil),
+                          caption: nil) { _ in }
+        }
+        _ = await starts.next()
+        client.subscribeToSendQueueUpdatesListenerClosure = { listener in
+            listener.onUpdate(roomId: "!one:one.example.com", update: .newLocalEvent(transactionId: "a"))
+            return TaskHandleSDKMock()
+        }
+        #expect(await proxy.witlyUnsentMessageCount() == 3, "With the one in a queue.")
+        
+        releaseMessage.finish()
+        _ = await message.value
+        #expect(await proxy.witlyUnsentMessageCount() == 2)
+        releaseFile.finish()
+        _ = await attachment.value
+        #expect(await proxy.witlyUnsentMessageCount() == 1)
+    }
+    
+    /// It could be counted twice, or not at all.
+    @Test
+    func aMessageThatGetsToItsQueueDuringTheCountIsCountedOnce() async throws {
+        let client = ClientSDKMock(.init(userID: Self.session.userId, session: Self.session))
+        let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        client.getRoomRoomIdClosure = { _ in RoomSDKMock(.init(membership: .joined)) }
+        let sends = proxy.witlySends
+        sends.start()
+        
+        let looks = OSAllocatedUnfairLock(initialState: 0)
+        client.subscribeToSendQueueUpdatesListenerClosure = { listener in
+            if looks.withLock({ $0 += 1; return $0 }) == 1 {
+                await MainActor.run { sends.finish() }
+            } else {
+                listener.onUpdate(roomId: "!one:one.example.com", update: .newLocalEvent(transactionId: "a"))
+            }
+            return TaskHandleSDKMock()
+        }
+        #expect(await proxy.witlyUnsentMessageCount() == 1)
+        #expect(looks.withLock { $0 } == 2)
+        
+        // Nobody knows the number while it keeps changing.
+        client.subscribeToSendQueueUpdatesListenerClosure = { _ in
+            await MainActor.run {
+                sends.start()
+                sends.finish()
+            }
+            return TaskHandleSDKMock()
+        }
+        #expect(await proxy.witlyUnsentMessageCount() == nil)
+    }
+    
     @Test
     func theSentenceSaysHowMany() async {
         let client = ClientProxyMock(.init(userID: Self.session.userId))

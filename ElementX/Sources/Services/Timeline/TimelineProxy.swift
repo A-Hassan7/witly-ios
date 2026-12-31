@@ -36,6 +36,9 @@ final class TimelineProxy: TimelineProxyProtocol {
     
     private let kind: TimelineKind
     
+    /// WITLY SEAM (unsent-messages): everything that goes to a send queue is counted until it is there.
+    private let witlySends: WitlySendsInProgress
+    
     private var innerTimelineItemProvider: TimelineItemProviderProtocol!
     var timelineItemProvider: TimelineItemProviderProtocol {
         innerTimelineItemProvider
@@ -52,9 +55,10 @@ final class TimelineProxy: TimelineProxyProtocol {
     /// on the main actor in FIFO order.
     private let backPaginationStatusContinuation: AsyncStream<PaginationStatus>.Continuation
     
-    init(timeline: Timeline, kind: TimelineKind) {
+    init(timeline: Timeline, kind: TimelineKind, witlySends: WitlySendsInProgress) {
         self.timeline = timeline
         self.kind = kind
+        self.witlySends = witlySends
         
         let (backPaginationStatusStream, backPaginationStatusContinuation) = AsyncStream<PaginationStatus>.makeStream()
         self.backPaginationStatusContinuation = backPaginationStatusContinuation
@@ -202,6 +206,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     }
     
     func edit(_ eventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID, newContent: EditedContent) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         do {
             try await timeline.edit(eventOrTransactionId: eventOrTransactionID.rustValue, newContent: newContent)
             
@@ -292,6 +298,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                    audioInfo: AudioInfo,
                    caption: String?,
                    requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending audio")
         
         do {
@@ -318,6 +326,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                   fileInfo: FileInfo,
                   caption: String?,
                   requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending file")
         
         do {
@@ -345,6 +355,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                    imageInfo: ImageInfo,
                    caption: String?,
                    requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending image")
         
         do {
@@ -373,6 +385,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                       description: String?,
                       zoomLevel: UInt8?,
                       assetType: AssetType?) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending location")
         
         do {
@@ -397,6 +411,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                    videoInfo: VideoInfo,
                    caption: String?,
                    requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending video")
         
         do {
@@ -423,6 +439,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     func sendGallery(itemInfos: [GalleryItemInfo],
                      caption: String?,
                      inReplyToEventID: String?) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending gallery with \(itemInfos.count) items")
         
         do {
@@ -446,6 +464,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                           waveform: [Float],
                           inReplyToEventID: String?,
                           requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending voice message")
         
         do {
@@ -476,6 +496,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                      html: String?,
                      inReplyToEventID: String? = nil,
                      intentionalMentions: IntentionalMentions) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         if let inReplyToEventID {
             MXLog.info("Sending reply to eventID: \(inReplyToEventID)")
         } else {
@@ -508,6 +530,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     }
     
     func sendMessageEventContent(_ messageContent: RoomMessageEventContentWithoutRelation) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending message content")
         
         do {
@@ -548,6 +572,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     }
     
     func toggleReaction(_ reaction: String, to eventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Toggling reaction \(reaction) for event: \(eventOrTransactionID)")
         
         do {
@@ -563,6 +589,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     // MARK: - Polls
     
     func sendSticker(_ image: ImagePack.Image) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending sticker")
         
         do {
@@ -577,6 +605,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     
     func createPoll(question: String, answers: [String], maxSelections: Int,
                     pollKind: Poll.Kind) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Creating poll")
         
         do {
@@ -599,6 +629,8 @@ final class TimelineProxy: TimelineProxyProtocol {
                   answers: [String],
                   maxSelections: Int,
                   pollKind: Poll.Kind) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Editing poll with eventID: \(eventID)")
         
         do {
@@ -620,6 +652,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     }
     
     func endPoll(pollStartID: String, text: String) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Ending poll with eventID: \(pollStartID)")
         
         do {
@@ -635,6 +669,8 @@ final class TimelineProxy: TimelineProxyProtocol {
     }
     
     func sendPollResponse(pollStartID: String, answers: [String]) async -> Result<Void, TimelineProxyError> {
+        witlySends.start() // WITLY SEAM (unsent-messages)
+        defer { witlySends.finish() }
         MXLog.info("Sending response for poll with eventID: \(pollStartID)")
         
         do {
