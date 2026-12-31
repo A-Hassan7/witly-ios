@@ -43,6 +43,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private var ideaUsedAfter: Date?
     /// The user has sent one of its ideas. Today's bar goes on showing the others until the chat is left.
     private var isRoundOver = false
+    /// The credits were counted as low after a reply, without room to say so. Published, as the card then has to watch for that room.
+    @Published private var waitsToSayLowCredits = false
     /// It was brought back from `WitlyKeptRounds`. One that was still being made when the user left takes its place, as it is newer or has more ideas.
     private var isRoundFromBefore = false
     
@@ -472,6 +474,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         isRoundOver = false
         isRoundFromBefore = false
         hasSkippedCards = false
+        waitsToSayLowCredits = false
         failedMood = nil
         if !latestRound.moods.isEmpty {
             knownMoods = latestRound.moods
@@ -1237,20 +1240,31 @@ extension WitlyRoomSuggestionsViewModel {
     private func loadCredits() {
         Task { [weak self, credits = assistant.credits] in
             await credits.refresh()
-            self?.sayIfCreditsAreLow()
+            self?.replyCreditsWereCounted()
         }
     }
     
-    /// Whether the credits run low and there is a reply with room above it to say so. That room can come after the credits are counted, as
-    /// the parts of the chat are measured one after the other, and a keyboard or a note goes.
-    var hasPlaceForLowCredits: Bool {
-        isIdeaShowing && ideaCard?.hasRoomForLowCredits == true && assistant.credits.isNearlyUsedUp
+    private func replyCreditsWereCounted() {
+        guard let ideaCard else { return }
+        let hadPlace = isIdeaShowing && ideaCard.hasRoomForLowCredits
+        sayIfCreditsAreLow()
+        waitsToSayLowCredits = assistant.credits.isNearlyUsedUp && !hadPlace
+        guard assistant.credits.isNearlyUsedUp || assistant.credits.remaining == nil else { return }
+        WitlyLog.info("suggestions: credits are \(assistant.credits.remaining == nil ? "unknown" : "low"), said: \(ideaCard.saysCreditsAreLow), "
+            + "reply shows: \(isIdeaShowing), covered: \(assistant.isPanelPresented || ideaCard.isChatCovered), \(ideaCard.lowCreditsMeasures)")
     }
     
-    /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet.
+    /// Whether there is room by now for what couldn't be said when the credits of a reply were counted, as when a keyboard goes. Never for a
+    /// balance that fell for another reason: the chat can be covered then.
+    var hasPlaceForLowCredits: Bool {
+        waitsToSayLowCredits && isIdeaShowing && ideaCard?.hasRoomForLowCredits == true
+    }
+    
+    /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet or another page.
     func sayIfCreditsAreLow() {
-        guard let ideaCard, hasPlaceForLowCredits, !assistant.isPanelPresented,
+        guard let ideaCard, isIdeaShowing, ideaCard.hasRoomForLowCredits, !assistant.isPanelPresented, !ideaCard.isChatCovered,
               assistant.credits.takeLowNotice(now: now()) else { return }
+        waitsToSayLowCredits = false
         ideaCard.sayCreditsAreLow()
     }
     

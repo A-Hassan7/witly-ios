@@ -49,8 +49,14 @@ struct WitlyIdeaCardArea: View {
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
         // Most buttons here cost credits or lead away, and a finger that slowly moves over one must not press it.
         .environment(\.witlyFinger, finger)
-        .onAppear { finger.onTouch = { [weak viewModel = viewModel] in viewModel?.swipeHint.cancel() } }
-        .onDisappear { viewModel.swipeHint.cancel() }
+        .onAppear {
+            card.isPageGone = false
+            finger.onTouch = { [weak viewModel = viewModel] in viewModel?.swipeHint.cancel() }
+        }
+        .onDisappear {
+            card.isPageGone = true
+            viewModel.swipeHint.cancel()
+        }
         .onChange(of: ideaToSwipe, initial: true) { offerSwipeHint() }
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
@@ -68,7 +74,11 @@ struct WitlyIdeaCardArea: View {
                 AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasCreditsLow).post()
             }
         }
-        .onChange(of: viewModel.hasPlaceForLowCredits, initial: true) { viewModel.sayIfCreditsAreLow() }
+        .onChange(of: viewModel.hasPlaceForLowCredits) {
+            if viewModel.hasPlaceForLowCredits {
+                viewModel.sayIfCreditsAreLow()
+            }
+        }
         .onChange(of: viewModel.isCardUp, initial: true) {
             if viewModel.isCardUp {
                 viewModel.cardIsThere()

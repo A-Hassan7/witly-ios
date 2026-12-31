@@ -353,6 +353,19 @@ final class WitlyIdeaCard {
         return room >= leastHeight + Self.spaceAbove + Self.spaceBelow && (!hasRow || share(of: room, isOnSide: isOnSide) >= leastWithRow)
     }
     
+    /// For the log: what `hasRoomForLowCredits` goes by.
+    var lowCreditsMeasures: String {
+        "room: \(roomWithoutNote.map { "\(Int($0))" } ?? "not measured"), card: \(Int(leastHeight)), line: \(Int(lowCreditsHeight)), note: \(note != nil)"
+    }
+    
+    /// Another page is on top of the chat, or it was closed. Set by `WitlyIdeaCardArea`.
+    @ObservationIgnored var isPageGone = false
+    
+    /// Also by a sheet of any kind.
+    var isChatCovered: Bool {
+        isPageGone || lively.isCovered()
+    }
+    
     /// Whether the menu of the mascot is there, in place of the card. An idea that comes meanwhile waits.
     private(set) var isMenuShown = false
     let menuSlide = WitlyMenuSlide()

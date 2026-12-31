@@ -1494,6 +1494,15 @@ extension WitlyMoodTests {
         }
     }
     
+    /// The card's place on the screen, at the usual text size.
+    private func showArea(of viewModel: WitlyRoomSuggestionsViewModel, _ card: WitlyIdeaCard) throws -> UIWindow {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            .environment(\.dynamicTypeSize, .large))
+        window.isHidden = false
+        return window
+    }
+    
     /// One more idea, until its credits are counted.
     private func oneMore(_ number: Int, in viewModel: WitlyRoomSuggestionsViewModel, _ balance: Balance) async throws {
         clock.now += 1
@@ -1597,10 +1606,7 @@ extension WitlyMoodTests {
         // Enough for the card, which needs about 66, but not for the line above it too.
         card.fieldHeight = 60
         card.roomHeight = 160
-        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-        window.rootViewController = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card)
-            .environment(\.dynamicTypeSize, .large))
-        window.isHidden = false
+        let window = try showArea(of: viewModel, card)
         defer { window.isHidden = true }
         
         viewModel.generate()
@@ -1621,6 +1627,60 @@ extension WitlyMoodTests {
         card.roomHeight = 700
         try await Task.sleep(for: .milliseconds(100))
         #expect(!card.saysCreditsAreLow)
+    }
+    
+    @Test("A balance that falls without a reply says nothing, whatever the room does, and the next reply still can")
+    func lowWithoutAReply() async throws {
+        let balance = Balance(2_000_000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        card.roomHeight = 700
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        
+        // As after a question to Ask Witly, or when a picture is ready.
+        balance.remaining = 12000
+        await viewModel.assistant.credits.refresh()
+        #expect(viewModel.assistant.credits.isNearlyUsedUp)
+        for height in [CGFloat(700), 160, 700] {
+            card.roomHeight = height
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(!card.saysCreditsAreLow)
+        }
+        
+        try await oneMore(1, in: viewModel, balance)
+        #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Room that comes while the chat is covered doesn't use it up, and the next reply can still say it", arguments: [true, false])
+    func lowWhileCovered(isBySheet: Bool) async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        try await Task.sleep(for: .milliseconds(100))
+        
+        if isBySheet {
+            card.lively.isCovered = { true }
+        } else {
+            card.isPageGone = true
+        }
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+        
+        card.lively.isCovered = { false }
+        card.isPageGone = false
+        try await oneMore(1, in: viewModel, balance)
+        #expect(card.saysCreditsAreLow)
     }
     
     @Test("The line about low credits takes its height from the card's room, and stays away where the card or the row would have to go")
