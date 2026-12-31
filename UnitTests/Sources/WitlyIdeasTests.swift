@@ -1597,6 +1597,72 @@ extension WitlyIdeasTests {
         #expect(!viewModel.isLookingForMakeSheet)
     }
     
+    @Test("When the look beside the replies found nothing, Witly looks for the kind that is open by then")
+    func makeSheetLooksForTheKindThatIsOpen() async throws {
+        let viewModel = try await roundWithLookOnItsWay([])
+        viewModel.make(.meme)
+        viewModel.draftToMake = nil
+        viewModel.make(.image)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(IdeasURLProtocol.server.asked.count == 2)
+        let body = try JSONSerialization.jsonObject(with: #require(IdeasURLProtocol.server.asked.last)) as? NSDictionary
+        #expect(body?["kind"] as? String == "image")
+    }
+    
+    nonisolated enum InTheWay: CaseIterable {
+        case bothPlacesTaken, noCredits, closed
+    }
+    
+    @Test("What came in the way during the look beside the replies: Witly doesn't look, and that doesn't count as having looked", arguments: InTheWay.allCases)
+    func makeSheetDoesNotLookAfterAll(inTheWay: InTheWay) async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = try await roundWithLookOnItsWay(inTheWay == .bothPlacesTaken ? [Self.picture("i1"), Self.picture("i2")] : [], assistant)
+        viewModel.make(.meme)
+        #expect(viewModel.isLookingForMakeSheet)
+        switch inTheWay {
+        case .bothPlacesTaken: break
+        case .noCredits: assistant.credits.requestWasRefused()
+        case .closed: viewModel.draftToMake = nil
+        }
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(IdeasURLProtocol.server.asked.count == 1)
+        #expect(assistant.makeSheetLooks.moment(in: "!a:b") == nil)
+    }
+    
+    @Test("What Witly found for the sheet stays with new replies, also when they fail, and one from beside the replies goes with them", arguments: [false, true])
+    func askedIdeaStaysWithNewReplies(isFailing: Bool) async throws {
+        IdeasURLProtocol.server.ideas = [Self.picture("i1")]
+        IdeasURLProtocol.server.askedIdeas = [Self.meme("i2")]
+        let viewModel = try await roundForMakeSheet([Self.picture("i1")])
+        viewModel.make(.meme)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(viewModel.ideasToMake.map(\.id) == ["i1", "i2"])
+        let place = viewModel.ideasToMake.last?.place
+        
+        IdeasURLProtocol.server.ideas = []
+        if isFailing {
+            IdeasURLProtocol.server.replies = []
+        }
+        viewModel.generate()
+        #expect(viewModel.state.ideas.map(\.id) == ["i2"])
+        try await waitUntil { viewModel.state.phase == (isFailing ? .failed : .ready) }
+        #expect(viewModel.state.ideas.map(\.id) == ["i2"])
+        #expect(viewModel.state.ideas.first?.place == place, "It keeps its colour")
+        
+        viewModel.turnedOff()
+        #expect(viewModel.state.ideas.isEmpty)
+    }
+    
+    /// The replies are there, and Witly still looks beside them.
+    private func roundWithLookOnItsWay(_ ideas: [String], _ assistant: WitlyAssistant = .inert()) async throws -> WitlyRoomSuggestionsViewModel {
+        IdeasURLProtocol.server.ideas = ideas
+        IdeasURLProtocol.server.ideasDelay = 0.5
+        let viewModel = makeViewModelForMakeSheet(assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
+        return viewModel
+    }
+    
     @Test("A new message ends the look, and nothing late is filled in for what was said before")
     func makeSheetLookEndsWithANewMessage() async throws {
         let old = message("$1", at: 50)

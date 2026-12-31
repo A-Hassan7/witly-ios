@@ -14,6 +14,8 @@ struct WitlyAskedRound {
     let replyTo: WitlyReplyTarget?
     /// The chat at that time.
     let chat: WitlyRoomTimelineWatcher.Moment
+    /// What was there already when the chat was left, for `keepAsked(_:)`.
+    var ideas: [WitlyIdea] = []
     /// Nobody asked for it.
     var isAutomatic = false
     /// Of one more idea. Nil for a round.
