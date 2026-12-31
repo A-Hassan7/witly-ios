@@ -66,7 +66,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         let logOut = app.buttons["witly-account-logout"].firstMatch
         let question = app.alerts.firstMatch
         attach(app, "Log-Out-Without-Code")
-        XCTAssertTrue(question.buttons["Settings"].exists)
+        XCTAssertTrue(question.buttons["Get a recovery code"].exists)
         XCTAssertTrue(question.buttons["Log out"].exists)
         question.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
