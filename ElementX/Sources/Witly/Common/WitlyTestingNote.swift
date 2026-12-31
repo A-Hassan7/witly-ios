@@ -32,6 +32,7 @@ struct WitlyTestingNote: View {
             .padding(.horizontal, 22)
             .padding(.top, 28)
             .padding(.bottom, 8)
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
