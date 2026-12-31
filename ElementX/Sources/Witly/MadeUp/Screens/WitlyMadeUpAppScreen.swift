@@ -150,17 +150,23 @@ extension WitlyMadeUp {
         let knows = WitlyKnows(lock: WitlyKnowsLock(appLockService: appLockService),
                                loader: WitlyKnowsLoader(service: WitlyContextService(apiClient: apiClient), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),
                                sources: sources)
-        return WitlyAssistant(askService: WitlyAskService(apiClient: apiClient),
-                              creationService: WitlyCreationService(apiClient: apiClient),
-                              historyService: WitlyAskHistoryService(apiClient: apiClient),
-                              loadCredits: { try await apiClient.getCredits() },
-                              sources: sources,
-                              knows: knows,
-                              styleControls: .init(showsFlirting: showsFlirting),
-                              thumbnails: WitlyPreviewThumbnailLoader(),
-                              creationMemory: creationMemory,
-                              // Off unless the screen has an answer for `GET /klipy`.
-                              popular: .init(client: WitlyKlipyClient()))
+        let assistant = WitlyAssistant(askService: WitlyAskService(apiClient: apiClient),
+                                       creationService: WitlyCreationService(apiClient: apiClient),
+                                       historyService: WitlyAskHistoryService(apiClient: apiClient),
+                                       loadCredits: { try await apiClient.getCredits() },
+                                       sources: sources,
+                                       knows: knows,
+                                       styleControls: .init(showsFlirting: showsFlirting),
+                                       thumbnails: WitlyPreviewThumbnailLoader(),
+                                       creationMemory: creationMemory,
+                                       // Off unless the screen has an answer for `GET /klipy`.
+                                       popular: .init(client: WitlyKlipyClient()))
+        // For a page by itself. In the whole app `WitlyAssistantNavigator` sets the app's own.
+        assistant.makeChatPicker = {
+            .picker(userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock())), appMediator: AppMediatorMock(.init()),
+                    userIndicatorController: UserIndicatorControllerMock())
+        }
+        return assistant
     }
     
     /// Enough for the list of past questions to scroll with the largest text.

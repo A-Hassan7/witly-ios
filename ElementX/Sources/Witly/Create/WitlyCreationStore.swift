@@ -41,6 +41,9 @@ final class WitlyCreationStore {
     /// The last load didn't reach the backend.
     private(set) var isOffline = false
     
+    /// On their way into a chat. They show on several screens, and a second Send on another one would send them twice.
+    var sendingIDs: Set<WitlyCreation.ID> = []
+    
     @ObservationIgnored private var origins: [WitlyCreation.ID: Origin] = [:]
     @ObservationIgnored private var pollingTasks: [WitlyCreation.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var downloads: [WitlyCreation.ID: Task<URL, Error>] = [:]
