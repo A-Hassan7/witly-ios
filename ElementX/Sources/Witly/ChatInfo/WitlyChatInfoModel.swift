@@ -195,7 +195,7 @@ enum WitlyChatRemoval {
     private static let groups: Set<WitlyPlatformIdentity> = [.whatsapp]
     /// To add chats between two, put their app here. Only the page that reports a chat has words for them: the question in chat info
     /// speaks of a group.
-    private static let chatsBetweenTwo: Set<WitlyPlatformIdentity> = []
+    private static let chatsBetweenTwo: Set<WitlyPlatformIdentity> = [.whatsapp]
     
     static func isOnlyFromChats(_ platform: WitlyPlatformIdentity, isGroup: Bool) -> Bool {
         (isGroup ? groups : chatsBetweenTwo).contains(platform)
