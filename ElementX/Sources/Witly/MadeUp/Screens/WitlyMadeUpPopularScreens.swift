@@ -214,7 +214,8 @@ private struct WitlyMadeUpPopularView: View {
                 isPresented = true
             }
             .sheet(isPresented: $isPresented) {
-                WitlyPopularSheet(assistant: assistant, roomID: screen.roomID, kind: screen.kind, words: screen.words)
+                WitlyPopularSheet(assistant: assistant, roomID: screen.roomID,
+                                  search: .init(popular: assistant.popular, kind: screen.kind, words: screen.words))
                     // Its end, for a picture of large text and of the row at the end.
                     .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
             }
