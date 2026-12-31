@@ -96,9 +96,6 @@ private struct WitlyMadeUpPersonView: View {
 }
 
 extension WitlyMadeUp {
-    /// Priya with an ID as WhatsApp's bridge gives it, for pages that go by the ID: with the usual one she uses Matrix and can be verified.
-    static let priyaOnWhatsApp = Person(name: priya.name, id: "@whatsapp_447700900123:example.com")
-    
     static var personInGroup: RoomMemberDetailsScreenViewModel {
         let group = chats[1]
         let people = group.people.map { $0 == priya ? priyaOnWhatsApp : $0 }
