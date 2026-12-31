@@ -148,6 +148,7 @@ private struct WitlyDubHint: View {
     let onSend: (String) -> Void
     
     @FocusState private var isFocused: Bool
+    @State private var hasAppeared = false
     
     private var isHeld: Bool {
         !canSend || card.hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -193,7 +194,12 @@ private struct WitlyDubHint: View {
         }
         .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 24)))
         .witlyFieldMark(isInUse: isFocused, in: .rect(cornerRadius: 24))
-        .onAppear { isFocused = true }
+        .onAppear {
+            // Not again after Back from a page over the chat, see `WitlyCoveredPage`.
+            guard !hasAppeared else { return }
+            hasAppeared = true
+            isFocused = true
+        }
         .onChange(of: isFocused) { card.isRowHintFocused = isFocused && card.row == .hint }
     }
     
