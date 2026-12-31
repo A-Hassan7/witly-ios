@@ -1,0 +1,490 @@
+"""Rules for mistakes that came back. Each one says what to do about the cause.
+
+A rule is a function with `@rule(name, evidence)` that gets a `Change` and yields `Finding`s. `evidence` names the pull requests it comes from.
+Add a test with the wrong and the right code to test_precheck.py. How to choose one: docs/testing.md, "Adding a rule".
+
+Where a rule is wrong for one place, say why there: `// precheck:ignore <rule>: <reason>`, on the line or the one above it.
+"""
+
+import re
+from collections import namedtuple
+
+from change import body, git, strings, without_comments
+
+Finding = namedtuple("Finding", "path line rule message")
+RULES = []
+
+
+def rule(name, evidence):
+    def add(function):
+        RULES.append((name, evidence, function))
+        return function
+    return add
+
+
+def is_ignored(change, finding):
+    lines = change.text(finding.path).splitlines()
+    near = lines[max(0, finding.line - 2):finding.line]
+    return any(re.search(r"precheck:ignore {}: \S".format(re.escape(finding.rule)), line) for line in near)
+
+
+def check(change, only=None):
+    found = []
+    for name, _, function in RULES:
+        if only and name not in only:
+            continue
+        for path, line, message in function(change):
+            finding = Finding(path, line, name, message)
+            if not is_ignored(change, finding):
+                found.append(finding)
+    return sorted(set(found))
+
+
+def line_at(text, position):
+    return text.count("\n", 0, position) + 1
+
+
+def functions(code):
+    """Name, start, and the body of each function in code without comments and strings."""
+    for match in re.finditer(r"\bfunc\s+(\w+)", code):
+        start, end = body(code, match.end())
+        yield match[1], match.start(), start, end
+
+
+# MARK: - UI tests
+
+START, GESTURE = 8, 1.5  # Seconds, as measured on the Macs: a start of the app with its first wait, and a tap or a swipe.
+PLAN_LIMIT = 120  # defaultTestExecutionTimeAllowance in UITests.xctestplan
+CLOSE_TO_LIMIT = 90
+
+
+def loop_count(header, code):
+    """How often a `for` runs, as far as it can be read. 2 if it can't."""
+    match = re.search(r"\b(\d+)\s*\.\.([.<])\s*(\d+)", header)
+    if match:
+        return max(1, int(match[3]) - int(match[1]) + (match[2] == "."))
+    match = re.search(r"\bin\s+\[", header)
+    if match:
+        depth, items = 0, 1
+        for character in header[match.end() - 1:].rstrip().rstrip("]").rstrip():
+            depth += character in "[("
+            depth -= character in "])"
+            items += character == "," and depth == 1
+        return items
+    match = re.search(r"\b(\w+)\.allCases", header)
+    if match:
+        cases = re.search(r"\benum\s+{}\b".format(match[1]), code)
+        if cases:
+            start, end = body(code, cases.end())
+            return max(1, sum(line.count(",") + 1 for line in re.findall(r"^\s*case\s+([^\n]+)", code[start:end], re.M)))
+    return 2
+
+
+def seconds(text, code, costs, allowed=()):
+    """A low estimate of how long this takes. Waits for something are not counted, as they end when it is there."""
+    total = 0
+    position = 0
+    pattern = re.compile(r"\bfor\s+[^{\n]*\{|\bfor\s+[^{]*?\bin\b[^{]*\{|\bsleep\(forTimeInterval:\s*([\d.]+)|\bforDuration:\s*([\d.]+)|\.launch\(\)"
+                         r"|\.(?:tap|swipe\w+|doubleTap|typeText|typeKey)\(|(?<![.\w])(?:self\.)?(\w+)\(")
+    while True:
+        match = pattern.search(text, position)
+        if not match:
+            return total
+        position = match.end()
+        found = match[0]
+        if found.startswith("for"):
+            start, end = body(text, match.end() - 1)
+            # A loop that ends once something is there usually takes one round.
+            is_search = re.search(r"\bwhere\b", found) or re.search(r"\bbreak\b", text[start:end])
+            total += (1 if is_search else loop_count(found[:-1], code)) * seconds(text[start + 1:end - 1], code, costs)
+            position = max(end, position)
+        elif match[1] or match[2]:
+            total += float(match[1] or match[2])
+        elif found == ".launch()":
+            total += START
+        elif match[3]:
+            total += costs.get(match[3], 0)
+        else:
+            total += GESTURE
+
+
+def ui_test_seconds(code):
+    """The name, the place and the estimate of each test in a file of UI tests."""
+    parts = [(name, at, code[start + 1:end - 1]) for name, at, start, end in functions(code)]
+    costs = {}
+    # A helper can call another one.
+    for _ in range(3):
+        costs = {name: seconds(text, code, costs) for name, _, text in parts}
+    for name, at, text in parts:
+        if name.startswith("test"):
+            yield name, at, text, costs[name]
+
+
+@rule("ui-test-time", "181, 194, 227, 228, 229")
+def ui_test_time(change):
+    for file in change.present("Tests.swift"):
+        if not file.path.startswith("UITests/Sources/"):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        if re.search(r"func setUp\w*\([^{]*\{[^}]*executionTimeAllowance", code):
+            continue
+        for name, at, text, estimate in ui_test_seconds(code):
+            first = line_at(code, at)
+            last = first + text.count("\n") + 1
+            if estimate > CLOSE_TO_LIMIT and "executionTimeAllowance" not in text and any(first <= line <= last for line in file.added):
+                yield file.path, first, (
+                    "{} takes about {:.0f} seconds or more, and UITests.xctestplan stops a test after {}. Split it into tests that start the app once "
+                    "or twice. If it is one way that has to be gone in one piece, set `executionTimeAllowance` (a multiple of 60) in its first line "
+                    "and say why.".format(name, estimate, PLAN_LIMIT))
+
+
+def calls(code, names, lines):
+    """Each call of one of these functions on one of these lines, with all it is given, also over several lines."""
+    for match in re.finditer(r"\b(?:{})\(".format("|".join(names)), code):
+        depth, end = 1, match.end()
+        while end < len(code) and depth:
+            depth += {"(": 1, ")": -1}.get(code[end], 0)
+            end += 1
+        first = line_at(code, match.start())
+        if any(line in lines for line in range(first, line_at(code, end) + 1)):
+            yield first, code[match.end():end - 1]
+
+
+def arguments(text):
+    """The arguments of a call, split at the commas that belong to it."""
+    depth, parts = 0, [""]
+    for character in text:
+        depth += character in "([{"
+        depth -= character in ")]}"
+        if character == "," and depth == 0:
+            parts.append("")
+        else:
+            parts[-1] += character
+    return [part.strip() for part in parts]
+
+
+@rule("frame-slack", "173 (14 places in 7 files), 189")
+def frame_slack(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("UITests/Sources/"):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        for line, text in calls(code, ["XCTAssertLessThanOrEqual", "XCTAssertGreaterThanOrEqual", "XCTAssertEqual"], file.added):
+            compared = arguments(text)[:2]
+            if not any(re.search(r"\.frame\.(min|max|mid|width|height)", part) for part in compared):
+                continue
+            if "accuracy:" in text or any(re.search(r"[-+]\s*[\w.]+|\.rounded\(|\bInt\(|\d\.5\b", part) for part in compared):
+                continue
+            yield file.path, line, (
+                "Frames that touch differ by a rounding error (52 came back as 51.99999999999997), so this fails on some iPhones. Give the comparison "
+                "half a point: `+ 0.5` or `- 0.5` on one side, or `accuracy: 0.5`.")
+
+
+@rule("ui-test-appearance", "202, 204")
+def ui_test_appearance(change):
+    for file in change.present(".swift"):
+        if file.path.startswith("UITests/"):
+            for number, line in file.added.items():
+                if "XCUIDevice.shared.appearance" in without_comments(line):
+                    yield file.path, number, (
+                        "The simulator doesn't switch on every Mac, and the test passes in the wrong look. Start the app with "
+                        '`app.launchEnvironment["WITLY_DARK"] = "1"` (or "0") instead.')
+
+
+@rule("snapshot-toolbar", "228, and named by the Captain")
+def snapshot_toolbar(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("UITests/"):
+            continue
+        code = without_comments(change.text(file.path))
+        for name, at, start, end in functions(code):
+            text = code[start:end]
+            first = line_at(code, at)
+            if (re.search(r"\.snapshot\(\)", text) and re.search(r"\.label\b", text) and "toolbar" not in text
+                    and any(first <= line <= line_at(code, end) for line in file.added)):
+                yield file.path, first, (
+                    '{} collects every label, and iOS calls the container of a bar "Toolbar", which no page of ours shows. Leave out elements whose '
+                    "`elementType` is `.toolbar`, or look for an accessibility identifier.".format(name))
+
+
+# MARK: - Tests that don't compile
+
+@rule("cgfloat-expect", "226, and named by the Captain")
+def cgfloat_expect(change):
+    geometry = re.compile(r"\.(contentOffset|contentInset|adjustedContentInset|contentSize|frame|bounds|size|origin|center)(\.\w+)*"
+                          r"\.(x|y|width|height|top|bottom|left|right|minX|maxX|midX|minY|maxY|midY)$")
+    for file in change.present(".swift"):
+        if not file.path.startswith("UnitTests/"):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        for _, at, start, end in functions(code):
+            if not any(line_at(code, start) <= line <= line_at(code, end) for line in file.added):
+                continue
+            # What is a Double here: what the test is given, and what is made of it.
+            doubles = set(re.findall(r"\b(\w+):\s*Double\b", code[at:start]))
+            for name, value in re.findall(r"\blet\s+(\w+)\s*(?::\s*Double\s*)?=\s*([^\n]+)", code[start:end]):
+                if "CGFloat" not in value and doubles & set(re.findall(r"(?<!\.)\b\w+", value)):
+                    doubles.add(name)
+            if not doubles:
+                continue
+            offset = line_at(code, start) - 1
+            for line, text in calls(code[start:end], ["#expect", "expect"], {number - offset for number in file.added}):
+                sides = [side.strip() for side in re.split(r"[=!]=", arguments(text)[0])]
+                if len(sides) != 2:
+                    continue
+                for one, other in (sides, sides[::-1]):
+                    if geometry.search(one) and "CGFloat" not in other and doubles & set(re.findall(r"(?<!\.)\b\w+", other)):
+                        yield file.path, line + offset, (
+                            "#expect doesn't turn a Double into a CGFloat: this doesn't compile, or is never equal. Give the value its type where it "
+                            "is made (`CGFloat` as the type of the test's argument), or write `CGFloat({})`.".format(other))
+
+
+# What a name in a test needs. The app's own mocks need nothing but the app.
+IMPORTS = [
+    (r"\b[A-Z]\w*SDKMock\b", {"MatrixRustSDKMocks"}, "MatrixRustSDKMocks"),
+    (r"\b(AnyCancellable|AnyPublisher|PassthroughSubject|CurrentValueSubject)\b|\bJust\(", {"Combine", "SwiftUI"}, "Combine"),
+    (r"\bCG(Float|Rect|Size|Point)\b", {"Foundation", "SwiftUI", "UIKit", "CoreGraphics", "XCTest", "Combine", "CoreText", "MapKit", "PDFKit"}, "Foundation"),
+]
+
+
+@rule("test-imports", "168, 189, 199, 203")
+def test_imports(change):
+    for file in change.present(".swift"):
+        if not re.match(r"(Unit|UI)Tests/Sources/", file.path):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        imported = set(re.findall(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|protocol|func)\s+)?(\w+)", code, re.M))
+        for number, line in file.added.items():
+            if re.match(r"\s*import SDKMocks\b", line):
+                yield file.path, number, "`SDKMocks` is the name of the target. The module is `import MatrixRustSDKMocks`."
+        for pattern, enough, name in IMPORTS:
+            if imported & enough:
+                continue
+            match = re.search(pattern, code)
+            # Only what this change did: a use it added, or an import it took away.
+            if match and (any(re.search(pattern, line) for line in file.added.values()) or any(re.match(r"\s*import ", line) for line in file.removed)):
+                yield file.path, line_at(code, match.start()), "This file uses `{}` without `import {}`, so the tests don't compile. Add the import.".format(match[0].rstrip("("), name)
+
+
+def declarations(change, name, files):
+    """Every line that declares a type of this name, with its file."""
+    pattern = re.compile(r"^[^\n/]*\b(?:enum|struct|class|actor)\s+{}\b[^\n]*".format(re.escape(name)), re.M)
+    return [(path, match[0]) for path in files for match in pattern.finditer(change.text(path))]
+
+
+@rule("test-arguments-actor", "211, 228")
+def test_arguments_actor(change):
+    app = None
+    for file in change.present(".swift"):
+        if not file.path.startswith("UnitTests/Sources/"):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        for line, text in calls(code, ["Test"], file.added):
+            given = text.split("arguments:", 1)[-1] if "arguments:" in text else ""
+            for match in re.finditer(r"(?<![.\w])((?:[A-Z]\w*\.)*)([A-Z]\w*)\.([a-z]\w*)(\.(?:filter|map|compactMap|flatMap|sorted)\b)?", given):
+                # `allCases` alone is fine, as the compiler takes the cases as they are.
+                if match[3] == "allCases" and not match[4]:
+                    continue
+                app = app or change.all_files("ElementX/Sources/Witly")
+                found = declarations(change, match[2], [file.path]) or declarations(change, match[2], app)
+                # More than one type can have the name. Then the compiler has to say it.
+                if not found or any("nonisolated" in declared for _, declared in found):
+                    continue
+                # A case is fine too. What isn't is a value or a function of a type, and a closure that looks at the cases.
+                member = re.compile(r"\bnonisolated\b[^\n]*\b(let|var|func)\s+{0}\b|(?:^|[{{;])\s*(indirect )?case\b[^\n]*\b{0}\b".format(match[3]), re.M)
+                if match[3] != "allCases" and any(member.search(change.text(path)) for path, _ in found):
+                    continue
+                yield file.path, line, (
+                    "The arguments of a test are read outside the main actor, and `{0}` belongs to it, so the tests don't compile. "
+                    "Declare what the test reads as `nonisolated`: `nonisolated enum {0}`, or `nonisolated static let {1}`.".format(match[2], match[3]))
+
+
+# MARK: - The project
+
+@rule("project-file", "197, 236")
+def project_file(change):
+    project = "ElementX.xcodeproj/project.xcproj"
+    text = change.text(project)
+    if not text:
+        return
+    targets = re.compile(r"(ElementX|NSE|ShareExtension|UnitTests|UITests|PreviewTests|AccessibilityTests|IntegrationTests)/Sources/.*\.swift$")
+    known = set(re.findall(r'"path": "(?:[^"]*/)?([^"/]+\.swift)"', text))
+    for file in change.files.values():
+        if not targets.match(file.path):
+            continue
+        # Its line has the name alone, as the folders are groups. So a file in the wrong group isn't found here.
+        if file.status == "A" and file.name not in known:
+            yield file.path, 1, ("This file isn't in the project, so nothing builds it, and a test in it never runs. Run `xcodegen`. Without a Mac, copy the line "
+                                 "of a file beside it in {} and change the name, in the order of the alphabet.".format(project))
+        if file.status == "D" and file.name in known and not any(path.endswith("/" + file.name) for path in change.all_files(file.path.split("/")[0])):
+            yield project, 1, "{} is gone, but the project still names it, so nothing builds. Run `xcodegen`, or take its line out.".format(file.name)
+
+
+def debug_only(text):
+    """For each line, whether only a debug build has it."""
+    stack, result = [], []
+    for line in text.splitlines():
+        found = line.strip()
+        if found.startswith("#if"):
+            stack.append(bool(re.match(r"#if\s+DEBUG\s*(&&.*)?$", found)))
+        elif found.startswith(("#else", "#elseif")) and stack:
+            stack[-1] = False
+        elif found.startswith("#endif") and stack:
+            stack.pop()
+        result.append(any(stack))
+    return result
+
+
+@rule("debug-only", "199, 200")
+def debug_only_names(change):
+    """A pull request is tested in Debug only, so a release build that doesn't compile shows on the way to TestFlight."""
+    changed = [file for file in change.present(".swift") if re.match(r"(ElementX|NSE|ShareExtension)/Sources/", file.path) and "/Generated/" not in file.path]
+    if not changed:
+        return
+    declared = re.compile(r"^\s*(?:[@\w()]+\s+)*(?:struct|class|enum|actor|protocol)\s+(\w+)|^\s*case\s+(witly\w+)")
+    inside, outside = set(), set()
+    for path in change.all_files("ElementX/Sources"):
+        text = change.text(path)
+        if "#if DEBUG" not in text and not re.search(r"\b(struct|class|enum|actor|protocol)\b", text):
+            continue
+        for line, is_debug in zip(text.splitlines(), debug_only(text)):
+            match = declared.match(line)
+            if match:
+                (inside if is_debug else outside).add(match[1] or match[2])
+    names = {name for name in inside - outside if len(name) > 6}
+    for file in changed:
+        code = without_comments(change.text(file.path), keep_strings=False).splitlines()
+        states = debug_only(change.text(file.path))
+        for number in file.added:
+            if number <= len(code) and not states[number - 1]:
+                for name in names & set(re.findall(r"\w+", code[number - 1])):
+                    yield file.path, number, ("`{}` exists only in a debug build, so the build for TestFlight stops here. Put this inside `#if DEBUG`, "
+                                              "with what a release build does in `#else`.".format(name))
+
+
+# MARK: - Words
+
+WORDS = re.compile(r"/en\.lproj/(Untranslated\w*|Localizable)\.strings$")
+
+
+@rule("straight-apostrophe", "199 (7 commits)")
+def straight_apostrophe(change):
+    for file in change.present(".strings"):
+        if re.search(r"/en\.lproj/Untranslated\w*\.strings$", file.path):
+            for number, line in file.added.items():
+                for value in strings(line).values():
+                    if re.search(r"\w'\w|\w'(\s|$)|\\\"", value):
+                        yield file.path, number, "Witly's words have curly marks: ’ for an apostrophe, “ and ” for quotes. Change them here, and in tests that look for the text."
+
+
+SHOWS_WORDS = re.compile(r"\b(?:Text|Button|Label|Toggle|Section|TextField|SecureField|Link|ProgressView)\(\s*\"((?:[^\"\\]|\\.)*)\""
+                         r"|\.(?:alert|confirmationDialog|navigationTitle|accessibilityLabel|accessibilityHint|accessibilityValue|help)\(\s*\"((?:[^\"\\]|\\.)*)\""
+                         r"|\b(?:title|subtitle|label|placeholder|prompt):\s*\"((?:[^\"\\]|\\.)*)\"")
+
+
+@rule("words-in-code", "201, 202, 222, 224, and named by the Captain")
+def words_in_code(change):
+    for file in change.present(".swift"):
+        if (not file.path.startswith("ElementX/Sources/") or re.search(r"/(Generated|MadeUp|Mocks|UITests|UnitTests)/|WitlyDevSwitches|WitlyDevOnly|Mock\.swift$", file.path)
+                or "/Witly/" not in file.path and "WITLY" not in "".join(file.added.values())):
+            continue
+        text = change.text(file.path)
+        preview = re.search(r"^(?:\w+\s+)*(?:struct|enum) \w+_Previews\b|^#Preview", text, re.M)
+        states = debug_only(text)
+        code = without_comments(text).splitlines()
+        for number in file.added:
+            if number > len(code) or states[number - 1] or preview and number >= line_at(text, preview.start()):
+                continue
+            for match in SHOWS_WORDS.finditer(code[number - 1]):
+                words = next(group for group in match.groups() if group is not None)
+                # A sentence or a name, not an identifier, a symbol or only a value.
+                if re.search(r"[A-Z][a-z’']+|\w+ \w+", re.sub(r"\\\(.*?\)", "", words)):
+                    yield file.path, number, (
+                        "“{}” is written in code, so nobody approves it, tests can't share it, and it can't be translated. Give it a key in the file of its area, "
+                        "`ElementX/Resources/Localizations/en.lproj/Untranslated<Area>.strings`, with the approved words, and use `UntranslatedL10n`.".format(words[:60]))
+
+
+@rule("test-old-words", "190, 204")
+def test_old_words(change):
+    old = {}
+    for file in change.files.values():
+        if not WORDS.search(file.path):
+            continue
+        now = strings(change.text(file.path))
+        for key, value in strings(change.base_text(file.path)).items():
+            if now.get(key) != value and len(value) > 3 and "%" not in value:
+                old[value] = now.get(key)
+    if not old:
+        return
+    # Somebody else may still show the same words.
+    in_use = set()
+    for path in change.all_files("ElementX/Resources/Localizations/en.lproj", ".strings"):
+        in_use |= set(strings(change.text(path)).values())
+    old = {value: new for value, new in old.items() if value not in in_use}
+    for path in change.all_files("UITests/Sources") + change.all_files("UnitTests/Sources"):
+        text = change.text(path)
+        for value, new in old.items():
+            position = text.find('"' + value + '"')
+            if position >= 0:
+                yield path, line_at(text, position), (
+                    "This looks for “{}”, which the app no longer says{}. In a UI test look for the accessibility identifier, which stays when words change. "
+                    "In a unit test compare with `UntranslatedL10n` or `L10n`.".format(value, ": it is “{}” now".format(new) if new else ""))
+
+
+# MARK: - Docs
+
+def seams(text):
+    """The names in `WITLY SEAM (name, other name)`."""
+    for match in re.finditer(r"WITLY SEAMS?\s*\(([^)<]+)\)", text):
+        for name in match[1].split(","):
+            yield match.start(), name.strip()
+
+
+@rule("seam", "166, 187, 201, 204, 212")
+def seam(change):
+    patches = change.text("PATCHES.md")
+    if not patches:
+        return
+    for file in change.present():
+        if not re.match(r"(ElementX|NSE|ShareExtension|compound-ios|Components)/|project\.yml|app\.yml", file.path) or "/Sources/Witly/" in file.path:
+            continue
+        for number, line in file.added.items():
+            for _, name in seams(line):
+                if name not in patches:
+                    yield file.path, number, ("The seam “{}” has no row in PATCHES.md, so the next merge of Element X loses it without a word. Add the row in this pull "
+                                              "request: the file, what is different, and why.".format(name))
+    changed = change.files.get("PATCHES.md")
+    if not changed:
+        return
+    rows = {}
+    row = re.compile(r"\|\s*(\d+[a-z]?)\s*(?:\(([^)|]*)\))?[^|]*\|")
+    # Together with what the base has by now, as another pull request may have taken the number.
+    tip = git("show", change.base_name + ":PATCHES.md", root=change.root, check=False)
+    for text, is_ours in ((tip, False), (patches, True)):
+        for number, line in enumerate(text.splitlines(), 1):
+            match = row.match(line)
+            if not match:
+                continue
+            taken = rows.setdefault(match[1], (match[2], number if is_ours else None))
+            other = taken[0] != match[2] or is_ours and taken[1] not in (None, number)
+            if is_ours and other and number in changed.added:
+                yield "PATCHES.md", number, ("Seam number {} is taken by “{}”. Take the next free number at the moment of the last merge of the base, and use the name, "
+                                             "not the number, everywhere else, so that only this row has to change.".format(match[1], taken[0]))
+            if is_ours and taken[1] is None:
+                rows[match[1]] = (taken[0], number)
+
+
+# A change of this many lines in the app says something new about it.
+DOCS_LINES = 40
+
+
+@rule("docs", "189, 192, 197, 202, 209")
+def docs(change):
+    app = [file for file in change.files.values() if re.match(r"(ElementX|NSE|ShareExtension)/Sources/", file.path) and file.path.endswith(".swift") and "/Generated/" not in file.path]
+    size = sum(file.size for file in app)
+    if size <= DOCS_LINES or any(path.endswith(".md") for path in change.files) or re.search(r"^Docs: none, \S+", change.messages, re.M):
+        return
+    largest = max(app, key=lambda file: file.size)
+    yield largest.path, 1, (
+        "{} lines of the app change and no guide does. Describe what is different now in ElementX/Sources/Witly/AGENTS.md (or PATCHES.md, docs/), in this pull request. "
+        "If no guide says anything about it, write `Docs: none, <reason>` as a line of a commit message.".format(size))
