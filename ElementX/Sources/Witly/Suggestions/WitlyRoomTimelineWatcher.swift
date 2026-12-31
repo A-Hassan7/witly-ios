@@ -75,6 +75,11 @@ final class WitlyRoomTimelineWatcher {
         newestMessage != nil
     }
     
+    /// A message that Witly didn't have its turn with yet, also one that has not come in as an update.
+    var hasUnansweredMessage: Bool {
+        newestInboundDate > latestInboundDate
+    }
+    
     /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet, and
     /// the server refuses a request without any.
     func whenLoaded(_ action: @escaping () -> Void) {
@@ -92,12 +97,7 @@ final class WitlyRoomTimelineWatcher {
     /// one that is there already but has not come in as an update yet.
     func answeredNewestMessage() {
         cancelPendingGeneration()
-        latestInboundDate = timelineController.timelineItems.lazy
-            .filter { !($0 is StateRoomTimelineItem) }
-            .compactMap { $0 as? EventBasedTimelineItemProtocol }
-            .filter { !$0.isOutgoing }
-            .map(\.timestamp)
-            .reduce(latestInboundDate, max)
+        latestInboundDate = newestInboundDate
         answered.answered(latestInboundDate, in: roomID)
     }
     
@@ -174,6 +174,15 @@ final class WitlyRoomTimelineWatcher {
             .filter { !($0 is StateRoomTimelineItem || $0 is EncryptedRoomTimelineItem || $0 is RedactedRoomTimelineItem || $0 is UnsupportedRoomTimelineItem) }
             .compactMap { $0 as? EventBasedTimelineItemProtocol }
             .first { !$0.body.isEmpty }
+    }
+    
+    private var newestInboundDate: Date {
+        timelineController.timelineItems.lazy
+            .filter { !($0 is StateRoomTimelineItem) }
+            .compactMap { $0 as? EventBasedTimelineItemProtocol }
+            .filter { !$0.isOutgoing }
+            .map(\.timestamp)
+            .reduce(latestInboundDate, max)
     }
     
     private func finishLoading() {
