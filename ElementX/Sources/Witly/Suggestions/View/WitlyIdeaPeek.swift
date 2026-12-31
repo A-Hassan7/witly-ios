@@ -10,7 +10,7 @@ extension WitlyRoomSuggestionsViewModel {
     /// The ideas for pictures that peek out beside the idea card, in the order of the round. They come and go with the card, and
     /// never stand there without it. So once a reply was used and sent, they are over with its card.
     var peekingIdeas: [WitlyIdea] {
-        guard let ideaCard, isIdeaShowing, ideaCard.offersMaking, !ideaCard.hasWarning else { return [] }
+        guard let ideaCard, isIdeaShowing, ideaCard.showsStickers, ideaCard.offersMaking, !ideaCard.hasWarning else { return [] }
         return state.ideas.filter { idea in
             // Without one it is for a popular meme or GIF, and those show nowhere.
             guard let kind = idea.format.kind else { return false }
@@ -56,9 +56,11 @@ struct WitlyIdeaPeek: ViewModifier {
                 viewModel.assistant.creations.counts.shown(front.map { [$0] } ?? [])
             }
             .sheet(item: $viewModel.ideaToMake, onDismiss: viewModel.ideaSheetClosed) { idea in
-                WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)), isInChat: true,
+                WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)),
+                               ideas: [idea] + viewModel.peekingIdeas.filter { $0.id != idea.id },
                                onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
-                               onMade: { _ in viewModel.removeIdea(idea.id) })
+                               onIdeaOver: { viewModel.removeIdea($0) },
+                               onMade: { _ in })
             }
     }
     

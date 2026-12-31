@@ -120,8 +120,7 @@ struct RoomScreen: View {
                     }
                 }
             }
-            // WITLY SEAM (assistant): below the banners, which are overlays as well.
-            .overlay(alignment: .top) { WitlyBackToAnswerContainer(viewModel: witlySuggestionsViewModel) }
+            .witlyTopOfChat(witlySuggestionsViewModel) // WITLY SEAM (assistant): below the banners, which are overlays as well.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     RoomScreenFooterView(details: context.viewState.footerDetails,

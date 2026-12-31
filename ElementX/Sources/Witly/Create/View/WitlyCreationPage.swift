@@ -5,8 +5,8 @@
 
 import SwiftUI
 
-/// "Your creation": one of "Your creations", with everything that can be done with it. Also while it is being made, and when
-/// it wasn't.
+/// "Your creation": one of "Your creations", with everything that can be done with it. Also when it
+/// wasn't made. While it is being made there is `WitlyMakePage` instead: open it through `WitlyOpenedCreation`.
 struct WitlyCreationPage: View {
     let id: WitlyCreation.ID
     let assistant: WitlyAssistant
@@ -20,7 +20,6 @@ struct WitlyCreationPage: View {
     @State private var handler: WitlyCreationHandler
     @State private var height: CGFloat = 700
     @State private var asksToDelete = false
-    @State private var asksToCancel = false
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Grows with the text, as the faces of Good and Not funny do.
@@ -54,13 +53,15 @@ struct WitlyCreationPage: View {
         .background(WitlyTokens.paper)
         .navigationTitle(UntranslatedL10n.screenWitlyCreationsOneTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { handler.isShown = true }
-        .onDisappear { handler.isShown = false }
-        .task {
-            if assistant.credits.remaining == nil {
-                await assistant.credits.refresh()
-            }
+        .onAppear {
+            handler.isShown = true
+            assistant.making.pageOpened(id)
         }
+        .onDisappear {
+            handler.isShown = false
+            assistant.making.pageClosed(id)
+        }
+        .task { await assistant.credits.loadIfNeeded() }
     }
     
     // MARK: - Private
@@ -69,9 +70,7 @@ struct WitlyCreationPage: View {
     private var content: some View {
         if let creation = store.creation(id: id) {
             let destination = assistant.destination(of: creation, shownIn: place)
-            if creation.isInProgress {
-                making(creation)
-            } else if let problem = creation.problem {
+            if let problem = creation.problem {
                 WitlyCreationFailedView(problem: problem, hasPhotos: creation.photoIDs?.isEmpty == false,
                                         onEdit: store.canStartNew ? { prompt in
                                             handler.edit(creation, prompt: prompt, in: destination.scope, open: onOpenTool)
@@ -88,25 +87,6 @@ struct WitlyCreationPage: View {
                 .accessibilityLabel(L10n.commonLoading)
                 .padding(.top, 48)
         }
-    }
-    
-    private func making(_ creation: WitlyCreation) -> some View {
-        let title = UntranslatedL10n.screenWitlyCreationsMakingTitle(store.name(of: creation.kind).lowercased())
-        let hint = creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint
-        return WitlyCreationMessage(mascot: .think, isAnimated: true, title: title, message: hint) {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onCreations)
-            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsCancel) { asksToCancel = true }
-                .padding(.top, 4)
-                .alert(UntranslatedL10n.screenWitlyCreationsCancelTitle, isPresented: $asksToCancel) {
-                    Button(UntranslatedL10n.screenWitlyCreationsCancel, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
-                    Button(L10n.actionCancel, role: .cancel) { }
-                        .keyboardShortcut(.defaultAction)
-                } message: {
-                    Text(UntranslatedL10n.screenWitlyCreationsCancelMessage)
-                }
-            WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
-        }
-        .padding(.top, 48)
     }
     
     private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {

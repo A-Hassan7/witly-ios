@@ -8,13 +8,15 @@ import UIKit
 
 /// How long the app goes on asking the server for an answer that was made already, or is being made.
 ///
-/// Asking with the key of the question only reads what the server has, so it is never charged. The server can't say that it has
+/// Asking with the key of the question only reads what the server has, so it is never charged. The stream can't say that it has
 /// nothing any more: it sends nothing then, as it does before Witly has begun.
 nonisolated struct WitlyAskPatience: Sendable {
     /// Every question is answered or given up by then.
     static let answerLimit: TimeInterval = 180
     /// The server keeps an answer for 5 minutes.
     static let lifetime: TimeInterval = answerLimit + 5 * 60
+    /// A question that was sent is taken by then, or it never arrived.
+    static let arrivalLimit: TimeInterval = 20
     static let longestDelay: Duration = .seconds(15)
     /// Whatever the server has comes at once.
     static let shortestSilence: TimeInterval = 10
@@ -29,23 +31,28 @@ nonisolated struct WitlyAskPatience: Sendable {
         min(firstDelay * (1 << min(retry, 10)), Self.longestDelay)
     }
     
-    /// The server can't have the answer any more. A clock that was set back counts as well, but not by a little.
-    func isOver(_ request: WitlyAskRequest) -> Bool {
-        !(-60...Self.lifetime).contains(age(of: request))
+    /// The stream can't have the answer any more. A clock that was set back counts as well, but not by a little.
+    func isOver(askedAt: Date) -> Bool {
+        !(-60...Self.lifetime).contains(age(since: askedAt))
+    }
+    
+    /// The server doesn't know the question, which may still be on its way there.
+    func canStillArrive(askedAt: Date) -> Bool {
+        (-60...Self.arrivalLimit).contains(age(since: askedAt))
     }
     
     /// The server would have something by now, if it still has anything.
     func isAnswerDue(_ request: WitlyAskRequest) -> Bool {
-        age(of: request) > Self.answerLimit
+        age(since: request.askedAt) > Self.answerLimit
     }
     
     /// How long the stream may stay silent before it is opened again.
     func silence(for request: WitlyAskRequest) -> TimeInterval {
-        min(170, max(Self.shortestSilence, Self.answerLimit - age(of: request) + 1))
+        min(170, max(Self.shortestSilence, Self.answerLimit - age(since: request.askedAt) + 1))
     }
     
-    private func age(of request: WitlyAskRequest) -> TimeInterval {
-        now().timeIntervalSince(request.askedAt)
+    private func age(since askedAt: Date) -> TimeInterval {
+        now().timeIntervalSince(askedAt)
     }
     
     /// Until the connection comes back or the app comes to the front.

@@ -31,6 +31,13 @@ struct WitlyChatLookTests {
         #expect(WitlyRedesign.chatAccent(nil, showsIdeaCard: true) == nil)
     }
     
+    @Test("The title of a thread says nothing about the history in the new look, and today's does as before",
+          arguments: [RoomHistorySharingState.hidden, .shared, .worldReadable])
+    func historyInTheTitle(state: RoomHistorySharingState) {
+        #expect(RoomHeaderView.historySharingIcon(state, isNewLook: true) == nil)
+        #expect((RoomHeaderView.historySharingIcon(state, isNewLook: false) != nil) == (state != .hidden))
+    }
+    
     @Test("The small corner is at the bottom on the sender's side")
     func corners() {
         #expect(own.shape.cornerRadii == .init(topLeading: 19, bottomLeading: 19, bottomTrailing: 6, topTrailing: 19))

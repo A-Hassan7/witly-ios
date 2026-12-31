@@ -16,6 +16,8 @@ struct WitlyInboxRow: View {
     var isSelected = false
     /// Its buttons take the end of the row, so only the picture and the start of the words are left.
     var isShort = false
+    /// It stands by itself over the list, with its menu.
+    var isHeld = false
     /// The finger comes down on the row, and goes.
     var onPress: (Bool) -> Void = { _ in }
     let action: () -> Void
@@ -32,6 +34,10 @@ struct WitlyInboxRow: View {
         room.isHighlighted
     }
     
+    private var background: Color {
+        isHeld ? WitlyTokens.input : isSelected ? accent.tint : WitlyTokens.paper
+    }
+    
     private var count: String? {
         guard isUnread, room.badges.notificationCount > 0 else { return nil }
         return room.badges.notificationCount > 99 ? "99+" : "\(room.badges.notificationCount)"
@@ -40,21 +46,25 @@ struct WitlyInboxRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: isTextHuge ? .top : .center, spacing: isShort ? 10 : 14) {
-                WitlyInboxPicture(room: room, mediaProvider: mediaProvider, size: isShort ? 42 : 54, background: isSelected ? accent.tint : WitlyTokens.paper)
+                WitlyInboxPicture(room: room, mediaProvider: mediaProvider, size: isShort ? 42 : 54, background: background)
                     .padding(.vertical, WitlyTokens.Space.insideRowVertical)
                 
                 summary
                     .padding(.vertical, WitlyTokens.Space.insideRowVertical)
                     .padding(.trailing, WitlyTokens.Space.screenEdge)
                     .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
-                    .overlay(alignment: .bottom) { WitlyInboxDivider() }
+                    .overlay(alignment: .bottom) {
+                        if !isHeld {
+                            WitlyInboxDivider()
+                        }
+                    }
             }
-            .padding(.leading, WitlyTokens.Space.screenEdge)
+            .padding(.leading, isHeld ? 12 : WitlyTokens.Space.screenEdge)
             .accessibilityElement(children: .combine)
             // An unknown app isn't named.
             .accessibilityValue(room.platform.displayName ?? "")
         }
-        .buttonStyle(WitlyInboxRowStyle(background: isSelected ? accent.tint : WitlyTokens.paper, onPress: onPress))
+        .buttonStyle(WitlyInboxRowStyle(background: background, onPress: onPress))
         .accessibilityIdentifier(A11yIdentifiers.homeScreen.roomName(room.name))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

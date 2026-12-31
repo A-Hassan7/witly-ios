@@ -30,14 +30,6 @@ struct WitlyChatSignalTests {
         #expect(line(.syncing).text == "Syncing")
     }
     
-    @Test("Only \"Server unreachable\" stands without the app's logo, as it isn't the app's server")
-    func logo() {
-        #expect(line(nil).showsLogo)
-        #expect(line(.noSignal).showsLogo)
-        #expect(!line(.serverUnreachable).showsLogo)
-        #expect(line(.syncing).showsLogo)
-    }
-    
     @Test("A chat from no other app has a line only while there is something to say")
     func noApp() {
         #expect(line(nil, platform: .unknown).text == nil)

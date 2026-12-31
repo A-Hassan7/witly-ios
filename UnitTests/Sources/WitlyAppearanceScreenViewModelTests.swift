@@ -157,6 +157,31 @@ struct WitlyThemeContrastTests {
         }
     }
     
+    /// What the Make sheet writes, and a main button that waits for something.
+    @Test
+    func theMakeSheetCanBeRead() {
+        var pairs = [(WitlyTokens.onInactive, WitlyTokens.inactive), (WitlyTokens.ink, WitlyTokens.Make.quote)]
+        for background in [WitlyTokens.input, WitlyTokens.Make.note] {
+            pairs += [WitlyTokens.ink, WitlyTokens.Make.quiet, WitlyTokens.danger].map { ($0, background) }
+            pairs += WitlyAccent.allCases.map { ($0.text, background) }
+        }
+        for style in Self.styles {
+            for (index, (text, background)) in pairs.enumerated() {
+                #expect(contrast(rgb(text, style), rgb(background, style)) >= Self.minimum, "pair \(index), \(style.rawValue)")
+            }
+        }
+    }
+    
+    @Test
+    func theQuietButtonsOfASmallCardCanBeRead() {
+        for style in Self.styles {
+            for text in [WitlyTokens.ink, WitlyTokens.danger] {
+                #expect(contrast(rgb(text, style), rgb(WitlyTokens.quietButton, style)) >= Self.minimum, "\(style.rawValue)")
+            }
+            #expect(contrast(rgb(WitlyTokens.muted, style), rgb(WitlyTokens.input, style)) >= Self.minimum)
+        }
+    }
+    
     /// What Element's screens write, on what they write it on.
     @Test(arguments: WitlyAccent.allCases)
     func everyScreenCanBeReadInTheFourColours(accent: WitlyAccent) {

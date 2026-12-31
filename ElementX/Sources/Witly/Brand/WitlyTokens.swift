@@ -88,6 +88,8 @@ nonisolated enum WitlyTokens {
     static let muted = Color(witlyLight: 0x61656D, dark: 0xB7B8C0)
     /// Cancel in a question with a red button, under a white word. Never the accent.
     static let quietFill = Color(witlyLight: 0x61656D, dark: 0x61656D)
+    /// The buttons of a small card on `input`, each with a word in `ink` or `danger`.
+    static let quietButton = Color(witlyLight: 0xEDEFF2, dark: 0x424550)
     /// Lines between rows.
     static let edge = Color(witlyLight: 0xE6E6E7, dark: 0x303136)
     /// Groups, tiles and quiet buttons.
@@ -105,16 +107,40 @@ nonisolated enum WitlyTokens {
     static let danger = Color(witlyLight: 0xBB2429, dark: 0xFF9698)
     /// The fill of the button that deletes or blocks. Its text is white.
     static let destroy = Color(witlyHex: 0xB9202C)
+    /// A main button that does nothing yet. To be seen on a page and on a sheet.
+    static let inactive = Color(witlyLight: 0xEDEFF2, dark: 0x393B42)
+    static let onInactive = Color(witlyLight: 0x585B62, dark: 0xC4C6CD)
     /// The fill of a switch that is off.
     static let switchOff = Color(witlyHex: 0x888A92).opacity(0.47)
+    /// The line around a menu.
+    static let menuEdge = Color(witlyHex: 0x888888).opacity(0.13)
     /// Behind an open sheet.
     static let scrim = Color(witlyHex: 0x11131A).opacity(0.32)
+    /// Behind a small card, whose page has to stay easy to see.
+    static let veil = Color(witlyHex: 0x11131A).opacity(0.125)
     
     /// An open chat, which is a little darker in dark mode than the other screens. The other colours are the same there.
     enum Chat {
         static let paper = Color(witlyLight: 0xFFFFFF, dark: 0x0E0F11)
         static let field = Color(witlyLight: 0xEDEFF2, dark: 0x212328)
         static let wall = Color(witlyLight: 0xF5F2EE, dark: 0x121315)
+    }
+    
+    /// Only for the Make sheet, whose page is `input`.
+    enum Make {
+        /// Behind what is written.
+        static let note = Color(witlyLight: 0xF3F4F6, dark: 0x0F1013)
+        static let quote = Color(witlyLight: 0xEDEFF2, dark: 0x424550)
+        /// What is not written yet, the price, and other small lines.
+        static let quiet = WitlyTokens.onInactive
+        /// Behind the emoji of an idea, in turn. The same in light and dark, as pictures are.
+        static let grounds = [Color(witlyHex: 0xFFAF8C), Color(witlyHex: 0xA896EF), Color(witlyHex: 0xA6E4DC),
+                              Color(witlyHex: 0xFFCB55), Color(witlyHex: 0xA2C9FF), Color(witlyHex: 0xF6ABC3)]
+        static let onGround = Color(witlyHex: 0x251F36)
+        static let corner: CGFloat = 29
+        static let edge: CGFloat = 20
+        static let noteCorner: CGFloat = 20
+        static let kindChange = Animation.easeInOut(duration: 0.15)
     }
     
     /// Only for What Witly knows. The square behind an icon is the same colour at 15%.
@@ -147,7 +173,7 @@ nonisolated enum WitlyTokens {
         /// The headline of Welcome and of the other entry pages, and the page title on Chats and You.
         static let pageTitle = Font.compound.headingXLBold
         /// The page title on Ask Witly.
-        static let askTitle = Font.compound.headingLGBold
+        static let askTitle = Font.compound.headingMDBold
         /// The name in chat info, and the message on an empty or quiet page.
         static let message = Font.compound.headingMDBold
         /// The title of a dialog and of the Make sheet.
@@ -158,8 +184,10 @@ nonisolated enum WitlyTokens {
         static let barTitle = Font.compound.bodyLG.bold()
         /// Rows, bubbles and fields.
         static let body = Font.compound.bodyLG
-        /// The name in a row, and buttons.
+        /// The name in a row, and the smaller buttons.
         static let bodyStrong = Font.compound.bodyLGSemibold
+        /// The main button, and the last line of a sum.
+        static let mainButton = Font.compound.headingSMSemibold
         /// The preview in a chat row.
         static let preview = Font.compound.bodyMD
         /// The heading of a group, and chips.
@@ -211,13 +239,15 @@ nonisolated enum WitlyTokens {
         static let insideRowHorizontal: CGFloat = 14
     }
     
-    /// With Reduce Motion none of these is used: what changes is swapped at once.
+    /// With Reduce Motion none of these is used, except `dubRow(reduceMotion:)`: what changes is swapped at once.
     enum Motion {
         /// Once, when the mascot gets an idea.
         static let wink: TimeInterval = 0.5
-        /// From the start of the wink to that of all that comes with the idea: the card, its moods, the stickers and the room for them.
-        /// `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
-        static let cardDelay: TimeInterval = 0.42
+        /// From the moment the mascot gets the idea to that of all that comes with it: the card, its moods, the stickers and the room for them.
+        /// The mascot is at the top of its hop then. `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
+        static let cardDelay: TimeInterval = 0.29
+        /// The same after a tap on the mascot, from when the finger lifts. That hop is shorter. With Reduce Motion the card waits for neither.
+        static let cardDelayAfterTap: TimeInterval = 0.14
         /// The idea card grows out of the mascot. It starts while the mascot still winks.
         static let cardGrows = Animation.timingCurve(0.3, 1.35, 0.5, 1, duration: 0.55)
         /// The card goes from the accent to the colour of the page meanwhile.
@@ -226,6 +256,11 @@ nonisolated enum WitlyTokens {
         static let cardRoom = Animation.easeOut(duration: 0.25)
         /// The row of moods under the card, from the same moment.
         static let moodsCome = Animation.easeIn(duration: 0.25)
+        /// Another row comes in place of the one under the card. With Reduce Motion it only fades.
+        static func dubRow(reduceMotion: Bool) -> Animation {
+            reduceMotion ? .easeInOut(duration: 0.12) : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.21)
+        }
+        
         /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
         static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70
@@ -235,6 +270,8 @@ nonisolated enum WitlyTokens {
         static let sheet = Animation.easeOut(duration: 0.19)
         static let sheetOffset: CGFloat = 20
         static let toggle = Animation.easeInOut(duration: 0.18)
+        /// A menu unfolds from what was tapped or held.
+        static let menu = Animation.easeOut(duration: 0.2)
         /// One loop of the "z" of the dozing mascot.
         static let doze: TimeInterval = 3.7
         /// One loop of a dot of the thinking mascot. Each starts `thinkingDotDelay` after the one before.

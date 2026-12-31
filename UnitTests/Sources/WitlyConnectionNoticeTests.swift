@@ -184,13 +184,15 @@ struct WitlyConnectionNoticeTests {
     
     // MARK: - The two lines in a chat's top bar
     
-    @Test("Both lines grow with the text, and the second one stops first")
+    @Test("Both lines grow with the text, the name up to 19, and where not both have room the second one stops first")
     func titleSizes() {
         // Not a fixed height: the lines are taller if the iPhone also has a language such as Thai or Hindi, and less fits then.
-        let height = WitlyChatTitleSizes.height(name: .xxxLarge, line: .xLarge)
+        let height = WitlyChatTitleSizes.height(name: .xLarge, line: .xLarge)
         #expect(WitlyChatTitleSizes(for: .large, height: height) == .init(name: .large, line: .large))
         #expect(WitlyChatTitleSizes(for: .xLarge, height: height) == .init(name: .xLarge, line: .xLarge))
-        #expect(WitlyChatTitleSizes(for: .xxxLarge, height: height) == .init(name: .xxxLarge, line: .xLarge))
+        #expect(WitlyChatTitleSizes(for: .xxxLarge, height: height) == .init(name: .xLarge, line: .xLarge))
+        let full = WitlyChatTitleSizes.height(name: .xLarge, line: .large)
+        #expect(WitlyChatTitleSizes(for: .xLarge, height: full) == .init(name: .xLarge, line: .large))
     }
     
     @Test("They never get smaller than usual or higher than the bar, and don't grow on at the accessibility sizes")

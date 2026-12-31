@@ -366,7 +366,7 @@ struct WitlyChatInfoScreen: View {
             .overlay(alignment: .topTrailing) {
                 if isNew {
                     Circle()
-                        .fill(WitlyTokens.ink)
+                        .fill(accent.text)
                         .frame(width: 8, height: 8)
                         .padding(14)
                 }

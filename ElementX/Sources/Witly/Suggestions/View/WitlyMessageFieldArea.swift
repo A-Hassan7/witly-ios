@@ -16,10 +16,6 @@ struct WitlyMessageFieldArea: View {
         Group {
             WitlyIdeasRoom(viewModel: viewModel)
             
-            if WitlyRedesign.showsCreations {
-                WitlyDeliveryContainer(viewModel: viewModel)
-            }
-            
             // Up here and not in the composer, so that it doesn't separate the suggestions from the composer beneath them.
             if !isRoomEncrypted {
                 notEncryptedNotice

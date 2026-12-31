@@ -20,6 +20,8 @@ final class WitlyKnowsLoader {
     private(set) var changeCount = 0
     /// For what else holds something that was forgotten. `WitlyAssistant` sets it.
     @ObservationIgnored var onForgotten: () async -> Void = { }
+    /// A draft used credits. `WitlyAssistant` sets it.
+    @ObservationIgnored var onDrafted: () async -> Void = { }
     /// The chat in which something was forgotten, or may have been.
     @ObservationIgnored let forgottenRooms = PassthroughSubject<String, Never>()
     
@@ -172,7 +174,9 @@ final class WitlyKnowsLoader {
     
     /// Asks Witly for a draft. Nothing is saved.
     func draft(of note: WitlyKnowsNote) async throws -> String {
-        try await service.describe(note.kind, roomID: note.roomID).trimmingCharacters(in: .whitespacesAndNewlines)
+        let draft = try await service.describe(note.kind, roomID: note.roomID).trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { await onDrafted() }
+        return draft
     }
     
     /// The date of the newest line on a chat's page. The lines themselves are not kept, as this also runs outside the lock.

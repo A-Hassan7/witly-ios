@@ -53,6 +53,14 @@ enum WitlyChatAction: Hashable {
         }
     }
     
+    /// For VoiceOver in the menu of a held chat, as chat info says it below its buttons.
+    var hint: String? {
+        switch self {
+        case .favourite, .mute: UntranslatedL10n.screenWitlyChatInfoOnlyWitly
+        default: nil
+        }
+    }
+    
     /// In red, as in chat info.
     var isDanger: Bool {
         if case .remove = self {

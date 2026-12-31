@@ -98,11 +98,11 @@ struct WitlyKnowsTraceTests {
         #expect(WitlyAssistant.inert().conversation(for: .inbox).traceSubject(of: answer, in: UUID()) == nil)
         
         // Witly may know more now than when it gave a past answer.
-        conversation.open(id: "past", roomID: sam, entries: [.init(type: "answer", text: "Friday", sources: answer.sources)])
+        conversation.open(id: "past", roomID: sam, saved: .init(entries: [.init(type: "answer", text: "Friday", sources: answer.sources)]))
         #expect(conversation.entries.allSatisfy { conversation.traceSubject(of: answer, in: $0.id) == nil })
         #expect(conversation.traceSubject(of: answer, in: UUID()) != nil)
         // One about all chats.
-        conversation.open(id: "past", roomID: nil, entries: [])
+        conversation.open(id: "past", roomID: nil, saved: .init(entries: []))
         #expect(conversation.traceSubject(of: answer, in: UUID()) == nil)
     }
     

@@ -175,32 +175,168 @@ final class WitlyMadeUpFlirtingUnknownScreen: WitlyMadeUpFlirtingNoChatsScreen {
     }
 }
 
-/// The page with the check before Witly is turned off.
-final class WitlyMadeUpInChatTurnOffScreen: WitlyMadeUpScreen {
+/// The page with the check before Witly is turned off. What Witly learned here goes.
+class WitlyMadeUpInChatTurnOffScreen: WitlyMadeUpScreen {
     override class var name: String {
         "in-chat-turn-off"
     }
     
+    fileprivate var service: WitlyPreviewContextService {
+        .init(offCheckResult: .init(code: "1", things: 23, media: ["photo": 3], aboutYou: 2, askAnswers: 1))
+    }
+    
+    /// Whether the button is tapped too.
+    fileprivate var confirms: Bool {
+        false
+    }
+    
     override var view: AnyView {
         WitlyMadeUp.scrollIfAsked()
-        let model = WitlyInChatModel(roomID: WitlyMadeUp.chats[0].id, assistant: WitlyMadeUp.assistant(), apiClient: .init(session: WitlySession()))
+        let model = WitlyInChatModel(roomID: WitlyMadeUp.chats[0].id, assistant: WitlyMadeUp.assistant(service: service), apiClient: .init(session: WitlySession()))
+        let confirms = confirms
         return AnyView(ElementNavigationStack {
             WitlyInChatScreen(model: model)
-                .task { model.chatSwitch.set(false) }
+                .task {
+                    model.chatSwitch.set(false)
+                    guard confirms, let check = model.chatSwitch.check else { return }
+                    await check.check()
+                    await check.forget()
+                }
         })
     }
 }
 
-/// What ⋯ in a chat opens.
-final class WitlyMadeUpChatMenuScreen: WitlyMadeUpScreen {
+final class WitlyMadeUpInChatTurnOffOneScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-one"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(offCheckResult: .init(code: "1", things: 1))
+    }
+}
+
+/// Witly learned nothing here, but other things go.
+final class WitlyMadeUpInChatTurnOffOtherScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-other"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(offCheckResult: .init(code: "1", media: ["photo": 3], aboutYou: 2, askAnswers: 1))
+    }
+}
+
+final class WitlyMadeUpInChatTurnOffNothingScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-nothing"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(offCheckResult: .init(code: "1"))
+    }
+}
+
+/// The check never ends.
+final class WitlyMadeUpInChatTurnOffCheckingScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-checking"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(isStuck: true)
+    }
+}
+
+final class WitlyMadeUpInChatTurnOffCheckFailedScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-check-failed"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(error: AGChatAPIError(status: 503, detail: ""))
+    }
+}
+
+final class WitlyMadeUpInChatTurnOffOfflineScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-offline"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(error: URLError(.notConnectedToInternet))
+    }
+}
+
+/// The check worked, and turning off didn't.
+final class WitlyMadeUpInChatTurnOffFailedScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-failed"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(forgetError: AGChatAPIError(status: 503, detail: ""))
+    }
+    
+    override fileprivate var confirms: Bool {
+        true
+    }
+}
+
+/// The same without an answer, so that it may have worked.
+final class WitlyMadeUpInChatTurnOffUnconfirmedScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-unconfirmed"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(forgetError: URLError(.networkConnectionLost))
+    }
+    
+    override fileprivate var confirms: Bool {
+        true
+    }
+}
+
+/// Priya's chat with the menu of ⋯ open. With `WITLY_LOOK=1` it has the picture of the chat, as in the app.
+class WitlyMadeUpChatMenuScreen: WitlyMadeUpScreen {
     override class var name: String {
         "chat-menu"
     }
     
+    fileprivate var highlighted: WitlyChatMenuItem? {
+        nil
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpSheet(background: WitlyTokens.wall) { close in
-            WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in close() }
-        })
+        AnyView(WitlyMadeUpChatMenuView(highlighted: highlighted))
+    }
+}
+
+/// The same with the finger that held ⋯ over a row.
+final class WitlyMadeUpChatMenuSlideScreen: WitlyMadeUpChatMenuScreen {
+    override class var name: String {
+        "chat-menu-slide"
+    }
+    
+    override fileprivate var highlighted: WitlyChatMenuItem? {
+        .media
+    }
+}
+
+private struct WitlyMadeUpChatMenuView: View {
+    let highlighted: WitlyChatMenuItem?
+    @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
+    
+    var body: some View {
+        chat.screen
+            .task {
+                await chat.waitUntilOpen()
+                chat.suggestions.openChatMenu()
+                if let highlighted {
+                    chat.suggestions.chatMenuSlide.show(highlighted)
+                }
+            }
     }
 }
 #endif

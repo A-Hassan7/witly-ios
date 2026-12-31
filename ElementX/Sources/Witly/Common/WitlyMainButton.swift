@@ -6,12 +6,16 @@
 import SwiftUI
 
 /// The main button of a page or a sheet in the redesign: as wide as it can be, in the colour the user chose, or `isCompact` in
-/// a message in the middle of a page. While it is inactive it is grey. Today's screens have `WitlyPrimaryButton`.
+/// a message in the middle of a page, where it is a little smaller. While it is inactive it is grey. Today's screens have `WitlyPrimaryButton`.
 struct WitlyMainButton: View {
     let title: String
+    /// The name of a symbol before the title.
+    var icon: String?
     var isBusy = false
     /// Only as wide as its title, which still wraps where it doesn't fit.
     var isCompact = false
+    /// Grey as if it was inactive, though a tap still says what is missing.
+    var isIncomplete = false
     let action: () -> Void
     
     var body: some View {
@@ -19,11 +23,15 @@ struct WitlyMainButton: View {
             HStack(spacing: 8) {
                 if isBusy {
                     ProgressView()
+                } else if let icon {
+                    Image(systemName: icon)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .accessibilityHidden(true)
                 }
                 Text(title)
             }
         }
-        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact))
+        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
     }
 }
 
@@ -33,33 +41,50 @@ struct WitlyMainButtonStyle: ButtonStyle {
     /// For the button that deletes or blocks.
     var isDestructive = false
     var isCompact = false
+    var isIncomplete = false
     
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.witlyAccent) private var accent
     
     func makeBody(configuration: Configuration) -> some View {
-        let colors = colors(isEnabled: isEnabled, accent: accent)
+        let colors = colors(isEnabled: isEnabled && !isIncomplete, accent: accent)
         configuration.label
-            .font(WitlyTokens.Fonts.bodyStrong)
+            .witlyMainButtonSize(isCompact: isCompact)
             .foregroundStyle(colors.text)
             .tint(colors.text)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 48)
-            .background(colors.fill, in: .capsule)
-            .contentShape(.capsule)
+            .background(colors.fill, in: shape)
+            .contentShape(shape)
             .opacity(configuration.isPressed ? 0.68 : 1)
+    }
+    
+    /// Round ends for a single line. With more lines a capsule would be so round that the first and the last one stick out of it.
+    private var shape: RoundedRectangle {
+        .init(cornerRadius: 27)
     }
     
     func colors(isEnabled: Bool, accent: WitlyAccent) -> (text: Color, fill: Color) {
         if !isEnabled {
-            (WitlyTokens.muted, WitlyTokens.field)
+            (WitlyTokens.onInactive, WitlyTokens.inactive)
         } else if isDestructive {
             (.white, WitlyTokens.destroy)
         } else {
             (accent.onFill, accent.fill)
         }
+    }
+}
+
+extension View {
+    /// Makes a title as large as `WitlyMainButton` with it. Also for what keeps the button's room before it comes.
+    func witlyMainButtonSize(isCompact: Bool = false) -> some View {
+        font(isCompact ? WitlyTokens.Fonts.bodyStrong : WitlyTokens.Fonts.mainButton)
+            .multilineTextAlignment(.center)
+            // A page without room must not cut a long title. It takes the lines that it needs.
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: isCompact ? 48 : 53)
+            // The fill too: where there is no room, a frame with only a least height is lower than what is in it.
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -71,7 +96,9 @@ struct WitlyMainButton_Previews: PreviewProvider {
             WitlyMainButton(title: "Save") { }
             WitlyMainButton(title: "Save") { }.disabled(true)
             WitlyMainButton(title: "Save", isBusy: true) { }.disabled(true)
+            WitlyMainButton(title: "Save", isIncomplete: true) { }
             WitlyMainButton(title: "Try again", isCompact: true) { }
+            WitlyMainButton(title: "Connect another app") { }.frame(width: 150)
             Button("Forget everything") { }.buttonStyle(WitlyMainButtonStyle(isDestructive: true))
         }
         .padding()

@@ -170,16 +170,6 @@ struct WitlyIdeaDeckTests {
     
     // MARK: - The row
     
-    @Test("The row is as wide as its moods, until the stickers need the room", arguments: [(150, 150), (900, 330)] as [(CGFloat, CGFloat)])
-    func rowWidth(needed: CGFloat, shown: CGFloat) {
-        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
-        render(WitlyMoodRowLayout {
-            Stretchy(needed: needed, measured: measured) { Color.red }
-        }
-        .frame(width: 400))
-        #expect(measured.withLock { $0 }?.width == shown)
-    }
-    
     @Test("A long name wraps where the row ends, and a short one stays as it is", arguments: [(80, 80), (500, 268)] as [(CGFloat, CGFloat)])
     func longName(needed: CGFloat, shown: CGFloat) {
         let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
@@ -386,7 +376,6 @@ struct WitlyMoodTests {
         try await Task.sleep(for: .milliseconds(100))
         #expect(MoodURLProtocol.server.asked.count == 1)
         #expect(viewModel.moodInProgress == nil)
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
     }
     
     // MARK: - One more
@@ -486,7 +475,7 @@ struct WitlyMoodTests {
         card.rowHeights[.note] = 170
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
         viewModel.fieldMascotTapped()
         #expect(card.note == nil)
@@ -690,7 +679,7 @@ struct WitlyMoodTests {
         #expect(composer.context.composerFocused)
         #expect(card.hasWaitingNote)
         #expect(card.noteToSay == .outOfCredits)
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
         if isTyping {
             composer.context.plainComposerText = .init(string: "My own words, and more")
@@ -813,7 +802,7 @@ struct WitlyMoodTests {
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Reply ideas")
         viewModel.fieldMascotTapped()
         #expect(viewModel.isMascotMenuPresented)
     }
@@ -844,7 +833,7 @@ struct WitlyMoodTests {
         #expect(viewModel.fieldMascot == .idea)
         guard !comesBack else { return }
         
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         viewModel.fieldMascotTapped()
         #expect(viewModel.isIdeaShowing)
         #expect(composer.context.plainComposerText.string == (isTyping ? draft + " and more" : draft))
@@ -884,14 +873,14 @@ struct WitlyMoodTests {
         try await waitUntil { viewModel.state.phase == .ready }
         let draft = NSAttributedString(string: "Give me teh", attributes: [.link: URL(filePath: "/a")])
         composer.context.plainComposerText = draft
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
         viewModel.fieldMascotTapped()
         viewModel.ideaCard?.roomHeight = 300
         viewModel.cardIsThere()
         #expect(composer.context.plainComposerText == draft)
         #expect(viewModel.isIdeaShowing)
-        #expect(viewModel.fieldMascotLabel == "Put away")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Put Dub away")
         
         // The keyboard corrects the last word as it goes.
         composer.context.plainComposerText = .init(string: "Give me the")
@@ -903,16 +892,7 @@ struct WitlyMoodTests {
         composer.context.composerFocused = true
         composer.context.plainComposerText = .init(string: "Give me the cape")
         #expect(!viewModel.isIdeaShowing)
-        #expect(viewModel.fieldMascotLabel == "Reply ideas")
-    }
-    
-    @Test("A tap that costs credits says so at once, for a moment")
-    func saysUsesCredits() async throws {
-        let viewModel = try await finishedRound(creditsStay: .milliseconds(200))
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
-        viewModel.moodTapped(Self.mood("dry"))
-        #expect(viewModel.ideaCard?.saysUsesCredits == true)
-        try await waitUntil { viewModel.ideaCard?.saysUsesCredits == false }
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
     }
     
     @Test("Nothing is asked for in a chat that is only for reading by now, or where Witly was switched off", arguments: [true, false])
@@ -927,7 +907,6 @@ struct WitlyMoodTests {
         viewModel.refreshIdea()
         #expect(viewModel.moodInProgress == nil)
         #expect(viewModel.state.phase == .ready)
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
@@ -1078,9 +1057,7 @@ struct WitlyMoodTests {
         MoodURLProtocol.server.moodsLeft = ["kind"]
         let viewModel = try await finishedRound()
         viewModel.moodTapped(Self.mood("dry"))
-        #expect(viewModel.ideaCard?.saysUsesCredits == true)
         try await waitUntil { viewModel.moodInProgress == nil }
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         #expect(viewModel.ideaCard?.note == .moodGone)
         #expect(viewModel.idea?.text == "First")
         #expect(viewModel.isIdeaShowing)
@@ -1111,9 +1088,7 @@ struct WitlyMoodTests {
         MoodURLProtocol.server.moreStatus = 402
         let viewModel = try await finishedRound()
         viewModel.moodTapped(Self.mood("dry"))
-        #expect(viewModel.ideaCard?.saysUsesCredits == true)
         try await waitUntil { viewModel.moodInProgress == nil }
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         #expect(viewModel.ideaCard?.note == .outOfCredits)
         #expect(viewModel.assistant.credits.isUsedUp)
         #expect(viewModel.state.phase == .ready)
@@ -1144,9 +1119,9 @@ struct WitlyMoodTests {
           arguments: [(1, 2), (300, 3)] as [(TimeInterval, Int)])
     func lostOneMore(later: TimeInterval, asked: Int) async throws {
         MoodURLProtocol.server.moreLosses = 1
-        let viewModel = try await finishedRound(creditsStay: .milliseconds(1))
+        let viewModel = try await finishedRound()
         viewModel.moodTapped(Self.mood("dry"))
-        try await waitUntil { viewModel.moodInProgress == nil && viewModel.ideaCard?.saysUsesCredits == false }
+        try await waitUntil { viewModel.moodInProgress == nil }
         #expect(viewModel.ideaCard?.note == .failed)
         #expect(viewModel.state.cards.count == 3)
         #expect(MoodURLProtocol.server.asked.count == 2)
@@ -1154,7 +1129,6 @@ struct WitlyMoodTests {
         clock.now += later
         viewModel.tryAgain()
         #expect(viewModel.moodInProgress == "dry")
-        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 3), "only when it costs some")
         try await waitUntil { viewModel.moodInProgress == nil }
         #expect(viewModel.idea?.text == "One more")
         #expect(MoodURLProtocol.server.asked.count == asked)
@@ -1180,7 +1154,6 @@ struct WitlyMoodTests {
         clock.now += later
         viewModel.tryAgain()
         #expect(viewModel.state.phase == .generating)
-        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 2), "only when it costs some")
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
@@ -1243,10 +1216,8 @@ struct WitlyMoodTests {
         #expect(viewModel.state.phase == .generating)
         try await waitUntil { viewModel.state.phase == .failed }
         #expect(MoodURLProtocol.server.asked.count == 1)
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         
         viewModel.tryAgain()
-        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 2), "only when it costs some")
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(MoodURLProtocol.server.asked.count == asked)
     }
@@ -1286,7 +1257,7 @@ struct WitlyMoodTests {
     @Test("The menu refreshes the idea in its mood, and only once")
     func menuRefresh() async throws {
         let viewModel = try await finishedRound()
-        viewModel.fieldMascotHeld()
+        viewModel.openMascotMenu()
         #expect(viewModel.isMascotMenuPresented)
         viewModel.choose(.row(.idea))
         viewModel.choose(.hint("Second tap"))
@@ -1377,7 +1348,7 @@ struct WitlyMoodTests {
     @Test("Closing the menu without a choice asks for nothing")
     func menuClosed() {
         let viewModel = makeViewModel()
-        viewModel.fieldMascotTapped()
+        viewModel.openMascotMenu()
         viewModel.isMascotMenuPresented = false
         viewModel.mascotMenuClosed()
         #expect(viewModel.state.phase == .idle)
@@ -1437,6 +1408,16 @@ struct WitlyMoodTests {
     
     private final class Clock {
         var now = Date.now
+        /// Once this is true, the server no longer has what it was asked for before.
+        var isTooLate: (() -> Bool)?
+        
+        func read() -> Date {
+            if isTooLate?() == true {
+                isTooLate = nil
+                now += 300
+            }
+            return now
+        }
     }
     
     private static func mood(_ id: String) -> WitlyMood {
@@ -1465,17 +1446,17 @@ struct WitlyMoodTests {
     }
     
     /// The card has been there for a second, so a tap on a mood counts.
-    private func finishedRound(timelineController: TimelineControllerMock = .init(.init()),
-                               creditsStay: Duration = WitlyTokens.Stay.shortMessage) async throws -> WitlyRoomSuggestionsViewModel {
-        let viewModel = makeViewModel(timelineController: timelineController, creditsStay: creditsStay)
+    private func finishedRound(timelineController: TimelineControllerMock = .init(.init()), assistant: WitlyAssistant? = nil,
+                               lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel(timelineController: timelineController, assistant: assistant, lowCreditsStay: lowCreditsStay)
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         clock.now += 1
         return viewModel
     }
     
-    private func makeViewModel(timelineController: TimelineControllerMock = .init(.init()),
-                               creditsStay: Duration = WitlyTokens.Stay.shortMessage,
+    private func makeViewModel(timelineController: TimelineControllerMock = .init(.init()), assistant: WitlyAssistant? = nil,
+                               lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo,
                                keyboardWait: Duration = .seconds(0.7)) -> WitlyRoomSuggestionsViewModel {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MoodURLProtocol.self]
@@ -1486,22 +1467,942 @@ struct WitlyMoodTests {
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),
                                              styleControlsStore: WitlyStyleControlsStore(),
-                                             ideaCard: .init(composer: composer.context, creditsStay: creditsStay, keyboardWait: keyboardWait),
-                                             now: { [clock] in clock.now })
+                                             assistant: assistant ?? .inert(),
+                                             ideaCard: .init(composer: composer.context, lowCreditsStay: lowCreditsStay, keyboardWait: keyboardWait),
+                                             now: { [clock] in clock.read() })
     }
 }
 
-// MARK: - The row beside the stickers
+// MARK: - AI credits
 
 extension WitlyMoodTests {
-    @Test("A full row of moods starts 82 from the safe area, also without stickers, and ends 12 before the other side",
+    /// What the server says is left.
+    private final class Balance {
+        /// Nil if it can't be counted.
+        var remaining: Int?
+        private(set) var loads = 0
+        
+        init(_ remaining: Int?) {
+            self.remaining = remaining
+        }
+        
+        var assistant: WitlyAssistant {
+            .inert { [self] in
+                loads += 1
+                return .init(tokensRemaining: remaining, tokensAllocated: remaining == nil ? nil : 2_000_000, lastResetAt: nil, resetPeriod: "month")
+            }
+        }
+    }
+    
+    /// One more idea, until its credits are counted.
+    private func oneMore(_ number: Int, in viewModel: WitlyRoomSuggestionsViewModel, _ balance: Balance) async throws {
+        clock.now += 1
+        MoodURLProtocol.server.more = Self.card("more:\(number)", "More \(number)", mood: "dry")
+        let loads = balance.loads
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.idea?.text == "More \(number)" && balance.loads == loads + 1 }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    
+    @Test("With plenty of credits, or a balance that nobody knows, no idea says anything about them", arguments: [nil, 20000, 1_900_000] as [Int?])
+    func plentyOfCredits(remaining: Int?) async throws {
+        let balance = Balance(remaining)
+        let viewModel = try await finishedRound(assistant: balance.assistant)
+        try await waitUntil { balance.loads == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        
+        try await oneMore(1, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        #expect(balance.loads == 2, "once for each thing that used some")
+    }
+    
+    @Test("It says once that they run low, then once a day at most, and again when they run low after a refill")
+    func creditsRunLow() async throws {
+        let balance = Balance(25000)
+        let viewModel = try await finishedRound(assistant: balance.assistant)
+        try await waitUntil { balance.loads == 1 }
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        
+        balance.remaining = 19999
+        try await oneMore(1, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true)
+        viewModel.openCredits()
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false, "the user went to see them")
+        
+        balance.remaining = 15000
+        try await oneMore(2, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false, "not on every idea")
+        clock.now += 23 * 60 * 60
+        try await oneMore(3, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        clock.now += 60 * 60
+        try await oneMore(4, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true, "the next day")
+        viewModel.ideaCard?.putLowCreditsAway()
+        
+        balance.remaining = 2_000_000
+        try await oneMore(5, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        balance.remaining = 10000
+        try await oneMore(6, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true)
+    }
+    
+    @Test("A round of the first ideas says it as well, for a moment")
+    func roundRunsLow() async throws {
+        let viewModel = try await finishedRound(assistant: Balance(12000).assistant, lowCreditsStay: .milliseconds(300))
+        try await waitUntil { viewModel.ideaCard?.saysCreditsAreLow == true }
+        try await waitUntil { viewModel.ideaCard?.saysCreditsAreLow == false }
+    }
+    
+    @Test("Under a sheet it isn't said, and the next idea can still say it")
+    func lowUnderASheet() async throws {
+        let balance = Balance(12000)
+        let assistant = balance.assistant
+        assistant.isPanelPresented = true
+        let viewModel = try await finishedRound(assistant: assistant)
+        try await waitUntil { balance.loads == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        
+        assistant.isPanelPresented = false
+        try await oneMore(1, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true)
+    }
+    
+    @Test("While no card is up it isn't said, and once a tap brings the card it is")
+    func lowWithoutACard() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.isChatAtBottom = false
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!viewModel.isIdeaShowing)
+        #expect(!card.saysCreditsAreLow)
+        
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        viewModel.cardIsThere()
+        #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("The line about low credits takes its height from the card's room, and stays away where the card or the row would have to go")
+    func roomForLowCredits() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        card.leastHeight = 48
+        card.fieldHeight = 60
+        card.lowCreditsHeight = 66
+        card.roomHeight = 460
+        #expect(card.maxHeight(isOnSide: false) == 240)
+        card.sayCreditsAreLow()
+        #expect(card.isLowCreditsLineThere)
+        #expect(try abs(#require(card.maxHeight(isOnSide: false)) - 200.4) < 0.01)
+        
+        // The card and its row need 104, which is 60% of 173.4.
+        card.roomHeight = 60 + 66 + 174
+        #expect(card.isLowCreditsLineThere)
+        #expect(card.hasRoomForMoods(isOnSide: false))
+        card.roomHeight = 60 + 66 + 173
+        #expect(!card.isLowCreditsLineThere)
+        #expect(card.hasRoomForMoods(isOnSide: false))
+        // The row isn't there anyway, so only the card counts.
+        card.roomHeight = 60 + 66 + 66
+        #expect(!card.hasRoomForMoods(isOnSide: false))
+        #expect(card.isLowCreditsLineThere)
+        card.roomHeight = 60 + 66 + 65
+        #expect(!card.isLowCreditsLineThere)
+        #expect(viewModel.isIdeaShowing)
+        
+        card.roomHeight = 460
+        card.expectIdea()
+        card.roundEnded(with: .failed)
+        #expect(!card.isLowCreditsLineThere, "what there is to say to a tap comes first")
+    }
+    
+    @Test("VoiceOver says the name of the chosen mascot", arguments: [(.dub, "Dub"), (.bloom, "Bloom"), (.kit, "Kit"), (.mochi, "Mochi")] as [(WitlyMascot, String)])
+    func nameOfTheMascot(mascot: WitlyMascot, name: String) async throws {
+        let viewModel = try await finishedRound()
+        #expect(viewModel.fieldMascotLabel(mascot) == "Put \(name) away")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascotLabel(mascot) == "\(name), show reply ideas")
+    }
+    
+    @Test("The balance is asked for only once the round has ended, as the server takes the credits just before that")
+    func balanceAfterTheRound() async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        viewModel.generate()
+        try await waitUntil { !viewModel.state.suggestions.isEmpty }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(balance.loads == 0)
+        MoodURLProtocol.server.isLossHeld = false
+        try await waitUntil { viewModel.state.phase != .generating }
+    }
+    
+    @Test("Used up: the server isn't asked, the ideas stay, and once there are more the next tap makes one")
+    func usedUp() async throws {
+        let balance = Balance(5000)
+        let assistant = balance.assistant
+        let viewModel = try await finishedRound(assistant: assistant)
+        try await waitUntil { viewModel.ideaCard?.saysCreditsAreLow == true }
+        balance.remaining = 0
+        await assistant.credits.refresh()
+        
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        #expect(viewModel.moodInProgress == nil)
+        try await waitUntil { balance.loads == 3 }
+        viewModel.generate()
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.cards.count == 3)
+        try await waitUntil { balance.loads == 4 }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        // The other ideas of the round are free, which doesn't bring the credits back.
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.idea?.text == "Second")
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        viewModel.stepIdea(by: -1)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        
+        balance.remaining = 2_000_000
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.ideaCard?.note == nil }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        try await oneMore(1, in: viewModel, balance)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("The menu of the mascot says that there are no credits where it says else that an idea uses some")
+    func menuWithoutCredits() {
+        #expect(WitlyMascotMenuRow.idea.subtitle(hasNoCredits: true) == "Out of AI credits")
+        #expect(WitlyMascotMenuRow.idea.subtitle(hasNoCredits: false) == "Uses AI credits")
+        #expect(WitlyMascotMenuRow.ask.subtitle(hasNoCredits: true) == nil)
+    }
+    
+    @Test("A round that nobody asked for waits without a word until there are credits")
+    func automaticRoundWhileUsedUp() async throws {
+        let balance = Balance(0)
+        let assistant = balance.assistant
+        await assistant.credits.refresh()
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { balance.loads == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.ideaCard?.note == nil)
+        #expect(MoodURLProtocol.server.asked.isEmpty)
+        
+        balance.remaining = 2_000_000
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A refusal takes the notice away, for a round and for one more", arguments: [true, false])
+    func refusalTakesTheNoticeAway(isRound: Bool) async throws {
+        let viewModel = isRound ? makeViewModel() : try await finishedRound()
+        viewModel.ideaCard?.sayCreditsAreLow()
+        if isRound {
+            MoodURLProtocol.server.repliesEvents = "event: error\ndata: {\"code\":\"credit_exceeded\",\"message\":\"Token budget exceeded\"}\n\n"
+            viewModel.generate()
+        } else {
+            MoodURLProtocol.server.moreStatus = 402
+            viewModel.moodTapped(Self.mood("dry"))
+        }
+        try await waitUntil { viewModel.ideaCard?.note == .outOfCredits }
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        #expect(viewModel.assistant.credits.isUsedUp)
+    }
+}
+
+// MARK: - The row under the card
+
+extension WitlyMoodTests {
+    @Test("The first tap on the mascot makes one round, and says so until the first reply is there. After that a tap is free")
+    func firstTap() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isThinkingShowing)
+        #expect(viewModel.isCardThinking)
+        #expect(viewModel.fieldMascot == .think)
+        #expect(viewModel.fieldMascotLabel(.dub) == "Put Dub away")
+        #expect(viewModel.ideaCard?.row == .makeAndSuggestions)
+        
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isCardThinking)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.ideaCard?.row == .makeAndSuggestions)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A second tap while Witly thinks puts the card away and costs nothing more, and the reply waits")
+    func secondTap() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isThinkingShowing)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("Typing while Witly thinks puts the card away, and the reply waits")
+    func typingWhileThinking() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        composer.context.plainComposerText = .init(string: "My own words")
+        #expect(!viewModel.isThinkingShowing)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+    }
+    
+    @Test("Without credits a tap says so, and the server isn't asked")
+    func tapWithoutCredits() {
+        let assistant = WitlyAssistant.inert()
+        assistant.credits.requestWasRefused()
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(!viewModel.isThinkingShowing)
+        #expect(viewModel.ideaCard?.isOpen == false)
+        #expect(MoodURLProtocol.server.asked.isEmpty)
+    }
+    
+    @Test("When the round fails the card goes, and the line says so")
+    func failedWhileThinking() async throws {
+        MoodURLProtocol.server.repliesEvents = ""
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.ideaCard?.note == .failed }
+        #expect(!viewModel.isThinkingShowing)
+        #expect(viewModel.ideaCard?.isOpen == false)
+    }
+    
+    @Test("A tap swaps what is in the row, and each time the card comes the row starts with Make and Suggestions")
+    func rows() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.openMoods()
+        #expect(card.row == .moods)
+        #expect(viewModel.idea?.text == "First", "the reply stays")
+        card.show(.make)
+        #expect(card.row == .make)
+        
+        viewModel.fieldMascotTapped()
+        card.show(.moods)
+        viewModel.fieldMascotTapped()
+        #expect(card.row == .makeAndSuggestions)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("An idea that comes by itself brings the same row")
+    func rowOfAnAutomaticIdea() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        card.show(.make)
+        card.roundStarted(isAsked: false, isForNews: true)
+        #expect(!viewModel.isRowUp(isOnSide: false))
+        card.ideaArrived()
+        try await waitUntil { viewModel.isCardUp }
+        #expect(viewModel.isRowUp(isOnSide: false))
+        #expect(card.row == .makeAndSuggestions)
+    }
+    
+    @Test("Only a reply that rests with Make and Suggestions, with other moods behind it, may say that it can be swiped")
+    func replyToSwipe() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        try await waitUntil { viewModel.isCardUp }
+        #expect(viewModel.ideaToSwipe == viewModel.idea?.id)
+        let next = try #require(viewModel.nextIdea)
+        #expect(next.mood?.id != viewModel.idea?.mood?.id)
+        
+        viewModel.openMoods()
+        #expect(viewModel.ideaToSwipe == nil)
+        card.show(.makeAndSuggestions)
+        #expect(viewModel.ideaToSwipe != nil)
+        viewModel.stepIdea(by: 1)
+        #expect(viewModel.idea?.id == next.id)
+        #expect(viewModel.ideaToSwipe == next.id, "each reply has its own wait")
+        
+        composer.context.plainComposerText = .init(string: "My own words")
+        #expect(viewModel.ideaToSwipe == nil)
+    }
+    
+    @Test("A single mood has nothing to swipe to")
+    func oneMoodToSwipe() async throws {
+        MoodURLProtocol.server.repliesEvents = "event: suggestion\ndata: \(Self.card("r1:0", "First", mood: "dry"))\n\n"
+        let viewModel = try await finishedRound()
+        try await waitUntil { viewModel.isCardUp }
+        #expect(viewModel.nextIdea == nil)
+        #expect(viewModel.ideaToSwipe == nil)
+    }
+    
+    @Test("\"All\" makes one new round without the last hint, and not for the second of two quick taps on Suggestions")
+    func allMoods() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.giveHint("Tell him yes")
+        try await waitUntil { viewModel.state.phase == .ready }
+        clock.now += 1
+        
+        viewModel.openMoods()
+        viewModel.refreshAllMoods()
+        #expect(viewModel.state.phase == .ready)
+        
+        clock.now += 1
+        viewModel.refreshAllMoods()
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.isThinkingShowing)
+        #expect(viewModel.ideaCard?.row == .moods)
+        #expect(viewModel.rowMoods.map(\.id) == ["dry", "kind", "daft"], "those of the round before, until the new ones are there")
+        viewModel.refreshAllMoods()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.ideaCard?.row == .moods)
+        #expect(MoodURLProtocol.server.asked.count == 3)
+        let request = try #require(requests().last)
+        #expect(request["mood"] == nil)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String != "Tell him yes")
+    }
+    
+    @Test("\"All\" waits for the one more that is being made")
+    func allMoodsDuringOneMore() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.refreshAllMoods()
+        #expect(viewModel.moodInProgress == "dry")
+        #expect(viewModel.state.phase == .ready)
+        viewModel.stop()
+    }
+    
+    @Test("While the first replies are made the row has the moods of the catalog")
+    func moodsWhileThinking() async throws {
+        // The round starts and says nothing more.
+        MoodURLProtocol.server.replies = []
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        MoodURLProtocol.server.moodsLeft = ["kind", "dry"]
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.rowMoods.isEmpty)
+        viewModel.openMoods()
+        try await waitUntil { viewModel.rowMoods.map(\.id) == ["kind", "dry"] }
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.isRoundInProgress)
+        viewModel.stop()
+        MoodURLProtocol.server.isLossHeld = false
+    }
+    
+    @Test("A hint from the row makes a new round, and an empty one makes none")
+    func hintFromTheRow() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.openMoods()
+        viewModel.ideaCard?.show(.hint)
+        viewModel.giveHint("  ")
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.ideaCard?.row == .hint)
+        
+        viewModel.giveHint(" Tell him yes ")
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.ideaCard?.row == .moods)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        let request = try #require(requests().last)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
+    }
+    
+    @Test("A hint that is sent twice makes one round")
+    func hintSentTwice() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.openMoods()
+        card.show(.hint)
+        card.hint = "Tell him yes"
+        viewModel.giveHint(card.hint)
+        #expect(card.hint.isEmpty)
+        viewModel.giveHint("Tell him yes")
+        #expect(card.row == .moods)
+        #expect(card.hint.isEmpty)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("A hint waits while a round or one more idea is being made, and stays written", arguments: [true, false])
+    func hintWhileThinking(isRound: Bool) async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = isRound ? makeViewModel() : try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        if isRound {
+            viewModel.fieldMascotTapped()
+        } else {
+            viewModel.moodTapped(Self.mood("dry"))
+        }
+        card.show(.hint)
+        card.hint = "Tell him yes"
+        #expect(!viewModel.canGiveHint)
+        viewModel.giveHint(card.hint)
+        #expect(card.row == .hint)
+        #expect(card.hint == "Tell him yes")
+        
+        try await waitUntil { viewModel.canGiveHint }
+        #expect(MoodURLProtocol.server.asked.count == (isRound ? 1 : 2))
+        viewModel.giveHint(card.hint)
+        #expect(viewModel.state.request == "Tell him yes")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == (isRound ? 2 : 3))
+    }
+    
+    @Test("A hint from the menu while a round is being made waits in the row")
+    func menuHintWhileThinking() async throws {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        viewModel.giveHint("Tell him yes")
+        #expect(viewModel.ideaCard?.row == .hint)
+        #expect(viewModel.ideaCard?.hint == "Tell him yes")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A hint from the menu brings the card where none is up, with the hint in the row", arguments: [true, false])
+    func menuHintWithoutACard(isAutomatic: Bool) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        if isAutomatic {
+            viewModel.generate(isAutomatic: true)
+        } else {
+            viewModel.fieldMascotTapped()
+            viewModel.fieldMascotTapped()
+        }
+        #expect(!card.isOpen)
+        viewModel.giveHint("Tell him yes")
+        #expect(viewModel.isThinkingShowing)
+        #expect(card.row == .hint)
+        #expect(card.hint == "Tell him yes")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(card.row == .hint)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("What was written for a hint is still there after a new message has taken the card away")
+    func newMessageDuringHint() async throws {
+        let old = message("old", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = try await finishedRound(timelineController: timeline)
+        let card = try #require(viewModel.ideaCard)
+        card.show(.hint)
+        card.hint = "Tell him"
+        update(timeline, [old, message("new", at: clock.now.addingTimeInterval(60))])
+        #expect(!card.isOpen)
+        #expect(card.hint == "Tell him")
+        
+        clock.now += 1
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready }
+        card.show(.hint)
+        #expect(card.hint == "Tell him")
+        viewModel.stop()
+    }
+    
+    @Test("Without credits a hint stays written")
+    func hintWithoutCredits() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.assistant.credits.requestWasRefused()
+        viewModel.ideaCard?.show(.hint)
+        viewModel.ideaCard?.hint = "Tell him yes"
+        viewModel.giveHint("Tell him yes")
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.ideaCard?.hint == "Tell him yes")
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
+    @Test("A tap on the mascot just after a new message took the card away was meant to close it, and orders nothing")
+    func tapAsTheCardGoes() async throws {
+        let old = message("old", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = try await finishedRound(timelineController: timeline)
+        #expect(viewModel.isIdeaShowing)
+        update(timeline, [old, message("new", at: clock.now.addingTimeInterval(60))])
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.state.phase == .idle)
+        
+        clock.now += 1
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.state.phase == .generating)
+        viewModel.stop()
+    }
+    
+    @Test("Where Witly was switched off neither the mascot nor \"All\" nor a hint asks for anything")
+    func switchedOff() async throws {
+        let fresh = makeViewModel()
+        fresh.assistant.knows.loader.chatsOff.changed(fresh.roomID, isOff: true)
+        fresh.fieldMascotTapped()
+        #expect(fresh.state.phase == .idle)
+        #expect(!fresh.isThinkingShowing)
+        #expect(MoodURLProtocol.server.asked.isEmpty)
+        
+        let viewModel = try await finishedRound()
+        viewModel.openMoods()
+        clock.now += 1
+        viewModel.assistant.knows.loader.chatsOff.changed(viewModel.roomID, isOff: true)
+        viewModel.refreshAllMoods()
+        viewModel.giveHint("Tell him yes")
+        #expect(viewModel.state.phase == .ready)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    // MARK: Leaving during a round
+    
+    /// The first idea is there and the others are still to come, when the user leaves.
+    private func leaveDuringRound(_ assistant: WitlyAssistant, timelineController: TimelineControllerMock = .init(.init())) async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        let viewModel = makeViewModel(timelineController: timelineController, assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { viewModel.idea?.text == "First" }
+        viewModel.stop()
+        MoodURLProtocol.server.isLossHeld = false
+        // It is read to the end meanwhile.
+        try await Task.sleep(for: .milliseconds(300))
+    }
+    
+    @Test("A round that was being made when the user left is there when they are back, however late, and costs nothing more", arguments: [1, 600] as [TimeInterval])
+    func leftDuringRound(later: TimeInterval) async throws {
+        let assistant = WitlyAssistant.inert()
+        try await leaveDuringRound(assistant)
+        clock.now += later
+        let viewModel = makeViewModel(assistant: assistant)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+        #expect(!viewModel.isIdeaShowing, "nothing shows by itself in a chat that was just opened")
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("The same before the server has answered at all, also when the user is back sooner than the answer", arguments: [0, 0.8] as [TimeInterval])
+    func leftBeforeTheAnswer(away: TimeInterval) async throws {
+        MoodURLProtocol.server.askDelay = 0.4
+        let assistant = WitlyAssistant.inert()
+        let left = makeViewModel(assistant: assistant)
+        left.fieldMascotTapped()
+        try await waitUntil { MoodURLProtocol.server.asked.count == 1 }
+        left.stop()
+        try await Task.sleep(for: .seconds(away))
+        
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.isIdeaShowing }
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("When the connection broke while the user was away, it is read again for as long as the server has it", arguments: [(1, 1), (300, 2)] as [(TimeInterval, Int)])
+    func lostWhileAway(later: TimeInterval, asked: Int) async throws {
+        let assistant = WitlyAssistant.inert()
+        MoodURLProtocol.server.replies = []
+        MoodURLProtocol.server.repliesLosses = 2
+        MoodURLProtocol.server.isLossHeld = true
+        let left = makeViewModel(assistant: assistant)
+        left.fieldMascotTapped()
+        try await waitUntil { MoodURLProtocol.server.read.count == 1 }
+        left.stop()
+        try await waitUntil { MoodURLProtocol.server.read.count == 2 }
+        MoodURLProtocol.server.isLossHeld = false
+        try await Task.sleep(for: .milliseconds(300))
+        MoodURLProtocol.server.replies = [Self.card("r1:0", "First", mood: "dry")]
+        
+        clock.now += later
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.idea?.text == "First")
+        #expect(MoodURLProtocol.server.asked.count == asked)
+    }
+    
+    /// What makes the round that was left out of date.
+    enum Meanwhile: CaseIterable {
+        case theirMessage, ownMessage, switchedOff, forgotten
+    }
+    
+    @Test("It isn't shown after a newer message, or when Witly was switched off or forgot something of the chat meanwhile", arguments: Meanwhile.allCases)
+    func leftRoundIsOver(meanwhile: Meanwhile) async throws {
+        let assistant = WitlyAssistant.inert()
+        let old = message("old", at: clock.now)
+        try await leaveDuringRound(assistant, timelineController: .init(.init(timelineItems: [old])))
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        switch meanwhile {
+        case .switchedOff:
+            assistant.knows.loader.chatsOff.changed("!a:b", isOff: true)
+            assistant.knows.loader.chatsOff.changed("!a:b", isOff: false)
+        case .forgotten:
+            assistant.knows.loader.forgottenRooms.send("!a:b")
+        case .theirMessage, .ownMessage:
+            break
+        }
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        var items = [old]
+        if meanwhile == .theirMessage || meanwhile == .ownMessage {
+            items.append(message("new", at: clock.now.addingTimeInterval(60), isOutgoing: meanwhile == .ownMessage))
+        }
+        update(timeline, items)
+        #expect(viewModel.state.phase == .idle)
+        viewModel.stop()
+    }
+    
+    @Test("The user's own message from before the round doesn't end it when the chat is opened again")
+    func leftRoundAfterOwnMessage() async throws {
+        let assistant = WitlyAssistant.inert()
+        let mine = message("mine", at: clock.now.addingTimeInterval(-60), isOutgoing: true)
+        try await leaveDuringRound(assistant, timelineController: .init(.init(timelineItems: [mine])))
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        update(timeline, [mine])
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
+    @Test("A message that the server hadn't confirmed when the user left doesn't end the round once it has the server's time")
+    func leftRoundAfterUnconfirmedMessage() async throws {
+        let assistant = WitlyAssistant.inert()
+        let old = message("old", at: clock.now.addingTimeInterval(-60))
+        let sending = TextRoomTimelineItem(id: .event(uniqueID: .init("mine"), eventOrTransactionID: .transactionID("t1")), timestamp: clock.now, isOutgoing: true,
+                                           isEditable: false, canBeRepliedTo: true, sender: .init(id: "@me:b"), content: .init(body: "mine"))
+        try await leaveDuringRound(assistant, timelineController: .init(.init(timelineItems: [old, sending])))
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        // Not after the opening, or it would be one that was written in the empty chat.
+        update(timeline, [old, message("mine", at: clock.now.addingTimeInterval(0.01), isOutgoing: true)])
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
+    @Test("One more idea that was being made when the user left is in its round when they are back, and costs nothing more",
+          arguments: [0, 0.6] as [TimeInterval])
+    func leftDuringOneMore(away: TimeInterval) async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let assistant = WitlyAssistant.inert()
+        let left = try await finishedRound(assistant: assistant)
+        left.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        left.stop()
+        try await Task.sleep(for: .seconds(away))
+        
+        let viewModel = makeViewModel(assistant: assistant)
+        #expect(viewModel.state.cards.count == 3)
+        #expect(viewModel.moodInProgress == "dry")
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.state.cards.count == 4)
+        #expect(!viewModel.isIdeaShowing, "nothing shows by itself in a chat that was just opened")
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.text == "One more")
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("One more idea whose time ends while it is brought back isn't ordered anew, as nobody asked for it")
+    func oneMoreEndsAsItComesBack() async throws {
+        let assistant = WitlyAssistant.inert()
+        let left = try await finishedRound(assistant: assistant)
+        // The connection breaks for the read that starts with the answer, and for the one after leaving. So only the server has it. If the phone
+        // had it all, it would come back whatever the time.
+        MoodURLProtocol.server.askDelay = 0.3
+        MoodURLProtocol.server.moreLosses = 2
+        left.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        left.stop()
+        try await waitUntil { MoodURLProtocol.server.moreLosses == 0 }
+        try await Task.sleep(for: .milliseconds(200))
+        
+        // It is still kept when it is taken back, and no longer right after that.
+        #expect(assistant.leftRounds.hasAny(in: "!a:b", replyTo: nil))
+        let start = clock.now
+        clock.isTooLate = { !assistant.leftRounds.hasAny(in: "!a:b", replyTo: nil) }
+        let viewModel = makeViewModel(assistant: assistant)
+        #expect(clock.now > start, "it was taken back, and the time looked at after that")
+        #expect(viewModel.state.cards.count == 3, "its round is there")
+        #expect(viewModel.moodInProgress == nil)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        #expect(MoodURLProtocol.server.read.count { $0 == "more" } == 2)
+    }
+    
+    @Test("A round for a quoted message is found again when the quote is back before the messages, also if its message isn't loaded",
+          arguments: [true, false])
+    func leftRoundForAMessage(isLoaded: Bool) async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        let assistant = WitlyAssistant.inert()
+        let quoted = message("quoted", at: clock.now.addingTimeInterval(-60))
+        let newest = message("newest", at: clock.now)
+        let left = makeViewModel(timelineController: .init(.init(timelineItems: [quoted, newest])), assistant: assistant)
+        left.suggestReply(toEventID: "quoted")
+        try await waitUntil { left.idea?.text == "First" }
+        left.stop()
+        MoodURLProtocol.server.isLossHeld = false
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        viewModel.composerReplyChanged(eventID: "quoted")
+        #expect(viewModel.state.phase == .idle)
+        update(timeline, isLoaded ? [quoted, newest] : [newest])
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo?.eventID == "quoted")
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
+    // MARK: Coming back to a round that was kept
+    
+    @Test("A round that was done stays when the chat looks for one that was left, and isn't ordered again")
+    func keptRoundStays() async throws {
+        let assistant = WitlyAssistant.inert()
+        let left = try await finishedRound(assistant: assistant)
+        left.stop()
+        
+        let viewModel = makeViewModel(assistant: assistant)
+        #expect(viewModel.state.cards.count == 3)
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(viewModel.state.cards.count == 3)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        viewModel.showIdeas()
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A round for a quoted message is found beside it when the quote is back last, and the one about the chat is there again afterwards")
+    func leftRoundBesideKept() async throws {
+        let assistant = WitlyAssistant.inert()
+        let items = [message("quoted", at: clock.now.addingTimeInterval(-60)), message("newest", at: clock.now)]
+        let left = try await finishedRound(timelineController: .init(.init(timelineItems: items)), assistant: assistant)
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        left.suggestReply(toEventID: "quoted")
+        try await waitUntil { left.state.replyTo?.eventID == "quoted" && left.idea?.text == "First" }
+        left.stop()
+        MoodURLProtocol.server.isLossHeld = false
+        
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: items)), assistant: assistant)
+        #expect(viewModel.state.cards.count == 3)
+        viewModel.composerReplyChanged(eventID: "quoted")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.replyTo?.eventID == "quoted")
+        #expect(viewModel.state.cards.count == 3)
+        
+        viewModel.composerReplyChanged(eventID: nil)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo == nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        viewModel.stop()
+    }
+    
+    @Test("An idea that waited as a draft ends its round once it is sent, also with one more on its way")
+    func usedIdeaOfALeftRound() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let assistant = WitlyAssistant.inert()
+        let old = message("old", at: clock.now)
+        let left = try await finishedRound(timelineController: .init(.init(timelineItems: [old])), assistant: assistant)
+        try left.insertSuggestion(#require(left.idea))
+        left.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        left.stop()
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        #expect(viewModel.moodInProgress == "dry")
+        update(timeline, [old, message("mine", at: clock.now.addingTimeInterval(60), isOutgoing: true)])
+        #expect(viewModel.idea == nil)
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea == nil)
+        #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+        viewModel.stop()
+    }
+    
+    @Test("\"Suggest a reply\" again for the same message makes one round, also when the quote was taken away in between", arguments: [true, false])
+    func suggestReplyTwice(isTakenAway: Bool) async throws {
+        MoodURLProtocol.server.askDelay = 0.3
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: [message("quoted", at: clock.now)])))
+        viewModel.suggestReply(toEventID: "quoted")
+        try await waitUntil { MoodURLProtocol.server.asked.count == 1 }
+        if isTakenAway {
+            viewModel.composerReplyChanged(eventID: nil)
+            #expect(viewModel.state.phase == .idle)
+        }
+        viewModel.suggestReply(toEventID: "quoted")
+        #expect(viewModel.isThinkingShowing)
+        #expect(viewModel.ideaCard?.row == .moods)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
+    @Test("Make opens one empty sheet of that kind, and asks for nothing")
+    func makeFromTheRow() async throws {
+        let viewModel = try await finishedRound()
+        #expect(viewModel.kindsToMake == [.meme, .image, .video])
+        viewModel.make(.image)
+        viewModel.make(.video)
+        #expect(viewModel.draftToMake?.kind == .image)
+        #expect(viewModel.assistant.isPanelPresented)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        viewModel.assistant.actions.send(.showCredits)
+        #expect(viewModel.draftToMake == nil)
+        viewModel.make(.video)
+        #expect(viewModel.draftToMake?.kind == .video)
+        viewModel.stop()
+        #expect(viewModel.draftToMake == nil)
+    }
+}
+
+// MARK: - Where the moods are
+
+extension WitlyMoodTests {
+    @Test("A full row of moods fills what is left between the way back and \"All\"",
           arguments: [(402, 0, 8), (375, 0, 8), (874, 62, 24)] as [(CGFloat, CGFloat, Int)])
     func fullRow(width: CGFloat, safeArea: CGFloat, count: Int) async throws {
         let row = try await moodRow((0..<count).map { "Mood \($0)" }, width: width, safeArea: safeArea, textSize: .large)
-        #expect(abs(row.minX - safeArea - 82) < 0.5)
-        #expect(abs(row.maxX - (width - safeArea - 12)) < 0.5)
-        #expect(row.minX - safeArea >= 16 + WitlyIdeaPeekButton.size.width + 8, "the stickers are 16 from the edge")
-        #expect(abs(row.height - WitlyMoodRow.height) < 0.5)
+        // 12 from the edge, the button of 44 and 7 between the two.
+        #expect(abs(row.minX - safeArea - 63) < 0.5)
+        let end = width - safeArea - 12 - row.maxX
+        #expect(end > 7 + 44 && end < 7 + 90, "\(end) for \"All\"")
+        #expect(abs(row.height - WitlyDubRow.height) < 0.5)
     }
     
     @Test("A mood of one very long word takes two lines and no more, and the row starts where it always does")
@@ -1509,13 +2410,13 @@ extension WitlyMoodTests {
         let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
         let others = (1..<8).map { "Mood \($0)" }
         let twoLines = try await moodRow(["Straight to the point"] + others, width: 375, textSize: largest)
-        #expect(twoLines.height > WitlyMoodRow.height + 5)
+        #expect(twoLines.height > WitlyDubRow.height + 5)
         
         // The longest that the server takes.
         let row = try await moodRow([String(repeating: "wonder", count: 7).prefix(40).capitalized] + others, width: 375, textSize: largest)
         #expect(abs(row.height - twoLines.height) < 0.5)
-        #expect(abs(row.minX - 82) < 0.5)
-        #expect(abs(row.maxX - 363) < 0.5)
+        #expect(abs(row.minX - 63) < 0.5)
+        #expect(abs(row.maxX - twoLines.maxX) < 0.5)
     }
     
     /// Where the row is under the card of a round with these moods, the first of them chosen.
@@ -1529,6 +2430,7 @@ extension WitlyMoodTests {
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.state.moods.count == names.count)
+        viewModel.openMoods()
         
         let window = try await window(of: viewModel, card, size: .init(width: width, height: 402), safeArea: safeArea, textSize: textSize)
         defer { window.isHidden = true }
@@ -1578,7 +2480,8 @@ extension WitlyMoodTests {
         var heightWithKeyboard: CGFloat {
             switch self {
             case .largestText: 422
-            case .smallPhone: 343
+            // The card gets no more than about a sixth of the screen there.
+            case .smallPhone: 200
             case .onItsSide: 150
             }
         }
@@ -1682,12 +2585,12 @@ extension WitlyMoodTests {
         card.expectIdea()
         card.roundEnded(with: note)
         card.rowHeights[.note] = 120
-        card.roomHeight = 60 + 21 + 120 + 145
+        card.roomHeight = 60 + 18 + 120 + 145
         #expect(!viewModel.isIdeaShowing, "one line of the two would fit")
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
-        card.roomHeight = 60 + 21 + 120 + 146
+        card.roomHeight = 60 + 18 + 120 + 146
         #expect(viewModel.isIdeaShowing)
         #expect(card.maxHeight(isOnSide: true) == 146)
         #expect(card.maxHeight(isOnSide: false) == 146, "also where that is more than its share of the room")
@@ -1701,7 +2604,7 @@ extension WitlyMoodTests {
         card.expectIdea()
         card.roundEnded(with: .outOfCredits)
         card.rowHeights[.note] = 120
-        card.roomHeight = 60 + 21 + 120 + 83
+        card.roomHeight = 60 + 18 + 120 + 83
         #expect(viewModel.isIdeaShowing)
         #expect(card.maxHeight(isOnSide: true) == 83)
     }
@@ -1778,7 +2681,7 @@ extension WitlyMoodTests {
         card.leastHeight = 83
         card.leastHeightBesideNote = 146
         card.leastNoteHeights = [:]
-        card.roomHeight = 60 + 21 + height
+        card.roomHeight = 60 + 18 + height
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         return (viewModel, card)
@@ -1790,6 +2693,101 @@ extension WitlyMoodTests {
             return scroller
         }
         return view.subviews.lazy.compactMap { scroller(in: $0) }.first
+    }
+}
+
+// MARK: - The menus
+
+extension WitlyMoodTests {
+    @Test("A hint in the menu of a held mascot makes a new round too. Without words it only opens the field, and costs nothing")
+    func heldMenuHint() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.fieldMascotHeld()
+        card.menuHint = "  "
+        viewModel.sendHint()
+        #expect(card.isMenuShown)
+        #expect(card.isHintFocused)
+        #expect(viewModel.state.phase == .ready)
+        
+        card.menuHint = " Tell him yes "
+        viewModel.sendHint()
+        #expect(!card.isMenuShown)
+        #expect(viewModel.state.phase == .generating)
+        viewModel.sendHint()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        let request = try #require(requests().last)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
+    }
+    
+    @Test("A hint in that menu waits in the row while something is being made, and the one that was in the row isn't lost before")
+    func heldMenuHintWaits() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        card.hint = "Ask about Friday"
+        viewModel.fieldMascotHeld()
+        #expect(card.menuHint.isEmpty)
+        #expect(card.hint == "Ask about Friday")
+        card.closeMenu()
+        
+        viewModel.generate()
+        viewModel.fieldMascotHeld()
+        #expect(viewModel.livelySituation.isMenuShown)
+        card.menuHint = "Tell him yes"
+        viewModel.sendHint()
+        #expect(!card.isMenuShown)
+        #expect(card.hint == "Tell him yes")
+        #expect(card.row == .hint)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("The rows of a held mascot lead to their pages at once, only the first counts, and none costs anything")
+    func heldMenuPages() {
+        let viewModel = makeViewModel()
+        var opened: [WitlyChatMenuItem] = []
+        viewModel.onMenuItem = { opened.append($0) }
+        for row in [WitlyMascotCardRow.chat, .ask] {
+            viewModel.fieldMascotHeld()
+            viewModel.choose(row)
+            viewModel.choose(WitlyMascotCardRow.popular)
+        }
+        #expect(opened == [.witly, .ask])
+        #expect(!viewModel.isPopularPresented)
+        
+        viewModel.fieldMascotHeld()
+        viewModel.choose(WitlyMascotCardRow.make)
+        #expect(viewModel.isMakePresented)
+        #expect(viewModel.assistant.isPanelPresented)
+        viewModel.stop()
+        #expect(!viewModel.isMakePresented)
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Only one menu is open at a time, and leaving the chat closes it")
+    func oneMenu() {
+        let viewModel = makeViewModel()
+        var opened: [WitlyChatMenuItem] = []
+        viewModel.onMenuItem = { opened.append($0) }
+        viewModel.fieldMascotHeld()
+        viewModel.openChatMenu()
+        #expect(viewModel.isChatMenuShown)
+        #expect(viewModel.ideaCard?.isMenuShown == false)
+        viewModel.fieldMascotHeld()
+        #expect(!viewModel.isChatMenuShown)
+        #expect(viewModel.ideaCard?.isMenuShown == true)
+        viewModel.closeMenus()
+        #expect(viewModel.ideaCard?.isMenuShown == false)
+        
+        viewModel.openChatMenu()
+        viewModel.choose(WitlyChatMenuItem.media)
+        viewModel.choose(WitlyChatMenuItem.info)
+        #expect(opened == [.media])
+        viewModel.openChatMenu()
+        viewModel.stop()
+        #expect(!viewModel.isChatMenuShown)
     }
 }
 
@@ -1854,6 +2852,8 @@ private final nonisolated class MoodURLProtocol: URLProtocol {
                        #"{"index":2,"id":"r1:2","format":"text","text":"Third","mood":{"id":"daft","name":"Daft","emoji":"🙂"}}"#]
         /// In place of `replies`.
         var repliesEvents: String?
+        /// How long the answer to `POST /suggestions` takes.
+        var askDelay: TimeInterval = 0
         /// How often the connection is lost while they are read.
         var repliesLosses = 0
         /// The first of them comes, and the connection is lost once this is false again.
@@ -1895,6 +2895,7 @@ private final nonisolated class MoodURLProtocol: URLProtocol {
         case let path where path.hasSuffix("/suggestions"):
             let body = Self.body(of: request)
             Self.state.withLock { $0.asked.append(body) }
+            Thread.sleep(forTimeInterval: server.askDelay)
             let isOneMore = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["mood"] != nil
             switch isOneMore ? server.moreStatus : 202 {
             case 202: answer(202, #"{"task_id":"t1","stream_key":"\#(isOneMore ? "more" : "replies")","request_id":"r1"}"#)

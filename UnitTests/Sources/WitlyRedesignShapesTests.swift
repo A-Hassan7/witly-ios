@@ -170,9 +170,35 @@ struct WitlyRedesignShapesTests {
     func anInactiveMainButtonIsGreyAndReadable(accent: WitlyAccent, style: UIUserInterfaceStyle) {
         for button in [WitlyMainButtonStyle(), WitlyMainButtonStyle(isDestructive: true)] {
             let inactive = button.colors(isEnabled: false, accent: accent)
-            #expect(luminance(inactive.fill, style) == luminance(WitlyTokens.field, style))
+            #expect(luminance(inactive.fill, style) == luminance(WitlyTokens.inactive, style))
+            // On a sheet too. In light it is as faint as in the design.
+            #expect(luminance(inactive.fill, style) != luminance(WitlyTokens.paper, style))
+            #expect(luminance(inactive.fill, style) != luminance(WitlyTokens.input, style))
             #expect(contrast(inactive.text, inactive.fill, style) >= 4.5)
             #expect(luminance(button.colors(isEnabled: true, accent: accent).fill, style) != luminance(inactive.fill, style))
+        }
+    }
+    
+    /// As wide as on an iPhone SE, as narrow as in an empty inbox, and with the room of a single line. The height is the one of the fill,
+    /// so the title may not stick out of it either.
+    @MainActor
+    @Test(arguments: DynamicTypeSize.allCases, [UntranslatedL10n.screenWitlyOffConfirm, UntranslatedL10n.screenWitlyInboxConnectAnother])
+    func aLongTitleOnTheMainButtonIsNeverCut(size: DynamicTypeSize, title: String) {
+        for width in [335, 240] as [CGFloat] {
+            for isBusy in [false, true] {
+                let heights = [2000, 53].map { offered in
+                    let page = WitlyOffer(size: .init(width: width, height: offered)) {
+                        WitlyMainButton(title: title, isBusy: isBusy) { }
+                    }
+                    return UIHostingController(rootView: page.dynamicTypeSize(size)).sizeThatFits(in: .init(width: width, height: 2000)).height
+                }
+                let (roomy, tight) = (heights[0], heights[1])
+                #expect(roomy >= 53)
+                #expect(tight >= roomy - 0.5, "\(title), \(size), \(width) wide, busy: \(isBusy)")
+                if size == .accessibility5 {
+                    #expect(roomy > 120, "It has to wrap here, or this proves nothing.")
+                }
+            }
         }
     }
     
@@ -230,5 +256,18 @@ struct WitlyRedesignShapesTests {
         let channels = UIColor(color).resolvedColor(with: traits).cgColor.components ?? []
         let linear = channels.prefix(3).map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
         return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
+}
+
+/// Offers what is in it this much room, as a page does, and takes the size that it wants.
+private nonisolated struct WitlyOffer: Layout {
+    let size: CGSize
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(.init(size)) ?? .zero
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(size))
     }
 }

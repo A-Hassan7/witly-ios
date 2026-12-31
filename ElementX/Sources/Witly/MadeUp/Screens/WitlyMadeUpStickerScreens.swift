@@ -6,7 +6,7 @@
 #if DEBUG
 import Foundation
 
-/// Priya's chat in the whole app, with the idea card and two ideas for pictures beside it. A tap on them opens the Make sheet,
+/// Priya's chat in the whole app, with the idea card and two ideas for pictures beside it, which the app itself doesn't show at the moment. A tap on them opens the Make sheet,
 /// and Make starts one. The subclasses show what else can come of that. Needs `WITLY_IDEA_CARD=1` and `WITLY_MAKE=1`, and
 /// `WITLY_CREATIONS=1` to see what is being made.
 class WitlyMadeUpStickersScreen: WitlyMadeUpAppScreen {
@@ -17,6 +17,11 @@ class WitlyMadeUpStickersScreen: WitlyMadeUpAppScreen {
     /// The best first.
     var ideas: [WitlyIdea] {
         WitlyMadeUp.ideas
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        WitlyIdeaCard.newCardsShowStickers = true
+        return super.start(in: context)
     }
     
     /// What Make gets for the idea in front. Nil for something that is being made from then on.

@@ -5,18 +5,13 @@
 
 import XCTest
 
-/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. On made-up data. Run it on iOS 26 or
-/// newer, where a `confirmationDialog` leaves its Cancel out.
+/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. "Stop making" is a card of our
+/// own, in `WitlyMakingUITests`. On made-up data. Run it on iOS 26 or newer, where a `confirmationDialog` leaves its Cancel out.
 @MainActor
 final class WitlyQuestionsUITests: XCTestCase {
     func testDeletingACreation() {
         let app = launch("creation-page", settings: ["WITLY_END": "1"])
         checkCancel(in: app, after: "Delete", question: "Delete this for good?", confirm: "Delete")
-    }
-    
-    func testCancellingACreation() {
-        let app = launch("creation-page-making")
-        checkCancel(in: app, after: "Cancel creation", question: "Cancel creation?", confirm: "Cancel creation")
     }
     
     func testStartingOverOnSlack() {
@@ -89,13 +84,10 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     /// On a hardware keyboard. By itself iOS presses the red button for Return. Escape is not checked: a test can't send it to the simulator.
     func testReturnAndCommandFullStopTakeTheWayOut() {
-        // Four starts of the app take longer than the two minutes of the test plan.
+        // Three starts of the app take longer than the two minutes of the test plan.
         executionTimeAllowance = 300
         var app = launch("creation-page", settings: ["WITLY_END": "1"])
         checkKeys(in: app, after: "Delete", question: "Delete this for good?")
-        
-        app = launch("creation-page-making")
-        checkKeys(in: app, after: "Cancel creation", question: "Cancel creation?")
         
         app = launch("iconNames", settings: ["WITLY_ICON": "ownPhoto", "WITLY_MESSAGE_MENU": "1"])
         let info = app.buttons["Info"].firstMatch
@@ -228,8 +220,10 @@ final class WitlyQuestionsUITests: XCTestCase {
             attach(app, "Held-\(name)")
             XCTAssertFalse(app.buttons["Remove from Chats"].exists)
             XCTAssertFalse(app.buttons["Leave chat"].exists)
-            app.buttons["Cancel"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["Chat info"].firstMatch.waitForNonExistence(timeout: 5))
+            // The edge of the screen, which neither the chat nor its menu reaches. The menu has no button to close it.
+            app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 5, dy: 0)).tap()
+            XCTAssertTrue(app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Chat info"].exists)
         }
     }
     

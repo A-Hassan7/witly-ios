@@ -118,6 +118,8 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             afterDismissingPanel { $0.showConversation(scope) }
         case .showCreation(let id):
             afterDismissingPanel { $0.present(.creation(id)) }
+        case .showMakePage(let id):
+            afterDismissingPanel { $0.present(.makePage(id)) }
         case .openMessage(let roomID, let eventID):
             leaving { $0.openRoute(.event(eventID: eventID, roomID: roomID, via: [])) }
         case .showIdeas(let roomID):
@@ -248,11 +250,12 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     }
     
     private func announce(_ creation: WitlyCreation) {
+        // The pill on every page says it.
+        guard !WitlyRedesign.showsCreations else { return }
         // Where it was asked for, it shows by itself.
         if let scope = assistant.scope(showing: creation.id), assistant.shownScopes.contains(scope) {
             return
         }
-        guard !assistant.isShownInItsChat(creation) else { return }
         Task { [weak self] in
             guard let thumbnail = await self?.assistant.creations.image(for: creation), let self else { return }
             let id = "witly-creation-ready-\(creation.id)"
@@ -303,6 +306,8 @@ struct WitlyAssistantSheet: View {
     enum Content {
         case conversation(WitlyAskScope)
         case creation(WitlyCreation.ID)
+        /// What is being made, opened at this one.
+        case makePage(WitlyCreation.ID)
     }
     
     let content: Content
@@ -318,8 +323,7 @@ struct WitlyAssistantSheet: View {
         // The one about all chats is a tab where the new page is on.
         case .conversation(.room(let id)) where showsAskPage:
             ElementNavigationStack {
-                WitlyAskPage(conversation: assistant.conversation(for: .room(id: id)), assistant: assistant, room: room,
-                             mediaProvider: mediaProvider, onBack: onClose)
+                WitlyAskPage(conversation: assistant.conversation(for: .room(id: id)), assistant: assistant, room: room, onBack: onClose)
             }
             .presentationDragIndicator(.visible)
         case .conversation(let scope):
@@ -327,6 +331,8 @@ struct WitlyAssistantSheet: View {
                            mediaProvider: mediaProvider, onClose: onClose)
         case .creation(let id):
             WitlyCreationsScreen(assistant: assistant, openedID: id, onClose: onClose)
+        case .makePage(let id):
+            WitlyMakePageSheet(start: .init(id: id), assistant: assistant, onClose: onClose)
         }
     }
 }

@@ -31,6 +31,7 @@
 "screen_witly_ask_area_setting_description" = "Ask Witly sends roughly where you are, to about a kilometre, with your questions so it can search the web near you. Witly doesn’t save it.";
 "screen_witly_ask_area_setting_section" = "Ask Witly";
 "screen_witly_ask_slow" = "This can take a couple of minutes. You can close this and come back.";
+"screen_witly_ask_not_all_from_chats" = "Not all of this is from your chats. Check anything important.";
 "screen_witly_ask_from_help" = "From Witly’s help";
 "screen_witly_ask_not_from_chats" = "Not from your chats. Check anything important.";
 "screen_witly_ask_failed_title" = "Witly couldn’t answer this";
@@ -59,7 +60,11 @@
 "screen_witly_ask_hello" = "What’s up?";
 "screen_witly_ask_message_witly" = "Message Witly";
 "screen_witly_ask_send_question" = "Send question";
-"screen_witly_ask_add_or_make" = "Add or make";
+"screen_witly_ask_make_and_photos" = "Make and photos";
+"screen_witly_ask_recent_questions" = "Recent questions";
+"screen_witly_ask_thinking" = "Thinking…";
+/* What VoiceOver says before an answer. */
+"screen_witly_ask_answer_from" = "Witly";
 "screen_witly_ask_edit_idea" = "Edit idea";
 "screen_witly_ask_why_this_answer" = "Why this answer?";
 /* Localazy: change %x$@ -> %x$s */
@@ -68,6 +73,7 @@
 "screen_witly_ask_sources_messages" = "Messages";
 "screen_witly_ask_sources_websites" = "Websites";
 "screen_witly_ask_offline" = "No signal";
+"screen_witly_ask_ended" = "This conversation ends here, because you turned Witly off in a chat it used.";
 "screen_witly_ask_draft_replaced" = "Draft replaced";
 "screen_witly_ask_no_credits_title" = "Out of AI credits";
 "screen_witly_ask_no_credits_message" = "Reply ideas and Ask Witly share the same balance.";
@@ -75,9 +81,10 @@
 "screen_witly_ask_no_credits_message_date" = "More on %1$@. Reply ideas and Ask Witly share the same balance.";
 "screen_witly_ask_past_title" = "Past questions";
 "screen_witly_ask_past_this_chat" = "Only this chat";
+"screen_witly_ask_past_empty_title" = "No past questions";
 "screen_witly_ask_past_empty_message" = "What you ask is kept here until you delete it.";
 "screen_witly_ask_past_delete" = "Delete question";
-"screen_witly_ask_past_delete_title" = "Delete this answer?";
-"screen_witly_ask_past_delete_message" = "This cannot be undone.";
+"screen_witly_ask_past_delete_title" = "Delete this question?";
+"screen_witly_ask_past_delete_message" = "This also removes the answers.";
 "screen_witly_ask_past_delete_all" = "Delete all questions and answers";
-"screen_witly_ask_past_delete_all_title" = "Delete all answers?";
+"screen_witly_ask_past_delete_all_title" = "Delete all questions and answers?";

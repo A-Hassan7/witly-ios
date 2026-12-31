@@ -78,6 +78,24 @@ final class WitlyRoomTimelineWatcher {
         newestMessage != nil
     }
     
+    /// What there was in the chat, to tell later whether something was added. A message that the server hasn't confirmed has the phone's
+    /// time and gets another one, so those are only counted.
+    struct Moment {
+        /// Of the newest confirmed message, from anybody.
+        let date: Date
+        let unconfirmedCount: Int
+    }
+    
+    var moment: Moment {
+        let messages = messages
+        return .init(date: messages.filter { $0.id.eventID != nil }.map(\.timestamp).max() ?? .distantPast,
+                     unconfirmedCount: messages.count { $0.id.eventID == nil })
+    }
+    
+    func hasNewMessages(since moment: Moment) -> Bool {
+        messages.count { $0.id.eventID == nil || $0.timestamp > moment.date } > moment.unconfirmedCount
+    }
+    
     /// A message that Witly didn't have its turn with yet, also one that has not come in as an update.
     var hasUnansweredMessage: Bool {
         newestInboundDate > latestInboundDate
@@ -188,6 +206,10 @@ final class WitlyRoomTimelineWatcher {
             onNewInboundMessage?()
             scheduleGeneration()
         }
+    }
+    
+    private var messages: [EventBasedTimelineItemProtocol] {
+        timelineController.timelineItems.compactMap { $0 is StateRoomTimelineItem ? nil : $0 as? EventBasedTimelineItemProtocol }
     }
     
     /// Something that can be answered: not who joined, and nothing that can't be read (yet).

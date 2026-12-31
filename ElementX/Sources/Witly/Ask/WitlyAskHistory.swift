@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Observation
 
 /// A past conversation, as the list shows it.
 nonisolated struct WitlyAskPastConversation: Equatable, Sendable, Decodable, Identifiable {
@@ -52,12 +53,28 @@ nonisolated struct WitlyAskSavedEntry: Equatable, Sendable, Codable {
     }
 }
 
+/// What the server has of one conversation.
+nonisolated struct WitlyAskSavedConversation: Equatable, Sendable {
+    var entries: [WitlyAskSavedEntry]
+    /// The user switched Witly off in a chat that it used. It can be read, but no question is answered in it any more, also
+    /// when Witly is on again in that chat.
+    var isEnded = false
+}
+
+nonisolated extension AGChatAPIError {
+    static let conversationEnded = "conversation_ended"
+    
+    var isConversationEnded: Bool {
+        code == Self.conversationEnded
+    }
+}
+
 nonisolated protocol WitlyAskHistoryServiceProtocol: Sendable {
     /// The latest first. `roomID` leaves only those asked from that chat.
     func conversations(roomID: String?, before: String?) async throws -> WitlyAskHistoryPage
-    func entries(id: String) async throws -> [WitlyAskSavedEntry]
-    /// Replaces what was saved under this ID.
-    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws
+    func conversation(id: String) async throws -> WitlyAskSavedConversation
+    /// Replaces what was saved under this ID. True if the conversation has ended.
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws -> Bool
     func delete(id: String) async throws
     func deleteAll() async throws
 }
@@ -67,6 +84,20 @@ nonisolated protocol WitlyAskHistoryServiceProtocol: Sendable {
 nonisolated struct WitlyAskHistoryService: WitlyAskHistoryServiceProtocol {
     private struct Saved: Decodable {
         let entries: [WitlyAskSavedEntry]
+    }
+    
+    private struct Ending: Decodable {
+        /// How much of the conversation comes before what was cut off. Any number means that it has ended, also 0. An older server doesn't
+        /// send it.
+        let cutAfter: Int?
+        
+        enum CodingKeys: String, CodingKey {
+            case cutAfter = "cut_after"
+        }
+        
+        static func isIn(_ data: Data) -> Bool {
+            (try? JSONDecoder().decode(Self.self, from: data))?.cutAfter != nil
+        }
     }
     
     private struct SaveBody: Encodable {
@@ -91,14 +122,24 @@ nonisolated struct WitlyAskHistoryService: WitlyAskHistoryServiceProtocol {
         return try await apiClient.request(components.string ?? Self.path, method: "GET")
     }
     
-    func entries(id: String) async throws -> [WitlyAskSavedEntry] {
-        let saved: Saved = try await apiClient.request("\(Self.path)/\(id)", method: "GET")
-        return saved.entries
+    func conversation(id: String) async throws -> WitlyAskSavedConversation {
+        do {
+            let (data, _) = try await apiClient.send("\(Self.path)/\(id)", method: "GET")
+            return try .init(entries: JSONDecoder().decode(Saved.self, from: data).entries, isEnded: Ending.isIn(data))
+        } catch let error as AGChatAPIError where error.isConversationEnded {
+            // Nothing that was said in it is left.
+            return .init(entries: [], isEnded: true)
+        }
     }
     
-    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws -> Bool {
         let body = try JSONEncoder().encode(SaveBody(roomID: roomID, entries: entries))
-        _ = try await apiClient.send("\(Self.path)/\(id)", method: "PUT", rawBody: body)
+        do {
+            let (data, _) = try await apiClient.send("\(Self.path)/\(id)", method: "PUT", rawBody: body)
+            return Ending.isIn(data)
+        } catch let error as AGChatAPIError where error.isConversationEnded {
+            return true
+        }
     }
     
     func delete(id: String) async throws {
@@ -112,17 +153,25 @@ nonisolated struct WitlyAskHistoryService: WitlyAskHistoryServiceProtocol {
 
 nonisolated enum WitlyAskSaveResult: Sendable {
     case saved
+    /// No question is answered in it any more. What is left of it was saved.
+    case ended
     /// The user deleted the conversation, possibly on another device.
     case deleted
     case failed
 }
 
-/// Saves conversations one after the other, so that an older version can't replace a newer one.
+/// Saves conversations one after the other, so that an older version can't replace a newer one. It also knows what was
+/// deleted, so that no list goes on showing that, also when it can't be loaded again.
+@Observable
 final class WitlyAskHistory {
     static let maxEntries = 500
     
-    let service: WitlyAskHistoryServiceProtocol
-    private var lastSave: Task<WitlyAskSaveResult, Never>?
+    @ObservationIgnored let service: WitlyAskHistoryServiceProtocol
+    /// The server never takes one of them back.
+    private(set) var deletedIDs: Set<String> = []
+    /// How often all of them were deleted. A list from before that has nothing left to show.
+    private(set) var deletionsOfAll = 0
+    @ObservationIgnored private var lastSave: Task<WitlyAskSaveResult, Never>?
     
     init(service: WitlyAskHistoryServiceProtocol) {
         self.service = service
@@ -137,8 +186,7 @@ final class WitlyAskHistory {
         let save = Task { [lastSave, service] in
             _ = await lastSave?.value
             do {
-                try await service.save(id: id, roomID: roomID, entries: entries)
-                return WitlyAskSaveResult.saved
+                return try await service.save(id: id, roomID: roomID, entries: entries) ? WitlyAskSaveResult.ended : .saved
             } catch where (error as? AGChatAPIError)?.status == 410 {
                 return .deleted
             } catch {
@@ -156,12 +204,14 @@ final class WitlyAskHistory {
     
     func delete(id: String) async throws {
         try await service.delete(id: id)
+        deletedIDs.insert(id)
     }
     
     /// Waits for a new conversation that is still being saved, which would be missed otherwise.
     func deleteAll() async throws {
         await waitForSaves()
         try await service.deleteAll()
+        deletionsOfAll += 1
     }
 }
 
@@ -185,6 +235,14 @@ extension WitlyAskConversation {
                 nil
             }
         }
+    }
+    
+    /// The answer below this question, with what follows from it. Empty if the last time it was asked got none.
+    static func answer(to question: String, in saved: [WitlyAskSavedEntry], scope: WitlyAskScope) -> [Entry] {
+        guard let index = saved.lastIndex(where: { $0.type == "question" && $0.text == question }) else { return [] }
+        let below = saved[(index + 1)...].prefix { $0.type != "question" }
+        guard below.first?.type == "answer" else { return [] }
+        return entries(from: Array(below), scope: scope)
     }
     
     /// A question without an answer can be asked again.

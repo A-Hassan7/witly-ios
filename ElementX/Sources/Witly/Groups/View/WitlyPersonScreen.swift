@@ -8,6 +8,7 @@ import SwiftUI
 
 /// "Profile" of a person in a chat. What its rows do and ask is that of Element's page and of its sheet for a member.
 struct WitlyPersonScreen: View {
+    @Environment(\.witlyAccent) private var accent
     @ObservedObject var context: RoomMemberDetailsScreenViewModel.Context
     let model: WitlyPersonModel
     
@@ -150,7 +151,7 @@ struct WitlyPersonScreen: View {
                 HStack(spacing: 8) {
                     if hasNews {
                         Circle()
-                            .fill(WitlyTokens.ink)
+                            .fill(accent.text)
                             .frame(width: 8, height: 8)
                     }
                     WitlyBoardChevron()

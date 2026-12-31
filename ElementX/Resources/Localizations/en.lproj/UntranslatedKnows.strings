@@ -156,6 +156,20 @@
 "screen_witly_knows_open_your_page" = "Open on your page";
 /* The name of a person or group. Localazy: change %x$@ -> %x$s */
 "screen_witly_knows_trace_from_chat" = "From your chat with %1$@";
+/* "Why these replies?" of the redesign. */
+"screen_witly_knows_why_heading" = "What shaped the ideas?";
+"screen_witly_knows_why_used" = "Witly used recent messages and your instructions.";
+/* The same without rules or words of the user's own. */
+"screen_witly_knows_why_used_messages" = "Witly used recent messages.";
+"screen_witly_knows_why_from_chat" = "From this chat";
+/* A person's name, "this group" or "this chat". Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_why_about" = "About %1$@";
+"screen_witly_knows_why_wrote" = "You wrote this.";
+"screen_witly_knows_why_no_source" = "No saved source for this note.";
+"screen_witly_knows_why_message_gone" = "This message is no longer available.";
+/* The older messages behind a note. Also "Show 1 more". */
+"screen_witly_knows_why_more" = "Show %1$d more";
+"screen_witly_knows_why_foot" = "This shows what’s available now. It may have changed since the ideas were made.";
 "screen_witly_off_switch_title" = "Witly in this chat";
 "screen_witly_off_switch_on" = "Reads this chat, suggests replies and remembers what matters";
 "screen_witly_off_switch_off" = "Off. Witly doesn’t read this chat";
@@ -171,6 +185,7 @@
 "screen_witly_off_failed" = "Couldn’t turn Witly off";
 "screen_witly_off_still_on" = "It’s still on in this chat.";
 "screen_witly_off_maybe_off" = "Witly may or may not be off in this chat. Try again to make sure.";
+"screen_witly_off_offline" = "No signal";
 "screen_witly_off_note" = "Witly is off in this chat. Turn it on in chat info.";
 "screen_witly_off_list_heading" = "Witly is off";
 "screen_witly_off_list_row" = "Witly doesn’t read this chat";

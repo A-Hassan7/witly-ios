@@ -9,7 +9,6 @@ import SwiftUI
 struct WitlyYourCreationsScreen: View {
     let assistant: WitlyAssistant
     let roomID: String?
-    let isFromAskWitly: Bool
     let onClose: () -> Void
     
     @State private var openedID: WitlyCreation.ID?
@@ -19,10 +18,9 @@ struct WitlyYourCreationsScreen: View {
         assistant.creations
     }
     
-    init(assistant: WitlyAssistant, roomID: String?, isFromAskWitly: Bool = false, openedID: WitlyCreation.ID?, onClose: @escaping () -> Void) {
+    init(assistant: WitlyAssistant, roomID: String?, openedID: WitlyCreation.ID?, onClose: @escaping () -> Void) {
         self.assistant = assistant
         self.roomID = roomID
-        self.isFromAskWitly = isFromAskWitly
         self.onClose = onClose
         _openedID = State(initialValue: openedID)
     }
@@ -39,15 +37,15 @@ struct WitlyYourCreationsScreen: View {
                     }
                 }
                 .navigationDestination(item: $openedID) { id in
-                    WitlyCreationPage(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { close(id) },
-                                      onCreations: { openedID = nil }, onOpenTool: { draft = $0 })
+                    WitlyOpenedCreation(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { close(id) }, onCloseAll: onClose,
+                                        onCreations: { openedID = nil }, onOpenTool: { draft = $0 })
                         // Another one is a new page, with nothing saved yet.
                         .id(id)
                 }
         }
         .task { await assistant.refresh() }
         .sheet(item: $draft) { draft in
-            WitlyCreateScreen(assistant: assistant, isInChat: roomID != nil && !isFromAskWitly, onMade: { openedID = $0.id }, draft: draft)
+            WitlyCreateScreen(assistant: assistant, onMade: { openedID = $0.id }, draft: draft)
         }
         .presentationDragIndicator(.visible)
     }
@@ -86,6 +84,7 @@ struct WitlyYourCreationsScreen: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 12)
+            .witlySteadyButtons()
         }
     }
     
@@ -115,7 +114,7 @@ struct WitlyYourCreationsScreen: View {
     private func makingRows(_ creations: [WitlyCreation]) -> some View {
         VStack(spacing: 0) {
             ForEach(creations) { creation in
-                Button { openedID = creation.id } label: {
+                WitlySteadyButton { openedID = creation.id } label: {
                     HStack(spacing: 12) {
                         WitlyMascotView(.think, size: 28, isAnimated: creation == creations.first)
                         Text(UntranslatedL10n.screenWitlyCreationsStillMaking(store.name(of: creation.kind).lowercased()))
@@ -156,7 +155,7 @@ struct WitlyYourCreationsScreen: View {
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(shelf.creations) { creation in
-                    Button { openedID = creation.id } label: {
+                    WitlySteadyButton { openedID = creation.id } label: {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 15)
                             .aspectRatio(1, contentMode: .fit)
                     }

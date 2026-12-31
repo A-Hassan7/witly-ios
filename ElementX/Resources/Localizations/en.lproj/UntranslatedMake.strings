@@ -102,10 +102,44 @@
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_gone" = "Gone %1$@";
 "screen_witly_create_sheet_make" = "Make";
-/* A kind in small letters, such as "Make picture". Localazy: change %x$@ -> %x$s */
-"screen_witly_create_sheet_make_kind" = "Make %1$@";
-"screen_witly_create_sheet_placeholder" = "Try ‘A singer in a red cape’";
-"screen_witly_create_sheet_scene" = "Meme scene";
+/* A kind in small letters, such as "Make a meme". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_title" = "Make a %1$@";
+/* The same, for VoiceOver */
+"screen_witly_create_sheet_title_change" = "Make a %1$@, change type";
+"screen_witly_create_sheet_scene" = "Describe the scene";
+"screen_witly_create_sheet_scene_placeholder" = "A singer in a red cape…";
+/* A kind in small letters, such as "Describe the picture". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_describe" = "Describe the %1$@";
+"screen_witly_create_sheet_describe_placeholder" = "Describe the %1$@…";
+/* Ideas to start from: what stands below the picture, what is to be seen, and the words on the meme */
+"screen_witly_create_sheet_idea_cat" = "Not today";
+"screen_witly_create_sheet_idea_cat_scene" = "A grumpy cat that refuses to leave the sofa.";
+"screen_witly_create_sheet_idea_cat_lettering" = "Absolutely not";
+"screen_witly_create_sheet_idea_snail" = "On my way";
+"screen_witly_create_sheet_idea_snail_scene" = "A snail racing down an empty motorway.";
+"screen_witly_create_sheet_idea_snail_lettering" = "Five minutes away";
+"screen_witly_create_sheet_photo_count" = "%1$d photos";
+"screen_witly_create_sheet_photo_shape" = "Photo shape";
+"screen_witly_create_sheet_seconds" = "%1$d sec";
+"screen_witly_create_sheet_change_shape" = "Change shape";
+"screen_witly_create_sheet_change_shape_and_length" = "Shape and length";
+/* A kind, such as "Picture options". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_options" = "%1$@ options";
+"screen_witly_create_sheet_from_photo" = "From a photo";
+"screen_witly_create_sheet_choose_photo" = "Choose a photo";
+/* Between the price and what is left, such as "15,000 credits · Large share · 27,800 left" */
+"screen_witly_create_sheet_large_share" = "Large share";
+"screen_witly_create_sheet_price_hint" = "Show credit details";
+"screen_witly_create_sheet_bill_have" = "You have";
+/* A kind in small letters, such as "One meme". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_bill_one" = "One %1$@";
+/* A length and what a second costs, such as "5 seconds × 3,000". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_bill_seconds" = "%1$@ seconds × %2$@";
+"screen_witly_create_sheet_bill_left" = "Left after";
+"screen_witly_create_sheet_bill_short" = "Short by";
+"screen_witly_create_sheet_bill_large_share" = "This uses at least a quarter of your credits.";
+"screen_witly_create_sheet_bill_too_few" = "You need more credits to make this.";
+"screen_witly_create_sheet_bill_note" = "You spend credits only when you tap Make.\nYou choose whether to send it.";
 "screen_witly_create_sheet_lettering" = "Words on the meme";
 "screen_witly_create_sheet_scene_and_lettering_missing" = "Add a scene and the words for the meme.";
 "screen_witly_create_sheet_scene_missing" = "Describe the scene for the meme.";
@@ -120,53 +154,35 @@
 "screen_witly_create_sheet_agree_photos_missing" = "Confirm that everyone in the photos agrees.";
 /* The new price, such as 17,500. Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_price_changed" = "The price changed to %1$@ credits. Nothing was used.";
-"screen_witly_create_sheet_plenty" = "You have plenty";
-/* The credits left once it is made. Localazy: change %x$@ -> %x$s */
-"screen_witly_create_sheet_large_share" = "Large share · %1$@ left after";
 /* The credits that are missing. Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_short" = "Short by %1$@";
 /* A kind and its price, such as "Meme · 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_sum" = "%1$@ · %2$@ credits";
 /* A length and what a second costs, such as "5 seconds × 3,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_sum_seconds" = "%1$@ seconds ×\U00A0%2$@ credits";
-/* The credits before and after. Localazy: change %x$@ -> %x$s */
-"screen_witly_create_sheet_left" = "%1$@ credits left now · %2$@ after";
-/* The credits left, and a kind in small letters. Localazy: change %x$@ -> %x$s */
-"screen_witly_create_sheet_left_short" = "%1$@ credits left · Not enough for this %2$@";
 "screen_witly_create_sheet_words_shared" = "Your words go to the provider.";
 "screen_witly_create_sheet_photo_shared" = "Your photo and words go to the provider.";
-"screen_witly_create_sheet_you_send" = "You choose whether to send it.";
-"screen_witly_create_sheet_only_you" = "Only you see the result.";
-"screen_witly_create_sheet_options" = "Photos and shape";
-/* A length in seconds, such as "5 sec · Options" */
-"screen_witly_create_sheet_options_seconds" = "%1$d sec · Options";
 "screen_witly_create_sheet_popular" = "Popular memes and GIFs";
-/* How many are used, and how many can be, such as "Photos to use · 1 of 4" */
-"screen_witly_create_sheet_photos" = "Photos to use · %1$d of %2$d";
-"screen_witly_create_sheet_add" = "Add";
-"screen_witly_create_sheet_try_idea" = "Try an idea";
-"screen_witly_create_sheet_try_video" = "Switches to video · See the price before making it";
+/* The same, on the small tile for it */
+"screen_witly_create_sheet_popular_short" = "Popular";
 "screen_witly_create_sheet_shape_tall" = "Tall";
 "screen_witly_create_sheet_shape_wide" = "Wide";
 "screen_witly_create_sheet_shape_of_photo" = "The video follows your photo’s shape.";
-"screen_witly_create_sheet_shared" = "Making this shares your description and photos with the provider. Photos stay in Witly for 24 hours.";
 "screen_witly_create_sheet_who" = "Who gets my photos?";
 "screen_witly_create_sheet_failed_title" = "Nothing was made";
 "screen_witly_create_sheet_failed_message" = "Your photo and description are still here. Try again or change them.";
 "screen_witly_create_sheet_no_credits_title" = "Out of AI credits";
-/* The day there are more, such as 1 January. Localazy: change %x$@ -> %x$s */
-"screen_witly_create_sheet_no_credits_more" = "More on %1$@.";
 "screen_witly_create_sheet_no_credits_message" = "Reply ideas and Ask Witly share the same balance.";
 "screen_witly_create_sheet_busy_title" = "Witly is busy";
 "screen_witly_create_sheet_busy_message" = "Wait a few seconds and try again. No credits were used.";
 "screen_witly_create_sheet_unavailable_message" = "Pictures and videos can’t be made at the moment. Try again later.";
 "screen_witly_create_sheet_no_signal" = "No signal";
 "screen_witly_create_sheet_no_answer_message" = "Your request may have gone through. Trying again won’t make it twice.";
-"screen_witly_create_sheet_not_cancelled_title" = "Couldn’t cancel";
+"screen_witly_create_sheet_not_cancelled_title" = "Couldn’t stop it";
 /* "Your creations" is a link in these, so it has to be written like screen_witly_creations_title. */
 "screen_witly_create_sheet_not_cancelled_message" = "It may still be made and use AI credits. Look in Your creations.";
-"screen_witly_create_sheet_already_made_message" = "It finished before you could cancel. It’s in Your creations.";
-"screen_witly_create_sheet_already_made_message_charged" = "It finished before you could cancel, and it used AI credits. It’s in Your creations.";
+"screen_witly_create_sheet_already_made_message" = "It finished before you could stop it. It’s in Your creations.";
+"screen_witly_create_sheet_already_made_message_charged" = "It finished before you could stop it, and it used AI credits. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_title" = "Already made";
 /* A short notice in the chat, after the sheet of an idea closed by itself. */
 "screen_witly_create_sheet_idea_gone" = "That idea is gone.";
@@ -177,10 +193,21 @@
 "screen_witly_creations_card_preview" = "Tap to preview";
 /* Under "Nothing was made". */
 "screen_witly_creations_card_edit" = "Tap to edit your description.";
-"screen_witly_creations_card_dismiss" = "Dismiss preview";
 /* A kind in small letters, such as "Making your meme…". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_card_making" = "Making your %1$@…";
+/* Several at once: how many are ready, and how many are still being made. */
+"screen_witly_creations_card_several_making" = "Making %1$d";
+"screen_witly_creations_card_several_ready" = "%1$d ready";
+"screen_witly_creations_card_several_both" = "%1$d ready · %2$d making";
 "screen_witly_creations_card_keep_chatting" = "You can keep chatting.";
+/* In the pill under the title. A kind in small letters, such as "Making your picture". Localazy: change %x$@ -> %x$s */
+"screen_witly_making_title" = "Making your %1$@";
+/* For VoiceOver, such as "Picture ready, open in Make". Localazy: change %x$@ -> %x$s */
+"screen_witly_making_open" = "%1$@, open in Make";
+// VoiceOver, for the words of the pill about three or more: "3 ready, open Your creations".
+"screen_witly_making_open_all" = "%1$@, open Your creations";
+/* For VoiceOver. On the screen it is "Nothing was made · Try again". */
+"screen_witly_making_failed_label" = "Nothing was made, try again in Make";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_used" = "Used %1$@ credits";
 /* The credits that are left. Localazy: change %x$@ -> %x$s */
@@ -209,13 +236,19 @@
 "screen_witly_creations_make_another" = "Make another";
 "screen_witly_creations_none_title" = "No creations yet";
 "screen_witly_creations_none_message" = "Your pictures and videos stay here for 7 days.";
-/* A kind in small letters, such as "Making your picture". Localazy: change %x$@ -> %x$s */
-"screen_witly_creations_making_title" = "Making your %1$@";
 "screen_witly_creations_making_picture_hint" = "Usually under a minute. You can come back later.";
 "screen_witly_creations_making_video_hint" = "Usually about 3 minutes. You can come back later.";
-"screen_witly_creations_cancel" = "Cancel creation";
-"screen_witly_creations_cancel_title" = "Cancel creation?";
-"screen_witly_creations_cancel_message" = "This attempt still counts towards the daily limit.";
+/* The title of the page with what is being made. */
+"screen_witly_creations_make_page_title" = "Make";
+/* On a tab, after "Picture", "Meme" or "Video". */
+"screen_witly_creations_tab_making" = "Making";
+"screen_witly_creations_tab_ready" = "Ready";
+"screen_witly_creations_tab_failed" = "Failed";
+"screen_witly_creations_stop" = "Stop making";
+/* A kind in small letters, such as "Stop making this picture?". Its buttons are "Stop" and "Keep going". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_stop_title" = "Stop making this %1$@?";
+"screen_witly_creations_stop_keep" = "Keep going";
+"screen_witly_creations_stop_message" = "This attempt still counts towards the daily limit.";
 "screen_witly_creations_edit" = "Edit description";
 "screen_witly_popular_memes" = "Memes";
 "screen_witly_popular_gifs" = "GIFs";

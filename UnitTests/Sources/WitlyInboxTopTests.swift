@@ -202,6 +202,28 @@ struct WitlyInboxTopLayoutTests {
         #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 40), pageTop: 60) == 0)
     }
     
+    /// The slim bar works out itself how far the title has shrunk.
+    @Test(arguments: [0, 0.5, 1] as [CGFloat])
+    func theFrameOfTheTitleIsTheOneAtTheTopOfTheList(shrunk: CGFloat) throws {
+        let (frame, atTheTop) = try (titleFrame(shrunk: shrunk), titleFrame(shrunk: 0))
+        #expect(frame.width > 60)
+        #expect(frame == atTheTop)
+    }
+    
+    private func titleFrame(shrunk: CGFloat) throws -> CGRect {
+        var frame = CGRect.zero
+        let top = WitlyInboxTop(title: "Chats", waiting: nil, mediaProvider: nil, shrunk: shrunk, onTitleFrame: { frame = $0 }, onShowRequests: { })
+            .frame(width: 390, height: 200, alignment: .topLeading)
+            .coordinateSpace(.named(WitlyInboxBarSpace.name))
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = .init(x: 0, y: 0, width: 390, height: 200)
+        window.rootViewController = UIHostingController(rootView: top)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        return frame
+    }
+    
     /// Where the parts are in a top 300 points wide. Each is 60 wide and 44 high.
     private func starts(_ parts: [WitlyInboxTopPart], offset: CGFloat, isStacked: Bool = false) throws -> [WitlyInboxTopPart: CGPoint] {
         let views = Dictionary(uniqueKeysWithValues: parts.map { ($0, UIView()) })
@@ -282,6 +304,18 @@ struct WitlyInboxTopPaceTests {
         #expect(pace.content == two)
         pace.isTouched = false
         try await expect(nothing)
+    }
+    
+    @Test("The pill about what is being made comes and goes in the same way")
+    func thePillWaitsForTheFingerToo() async throws {
+        let making = WitlyInboxTopPace.Content(hasMaking: true)
+        start(nothing)
+        pace.isTouched = true
+        pace.want(making)
+        try await settle()
+        #expect(pace.content == nothing)
+        pace.isTouched = false
+        try await expect(making)
     }
     
     @Test
@@ -386,6 +420,27 @@ struct WitlyInboxTopPaceTests {
         #expect(pace.content == two)
         pace.heightChanged(to: Self.high)
         #expect(scrollView.contentOffset.y == 0)
+    }
+    
+    @Test("The slim bar follows the list, and nothing is drawn again far down or while it is pulled")
+    func howFarItIsScrolled() {
+        start(nothing)
+        for (offset, scrolled) in [(20, 20), (-40, 0), (300, 300), (900, 600), (5000, 600), (0, 0)] as [(CGFloat, CGFloat)] {
+            scrollView.contentOffset.y = offset
+            pace.listMoved()
+            #expect(pace.scrolled == scrolled)
+        }
+    }
+    
+    @Test
+    func aTapOnTheTitleGoesToTheTop() {
+        start(nothing)
+        scrollView.contentInset.top = 50
+        scrollView.contentOffset.y = 900
+        pace.goToTop(isAnimated: false)
+        #expect(scrollView.contentOffset.y == -scrollView.adjustedContentInset.top)
+        pace.listMoved()
+        #expect(pace.scrolled == 0)
     }
     
     /// It may not be laid out before that, however long the chat is open.

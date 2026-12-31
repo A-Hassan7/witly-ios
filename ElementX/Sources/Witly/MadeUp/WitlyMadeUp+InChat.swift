@@ -19,7 +19,8 @@ extension WitlyMadeUp {
     static func assistant(service: WitlyPreviewContextService? = nil, isOff: Bool = false, showsFlirting: Bool = false) -> WitlyAssistant {
         let roomID = chats[0].id
         let news = WitlyContextLine(title: "Karaoke", text: "Priya wants to sing a duet on Friday", lastSeen: Date(timeIntervalSince1970: 1_790_000_000))
-        let service = service ?? .init(briefs: [roomID: .init(sections: ["open": [news]])])
+        var service = service ?? .init(briefs: [roomID: .init(sections: ["open": [news]])])
+        service.switchedOff = .init(initialState: isOff ? [roomID] : service.off)
         let knows = WitlyKnows.preview(service: service, directory: .init(chats: knownChats))
         if isOff {
             knows.loader.chatsOff.changed(roomID, isOff: true)

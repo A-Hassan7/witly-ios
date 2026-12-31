@@ -43,7 +43,7 @@ struct WitlyKnowsOffTests {
         let assistant = makeAssistant(service, history: history)
         let loader = assistant.knows.loader
         let conversation = assistant.conversation(for: .room(id: sam))
-        conversation.open(id: "1", roomID: sam, entries: [.init(type: "question", text: "When does Sam land?")])
+        conversation.open(id: "1", roomID: sam, saved: .init(entries: [.init(type: "question", text: "When does Sam land?")]))
         let model = loader.turnOffModel(roomID: sam)
         
         await model.check()

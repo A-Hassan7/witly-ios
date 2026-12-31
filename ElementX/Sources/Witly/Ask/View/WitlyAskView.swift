@@ -23,6 +23,7 @@ struct WitlyAskView: View {
     @State private var createDraft: WitlyCreationDraft?
     @State private var isPhotoPickerPresented = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isFocused: Bool
     
     var body: some View {
@@ -32,8 +33,8 @@ struct WitlyAskView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         if conversation.isEmpty {
                             WitlyAskIntroduction(room: room,
-                                                 showsExamples: !isFocused && fieldDisabledReason == nil && !assistant.credits.isUsedUp,
-                                                 showsCreate: room == nil && assistant.creations.isAvailable,
+                                                 showsExamples: !isFocused && fieldDisabledReason == nil && !conversation.isEnded && !assistant.credits.isUsedUp,
+                                                 showsCreate: room == nil && !conversation.isEnded && assistant.creations.isAvailable,
                                                  onAsk: conversation.ask,
                                                  onCreate: openCreate)
                         }
@@ -42,6 +43,9 @@ struct WitlyAskView: View {
                                 .id(entry.id)
                         }
                         notices
+                        if conversation.isEnded, dynamicTypeSize.isAccessibilitySize {
+                            ending
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
@@ -61,7 +65,13 @@ struct WitlyAskView: View {
                     withAnimation { showLatest(proxy) }
                 }
             }
-            bottomBar
+            if !conversation.isEnded {
+                bottomBar
+            } else if !dynamicTypeSize.isAccessibilitySize {
+                ending
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+            }
         }
         .background(Color.compound.bgCanvasDefault)
         .witlyPhotoPicker(isPresented: $isPhotoPickerPresented, limit: 1) { data in
@@ -76,6 +86,7 @@ struct WitlyAskView: View {
             await assistant.refresh()
         }
         .onDisappear { assistant.shownScopes.remove(conversation.scope) }
+        .witlySaysItEnded(conversation)
         // The user may be coming back from the iPhone's settings.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             assistant.area.reload()
@@ -159,7 +170,7 @@ struct WitlyAskView: View {
     @ViewBuilder
     private func problemCard(_ error: WitlyAskError, entryID: WitlyAskConversation.Entry.ID) -> some View {
         switch error {
-        case .failed, .offline:
+        case .failed, .undecided, .offline:
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskFailedTitle, message: UntranslatedL10n.screenWitlyAskFailedMessage,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(entryID) }
         case .busy:
@@ -171,7 +182,7 @@ struct WitlyAskView: View {
                             actionTitle: L10n.actionTryAgain, actionIdentifier: "witlyAskRefusalTryAgain") { conversation.tryAgain(entryID) }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("witlyAskRefusal")
-        case .outOfCredits:
+        case .outOfCredits, .ended:
             // Shown below, for as long as it is so.
             EmptyView()
         }
@@ -191,6 +202,20 @@ struct WitlyAskView: View {
     }
     
     // MARK: - Field
+    
+    /// In place of the field. Large text would leave no room for the conversation, so it stands at its end then.
+    private var ending: some View {
+        VStack(spacing: 12) {
+            Text(UntranslatedL10n.screenWitlyAskEnded)
+                .font(.compound.bodySM)
+                .foregroundStyle(.compound.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.newQuestion)
+                .accessibilityIdentifier(WitlyAskEnding.buttonID)
+        }
+        .frame(maxWidth: .infinity)
+    }
     
     /// Not without credits: questions about Witly itself are free, and only the server can tell them apart.
     var fieldDisabledReason: String? {
@@ -371,7 +396,7 @@ struct WitlyAskScreen: View {
                 WitlyAskHistoryButton(conversation: conversation, assistant: assistant, style: .round)
                 if !conversation.isEmpty {
                     WitlyRoundButton(icon: \.compose, accessibilityLabel: UntranslatedL10n.screenWitlyAskNewQuestion,
-                                     action: conversation.startOver)
+                                     action: conversation.newQuestion)
                 }
             }
             WitlyAskView(conversation: conversation, assistant: assistant, mediaProvider: mediaProvider)

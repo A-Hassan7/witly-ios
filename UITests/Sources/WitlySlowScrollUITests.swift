@@ -19,16 +19,16 @@ final class WitlySlowScrollUITests: XCTestCase {
     // MARK: - The + menu
     
     func testPlusMenuFromAChoice() {
-        checkSlowScroll("plus-own", from: "File")
+        checkScroll("plus-own", from: "File")
     }
     
     func testPlusMenuFromTheCamera() {
-        checkSlowScroll("plus-own", from: "Camera")
+        checkScroll("plus-own", from: "Camera")
     }
     
     /// The photos go sideways in a list of their own.
     func testPlusMenuSideways() {
-        checkSlowScroll("plus-own", from: "Camera", isSideways: true)
+        checkScroll("plus-own", from: "Camera", isSideways: true)
     }
     
     func testPlusMenuTap() {
@@ -38,24 +38,32 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     // MARK: - The Make sheet
     
-    func testMakeSheetFromPhotosAndShape() {
-        checkSlowScroll("make-picture", from: "Photos and shape")
+    func testMakeSheetFromPopular() {
+        checkScroll("make-picture", from: "Popular memes and GIFs")
     }
     
     /// This one costs credits.
     func testMakeSheetFromMake() {
-        checkSlowScroll("make-picture", from: "Make", start: .end)
+        checkScroll("make-picture", from: "Make", start: .end)
     }
     
-    func testMakeOptionsFromWhoGetsMyPhotos() {
-        checkSlowScroll("make-options", from: "Who gets my photos?", start: .end)
+    func testMakeSheetFromWhoGetsMyPhotos() {
+        checkScroll("make-photo", from: whoGetsMyPhotos, start: .end)
+    }
+    
+    func testMakeOptionsFromDone() {
+        checkScroll("make-options", from: "Done", start: .end)
     }
     
     func testMakeSheetTap() {
-        checkTap("make-picture", on: "Photos and shape")
+        checkTap("make-picture", on: "Popular memes and GIFs")
         checkTap("make-picture", on: "Make", start: .end)
-        checkTap("make-options", on: "Who gets my photos?", start: .end)
+        checkTap("make-photo", on: whoGetsMyPhotos, start: .end)
+        checkTap("make-options", on: "Done", start: .end)
     }
+    
+    /// All of the line is the button.
+    private let whoGetsMyPhotos = "Your photo and words go to the provider. Who gets my photos?"
     
     func testATapStillPutsTheCursorIntoTheMakeSheet() {
         let app = launch("make-picture")
@@ -72,7 +80,7 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     /// Longer than it takes to hold one, which would open the report.
     func testPopularFromAMeme() {
-        checkSlowScroll("popular", from: "Preview Just one song")
+        checkScroll("popular", from: "Preview Just one song")
     }
     
     func testPopularTap() {
@@ -81,20 +89,30 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     // MARK: - A finished creation
     
-    /// Opened from its card in a chat. This one goes on to sending it there.
+    /// On the page Make. This one goes on to sending it to its chat.
     func testFinishedCreationFromSend() {
-        checkSlowScroll("creation-sheet", from: "Send to Priya", start: .end)
+        checkScroll("make-page", from: "Send to Priya", start: .end)
     }
     
     func testFinishedCreationTap() {
-        checkTap("creation-sheet", on: "Send to Priya", start: .end)
+        checkTap("make-page", on: "Send to Priya", start: .end)
+    }
+    
+    // MARK: - Your creations
+    
+    func testYourCreationsFromOneBeingMade() {
+        checkScroll("creations", from: "Still making your picture")
+    }
+    
+    func testYourCreationsTap() {
+        checkTap("creations", on: "Still making your picture")
     }
     
     // MARK: - The menu of a held chat
     
     /// `WitlySlowDragUITests` has the sizes where it doesn't scroll.
     func testHeldChatFromMute() {
-        checkSlowScroll("inbox_held", from: "Mute")
+        checkScroll("inbox_held", from: "Mute")
     }
     
     func testHeldChatTap() {
@@ -105,11 +123,11 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     /// It isn't in a sheet, but a finger that rests there opens the details.
     func testPhotosAndFilesFromAPhoto() {
-        checkSlowScroll("chatMedia", from: "Photo")
+        checkScroll("chatMedia", from: "Photo")
     }
     
     func testPhotosAndFilesFromAFile() {
-        checkSlowScroll("chatFiles", from: lastFile, start: .end)
+        checkScroll("chatFiles", from: lastFile, start: .end)
     }
     
     func testPhotosAndFilesTap() {
@@ -122,10 +140,20 @@ final class WitlySlowScrollUITests: XCTestCase {
         "Rehearsal notes.txt, " + Int64(4000).formatted(.byteCount(style: .file))
     }
     
+    // MARK: - What can be held
+    
+    /// A usual scroll starts long before the 0.45 seconds of a hold. The finger then rests for longer than that, and still holds nothing.
+    /// `WitlyAskUITests` has the same for a past question.
+    func testScrollingComesBeforeHolding() {
+        checkScroll("popular", from: "Preview Just one song", seconds: 0.15, rest: 1)
+        checkScroll("chatMedia", from: "Photo", seconds: 0.15, rest: 1)
+    }
+    
     // MARK: - Helpers
     
-    /// Moves the finger by less than the height of a button, in one and a half seconds.
-    private func checkSlowScroll(_ screen: String, from title: String, start place: Start = .top, isSideways: Bool = false) {
+    /// Moves the finger by less than the height of a button, slowly unless `seconds` says otherwise.
+    private func checkScroll(_ screen: String, from title: String, start place: Start = .top, isSideways: Bool = false,
+                             seconds: CGFloat = 1.5, rest: TimeInterval = 0) {
         // Each distance is tried, also after one that failed.
         for distance in [34, 60] as [CGFloat] {
             let app = launch(screen)
@@ -134,9 +162,9 @@ final class WitlySlowScrollUITests: XCTestCase {
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
             let way = place == .end ? distance : -distance
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(isSideways ? .init(dx: way, dy: 0) : .init(dx: 0, dy: way)),
-                        withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
+                        withVelocity: .init(distance / seconds), thenHoldForDuration: rest)
             Thread.sleep(forTimeInterval: 1.5)
-            attach(app, "\(screen)-\(title)-\(Int(distance))")
+            attach(app, "\(screen)-\(title)-\(Int(distance))\(rest > 0 ? "-Rest" : "")")
             // Each of these buttons closes the page or opens another one over it.
             guard button.exists, button.isHittable else {
                 XCTFail("Scrolling by \(Int(distance)) points pressed \(title)")

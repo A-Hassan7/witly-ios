@@ -799,14 +799,23 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         case .ask:
             flowParameters.witlyAssistant.actions.send(.showConversation(.room(id: roomProxy.id)))
         case .witly:
+            let showSource: (WitlyContextSource) -> Void = { [weak self] in self?.showWitlySource($0) }
             let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                              assistant: flowParameters.witlyAssistant,
                                                              mediaProvider: userSession.mediaProvider,
                                                              onShowIdeas: showIdeas.map { showIdeas in { _ in showIdeas() } },
-                                                             hasField: WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value))
+                                                             hasField: WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value),
+                                                             onOpenMessage: showSource)
             witlyInChatFlowCoordinator = flowCoordinator
             flowCoordinator.openChat(roomID: roomProxy.id)
         }
+    }
+    
+    /// WITLY SEAM (in-chat): a message behind one of Witly's notes, on top of the page with the note, so that Back returns to it.
+    private func showWitlySource(_ source: WitlyContextSource) {
+        // A second quick tap.
+        if case .presentingChild = stateMachine.state { return }
+        stateMachine.tryEvent(.startChildFlow(roomID: source.roomID, via: [], entryPoint: .eventID(source.eventID)), userInfo: EventUserInfo(animated: true))
     }
     
     /// WITLY SEAM (chat-info): nil while an idea has nowhere to go in the chat.

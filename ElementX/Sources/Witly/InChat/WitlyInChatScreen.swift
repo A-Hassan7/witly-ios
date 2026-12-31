@@ -16,6 +16,9 @@ struct WitlyInChatScreen: View {
     let onOpenKnows: () -> Void
     let onOpenWhy: () -> Void
     
+    private static let cornerRadius: CGFloat = 16
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     init(model: WitlyInChatModel, onShowIdeas: (() -> Void)? = { }, onAsk: @escaping () -> Void = { },
          onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
         self.model = model
@@ -31,37 +34,27 @@ struct WitlyInChatScreen: View {
     }
     
     var body: some View {
-        WitlyInChatPage(title: UntranslatedL10n.screenWitlyOffSwitchTitle) {
-            header
-            if chatSwitch.isOn {
-                switches
-                WitlyRowGroup {
-                    if model.hasField {
-                        WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, action: onShowIdeas ?? { })
-                            .disabled(onShowIdeas == nil)
-                            .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ideas)
+        WitlyInChatPage(title: model.chatName.isEmpty ? L10n.commonNoRoomName : model.chatName, hasLine: true) {
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                header
+                knowsGroup
+                if chatSwitch.isOn {
+                    ideasGroup
+                    WitlyRowGroup(cornerRadius: Self.cornerRadius) {
+                        WitlyRow(icon: CompoundIcon(\.block), title: UntranslatedL10n.screenWitlyOffRow, leads: true) { chatSwitch.set(false) }
+                            .accessibilityIdentifier(WitlyInChatA11yIdentifiers.turnOff)
                     }
-                    WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, action: onAsk)
-                        .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ask)
-                }
-            } else {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyOffTurnOn, isBusy: chatSwitch.isTurningOn) { chatSwitch.set(true) }
-                    .disabled(chatSwitch.isTurningOn)
-                    .accessibilityIdentifier(WitlyInChatA11yIdentifiers.turnOn)
-            }
-            WitlyRowGroup {
-                WitlyRow(icon: CompoundIcon(\.lock), title: UntranslatedL10n.screenWitlyKnowsTitle, value: UntranslatedL10n.screenWitlyChatPageLocked,
-                         isNew: model.showsNews, leads: true, action: onOpenKnows)
-                    .accessibilityIdentifier(WitlyInChatA11yIdentifiers.knows)
-                WitlyRow(icon: CompoundIcon(\.info), title: UntranslatedL10n.screenWitlyKnowsWhyTheseReplies, action: onOpenWhy)
-                    .accessibilityIdentifier(WitlyInChatA11yIdentifiers.why)
-            }
-            if chatSwitch.isOn {
-                WitlyRowGroup {
-                    WitlyRow(icon: CompoundIcon(\.block), title: UntranslatedL10n.screenWitlyOffRow, isDanger: true) { chatSwitch.set(false) }
-                        .accessibilityIdentifier(WitlyInChatA11yIdentifiers.turnOff)
+                    WitlyBoardFoot(text: UntranslatedL10n.screenWitlyChatPageCredits)
+                        .padding(.top, 8)
+                } else {
+                    WitlyMainButton(title: UntranslatedL10n.screenWitlyOffTurnOn, isBusy: chatSwitch.isTurningOn) { chatSwitch.set(true) }
+                        .disabled(chatSwitch.isTurningOn)
+                        .accessibilityIdentifier(WitlyInChatA11yIdentifiers.turnOn)
                 }
             }
+            .environment(\.witlyRowHeight, 58)
+            // The page can be in a sheet, such as the settings.
+            .witlySteadyButtons()
         }
         .task { await model.load() }
         .witlyChatSwitch(chatSwitch)
@@ -73,40 +66,58 @@ struct WitlyInChatScreen: View {
     }
     
     private var header: some View {
-        VStack(spacing: 10) {
-            WitlyMascotView(chatSwitch.isOn ? .rest : .doze, size: 76, isAnimated: true)
-            Text(chatSwitch.isOn ? UntranslatedL10n.screenWitlyChatPageOn : UntranslatedL10n.screenWitlyChatPageOff)
-                .font(WitlyTokens.Fonts.message)
-                .foregroundStyle(WitlyTokens.ink)
-                .accessibilityAddTraits(.isHeader)
-            Text(chatSwitch.isOn ? UntranslatedL10n.screenWitlyChatPageOnMessage : UntranslatedL10n.screenWitlyChatPageOffMessage)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 11))
+            : AnyLayout(HStackLayout(spacing: 11))
+        return layout {
+            WitlyMascotView(chatSwitch.isOn ? .rest : .doze, size: 49, isAnimated: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(UntranslatedL10n.screenWitlyOffSwitchTitle)
+                    .font(WitlyTokens.Fonts.dialogTitle)
+                    .foregroundStyle(WitlyTokens.ink)
+                Text(chatSwitch.isOn ? UntranslatedL10n.screenWitlyOffSwitchOn : UntranslatedL10n.screenWitlyOffSwitchOff)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(EdgeInsets(top: 20, leading: 14, bottom: 14, trailing: 14))
+        .padding(.top, 22)
+        .padding(.bottom, 24 - WitlyTokens.Space.betweenGroups)
+        .accessibilityElement(children: .combine)
     }
     
-    private var switchesHeading: String {
-        guard !model.chatName.isEmpty else { return UntranslatedL10n.screenWitlyChatPageOnlyHere }
-        return UntranslatedL10n.screenWitlyChatPageOnlyHereNamed(model.chatName)
+    /// Both open behind the lock. While Witly is off there are no replies to explain, but the user's own words are still there.
+    private var knowsGroup: some View {
+        WitlyRowGroup(cornerRadius: Self.cornerRadius) {
+            WitlyRow(icon: CompoundIcon(\.lock), title: UntranslatedL10n.screenWitlyKnowsTitle, spokenValue: UntranslatedL10n.screenWitlyChatPageLocked,
+                     isNew: model.showsNews, leads: true, action: onOpenKnows)
+                .accessibilityIdentifier(WitlyInChatA11yIdentifiers.knows)
+            if chatSwitch.isOn {
+                WitlyRow(icon: CompoundIcon(\.info), title: UntranslatedL10n.screenWitlyKnowsWhyTheseReplies, leads: true, action: onOpenWhy)
+                    .accessibilityIdentifier(WitlyInChatA11yIdentifiers.why)
+            }
+        }
     }
     
-    /// Nothing at all without any, as when the server lists none or can't be reached, or while Flirting is hidden.
-    @ViewBuilder
-    private var switches: some View {
-        if !styleControls.switches.isEmpty {
-            WitlyRowGroup(heading: switchesHeading, footer: UntranslatedL10n.screenWitlyChatPageNewIdeas, lines: .wholeRow) {
-                ForEach(styleControls.switches) { control in
-                    Toggle(isOn: .init { styleControls.isOn(control, inRoom: model.roomID) } set: { isOn in
-                        Task { await model.set(control, isOn: isOn) }
-                    }) {
-                        WitlyRowText(title: control.name, subtitle: control.description)
-                    }
-                    .toggleStyle(WitlySwitchStyle())
-                    .accessibilityIdentifier(WitlyInChatA11yIdentifiers.control(control.id))
-                }
+    /// Without a switch, as when the server lists none or can't be reached, or while Flirting is hidden, nothing is said about new ideas.
+    private var ideasGroup: some View {
+        WitlyRowGroup(footer: styleControls.switches.isEmpty ? nil : UntranslatedL10n.screenWitlyChatPageNewIdeas, cornerRadius: Self.cornerRadius) {
+            if model.hasField {
+                WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, leads: true, action: onShowIdeas ?? { })
+                    .disabled(onShowIdeas == nil)
+                    .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ideas)
+            }
+            WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, leads: true, action: onAsk)
+                .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ask)
+            ForEach(styleControls.switches) { control in
+                WitlyToggleRow(icon: .asset(Asset.witlyTune), title: control.name, note: control.description,
+                               isOn: .init { styleControls.isOn(control, inRoom: model.roomID) } set: { isOn in
+                                   Task { await model.set(control, isOn: isOn) }
+                               })
+                               .accessibilityLabel(control.name)
+                               .accessibilityHint(control.description)
+                               .accessibilityIdentifier(WitlyInChatA11yIdentifiers.control(control.id))
             }
         }
     }
@@ -115,6 +126,8 @@ struct WitlyInChatScreen: View {
 /// Keep them stable, QA uses them.
 enum WitlyInChatA11yIdentifiers {
     static let menu = "witly-chat-menu"
+    /// What it opens.
+    static let menuCard = "witly-chat-menu-card"
     static let ideas = "witly-in_chat-ideas"
     static let ask = "witly-in_chat-ask"
     static let knows = "witly-in_chat-knows"

@@ -10,25 +10,29 @@ import SwiftUI
 struct WitlyMakeFromMessageSheet: View {
     let assistant: WitlyAssistant
     let message: WitlyPhotoInChat
+    /// See `WitlyMakeSheet`.
+    let ideas: [WitlyIdea]
+    let onIdeaOver: (WitlyIdea.ID) -> Void
     
     @State private var form: WitlyMakeForm
     @State private var hasPhoto = false
     
-    init(assistant: WitlyAssistant, roomID: String, message: WitlyPhotoInChat) {
+    init(assistant: WitlyAssistant, roomID: String, message: WitlyPhotoInChat, ideas: [WitlyIdea] = [],
+         onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in }) {
         self.assistant = assistant
         self.message = message
+        self.ideas = ideas
+        self.onIdeaOver = onIdeaOver
         _form = State(initialValue: Self.form(for: message, roomID: roomID, assistant: assistant))
     }
     
     var body: some View {
-        WitlyMakeSheet(assistant: assistant, form: form, isInChat: true, quote: message.quote) { _ in }
+        WitlyMakeSheet(assistant: assistant, form: form, ideas: ideas, quote: message.quote, author: message.author, onIdeaOver: onIdeaOver) { _ in }
             // The form takes no photo before it knows what can be made.
             .task(id: form.kind == nil) {
                 guard message.isPhoto, !hasPhoto, form.kind != nil else { return }
-                let photo = await message.load()
-                guard !Task.isCancelled else { return }
                 hasPhoto = true
-                await form.addPhoto(photo)
+                form.readPhotos([message.load])
             }
     }
     
@@ -47,10 +51,16 @@ extension WitlyRoomSuggestionsViewModel {
             makeSomething(from: photo)
             if isQuoted {
                 photoToMakeFrom?.quote = Self.quote(of: photo)
+                photoToMakeFrom?.author = author(of: photo)
             }
         } else if isQuoted {
-            photoToMakeFrom = .init(id: item.id.uniqueID.value, load: { nil }, quote: item.witlyQuote, isPhoto: false)
+            photoToMakeFrom = .init(id: item.id.uniqueID.value, load: { nil }, quote: item.witlyQuote, author: author(of: item), isPhoto: false)
         }
+    }
+    
+    private func author(of item: any EventBasedTimelineItemProtocol) -> WitlyMakeAuthor {
+        let name = item.isOutgoing ? L10n.commonYou : WitlyPersonName.known(item.sender.displayName, of: item.sender.id)
+        return .init(name: name, userID: item.sender.id, avatarURL: item.sender.avatarURL, mediaProvider: mediaProvider)
     }
     
     /// Such as "Photo · Friday, 9pm".

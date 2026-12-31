@@ -118,6 +118,17 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
         return .notFromChats
     }
     
+    /// The line on the new page. It has one under an answer that used the web too, and tells whether messages are behind that as well.
+    var outsideNote: String? {
+        if let note {
+            note.text
+        } else if isFromWeb {
+            sources.isEmpty ? UntranslatedL10n.screenWitlyAskNotFromChats : UntranslatedL10n.screenWitlyAskNotAllFromChats
+        } else {
+            nil
+        }
+    }
+    
     /// Whether the text has numbers that point to its sources.
     var hasSourceNumbers: Bool {
         text.matches(of: #/\[(\d+)\]/#).contains { match in
@@ -183,6 +194,9 @@ nonisolated enum WitlyAskEvent: Equatable, Sendable {
     case taken(WitlyAskRequest)
     case step(WitlyAskStep)
     case answer(WitlyAskAnswer)
+    /// The question is finished, and the stream is gone. If it was answered, the answer is in its saved conversation. Otherwise
+    /// `orElse` is what went wrong.
+    case saved(orElse: WitlyAskError)
     
     /// Returns nil for an event this app doesn't know. Throws for an answer it can't read and for `error`.
     init?(_ event: WitlyAIRawStreamEvent) throws {
@@ -194,11 +208,7 @@ nonisolated enum WitlyAskEvent: Equatable, Sendable {
             self = try .answer(JSONDecoder().decode(WitlyAskAnswer.self, from: event.data))
         case "error":
             // The question was accepted, and then turned down for what is a 402 or 503 when asking.
-            throw switch (try? JSONDecoder().decode(ErrorPayload.self, from: event.data))?.code {
-            case "credit_exceeded": WitlyAskError.outOfCredits
-            case "not_ready": WitlyAskError.unavailable
-            default: WitlyAskError.failed
-            }
+            throw WitlyAskError(code: (try? JSONDecoder().decode(ErrorPayload.self, from: event.data))?.code)
         default:
             return nil
         }
@@ -221,6 +231,30 @@ nonisolated enum WitlyAskError: Error, Equatable {
     case unavailable
     /// There is no connection, so the question never left the phone.
     case offline
+    /// The conversation takes no more questions, see `WitlyAskSavedConversation`. Nothing was charged, and asking there again is
+    /// always refused.
+    case ended
+    /// The server couldn't be asked for long enough, so it isn't known whether the question was taken or answered. It is still kept
+    /// (`WitlyKeptQuestions`), and trying again asks about the same question.
+    case undecided
+    
+    /// The server's code for a question that it took and then didn't answer.
+    init(code: String?) {
+        self = switch code {
+        case "credit_exceeded": .outOfCredits
+        case "not_ready": .unavailable
+        case AGChatAPIError.conversationEnded: .ended
+        default: .failed
+        }
+    }
+}
+
+/// Which question it is, chosen by the app. The server saves the answer with the conversation, and never answers or charges the same
+/// question twice, however often it is sent.
+nonisolated struct WitlyAskIDs: Equatable, Sendable {
+    let conversationID: String
+    /// A new one for every question, also for one that is asked again.
+    var questionID = UUID().uuidString.lowercased()
 }
 
 /// One earlier message of the conversation, as the backend wants it.
@@ -260,4 +294,6 @@ struct WitlyAskSourcePreview: Equatable {
     var platform = WitlyPlatformIdentity.unknown
     let date: Date
     let text: String
+    /// Only who wrote it, for a page that is about one chat.
+    var sender: String?
 }

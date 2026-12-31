@@ -58,7 +58,6 @@ final class WitlyBoardModel {
     private var recoveryCode = RecoveryCode.unknown
     /// Matrix also calls recovery set up where this phone has no code that works, and then nothing may say that it is saved.
     private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
-    private(set) var credits = WitlyCreditsState.loading
     private(set) var deviceCount: Int?
     
     @ObservationIgnored let mediaProvider: MediaProviderProtocol?
@@ -67,7 +66,7 @@ final class WitlyBoardModel {
     @ObservationIgnored private let appLockService: AppLockServiceProtocol
     @ObservationIgnored private let notificationCenter: UserNotificationCenterProtocol
     @ObservationIgnored private let platformsService: WitlyPlatformsService
-    @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
+    @ObservationIgnored private let sharedCredits: WitlyCredits
     @ObservationIgnored private let devicesService: WitlyDevicesService
     @ObservationIgnored private let appsInterval: Duration
     @ObservationIgnored private let recentConnections: WitlyRecentConnections
@@ -78,7 +77,7 @@ final class WitlyBoardModel {
     
     init(userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol,
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
-         accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService, appsInterval: Duration = .seconds(10),
+         credits: WitlyCredits, devicesService: WitlyDevicesService, appsInterval: Duration = .seconds(10),
          recentConnections: WitlyRecentConnections = .shared, recoverySaveCheck: WitlyRecoverySaveCheck,
          checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
@@ -88,7 +87,7 @@ final class WitlyBoardModel {
         self.appLockService = appLockService
         self.notificationCenter = notificationCenter
         self.platformsService = platformsService
-        self.accountService = accountService
+        sharedCredits = credits
         self.devicesService = devicesService
         self.appsInterval = appsInterval
         self.recentConnections = recentConnections
@@ -215,6 +214,11 @@ final class WitlyBoardModel {
     
     // MARK: - The rows
     
+    /// The same as everywhere in the app.
+    var credits: WitlyCreditsState {
+        sharedCredits.state
+    }
+    
     var creditsText: String? {
         credits.remainingPercentage.map { UntranslatedL10n.screenWitlyAccountCreditsPercentRemaining($0) }
     }
@@ -275,7 +279,7 @@ final class WitlyBoardModel {
         
         async let bridges = try? platformsService.bridgeList()
         async let devices = try? devicesService.devices()
-        async let creditsLoaded: Void = refreshCredits()
+        async let creditsLoaded: Void = sharedCredits.loadIfNeeded()
         async let copyChecked: Void = refreshSavedCopy()
         let (list, count, _) = await (bridges, devices?.count, creditsLoaded)
         // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
@@ -291,10 +295,9 @@ final class WitlyBoardModel {
         savedCopy = copy
     }
     
+    /// The page about them opened.
     func refreshCredits() async {
-        let loaded = try? await accountService.credits()
-        guard !Task.isCancelled else { return }
-        credits = loaded ?? .unavailable
+        await sharedCredits.refresh()
     }
     
     /// After one was signed out.
@@ -305,8 +308,7 @@ final class WitlyBoardModel {
     
     /// Shows that it is asking again.
     func retryCredits() async {
-        credits = .loading
-        await refreshCredits()
+        await sharedCredits.retry()
     }
     
     /// What needs no answer from anywhere.

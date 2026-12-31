@@ -22,6 +22,17 @@ extension WitlyMadeUp {
                                                          website(2, "Karaoke rooms by the hour", "https://example.org/karaoke")],
                                             searches: ["karaoke room friday"])
     
+    /// With a list.
+    static let listAnswer = WitlyAskAnswer(text: """
+    Priya and Jonah are both in for Friday. Three things are still open:
+    
+    - Nobody has booked a room yet [1].
+    - There is no time.
+    - Somebody has to have a quiet word with Jonah about his song [2].
+    
+    Priya asked who tells him, so she may be waiting for you.
+    """, sources: mixedAnswer.sources)
+    
     /// Fills the screen.
     static let longAnswer = WitlyAskAnswer(text: """
     Quite a lot, as it turns out.
@@ -82,7 +93,7 @@ private nonisolated struct MadeUpAskService: WitlyAskServiceProtocol {
     let followUpError: WitlyAskError?
     let isEndless: Bool
     
-    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    func ask(_ question: String, ids: WitlyAskIDs, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             if let followUpError, !history.isEmpty {
                 continuation.finish(throwing: followUpError)

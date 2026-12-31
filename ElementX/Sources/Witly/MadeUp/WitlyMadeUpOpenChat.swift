@@ -63,7 +63,7 @@ final class WitlyMadeUpOpenChat {
         ownSuggestions.platform = chat.platform
         if showsIdeaCard {
             ownSuggestions.ideaCard = .init(composer: composer.context, hasField: WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value, showsIdeaCard: true),
-                                            undoStay: .seconds(3600))
+                                            undoStay: .seconds(3600), lowCreditsStay: .seconds(3600))
         }
         self.suggestions = ownSuggestions
     }

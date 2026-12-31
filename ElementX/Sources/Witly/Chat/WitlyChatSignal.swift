@@ -53,11 +53,6 @@ struct WitlyChatLine: Equatable {
         trouble?.text ?? platform.displayName
     }
     
-    /// With the logo "Server unreachable" would read as if the app's server were down.
-    var showsLogo: Bool {
-        trouble != .serverUnreachable
-    }
-    
     /// The logo doesn't say the app, so VoiceOver needs both.
     var spoken: String {
         [platform.displayName, trouble?.text].compactMap(\.self).joined(separator: ", ")

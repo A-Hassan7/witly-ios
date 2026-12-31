@@ -1832,6 +1832,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyKnowsWhyPage() async throws {
+        for (index, preview) in WitlyKnowsWhyPage_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyMakeSomethingScreen() async throws {
         for (index, preview) in WitlyMakeSomethingScreen_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
@@ -1904,6 +1911,13 @@ extension PreviewTests {
     @Test
     func witlySuggestionsBarView() async throws {
         for (index, preview) in WitlySuggestionsBarView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyTurnOffSheet() async throws {
+        for (index, preview) in WitlyTurnOffSheet_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }

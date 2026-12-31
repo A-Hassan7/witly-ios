@@ -44,12 +44,25 @@ final class WitlyMakeForm {
         case plenty
         case largeShare(left: Int)
         case short(by: Int)
+        
+        /// Worth a second look.
+        var isDear: Bool {
+            switch self {
+            case .largeShare, .short: true
+            case .unknown, .plenty: false
+            }
+        }
     }
     
-    /// What a card says.
+    /// What the user has to fill in yet. A tap on Make goes there.
+    enum Gap: Equatable {
+        case prompt, lettering, consent
+    }
+    
+    /// What the line above the price says, or the card after Cancel.
     enum Notice: Equatable {
         case problem(WitlyCreationProblem)
-        /// The sheet couldn't load.
+        /// The sheet couldn't load, or nothing was sent for want of a connection.
         case noSignal
         /// It isn't known whether it was ordered. Until it is, only the same order can be sent.
         case noAnswer
@@ -78,19 +91,25 @@ final class WitlyMakeForm {
     /// How long Make stays off at the day's limit. The server counts the last 24 hours, so there can be room again at any moment, and
     /// one that is refused again costs nothing.
     static let limitPause = Duration.seconds(300)
+    /// How long a chosen photo may take, such as from iCloud. Then it counts as one that can't be read, as Make waits for it.
+    static let readingLimit = Duration.seconds(60)
+    /// A kind can take fewer photos. With 1 the sheet is for a single photo.
+    static let maxPhotos = WitlyCreationDraft.maxPhotos
     
     let scope: WitlyAskScope
     let requestID: String?
-    /// It was opened from a photo, so it needs one.
-    let isFromPhoto: Bool
-    /// It was opened from this idea of Witly.
-    let idea: WitlyIdea?
+    /// The idea of Witly that is filled in: the one that the sheet was opened from, or one that was chosen in it.
+    private(set) var idea: WitlyIdea?
+    /// Ideas chosen in the sheet that aren't there any more.
+    private(set) var goneIdeas: Set<WitlyIdea.ID> = []
     
     /// Everything that the user can change.
     var content: Content {
         didSet {
             guard content != oldValue else { return }
             isPriceNew = false
+            isGoneIdeaNew = false
+            hasNoSignal = false
             refusal = nil
             if shortage?.creditsLeft == nil {
                 // Without a balance nothing would tell that there are more.
@@ -99,28 +118,47 @@ final class WitlyMakeForm {
             if content.isAgreed, usedPhotos(of: content) != usedPhotos(of: oldValue) {
                 content.isAgreed = false
             }
+            if content.aspectRatio != nil, content.photos.isEmpty != oldValue.photos.isEmpty {
+                // The usual one without a photo, and that of the photo with one.
+                content.aspectRatio = nil
+            }
+            if hasTried, gap == nil {
+                hasTried = false
+            }
         }
     }
     
-    /// How the price is made up is open, below it.
-    var showsSum = false
+    /// Make was tapped before everything was filled in, so the sheet says what is missing.
+    private(set) var hasTried = false
     private(set) var isStarting = false
+    /// Chosen photos that aren't in `content` yet, as they are still being read.
+    private(set) var readingCount = 0
     /// The user gave up, and what was ordered is being stopped.
     private(set) var isCancelling = false
     /// What came of Cancel, when that has to be said. From then on the sheet can only be closed.
     private var cancelNotice: Notice?
+    /// What was ordered by the time the user gave up.
+    private var cancelledID: WitlyCreation.ID?
     /// The idea it was opened from isn't there any more, so there is nothing to make. Nothing the user wrote is lost, as only an
     /// unchanged idea is ordered by its ID, and nothing can be changed while it is.
     private(set) var isIdeaGone = false
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     var problem: WitlyCreationProblem? {
-        isShortOfCredits ? .outOfCredits : limit ?? refusal
+        isShortOfCredits || isUsedUpWithoutNumber ? .outOfCredits : limit ?? refusal
     }
     
     /// Prices that the server gave in place of those in its list.
     private var newPrices: [WitlyCreationKind: WitlyCreationPrice] = [:]
     /// The price changed when the user tapped Make, and nothing was tapped or typed since.
     private var isPriceNew = false
+    /// The idea chosen in the sheet was gone when the user tapped Make, and nothing was tapped or typed since.
+    private var isGoneIdeaNew = false
+    /// Nothing was sent for want of a connection.
+    private var hasNoSignal = false
+    /// It was opened from a photo, and that is still wanted.
+    private(set) var needsPhoto: Bool
+    /// The idea that the sheet was opened from.
+    private let openedIdeaID: WitlyIdea.ID?
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
     private var refusal: WitlyCreationProblem?
@@ -135,6 +173,8 @@ final class WitlyMakeForm {
     private var ideaSeconds: Int?
     /// It is being made, or can't be any more, and the sheet closes.
     private var isDone = false
+    /// Said once the others are read too, as each of those changes the form.
+    @ObservationIgnored private var readingProblem: WitlyCreationProblem?
     @ObservationIgnored private var isCancelled = false
     /// From here on it can only be deleted.
     @ObservationIgnored private var isOrdered = false
@@ -149,15 +189,17 @@ final class WitlyMakeForm {
     /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the price yet.
     @ObservationIgnored private var priceIsReadAt: ContinuousClock.Instant?
     @ObservationIgnored private let limitPause: Duration
+    @ObservationIgnored private let readingLimit: Duration
     
     /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
     init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits, retryDelay: Duration = .seconds(1),
          cancelLimit: Duration = WitlyMakeForm.cancelLimit, priceReadingTime: Duration = .seconds(1),
-         limitPause: Duration = WitlyMakeForm.limitPause) {
+         limitPause: Duration = WitlyMakeForm.limitPause, readingLimit: Duration = WitlyMakeForm.readingLimit) {
         scope = draft.scope
         requestID = draft.requestID
-        isFromPhoto = draft.needsPhoto
+        needsPhoto = draft.needsPhoto
         idea = draft.idea
+        openedIdeaID = draft.idea?.id
         content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
                         aspectRatio: draft.aspectRatio, seconds: draft.seconds)
         self.store = store
@@ -166,6 +208,7 @@ final class WitlyMakeForm {
         self.cancelLimit = cancelLimit
         self.priceReadingTime = priceReadingTime
         self.limitPause = limitPause
+        self.readingLimit = readingLimit
     }
     
     // MARK: - What can be made
@@ -186,7 +229,17 @@ final class WitlyMakeForm {
     }
     
     var remainingPhotos: Int {
-        max((kind?.maxPhotos ?? 0) - content.photos.count, 0)
+        max(photoLimit(of: kind) - content.photos.count - readingCount, 0)
+    }
+    
+    /// Make waits for it, or it would be made and charged without the photo that was just chosen.
+    var isReadingPhoto: Bool {
+        readingCount > 0
+    }
+    
+    /// A single photo gives its place to the next one.
+    var canAddPhoto: Bool {
+        remainingPhotos > 0 || (usedPhotos.count == 1 && photoLimit(of: kind) == 1 && !isReadingPhoto)
     }
     
     /// The shapes to choose from. None if it has the shape of its photo.
@@ -198,6 +251,12 @@ final class WitlyMakeForm {
     /// Nil if it will be like the photo.
     var shape: WitlyMakeShape? {
         aspectRatio.flatMap(WitlyMakeShape.init(closestTo:))
+    }
+    
+    /// The lengths to choose from: those of the design that the server allows, and the one it has now.
+    var lengths: [Int] {
+        guard let range = kind?.seconds, let seconds else { return [] }
+        return Set([5, 10, 15].filter { (range.min...max(range.min, range.max)).contains($0) } + [seconds]).sorted()
     }
     
     /// How long it will be. Nil if it has no length.
@@ -234,13 +293,27 @@ final class WitlyMakeForm {
     // MARK: - What is missing
     
     var canMake: Bool {
-        guard let kind, price != nil, !isStarting, !isDone, lostOrder == nil, cancelNotice == nil, !credits.isUsedUp else { return false }
+        canTry && gap == nil
+    }
+    
+    /// Nothing is in the way but what isn't filled in. Then a tap on Make says what that is.
+    var canTry: Bool {
+        guard kind != nil, price != nil, !isStarting, !isReadingPhoto, !isDone, lostOrder == nil, cancelNotice == nil, !credits.isUsedUp, !isBusy else { return false }
         if case .short = balance {
             return false
         }
-        guard !isShortOfCredits, limit == nil,
-              kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
-        return usedPhotos.isEmpty ? !isFromPhoto : content.isAgreed
+        // The photo it was opened from is on its way, or couldn't be read.
+        return !isShortOfCredits && limit == nil && !(needsPhoto && usedPhotos.isEmpty)
+    }
+    
+    /// What comes first of what is missing or too long. Nil if everything is as it has to be.
+    var gap: Gap? {
+        missing?.gap
+    }
+    
+    /// As many are being made as the server makes at the same time. Make comes back by itself once one is done.
+    var isBusy: Bool {
+        store.isBusy
     }
     
     /// The card. Nil while there is nothing to say.
@@ -248,7 +321,24 @@ final class WitlyMakeForm {
         if let cancelNotice {
             return cancelNotice
         }
-        return lostOrder != nil && !isStarting ? .noAnswer : problem.map(Notice.problem)
+        guard !isStarting, !isDone else { return nil }
+        if lostOrder != nil {
+            return .noAnswer
+        }
+        return isBusy ? .problem(.busy) : hasNoSignal ? .noSignal : problem.map(Notice.problem)
+    }
+    
+    /// What Cancel couldn't stop, if it is known which one that is. The page Make then says what `notice` does, and the sheet has no card.
+    var notStoppedID: WitlyCreation.ID? {
+        cancelNotice == nil ? nil : cancelledID
+    }
+    
+    /// Make was tapped too early. Says what is missing from then on.
+    /// - Returns: where to go. Nil if nothing is missing.
+    func explainGap() -> Gap? {
+        guard canTry, let gap else { return nil }
+        hasTried = true
+        return gap
     }
     
     /// It isn't known yet whether it is being made, so the sheet can't just be swiped away.
@@ -261,9 +351,16 @@ final class WitlyMakeForm {
         isUnsettled || cancelNotice != nil
     }
     
-    /// The one quiet line: what is missing, or that the price changed.
+    /// The quiet line below the note: what is missing, but only once Make was tapped, or what is too long.
     var quietLine: String? {
-        missingLine ?? changedPriceLine
+        guard !isStarting, let missing, hasTried || missing.isTooLong else { return nil }
+        return missing.line
+    }
+    
+    /// What changed when the user tapped Make, for the line above the price. What is missing comes first.
+    var changeLine: String? {
+        guard !isStarting, quietLine == nil else { return nil }
+        return isGoneIdeaNew ? UntranslatedL10n.screenWitlyCreateSheetIdeaGone : changedPriceLine
     }
     
     /// Not shown when the new price is more than what is left: "Short by" says enough then.
@@ -275,23 +372,69 @@ final class WitlyMakeForm {
         return UntranslatedL10n.screenWitlyCreateSheetPriceChanged(price.credits.formatted())
     }
     
-    /// Such as "195 / 200", for the last 20 letters and for those that are too many.
+    /// Such as "5 left", for the last 20 letters. Below 0 for those that are too many.
     func counter(for box: WitlyMakeKind.Box) -> String? {
         let left = box.left(in: text(of: box.id))
-        return left > 20 ? nil : "\((box.limit - left).formatted()) / \(box.limit.formatted())"
+        return left > 20 ? nil : UntranslatedL10n.screenWitlyCreationsLeft(left.formatted())
+    }
+    
+    // MARK: - Ideas
+    
+    /// Fills it in. The kind stays, as the user chose it, but for a meme that the idea has no words for.
+    func choose(_ choice: WitlyMakeIdea) {
+        guard !isLocked else { return }
+        var new = content
+        if kind?.id == .meme, choice.lettering == nil, let other = choice.kind, offeredKinds.contains(where: { $0.id == other }) {
+            new.kind = other
+        }
+        new.prompt = choice.prompt
+        if let lettering = choice.lettering {
+            new.lettering = lettering
+        }
+        idea = choice.witlyIdea
+        content = new
+    }
+    
+    /// Until something in it is changed.
+    func isChosen(_ choice: WitlyMakeIdea) -> Bool {
+        guard text(of: .prompt) == Self.trimmed(choice.prompt) else { return false }
+        guard kind?.id == .meme else { return !choice.prompt.isEmpty }
+        return choice.lettering.map { text(of: .lettering) == Self.trimmed($0) } ?? false
     }
     
     // MARK: - Photos
     
-    /// Nil is a photo that can't be read.
+    /// Reads the chosen photos one after the other and puts them in. Until the last one is there, or has failed and that is said,
+    /// nothing can be made. For a kind that takes a single photo the new one takes the place of the one that is there.
+    /// - Parameter loads: nil is a photo that can't be read.
+    /// - Returns: what was put in. Cancelled, it puts nothing more in and says nothing.
+    @discardableResult
+    func readPhotos(_ loads: [() async -> Data?]) -> Task<[WitlyCreationPhoto], Never> {
+        readingCount += loads.count
+        // It would stand in front of what comes of these, and "Try again" would then order without one that couldn't be read.
+        hasNoSignal = false
+        // Of the kind they were chosen for. With another one now, those that it doesn't use are kept.
+        let limit = photoLimit(of: kind)
+        return Task {
+            var photos: [WitlyCreationPhoto] = []
+            for load in loads {
+                if let photo = await readPhoto(load, limit: limit) {
+                    photos.append(photo)
+                }
+            }
+            return photos
+        }
+    }
+    
     func addPhoto(_ data: Data?) async {
-        do {
-            guard let data else { throw WitlyCreationProblem.photoUnreadable }
-            let photo = try await WitlyCreationPhoto.load(data)
-            guard remainingPhotos > 0 else { return }
-            content.photos.append(photo)
-        } catch {
-            refusal = WitlyCreationProblem(error)
+        _ = await readPhotos([{ data }]).value
+    }
+    
+    /// Without its photo what was opened from one is like any other.
+    func removePhoto(_ photo: WitlyCreationPhoto) {
+        content.photos.removeAll { $0 == photo }
+        if content.photos.isEmpty {
+            needsPhoto = false
         }
     }
     
@@ -303,6 +446,8 @@ final class WitlyMakeForm {
         if let priceIsReadAt, priceIsReadAt > .now { return nil }
         lastKinds = offeredKinds
         isPriceNew = false
+        isGoneIdeaNew = false
+        hasNoSignal = false
         refusal = nil
         shortage = nil
         let origin = WitlyCreationStore.Origin(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID)
@@ -348,6 +493,50 @@ final class WitlyMakeForm {
     
     // MARK: - Private
     
+    private func readPhoto(_ load: @escaping () async -> Data?, limit: Int) async -> WitlyCreationPhoto? {
+        defer {
+            readingCount -= 1
+            if readingCount == 0, let readingProblem {
+                refusal = readingProblem
+                self.readingProblem = nil
+            }
+        }
+        do {
+            guard let data = await data(from: load) else { throw WitlyCreationProblem.photoUnreadable }
+            let photo = try await WitlyCreationPhoto.load(data)
+            guard !Task.isCancelled else { return nil }
+            if content.photos.count < limit {
+                content.photos.append(photo)
+            } else if limit == 1 {
+                content.photos[0] = photo
+            }
+            return photo
+        } catch {
+            if !Task.isCancelled {
+                readingProblem = WitlyCreationProblem(error)
+            }
+            return nil
+        }
+    }
+    
+    /// Nil after `readingLimit`, or when it is cancelled.
+    private func data(from load: @escaping () async -> Data?) async -> Data? {
+        let (answers, answer) = AsyncStream.makeStream(of: Data?.self)
+        let loading = Task { await answer.yield(load()) }
+        let timer = Task {
+            try? await Task.sleep(for: readingLimit)
+            answer.yield(nil)
+        }
+        defer {
+            loading.cancel()
+            timer.cancel()
+        }
+        for await data in answers {
+            return data
+        }
+        return nil
+    }
+    
     /// The shape to ask for, which is the one on the screen. Nil is like the photo.
     private var aspectRatio: String? {
         guard let kind, usedPhotos.isEmpty || !kind.hasShapeOfPhoto else { return nil }
@@ -377,6 +566,14 @@ final class WitlyMakeForm {
     /// Until the price or the balance is another one.
     private var isShortOfCredits: Bool {
         shortage.map { $0.price == price && $0.creditsLeft == creditsLeft } ?? false
+    }
+    
+    /// The server said that there are none left, and not how many. Otherwise "Short by" says it.
+    private var isUsedUpWithoutNumber: Bool {
+        if case .short = balance {
+            return false
+        }
+        return credits.isUsedUp
     }
     
     /// Only for the kind that the server refused. It doesn't say which others count towards the same limit, so they can be tried.
@@ -443,6 +640,8 @@ final class WitlyMakeForm {
                 // Without these photos it can still be made.
                 photosOverLimit = origin.photos
                 afterLimitPause { $0.photosOverLimit = [] }
+            } else if !isUploaded, WitlyCreationStore.hasNoConnection(error) {
+                hasNoSignal = true
             } else {
                 await fail(problem, making: kind, isIdea: isIdea)
             }
@@ -513,6 +712,7 @@ final class WitlyMakeForm {
             isDone = true
             return creation
         }
+        cancelledID = creation.id
         for attempt in 0..<3 {
             try? await Task.sleep(for: retryDelay * attempt)
             do {
@@ -528,31 +728,35 @@ final class WitlyMakeForm {
         return nil
     }
     
-    private var missingLine: String? {
-        guard let kind, !isStarting else { return nil }
+    private var missing: (gap: Gap, line: String, isTooLong: Bool)? {
+        guard let kind else { return nil }
         let tooLong = kind.boxes.first { $0.left(in: text(of: $0.id)) < 0 }?.id
         let hasPrompt = !text(of: .prompt).isEmpty
         let hasLettering = !kind.boxes.contains { $0.id == .lettering } || !text(of: .lettering).isEmpty
         if tooLong == .prompt {
-            return UntranslatedL10n.screenWitlyCreateSheetDescriptionTooLong
+            return (.prompt, UntranslatedL10n.screenWitlyCreateSheetDescriptionTooLong, true)
+        }
+        // Also while something else is missing, as it shows at once.
+        if tooLong == .lettering {
+            return (.lettering, UntranslatedL10n.screenWitlyCreateSheetLetteringTooLong, true)
         }
         if !hasPrompt, kind.boxes.contains(where: { $0.id == .prompt }) {
-            guard kind.boxes.count > 1 else { return UntranslatedL10n.screenWitlyCreateSheetDescriptionMissing(kind.name.lowercased()) }
-            return hasLettering ? UntranslatedL10n.screenWitlyCreateSheetSceneMissing : UntranslatedL10n.screenWitlyCreateSheetSceneAndLetteringMissing
+            guard kind.boxes.count > 1 else {
+                return (.prompt, UntranslatedL10n.screenWitlyCreateSheetDescriptionMissing(kind.name.lowercased()), false)
+            }
+            return (.prompt, hasLettering ? UntranslatedL10n.screenWitlyCreateSheetSceneMissing : UntranslatedL10n.screenWitlyCreateSheetSceneAndLetteringMissing, false)
         }
         if !hasLettering {
-            return UntranslatedL10n.screenWitlyCreateSheetLetteringMissing
-        }
-        if tooLong == .lettering {
-            return UntranslatedL10n.screenWitlyCreateSheetLetteringTooLong
+            return (.lettering, UntranslatedL10n.screenWitlyCreateSheetLetteringMissing, false)
         }
         guard !usedPhotos.isEmpty, !content.isAgreed else { return nil }
-        return usedPhotos.count > 1 ? UntranslatedL10n.screenWitlyCreateSheetAgreePhotosMissing : UntranslatedL10n.screenWitlyCreateSheetAgreePhotoMissing
+        return (.consent, usedPhotos.count > 1 ? UntranslatedL10n.screenWitlyCreateSheetAgreePhotosMissing : UntranslatedL10n.screenWitlyCreateSheetAgreePhotoMissing,
+                false)
     }
     
     private func offeredKinds(for content: Content) -> [WitlyMakeKind] {
         let kinds = store.makeKinds.flatMap { $0.isEmpty ? nil : $0 } ?? lastKinds
-        return isFromPhoto || !content.photos.isEmpty ? kinds.filter(\.takesPhotos) : kinds
+        return needsPhoto || isReadingPhoto || !content.photos.isEmpty ? kinds.filter(\.takesPhotos) : kinds
     }
     
     private func kind(of content: Content) -> WitlyMakeKind? {
@@ -561,7 +765,11 @@ final class WitlyMakeForm {
     }
     
     private func usedPhotos(of content: Content) -> [WitlyCreationPhoto] {
-        Array(content.photos.prefix(kind(of: content)?.maxPhotos ?? 0))
+        Array(content.photos.prefix(photoLimit(of: kind(of: content))))
+    }
+    
+    private func photoLimit(of kind: WitlyMakeKind?) -> Int {
+        min(kind?.maxPhotos ?? 0, Self.maxPhotos)
     }
     
     /// As it is sent. The server leaves out the spaces around it too.
@@ -596,8 +804,23 @@ final class WitlyMakeForm {
                 shortage = (price, creditsLeft)
             }
         case .ideaGone:
-            isDone = true
-            isIdeaGone = true
+            guard let gone = idea?.id, gone != openedIdeaID else {
+                isDone = true
+                isIdeaGone = true
+                return
+            }
+            // Chosen in the sheet, so the sheet stays. Its words go, as what they rest on can have been forgotten.
+            goneIdeas.insert(gone)
+            idea = nil
+            content.prompt = ""
+            content.lettering = ""
+            isGoneIdeaNew = true
+        case .busy:
+            // Then the list says so, and also when one of them is done.
+            await store.refresh()
+            if !isBusy {
+                refusal = problem
+            }
         case .dailyLimit, .totalLimit:
             limits[kind] = problem
             afterLimitPause { $0.limits[kind] = nil }

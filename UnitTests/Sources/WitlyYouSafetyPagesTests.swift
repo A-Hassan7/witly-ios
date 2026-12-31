@@ -227,7 +227,7 @@ struct WitlyYouSafetyPagesTests {
         parameters.devicesService = service
         let model = WitlyBoardModel(userSession: parameters.userSession, appLockService: parameters.appLockService,
                                     notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
-                                    accountService: parameters.accountService, devicesService: parameters.devicesService,
+                                    credits: parameters.assistant.credits, devicesService: parameters.devicesService,
                                     recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage)) { .works }
         #expect(model.devicesText == nil)
         await model.refreshDevices()

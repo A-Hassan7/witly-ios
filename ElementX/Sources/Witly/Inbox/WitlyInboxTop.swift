@@ -22,40 +22,67 @@ struct WitlyInboxTop: View {
     let waiting: WitlyWaitingRequests?
     var noSignal = NoSignal.none
     let mediaProvider: MediaProviderProtocol?
+    /// From 0 to 1, how far the title has shrunk while the list scrolls.
+    var shrunk: CGFloat = 0
+    var onTitleFrame: (CGRect) -> Void = { _ in }
+    /// A tap on the title.
+    var onTapTitle: () -> Void = { }
     var onTitleHeight: (CGFloat) -> Void = { _ in }
+    /// Closes the search. There only while the field at the top is in use.
+    var onCancelSearch: (() -> Void)?
     let onShowRequests: () -> Void
+    
+    /// The sign in the slim bar takes its place.
+    private var fadesWithTitle: WitlyFadesWithTitle {
+        .init(opacity: max(0, 1 - shrunk * 4))
+    }
     
     var body: some View {
         WitlyInboxTopLayout(isStacked: dynamicTypeSize.isAccessibilitySize,
                             titleOffset: WitlyWindowButtons.titleOffset(buttons: windowButtons, margin: Self.marginLeading)) {
             Text(title)
                 .font(WitlyTokens.Fonts.pageTitle)
+                // As `WitlyInboxBarRoom.titleSize(at:)`.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(WitlyTokens.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(minHeight: WitlyTokens.tapSize, alignment: .leading)
+                // With large text the line is a little higher than that, but the row stays as high.
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: WitlyTokens.tapSize, alignment: .leading)
                 // An element of its own, as large as the title. Else it grew over the button once that came.
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onTitleHeight($0) }
+                .contentShape(.rect)
+                .onTapGesture(perform: onTapTitle)
+                .scaleEffect(1 - shrunk * (1 - WitlyInboxBarRoom.slimTitleSize / WitlyInboxBarRoom.titleSize(at: dynamicTypeSize)), anchor: .leading)
+                // After the scale, so that it is always the frame at the top of the list. Inside, some versions of iOS report the shrunk one.
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyInboxBarSpace.name)) } action: { onTitleFrame($0) }
             if let waiting {
                 WitlyWaitingRequestsButton(waiting: waiting, isBesideTitle: true, mediaProvider: mediaProvider, action: onShowRequests)
+                    .modifier(fadesWithTitle)
                     .layoutValue(key: WitlyInboxTopPart.self, value: .beside)
                     .transition(.opacity)
                 WitlyWaitingRequestsButton(waiting: waiting, isBesideTitle: false, mediaProvider: mediaProvider, action: onShowRequests)
+                    .modifier(fadesWithTitle)
                     .layoutValue(key: WitlyInboxTopPart.self, value: .line)
                     .transition(.opacity)
             }
-            switch noSignal {
-            case .none:
-                EmptyView()
-            case .shown:
-                WitlyNoSignalLabel()
-                    .layoutValue(key: WitlyInboxTopPart.self, value: .noSignal)
-            case .place:
-                WitlyNoSignalLabel()
-                    .hidden()
-                    .layoutValue(key: WitlyInboxTopPart.self, value: .noSignal)
+            if noSignal != .none || onCancelSearch != nil {
+                HStack(spacing: WitlyInboxTopLayout.beforeNoSignal) {
+                    switch noSignal {
+                    case .none: EmptyView()
+                    case .shown: WitlyNoSignalLabel()
+                    case .place: WitlyNoSignalLabel().witlyKeepsPlace()
+                    }
+                    if let onCancelSearch {
+                        WitlyTextButton(title: L10n.actionCancel, action: onCancelSearch)
+                            .fixedSize()
+                            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.cancelSearch)
+                    }
+                }
+                .layoutValue(key: WitlyInboxTopPart.self, value: .noSignal)
             }
         }
         // Keeps the title and the button apart for VoiceOver.
@@ -69,7 +96,32 @@ struct WitlyInboxTop: View {
     
     static let marginLeading = WitlyTokens.Space.screenEdge + 2
     static let paddingTop: CGFloat = 6
-    static let paddingBottom: CGFloat = 10
+    nonisolated static let paddingBottom: CGFloat = 10
+}
+
+extension View {
+    /// Takes its room and nothing else: it can't be seen or tapped, and neither VoiceOver nor a test finds it. With `opacity(0)` and
+    /// `accessibilityHidden(true)` alone, tests on iOS 27.0 still found it.
+    func witlyKeepsPlace() -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityHidden(true)
+            .hidden()
+    }
+}
+
+/// Once it can't be seen it still keeps its room, as the height of the top must not change while the list scrolls.
+private struct WitlyFadesWithTitle: ViewModifier {
+    let opacity: CGFloat
+    
+    func body(content: Content) -> some View {
+        if opacity > 0 {
+            content
+                .opacity(opacity)
+                .allowsHitTesting(opacity > 0.5)
+        } else {
+            content.witlyKeepsPlace()
+        }
+    }
 }
 
 /// "2 requests", with their pictures if there is room beside the title. In a place without any width it is nothing.

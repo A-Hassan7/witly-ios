@@ -197,7 +197,8 @@ final class WitlyPopularUITests: XCTestCase {
         let app = open("make-credits")
         let link = app.buttons["Popular memes and GIFs"]
         XCTAssertTrue(link.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["See credits"].exists)
+        XCTAssertTrue(app.buttons["witly-make-price"].label.contains("Short by"))
+        XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
         attach(app, "Make-Without-Credits")
         link.tap()
         XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
@@ -268,7 +269,7 @@ final class WitlyPopularUITests: XCTestCase {
         // A second tap must not send it twice.
         send.doubleTap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Make something"].waitForNonExistence(timeout: 5), "The Make sheet goes too.")
+        XCTAssertTrue(app.buttons["witly-make-kind"].waitForNonExistence(timeout: 5), "The Make sheet goes too.")
     }
     
     /// From the idea for a meme to make.
@@ -278,7 +279,7 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(sticker.waitForExistence(timeout: 20))
         assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
         sticker.tap()
-        let title = app.staticTexts["Make something"]
+        let title = app.buttons["witly-make-kind"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         
         app.buttons["Popular memes and GIFs"].tap()

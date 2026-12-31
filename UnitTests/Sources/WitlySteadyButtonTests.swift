@@ -80,13 +80,14 @@ struct WitlySteadyButtonTests {
     @Test("So do the other pages with buttons in what scrolls")
     func otherPagesWatchFinger() async throws {
         let assistant = WitlyMadeUp.askAssistant()
-        let sources = WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
-        let ask = WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: nil)
+        let sources = WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: WitlyPreviewSourceLoader()) { _ in }
+        let ask = WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant)
         let creation = WitlyCreationPage(id: "made-up", assistant: assistant, place: .init(), onClose: { }, onCreations: { }, onOpenTool: { _ in })
+        let makePage = WitlyMakePageSheet(start: .init(id: "made-up"), assistant: assistant) { }
         let address = JoinRoomByAddressView(context: JoinRoomByAddressView_Previews.viewModel.context)
         let (media, kept) = view(of: .removeMedia)
         defer { withExtendedLifetime(kept) { } }
-        for view in [AnyView(WitlyTestingNote()), AnyView(sources), AnyView(ask), AnyView(creation), AnyView(address), media] {
+        for view in [AnyView(WitlyTestingNote()), AnyView(sources), AnyView(ask), AnyView(creation), AnyView(makePage), AnyView(address), media] {
             try await withWindow(showing: view) { window in
                 try await waitUntil { window.watchedFinger != nil }
             }
@@ -223,7 +224,9 @@ struct WitlySteadyButtonTests {
             let cancellable = viewModel.actionsPublisher.sink { _ in press() }
             return (AnyView(ResolveVerifiedUserSendFailureScreen(context: viewModel.context)), [viewModel, cancellable])
         case .chatMenu:
-            return (AnyView(WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in press() }), [])
+            let slide = WitlyMenuSlide()
+            let items = [WitlyMenuItem(id: "info", icon: .compound(\.info), title: UntranslatedL10n.screenWitlyChatInfoTitle)]
+            return (AnyView(WitlyMenuCard(items: items, slide: slide, identifier: "menu", onChoose: { _ in press() }, onClose: { })), [slide])
         case .mascotMenu:
             return (AnyView(WitlyMascotMenu(hasIdea: true) { _ in press() }), [])
         case .apps:

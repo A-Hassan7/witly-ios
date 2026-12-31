@@ -48,7 +48,7 @@ struct WitlyCreationHandlerTests {
         await assistant.creations.refresh()
         let sent = sentRooms(of: assistant)
         let creation = try #require(assistant.creations.creations.first)
-        // The card in the chat, and the sheet that it opens.
+        // The card in an answer of Ask Witly, and the sheet in the chat.
         let card = WitlyCreationHandler(assistant: assistant)
         let sheet = WitlyCreationHandler(assistant: assistant)
         for _ in 0..<2 {
@@ -129,6 +129,66 @@ struct WitlyCreationHandlerTests {
         #expect(handler.note(about: ready) == .cancel(.alreadyMade(isCharged: true)))
     }
     
+    @Test("Once the page was closed the answer to Stop closes nothing, as that would be another page", arguments: [true, false])
+    func stoppingClosesOnlyItsOwnPage(isShown: Bool) async throws {
+        let assistant = makeAssistant(MakingServer())
+        let creation = try await make(in: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        var isClosed = false
+        handler.cancel(creation) { isClosed = true }
+        handler.isShown = isShown
+        try await waitUntil { !handler.isBusy }
+        #expect(assistant.creations.creation(id: creation.id) == nil, "It is stopped either way.")
+        #expect(isClosed == isShown)
+    }
+    
+    @Test("The same for Delete", arguments: [true, false])
+    func deletingClosesOnlyItsOwnPage(isShown: Bool) async throws {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)]))
+        await assistant.creations.refresh()
+        let creation = try #require(assistant.creations.creations.first)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        var isClosed = false
+        handler.delete(creation) { isClosed = true }
+        handler.isShown = isShown
+        try await waitUntil { !handler.isBusy }
+        #expect(assistant.creations.creation(id: creation.id) == nil, "It is deleted either way.")
+        #expect(isClosed == isShown)
+    }
+    
+    @Test("Every page knows at once, and is told only once")
+    func aLateCancelTellsThatItIsReady() async throws {
+        let server = MakingServer()
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        var ready: [WitlyCreation.ID] = []
+        let cancellable = assistant.creations.readyPublisher.sink { ready.append($0.id) }
+        await server.finish()
+        let made = try await assistant.creations.stop(creation)
+        #expect(made?.status == .done)
+        #expect(assistant.creations.creation(id: creation.id)?.status == .done)
+        // Longer than until the next look at it.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(ready == [creation.id])
+        withExtendedLifetime(cancellable) { }
+    }
+    
+    @Test("What the Make sheet found out when it was closed stands on the page Make")
+    func whatCameOfClosingTheMakeSheet() async throws {
+        let server = MakingServer()
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant, cancelNotice: .notCancelled, about: creation.id)
+        #expect(handler.note(about: creation) == .cancel(.notCancelled))
+        #expect(handler.note(about: self.creation("other", roomID: sam)) == nil)
+        await server.finish()
+        try await waitUntil { assistant.creations.creation(id: creation.id)?.status == .done }
+        let ready = try #require(assistant.creations.creation(id: creation.id))
+        #expect(handler.note(about: ready) == nil)
+        let late = WitlyCreationHandler(assistant: assistant, cancelNotice: .alreadyMade(isCharged: true), about: creation.id)
+        #expect(late.note(about: ready) == .cancel(.alreadyMade(isCharged: true)))
+    }
+    
     @Test
     func aFailedCancelSaysSoUntilItIsReady() async throws {
         let server = MakingServer()
@@ -164,30 +224,13 @@ struct WitlyCreationHandlerTests {
     // MARK: - In its chat
     
     @Test
-    func theMessageAtTheTopIsLeftOutOnlyIfItsCardShows() async throws {
-        let server = MakingServer([creation("elsewhere", roomID: sam)])
-        let assistant = makeAssistant(server)
-        let creation = try await make(in: assistant)
-        await server.finish()
-        await assistant.creations.refresh()
-        let ready = try #require(assistant.creations.creation(id: creation.id))
-        let other = try #require(assistant.creations.creation(id: "elsewhere"))
-        #expect(!assistant.isShownInItsChat(ready))
-        
-        assistant.chatsWithDelivery = [sam]
-        #expect(assistant.isShownInItsChat(ready))
-        // One that another phone asked for has no card here.
-        #expect(!assistant.isShownInItsChat(other))
-    }
-    
-    @Test
     func yourCreationsBelongsToWhereAskWitlyIsOpen() {
         let assistant = makeAssistant(MakingServer())
         #expect(assistant.conversation(for: .room(id: sam)).creationsRoomID == sam)
         let inbox = assistant.conversation(for: .inbox)
         #expect(inbox.creationsRoomID == nil)
         // A past question about a chat: everything shows, and new things are for that chat.
-        inbox.open(id: "1", roomID: sam, entries: [])
+        inbox.open(id: "1", roomID: sam, saved: .init(entries: []))
         #expect(inbox.creationsRoomID == nil)
         #expect(inbox.creationScope == .room(id: sam))
     }

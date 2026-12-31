@@ -66,13 +66,13 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         self.parameters = parameters
         model = WitlyBoardModel(userSession: parameters.userSession, appLockService: parameters.appLockService,
                                 notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
-                                accountService: parameters.accountService, devicesService: parameters.devicesService,
+                                credits: parameters.assistant.credits, devicesService: parameters.devicesService,
                                 recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage),
                                 checkSavedCopy: { await parameters.checkSavedCopy(parameters.userSession.clientProxy) })
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyBoardScreen(model: model, onOpen: { [weak self] in self?.open($0) }, onOpenNeed: { [weak self] in self?.openNeed($0) },
+        AnyView(WitlyBoardScreen(model: model, assistant: parameters.assistant, onOpen: { [weak self] in self?.open($0) }, onOpenNeed: { [weak self] in self?.openNeed($0) },
                                  onFind: { [weak self] in self?.find() }))
     }
     

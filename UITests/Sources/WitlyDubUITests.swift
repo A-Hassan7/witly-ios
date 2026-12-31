@@ -1,0 +1,403 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// A tap on the mascot, and what each tap in the row under the reply leads to. Run it on the smallest iPhone too.
+@MainActor
+final class WitlyDubUITests: XCTestCase {
+    /// Every state in light and dark, for pictures. The second is what has to be there.
+    private static let states = [("dubReply", "witly-dub-suggestions"),
+                                 ("dubArrived", "witly-dub-suggestions"),
+                                 ("dubThinking", "witly-idea-thinking"),
+                                 ("dubMoods", "witly-mood-dry"),
+                                 ("dubOneMood", "witly-mood-dry"),
+                                 ("dubNoMoods", "witly-dub-all"),
+                                 ("dubNext", "witly-idea-2-of-5"),
+                                 ("dubAgain", "witly-idea-thinking"),
+                                 ("dubMake", "witly-dub-make-video"),
+                                 ("dubHint", "witly-dub-hint_field"),
+                                 ("dubLow", "witly-mood-dry"),
+                                 ("dubSwipe", "witly-dub-suggestions"),
+                                 ("dubSwipeStill", "witly-dub-suggestions")]
+    
+    func testEveryState() {
+        for (screen, identifier) in Self.states {
+            for isDark in [false, true] {
+                let app = open(screen, isDark: isDark)
+                XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), screen)
+                Thread.sleep(forTimeInterval: screen.hasPrefix("dubSwipe") ? 3 : 1)
+                checkRow(in: app, screen)
+                attach(app, "\(screen)-\(isDark ? "Dark" : "Light")")
+            }
+        }
+    }
+    
+    func testEveryStateWithTheLargestText() {
+        for (screen, identifier) in Self.states {
+            let app = open(screen, textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+            // On a small phone the row gives way to the reply, and only the reply and the field have to be there.
+            let isThere = element(identifier, in: app).waitForExistence(timeout: 10)
+            Thread.sleep(forTimeInterval: screen.hasPrefix("dubSwipe") ? 3 : 1)
+            XCTAssertTrue(isThere || card(in: app).exists, screen)
+            checkRow(in: app, screen)
+            attach(app, "\(screen)-Largest-Text")
+        }
+    }
+    
+    func testWithoutCredits() {
+        for isDark in [false, true] {
+            let app = open("dubOut", isDark: isDark)
+            XCTAssertTrue(app.buttons["See credits"].waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Out of AI credits"].exists)
+            XCTAssertFalse(card(in: app).exists)
+            XCTAssertFalse(app.buttons["witly-dub-suggestions"].exists)
+            attach(app, "dubOut-\(isDark ? "Dark" : "Light")")
+        }
+    }
+    
+    /// The replies that are there stay, with the line right above them.
+    func testWithoutCreditsButWithReplies() {
+        for isDark in [false, true] {
+            for textSize in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+                let app = open("dubOutReplies", isDark: isDark, textSize: textSize)
+                let credits = app.buttons["See credits"]
+                XCTAssertTrue(credits.waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 1)
+                let isLarge = textSize.hasSuffix("AccessibilityXXXL")
+                attach(app, "dubOutReplies-\(isDark ? "Dark" : "Light")\(isLarge ? "-Largest-Text" : "")")
+                // With the largest text the card can give way to the line.
+                guard !isLarge else { continue }
+                XCTAssertTrue(idea(1, in: app).exists)
+                XCTAssertLessThanOrEqual(credits.frame.maxY, idea(1, in: app).frame.minY + 0.5)
+                idea(1, in: app).swipeLeft()
+                XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+                XCTAssertTrue(credits.exists)
+            }
+        }
+    }
+    
+    func testNameOfTheMascot() {
+        let app = open("dub", mascot: "mochi1")
+        let mochi = app.buttons["Mochi, show reply ideas"]
+        XCTAssertTrue(mochi.waitForExistence(timeout: 20))
+        mochi.tap()
+        XCTAssertTrue(app.buttons["Put Mochi away"].waitForExistence(timeout: 10))
+    }
+    
+    func testPutAway() {
+        let app = open("dub")
+        let dub = app.buttons["Dub, show reply ideas"]
+        XCTAssertTrue(dub.waitForExistence(timeout: 20))
+        XCTAssertFalse(card(in: app).exists)
+        dub.tap()
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(idea(1, in: app).label, "Use reply, six minutes. someone warn the neighbours")
+        
+        app.buttons["Put Dub away"].tap()
+        XCTAssertTrue(card(in: app).waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["witly-dub-suggestions"].exists)
+        attach(app, "dubAway-Light")
+        dub.tap()
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 5))
+        idea(1, in: app).swipeDown()
+        XCTAssertTrue(card(in: app).waitForNonExistence(timeout: 5))
+    }
+    
+    /// The row stays at the same place through every tap.
+    func testTheRow() {
+        let app = open("dub")
+        let dub = app.buttons["Dub, show reply ideas"]
+        XCTAssertTrue(dub.waitForExistence(timeout: 20))
+        dub.tap()
+        let suggestions = app.buttons["witly-dub-suggestions"]
+        XCTAssertTrue(suggestions.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(suggestions.label, "Suggestions")
+        XCTAssertEqual(app.buttons["witly-dub-make"].label, "Make")
+        let middle = suggestions.frame.midY
+        
+        suggestions.tap()
+        let mood = app.buttons["witly-mood-dry"].firstMatch
+        XCTAssertTrue(mood.waitForExistence(timeout: 5))
+        XCTAssertTrue(idea(1, in: app).exists, "the reply stays")
+        XCTAssertEqual(mood.label, "Dry, one more in this mood")
+        XCTAssertEqual(app.buttons["witly-dub-all"].label, "New ideas in all moods")
+        XCTAssertEqual(app.buttons["witly-dub-hint"].label, "Give Witly a hint")
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(mood.frame.midY, middle, accuracy: 1.5)
+        XCTAssertEqual(app.buttons["witly-dub-all"].frame.midY, middle, accuracy: 1.5)
+        
+        idea(1, in: app).swipeLeft()
+        XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["witly-mood-kind"].firstMatch.isSelected)
+        idea(2, in: app).swipeRight()
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 5))
+        
+        let back = app.buttons["witly-dub-back"]
+        XCTAssertEqual(back.label, "Back to Make and Suggestions")
+        back.tap()
+        let make = app.buttons["witly-dub-make"]
+        XCTAssertTrue(make.waitForExistence(timeout: 5))
+        make.tap()
+        for (kind, title) in [("meme", "Meme"), ("image", "Picture"), ("video", "Video")] {
+            let button = app.buttons["witly-dub-make-\(kind)"]
+            XCTAssertTrue(button.waitForExistence(timeout: 5), kind)
+            XCTAssertEqual(button.label, title)
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(button.frame.midY, middle, accuracy: 1.5)
+        }
+        XCTAssertTrue(idea(1, in: app).exists, "the reply stays")
+    }
+    
+    func testMakeOpensTheSheet() {
+        for kind in ["meme", "image", "video"] {
+            let app = open("dubMake")
+            let button = app.buttons["witly-dub-make-\(kind)"]
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            button.tap()
+            let title = app.buttons["witly-make-kind"]
+            XCTAssertTrue(title.waitForExistence(timeout: 10), kind)
+            attach(app, "dubMake-Sheet-\(kind)")
+            app.buttons["witly-make-close"].tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5), kind)
+        }
+    }
+    
+    /// All in the row makes a new round, and the row stays open.
+    func testAll() {
+        let app = open("dubMoods")
+        let all = app.buttons["witly-dub-all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 20))
+        idea(1, in: app).swipeLeft()
+        XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        all.tap()
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 10), "the first reply of the new round")
+        XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.exists)
+    }
+    
+    func testHint() {
+        let app = open("dubMoods")
+        let hint = app.buttons["witly-dub-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 20))
+        hint.tap()
+        let field = app.textFields["witly-dub-hint_field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        XCTAssertEqual(app.buttons["witly-dub-back"].label, "Back to moods")
+        let send = app.buttons["witly-dub-hint_send"]
+        XCTAssertEqual(send.label, "Get ideas with this hint")
+        XCTAssertFalse(send.isEnabled)
+        field.typeText("say yes")
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY + 0.5)
+        attach(app, "dubHint-Typed")
+        send.tap()
+        XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 10))
+    }
+    
+    /// The field is only as high as its text, and the room above and below it has to work too.
+    func testATapAtTheEdgesOfTheHintPutsTheCursorIn() {
+        let app = open("dubHint")
+        let field = app.textFields["witly-dub-hint_field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        // Of the 44 points around the middle.
+        for distance in [CGFloat(-21), 21] {
+            // Without words it sends nothing, and only the keyboard goes.
+            field.typeText("\n")
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            let frame = field.frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: frame.midX, dy: frame.midY + distance)).tap()
+            let hasCursor = XCTNSPredicateExpectation(predicate: .init(format: "hasKeyboardFocus == true"), object: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [hasCursor], timeout: 5), .completed, "\(Int(distance)) points from the middle")
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        }
+    }
+    
+    /// While replies are being made a hint can be written and not sent, and it stays when the row changes.
+    func testHintWhileThinking() {
+        let app = open("dubAgain")
+        let hint = app.buttons["witly-dub-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 20))
+        hint.tap()
+        let field = app.textFields["witly-dub-hint_field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        field.typeText("say yes")
+        XCTAssertFalse(app.buttons["witly-dub-hint_send"].isEnabled)
+        app.buttons["witly-dub-back"].tap()
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        hint.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "say yes")
+    }
+    
+    // MARK: - A finger that slowly moves over a button
+    
+    /// It would cost credits. The second reply is on the card, and a new round would start with the first.
+    func testSlowDragOnAll() {
+        let app = open("dubMoods")
+        let all = app.buttons["witly-dub-all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 20))
+        idea(1, in: app).swipeLeft()
+        XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        for distance in [CGFloat(20), -20, 40, -40, 60, -60] {
+            slowDrag(all, by: distance)
+            XCTAssertTrue(idea(2, in: app).exists, "Moving by \(Int(distance)) points pressed All")
+        }
+        attach(app, "slowDrag-All")
+    }
+    
+    func testSlowDragOnSend() {
+        let app = open("dubMoods")
+        let hint = app.buttons["witly-dub-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 20))
+        slowDrag(hint, by: -40)
+        XCTAssertTrue(hint.exists, "Moving pressed Hint")
+        hint.tap()
+        let field = app.textFields["witly-dub-hint_field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        field.typeText("say yes")
+        for distance in [CGFloat(20), -20, 40, -40, -60] {
+            slowDrag(app.buttons["witly-dub-hint_send"], by: distance)
+            XCTAssertTrue(field.exists, "Moving by \(Int(distance)) points pressed Send")
+        }
+        attach(app, "slowDrag-Send")
+    }
+    
+    /// The mascot has a tap of its own and isn't a button. The first tap costs credits too. A finger that hardly moves at first holds it,
+    /// which may open its menu, but never asks for a reply.
+    func testSlowDragOnTheMascot() {
+        let app = open("dub")
+        let dub = app.buttons["Dub, show reply ideas"]
+        XCTAssertTrue(dub.waitForExistence(timeout: 20))
+        let menu = element("witly-shortcuts", in: app)
+        for distance in [CGFloat(20), -20, 40, -40, 60, -60] {
+            slowDrag(dub, by: distance)
+            XCTAssertFalse(card(in: app).exists, "Moving by \(Int(distance)) points tapped the mascot")
+            if menu.exists {
+                // Up in the chat.
+                app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.2)).tap()
+                XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
+                Thread.sleep(forTimeInterval: 1)
+                // It would have hidden a reply.
+                XCTAssertFalse(card(in: app).exists, "Moving by \(Int(distance)) points asked for a reply behind the menu")
+            }
+            XCTAssertTrue(dub.exists, "Moving by \(Int(distance)) points left something open")
+        }
+        attach(app, "slowDrag-Mascot")
+    }
+    
+    func testWithoutSeveralMoods() {
+        var app = open("dubOneMood")
+        XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["witly-dub-back"].exists)
+        let all = app.buttons["witly-dub-all"]
+        XCTAssertEqual(all.label, "New ideas in all moods")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(all.frame.maxX, app.frame.maxX - 12, accuracy: 1.5)
+        let back = app.buttons["witly-dub-back"].frame
+        XCTAssertGreaterThan(back.minX, app.frame.minX + 30, "the three stand together at the end")
+        XCTAssertEqual(back.maxX, app.buttons["witly-mood-dry"].firstMatch.frame.minX, accuracy: 12)
+        
+        app = open("dubNoMoods")
+        XCTAssertTrue(app.buttons["witly-dub-all"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["witly-dub-back"].exists)
+        XCTAssertEqual(app.buttons["witly-dub-all"].label, "More suggestions")
+        XCTAssertFalse(app.buttons["witly-mood-dry"].exists)
+    }
+    
+    /// The card stands aside, the row stays, and any touch ends it.
+    func testSwipeHint() {
+        var app = open("dubSwipe")
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 3)
+        let end = app.frame.maxX - 12
+        XCTAssertEqual(idea(1, in: app).frame.maxX, end - 21, accuracy: 1.5)
+        XCTAssertEqual(app.buttons["witly-dub-suggestions"].frame.maxX, end, accuracy: 1.5)
+        // On the chat, where nothing else happens.
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3)).tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(idea(1, in: app).frame.maxX, end, accuracy: 1.5)
+        
+        app = open("dubSwipeStill")
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertEqual(idea(1, in: app).frame.maxX, end, accuracy: 1.5)
+        idea(1, in: app).swipeLeft()
+        XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+        attach(app, "dubSwipeStill-Swiped")
+    }
+    
+    // MARK: - Helpers
+    
+    /// Nothing in the row or on the card leaves the screen, and it all stands above the message field.
+    private func checkRow(in app: XCUIApplication, _ place: String) {
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch.frame
+        let names = ["witly-dub-back", "witly-dub-make", "witly-dub-suggestions", "witly-dub-all", "witly-dub-hint", "witly-dub-hint_field",
+                     "witly-dub-hint_send", "witly-dub-make-meme", "witly-dub-make-image", "witly-dub-make-video"]
+        for name in names {
+            let part = element(name, in: app)
+            guard part.exists else { continue }
+            XCTAssertGreaterThanOrEqual(part.frame.minX, app.frame.minX - 0.5, "\(name), \(place)")
+            XCTAssertLessThanOrEqual(part.frame.maxX, app.frame.maxX + 0.5, "\(name), \(place)")
+            XCTAssertLessThanOrEqual(part.frame.maxY, field.minY + 0.5, "\(name), \(place)")
+            // Its frame is that of the text. `testATapAtTheEdgesOfTheHintPutsTheCursorIn` taps around it.
+            guard name != "witly-dub-hint_field" else { continue }
+            XCTAssertGreaterThanOrEqual(part.frame.height, 43.5, "\(name), \(place)")
+        }
+        let card = card(in: app)
+        if card.exists {
+            XCTAssertGreaterThanOrEqual(card.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, place)
+            XCTAssertLessThanOrEqual(card.frame.maxY, field.minY + 0.5, place)
+        }
+    }
+    
+    /// It takes a second, and what it does can come a moment later.
+    private func slowDrag(_ button: XCUIElement, by distance: CGFloat) {
+        let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
+                    thenHoldForDuration: 0)
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+    
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+    
+    private func idea(_ number: Int, of count: Int = 5, in app: XCUIApplication) -> XCUIElement {
+        element("witly-idea-\(number)-of-\(count)", in: app)
+    }
+    
+    /// Any reply, also while it is being made.
+    private func card(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'witly-idea-' AND identifier != 'witly-idea-peek'")).firstMatch
+    }
+    
+    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL", mascot: String = "dubB") -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1", "WITLY_MASCOT": mascot, "WITLY_DARK": isDark ? "1" : "0"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

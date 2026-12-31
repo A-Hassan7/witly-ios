@@ -32,10 +32,11 @@ final class WitlyInChatFlowCoordinator {
     ///     Nil while an idea has nowhere to go there.
     ///   - hasField: whether the user can write in the chat, if this is for only one.
     ///   - findField: finds that out for the chat with this ID.
+    ///   - onOpenMessage: shows a message behind a note of "Why these replies?" on top of it. What this opened goes for it if nil.
     init(navigationStackCoordinator: NavigationStackCoordinator, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?,
          apiClient: AGChatAPIClient = .init(session: WitlySession()),
          onConnectApp: ((WitlyConnectedAppsStep?) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, onShowIdeas: ((String) -> Void)?,
-         hasField: Bool = true, findField: ((String) async -> Bool)? = nil) {
+         hasField: Bool = true, findField: ((String) async -> Bool)? = nil, onOpenMessage: ((WitlyContextSource) -> Void)? = nil) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.assistant = assistant
         self.mediaProvider = mediaProvider
@@ -45,7 +46,8 @@ final class WitlyInChatFlowCoordinator {
         self.onShowIdeas = onShowIdeas
         self.hasField = hasField
         self.findField = findField
-        knowsFlowCoordinator = .init(navigationStackCoordinator: navigationStackCoordinator, knows: assistant.knows, mediaProvider: mediaProvider)
+        knowsFlowCoordinator = .init(navigationStackCoordinator: navigationStackCoordinator, knows: assistant.knows, mediaProvider: mediaProvider,
+                                     onOpenMessage: onOpenMessage)
     }
     
     func openChat(roomID: String) {

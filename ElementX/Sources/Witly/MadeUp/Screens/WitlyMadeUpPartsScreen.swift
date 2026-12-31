@@ -18,6 +18,39 @@ final class WitlyMadeUpPartsScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The main button with its longest titles, and in every state. Look at it on an iPhone SE, at the usual and the largest text size.
+final class WitlyMadeUpMainButtonScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "main-button"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpMainButtonView())
+    }
+}
+
+private struct WitlyMadeUpMainButtonView: View {
+    private let turnOff = UntranslatedL10n.screenWitlyOffConfirm
+    private let connect = UntranslatedL10n.screenWitlyInboxConnectAnother
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Button(turnOff) { }.buttonStyle(WitlyMainButtonStyle(isDestructive: true))
+                WitlyMainButton(title: connect) { }
+                WitlyMainButton(title: turnOff) { }.disabled(true)
+                WitlyMainButton(title: connect, isBusy: true) { }.disabled(true)
+                WitlyMainButton(title: connect, isIncomplete: true) { }
+                WitlyMainButton(title: connect, isCompact: true) { }
+                // As narrow as in an empty inbox.
+                WitlyMainButton(title: connect) { }.frame(width: 240)
+            }
+            .padding(WitlyTokens.Space.screenEdge)
+        }
+        .background(WitlyTokens.paper)
+    }
+}
+
 /// Everything that the screens of the redesign share, to compare with the drawing.
 private struct WitlyMadeUpPartsView: View {
     private let neutrals: [(String, Color)] = [

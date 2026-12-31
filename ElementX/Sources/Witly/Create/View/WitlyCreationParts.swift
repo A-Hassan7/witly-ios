@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-// What the card, the sheet and the page of a creation share.
+// What the card, the page Make and the page of a creation share.
 
 /// Sends, saves and reopens a creation, for one view that shows it.
 @Observable
@@ -29,8 +29,12 @@ final class WitlyCreationHandler {
     @ObservationIgnored var isShown = true
     @ObservationIgnored private let assistant: WitlyAssistant
     
-    init(assistant: WitlyAssistant) {
+    /// - Parameter cancelNotice: what the Make sheet found out about this one when it was closed, which stands where Cancel would have said it.
+    init(assistant: WitlyAssistant, cancelNotice: WitlyMakeForm.Notice? = nil, about id: WitlyCreation.ID = "") {
         self.assistant = assistant
+        if let cancelNotice {
+            said = (.cancel(cancelNotice), id, cancelNotice == .notCancelled)
+        }
     }
     
     /// Sends it at once if the button names the chat. Otherwise the user picks one first, and the button then names that one.
@@ -112,13 +116,14 @@ final class WitlyCreationHandler {
     }
     
     /// Stops one that is being made. One that was done by then has been paid for, so it stays and shows as ready.
+    /// - Parameter onStopped: not called once the page was closed, as it would close what was opened meanwhile.
     func cancel(_ creation: WitlyCreation, onStopped: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             do {
                 if let made = try await assistant.creations.stop(creation) {
                     await assistant.creations.refresh()
                     self?.say(.cancel(.alreadyMade(isCharged: made.credits ?? 0 > 0)), about: made)
-                } else {
+                } else if self?.isShown == true {
                     onStopped()
                 }
             } catch {
@@ -128,10 +133,13 @@ final class WitlyCreationHandler {
     }
     
     /// Deletes it for good.
+    /// - Parameter onDeleted: not called once the page was closed, as for `cancel`.
     func delete(_ creation: WitlyCreation, onDeleted: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             if await assistant.creations.delete(id: creation.id) {
-                onDeleted()
+                if self?.isShown == true {
+                    onDeleted()
+                }
             } else {
                 self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
             }
@@ -344,14 +352,16 @@ struct WitlyCreationPriceView: View {
 struct WitlyCreationRatingView: View {
     let creation: WitlyCreation
     let store: WitlyCreationStore
+    /// Smaller, and without a fill until one is chosen, as on the page Make.
+    var isQuiet = false
     
     @Environment(\.witlyAccent) private var accent
     
     var body: some View {
         // Below each other when large text needs the room.
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { chips }
-            VStack(spacing: 8) { chips }
+            HStack(spacing: isQuiet ? 12 : 8) { chips }
+            VStack(spacing: isQuiet ? 0 : 8) { chips }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
@@ -367,18 +377,18 @@ struct WitlyCreationRatingView: View {
     private func chip(_ rating: WitlyCreationMemory.Rating, _ title: String) -> some View {
         let isSelected = store.memory.rating(of: creation.id) == rating
         return WitlySteadyButton { store.rate(rating, creation) } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: isQuiet ? 6 : 7) {
                 WitlyRatingFace(rating: rating)
                 Text(title)
-                    .font(WitlyTokens.Fonts.heading)
+                    .font(isQuiet ? WitlyTokens.Fonts.note.weight(.medium) : WitlyTokens.Fonts.heading)
                     .lineLimit(1)
                     .fixedSize()
             }
             .foregroundStyle(isSelected ? accent.text : WitlyTokens.muted)
             .padding(.vertical, 8)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, isQuiet ? 8 : 14)
             .frame(minHeight: WitlyTokens.tapSize)
-            .background(isSelected ? accent.tint : WitlyTokens.soft, in: .capsule)
+            .background(isSelected ? accent.tint : isQuiet ? .clear : WitlyTokens.soft, in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -418,12 +428,13 @@ private struct WitlyRatingFace: View {
 /// "Made with AI · Gone in 3 days".
 struct WitlyCreationFoot: View {
     let expiresAt: Date
+    var font = WitlyTokens.Fonts.note
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         Text("\(UntranslatedL10n.screenWitlyCreateMadeWithAi) · \(Self.gone(expiresAt))".witlyParts(at: dynamicTypeSize))
-            .font(WitlyTokens.Fonts.note)
+            .font(font)
             .foregroundStyle(WitlyTokens.muted)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

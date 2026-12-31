@@ -349,6 +349,9 @@ struct WitlyMessageMenuTests {
         // Below a bar.
         #expect(hasMore(-50, 500, 50, 34))
         #expect(!hasMore(-50, 559, 50, 34))
+        // Pulled down at its start: one that fits, and one that scrolls.
+        #expect(!hasMore(-20, 559, 0, 0))
+        #expect(hasMore(-20, 400, 0, 0))
     }
     
     @Test("Above the home indicator nothing fades where all is in sight or the end is reached",
@@ -616,7 +619,7 @@ struct WitlyMessageMenuTests {
         let form = WitlyMakeFromMessageSheet.form(for: message, roomID: "!a:b", assistant: assistant)
         #expect(form.content == .init(kind: .meme, prompt: "", lettering: "", photos: []))
         #expect(form.scope == .room(id: "!a:b"))
-        #expect(!form.isFromPhoto)
+        #expect(!form.needsPhoto)
         #expect(!form.canMake)
     }
     
@@ -630,7 +633,7 @@ struct WitlyMessageMenuTests {
         #expect(message.quote == "Photo · The stage")
         #expect(message.isPhoto)
         let form = WitlyMakeFromMessageSheet.form(for: message, roomID: "!a:b", assistant: assistant)
-        #expect(form.isFromPhoto)
+        #expect(form.needsPhoto)
         #expect(form.content == .init(kind: .image, prompt: "", lettering: "", photos: []))
     }
     

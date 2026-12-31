@@ -8,7 +8,7 @@ import os
 import SwiftUI
 import Testing
 
-/// A creation in its chat, "Your creations", and what is counted.
+/// What waits for the user, "Your creations", and what is counted.
 @MainActor
 struct WitlyCreationDeliveryTests {
     private final class Counted {
@@ -32,21 +32,20 @@ struct WitlyCreationDeliveryTests {
         defaults = try #require(UserDefaults(suiteName: "WitlyCreationDeliveryTests.\(UUID().uuidString)"))
     }
     
-    // MARK: - In its chat
+    // MARK: - Until it was opened, sent or put away
     
     @Test
-    func itIsShownInTheChatItWasMadeForUntilItIsPutAway() async throws {
+    func itWaitsUntilItIsPutAway() async throws {
         let server = MakingServer()
         let store = makeStore(server)
         let creation = try await make(in: store, for: sam)
-        #expect(store.delivery(in: sam)?.isInProgress == true)
+        #expect(store.waiting.map(\.isInProgress) == [true])
         
         await server.finish()
-        try await waitUntil { store.delivery(in: sam)?.status == .done }
-        #expect(store.delivery(in: gym) == nil)
+        try await waitUntil { store.waiting.first?.status == .done }
         
         store.memory.putAway(creation.id)
-        #expect(store.delivery(in: sam) == nil)
+        #expect(store.waiting.isEmpty)
         #expect(store.creations.map(\.id) == [creation.id])
     }
     
@@ -60,74 +59,14 @@ struct WitlyCreationDeliveryTests {
         let store = makeStore(server)
         #expect(store.origin(of: creation.id) == nil)
         await store.refresh()
-        #expect(store.delivery(in: sam)?.id == creation.id)
-        #expect(store.delivery(in: sam)?.status == .done)
+        #expect(store.waiting.first?.id == creation.id)
+        #expect(store.waiting.first?.status == .done)
         
         // And what was put away stays away.
         store.memory.putAway(creation.id)
         let next = makeStore(server)
         await next.refresh()
-        #expect(next.delivery(in: sam) == nil)
-    }
-    
-    @Test
-    func theOneBeforeShowsOnceTheNewestIsPutAway() async throws {
-        let store = makeStore(MakingServer())
-        let first = try await make(in: store, for: sam)
-        let second = try await make(in: store, for: sam)
-        #expect(store.delivery(in: sam)?.id == second.id)
-        store.memory.putAway(second.id)
-        #expect(store.delivery(in: sam)?.id == first.id)
-    }
-    
-    @Test
-    func readyIsNotHiddenByOneThatIsStillBeingMade() async throws {
-        let server = MakingServer()
-        let store = makeStore(server)
-        let meme = try await make(in: store, for: sam)
-        let video = try await make(in: store, for: sam)
-        #expect(store.delivery(in: sam)?.id == video.id)
-        await server.finish(meme.id)
-        try await waitUntil { store.delivery(in: sam)?.id == meme.id }
-        
-        // Until the user asks for another one.
-        let next = try await make(in: store, for: sam)
-        #expect(store.delivery(in: sam)?.id == next.id)
-        await server.finish(video.id)
-        try await waitUntil { store.delivery(in: sam)?.id == video.id }
-        store.memory.putAway(video.id)
-        #expect(store.delivery(in: sam)?.id == next.id)
-    }
-    
-    @Test
-    func readyIsNotHiddenByOneThatFailedMeanwhile() async {
-        let failed = WitlyCreation(id: "failed", kind: .video, status: .failed, reason: "timeout", roomID: sam, createdAt: .now.addingTimeInterval(-90))
-        let store = makeStore(MakingServer([failed, creation("ready", finishedAt: .now.addingTimeInterval(-60))]))
-        ["failed", "ready"].forEach { store.memory.asked(for: $0) }
-        await store.refresh()
-        #expect(store.delivery(in: sam)?.id == "ready")
-        store.memory.putAway("ready")
-        #expect(store.delivery(in: sam)?.id == "failed")
-    }
-    
-    /// Otherwise the old one would look like the new one.
-    @Test
-    func aChangeThatFailsShowsInPlaceOfTheOldOne() async throws {
-        let server = MakingServer()
-        let store = makeStore(server)
-        let old = try await make(in: store, for: sam)
-        await server.finish()
-        try await waitUntil { store.delivery(in: sam)?.status == .done }
-        
-        let new = try await make(in: store, for: sam)
-        #expect(store.delivery(in: sam)?.id == new.id)
-        await server.fail(new.id)
-        try await waitUntil { store.creation(id: new.id)?.status == .failed }
-        #expect(store.delivery(in: sam)?.id == new.id)
-        
-        // The cross brings the old one back.
-        store.memory.putAway(new.id)
-        #expect(store.delivery(in: sam)?.id == old.id)
+        #expect(next.waiting.isEmpty)
     }
     
     /// A list from before an order can arrive after it.
@@ -144,7 +83,7 @@ struct WitlyCreationDeliveryTests {
         await server.holdLists(false)
         await refresh.value
         #expect(store.creations.map(\.id) == [ordered.id, "1"])
-        #expect(store.delivery(in: sam)?.id == ordered.id)
+        #expect(store.waiting.first?.id == ordered.id)
     }
     
     @Test
@@ -154,7 +93,7 @@ struct WitlyCreationDeliveryTests {
         let store = makeStore(server, userID: "@other:example.com")
         await store.refresh()
         #expect(store.creations.count == 1)
-        #expect(store.delivery(in: sam) == nil)
+        #expect(store.waiting.isEmpty)
     }
     
     @Test
@@ -165,11 +104,11 @@ struct WitlyCreationDeliveryTests {
         let store = makeStore(MakingServer([gone, cancelled]))
         [gone, cancelled, failed].forEach { store.memory.asked(for: $0.id) }
         await store.refresh()
-        #expect(store.delivery(in: sam) == nil)
+        #expect(store.waiting.isEmpty)
         
         let next = makeStore(MakingServer([gone, cancelled, failed]))
         await next.refresh()
-        #expect(next.delivery(in: sam)?.id == "failed")
+        #expect(next.waiting.first?.id == "failed")
     }
     
     @Test
@@ -177,7 +116,7 @@ struct WitlyCreationDeliveryTests {
         let store = makeStore(MakingServer())
         let creation = try await make(in: store, for: sam)
         #expect(try await store.stop(creation) == nil)
-        #expect(store.delivery(in: sam) == nil)
+        #expect(store.waiting.isEmpty)
         #expect(!store.memory.isAwaited(creation.id))
         #expect(defaults.data(forKey: "witly.creations.@me:example.com") == nil)
     }
@@ -191,7 +130,7 @@ struct WitlyCreationDeliveryTests {
         await server.finish()
         #expect(try await store.stop(creation)?.status == .done)
         await store.refresh()
-        #expect(store.delivery(in: sam)?.status == .done)
+        #expect(store.waiting.first?.status == .done)
         try await expectCounted(["meme made"])
     }
     
@@ -234,6 +173,43 @@ struct WitlyCreationDeliveryTests {
         #expect(defaults.data(forKey: "witly.creations.@me:example.com") == nil)
     }
     
+    // MARK: - Putting it away
+    
+    @Test
+    func puttingAwayStopsAndDeletesNothing() async throws {
+        let server = MakingServer()
+        let store = makeStore(server)
+        let creation = try await make(in: store, for: sam)
+        store.putAway(store.waiting)
+        #expect(store.waiting.isEmpty)
+        #expect(store.creation(id: creation.id)?.isInProgress == true)
+        
+        // It goes on, is in "Your creations", and counts as made.
+        await server.finish()
+        try await waitUntil { store.creation(id: creation.id)?.status == .done }
+        #expect(await server.stopCount == 0)
+        #expect(store.creations(madeFor: sam).map(\.id) == [creation.id])
+        #expect(WitlyCreationShelf.shelves(of: store.creations).map(\.id) == [.justMade])
+        #expect(store.waiting.isEmpty)
+        try await expectCounted(["meme made"])
+    }
+    
+    @Test
+    func whatThePhoneRememberedBeforeCanStillBeRead() {
+        let old = #"{"1": {"date": \#(Date.now.timeIntervalSinceReferenceDate), "isAwaited": true, "counted": []}}"#
+        defaults.set(Data(old.utf8), forKey: "witly.creations.@me:example.com")
+        let memory = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults)
+        #expect(memory.isAwaited("1"))
+        #expect(memory.isOwn("1"))
+    }
+    
+    @Test
+    func anOpinionDoesNotMakeItOneOfThisPhone() {
+        let memory = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults)
+        memory.rate(.good, "1")
+        #expect(!memory.isOwn("1"))
+    }
+    
     // MARK: - Counting
     
     @Test
@@ -245,7 +221,7 @@ struct WitlyCreationDeliveryTests {
         try await expectCounted([])
         
         await server.finish()
-        try await waitUntil { store.delivery(in: sam)?.status == .done }
+        try await waitUntil { store.waiting.first?.status == .done }
         await store.refresh()
         let next = makeStore(server)
         await next.refresh()
@@ -277,9 +253,9 @@ struct WitlyCreationDeliveryTests {
         let store = makeStore(MakingServer([creation("1")]))
         store.memory.asked(for: "1")
         await store.refresh()
-        let creation = try #require(store.delivery(in: sam))
+        let creation = try #require(store.waiting.first)
         store.sent(creation)
-        #expect(store.delivery(in: sam) == nil)
+        #expect(store.waiting.isEmpty)
         store.sent(creation)
         try await expectCounted(["meme made", "meme sent"])
     }
@@ -460,6 +436,8 @@ actor MakingServer: WitlyCreationServiceProtocol {
     private var isOffline = false
     private let picture: Data
     private(set) var isAskedForList = false
+    /// How often something was to be cancelled or deleted.
+    private(set) var stopCount = 0
     
     init(_ made: [WitlyCreation] = [], picture: Data = Data()) {
         self.made = made
@@ -521,6 +499,7 @@ actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func cancel(id: String) async throws -> WitlyCreation {
+        stopCount += 1
         guard !isOffline else { throw URLError(.notConnectedToInternet) }
         guard let index = made.firstIndex(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
         if made[index].isInProgress {
@@ -531,6 +510,7 @@ actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func delete(id: String) async throws {
+        stopCount += 1
         made.removeAll { $0.id == id }
     }
     

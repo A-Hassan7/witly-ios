@@ -24,6 +24,9 @@ final class WitlyCreationStore {
         var requestID: String?
     }
     
+    /// How many the server makes at the same time.
+    static let atOnce = 2
+    
     /// What can be made now. Empty until the backend has said so.
     private(set) var kinds: [WitlyCreationKind] = [] {
         didSet { onAvailabilityChange?(isAvailable) }
@@ -59,6 +62,13 @@ final class WitlyCreationStore {
     
     /// Sends something as soon as it is ready.
     @ObservationIgnored let readyPublisher = PassthroughSubject<WitlyCreation, Never>()
+    /// The same for something that wasn't made.
+    @ObservationIgnored let failedPublisher = PassthroughSubject<WitlyCreation, Never>()
+    
+    /// As many are being made as the server makes at the same time, wherever they were asked for.
+    var isBusy: Bool {
+        creations.count(where: \.isInProgress) >= Self.atOnce
+    }
     
     var isAvailable: Bool {
         !kinds.isEmpty
@@ -211,13 +221,25 @@ final class WitlyCreationStore {
         return error.status < 0 || error.status >= 500 && error.status != 503
     }
     
+    /// Nothing reached the backend.
+    nonisolated static func hasNoConnection(_ error: Error) -> Bool {
+        error is URLError || ((error as? AGChatAPIError)?.status ?? 0) < 0
+    }
+    
     /// Stops something that is being made, which then costs nothing, and removes it. One that was done by then stays and is
     /// returned. Throws if it isn't known.
     func stop(_ creation: WitlyCreation) async throws -> WitlyCreation? {
         guard creation.status != .done else { return creation }
         do {
             let latest = try await service.cancel(id: creation.id)
-            guard latest.status != .done else { return latest }
+            guard latest.status != .done else {
+                // Every page says so now, and not only after the next look, which would say it a second time. That one can also have been faster.
+                if self.creation(id: creation.id)?.isInProgress == true {
+                    pollingTasks[creation.id]?.cancel()
+                    update(latest)
+                }
+                return latest
+            }
         } catch let error as AGChatAPIError where error.status == 404 {
             // Already gone.
         }
@@ -404,6 +426,8 @@ final class WitlyCreationStore {
         if creation.status == .done {
             countMade()
             readyPublisher.send(creation)
+        } else {
+            failedPublisher.send(creation)
         }
     }
     

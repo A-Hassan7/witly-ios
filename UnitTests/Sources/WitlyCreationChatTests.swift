@@ -225,7 +225,7 @@ struct WitlyCreationChatTests {
         
         // One about a chat, opened again over the inbox.
         let conversation = assistant.conversation(for: .inbox)
-        conversation.open(id: "1", roomID: sam, entries: [])
+        conversation.open(id: "1", roomID: sam, saved: .init(entries: []))
         conversation.ask("Draw the moon")
         try await waitUntil { !conversation.isAnswering }
         
@@ -247,7 +247,7 @@ struct WitlyCreationChatTests {
         let service = WitlyAskService(apiClient: AGChatAPIClient(session: session, urlSession: urlSession), streamClient: .init(urlSession: urlSession))
         
         var events: [WitlyAskEvent] = []
-        for try await event in service.ask("Hi", roomID: nil, history: [], area: nil) {
+        for try await event in service.ask("Hi", ids: .init(conversationID: "c"), roomID: nil, history: [], area: nil) {
             events.append(event)
         }
         #expect(events.last == .answer(.init(text: "Hello", requestID: requestID)))

@@ -54,7 +54,7 @@ struct WitlyPanelSuggestionsView: View {
                 .padding(.trailing, 12)
                 .padding(.bottom, 10)
         }
-        .task { await credits.refresh() }
+        .task { await credits.loadIfNeeded() }
     }
     
     private func requestRow(_ request: String) -> some View {

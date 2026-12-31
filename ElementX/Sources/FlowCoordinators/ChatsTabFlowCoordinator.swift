@@ -381,7 +381,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                                                          selectedRoomPublisher: selectedRoomSubject.asCurrentValuePublisher(),
                                                          analyticsService: flowParameters.analytics,
                                                          userIndicatorController: flowParameters.userIndicatorController,
-                                                         witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher) // WITLY SEAM (no-signal)
+                                                         witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher, // WITLY SEAM (no-signal)
+                                                         witlyAssistant: flowParameters.witlyAssistant) // WITLY SEAM (assistant)
         let coordinator = HomeScreenCoordinator(parameters: parameters)
         
         coordinator.actions

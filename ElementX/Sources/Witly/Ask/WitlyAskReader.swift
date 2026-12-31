@@ -5,8 +5,9 @@
 
 import Foundation
 
-/// Reads the answers that no page waits for, and adds them to their past conversations: after the app was closed, or after
-/// the user went on to another question.
+/// Follows the questions that no page waits for until they are answered: after the app was closed, or after the user went on to
+/// another question. The server saves their answers. Those of an older server, or of an older version of the app, are added to their past
+/// conversations here.
 final class WitlyAskReader {
     private let service: WitlyAskServiceProtocol
     private let history: WitlyAskHistory
@@ -41,10 +42,13 @@ final class WitlyAskReader {
         guard tasks[id] == nil else { return }
         asking[id] = nil
         tasks[id] = Task { [weak self, service, history, kept, patience] in
-            let isAnswered = await Self.read(question, service: service, history: history, kept: kept, patience: patience)
+            let result = await Self.read(question, service: service, history: history, kept: kept, patience: patience)
             guard !Task.isCancelled else { return }
-            kept.remove(question)
-            if !isAnswered {
+            // Otherwise the app looks again when it is started the next time, or when the question is opened.
+            if result != .undecided {
+                kept.remove(question)
+            }
+            if result != .answered {
                 WitlyLog.info("ask: a kept question got no answer")
             }
             self?.tasks[id] = nil
@@ -55,12 +59,6 @@ final class WitlyAskReader {
     /// Lets a question that the user left get to the server, as it can be charged by now. It ends once its key is there.
     func finish(_ task: Task<Void, Never>, in conversationID: String) {
         asking[conversationID] = task
-    }
-    
-    func waitUntilAsked(_ conversationID: String) async {
-        // Stays there meanwhile, so that it can be stopped.
-        await asking[conversationID]?.value
-        asking[conversationID] = nil
     }
     
     func stop(_ conversationID: String) {
@@ -74,31 +72,43 @@ final class WitlyAskReader {
     
     // MARK: - Private
     
-    /// False if there is no answer, or none that could be saved.
+    private enum Result {
+        case answered
+        /// Or it couldn't be saved.
+        case failed
+        /// The server couldn't be asked.
+        case undecided
+    }
+    
     private static func read(_ question: WitlyKeptQuestion, service: WitlyAskServiceProtocol, history: WitlyAskHistory, kept: WitlyKeptQuestions,
-                             patience: WitlyAskPatience) async -> Bool {
+                             patience: WitlyAskPatience) async -> Result {
         var answer: WitlyAskAnswer?
+        var taken = question
         do {
-            for try await event in service.answer(to: question.request) {
-                if case .answer(let found) = event {
-                    answer = found
+            for try await event in service.answer(to: question, history: nil) {
+                switch event {
+                case .taken(let request): taken = question.taken(as: request)
+                case .answer(let found): answer = found
+                case .saved: return .answered
+                case .step: break
                 }
             }
         } catch {
-            return false
+            return error as? WitlyAskError == .undecided ? .undecided : .failed
         }
-        guard let answer else { return false }
+        guard let answer else { return .failed }
+        guard !taken.isSavedByServer else { return .answered }
         
         var retry = 0
         while !Task.isCancelled {
             if await add(answer, to: question, in: history, kept: kept) {
-                return true
+                return .answered
             }
-            guard !patience.isOver(question.request) else { return false }
+            guard !patience.isOver(askedAt: question.askedAt) else { return .failed }
             let isEarly = await (try? patience.wait(patience.delay(beforeRetry: retry))) ?? false
             retry = isEarly ? 0 : retry + 1
         }
-        return false
+        return .failed
     }
     
     /// False if the server couldn't be reached. One that refuses the conversation, as it was deleted, is done as well.
@@ -106,7 +116,10 @@ final class WitlyAskReader {
         await history.waitForSaves()
         let saved: [WitlyAskSavedEntry]
         do {
-            saved = try await history.service.entries(id: question.conversationID)
+            let conversation = try await history.service.conversation(id: question.conversationID)
+            // It has ended and nothing is left of it, so nothing can be added.
+            guard !conversation.isEnded || !conversation.entries.isEmpty else { return true }
+            saved = conversation.entries
         } catch where (error as? AGChatAPIError)?.status == 404 {
             // The connection was gone before the question was saved. If it was deleted instead, saving it is refused.
             saved = []
@@ -116,7 +129,7 @@ final class WitlyAskReader {
             return false
         }
         // It may have been deleted or forgotten meanwhile.
-        guard !Task.isCancelled, kept.questions.contains(question), let entries = WitlyAskConversation.savedEntries(saved, adding: answer, to: question) else { return true }
+        guard !Task.isCancelled, kept.isKept(question), let entries = WitlyAskConversation.savedEntries(saved, adding: answer, to: question) else { return true }
         return await history.save(id: question.conversationID, roomID: question.roomID, entries: entries)?.value != .failed
     }
 }
