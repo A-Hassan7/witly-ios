@@ -57,6 +57,7 @@ struct WitlyAskPage: View {
     @State private var isEndHidden = false
     @State private var scrollPhase = ScrollPhase.idle
     @FocusState private var isFocused: Bool
+    @State private var footTop: CGFloat = 0
     @Environment(\.openURL) private var openURL
     
     /// Not without credits: questions about Witly itself are free, and only the server can tell them apart.
@@ -95,7 +96,10 @@ struct WitlyAskPage: View {
         // buttons, links and holding the text of an answer work as before.
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { isFocused = false })
-        .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            foot.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { footTop = $0 }
+        }
+        .witlyKeyboardGoesFirst(isFocused: $isFocused, fieldTop: footTop)
         .background(WitlyTokens.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $isPastShown) {

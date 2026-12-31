@@ -23,6 +23,14 @@ final class WitlyFinger {
     private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
     private var touchedArea: WitlyHoldArea.AreaView?
     
+    /// For a page that has to know at once that the finger pulls down. It gets where the finger went down, and is called again while it moves.
+    var onPull: ((_ start: CGFloat) -> Void)?
+    var onLift: (() -> Void)?
+    
+    var isDown: Bool {
+        start != nil
+    }
+    
     /// In any direction, also if it came back. Sideways too, or a finger that is drawn across a button would press it.
     func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
         hasMoved && isRecent(at: now)
@@ -59,6 +67,9 @@ final class WitlyFinger {
     func moved(to y: CGFloat, x: CGFloat = 0) {
         guard let start, max(abs(y - start.y), abs(x - start.x)) > Self.slack else { return }
         hasMoved = true
+        if y - start.y > Self.slack {
+            onPull?(start.y)
+        }
     }
     
     func lifted(at now: ContinuousClock.Instant = .now) {
@@ -66,6 +77,7 @@ final class WitlyFinger {
         liftedAt = now
         touchedArea?.lifted()
         touchedArea = nil
+        onLift?()
     }
     
     fileprivate func add(_ area: WitlyHoldArea.AreaView) {
