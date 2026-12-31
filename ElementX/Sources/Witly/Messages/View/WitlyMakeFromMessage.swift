@@ -59,7 +59,7 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     private func author(of item: any EventBasedTimelineItemProtocol) -> WitlyMakeAuthor {
-        let name = item.isOutgoing ? L10n.commonYou : WitlyBlockedPeopleScreen.name(of: .init(userID: item.sender.id, displayName: item.sender.displayName))
+        let name = item.isOutgoing ? L10n.commonYou : WitlyPersonName.known(item.sender.displayName, of: item.sender.id)
         return .init(name: name, userID: item.sender.id, avatarURL: item.sender.avatarURL, mediaProvider: mediaProvider)
     }
     
