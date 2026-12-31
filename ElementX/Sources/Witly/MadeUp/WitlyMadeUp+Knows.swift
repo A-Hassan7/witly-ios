@@ -25,8 +25,10 @@ import Foundation
     }
     
     /// Behind a lock that is open, or that waits for Face ID.
-    /// - Parameter offWords: What the user wrote about the chat that Witly is off in.
-    static func knows(isEmpty: Bool = false, isOpen: Bool = true, offWords: String? = nil) -> WitlyKnows {
+    /// - Parameters:
+    ///   - offWords: What the user wrote about the chat that Witly is off in.
+    ///   - strangers: More people in every group, with the names that their app gives.
+    static func knows(isEmpty: Bool = false, isOpen: Bool = true, offWords: String? = nil, strangers: [UserProfile] = []) -> WitlyKnows {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         // It never answers, so that the locked screen stays.
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
@@ -37,7 +39,7 @@ import Foundation
         if let offWords {
             service.notes.append(.init(kind: .chat, roomID: offChat.id, text: offWords))
         }
-        let loader = WitlyKnowsLoader(service: service, directory: knowsDirectory)
+        let loader = WitlyKnowsLoader(service: service, directory: knowsDirectory(strangers: strangers))
         if !isEmpty {
             loader.chatsOff.changed(offChat.id, isOff: true)
         }
@@ -51,12 +53,18 @@ import Foundation
         return knows
     }
     
-    private static let knowsDirectory = WitlyPreviewKnowsDirectory(chats: chats.map { chat in
-        .init(id: chat.id, name: chat.name, avatar: .room(id: chat.id, name: chat.name, avatarURL: nil), platform: chat.platform,
-              isGroup: chat.isGroup, peopleCount: chat.people.count + 1, contactID: chat.isGroup ? nil : chat.people.first?.id)
-    }, members: Dictionary(uniqueKeysWithValues: chats.filter(\.isGroup).map { chat in
-        (chat.id, chat.people.map { .init(id: $0.id, name: $0.name) })
-    }))
+    /// Somebody of whom WhatsApp only gives the number, and somebody of whom it gives nothing.
+    static let strangers = [UserProfile(userID: "@whatsapp_447700900142:example.com"), UserProfile(userID: "@whatsapp_lid-1234:example.com")]
+    
+    private static func knowsDirectory(strangers: [UserProfile]) -> WitlyPreviewKnowsDirectory {
+        .init(chats: chats.map { chat in
+            .init(id: chat.id, name: chat.name, avatar: .room(id: chat.id, name: chat.name, avatarURL: nil), platform: chat.platform,
+                  isGroup: chat.isGroup, peopleCount: chat.people.count + 1 + (chat.isGroup ? strangers.count : 0),
+                  contactID: chat.isGroup ? nil : chat.people.first?.id)
+        }, members: Dictionary(uniqueKeysWithValues: chats.filter(\.isGroup).map { chat in
+            (chat.id, chat.people.map { WitlyKnowsMember(id: $0.id, name: $0.name) } + strangers.map { WitlyKnowsMember(id: $0.id, name: $0.witlyName) })
+        }))
+    }
     
     private nonisolated static func day(_ number: Double) -> Date {
         Date(timeIntervalSince1970: 1_790_000_000 + number * 86400)

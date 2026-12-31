@@ -42,9 +42,14 @@ struct WitlyBlockedPeopleScreen: View {
     /// The name, else the phone number, else nil: never an ID.
     static func name(of person: UserProfile) -> String? {
         let localpart = person.id.dropFirst().prefix { $0 != ":" }
-        if let name = person.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, name != person.id, name != localpart {
+        if let name = WitlyBridgeIdentity.knownName(person.displayName, of: person.id)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, name != person.id, name != localpart {
             // The bridge may also have put the number there.
             return name.hasPrefix("+") ? WitlyContactText.phone(name) : name
+        }
+        // Only a bridge puts the first part of the ID there for want of a name. On Matrix itself "sam" is the name of @sam:example.com.
+        let isFromAnotherApp = WitlyBridgeIdentity.isBridgeIdentity(userID: person.id) || localpart.hasPrefix("messenger_")
+        if !isFromAnotherApp, !localpart.isEmpty, person.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) == String(localpart) {
+            return String(localpart)
         }
         // WhatsApp's bridge names a person after the number, unless WhatsApp hides that.
         let whatsApp = "whatsapp_"
