@@ -115,6 +115,25 @@ nonisolated enum WitlyTokens {
         static let wall = Color(witlyLight: 0xF5F2EE, dark: 0x121315)
     }
     
+    /// Only for the Make sheet, whose page is `input`.
+    enum Make {
+        /// Behind what is written.
+        static let note = Color(witlyLight: 0xF3F4F6, dark: 0x0F1013)
+        static let quote = Color(witlyLight: 0xEDEFF2, dark: 0x424550)
+        /// What isn't written yet, the price, and other small lines.
+        static let quiet = Color(witlyLight: 0x585B62, dark: 0xC4C6CD)
+        /// The button while something is missing.
+        static let waiting = Color(witlyLight: 0xEDEFF2, dark: 0x393B42)
+        /// Behind the emoji of an idea, in turn. The same in light and dark, as pictures are.
+        static let grounds = [Color(witlyHex: 0xFFAF8C), Color(witlyHex: 0xA896EF), Color(witlyHex: 0xA6E4DC),
+                              Color(witlyHex: 0xFFCB55), Color(witlyHex: 0xA2C9FF), Color(witlyHex: 0xF6ABC3)]
+        static let onGround = Color(witlyHex: 0x251F36)
+        static let corner: CGFloat = 29
+        static let edge: CGFloat = 20
+        static let noteCorner: CGFloat = 20
+        static let kindChange = Animation.easeInOut(duration: 0.15)
+    }
+    
     /// Only for What Witly knows. The square behind an icon is the same colour at 15%.
     enum Knows {
         static let blue = Color(witlyLight: 0x2854AB, dark: 0xA3C7FF)

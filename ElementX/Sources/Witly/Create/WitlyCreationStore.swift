@@ -211,6 +211,11 @@ final class WitlyCreationStore {
         return error.status < 0 || error.status >= 500 && error.status != 503
     }
     
+    /// Nothing reached the backend.
+    nonisolated static func hasNoConnection(_ error: Error) -> Bool {
+        error is URLError || ((error as? AGChatAPIError)?.status ?? 0) < 0
+    }
+    
     /// Stops something that is being made, which then costs nothing, and removes it. One that was done by then stays and is
     /// returned. Throws if it isn't known.
     func stop(_ creation: WitlyCreation) async throws -> WitlyCreation? {
