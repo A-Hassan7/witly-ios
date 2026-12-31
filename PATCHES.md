@@ -379,7 +379,7 @@ new version can't fail the lint by itself. Element X's 26.12.3 needs 0.64: 0.63 
 
 ## The Matrix Rust SDK
 
-The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `997dd25a`) with nine commits on top (`33138260`, `644758f2`, `431e039d`, `ec2de296`, `1fe89c27`, `cd8077d9`, `56865803`, `c67444ae`, `71a75cfd`), released as `26.12.17-witly.4`.
+The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `997dd25a`) with ten commits on top (`33138260`, `644758f2`, `431e039d`, `ec2de296`, `1fe89c27`, `cd8077d9`, `56865803`, `c67444ae`, `71a75cfd`, `f1d2dba3`), released as `26.12.17-witly.5`.
 
 | Repository | What it holds |
 |---|---|
@@ -388,12 +388,11 @@ The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `
 
 Keep it to what the SDK itself has to do. Nothing about Witly or this app belongs there, with one exception, the next paragraph.
 
-**A tenth commit is on the source branch, for the next release `26.12.17-witly.5`:** `f1d2dba3`. The SDK's own filter for a chat's timeline
-(`default_event_filter`) drops every message type it doesn't know before the app sees it, and what the app can set only takes more away. So the
-commit lets message types through that start with `com.witly.notice.`, the notices of our bridges, which arrive as `MessageType.other`. The start
-of the type is written into the SDK, the same as `WitlyLastMessage.noticePrefix`. At an update of the SDK, pick it after the nine, and look at
-whether the filter still drops types it doesn't know. The test is `test_default_filter_keeps_bridge_notices`. The pull request that takes that
-release adds the commit to the list above and to the command below.
+**The exception is the tenth commit, `f1d2dba3`** (seam #138). The SDK's own filter for a chat's timeline (`default_event_filter`) drops every
+message type it doesn't know before the app sees it, and what the app can set only takes more away. So the commit lets message types through that
+start with `com.witly.notice.`, the notices of our bridges, which arrive as `MessageType.other`. The start of the type is written into the SDK, the
+same as `WitlyLastMessage.noticePrefix`. At an update of the SDK, look at whether the filter still drops types it
+doesn't know. The test is `test_default_filter_keeps_bridge_notices`.
 
 **Security advisories:** a fix in the SDK reaches the app only once we build it ourselves. Somebody has to follow
 [the SDK's advisories](https://github.com/matrix-org/matrix-rust-sdk/security/advisories) for our build; the Matrix Officer is asked to. After one, build
@@ -408,7 +407,7 @@ version in `project.yml` instead of taking Element's line. `update-sdk.yml` is E
 
 ```bash
 # matrix-rust-sdk and matrix-rust-components-swift next to each other; needs rustup with the iOS targets
-cd matrix-rust-sdk && git switch -c own-unsigned-devices-<version> <Element's SDK commit> && git cherry-pick 33138260 644758f2 431e039d ec2de296 1fe89c27 cd8077d9 56865803 c67444ae 71a75cfd
+cd matrix-rust-sdk && git switch -c own-unsigned-devices-<version> <Element's SDK commit> && git cherry-pick 33138260 644758f2 431e039d ec2de296 1fe89c27 cd8077d9 56865803 c67444ae 71a75cfd f1d2dba3
 cargo test -p matrix-sdk-crypto --features testing && cargo test -p matrix-sdk --features testing --lib --test integration
 cargo test -p matrix-sdk-ui --lib --test integration && cargo test -p matrix-sdk-base --lib
 cd ../matrix-rust-components-swift && git switch -c own-unsigned-devices-<version> <Element's tag>   # then pick our "Point the release tool …" commit

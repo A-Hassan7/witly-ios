@@ -25,7 +25,7 @@ nonisolated struct WitlyNotice: Hashable {
         case album, notDelivered
     }
     
-    static let typePrefix = "com.witly.notice."
+    static let typePrefix = WitlyLastMessage.noticePrefix
     
     let kind: Kind
     let details: WitlyNoticeDetails
