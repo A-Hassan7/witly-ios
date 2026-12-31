@@ -48,6 +48,12 @@ class UITestsAppCoordinator: AppCoordinatorProtocol, SecureWindowManagerDelegate
     }
     
     func start() {
+        // WITLY SEAM (made-up data): iOS asks again once something that covered the whole screen is gone, such as a photo.
+        guard mockScreen == nil else {
+            MXLog.info("Received a start request when already started")
+            return
+        }
+        
         guard let screenID = ProcessInfo.testScreenID else { fatalError("Unable to launch with unknown screen.") }
         
         let mockScreen = MockScreen(id: screenID,
