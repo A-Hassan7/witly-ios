@@ -13,6 +13,8 @@ final class WitlyWallpaperUITests: XCTestCase {
     }
     
     func testTheWallpaperGoesToBothSides() throws {
+        // Twelve starts take longer than the two minutes of the test plan.
+        executionTimeAllowance = 600
         for (dark, look) in [("0", "Light"), ("1", "Dark")] {
             for (screen, name) in [("chat-moods", "Idea"), ("chat-look", "Chat"), ("chatPins", "Pins")] {
                 for orientation in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
@@ -23,11 +25,14 @@ final class WitlyWallpaperUITests: XCTestCase {
                     wait(for: [isTurned], timeout: 10)
                     // While the phone turns, and the ideas come.
                     Thread.sleep(forTimeInterval: 3)
-                    let screenshot = app.screenshot()
+                    // Of the whole screen, as a picture of the app is cut while the phone is on its side.
+                    let screenshot = XCUIScreen.main.screenshot()
                     attach(screenshot, "Wallpaper-\(place)")
                     
-                    let image = try XCTUnwrap(Picture(screenshot.image))
-                    let top = image.mostCommon(x: 4, y: 0.02...0.06)
+                    let image = try XCTUnwrap(Picture(screenshot.image, orientation: orientation))
+                    XCTAssertGreaterThan(image.width, image.height, place)
+                    // Before the button for back.
+                    let top = image.mostCommon(x: 20, y: 0.02...0.06)
                     let left = image.mostCommon(x: 4, y: 0.4...0.5)
                     let right = image.mostCommon(x: image.width - 5, y: 0.4...0.5)
                     XCTAssertEqual(left, right, place)
@@ -56,18 +61,18 @@ final class WitlyWallpaperUITests: XCTestCase {
     }
 }
 
-/// The pixels of a screenshot, one for each point.
+/// The pixels of a screenshot of the phone on its side, one for each point, as the user sees them.
 private struct Picture {
     let width: Int
     let height: Int
     private let pixels: [UInt32]
     
-    init?(_ image: UIImage) {
+    init?(_ image: UIImage, orientation: UIDeviceOrientation) {
         let width = Int(image.size.width)
         let height = Int(image.size.height)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        // It may be stored as the phone is held.
+        // The picture may say how it is turned.
         let upright = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in image.draw(at: .zero) }
         guard let cgImage = upright.cgImage else { return nil }
         var pixels = [UInt32](repeating: 0, count: width * height)
@@ -78,9 +83,21 @@ private struct Picture {
             return true
         }
         guard isDrawn else { return nil }
-        self.width = width
-        self.height = height
-        self.pixels = pixels
+        guard width < height else {
+            self.width = width
+            self.height = height
+            self.pixels = pixels
+            return
+        }
+        // It is as the upright phone has it. With its top at the left, the phone's right side is up, and the other way round.
+        let isTopLeft = orientation == .landscapeLeft
+        self.width = height
+        self.height = width
+        self.pixels = (0..<width).flatMap { y in
+            (0..<height).map { x in
+                isTopLeft ? pixels[x * width + width - 1 - y] : pixels[(height - 1 - x) * width + y]
+            }
+        }
     }
     
     /// In a column, as a drawing can be at one of its places.

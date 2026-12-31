@@ -73,6 +73,8 @@ final class WitlyMakeUITests: XCTestCase {
     
     /// The price is never half behind the keyboard: it comes into view with the field, or it is one scroll away. For an iPhone SE.
     func testTheKeyboardNeverCutsThePrice() throws {
+        // Twelve starts take longer than the two minutes of the test plan.
+        executionTimeAllowance = 900
         // At the largest text size there is no room for both on any iPhone.
         for (size, name) in [("UICTContentSizeCategoryL", "Usual"), ("UICTContentSizeCategoryXXXL", "Large"),
                              ("UICTContentSizeCategoryAccessibilityM", "AX1"), ("UICTContentSizeCategoryAccessibilityXXXL", "Largest")] {
@@ -109,6 +111,8 @@ final class WitlyMakeUITests: XCTestCase {
     
     /// A scene of several lines and a price that takes several too, just below the accessibility sizes. For an iPhone SE.
     func testMakeIsNeverWholeWhileThePriceIsCut() throws {
+        // Four starts with eight drags each, as above.
+        executionTimeAllowance = 600
         for (size, name) in [("UICTContentSizeCategoryL", "L"), ("UICTContentSizeCategoryXL", "XL"), ("UICTContentSizeCategoryXXL", "XXL"),
                              ("UICTContentSizeCategoryXXXL", "XXXL")] {
             let app = open("make-scene", textSize: size)
