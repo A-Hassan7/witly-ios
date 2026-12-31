@@ -31,8 +31,8 @@
 /* These two are for a chat that is only removed from Chats. The report has arrived when the second shows. */
 "screen_witly_chat_reported_and_removed" = "Reported and removed from Chats";
 "screen_witly_chat_report_remove_failed_title" = "Reported, but the chat couldn’t be removed.";
-"screen_witly_chat_report_title" = "Report this chat?";
-"screen_witly_chat_report_message_title" = "Report this message?";
+"screen_witly_chat_report_title" = "Report";
+"screen_witly_chat_report_message_title" = "Report";
 /* Below the switch "Remove from Chats". */
 "screen_witly_chat_report_remove_note" = "It comes back when something new happens in it.";
 "screen_witly_chat_report_send" = "Send report";

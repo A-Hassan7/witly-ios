@@ -59,8 +59,7 @@ struct WitlyMakeSheet: View {
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.top, 26 - WitlyGrabberStrip.height)
                         .padding(.bottom, 6)
-                        // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                        .simultaneousGesture(TapGesture())
+                        .witlySteadyButtons()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -280,7 +279,7 @@ private struct WitlyMakeCompactView: View {
     @ViewBuilder
     private var optionsButton: some View {
         if kind.takesPhotos {
-            Button {
+            WitlySteadyButton {
                 focus = nil
                 onOptions()
             } label: {
@@ -404,7 +403,7 @@ private struct WitlyMakeCompactView: View {
     private func kindButton(_ offered: WitlyMakeKind) -> some View {
         let isSelected = offered.id == kind.id
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
-        return Button { form.content.kind = offered.id } label: {
+        return WitlySteadyButton { form.content.kind = offered.id } label: {
             layout {
                 WitlyMakeSymbol(image: offered.image).font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note : .system(size: 18))
                 Text(offered.name)
@@ -458,7 +457,7 @@ private struct WitlyMakePopularLink: View {
     @Environment(\.witlyAccent) private var accent
     
     var body: some View {
-        Button(action: onOpen) {
+        WitlySteadyButton(action: onOpen) {
             HStack(spacing: 10) {
                 WitlyMakeSymbol(image: Image(systemName: "face.smiling"))
                 Text(UntranslatedL10n.screenWitlyCreateSheetPopular)

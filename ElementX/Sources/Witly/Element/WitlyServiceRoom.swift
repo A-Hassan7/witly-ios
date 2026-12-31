@@ -77,7 +77,12 @@ nonisolated extension RoomSummary {
 nonisolated extension Sequence<RoomSummary> {
     /// The rooms a customer should see: everything except service rooms.
     var witlyCustomerRooms: [RoomSummary] {
-        filter(\.isWitlyCustomerVisible)
+        witlyCustomerRooms(showsCalls: WitlyDevOnly.showsCalls)
+    }
+    
+    /// Without calls, no chat in a list has the sign of one that runs.
+    func witlyCustomerRooms(showsCalls: Bool) -> [RoomSummary] {
+        filter(\.isWitlyCustomerVisible).map { showsCalls || !$0.hasOngoingCall ? $0 : $0.witlyWithoutCall }
     }
 }
 
