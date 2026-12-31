@@ -424,6 +424,9 @@ private struct WitlyMakeCompactView: View {
             .contentShape(.rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+        // The style fades the label after a tap. The words on a meme come or go with the same tap, and the label would slide to its new place
+        // with that fade, by itself.
+        .geometryGroup()
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
     

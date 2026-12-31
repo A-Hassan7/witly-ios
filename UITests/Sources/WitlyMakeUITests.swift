@@ -115,6 +115,7 @@ final class WitlyMakeUITests: XCTestCase {
                     }
                     attach(app, "Make-Keyboard-\(place)-Scrolled")
                     XCTAssertLessThanOrEqual(price.frame.maxY, keyboardTop(app) + 1, "\(place): \(more == 0 ? "one scroll" : "at most three scrolls") away")
+                    checkWholePriceFits(app, place)
                 }
             }
         }
@@ -218,7 +219,47 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 10), "The next tap orders.")
     }
     
+    /// For a film: nothing here can say where the words of a button are drawn, only where the button is. The tapped one has to change its
+    /// colour in its place. Its icon and words must not slide in from where it was before the words on the meme came or went.
+    func testTheKindButtonsStayWhole() {
+        let app = open("make", textSize: "UICTContentSizeCategoryL")
+        let words = app.textFields["Words on the meme"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        for _ in 0..<3 {
+            Thread.sleep(forTimeInterval: 1)
+            app.buttons["Picture"].firstMatch.tap()
+            XCTAssertTrue(words.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            app.buttons["Meme"].firstMatch.tap()
+            XCTAssertTrue(words.waitForExistence(timeout: 5))
+        }
+    }
+    
     // MARK: - Helpers
+    
+    /// One scroll can go too far, and the sum is out at the top then. There has to be a place where all of the price is in sight.
+    private func checkWholePriceFits(_ app: XCUIApplication, _ place: String, line: UInt = #line) {
+        let price = app.buttons["witly-make-price"].firstMatch
+        let form = app.scrollViews.containing(.button, identifier: "witly-make-price").firstMatch
+        guard form.exists else { return XCTFail("\(place): the form is missing", line: line) }
+        let bottom = keyboardTop(app)
+        // Below the fade at the top of the sheet.
+        let top = max(form.frame.minY, 0) + 20
+        func isWhole() -> Bool {
+            price.frame.minY >= top && price.frame.maxY <= bottom + 1
+        }
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        for _ in 0..<4 where !isWhole() {
+            // To the middle of the room. The first points of a drag don't scroll yet.
+            let way = (top + bottom) / 2 - price.frame.midY
+            let finger = min(abs(way) + 10, bottom - top - 60) * (way < 0 ? -1 : 1)
+            let start = origin.withOffset(.init(dx: 8, dy: way < 0 ? bottom - 20 : top + 30))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: finger)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        }
+        attach(app, "Make-Keyboard-\(place)-Whole-Price")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "\(place): the keyboard stays", line: line)
+        XCTAssertTrue(isWhole(), "\(place): the price \(price.frame), the room from \(top) to \(bottom)", line: line)
+    }
     
     private func checkPrice(_ app: XCUIApplication, _ place: String, line: UInt = #line) {
         let price = app.buttons["witly-make-price"].firstMatch
