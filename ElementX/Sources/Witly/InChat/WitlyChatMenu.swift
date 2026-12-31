@@ -83,16 +83,7 @@ struct WitlyChatMenuButton: View {
                 }
         }
         .tint(viewModel.isChatMenuShown ? accent.text : nil)
-        .background {
-            WitlyHoldArea(finger: finger) {
-                viewModel.openChatMenu()
-                finger.follow(viewModel.chatMenuSlide)
-            }
-            .accessibilityHidden(true)
-        }
-        // Neither may be found in place of the button.
-        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { viewModel.chatMenuX = $0 }
+        // On the button itself. After the backgrounds iOS 27.0 gives all of it to them too, and finds them in place of the button.
         .accessibilityLabel(UntranslatedL10n.screenWitlyChatMenuTitle)
         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.menu)
         // Where VoiceOver taps. In the bar the system doesn't always find a place by itself.
@@ -100,6 +91,15 @@ struct WitlyChatMenuButton: View {
         // VoiceOver needs no finger.
         .accessibilityAction(.default, toggle)
         .accessibilityFocused($isFocused)
+        .background {
+            WitlyHoldArea(finger: finger) {
+                viewModel.openChatMenu()
+                finger.follow(viewModel.chatMenuSlide)
+            }
+            .accessibilityHidden(true)
+        }
+        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { viewModel.chatMenuX = $0 }
         .onChange(of: viewModel.isChatMenuShown) {
             if !viewModel.isChatMenuShown {
                 isFocused = true
