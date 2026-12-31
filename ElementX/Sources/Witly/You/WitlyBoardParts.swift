@@ -6,29 +6,6 @@
 import Compound
 import SwiftUI
 
-/// Only text, under or beside the main button of a page, which is `WitlyMainButton`. One that stands alone is `WitlyQuietButton`.
-struct WitlyBoardTextButton: View {
-    @Environment(\.witlyAccent) private var accent
-    @Environment(\.isEnabled) private var isEnabled
-    
-    let title: String
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(isEnabled ? accent.text : WitlyTokens.muted)
-                .multilineTextAlignment(.center)
-                .padding(.vertical, 9)
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(WitlyBoardPressedStyle())
-    }
-}
-
 /// The mascot in the middle of a page with nothing else to show.
 struct WitlyBoardMessage: View {
     let mascot: WitlyMascotState
