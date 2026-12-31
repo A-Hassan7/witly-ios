@@ -587,7 +587,8 @@ final class WitlyInboxUITests: XCTestCase {
         }
         Thread.sleep(forTimeInterval: 2)
         let before = try chatsInView(of: app)
-        XCTAssertGreaterThanOrEqual(before.count, 2)
+        // At the largest text an iPhone SE has room for only one.
+        XCTAssertFalse(before.isEmpty)
         attach(app, "\(name)-Before")
         guard !before.contains(where: { abs($0.value.minY - (start[$0.key]?.minY ?? .infinity)) < 1 }) else { return false }
         

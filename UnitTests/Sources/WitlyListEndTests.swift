@@ -106,6 +106,41 @@ struct WitlyListEndTests {
         #expect(scrollView.contentOffset.y == contentHeight - 717)
     }
     
+    /// As measured on an iPhone SE: during Back the list gets 10 points more at its top for a moment, and only then the bar is there.
+    @Test
+    func aGapAtTheTopForAMomentDoesNotChangeThePlace() {
+        let scrollView = UIScrollView(frame: .init(x: 0, y: 0, width: 375, height: 667))
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.contentSize = .init(width: 375, height: 694)
+        for (top, bottom, offset) in [(0.0, 83.0, 110.0), (0, 0, 27), (10, 0, 17), (0, 0, 27)] {
+            scrollView.contentInset = .init(top: top, left: 0, bottom: bottom, right: 0)
+            scrollView.contentOffset.y = offset
+            end.look(at: scrollView, isUserScrolling: false)
+            #expect(scrollView.contentOffset.y == offset)
+        }
+        
+        scrollView.contentInset.bottom = 83
+        end.look(at: scrollView, isUserScrolling: false)
+        #expect(scrollView.contentOffset.y == 110)
+    }
+    
+    /// The bar may also be back while the gap is still there. Without it iOS moves the list by itself.
+    @Test
+    func theGapAtTheTopCountsForThePlace() {
+        let scrollView = UIScrollView(frame: .init(x: 0, y: 0, width: 375, height: 667))
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.contentSize = .init(width: 375, height: 694)
+        for (top, bottom, offset) in [(0.0, 83.0, 110.0), (0, 0, 27), (10, 0, 17)] {
+            scrollView.contentInset = .init(top: top, left: 0, bottom: bottom, right: 0)
+            scrollView.contentOffset.y = offset
+            end.look(at: scrollView, isUserScrolling: false)
+        }
+        
+        scrollView.contentInset.bottom = 83
+        end.look(at: scrollView, isUserScrolling: false)
+        #expect(scrollView.contentOffset.y == 100)
+    }
+    
     private func changed(offset: CGFloat, furthest: CGFloat, contentHeight: CGFloat = 1700, isUserScrolling: Bool = false) -> CGFloat? {
         end.changed(to: .init(offset: offset, furthest: furthest, room: contentHeight - furthest), isUserScrolling: isUserScrolling)
     }

@@ -92,10 +92,10 @@ final class WitlyAskUITests: XCTestCase {
         app.buttons["Past questions"].firstMatch.tapWhenThere()
         question.tapWhenThere()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Bohemian Rhapsody'")).firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["Ask Witly"].firstMatch.isSelected)
+        XCTAssertTrue(askTab(in: app).isSelected)
         attach(app, "Chosen")
         
-        app.tabBars.buttons["You"].firstMatch.tap()
+        youTab(in: app).tap()
         // The bar is only on the first page of a tab.
         XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Past questions"].exists)
@@ -113,9 +113,9 @@ final class WitlyAskUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Credits-Back-In-Ask")
         XCTAssertTrue(app.buttons["See credits"].firstMatch.isHittable)
-        XCTAssertTrue(app.tabBars.buttons["Ask Witly"].firstMatch.isSelected)
+        XCTAssertTrue(askTab(in: app).isSelected)
         
-        app.tabBars.buttons["You"].firstMatch.tap()
+        youTab(in: app).tap()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(credits.exists, "You is at its first page")
     }
@@ -127,12 +127,12 @@ final class WitlyAskUITests: XCTestCase {
         let credits = app.navigationBars["AI credits"]
         XCTAssertTrue(credits.waitForExistence(timeout: 5))
         
-        app.tabBars.buttons["You"].firstMatch.tap()
+        youTab(in: app).tap()
         Thread.sleep(forTimeInterval: 2)
         attach(app, "Credits-Tap-On-You")
         XCTAssertFalse(credits.exists, "You is at its first page")
-        XCTAssertTrue(app.tabBars.buttons["You"].firstMatch.isSelected)
-        XCTAssertFalse(app.tabBars.buttons["Ask Witly"].firstMatch.isSelected)
+        XCTAssertTrue(youTab(in: app).isSelected)
+        XCTAssertFalse(askTab(in: app).isSelected)
     }
     
     // MARK: - Slow scrolls in the sheet of a chat
@@ -186,6 +186,19 @@ final class WitlyAskUITests: XCTestCase {
     // MARK: - Helpers
     
     private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    
+    private func askTab(in app: XCUIApplication) -> XCUIElement {
+        tab("Ask Witly", identifier: "witly-tabs-ask", in: app)
+    }
+    
+    private func youTab(in app: XCUIApplication) -> XCUIElement {
+        tab("You", identifier: "witly-tabs-you", in: app)
+    }
+    
+    /// An iPad has no tab bar for a test, only the buttons in it.
+    private func tab(_ name: String, identifier: String, in app: XCUIApplication) -> XCUIElement {
+        UIDevice.current.userInterfaceIdiom == .pad ? app.buttons[identifier].firstMatch : app.tabBars.buttons[name].firstMatch
+    }
     
     private func openAsk(in app: XCUIApplication) {
         app.buttons["Chat options"].firstMatch.tapWhenThere()

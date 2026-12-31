@@ -11,8 +11,9 @@ import SwiftUI
 /// end, iOS moves it, and leaves it there when the bar is back.
 final class WitlyListEnd {
     struct Extent: Equatable {
+        /// How far the list is scrolled. Counted from its top, as the bar of a page that goes can push the list down for a moment.
         let offset: CGFloat
-        /// The offset at the end of the list.
+        /// The same at the end of the list.
         let furthest: CGFloat
         /// The height of the screen that the list has, without what the bar covers.
         let room: CGFloat
@@ -26,11 +27,11 @@ final class WitlyListEnd {
     func look(at scrollView: UIScrollView, isUserScrolling: Bool) {
         let inset = scrollView.adjustedContentInset
         let room = scrollView.bounds.height - inset.bottom
-        let extent = Extent(offset: scrollView.contentOffset.y,
-                            furthest: max(-inset.top, scrollView.contentSize.height - room),
+        let extent = Extent(offset: scrollView.contentOffset.y + inset.top,
+                            furthest: max(0, scrollView.contentSize.height - room + inset.top),
                             room: room)
         if let offset = changed(to: extent, isUserScrolling: isUserScrolling) {
-            scrollView.setContentOffset(.init(x: scrollView.contentOffset.x, y: offset), animated: false)
+            scrollView.setContentOffset(.init(x: scrollView.contentOffset.x, y: offset - inset.top), animated: false)
         }
     }
     
