@@ -37,6 +37,32 @@ final class WitlyChatMediaUITests: XCTestCase {
         }
     }
     
+    /// In the whole app, where there are pages to lose.
+    func testClosingAPhoto() {
+        let app = open("chatInfoApp", settings: ["WITLY_REDESIGN": "1"])
+        let tile = app.buttons["witly-chat_info-media"].firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        tile.tap()
+        let page = app.navigationBars["Photos and files"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        let photo = findItem("Photo", in: app)
+        photo.tap()
+        let info = infoButton(in: app)
+        XCTAssertTrue(info.waitForExistence(timeout: 10))
+        // Until the photo stands.
+        Thread.sleep(forTimeInterval: 1)
+        
+        let cross = closeButton(in: app)
+        XCTAssertTrue(cross.waitForExistence(timeout: 5), "No cross among \(app.buttons.allElementsBoundByIndex.map { [$0.identifier, $0.label] })")
+        cross.tap()
+        XCTAssertTrue(info.waitForNonExistence(timeout: 5))
+        // The app would have started anew by now.
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Photo-Closed")
+        XCTAssertTrue(page.exists, "Closing the photo has to lead back to the page it was opened from")
+        XCTAssertTrue(becomesTrue { photo.isHittable })
+    }
+    
     /// The finger lifts on the same photo, on the next one, and on the same file.
     func testDrawingAFingerSideways() {
         checkSideways("chatMedia", from: "Photo", by: 45)
@@ -240,6 +266,11 @@ final class WitlyChatMediaUITests: XCTestCase {
     /// Only there while a photo or file is open in full. Whether the page can still be tapped has no answer while one is opening.
     private func infoButton(in app: XCUIApplication) -> XCUIElement {
         app.buttons["Info"]
+    }
+    
+    /// The cross belongs to iOS, which names it differently from version to version.
+    private func closeButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ OR label IN %@", "QLOverlayDoneButtonAccessibilityIdentifier", ["Done", "Close"])).firstMatch
     }
     
     /// VoiceOver reads the size of a file after its name.
