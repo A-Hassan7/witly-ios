@@ -557,7 +557,7 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button(context.viewState.isLoading ? "Just a sec…" : "Reopen verification") {
+                Button(context.viewState.isLoading ? "Just a sec…" : "Open the check again") {
                     context.send(viewAction: .reopenWebChallenge)
                 }
                 .buttonStyle(.compound(.primary))
