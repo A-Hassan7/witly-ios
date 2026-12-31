@@ -17,10 +17,11 @@ enum WitlyReportWords {
     }
     
     /// What the switch that also leaves the chat does. The page is the same in both looks, and only the redesign leaves the switch out.
-    static func leaving(roomID: String, clientProxy: ClientProxyProtocol,
+    /// - Parameter members: who is in the chat. A bridge's bot gives it away while the app itself isn't known, as in chat info.
+    static func leaving(roomID: String, members: [RoomMemberProxyProtocol], clientProxy: ClientProxyProtocol,
                         isRedesign: Bool = WitlyRedesign.showsInbox || WitlyRedesign.showsChatInfo) -> WitlyLeaving {
-        guard let summary = clientProxy.roomSummaryForIdentifier(roomID) else { return .leave }
-        let leaving = WitlyLeaving(summary.platform, isGroup: !summary.isDirect)
+        let summary = clientProxy.roomSummaryForIdentifier(roomID)
+        let leaving = WitlyLeaving(summary?.platform ?? .unknown, isGroup: summary?.isDirect != true, isFromAnotherApp: members.witlyBotCount > 0)
         return leaving == .hidden && !isRedesign ? .leave : leaving
     }
     

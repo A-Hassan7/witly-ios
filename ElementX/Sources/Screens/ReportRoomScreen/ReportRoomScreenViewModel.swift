@@ -14,7 +14,6 @@ typealias ReportRoomScreenViewModelType = StateStoreViewModelV2<ReportRoomScreen
 class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreenViewModelProtocol {
     let roomProxy: JoinedRoomProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
-    private let witlyIsRemoval: Bool // WITLY SEAM (report words)
     
     private let actionsSubject: PassthroughSubject<ReportRoomScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<ReportRoomScreenViewModelAction, Never> {
@@ -22,11 +21,20 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
     }
     
     init(roomProxy: JoinedRoomProxyProtocol, userIndicatorController: UserIndicatorControllerProtocol,
-         witlyIsRemoval: Bool = false) { // WITLY SEAM (report words)
+         witlyLeaving: @escaping ([RoomMemberProxyProtocol]) -> WitlyLeaving = { _ in .leave }) { // WITLY SEAM (report words)
         self.roomProxy = roomProxy
-        self.witlyIsRemoval = witlyIsRemoval
         self.userIndicatorController = userIndicatorController
-        super.init(initialViewState: ReportRoomScreenViewState())
+        super.init(initialViewState: ReportRoomScreenViewState(witlyLeaving: witlyLeaving(roomProxy.membersPublisher.value)))
+        
+        // WITLY SEAM (report words): the members may load only after the page opened. Nothing else changes, as the chat itself goes with leaving it.
+        roomProxy.membersPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] members in
+                guard let self, state.witlyLeaving == .leave, witlyLeaving(members) == .hidden else { return }
+                state.witlyLeaving = .hidden
+                state.bindings.shouldLeaveRoom = false
+            }
+            .store(in: &cancellables)
     }
     
     // MARK: - Public
@@ -73,10 +81,10 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
         
         switch result {
         case .success:
-            userIndicatorController.submitIndicator(.init(title: WitlyReportWords.reportedAndLeft(isRemoval: witlyIsRemoval), icon: \.check))
+            userIndicatorController.submitIndicator(.init(title: WitlyReportWords.reportedAndLeft(isRemoval: state.witlyLeaving.removal != nil), icon: \.check))
             actionsSubject.send(.dismiss(shouldLeaveRoom: true))
         case .failure:
-            let words = WitlyReportWords.leaveFailed(isRemoval: witlyIsRemoval) // WITLY SEAM (report words): the report was sent before.
+            let words = WitlyReportWords.leaveFailed(isRemoval: state.witlyLeaving.removal != nil) // WITLY SEAM (report words): the report was sent before.
             state.bindings.alert = .init(id: .leaveRoomFailed,
                                          title: words.title,
                                          message: words.message,

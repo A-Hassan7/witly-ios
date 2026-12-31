@@ -252,8 +252,8 @@ struct WitlyChatInfoTests {
             case .instagram, .slack: (.hidden, .leave)
             case .unknown: (.leave, .leave)
             }
-            #expect(WitlyReportWords.leaving(roomID: chat.id, clientProxy: clientProxy, isRedesign: true) == expected.redesign)
-            #expect(WitlyReportWords.leaving(roomID: chat.id, clientProxy: clientProxy, isRedesign: false) == expected.today)
+            #expect(WitlyReportWords.leaving(roomID: chat.id, members: [], clientProxy: clientProxy, isRedesign: true) == expected.redesign)
+            #expect(WitlyReportWords.leaving(roomID: chat.id, members: [], clientProxy: clientProxy, isRedesign: false) == expected.today)
         }
     }
     
@@ -266,7 +266,7 @@ struct WitlyChatInfoTests {
         // A chat that the app doesn't know is not said to come back.
         let clientProxy = ClientProxyMock(.init())
         clientProxy.roomSummaryForIdentifierClosure = { _ in nil }
-        #expect(WitlyReportWords.leaving(roomID: flat.id, clientProxy: clientProxy, isRedesign: true) == .leave)
+        #expect(WitlyReportWords.leaving(roomID: flat.id, members: [], clientProxy: clientProxy, isRedesign: true) == .leave)
     }
     
     @Test

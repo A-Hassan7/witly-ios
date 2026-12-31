@@ -350,7 +350,7 @@ final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
         roomProxy.reportRoomReasonReturnValue = .success(())
         roomProxy.leaveRoomReturnValue = ProcessInfo.witlySetting("WITLY_REPORT") == "notRemoved" ? .failure(.eventNotFound) : .success(())
         viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: context.userIndicatorController,
-                                              witlyIsRemoval: chat.leaving.removal != nil)
+                                              witlyLeaving: { _ in chat.leaving })
         return super.start(in: context)
     }
 }
@@ -367,7 +367,7 @@ private struct WitlyMadeUpReportChatView: View {
     
     var body: some View {
         ElementNavigationStack {
-            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.shownPlatform), witlyLeaving: chat.leaving)
+            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.shownPlatform))
         }
     }
 }

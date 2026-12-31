@@ -22,7 +22,6 @@ enum ReportRoomScreenCoordinatorAction {
 final class ReportRoomScreenCoordinator: CoordinatorProtocol {
     private let viewModel: ReportRoomScreenViewModelProtocol
     private let witlyFoot: String // WITLY SEAM (report words)
-    private let witlyLeaving: WitlyLeaving // WITLY SEAM (report words)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -33,10 +32,10 @@ final class ReportRoomScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: ReportRoomScreenCoordinatorParameters) {
         witlyFoot = WitlyReportWords.foot(roomID: parameters.roomProxy.id, clientProxy: parameters.clientProxy)
-        witlyLeaving = WitlyReportWords.leaving(roomID: parameters.roomProxy.id, clientProxy: parameters.clientProxy)
         viewModel = ReportRoomScreenViewModel(roomProxy: parameters.roomProxy,
                                               userIndicatorController: parameters.userIndicatorController,
-                                              witlyIsRemoval: witlyLeaving.removal != nil)
+                                              // WITLY SEAM (report words)
+                                              witlyLeaving: { WitlyReportWords.leaving(roomID: parameters.roomProxy.id, members: $0, clientProxy: parameters.clientProxy) })
     }
     
     func start() {
@@ -51,6 +50,6 @@ final class ReportRoomScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(ReportRoomScreen(context: viewModel.context, witlyFoot: witlyFoot, witlyLeaving: witlyLeaving))
+        AnyView(ReportRoomScreen(context: viewModel.context, witlyFoot: witlyFoot))
     }
 }
