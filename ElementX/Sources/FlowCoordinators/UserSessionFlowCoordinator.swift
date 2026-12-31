@@ -467,6 +467,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             .store(in: &cancellables)
         
         WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator, under: navigationRootCoordinator) // WITLY SEAM (no-signal, chat-signal)
+        WitlyPageSignal.follow(network: flowParameters.appMediator.networkMonitor, clientProxy: userSession.clientProxy) // WITLY SEAM (page-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
