@@ -39,7 +39,7 @@ nonisolated enum WitlyResend {
             guard let editContent else { return nil }
             firstEventID = editContent[field] as? String
             content = editContent
-        case .deletion:
+        case .deletion, .reactionRemoval:
             return nil
         }
         content[field] = firstEventID ?? undelivered.failedEventID
@@ -68,8 +68,8 @@ nonisolated enum WitlyResend {
 /// The events that were sent again from this phone, so that none ever is twice, from whichever page and also after a start of the app.
 /// Every page asks the same list. Only IDs are kept.
 struct WitlySentAgain {
-    /// The mark on a message has other words from now on.
-    static let answerLost = Notification.Name("witly.sentAgain.answerLost")
+    /// There is an answer, or there won't be one: a mark has other words from now on, or a reaction goes.
+    static let changed = Notification.Name("witly.sentAgain.changed")
     
     private static let limit = 1000
     /// On their way right now, from any page.
@@ -101,17 +101,23 @@ struct WitlySentAgain {
     func setAnswered(_ eventID: String) {
         Self.sending.remove(eventID)
         defaults.set(unansweredIDs.filter { $0 != eventID }, forKey: Self.unansweredKey(userID))
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
     
     /// Nobody knows whether the user's server has it.
     func setAnswerLost(_ eventID: String) {
         Self.sending.remove(eventID)
-        NotificationCenter.default.post(name: Self.answerLost, object: nil)
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
     
     /// Those that may or may not have been sent again.
     var unanswered: Set<String> {
         Set(unansweredIDs).subtracting(Self.sending)
+    }
+    
+    /// Those that the user's server has.
+    var answered: Set<String> {
+        Set(eventIDs).subtracting(unansweredIDs)
     }
     
     /// The account leaves this phone.
@@ -150,19 +156,23 @@ struct WitlyResender {
     
     let sentAgain: WitlySentAgain
     let send: (WitlyResend.Event) async -> Answer
-    /// The failed message.
-    let delete: (_ eventID: String) async -> Void
+    /// The failed message, or once more a reaction that is deleted already: the user's server passes that on again.
+    let delete: (_ eventID: String) async -> Answer
     
     /// False if the user has to know that it didn't work, and can try once more.
     func resend(_ undelivered: WitlyUndelivered, original: String?, latestEdit: String?) async -> Bool {
-        guard let event = WitlyResend.event(for: undelivered, original: original, latestEdit: latestEdit) else { return false }
+        let event = WitlyResend.event(for: undelivered, original: original, latestEdit: latestEdit)
+        let reactionID = undelivered.what == .reactionRemoval ? undelivered.reactionID : nil
+        guard event != nil || reactionID != nil else { return false }
         // Noted before it goes out: another page may ask meanwhile, and the app can be closed before there is an answer.
         guard sentAgain.insert(undelivered.failedEventID) else { return true }
-        switch await send(event) {
+        let answer = if let event { await send(event) } else if let reactionID { await delete(reactionID) } else { Answer.refused }
+        switch answer {
         case .sent:
             sentAgain.setAnswered(undelivered.failedEventID)
             if undelivered.what == .message {
-                await delete(undelivered.failedEventID)
+                // It stays hidden also if that fails, as the new one names it.
+                _ = await delete(undelivered.failedEventID)
             }
             return true
         case .refused:
@@ -192,11 +202,14 @@ extension WitlyResender {
             }
         }
         delete = { eventID in
+            guard clientProxy.homeserverReachabilityPublisher.value == .reachable,
+                  let room = clientProxy.roomSummaryForIdentifier(roomID)?.room else { return .refused }
             do {
-                try await clientProxy.roomSummaryForIdentifier(roomID)?.room.redact(eventId: eventID, reason: nil)
+                try await room.redact(eventId: eventID, reason: nil)
+                return .sent
             } catch {
-                // It stays hidden all the same, as the new one names it.
-                WitlyLog.warning("notices: couldn't delete what was sent again: \(type(of: error))")
+                WitlyLog.warning("notices: couldn't delete after trying again: \(type(of: error))")
+                return Self.isRefusal(error) ? .refused : .unknown
             }
         }
     }

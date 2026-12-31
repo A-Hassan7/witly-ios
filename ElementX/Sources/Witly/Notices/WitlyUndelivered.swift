@@ -11,6 +11,8 @@ import MatrixRustSDK
 nonisolated struct WitlyUndelivered: Hashable {
     enum What: Hashable {
         case message, edit, deletion
+        /// This one is only ever on a reaction (`WitlyKeptReaction`), not on a message.
+        case reactionRemoval
     }
     
     let what: What
@@ -25,6 +27,8 @@ nonisolated struct WitlyUndelivered: Hashable {
     let app: String
     /// The connection broke off while it was sent again.
     var isUnanswered = false
+    /// The reaction that is removed once more by "Try again".
+    var reactionID: String?
     
     /// Nobody knows whether it went out, so it isn't sent once more.
     mutating func setUnanswered() {
@@ -35,7 +39,7 @@ nonisolated struct WitlyUndelivered: Hashable {
     
     /// Not for what would fail again, whatever the bridge says.
     var canTryAgain: Bool {
-        guard mayRetry, what != .deletion else { return false }
+        guard mayRetry, what != .deletion, what != .reactionRemoval || reactionID != nil else { return false }
         return switch reason {
         case "too_large", "unsupported", "not_allowed": false
         default: true
@@ -47,6 +51,7 @@ nonisolated struct WitlyUndelivered: Hashable {
         case .message: isCertain ? UntranslatedL10n.screenWitlyChatNotSent : UntranslatedL10n.screenWitlyUndeliveredMaybe
         case .edit: isCertain ? UntranslatedL10n.screenWitlyUndeliveredEdit : UntranslatedL10n.screenWitlyUndeliveredEditMaybe
         case .deletion: UntranslatedL10n.screenWitlyUndeliveredDeletion(app)
+        case .reactionRemoval: isCertain ? UntranslatedL10n.screenWitlyUndeliveredReactionRemoval : UntranslatedL10n.screenWitlyUndeliveredReactionRemovalMaybe
         }
     }
     
@@ -57,6 +62,7 @@ nonisolated struct WitlyUndelivered: Hashable {
         case .message: canTryAgain && !isCertain ? reasonText + "\n" + UntranslatedL10n.screenWitlyUndeliveredCheck(app) : reasonText
         case .edit: reasonText + "\n" + editNote
         case .deletion: UntranslatedL10n.screenWitlyUndeliveredDeletionNote
+        case .reactionRemoval: reasonText
         }
     }
     
@@ -65,7 +71,7 @@ nonisolated struct WitlyUndelivered: Hashable {
     }
     
     private var reasonText: String {
-        guard !isUnanswered else {
+        guard !isUnanswered || what == .reactionRemoval else {
             return what == .edit ? UntranslatedL10n.screenWitlyUndeliveredEditDropped : UntranslatedL10n.screenWitlyUndeliveredDropped
         }
         return switch reason {
@@ -88,14 +94,10 @@ nonisolated struct WitlyKeptReaction: Hashable {
     /// Nil if the bridge doesn't know it, and then there is nothing to show on the message.
     let key: String?
     let messageID: String?
-    /// False if it may be gone all the same.
-    let isCertain: Bool
+    /// Why, and whether removing it once more makes sense.
+    let mark: WitlyUndelivered
     /// In WhatsApp and Instagram a person's new reaction takes the place of the one before.
     let isOnlyOne: Bool
-    
-    static func title(isCertain: Bool) -> String {
-        isCertain ? UntranslatedL10n.screenWitlyUndeliveredReactionRemoval : UntranslatedL10n.screenWitlyUndeliveredReactionRemovalMaybe
-    }
     
     /// Whether two keys are the same emoji. Apps differ in the invisible sign after it that asks for its coloured or its plain form.
     static func isSame(_ key: String, _ other: String) -> Bool {
@@ -121,7 +123,7 @@ nonisolated struct WitlyUndeliveredNotices {
     private(set) var marks = [String: WitlyUndelivered]()
     /// The events of reactions that didn't go out.
     private(set) var reactions = Set<String>()
-    /// The oldest first.
+    /// The oldest first, and one for each reaction.
     private(set) var keptReactions = [WitlyKeptReaction]()
     /// The messages that were sent again, whether or not the failed one is deleted yet.
     private(set) var replaced = Set<String>()
@@ -130,7 +132,8 @@ nonisolated struct WitlyUndeliveredNotices {
     /// - Parameters:
     ///   - itemProxies: The oldest first. A later notice about the same message counts.
     ///   - unanswered: The failed events that may or may not have been sent again (`WitlySentAgain`).
-    init(in itemProxies: [TimelineItemProxy], ownUserID: String, unanswered: Set<String> = []) {
+    ///   - answered: Those that were. The bridge says nothing when a reaction is gone at last, and writes a new notice if it isn't.
+    init(in itemProxies: [TimelineItemProxy], ownUserID: String, unanswered: Set<String> = [], answered: Set<String> = []) {
         self.ownUserID = ownUserID
         for case .event(let event) in itemProxies {
             guard case .msgLike(let content) = event.content, case .message(let message) = content.kind,
@@ -141,23 +144,30 @@ nonisolated struct WitlyUndeliveredNotices {
                   // Nobody else can say this about the user's messages.
                   notice.isFromBot, let app = notice.platform.displayName else { continue }
             
-            func mark(_ eventID: String?, _ what: WitlyUndelivered.What) {
-                guard let eventID else { return }
+            func makeMark(_ what: WitlyUndelivered.What) -> WitlyUndelivered {
                 var mark = WitlyUndelivered(what: what, failedEventID: failedEventID, reason: notice.details.reason, isCertain: notice.details.isCertain,
                                             mayRetry: notice.details.mayRetry, app: app)
                 if unanswered.contains(failedEventID) { mark.setUnanswered() }
-                marks[eventID] = mark
+                return mark
+            }
+            func mark(_ eventID: String?, _ what: WitlyUndelivered.What) {
+                guard let eventID else { return }
+                marks[eventID] = makeMark(what)
             }
             switch notice.details.what {
             case "edit": mark(notice.details.target, .edit)
             case "deletion": mark(notice.details.target, .deletion)
             case "reaction": reactions.insert(failedEventID)
             case "reaction_removal":
+                var mark = makeMark(.reactionRemoval)
+                mark.reactionID = notice.details.target
+                if let reactionID = mark.reactionID { keptReactions.removeAll { $0.mark.reactionID == reactionID } }
                 keptReactions.append(.init(noticeID: event.id.eventID ?? failedEventID, noticedAt: event.timestamp, key: notice.details.reaction,
-                                           messageID: notice.details.message, isCertain: notice.details.isCertain, isOnlyOne: notice.platform != .slack))
+                                           messageID: notice.details.message, mark: mark, isOnlyOne: notice.platform != .slack))
             default: mark(failedEventID, .message)
             }
         }
+        keptReactions.removeAll { answered.contains($0.mark.failedEventID) }
         findReplaced(in: itemProxies)
     }
     
@@ -212,7 +222,7 @@ nonisolated struct WitlyUndeliveredNotices {
                 let reactions = reaction.added(to: event.properties.reactions, ownUserID: ownUserID)
                 guard let key = reaction.key, reactions != event.properties.reactions else { continue }
                 event.properties.reactions = reactions
-                event.properties.witlyKeptReactions[key] = reaction.isCertain
+                event.properties.witlyKeptReactions[key] = reaction.mark
             }
             return event
         }

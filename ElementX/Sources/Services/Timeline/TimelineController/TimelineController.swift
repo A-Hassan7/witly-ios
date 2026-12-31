@@ -167,8 +167,8 @@ class TimelineController: TimelineControllerProtocol {
         // WITLY SEAM (bridge notices): sent again it could never be removed.
         if case .eventID(let eventID) = eventOrTransactionID,
            let item = timelineItems.first(where: { $0.id.eventID == eventID }) as? EventBasedTimelineItemProtocol,
-           let isCertain = item.properties.witlyKeptReactions.first(where: { WitlyKeptReaction.isSame($0.key, reaction) })?.value {
-            callbacks.send(.witlyReactionFailed(words: WitlyKeptReaction.title(isCertain: isCertain)))
+           let mark = item.properties.witlyKeptReactions.first(where: { WitlyKeptReaction.isSame($0.key, reaction) })?.value {
+            callbacks.send(.witlyReactionFailed(words: mark.title, question: mark.canTryAgain ? .witlyUndelivered(mark, itemID: item.id) : nil))
             return
         }
         
@@ -483,8 +483,8 @@ class TimelineController: TimelineControllerProtocol {
         callbacks.send(.isLive(activeTimelineItemProvider.kind == liveTimelineItemProvider.kind))
         
         let contentSizeChangePublisher = NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)
-        let answerLostPublisher = NotificationCenter.default.publisher(for: WitlySentAgain.answerLost) // WITLY SEAM (bridge notices)
-        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.merge(with: answerLostPublisher).compactMap { [weak self] _ in
+        let sentAgainPublisher = NotificationCenter.default.publisher(for: WitlySentAgain.changed) // WITLY SEAM (bridge notices)
+        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.merge(with: sentAgainPublisher).compactMap { [weak self] _ in
             guard let activeTimelineProvider = self?.activeTimelineItemProvider else {
                 return nil
             }
@@ -524,7 +524,8 @@ class TimelineController: TimelineControllerProtocol {
         let ownUserID = roomProxy.ownUserID
         
         // WITLY SEAM (bridge notices)
-        let unanswered = WitlySentAgain(userID: ownUserID).unanswered
+        let sentAgain = WitlySentAgain(userID: ownUserID)
+        let (unanswered, answered) = (sentAgain.unanswered, sentAgain.answered)
         let (builtItems, undelivered) = await Task.detached { [timelineItemFactory, activeTimeline] in
             var newTimelineItems = [RoomTimelineItemProtocol]()
             
@@ -559,7 +560,7 @@ class TimelineController: TimelineControllerProtocol {
                 }
             }
             
-            let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID, unanswered: unanswered)
+            let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID, unanswered: unanswered, answered: answered)
             return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
         }.value
         var newTimelineItems = builtItems
@@ -598,7 +599,7 @@ class TimelineController: TimelineControllerProtocol {
     /// Only what happens while the chat is open, and each once. The minute is for a phone whose clock is ahead.
     private func witlySayWhatWasNotRemoved(_ reactions: [WitlyKeptReaction]) {
         for reaction in reactions where reaction.noticedAt > witlyOpenedAt.addingTimeInterval(-60) && witlySaidNoticeIDs.insert(reaction.noticeID).inserted {
-            callbacks.send(.witlyReactionFailed(words: WitlyKeptReaction.title(isCertain: reaction.isCertain)))
+            callbacks.send(.witlyReactionFailed(words: reaction.mark.title))
         }
     }
     

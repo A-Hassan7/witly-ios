@@ -229,7 +229,9 @@ struct WitlyUndeliveredTests {
         var steps = [String]()
         let resender = try makeResender { steps.append("send")
             return answer
-        } delete: { steps.append("delete \($0)") }
+        } delete: { steps.append("delete \($0)")
+            return .sent
+        }
         #expect(await resender.resend(mark, original: hi, latestEdit: nil) == isDone)
         #expect(steps == expected)
     }
@@ -396,7 +398,7 @@ struct WitlyUndeliveredTests {
         #expect(rows.count == 1)
         #expect(row.properties.reactions.map(\.key) == ["😂"])
         #expect(row.properties.reactions.first?.isHighlighted == true)
-        #expect(row.properties.witlyKeptReactions == ["😂": true])
+        #expect(row.properties.witlyKeptReactions["😂"]?.title == "Reaction not removed")
         #expect(row.properties.witlyUndelivered == nil)
         
         let withoutEmoji = try #require(WitlyMadeUp.rows(of: [theirs, notRemoved(nil)]).first as? TextRoomTimelineItem)
@@ -412,7 +414,9 @@ struct WitlyUndeliveredTests {
             .init(accountOwnerID: me.id, key: key, senders: senders.map { .init(id: $0, timestamp: .mock) })
         }
         func added(to reactions: [AggregatedReaction], isOnlyOne: Bool) -> [String: Int] {
-            let kept = WitlyKeptReaction(noticeID: "$n", noticedAt: .mock, key: "😂", messageID: "$m", isCertain: true, isOnlyOne: isOnlyOne)
+            let kept = WitlyKeptReaction(noticeID: "$n", noticedAt: .mock, key: "😂", messageID: "$m",
+                                         mark: .init(what: .reactionRemoval, failedEventID: "$f", reason: nil, isCertain: true, mayRetry: false, app: "Slack"),
+                                         isOnlyOne: isOnlyOne)
             return Dictionary(uniqueKeysWithValues: kept.added(to: reactions, ownUserID: me.id).map { ($0.key, $0.count) })
         }
         #expect(added(to: [reaction("😂", from: priya)], isOnlyOne: true) == ["😂": 2])
@@ -432,14 +436,90 @@ struct WitlyUndeliveredTests {
     
     @Test("The words for a reaction that wasn't removed")
     func reactionRemovalWords() {
-        #expect(WitlyKeptReaction.title(isCertain: true) == "Reaction not removed")
-        #expect(WitlyKeptReaction.title(isCertain: false) == "Reaction might not be removed")
+        #expect(makeKept(["certain": true])?.title == "Reaction not removed")
+        #expect(makeKept(["certain": false])?.title == "Reaction might not be removed")
+        #expect(makeKept(["reason": "timeout"])?.explanation == "Something went wrong.")
+        #expect(makeKept(["reason": "not_logged_in"])?.explanation == "Connect WhatsApp again, then try again.")
+    }
+    
+    @Test("Removing it once more is only offered where it makes sense")
+    func canRemoveAgain() {
+        #expect(makeKept(["retry": true])?.canTryAgain == true)
+        #expect(makeKept([:])?.canTryAgain == false)
+        #expect(makeKept(["retry": true, "reason": "not_allowed"])?.canTryAgain == false)
+        #expect(makeKept(["retry": true, "target": nil])?.canTryAgain == false, "Nobody knows what to remove")
+    }
+    
+    @Test("Trying again removes the same reaction, once, and never sends one", arguments: [
+        (WitlyResender.Answer.sent, "$removal1", 1, true),
+        (.unknown, "$removal2", 1, true),
+        (.refused, "$removal3", 2, false)
+    ])
+    func removesAgain(answer: WitlyResender.Answer, failedID: String, count: Int, isDone: Bool) async throws {
+        var mark = WitlyUndelivered(what: .reactionRemoval, failedEventID: failedID, reason: nil, isCertain: true, mayRetry: true, app: "Slack")
+        mark.reactionID = "$reaction"
+        var removed = [String]()
+        var hasSent = false
+        let resender = try makeResender { hasSent = true
+            return .sent
+        } delete: { removed.append($0)
+            return answer
+        }
+        #expect(await resender.resend(mark, original: hi, latestEdit: nil) == isDone)
+        #expect(await resender.resend(mark, original: hi, latestEdit: nil) == isDone)
+        #expect(removed == Array(repeating: "$reaction", count: count))
+        #expect(!hasSent)
+        #expect(resender.sentAgain.answered == (answer == .sent ? [failedID] : []))
+        #expect(resender.sentAgain.unanswered == (answer == .unknown ? [failedID] : []))
+    }
+    
+    @Test("The reaction goes once the server has the second removal, and comes back if that failed too")
+    func removedAgain() {
+        let theirs = WitlyMadeUp.text("hi", id: "$theirs", from: WitlyMadeUp.priyaOnWhatsApp)
+        let first = notRemoved("😂", ["retry": true])
+        let second = notRemoved("😂", ["retry": true], about: "$removal2", id: "$notice2")
+        func kept(_ events: [TimelineItemProxy], unanswered: Set<String> = [], answered: Set<String> = []) -> WitlyUndelivered? {
+            (WitlyMadeUp.rows(of: events, unanswered: unanswered, answered: answered).first as? TextRoomTimelineItem)?.properties.witlyKeptReactions["😂"]
+        }
+        #expect(kept([theirs, first], answered: ["$removal"]) == nil)
+        #expect(kept([theirs, first, second], answered: ["$removal"])?.failedEventID == "$removal2")
+        #expect(kept([theirs, first, second], answered: ["$removal2"]) == nil, "The first try may have been on another phone")
+        let unanswered = kept([theirs, first], unanswered: ["$removal"])
+        #expect(unanswered?.title == "Reaction might not be removed")
+        #expect(unanswered?.canTryAgain == false)
+    }
+    
+    @Test("One of a workspace's own emoji is a picture")
+    func ownEmoji() throws {
+        let theirs = WitlyMadeUp.text("hi", id: "$theirs", from: WitlyMadeUp.priyaOnWhatsApp)
+        let row = try #require(WitlyMadeUp.rows(of: [theirs, notRemoved("mxc://example.com/party")]).first as? TextRoomTimelineItem)
+        #expect(row.properties.reactions.first?.imageURL?.absoluteString == "mxc://example.com/party")
+    }
+    
+    @Test("A tap asks before it is removed once more, and nothing goes out if it went meanwhile", arguments: [false, true])
+    func tapOnKeptReaction(isGone: Bool) async throws {
+        let theirs = WitlyMadeUp.text("hi", id: "$theirs", from: WitlyMadeUp.priyaOnWhatsApp)
+        let rows = WitlyMadeUp.rows(of: [theirs, notRemoved("😂", ["retry": true])])
+        let row = try #require(rows.first as? TextRoomTimelineItem)
+        let mark = try #require(row.properties.witlyKeptReactions["😂"])
+        let timelineController = TimelineControllerMock(.init(timelineItems: rows))
+        let viewModel = makeViewModel(timelineController)
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
+        timelineController.callbacks.send(.witlyReactionFailed(words: mark.title, question: .witlyUndelivered(mark, itemID: row.id)))
+        try await deferred.fulfill()
+        #expect(viewModel.state.bindings.alertInfo?.title == "Reaction not removed")
+        let tryAgain = try #require(viewModel.state.bindings.alertInfo?.verticalButtons?.first)
+        if isGone {
+            timelineController.timelineItems = WitlyMadeUp.rows(of: [theirs])
+        }
+        tryAgain.action?()
+        #expect(timelineController.debugInfoForCalled == !isGone)
     }
     
     // MARK: - Helpers
     
     /// Each is a page of its own, on the same phone.
-    private func makeResender(send: @escaping () async -> WitlyResender.Answer, delete: @escaping (String) async -> Void = { _ in }) throws -> WitlyResender {
+    private func makeResender(send: @escaping () async -> WitlyResender.Answer, delete: @escaping (String) async -> WitlyResender.Answer = { _ in .sent }) throws -> WitlyResender {
         try .init(sentAgain: .init(userID: me.id, defaults: #require(defaults)), send: { _ in await send() }, delete: delete)
     }
     
@@ -458,10 +538,13 @@ struct WitlyUndeliveredTests {
     }
     
     /// On the message `$theirs`.
-    private func notRemoved(_ emoji: String?) -> TimelineItemProxy {
-        var field: [String: Any] = ["what": "reaction_removal", "target": "$reaction", "message": "$theirs"]
-        field["reaction"] = emoji
-        return failed(field, about: "$removal")
+    private func notRemoved(_ emoji: String?, _ more: [String: Any?] = [:], about failedID: String = "$removal", id: String = "$notice") -> TimelineItemProxy {
+        let field: [String: Any?] = ["what": "reaction_removal", "target": "$reaction", "message": "$theirs", "reaction": emoji]
+        return failed(field.merging(more) { $1 }.compactMapValues { $0 }, about: failedID, id: id)
+    }
+    
+    private func makeKept(_ field: [String: Any?]) -> WitlyUndelivered? {
+        WitlyUndeliveredNotices(in: [notRemoved("😂", field)], ownUserID: me.id).keptReactions.first?.mark
     }
     
     private func failed(_ field: [String: Any], about failedID: String, id: String = "$notice") -> TimelineItemProxy {

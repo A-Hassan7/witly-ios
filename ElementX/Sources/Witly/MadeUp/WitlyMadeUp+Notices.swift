@@ -44,8 +44,11 @@ nonisolated extension WitlyMadeUp {
     }
     
     /// The rows as the app makes them.
-    /// - Parameter unanswered: The failed events that may or may not have been sent again.
-    static func rows(of events: [TimelineItemProxy], in platform: WitlyPlatformIdentity = .whatsapp, unanswered: Set<String> = []) -> [RoomTimelineItemProtocol] {
+    /// - Parameters:
+    ///   - unanswered: The failed events that may or may not have been sent again.
+    ///   - answered: Those that were.
+    static func rows(of events: [TimelineItemProxy], in platform: WitlyPlatformIdentity = .whatsapp, unanswered: Set<String> = [],
+                     answered: Set<String> = []) -> [RoomTimelineItemProtocol] {
         var factory = RoomTimelineItemFactory(userID: me.id,
                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: me.id))
@@ -53,7 +56,7 @@ nonisolated extension WitlyMadeUp {
         let rows = events.compactMap { event -> RoomTimelineItemProtocol? in
             if case .event(let event) = event { factory.buildTimelineItem(for: event, isDM: true) } else { nil }
         }
-        return WitlyUndeliveredNotices(in: events, ownUserID: me.id, unanswered: unanswered).marked(rows)
+        return WitlyUndeliveredNotices(in: events, ownUserID: me.id, unanswered: unanswered, answered: answered).marked(rows)
     }
     
     // MARK: - Private

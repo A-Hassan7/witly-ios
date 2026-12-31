@@ -504,8 +504,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     witlyUpdateFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
                 case .witlyFailedRedacting: // WITLY SEAM (message-menu)
                     witlySayDeletingFailed()
-                case .witlyReactionFailed(let words): // WITLY SEAM (bridge notices)
-                    displayErrorToast(words)
+                case .witlyReactionFailed(let words, let question): // WITLY SEAM (bridge notices)
+                    question.map(displayAlert) ?? displayErrorToast(words)
                 }
             }
             .store(in: &cancellables)
@@ -1251,7 +1251,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private func witlyResend(_ undelivered: WitlyUndelivered, itemID: TimelineItemIdentifier) {
         // While the question was open, the bridge may have taken its notice back or a newer edit may have taken its place.
         guard timelineController.timelineItems.contains(where: {
-            ($0 as? EventBasedTimelineItemProtocol)?.properties.witlyUndelivered?.failedEventID == undelivered.failedEventID
+            guard let properties = ($0 as? EventBasedTimelineItemProtocol)?.properties else { return false }
+            return properties.witlyUndelivered?.failedEventID == undelivered.failedEventID
+                || properties.witlyKeptReactions.values.contains { $0.failedEventID == undelivered.failedEventID }
         }) else { return }
         let event = timelineController.debugInfo(for: itemID)
         Task { [weak self] in

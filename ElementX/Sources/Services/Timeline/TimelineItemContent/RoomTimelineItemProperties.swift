@@ -30,6 +30,6 @@ nonisolated struct RoomTimelineItemProperties: Hashable {
     var encryptionForwarder: TimelineItemKeyForwarder?
     /// WITLY SEAM (bridge notices): that the other app didn't get it, or not all of it.
     var witlyUndelivered: WitlyUndelivered?
-    /// WITLY SEAM (bridge notices): the user's reactions that only the other app still has, and whether that is certain.
-    var witlyKeptReactions = [String: Bool]()
+    /// WITLY SEAM (bridge notices): the user's reactions that only the other app still has.
+    var witlyKeptReactions = [String: WitlyUndelivered]()
 }
