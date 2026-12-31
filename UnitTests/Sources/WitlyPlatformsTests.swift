@@ -1296,6 +1296,21 @@ struct WitlyPlatformsTests {
         #expect(!viewModel.context.viewState.isWaitingForServer)
     }
     
+    /// The last answer is from before the sign-in, and the first chats arrive before the next one.
+    @Test
+    func chatsThatArriveRightAfterASignInDontMakeTheAppStopped() async {
+        let recent = WitlyRecentConnections()
+        let chats = CurrentValueSubject<Set<WitlyPlatformIdentity>, Never>([])
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))])
+        let viewModel = WitlyPlatformsViewModel(service: service, appsWithChats: chats.eraseToAnyPublisher(), recentConnections: recent)
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .readyToLink)
+        
+        recent.record(.whatsapp)
+        chats.send([.whatsapp])
+        #expect(status(.whatsapp, in: viewModel) == .connectedImportingHistory)
+    }
+    
     @Test
     func aMissedBackgroundCheckKeepsSyncingOnScreen() async {
         let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", remote: "BACKFILLING"))),

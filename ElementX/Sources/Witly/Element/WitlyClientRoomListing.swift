@@ -6,8 +6,8 @@
 import Foundation
 import MatrixRustSDK
 
-/// Reads the full local room set from the SDK client. `Client.rooms()` and `Room.roomInfo()` are served from
-/// the local store, so this makes no network calls.
+/// Reads the local rooms from the SDK client, not only the loaded pages of the list. `Client.rooms()` and
+/// `Room.roomInfo()` are served from the local store, so this makes no network calls.
 nonisolated struct WitlyClientRoomListing: WitlyPlatformRoomListing {
     let client: ClientProtocol
     

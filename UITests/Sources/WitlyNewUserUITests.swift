@@ -102,6 +102,17 @@ final class WitlyNewUserUITests: XCTestCase {
         }
     }
     
+    /// Today's list has the same view model.
+    func testAnAccountThatIsGoneIsDisconnectedInTodaysList() {
+        for appearance in Appearance.allCases {
+            let app = launch("appsSignedOut", appearance, isRedesign: false)
+            let words = NSPredicate(format: "label BEGINSWITH 'WhatsApp' AND label CONTAINS 'Disconnected'")
+            XCTAssertTrue(app.descendants(matching: .any).matching(words).firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["Reconnect WhatsApp"].firstMatch.isHittable)
+            attach(app, "appsSignedOut-Today", appearance)
+        }
+    }
+    
     /// The same on Flirting, which shows it only without a chat to list.
     func testAnAccountThatIsGoneStoppedOnFlirting() {
         for appearance in Appearance.allCases {
@@ -155,12 +166,16 @@ final class WitlyNewUserUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "witly-board-\(setting)", text)).firstMatch
     }
     
-    private func launch(_ screen: String, _ appearance: Appearance) -> XCUIApplication {
+    private func launch(_ screen: String, _ appearance: Appearance, isRedesign: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_DARK": appearance == .dark ? "1" : "0"]
-        for name in ["LOOK", "INBOX", "BOARD"] {
-            app.launchEnvironment["WITLY_\(name)"] = "1"
+        if isRedesign {
+            for name in ["LOOK", "INBOX", "BOARD"] {
+                app.launchEnvironment["WITLY_\(name)"] = "1"
+            }
+        } else {
+            app.launchEnvironment["WITLY_REDESIGN"] = "0"
         }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()

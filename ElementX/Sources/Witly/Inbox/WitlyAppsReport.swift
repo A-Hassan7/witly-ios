@@ -6,7 +6,7 @@
 import Combine
 import Foundation
 
-/// What `GET /bridges` said last about every app, for the inbox of the redesign. All that it says about them is chosen here.
+/// What `GET /bridges` said last about every app, for the inbox of the redesign and Flirting. All that the inbox says about them is chosen here.
 struct WitlyAppsReport: Equatable {
     /// An app without a status counts as unknown.
     var statuses: [WitlyPlatform: WitlyPlatformStatus] = [:]

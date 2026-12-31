@@ -99,7 +99,7 @@ struct WitlyEmptyInboxState: Hashable {
 final class WitlyEmptyInbox {
     /// Nil until the first answer is in, so that nobody with an app is asked to connect their first one.
     private(set) var state: WitlyEmptyInboxState?
-    /// The same answer for the inbox of the redesign.
+    /// The same answer for the inbox of the redesign and Flirting.
     private(set) var report: WitlyAppsReport?
     private(set) var isRetrying = false
     

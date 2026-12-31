@@ -130,7 +130,7 @@ final class WitlyBoardModel {
     
     // MARK: - The tiles
     
-    /// Which of them stopped is decided in the same place as for Chats.
+    /// Which of them stopped is decided in the same place as for Chats, Connected apps and Flirting.
     var apps: Apps {
         guard case .known(let statuses) = answeredApps else { return answeredApps }
         return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats))
