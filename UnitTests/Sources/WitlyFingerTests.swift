@@ -62,7 +62,25 @@ struct WitlyFingerTests {
         #expect(!finger.isScrolling(at: now + .milliseconds(50)))
     }
     
-    @Test("VoiceOver presses without a touch: before the first one, and later than 0.3 seconds after a scroll")
+    @Test("A button does nothing when a finger has scrolled, and presses again with the next touch")
+    func pressing() {
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        press()
+        #expect(count == 1)
+        finger.touched(at: 400)
+        finger.moved(to: 340)
+        press()
+        finger.lifted()
+        press()
+        #expect(count == 1)
+        finger.touched(at: 340)
+        finger.lifted()
+        press()
+        #expect(count == 2)
+    }
+    
+    @Test("A press without a touch counts before the first one, and later than 0.3 seconds after a scroll")
     func withoutTouch() {
         #expect(!finger.isScrolling(at: now))
         finger.touched(at: 400)

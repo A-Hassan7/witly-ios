@@ -61,7 +61,8 @@ struct WitlyMessageMenu: View {
             .padding(.bottom, 8)
             // For a fault of SwiftUI since iOS 18, Apple's FB18927179: in a sheet, a scroll that starts on a button also presses it
             // when the finger lifts over it. A tap gesture around the buttons is what others use against that, though Apple doesn't
-            // say why it helps. After half a second of rest it doesn't, so what a button does also asks `finger`.
+            // say why it helps. After half a second of rest it doesn't, so every button also asks `finger`. VoiceOver
+            // and others that need no finger don't: they have an action of their own.
             // `WitlyMessageMenuUITests` shows whether both are still needed.
             .simultaneousGesture(TapGesture())
             .background { WitlyFingerWatch(finger: finger) }
@@ -104,9 +105,9 @@ struct WitlyMessageMenu: View {
             if !plan.rows.isEmpty {
                 WitlyBoardGroup(foot: Self.rule(for: item, on: platform, isEditOver: plan.isEditOver)) {
                     if let retry {
-                        WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false) {
-                            tryAgain(retry)
-                        }
+                        let press = { tryAgain(retry) }
+                        WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false, action: finger.pressing(press))
+                            .accessibilityAction(.default, press)
                     }
                     ForEach(plan.rows) { action in
                         row(action, left: left)
@@ -142,13 +143,14 @@ struct WitlyMessageMenu: View {
     
     private func reactionButton(_ emoji: String) -> some View {
         let mine = Self.ownReaction(emoji, in: item.properties.reactions)
-        return Button {
-            guard canChoose else { return }
+        let press = {
+            guard !isChosen else { return }
             isChosen = true
             UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
             dismiss()
             context.send(viewAction: .toggleReaction(key: mine ?? emoji, itemID: item.id))
-        } label: {
+        }
+        return Button(action: finger.pressing(press)) {
             Text(emoji)
                 .font(.compound.headingLG)
                 .padding(6)
@@ -157,11 +159,13 @@ struct WitlyMessageMenu: View {
                 .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityAction(.default, press)
         .accessibilityLabel(mine == nil ? L10n.a11yAddReaction(emoji) : L10n.a11yRemoveReaction(emoji))
     }
     
     private var moreReactionsButton: some View {
-        Button { choose(.displayExpressionPicker(itemID: item.id)) } label: {
+        let press = { choose(.displayExpressionPicker(itemID: item.id)) }
+        return Button(action: finger.pressing(press)) {
             CompoundIcon(\.plus, size: .medium, relativeTo: .compound.headingLG)
                 .foregroundStyle(accent.text)
                 .padding(8)
@@ -170,6 +174,7 @@ struct WitlyMessageMenu: View {
                 .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityAction(.default, press)
         .accessibilityLabel(UntranslatedL10n.screenWitlyMessageReactMore)
     }
     
@@ -181,7 +186,7 @@ struct WitlyMessageMenu: View {
     }
     
     private func tryAgain(_ retry: () -> Void) {
-        guard canChoose else { return }
+        guard !isChosen else { return }
         isChosen = true
         dismiss()
         retry()
@@ -191,10 +196,10 @@ struct WitlyMessageMenu: View {
     @ViewBuilder
     private var problem: some View {
         if case .sendingFailed(.verifiedUser(let failure)) = item.properties.deliveryStatus {
+            let press = { choose(.itemSendInfoTapped(itemID: item.id)) }
             WitlyBoardGroup {
-                WitlyBoardRow(icon: .compound(\.errorSolid), title: title(of: failure), isDanger: true) {
-                    choose(.itemSendInfoTapped(itemID: item.id))
-                }
+                WitlyBoardRow(icon: .compound(\.errorSolid), title: title(of: failure), isDanger: true, action: finger.pressing(press))
+                    .accessibilityAction(.default, press)
             }
         } else if let authenticity = item.witlyVisibleEncryptionAuthenticity(ownUserID: context.viewState.ownUserID,
                                                                              isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: context.viewState.members.keys)) {
@@ -233,7 +238,8 @@ struct WitlyMessageMenu: View {
     private func quickButton(_ action: TimelineItemMenuAction) -> some View {
         let entry = WitlyMessageMenuEntry(action, item: item)
         let layout = isLargeText ? AnyLayout(HStackLayout(spacing: WitlyBoardRow.iconSpacing)) : AnyLayout(VStackLayout(spacing: 6))
-        return Button { choose(action) } label: {
+        let press = { choose(action) }
+        return Button(action: finger.pressing(press)) {
             layout {
                 Group {
                     if action == .suggestReply {
@@ -258,30 +264,27 @@ struct WitlyMessageMenu: View {
             .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityAction(.default, press)
         .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
     private func row(_ action: TimelineItemMenuAction, left: WitlyEditLimit.Left?) -> some View {
         let entry = WitlyMessageMenuEntry(action, item: item)
         let note = entry.note ?? left.flatMap { Self.editNote($0, for: action) }?.witlyParts(at: dynamicTypeSize)
-        return WitlyBoardRow(icon: .compound(entry.icon), title: entry.title, note: note, isDanger: entry.isDanger, leads: false) {
-            choose(action)
-        }
-        .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
-    }
-    
-    /// Every button asks this first. Only the first tap counts: a second one would open a page twice. And one that ends a scroll
-    /// isn't a tap.
-    private var canChoose: Bool {
-        !isChosen && !finger.isScrolling()
+        let press = { choose(action) }
+        return WitlyBoardRow(icon: .compound(entry.icon), title: entry.title, note: note, isDanger: entry.isDanger, leads: false,
+                             action: finger.pressing(press))
+            .accessibilityAction(.default, press)
+            .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
     private func choose(_ action: TimelineItemMenuAction) {
         choose(Self.viewAction(for: action, on: item))
     }
     
+    /// Only the first tap counts: a second one would open a page twice.
     private func choose(_ action: TimelineViewAction) {
-        guard canChoose else { return }
+        guard !isChosen else { return }
         isChosen = true
         dismiss()
         // Otherwise we might get errors that a sheet is already presented

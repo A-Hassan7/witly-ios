@@ -7,12 +7,12 @@ import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
 /// Whether the finger scrolls or pulls instead of pressing. For a button in a sheet, which SwiftUI also presses when a scroll ends
-/// over it (Apple's FB18927179): it asks here first, and `WitlyFingerWatch` has to be in the background of the page.
+/// over it (Apple's FB18927179): give it `pressing` as its action, and the action itself as its `accessibilityAction`, for VoiceOver and
+/// others that need no finger. `WitlyFingerWatch` has to be in the background of the page.
 final class WitlyFinger {
     /// About where a list starts to scroll.
     static let slack: CGFloat = 10
-    /// How long a press can come after the finger has lifted. Later ones have nothing to do with it: VoiceOver and Voice Control press
-    /// without a finger.
+    /// How long a press can come after the finger has lifted. Later ones have nothing to do with it, such as one from a keyboard.
     static let time: Duration = .milliseconds(300)
     
     private var start: CGFloat?
@@ -22,6 +22,14 @@ final class WitlyFinger {
     /// Up or down, also if it came back.
     func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
         hasMoved && liftedAt.map { now - $0 < Self.time } != false
+    }
+    
+    /// What a button does when a finger presses it: nothing if it scrolled.
+    func pressing(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            guard !self.isScrolling() else { return }
+            action()
+        }
     }
     
     func touched(at y: CGFloat) {
