@@ -20,6 +20,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
     case plus
     case messageMenu = "message-menu"
     case chatInfo = "chat-info"
+    case chatReaders = "chat-readers"
     
     var id: String {
         rawValue
@@ -40,15 +41,16 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .plus: ["WITLY_PLUS"]
         case .messageMenu: ["WITLY_MESSAGE_MENU"]
         case .chatInfo: ["WITLY_CHAT_INFO"]
+        case .chatReaders: ["WITLY_CHAT_READERS"]
         }
     }
     
     /// Whether testers have the redesign before they switch anything. What they switched themselves stays as it is.
     static let isRedesignOnByDefault = true
     
-    /// Its texts about who can read a chat aren't approved, so it is only on when somebody switches on that part itself.
+    /// Its texts aren't approved, so it is only on when somebody switches on that part itself.
     var isHeldBack: Bool {
-        self == .chatInfo
+        self == .chatReaders
     }
     
     var isOnByDefault: Bool {
@@ -66,7 +68,8 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .creations: "Your creations"
         case .plus: "+ menu and voice messages"
         case .messageMenu: "Menu of a held message"
-        case .chatInfo: "Chat info (texts not approved)"
+        case .chatInfo: "Chat info"
+        case .chatReaders: "Who can read a chat (texts not approved)"
         }
     }
     
@@ -75,6 +78,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         switch self {
         case .ask: "Shows only with the bottom bar."
         case .popular: "Shows only with the idea card and Make sheet."
+        case .chatReaders: "Shows only with chat info, in Security and privacy."
         default: nil
         }
     }
@@ -178,7 +182,7 @@ struct WitlyDevSwitchesScreen: View {
                         everythingButton("Everything off", isOn: false)
                     }
                 } footer: {
-                    Text("All but chat info, whose texts aren't approved.")
+                    Text("All but who can read a chat, whose texts aren't approved.")
                 }
                 
                 Section {
