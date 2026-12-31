@@ -216,6 +216,7 @@ struct WitlyMessageField<Attachment: View>: View {
             .frame(minHeight: 44)
             .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 22))
             
+            // precheck:ignore steady-buttons: beside the message field and outside of the ScrollView, where a drag scrolls nothing (§13)
             Button(action: onSend) {
                 Group {
                     if isBusy {
