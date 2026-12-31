@@ -79,6 +79,17 @@ final class WitlyMadeUpBoardNotConfirmedScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// The account of WhatsApp is gone completely, and its chats are still there.
+final class WitlyMadeUpBoardSignedOutScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardSignedOut"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .signedOut]))]) { $1 }
+    }
+}
+
 /// A new user, without an app and without a lock.
 final class WitlyMadeUpBoardNoAppsScreen: WitlyMadeUpBoardScreen {
     override class var name: String {
