@@ -1223,6 +1223,101 @@ struct WitlyKnowsTests {
     }
 }
 
+// MARK: - Opening the page again
+
+extension WitlyKnowsTests {
+    @Test
+    func openingThePageAgainFindsANewChat() async throws {
+        let service = SteppedContextService(.samples, answersAll: true)
+        service.current.briefs["!jo:example.com"] = nil
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        let first = WitlyKnowsListModel(loader: loader)
+        first.showsAll = true
+        await first.load()
+        #expect(first.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum"])
+        #expect(service.askedForAll == 1)
+        
+        // Coming back from a chat's page is not opening it again.
+        service.current = .samples
+        await first.load()
+        #expect(first.entries.count == 4)
+        #expect(service.askedForAll == 1)
+        
+        service.hold([SteppedContextService.all])
+        let second = WitlyKnowsListModel(loader: loader)
+        second.showsAll = true
+        let load = Task { await second.load() }
+        defer { load.cancel() }
+        try await waitUntil { service.askedForAll == 2 }
+        // What is known already shows meanwhile.
+        #expect(second.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum"])
+        #expect(second.remainder == .loading)
+        service.release([SteppedContextService.all])
+        await load.value
+        #expect(second.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
+        #expect(second.remainder == nil)
+        #expect(service.askedForAll == 2)
+        #expect(service.asked == 0)
+    }
+    
+    @Test
+    func whenAskingAgainFailsTheListStaysAndSaysThatChatsMayBeMissing() async {
+        let service = SteppedContextService(.samples, answersAll: true)
+        service.current.briefs["!jo:example.com"] = nil
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        await WitlyKnowsListModel(loader: loader).load()
+        
+        // Only the next request for all fails with this.
+        service.current = .samples
+        service.hold([SteppedContextService.all])
+        service.answersHeldWith(.init(error: AGChatAPIError(status: 500, detail: "")))
+        service.release([SteppedContextService.all])
+        let model = WitlyKnowsListModel(loader: loader)
+        model.showsAll = true
+        await model.load()
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum"])
+        #expect(model.remainder == .tryAgain(isMissingChats: true))
+        
+        model.checkAgain()
+        await model.load()
+        #expect(model.entries.count == 5)
+        #expect(model.remainder == nil)
+        #expect(service.askedForAll == 3)
+        #expect(service.asked == 0)
+    }
+    
+    @Test
+    func aChatThatCannotBeCheckedWhenAskingAgainKeepsItsLineAndANewOneIsNeverNothing() async {
+        let priya = "!priya:example.com", jo = "!jo:example.com"
+        let service = SteppedContextService(.samples, answersAll: true)
+        service.current.briefs[jo] = nil
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        await WitlyKnowsListModel(loader: loader).load()
+        
+        service.current.brokenBriefs = [priya: AGChatAPIError(status: 503, detail: ""), jo: AGChatAPIError(status: 503, detail: "")]
+        let model = WitlyKnowsListModel(loader: loader)
+        model.showsAll = true
+        await model.load()
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
+        #expect(model.entries.filter(\.isFailed).map(\.id) == [jo])
+        #expect(service.asked == 1)
+    }
+    
+    @Test
+    func openingThePageAgainDoesNotAskAnOlderServerForEveryChat() async {
+        let service = SteppedContextService(.samples)
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        await WitlyKnowsListModel(loader: loader).load()
+        let asked = service.asked
+        
+        let model = WitlyKnowsListModel(loader: loader)
+        await model.load()
+        #expect(model.seeAllCount == 5)
+        #expect(model.remainder == nil)
+        #expect(service.asked == asked)
+    }
+}
+
 /// As a server that has to be asked chat by chat, unless it `answersAll`. What it answers can change, and the chats in `held` get no answer until they are released.
 private final nonisolated class SteppedContextService: WitlyContextServiceProtocol {
     private struct State {
