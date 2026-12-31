@@ -366,7 +366,7 @@ struct WitlyInboxScreen: View {
     
     @ViewBuilder
     private var listEnd: some View {
-        if let listEnd = emptyInbox.report?.listEnd {
+        if let listEnd = emptyInbox.report?.listEnd(appsWithChats: platforms) {
             Group {
                 switch listEnd {
                 case .newChat:

@@ -2689,6 +2689,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// None yet
     internal static var screenWitlySettingsAppsNone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_apps_none") }
+    /// Reconnecting
+    internal static var screenWitlySettingsAppsReconnecting: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_apps_reconnecting") }
     /// Blocked
     internal static var screenWitlySettingsBlocked: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked") }
     /// Nobody blocked

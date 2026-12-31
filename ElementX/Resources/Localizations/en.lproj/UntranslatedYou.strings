@@ -175,6 +175,8 @@
 "screen_witly_settings_apps_connected" = "%1$d connected";
 /* No app is connected. */
 "screen_witly_settings_apps_none" = "None yet";
+/* The apps that are set up are away for a moment, and none is connected. */
+"screen_witly_settings_apps_reconnecting" = "Reconnecting";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_settings_app_stopped" = "%1$@ stopped";
 "screen_witly_settings_app_setup_needed" = "Setup needed";

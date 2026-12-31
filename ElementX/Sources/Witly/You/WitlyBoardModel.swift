@@ -154,6 +154,8 @@ final class WitlyBoardModel {
                 UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown
             } else if hasNoApps {
                 UntranslatedL10n.screenWitlySettingsAppsNone
+            } else if !statuses.values.contains(where: \.isConnected) {
+                UntranslatedL10n.screenWitlySettingsAppsReconnecting
             } else {
                 UntranslatedL10n.screenWitlySettingsAppsConnected(statuses.values.count(where: \.isConnected))
             }

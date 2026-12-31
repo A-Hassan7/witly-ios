@@ -22,7 +22,7 @@ final class WitlyNewUserUITests: XCTestCase {
     
     func testYouWithoutAnAppAndALock() {
         inBothAppearances { appearance in
-            for (screen, apps, lock) in [("boardNoApps", "None yet", "Lock off"), ("board", "3 connected", "Lock on")] {
+            for (screen, apps, lock) in [("boardNoApps", "None yet", "Lock off"), ("boardReconnecting", "Reconnecting", "Lock on"), ("board", "3 connected", "Lock on")] {
                 let app = launch(screen)
                 XCTAssertTrue(tile("connectedApps", saying: apps, in: app).waitForExistence(timeout: 20), screen)
                 XCTAssertTrue(tile("privacy", saying: lock, in: app).exists, screen)
@@ -47,6 +47,16 @@ final class WitlyNewUserUITests: XCTestCase {
         XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
     }
     
+    func testChatsWithOnlyStoppedAppsOffersToReconnect() {
+        inBothAppearances { appearance in
+            let app = launch("inbox_stopped_three")
+            XCTAssertTrue(app.buttons["Reconnect"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertFalse(app.staticTexts[Self.newChat].exists)
+            XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
+            attach(app, "inbox_stopped_three-\(appearance)")
+        }
+    }
+    
     func testLogOutOnTheOnlyDevice() {
         inBothAppearances { appearance in
             let app = launch("logOutOnlyDevice")
@@ -55,6 +65,18 @@ final class WitlyNewUserUITests: XCTestCase {
             XCTAssertTrue(buttons.allSatisfy(\.exists))
             XCTAssertEqual(buttons.map(\.frame.minY), buttons.map(\.frame.minY).sorted(), "The order stays")
             attach(app, "logOutOnlyDevice-\(appearance)")
+        }
+    }
+    
+    func testLogOutAfterTheCodeWasChecked() {
+        inBothAppearances { appearance in
+            let app = launch("logOutCodeChecked")
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            attach(app, "logOutCodeChecked-\(appearance)")
+            
+            logOut.tap()
+            XCTAssertTrue(app.alerts["Log out of Witly?"].waitForExistence(timeout: 10), "The question stays")
         }
     }
     

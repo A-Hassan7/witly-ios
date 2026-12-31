@@ -142,7 +142,6 @@ struct WitlyElementWordsTests {
         #expect(L10n.screenSignoutSaveRecoveryKeyActionCheck == "Check my recovery code")
         #expect(L10n.screenSignoutSaveRecoveryKeyActionGenerate == "Get a new code")
         // What other pages say when a device is removed stays as it was.
-        #expect(L10n.screenSignoutSaveRecoveryKeyActionContinue == "Continue to remove this device")
         #expect(L10n.screenSignoutOtherVerifiedDeviceDialogTitle == "Remove this device from your account?")
     }
     

@@ -51,4 +51,29 @@ final class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
         })
     }
 }
+
+/// The page after it, once the code was checked.
+final class WitlyMadeUpLogOutCodeCheckedScreen: WitlyMadeUpScreen {
+    private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
+        let viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: SecureBackupControllerMock(.init()),
+                                                               userIndicatorController: UserIndicatorControllerMock(),
+                                                               isModallyPresented: false,
+                                                               isCheckingKey: true,
+                                                               presentationContext: .deviceRemoval)
+        viewModel.context.send(viewAction: .confirmKey)
+        return viewModel
+    }()
+    
+    override class var name: String {
+        "logOutCodeChecked"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) { [viewModel] in
+            ElementNavigationStack {
+                SecureBackupRecoveryKeyScreen(context: viewModel.context)
+            }
+        })
+    }
+}
 #endif

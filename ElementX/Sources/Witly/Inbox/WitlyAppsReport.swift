@@ -28,13 +28,13 @@ struct WitlyAppsReport: Equatable {
         Set(apps { $0.isConnected || $0 == .interrupted }.map(\.identity))
     }
     
-    /// Below the last chat. Nil while no app is certainly connected and one isn't known.
-    var listEnd: WitlyInboxListEnd? {
-        if !connectedApps.isEmpty {
-            .newChat
-        } else {
-            apps { $0 == .unknown || $0 == .checking }.isEmpty ? .connectApp : nil
-        }
+    /// Below the last chat. "Connect an app" takes certainty that no app was ever set up, or that all were removed. One that
+    /// stopped has "Reconnect" at the top.
+    func listEnd(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyInboxListEnd? {
+        guard connectedApps.isEmpty else { return .newChat }
+        let isWithoutApps = failed.isEmpty && stoppedApps(appsWithChats: appsWithChats) == nil
+            && apps { ![.notConfigured, .readyToLink, .needsAttention].contains($0) }.isEmpty
+        return isWithoutApps ? .connectApp : nil
     }
     
     /// - Parameter appsWithChats: once an account is gone completely, the server says the same as before a first sign-in. With

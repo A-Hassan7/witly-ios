@@ -102,7 +102,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
-                // WITLY SEAM (log-out question): Element's text stays on the page after the recovery code was checked or made.
+                // WITLY SEAM (log-out question)
                 Button(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) {
                     context.send(viewAction: .logout)
                 }

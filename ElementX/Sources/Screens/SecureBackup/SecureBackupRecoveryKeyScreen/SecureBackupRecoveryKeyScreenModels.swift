@@ -62,7 +62,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         case .standard:
             L10n.actionDone
         case .deviceRemoval:
-            L10n.screenSignoutSaveRecoveryKeyActionContinue
+            UntranslatedL10n.screenWitlyAccountLogoutTitle // WITLY SEAM (log-out question)
         }
     }
     

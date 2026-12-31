@@ -94,6 +94,17 @@ final class WitlyMadeUpBoardNoAppsScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// The only app is away for a moment.
+final class WitlyMadeUpBoardReconnectingScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardReconnecting"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .reconnecting]))]) { $1 }
+    }
+}
+
 /// What a tap on "2 things need you" opens.
 class WitlyMadeUpBoardNeedsSheetScreen: WitlyMadeUpScreen {
     override class var name: String {

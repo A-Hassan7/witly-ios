@@ -74,7 +74,7 @@ struct WitlyBoardTests {
     }
     
     /// The tile says "None yet" only when that is certain, and not of an app that is only away for a moment.
-    @Test(arguments: [(WitlyMadeUp.Bridge.connected, "1 connected"), (.bringingIn, "1 connected"), (.reconnecting, "0 connected"), (.stopped, "Slack stopped"),
+    @Test(arguments: [(WitlyMadeUp.Bridge.connected, "1 connected"), (.bringingIn, "1 connected"), (.reconnecting, "Reconnecting"), (.stopped, "Slack stopped"),
                       (.unfinished, "Setup needed"), (.unheardOf, UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown)])
     func withAnAppItIsNotNoneYet(bridge: WitlyMadeUp.Bridge, text: String) async {
         let model = makeModel(platforms: .init([.slack: bridge]))
@@ -83,6 +83,15 @@ struct WitlyBoardTests {
         
         #expect(!model.hasNoApps)
         #expect(model.appsText == text)
+        #expect(model.shownApps == (bridge == .unheardOf ? [] : [.slack]))
+    }
+    
+    @Test
+    func besideAConnectedAppTheOthersAreCounted() async {
+        let model = makeModel(platforms: .init([.whatsapp: .connected, .slack: .reconnecting]))
+        await model.refresh()
+        
+        #expect(model.appsText == "1 connected")
     }
     
     // MARK: - Nothing is claimed that isn't known
