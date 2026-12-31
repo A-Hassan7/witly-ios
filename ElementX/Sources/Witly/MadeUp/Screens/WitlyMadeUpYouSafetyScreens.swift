@@ -481,6 +481,25 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     }
 }
 
+/// The app with You open, for an account that has no recovery code yet. Log out on its page Account warns, and offers one.
+final class WitlyMadeUpLogOutAlertNoCodeScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "logOutAlertNoCode"
+    }
+    
+    override var route: AppRoute? {
+        .settings
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.isOnlyDeviceLeftReturnValue = .success(true)
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        clientProxy.witlyUnsentMessageCountReturnValue = 0
+        return clientProxy
+    }
+}
+
 class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
     override class var name: String {
         "devices"
