@@ -141,6 +141,23 @@ struct TimelineControllerTests {
         #expect(controller.fullyReadEventID == "$message")
     }
     
+    @Test("What loads while the list is still being made is in the list, whichever part comes last",
+          arguments: [[WitlyMadeUpHistory.Step.asks, .messages, .start], [.start, .messages]])
+    func updatesWhileBusy(steps: [WitlyMadeUpHistory.Step]) async throws {
+        let history = WitlyMadeUpHistory(steps: steps)
+        let controller = history.makeController(roomProxy: roomProxy)
+        #expect(history.provider.itemProxies.count == 1)
+        let deferred = deferFulfillment(controller.callbacks) { [weak controller] callback in
+            guard case .paginationState(let state) = callback else { return false }
+            return state.backward == .endReached && controller?.timelineItems.count == WitlyMadeUpHistory.texts.count
+        }
+        history.loadOnFirstUpdate(of: controller)
+        
+        try await deferred.fulfill()
+        #expect(history.provider.itemProxies.count == WitlyMadeUpHistory.texts.count)
+        #expect(controller.timelineItems.compactMap { ($0 as? TextRoomTimelineItem)?.body } == WitlyMadeUpHistory.texts)
+    }
+    
     // MARK: - Helpers
     
     @Test("A message that couldn't be deleted is reported", arguments: [false, true])
