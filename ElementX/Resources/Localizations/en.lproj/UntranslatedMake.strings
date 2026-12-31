@@ -215,6 +215,8 @@
 "screen_witly_creations_making_video_hint" = "Usually about 3 minutes. You can come back later.";
 "screen_witly_creations_cancel" = "Cancel creation";
 "screen_witly_creations_cancel_title" = "Cancel creation?";
+/* The way out of that question, as "Cancel" beside "Cancel creation" could mean both. */
+"screen_witly_creations_cancel_keep" = "Keep going";
 "screen_witly_creations_cancel_message" = "This attempt still counts towards the daily limit.";
 "screen_witly_creations_edit" = "Edit description";
 "screen_witly_popular_title" = "Popular";

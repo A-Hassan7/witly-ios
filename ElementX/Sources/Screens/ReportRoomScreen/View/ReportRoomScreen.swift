@@ -12,6 +12,7 @@ import SwiftUI
 struct ReportRoomScreen: View {
     @Bindable var context: ReportRoomScreenViewModel.Context
     var witlyFoot = WitlyReportWords.foot(platform: .unknown) // WITLY SEAM (report words)
+    var witlyLeave = WitlyReportWords.leave(platform: .unknown) // WITLY SEAM (report words)
     
     var body: some View {
         Form {
@@ -38,7 +39,7 @@ struct ReportRoomScreen: View {
     
     private var leaveRoomSection: some View {
         Section {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyChatInfoLeaveAction),
+            ListRow(label: .plain(title: witlyLeave),
                     kind: .toggle($context.shouldLeaveRoom))
         }
     }

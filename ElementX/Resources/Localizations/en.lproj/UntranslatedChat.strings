@@ -11,6 +11,7 @@
 "screen_witly_chat_info_report_action" = "Report chat";
 /* A group from another app, such as WhatsApp, which is %1$@. The user stays in it there. Localazy: change %x$@ -> %x$s */
 "screen_witly_chat_info_remove_action" = "Remove from Witly";
+"screen_witly_chat_info_removing_indicator" = "Removing group";
 "screen_witly_chat_info_remove_title" = "Remove this group from Witly?";
 "screen_witly_chat_info_remove_message" = "You’ll still be in the group on %1$@.";
 "screen_witly_chat_info_title" = "Chat info";

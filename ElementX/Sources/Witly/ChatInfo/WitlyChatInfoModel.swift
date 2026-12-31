@@ -221,6 +221,11 @@ extension RoomDetailsScreenViewState {
         witlyIsGroup ? platform.displayName : nil
     }
     
+    /// What the app says while the user leaves the chat. Today's chat info says "Leave chat" for every chat, and so this too.
+    func witlyLeavingText(_ platform: WitlyPlatformIdentity, isNewChatInfo: Bool = WitlyRedesign.showsChatInfo) -> String {
+        isNewChatInfo && witlyAppKeepingGroup(platform) != nil ? UntranslatedL10n.screenWitlyChatInfoRemovingIndicator : UntranslatedL10n.screenWitlyChatInfoLeavingIndicator
+    }
+    
     /// What the tile "Notifications" says.
     var witlyAlertsText: String {
         guard case .loaded(let settings) = notificationSettingsState else { return notificationSettingsState.label }

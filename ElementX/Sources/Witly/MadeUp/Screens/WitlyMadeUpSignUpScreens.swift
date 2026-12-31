@@ -76,4 +76,31 @@ final class WitlyMadeUpLogOutCodeCheckedScreen: WitlyMadeUpScreen {
         })
     }
 }
+
+/// Slack's sign-in once it has to start over. The button asks first.
+final class WitlyMadeUpSlackStartOverScreen: WitlyMadeUpScreen {
+    private let viewModel: WitlyOnboardingConnectViewModel = {
+        let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareSlackBridge: { }, isSlackLoginEnabled: true)
+        viewModel.state.platform = .slack
+        viewModel.state.phase = .slackStartOverRequired
+        viewModel.state.errorMessage = UntranslatedL10n.screenWitlySlackErrorInterrupted
+        return viewModel
+    }()
+    
+    override class var name: String {
+        "slackStartOver"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSlackStartOverView(viewModel: viewModel))
+    }
+}
+
+private struct WitlyMadeUpSlackStartOverView: View {
+    @State var viewModel: WitlyOnboardingConnectViewModel
+    
+    var body: some View {
+        WitlyOnboardingConnectScreen(context: viewModel.context)
+    }
+}
 #endif

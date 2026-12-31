@@ -5,7 +5,7 @@
 
 import XCTest
 
-/// Every question that deletes, removes or logs out is an alert with a Cancel that can be seen. On made-up data. Run it on iOS 26 or
+/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. On made-up data. Run it on iOS 26 or
 /// newer, where a `confirmationDialog` leaves its Cancel out.
 @MainActor
 final class WitlyQuestionsUITests: XCTestCase {
@@ -16,7 +16,16 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     func testCancellingACreation() {
         let app = launch("creation-page-making")
-        checkCancel(in: app, after: "Cancel creation", question: "Cancel creation?", confirm: "Cancel creation")
+        let question = checkCancel(in: app, after: "Cancel creation", question: "Cancel creation?", confirm: "Cancel creation", wayOut: "Keep going", closes: false)
+        XCTAssertFalse(question.buttons["Cancel"].exists)
+        question.buttons["Keep going"].firstMatch.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Cancel creation"].firstMatch.exists)
+    }
+    
+    func testStartingOverOnSlack() {
+        let app = launch("slackStartOver")
+        checkCancel(in: app, after: "Start over", question: "Start over?", confirm: "Start over")
     }
     
     /// Without a recovery code. Settings is there too, and doesn't take the place of Cancel.
@@ -83,11 +92,37 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Leave chat"].exists)
     }
     
+    /// It never ends here.
+    func testWhatTheAppSaysWhileAGroupIsRemoved() {
+        let app = launch("chatInfoGroupLeaving", settings: ["WITLY_CHAT_INFO": "1"])
+        let remove = app.buttons["Remove from Witly"].firstMatch
+        XCTAssertTrue(app.staticTexts["Chat info"].firstMatch.waitForExistence(timeout: 20))
+        for _ in 0..<6 where !(remove.exists && remove.isHittable) {
+            app.swipeUp()
+        }
+        remove.tap()
+        let confirm = app.alerts["Remove this group from Witly?"].buttons["Remove"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let words = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Removing group'")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Removing-Group")
+    }
+    
+    func testTheSwitchOfTheReportPage() {
+        let app = launch("reportChat")
+        XCTAssertTrue(app.switches["Remove from Witly"].firstMatch.waitForExistence(timeout: 20))
+        attach(app, "Report-Chat")
+        XCTAssertFalse(app.switches["Leave chat"].exists)
+    }
+    
     // MARK: - Helpers
     
-    /// - Parameter closes: whether to tap Cancel, which has to leave the button there.
+    /// - Parameter wayOut: the button that changes nothing.
+    /// - Parameter closes: whether to tap it, which has to leave the button there.
     @discardableResult
-    private func checkCancel(in app: XCUIApplication, after button: String, question title: String, confirm: String, closes: Bool = true,
+    private func checkCancel(in app: XCUIApplication, after button: String, question title: String, confirm: String, wayOut: String = "Cancel", closes: Bool = true,
                              line: UInt = #line) -> XCUIElement {
         let opener = app.buttons[button].firstMatch
         XCTAssertTrue(opener.waitForExistence(timeout: 20), line: line)
@@ -98,11 +133,11 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 5), line: line)
         attach(app, title.replacingOccurrences(of: " ", with: "-"))
         XCTAssertTrue(question.buttons[confirm].exists, line: line)
-        XCTAssertTrue(question.buttons["Cancel"].isHittable, line: line)
+        XCTAssertTrue(question.buttons[wayOut].firstMatch.isHittable, line: line)
         if closes {
-            question.buttons["Cancel"].firstMatch.tap()
+            question.buttons[wayOut].firstMatch.tap()
             XCTAssertTrue(question.waitForNonExistence(timeout: 5), line: line)
-            XCTAssertTrue(opener.exists, "Cancel changes nothing.", line: line)
+            XCTAssertTrue(opener.exists, "\(wayOut) changes nothing.", line: line)
         }
         return question
     }

@@ -298,6 +298,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Remove this group from Witly?
     internal static var screenWitlyChatInfoRemoveTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_title") }
+    /// Removing group
+    internal static var screenWitlyChatInfoRemovingIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_removing_indicator") }
     /// Report chat
     internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_report_action") }
     /// Goes to your private server. It might not get read.
@@ -1963,6 +1965,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_title") }
     /// Cancel creation
     internal static var screenWitlyCreationsCancel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel") }
+    /// Keep going
+    internal static var screenWitlyCreationsCancelKeep: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_keep") }
     /// This attempt still counts towards the daily limit.
     internal static var screenWitlyCreationsCancelMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_message") }
     /// Cancel creation?

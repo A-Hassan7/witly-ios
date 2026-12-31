@@ -199,16 +199,36 @@ struct WitlyChatInfoTests {
         #expect(question.message == "You’ll still be in the group on \(name).")
         #expect(question.confirmTitle == "Remove")
         #expect(UntranslatedL10n.screenWitlyChatInfoRemoveAction == "Remove from Witly")
+        #expect(state.witlyLeavingText(platform, isNewChatInfo: true) == "Removing group")
+        #expect(state.witlyLeavingText(platform, isNewChatInfo: false) == "Leaving chat")
     }
     
     @Test("A group from no other app and a chat between two keep their words")
     func leavingOtherChats() {
         #expect(WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState.witlyAppKeepingGroup(.unknown) == nil)
         #expect(WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState.witlyAppKeepingGroup(.whatsapp) == nil)
+        #expect(WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState.witlyLeavingText(.unknown, isNewChatInfo: true) == "Leaving chat")
+        #expect(WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState.witlyLeavingText(.whatsapp, isNewChatInfo: true) == "Leaving chat")
         for isDM in [true, false] {
             let item = LeaveRoomAlertItem(roomID: flat.id, isDM: isDM, state: .private)
             let question = WitlyLeaveQuestion(item, appName: nil)
             #expect([question.title, question.message, question.confirmTitle] == [item.title, item.subtitle, L10n.actionLeave])
+        }
+    }
+    
+    @Test("The report page removes a chat from another app, and leaves one that is only in Witly",
+          arguments: [(.whatsapp, "Remove from Witly"), (.instagram, "Remove from Witly"), (.slack, "Remove from Witly"), (.unknown, "Leave chat")] as [(WitlyPlatformIdentity, String)])
+    func reportPageSwitch(platform: WitlyPlatformIdentity, words: String) {
+        #expect(WitlyReportWords.leave(platform: platform) == words)
+        // Also for a chat between two.
+        for chat in [priya, flat] {
+            let clientProxy = ClientProxyMock(.init())
+            clientProxy.roomSummaryForIdentifierClosure = { _ in
+                var summary = chat.summary
+                summary.platform = platform
+                return summary
+            }
+            #expect(WitlyReportWords.leave(roomID: chat.id, clientProxy: clientProxy) == words)
         }
     }
     
