@@ -142,10 +142,13 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - The page Make
     
-    func testMakePage() {
+    func testMakePageReady() {
         let ready = Sheet(screen: "make-page", title: "Meme ready", environment: ["WITLY_MAKE": "1"])
         checkSlowDrag(ready, from: "Send to Priya")
         checkTap(ready, on: "Send to Priya")
+    }
+    
+    func testMakePageMaking() {
         let making = Sheet(screen: "make-page-making", title: "Making your picture", environment: ["WITLY_MAKE": "1"])
         checkSlowDrag(making, from: "Stop making")
         checkTap(making, on: "Stop making")

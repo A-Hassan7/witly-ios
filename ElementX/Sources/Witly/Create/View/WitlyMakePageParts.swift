@@ -349,6 +349,8 @@ struct WitlyStopQuestion: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
+        // A pull at the card moves the sheet.
+        .witlySteadyButtons()
     }
     
     @ViewBuilder
@@ -360,7 +362,7 @@ struct WitlyStopQuestion: View {
     }
     
     private func choice(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(color)
