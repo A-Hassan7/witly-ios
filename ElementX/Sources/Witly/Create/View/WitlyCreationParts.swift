@@ -292,7 +292,7 @@ struct WitlyCreationPriceView: View {
     var body: some View {
         if let credits = creation.credits, credits > 0 {
             VStack(spacing: 6) {
-                Button { showsSum.toggle() } label: {
+                WitlySteadyButton { showsSum.toggle() } label: {
                     VStack(spacing: 2) {
                         HStack(spacing: 5) {
                             Text(UntranslatedL10n.screenWitlyCreationsUsed(credits.formatted()))
@@ -366,7 +366,7 @@ struct WitlyCreationRatingView: View {
     
     private func chip(_ rating: WitlyCreationMemory.Rating, _ title: String) -> some View {
         let isSelected = store.memory.rating(of: creation.id) == rating
-        return Button { store.rate(rating, creation) } label: {
+        return WitlySteadyButton { store.rate(rating, creation) } label: {
             HStack(spacing: 7) {
                 WitlyRatingFace(rating: rating)
                 Text(title)

@@ -181,7 +181,7 @@ struct WitlyAskReply: View {
             WitlyAskQuietButton(title: UntranslatedL10n.screenWitlyAskEditIdea, icon: \.edit, action: onEditIdea)
         }
         if let onKnows {
-            Button(action: onKnows) {
+            WitlySteadyButton(action: onKnows) {
                 CompoundIcon(\.info, size: .small, relativeTo: WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
                     .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
@@ -218,7 +218,7 @@ struct WitlyAskQuietButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 5) {
                 CompoundIcon(icon, size: .xSmall, relativeTo: WitlyTokens.Fonts.note)
                 Text(title)
@@ -267,7 +267,7 @@ struct WitlyQuietState: View {
                     .foregroundStyle(WitlyTokens.muted)
             }
             if let actionTitle, let action {
-                Button(action: action) {
+                WitlySteadyButton(action: action) {
                     Text(actionTitle)
                         .font(WitlyTokens.Fonts.bodyStrong)
                         .foregroundStyle(accent.onFill)

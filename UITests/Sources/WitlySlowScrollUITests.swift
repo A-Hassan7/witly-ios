@@ -6,7 +6,8 @@
 import XCTest
 
 /// Pages over the app that scroll with the largest text. A finger that scrolls slowly is still over the button it started on when it
-/// lifts, and must not press it. `WitlyMessageMenuUITests` has the same for the menu of a held message. Run it on an iPhone.
+/// lifts, and must not press it. `WitlyMessageMenuUITests` has the same for the menu of a held message, and `WitlySlowDragUITests` for small sheets,
+/// where nothing scrolls. Run it on an iPhone.
 @MainActor
 final class WitlySlowScrollUITests: XCTestCase {
     private enum Start {
@@ -91,7 +92,7 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     // MARK: - The menu of a held chat
     
-    /// It covers the whole screen and isn't a sheet, so it needs nothing against this.
+    /// `WitlySlowDragUITests` has the sizes where it doesn't scroll.
     func testHeldChatFromMute() {
         checkSlowScroll("inbox_held", from: "Mute")
     }
