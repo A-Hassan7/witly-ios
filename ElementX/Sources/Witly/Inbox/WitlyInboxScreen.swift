@@ -295,7 +295,7 @@ struct WitlyInboxScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The place of what `bar` shows over it.
-            top.hidden()
+            top.witlyKeepsPlace()
             
             if context.viewState.roomListMode == .rooms {
                 if showsSearchField {

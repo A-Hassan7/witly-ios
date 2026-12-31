@@ -71,10 +71,10 @@ struct WitlyInboxTop: View {
             }
             if noSignal != .none || onCancelSearch != nil {
                 HStack(spacing: WitlyInboxTopLayout.beforeNoSignal) {
-                    if noSignal != .none {
-                        WitlyNoSignalLabel()
-                            .opacity(noSignal == .shown ? 1 : 0)
-                            .accessibilityHidden(noSignal != .shown)
+                    switch noSignal {
+                    case .none: EmptyView()
+                    case .shown: WitlyNoSignalLabel()
+                    case .place: WitlyNoSignalLabel().witlyKeepsPlace()
                     }
                     if let onCancelSearch {
                         WitlyTextButton(title: L10n.actionCancel, action: onCancelSearch)
@@ -99,14 +99,28 @@ struct WitlyInboxTop: View {
     nonisolated static let paddingBottom: CGFloat = 10
 }
 
+extension View {
+    /// Takes its room and nothing else: it can't be seen or tapped, and neither VoiceOver nor a test finds it. With `opacity(0)` and
+    /// `accessibilityHidden(true)` alone, tests on iOS 27.0 still found it.
+    func witlyKeepsPlace() -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityHidden(true)
+            .hidden()
+    }
+}
+
+/// Once it can't be seen it still keeps its room, as the height of the top must not change while the list scrolls.
 private struct WitlyFadesWithTitle: ViewModifier {
     let opacity: CGFloat
     
     func body(content: Content) -> some View {
-        content
-            .opacity(opacity)
-            .allowsHitTesting(opacity > 0.5)
-            .accessibilityHidden(opacity <= 0.5)
+        if opacity > 0 {
+            content
+                .opacity(opacity)
+                .allowsHitTesting(opacity > 0.5)
+        } else {
+            content.witlyKeepsPlace()
+        }
     }
 }
 

@@ -85,12 +85,10 @@ struct WitlyInboxBar<Top: View, Pill: View, Field: View, Filters: View>: View {
             }
             top(shape.title) { titleFrame = $0 }
                 .layoutValue(key: WitlyInboxBarPart.self, value: .top)
-            if let waiting {
+            if let waiting, sign > 0 {
                 WitlyRequestsSign(waiting: waiting, action: onShowRequests)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { signWidth = $0 }
                     .opacity(sign)
                     .allowsHitTesting(sign > 0.5)
-                    .accessibilityHidden(sign <= 0.5)
                     .layoutValue(key: WitlyInboxBarPart.self, value: .sign)
             }
             WitlyTokens.edge
@@ -99,7 +97,15 @@ struct WitlyInboxBar<Top: View, Pill: View, Field: View, Filters: View>: View {
         }
         .coordinateSpace(.named(WitlyInboxBarSpace.name))
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background { WitlyNoSignalLabel().hidden().onGeometryChange(for: CGSize.self) { $0.size } action: { noSignalSize = $0 } }
+        .background { WitlyNoSignalLabel().witlyKeepsPlace().onGeometryChange(for: CGSize.self) { $0.size } action: { noSignalSize = $0 } }
+        .background {
+            // Whether the sign has room is known before it shows.
+            if let waiting {
+                WitlyRequestsSign(waiting: waiting) { }
+                    .witlyKeepsPlace()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { signWidth = $0 }
+            }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         // It lies over the list, but comes first.
