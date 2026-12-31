@@ -52,7 +52,7 @@ private struct WitlyStopQuestion: View {
     var body: some View {
         ZStack {
             // Keeps every finger off the page. A tap beside the card changes nothing, as "Keep going".
-            Color(witlyHex: 0x11131A).opacity(0.125)
+            WitlyTokens.veil
                 .ignoresSafeArea()
                 .contentShape(.rect)
                 .onTapGesture(perform: onKeep)

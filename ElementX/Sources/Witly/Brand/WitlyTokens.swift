@@ -111,6 +111,8 @@ nonisolated enum WitlyTokens {
     static let switchOff = Color(witlyHex: 0x888A92).opacity(0.47)
     /// Behind an open sheet.
     static let scrim = Color(witlyHex: 0x11131A).opacity(0.32)
+    /// Behind a small card, whose page has to stay easy to see.
+    static let veil = Color(witlyHex: 0x11131A).opacity(0.125)
     
     /// An open chat, which is a little darker in dark mode than the other screens. The other colours are the same there.
     enum Chat {
