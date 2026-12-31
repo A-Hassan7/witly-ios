@@ -119,14 +119,15 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.tertiary))
             case .noRecovery:
+                // WITLY SEAM (log-out question)
                 WitlySteadyButton { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .generateRecoveryKey)
                 } label: {
-                    Label(L10n.screenChatBackupRecoveryActionSetup, icon: \.key)
+                    Label(L10n.bannerSetUpRecoverySubmit, icon: \.key)
                 }
                 .buttonStyle(.compound(.primary))
                 
-                WitlySteadyButton(L10n.actionSignoutAnyway, role: .destructive) { // WITLY SEAM (slow scroll)
+                WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.tertiary))

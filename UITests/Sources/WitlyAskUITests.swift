@@ -151,6 +151,25 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Sources"].firstMatch.exists, "Holding doesn't open the question")
     }
     
+    /// Also for a film: the hint comes back while the field goes down with the keyboard, and has to be in it all the way. VoiceOver has
+    /// the hint as the name of the field, so nothing here can say where it stands: look at the film for that.
+    func testTheHintComesBackAfterSending() {
+        for _ in 0..<3 {
+            let app = launch("ask")
+            XCTAssertTrue(app.buttons["Send question"].firstMatch.waitForExistence(timeout: 20))
+            let field = app.textViews["Message Witly"].exists ? app.textViews["Message Witly"] : app.textFields["Message Witly"]
+            field.tapWhenThere()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            field.typeText("What did I miss?")
+            Thread.sleep(forTimeInterval: 1)
+            app.buttons["Send question"].firstMatch.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            let next = app.textViews["Ask a follow-up"].exists ? app.textViews["Ask a follow-up"] : app.textFields["Ask a follow-up"]
+            XCTAssertTrue(next.exists)
+        }
+    }
+    
     // MARK: - Helpers
     
     private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"

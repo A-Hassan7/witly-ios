@@ -5,6 +5,8 @@
 
 import Combine
 @testable import ElementX
+import MatrixRustSDK
+import MatrixRustSDKMocks
 import Testing
 
 struct WitlyPlatformIndexTests {
@@ -117,6 +119,18 @@ struct WitlyPlatformIndexTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(index.snapshotPublisher.value.status == .ready)
         #expect(index.snapshotPublisher.value.roomIDs[.whatsapp] == ["!whatsapp"])
+    }
+    
+    /// Such a chat stays on the phone for a while. An app that has no other was removed, and must not count as one with chats.
+    @Test(arguments: [(Membership.joined, true), (.invited, true), (.knocked, true), (.left, false), (.banned, false)])
+    func chatsThatTheUserLeftAreNotIndexed(membership: Membership, isIndexed: Bool) {
+        let room = RoomSDKMock()
+        room.idReturnValue = "!whatsapp"
+        room.membershipReturnValue = membership
+        let client = ClientSDKMock()
+        client.roomsReturnValue = [room]
+        
+        #expect(WitlyClientRoomListing(client: client).rooms().map(\.id) == (isIndexed ? ["!whatsapp"] : []))
     }
     
     /// As after a sign-in. "All read" can only be said once the index was ready.

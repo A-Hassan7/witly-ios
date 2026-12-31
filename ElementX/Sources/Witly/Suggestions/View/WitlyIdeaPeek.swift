@@ -18,6 +18,11 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
+    /// The same once they are to be seen. They start with the card.
+    var visibleIdeas: [WitlyIdea] {
+        isCardUp ? peekingIdeas : []
+    }
+    
     /// The one that a tap is for.
     var frontIdea: WitlyIdea? {
         let ideas = peekingIdeas
@@ -46,7 +51,7 @@ struct WitlyIdeaPeek: ViewModifier {
             // Behind the card, so that they can never cover its words.
             .background(alignment: .bottomLeading) { stickers }
             .sensoryFeedback(.impact(weight: .light), trigger: taps)
-            .onChange(of: viewModel.frontIdea, initial: true) { _, front in
+            .onChange(of: viewModel.isCardUp ? viewModel.frontIdea : nil, initial: true) { _, front in
                 // The one behind it can't be seen yet.
                 viewModel.assistant.creations.counts.shown(front.map { [$0] } ?? [])
             }
@@ -66,9 +71,9 @@ struct WitlyIdeaPeek: ViewModifier {
     }
     
     private var stickers: some View {
-        let ideas = viewModel.peekingIdeas
+        let ideas = viewModel.visibleIdeas
         return ZStack(alignment: .top) {
-            if let front = viewModel.frontIdea {
+            if !ideas.isEmpty, let front = viewModel.frontIdea {
                 WitlyIdeaPeekButton(ideas: ideas, front: front) { idea in
                     taps += 1
                     viewModel.openIdea(idea)

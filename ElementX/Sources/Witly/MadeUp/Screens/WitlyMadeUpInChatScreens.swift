@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// "Witly in this chat" as it is in the app, without Flirting. With `WITLY_CHAT=reading` and `WITLY_IDEA_CARD=1` for a chat that is only for reading.
@@ -95,7 +96,7 @@ final class WitlyMadeUpFlirtingScreen: WitlyMadeUpInChatFlirtingOffScreen {
     }
     
     override fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
-        flow.openFlirting { WitlyMadeUp.knownChats }
+        flow.openFlirting(appsWithChats: WitlyMadeUp.clientProxy.witlyAppsWithChats) { WitlyMadeUp.knownChats }
         Task { await assistant.styleControls.setRoomOverride(roomID: WitlyMadeUp.chats[2].id, controlID: WitlyStyleControlsStore.flirtID, optionID: "on") }
     }
 }
@@ -106,8 +107,12 @@ class WitlyMadeUpFlirtingNoChatsScreen: WitlyMadeUpInChatFlirtingOffScreen {
         "flirting-no-chats"
     }
     
+    fileprivate var appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never> {
+        Just([]).eraseToAnyPublisher()
+    }
+    
     override fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
-        flow.openFlirting { [] }
+        flow.openFlirting(appsWithChats: appsWithChats) { [] }
     }
 }
 
@@ -130,6 +135,21 @@ final class WitlyMadeUpFlirtingStoppedScreen: WitlyMadeUpFlirtingNoChatsScreen {
     
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .stopped]))]) { $1 }
+    }
+}
+
+/// The same once its account is gone completely. Its chats are none that "Flirting" lists.
+final class WitlyMadeUpFlirtingSignedOutScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-signed-out"
+    }
+    
+    override fileprivate var appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never> {
+        Just([.whatsapp]).eraseToAnyPublisher()
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .signedOut]))]) { $1 }
     }
 }
 
