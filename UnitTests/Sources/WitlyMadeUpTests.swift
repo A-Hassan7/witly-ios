@@ -120,6 +120,9 @@ struct WitlyMadeUpTests {
         #expect(try await !context.summary().sections.isEmpty)
         #expect(try await context.brief(roomID: "!mum:example.com").sections["now"]?.count == 1)
         #expect(try await context.brief(roomID: "!kofi:example.com").sections.isEmpty, "Each chat has its own page")
+        let all = try #require(try await context.allBriefs())
+        #expect(try await all.briefs["!mum:example.com"] == context.brief(roomID: "!mum:example.com"))
+        #expect(all.briefs["!kofi:example.com"] == nil)
         
         let history = WitlyAskHistoryService(apiClient: client)
         for conversation in try await history.conversations(roomID: nil, before: nil).conversations {

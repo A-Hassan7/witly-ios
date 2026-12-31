@@ -534,6 +534,10 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
         state.withLock { $0.saved.append(note) }
     }
     
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        nil
+    }
+    
     func brief(roomID: String) async throws -> WitlyContextSections {
         try check()
         if brokenRoomIDs.contains(roomID) {
