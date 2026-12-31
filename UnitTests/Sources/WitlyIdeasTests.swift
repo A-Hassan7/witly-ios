@@ -594,6 +594,63 @@ struct WitlyIdeasTests {
         #expect(makeViewModel(assistant: assistant).state == .idle)
     }
     
+    @Test("The user left before the server had answered: Witly looks beside the replies that they come back to, and once", arguments: [false, true])
+    func ideasOfARoundThatWasLeft(isAutomatic: Bool) async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        IdeasURLProtocol.server.answerDelay = 0.4
+        let assistant = WitlyAssistant.inert()
+        let left = makeViewModelForMakeSheet(assistant: assistant)
+        left.generate(isAutomatic: isAutomatic)
+        try await waitUntil { IdeasURLProtocol.server.rounds == 1 }
+        left.stop()
+        #expect(IdeasURLProtocol.server.asked.isEmpty)
+        
+        let viewModel = makeViewModelForMakeSheet(assistant: assistant)
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.state.ideas.count == 1 }
+        #expect(IdeasURLProtocol.server.rounds == 1)
+        #expect(IdeasURLProtocol.server.asked.count == 1)
+        let body = try JSONSerialization.jsonObject(with: #require(IdeasURLProtocol.server.asked.first)) as? NSDictionary
+        #expect(body == ["request_id": "r1", "refresh": !isAutomatic])
+    }
+    
+    @Test("The user left while Witly was looking: the same look is read again")
+    func ideasThatWereOnTheirWay() async throws {
+        let assistant = WitlyAssistant.inert()
+        try await leaveDuringLook(assistant)
+        let viewModel = makeViewModelForMakeSheet(assistant: assistant)
+        #expect(viewModel.state.suggestions.count == 1)
+        try await waitUntil { viewModel.state.ideas.count == 1 }
+        #expect(IdeasURLProtocol.server.rounds == 1)
+        let bodies = try IdeasURLProtocol.server.asked.map { try JSONSerialization.jsonObject(with: $0) as? NSDictionary }
+        #expect(bodies == [["request_id": "r1", "refresh": true], ["request_id": "r1", "refresh": true]])
+    }
+    
+    @Test("Not once the replies are so old that the server gives none")
+    func ideasThatWereOnTheirWayLongAgo() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-3600))
+        let assistant = WitlyAssistant.inert()
+        try await leaveDuringLook(assistant, clock: clock)
+        clock.now += 120
+        let viewModel = makeViewModelForMakeSheet(clock: clock, assistant: assistant)
+        #expect(viewModel.state.suggestions.count == 1)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(IdeasURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("Nor when Witly had already said that it has none")
+    func aLookThatWasOverIsNotRepeated() async throws {
+        let assistant = WitlyAssistant.inert()
+        let left = makeViewModelForMakeSheet(assistant: assistant)
+        left.generate()
+        try await waitUntil { left.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        left.stop()
+        let viewModel = makeViewModelForMakeSheet(assistant: assistant)
+        #expect(viewModel.state.suggestions.count == 1)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(IdeasURLProtocol.server.asked.count == 1)
+    }
+    
     @Test
     func whatEndedMeanwhileIsGone() async throws {
         IdeasURLProtocol.server.ideas = [Self.meme("i1")]
@@ -1199,10 +1256,22 @@ extension WitlyIdeasTests {
         return viewModel
     }
     
-    private func makeViewModelForMakeSheet(assistant: WitlyAssistant = .inert(), roomID: String = "!a:b") -> WitlyRoomSuggestionsViewModel {
+    /// The replies are there, and Witly still looks for the one idea that it will have.
+    private func leaveDuringLook(_ assistant: WitlyAssistant, clock: Clock? = nil) async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        IdeasURLProtocol.server.ideasDelay = 0.5
+        let left = makeViewModelForMakeSheet(clock: clock, assistant: assistant)
+        left.generate()
+        try await waitUntil { left.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
+        left.stop()
+        #expect(left.state.ideas.isEmpty)
+        IdeasURLProtocol.server.ideasDelay = 0
+    }
+    
+    private func makeViewModelForMakeSheet(clock: Clock? = nil, assistant: WitlyAssistant = .inert(), roomID: String = "!a:b") -> WitlyRoomSuggestionsViewModel {
         let card = WitlyIdeaCard(composer: composer.context)
         card.offersMaking = true
-        return makeViewModel(assistant: assistant, ideaCard: card, roomID: roomID)
+        return makeViewModel(clock: clock, assistant: assistant, ideaCard: card, roomID: roomID)
     }
     
     private func makeViewModelWithCard(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
@@ -1385,6 +1454,8 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
     struct Server {
         var ideasStatus = 202
         var ideas: [String] = []
+        /// Before the request for replies is answered.
+        var answerDelay: TimeInterval = 0
         var replies = [#"{"index":0,"id":"r1:0","format":"text","text":"Reply"}"#]
         /// How long after the replies they come.
         var ideasDelay: TimeInterval = 0
@@ -1415,6 +1486,7 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         switch request.url?.path() ?? "" {
         case let path where path.hasSuffix("/suggestions"):
             Self.state.withLock { $0.rounds += 1 }
+            Thread.sleep(forTimeInterval: server.answerDelay)
             answer(202, #"{"task_id":"t1","stream_key":"replies","request_id":"r1"}"#)
         case let path where path.hasSuffix("/ideas"):
             let body = Self.body(of: request)

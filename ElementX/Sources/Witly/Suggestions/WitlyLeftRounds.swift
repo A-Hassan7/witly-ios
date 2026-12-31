@@ -14,10 +14,14 @@ struct WitlyAskedRound {
     let replyTo: WitlyReplyTarget?
     /// The chat at that time.
     let chat: WitlyRoomTimelineWatcher.Moment
+    /// Nobody asked for it.
+    var isAutomatic = false
     /// Of one more idea. Nil for a round.
     var mood: WitlyMood?
     /// What one more idea goes into, if that was done when the chat was left.
     var round: WitlyRoomSuggestionsState?
+    /// `WitlyKeptRounds.Kept.look`, for that round.
+    var look: WitlyIdeaLook?
     /// `WitlyKeptRounds.Kept.ideaUsedAfter`, when the chat was left.
     var ideaUsedAfter: Date?
     /// All that the server had to say, once it was read while nobody waited for it.
