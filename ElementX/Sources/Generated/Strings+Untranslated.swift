@@ -2331,6 +2331,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_sent_title") }
     /// Share diagnostics
     internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_share") }
+    /// Log in
+    internal static var screenWitlyInstagramLogIn: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_log_in") }
+    /// Skip for now
+    internal static var screenWitlyInstagramSkip: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_skip") }
     /// Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.
     internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_browser_required_message") }
     /// Slack needs a sign-in step Witly can't do yet

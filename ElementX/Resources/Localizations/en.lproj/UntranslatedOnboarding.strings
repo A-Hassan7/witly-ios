@@ -5,6 +5,8 @@
 "screen_witly_diagnostics_sent_message" = "Thanks, the report was sent.";
 "screen_witly_diagnostics_sent_title" = "Diagnostics sent";
 "screen_witly_diagnostics_share" = "Share diagnostics";
+"screen_witly_instagram_log_in" = "Log in";
+"screen_witly_instagram_skip" = "Skip for now";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
 "screen_witly_slack_captcha_button" = "Start Slack check";

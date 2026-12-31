@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
 struct WitlyOnboardingConnectScreen: View {
     @Bindable var context: WitlyOnboardingConnectViewModel.Context
     @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var isInstagramPasswordFocused: Bool
     
     var body: some View {
         Group {
@@ -378,7 +379,8 @@ struct WitlyOnboardingConnectScreen: View {
     }
     
     private var instagramLogin: some View {
-        FullscreenDialog {
+        // They scroll at every size, so that the page moves to the field that is in use and to the buttons.
+        FullscreenDialog(witlyButtons: .scroll) {
             VStack(spacing: 16) {
                 instagramMark(size: 44)
                 Text("Log in to Instagram")
@@ -403,9 +405,11 @@ struct WitlyOnboardingConnectScreen: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.next)
+                        .onSubmit { isInstagramPasswordFocused = true }
                     SecureField("Password", text: $context.instagramPassword)
                         .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                                   accessibilityIdentifier: "witlyInstagramPasswordField"))
+                        .focused($isInstagramPasswordFocused)
                         .witlyDialogField()
                         .textContentType(.password)
                         .submitLabel(.go)
@@ -421,13 +425,13 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button("Log in") {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyInstagramLogIn) {
                     context.send(viewAction: .submitInstagramCredentials)
                 }
                 .buttonStyle(.compound(.primary))
                 .disabled(context.viewState.isLoading)
                 .accessibilityIdentifier("witlyInstagramLoginButton")
-                Button("Skip for now") {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyInstagramSkip) {
                     context.send(viewAction: .skip)
                 }
                 .buttonStyle(.compound(.tertiary))

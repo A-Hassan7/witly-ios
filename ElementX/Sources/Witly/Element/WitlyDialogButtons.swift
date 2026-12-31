@@ -12,6 +12,8 @@ import SwiftUI
 /// It goes by the page, the text size and the iPhone and not by what fits: the page before a log-out also stopped where nothing seemed to scroll,
 /// and with another layout in the middle of typing a text field loses the keyboard.
 nonisolated enum WitlyDialogButtons {
+    /// They scroll at every text size, on every iPhone. For a page with two text fields, which then moves to the one in use.
+    case scroll
     /// They scroll with large text. Otherwise they stay in place, above the keyboard.
     case scrollWithLargeText
     /// On an iPhone as small as the SE they scroll at every text size. Not for a page with a text field.
@@ -21,6 +23,7 @@ nonisolated enum WitlyDialogButtons {
     
     func scroll(at size: DynamicTypeSize, isSmallPhone: Bool) -> Bool {
         switch self {
+        case .scroll: true
         case .scrollWithLargeText: size >= .xLarge
         case .scrollOnSmallPhone: size >= .xLarge || isSmallPhone
         case .stay: false

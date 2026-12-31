@@ -26,6 +26,12 @@ struct WitlyDialogButtonsTests {
         #expect(!WitlyDialogButtons.stay.scroll(at: size, isSmallPhone: true))
     }
     
+    @Test(arguments: [.xSmall, .large, .xLarge, .accessibility5] as [DynamicTypeSize])
+    func atEverySizeWhereThePageSaysSo(size: DynamicTypeSize) {
+        #expect(WitlyDialogButtons.scroll.scroll(at: size, isSmallPhone: true))
+        #expect(WitlyDialogButtons.scroll.scroll(at: size, isSmallPhone: false))
+    }
+    
     /// The text field and all below it are to show, or the field goes to the upper edge.
     @Test
     func theFieldAndTheButtonsFitAboveTheKeyboard() {

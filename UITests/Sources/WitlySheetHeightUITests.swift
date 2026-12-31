@@ -167,6 +167,51 @@ final class WitlySheetHeightUITests: XCTestCase {
         try checkTheKeyboard(.init(screen: "connect", button: "Log in", environment: ["WITLY_CONNECT": "instagramLogin"]))
     }
     
+    /// "Next" on the keyboard moves the cursor to the second field, and all of that shows with the button below it.
+    func testNextGoesToThePasswordWhichShowsAboveTheKeyboard() throws {
+        executionTimeAllowance = 600
+        for size in [Size.usual, .extraLarge, .extraExtraExtraLarge, .largest] {
+            let app = open(.init(screen: "connect", button: "Log in", environment: ["WITLY_CONNECT": "instagramLogin"]), size: size)
+            let field = app.textFields.firstMatch
+            let password = app.secureTextFields.firstMatch
+            let keyboard = app.keyboards.firstMatch
+            for _ in 0..<4 where !field.isHittable {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            field.tap()
+            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            field.typeText("nina")
+            // Until the page has scrolled.
+            Thread.sleep(forTimeInterval: 1)
+            
+            // On some iPhones the key only has a sign on it. A new line does the same.
+            let next = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'next' OR identifier ==[c] 'next'")).firstMatch
+            if next.exists, next.isHittable {
+                next.tap()
+            } else {
+                field.typeText("\n")
+            }
+            let hasCursor = XCTNSPredicateExpectation(predicate: .init(format: "hasKeyboardFocus == true"), object: password)
+            XCTAssertEqual(XCTWaiter().wait(for: [hasCursor], timeout: 5), .completed, "\(size): the cursor isn't in the password field")
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "connect-\(size)-Next")
+            
+            XCTAssertTrue(keyboard.exists, "\(size): the keyboard has gone")
+            let bar = app.navigationBars.firstMatch
+            let button = button("Log in", in: app)
+            // The text of the field has 11 points of its background above and below it.
+            let whole = password.frame.insetBy(dx: 0, dy: -11)
+            XCTAssertGreaterThanOrEqual(whole.minY, (bar.exists ? bar.frame.maxY : 20) - 0.5, "\(size): the password field is above what shows")
+            XCTAssertLessThanOrEqual(whole.maxY, keyboard.frame.minY + 0.5, "\(size): the keyboard covers the password field")
+            XCTAssertLessThanOrEqual(whole.maxY, button.frame.minY + 0.5, "\(size): the button covers the password field")
+            XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5, "\(size): the keyboard covers the button")
+            
+            app.typeText("abc")
+            XCTAssertEqual((password.value as? String)?.count, 3, "\(size): what is typed doesn't go to the password field")
+        }
+    }
+    
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
     func testPullingDownWhatIsInALowSheetClosesIt() {
         let sheet = Sheet(screen: "chat-menu", button: "Chat info")
