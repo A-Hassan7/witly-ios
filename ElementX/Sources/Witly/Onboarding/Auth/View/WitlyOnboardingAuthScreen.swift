@@ -14,7 +14,13 @@ import SwiftUI
 /// silently doing nothing or falling back to another provider. Once a form is open, the navigation
 /// bar's back button returns to the chooser (not the intro) — see `goBack` in the view model.
 struct WitlyOnboardingAuthScreen: View {
+    private enum Field {
+        case email, password, phone, code
+    }
+    
     @Bindable var context: WitlyOnboardingAuthViewModel.Context
+    
+    @FocusState private var focus: Field?
     
     private var isChooser: Bool {
         context.viewState.mode == .chooser
@@ -79,6 +85,7 @@ struct WitlyOnboardingAuthScreen: View {
             ScrollView {
                 VStack(spacing: 24) {
                     header(alignment: .center)
+                        .allowsHitTesting(false)
                     VStack(spacing: 16) {
                         errorLabel
                         content
@@ -88,9 +95,18 @@ struct WitlyOnboardingAuthScreen: View {
                 .readableFrame()
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also
+                // take the keyboard from the field that was just tapped. The texts let taps through to it.
+                .background {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { focus = nil }
+                        .accessibilityHidden(true)
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.interactively)
+            // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
+            .scrollBounceBehavior(focus == nil ? .basedOnSize : .always)
+            .scrollDismissesKeyboard(.immediately)
         }
     }
     
@@ -101,6 +117,7 @@ struct WitlyOnboardingAuthScreen: View {
                 .font(.compound.bodySM)
                 .foregroundColor(.compound.textCriticalPrimary)
                 .multilineTextAlignment(.center)
+                .allowsHitTesting(false)
                 .accessibilityIdentifier("witlyAuthErrorMessage")
         }
     }
@@ -227,9 +244,11 @@ struct WitlyOnboardingAuthScreen: View {
                 Text("Email")
                     .font(.compound.bodySMSemibold)
                     .foregroundColor(.compound.textPrimary)
+                    .allowsHitTesting(false)
                 TextField("you@example.com", text: $context.emailAddress)
                     .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                               accessibilityIdentifier: "witlyEmailField"))
+                    .focused($focus, equals: .email)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -239,9 +258,11 @@ struct WitlyOnboardingAuthScreen: View {
                 Text("Password")
                     .font(.compound.bodySMSemibold)
                     .foregroundColor(.compound.textPrimary)
+                    .allowsHitTesting(false)
                 SecureField("At least 8 characters", text: $context.password)
                     .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                               accessibilityIdentifier: "witlyPasswordField"))
+                    .focused($focus, equals: .password)
             }
             
             Button(emailPasswordSubmitTitle) {
@@ -287,9 +308,11 @@ struct WitlyOnboardingAuthScreen: View {
                 Text("Phone")
                     .font(.compound.bodySMSemibold)
                     .foregroundColor(.compound.textPrimary)
+                    .allowsHitTesting(false)
                 TextField("+1 555 555 5555", text: $context.phoneNumber)
                     .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                               accessibilityIdentifier: "witlyPhoneField"))
+                    .focused($focus, equals: .phone)
                     .keyboardType(.phonePad)
             }
             
@@ -309,10 +332,12 @@ struct WitlyOnboardingAuthScreen: View {
                 .font(.compound.bodyMD)
                 .foregroundColor(.compound.textSecondary)
                 .multilineTextAlignment(.center)
+                .allowsHitTesting(false)
             
             TextField("Enter code", text: $context.code)
                 .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                           accessibilityIdentifier: "witlyCodeField"))
+                .focused($focus, equals: .code)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
             
