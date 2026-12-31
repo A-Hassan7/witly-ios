@@ -12,15 +12,21 @@ import Testing
 struct WitlyChatTapsTests {
     private final class Rows: NSObject, UITableViewDataSource {
         func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-            2
+            3
         }
         
         func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-            UITableViewCell()
+            let cell = UITableViewCell()
+            // The last one has a message, from 10 to 110.
+            if indexPath.row == 2 {
+                let part = WitlyMessagePart.MarkView(frame: CGRect(x: 10, y: 5, width: 100, height: 40))
+                cell.contentView.addSubview(part)
+            }
+            return cell
         }
     }
     
-    @Test("No row and an empty row are background. In a row with a message the row itself knows")
+    @Test("No row, an empty row and the space beside a message are background. A message isn't, and nor is a row that says nothing")
     func background() {
         let rows = Rows()
         let table = UITableView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
@@ -32,6 +38,11 @@ struct WitlyChatTapsTests {
         #expect(tap.isBackground(CGPoint(x: 150, y: 25)))
         #expect(!tap.isBackground(CGPoint(x: 150, y: 75)))
         #expect(tap.isBackground(CGPoint(x: 150, y: 300)))
+        for x in [11, 60, 109] {
+            #expect(!tap.isBackground(CGPoint(x: x, y: 125)), "on the message, at \(x)")
+        }
+        #expect(tap.isBackground(CGPoint(x: 200, y: 125)), "beside it")
+        #expect(tap.isBackground(CGPoint(x: 4, y: 125)), "on its other side")
     }
     
     @Test

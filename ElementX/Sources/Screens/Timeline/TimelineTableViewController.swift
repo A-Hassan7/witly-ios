@@ -164,9 +164,14 @@ class TimelineTableViewController: UIViewController {
     private static let paginationIndicatorIDs: Set<TimelineItemIdentifier.UniqueID> = [PaginationIndicatorRoomTimelineItem(position: .start).id.uniqueID,
                                                                                        PaginationIndicatorRoomTimelineItem(position: .end).id.uniqueID]
     private var cancellables = Set<AnyCancellable>()
-    /// WITLY SEAM (background tap): the line for who is typing is empty most of the time.
-    private lazy var witlyBackgroundTap = WitlyChatBackgroundTap(on: tableView) { [weak self] in
-        self?.dataSource?.itemIdentifier(for: $0) == TimelineItemIdentifier.UniqueID(TimelineTypingIndicatorCell.reuseIdentifier)
+    /// WITLY SEAM (background tap): the line for who is typing is empty most of the time, and nothing happens in the others.
+    private lazy var witlyBackgroundTap = WitlyChatBackgroundTap(on: tableView) { [weak self] indexPath in
+        guard let self, let id = dataSource?.itemIdentifier(for: indexPath) else { return false }
+        if id == TimelineItemIdentifier.UniqueID(TimelineTypingIndicatorCell.reuseIdentifier) { return true }
+        switch timelineItemsDictionary[id]?.type {
+        case .separator, .state, .readMarker, .paginationIndicator: return true
+        default: return false
+        }
     }
     
     /// A publisher used to throttle back pagination requests.
@@ -328,11 +333,10 @@ class TimelineTableViewController: UIViewController {
                     return cell
                 }
                 
-                cell.contentConfiguration = UIHostingConfiguration { [weak self, coordinator, hideTimelineMedia] in
+                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia] in
                     RoomTimelineItemView(viewState: viewState)
                         .id(id)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background { WitlyRowBackground { self?.witlyBackgroundTap.putKeyboardAway() } } // WITLY SEAM (background tap)
                         .environmentObject(coordinator.context) // Attempted fix at a crash in TimelineItemContextMenu
                         .environment(\.timelineContext, coordinator.context)
                         .environment(\.shouldAutomaticallyLoadImages, !hideTimelineMedia)
