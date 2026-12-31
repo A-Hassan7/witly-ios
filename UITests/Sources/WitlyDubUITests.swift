@@ -102,7 +102,9 @@ final class WitlyDubUITests: XCTestCase {
         attach(app, "dubAway-Light")
         dub.tap()
         XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 5))
-        idea(1, in: app).swipeDown()
+        // As a thumb does it. On a card this low `swipeDown()` is 52 points in about three frames, which a busy Mac can miss.
+        let start = idea(1, in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.2))
+        start.press(forDuration: 0.02, thenDragTo: start.withOffset(.init(dx: 0, dy: 120)), withVelocity: 500, thenHoldForDuration: 0)
         XCTAssertTrue(card(in: app).waitForNonExistence(timeout: 5))
     }
     
