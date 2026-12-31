@@ -197,8 +197,9 @@ final class WitlyMakeUITests: XCTestCase {
             for _ in 0..<5 where field.frame.midY > app.frame.maxY - 150 {
                 app.swipeUp(velocity: .slow)
             }
-            // The price is below both, so it moves as long as there is something to scroll.
-            assertScrolls(app, from: field, seenOn: app.buttons["witly-make-price"].firstMatch)
+            // The swipes and the first drag can have reached the end, where only a drag down moves anything.
+            let isNearEnd = app.staticTexts["Your words go to the provider."].firstMatch.frame.maxY < app.frame.maxY + 60
+            assertScrolls(app, from: field, by: isNearEnd ? 120 : -120, seenOn: app.buttons["witly-make-price"].firstMatch)
         }
         attach(app, "Make-Scrolled-From-Fields")
     }
@@ -343,18 +344,19 @@ final class WitlyMakeUITests: XCTestCase {
         return app
     }
     
-    /// Drags up with a finger that starts on the field, and that rests at the end so that the sheet hardly glides on.
-    /// - Parameter mark: what has to move and is still in sight afterwards. Without it the field itself.
-    private func assertScrolls(_ app: XCUIApplication, from field: XCUIElement, seenOn mark: XCUIElement? = nil, line: UInt = #line) {
-        let mark = mark ?? field
+    /// Drags with a finger that starts on the field, and that rests at the end so that the sheet hardly glides on.
+    /// - Parameters:
+    ///   - distance: up is below 0.
+    ///   - mark: what has to move and is still in sight afterwards.
+    private func assertScrolls(_ app: XCUIApplication, from field: XCUIElement, by distance: CGFloat, seenOn mark: XCUIElement, line: UInt = #line) {
         XCTAssertTrue(mark.exists, line: line)
         let before = mark.frame.minY
         let visible = field.frame.intersection(app.frame)
         XCTAssertGreaterThan(visible.height, 20, "The field has to be in sight.", line: line)
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: visible.midX, dy: visible.midY))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -120)), withVelocity: .default, thenHoldForDuration: 0.2)
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .default, thenHoldForDuration: 0.2)
         XCTAssertTrue(mark.exists, line: line)
-        XCTAssertLessThan(mark.frame.minY, before - 50, line: line)
+        XCTAssertGreaterThan((mark.frame.minY - before) * (distance < 0 ? -1 : 1), 50, line: line)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A drag isn't a tap.", line: line)
     }
     
