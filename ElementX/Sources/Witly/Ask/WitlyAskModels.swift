@@ -97,6 +97,11 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
         sources.isEmpty && !isFromWeb && found && create == nil
     }
     
+    /// The same line on the new page, which also has it under an answer that used the web, whatever else that used.
+    var showsOutsideNote: Bool {
+        showsNotFromChatsNote || isFromWeb
+    }
+    
     /// Whether the text has numbers that point to its sources.
     var hasSourceNumbers: Bool {
         text.matches(of: #/\[(\d+)\]/#).contains { match in

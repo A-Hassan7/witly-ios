@@ -30,6 +30,7 @@ struct WitlyAskBubble: View {
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(accent.onBubble)
                     .textSelection(.enabled)
+                    .accessibilityLabel("\(L10n.commonYou), \(text)")
             }
         }
         .padding(.vertical, 10)
@@ -37,27 +38,41 @@ struct WitlyAskBubble: View {
         .frame(minHeight: WitlyTokens.tapSize)
         .background(accent.bubble, in: .rect(topLeadingRadius: WitlyTokens.Radius.bubble, bottomLeadingRadius: WitlyTokens.Radius.bubble,
                                              bottomTrailingRadius: WitlyTokens.Radius.bubbleTail, topTrailingRadius: WitlyTokens.Radius.bubble))
-        .padding(.leading, 60)
+        // At most about 87% of the width.
+        .padding(.leading, 46)
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
-/// What Witly says, beside the mascot.
+/// What Witly says, beside the mascot. That stands there once, however long the answer is.
 private struct WitlyAskSpeech<Content: View>: View {
     let mascot: WitlyMascotState
     var isAnimated = false
     @ViewBuilder let content: Content
     
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 7) {
             WitlyMascotView(mascot, size: 31, isAnimated: isAnimated)
-            VStack(alignment: .leading, spacing: 4) {
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 0) {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // The first line stands beside the mascot's face.
-            .padding(.top, 3)
         }
+    }
+}
+
+private extension View {
+    /// The grey bubble around Witly's words, only as wide as they are.
+    func witlyAskBubble() -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 24, bottomTrailingRadius: 24, topTrailingRadius: 24)
+        return padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .background(WitlyTokens.soft, in: shape)
+            .overlay {
+                shape.strokeBorder(WitlyTokens.edge, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
@@ -70,7 +85,7 @@ struct WitlyAskThinking: View {
     
     private var title: String {
         switch step {
-        case .none: UntranslatedL10n.screenWitlyAskStepThinking
+        case .none: UntranslatedL10n.screenWitlyAskThinking
         case .searching: UntranslatedL10n.screenWitlyAskStepSearching
         case .reading: UntranslatedL10n.screenWitlyAskStepReading
         case .searchingWeb: UntranslatedL10n.screenWitlyAskStepSearchingWeb
@@ -79,21 +94,26 @@ struct WitlyAskThinking: View {
     
     var body: some View {
         WitlyAskSpeech(mascot: .think, isAnimated: true) {
-            Text(title)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-            if isSlow {
-                Text(UntranslatedL10n.screenWitlyAskSlow)
-                    .font(WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.muted)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(WitlyTokens.Fonts.body)
+                    .foregroundStyle(WitlyTokens.ink)
+                if isSlow {
+                    Text(UntranslatedL10n.screenWitlyAskSlow)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
             }
+            .witlyAskBubble()
         }
         .accessibilityElement(children: .combine)
+        // Once, and not again with each step.
+        .onAppear { AccessibilityNotification.Announcement(title).post() }
     }
 }
 
-/// An answer, with small buttons under it. The text comes from a model that read other people's messages, so it is shown
-/// as it is: no Markdown, no links and nothing that loads by itself.
+/// An answer in its bubble, with small buttons under it. The text comes from a model that read other people's messages, so it is shown
+/// as it is: no Markdown, no links and nothing that loads by itself. Only its paragraphs and lists are laid out (`WitlyAskProse`).
 struct WitlyAskReply: View {
     /// The offer to use the user's general area.
     struct Area {
@@ -102,8 +122,6 @@ struct WitlyAskReply: View {
         let onUse: () -> Void
         let onOpenSettings: () -> Void
     }
-    
-    @Environment(\.witlyAccent) private var accent
     
     let answer: WitlyAskAnswer
     let thumbnails: WitlyAskThumbnailLoaderProtocol
@@ -122,25 +140,25 @@ struct WitlyAskReply: View {
     }
     
     var body: some View {
-        WitlyAskSpeech(mascot: .idea) {
-            text
-            if !answer.images.isEmpty {
-                WitlyAskImagesView(images: answer.images, loader: thumbnails)
-                    .padding(.vertical, 4)
+        WitlyAskSpeech(mascot: .read) {
+            bubble
+            Group {
+                // Side by side, unless the text is too large for that.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 18) { tools }
+                    VStack(alignment: .leading, spacing: 0) { tools }
+                }
+                .padding(.top, 2)
+                if answer.showsOutsideNote {
+                    Text(UntranslatedL10n.screenWitlyAskNotFromChats)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+                if let area {
+                    areaOffer(area)
+                }
             }
-            if answer.showsNotFromChatsNote {
-                Text(UntranslatedL10n.screenWitlyAskNotFromChats)
-                    .font(WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.muted)
-            }
-            if let area {
-                areaOffer(area)
-            }
-            // Side by side, unless the text is too large for that.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { tools }
-                VStack(alignment: .leading, spacing: 0) { tools }
-            }
+            .padding(.leading, 11)
         }
         .task(id: isCopied) {
             guard isCopied else { return }
@@ -149,36 +167,38 @@ struct WitlyAskReply: View {
         }
     }
     
-    private var text: some View {
-        Text(WitlyAskAnswerView.attributedText(for: answer))
-            .font(WitlyTokens.Fonts.body)
-            .lineSpacing(2)
-            .foregroundStyle(WitlyTokens.ink)
-            .tint(accent.text)
-            .environment(\.openURL, OpenURLAction { url in
-                if let source = WitlyAskAnswerView.source(for: url, in: answer) {
-                    onSources(.one(source.number))
+    private var bubble: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            WitlyAskProseView(answer: answer) { onSources(.one($0.number)) }
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: WitlyTokens.Radius.smallPicture))
+                .contextMenu {
+                    Button(action: copy) {
+                        Label { Text(L10n.actionCopy) } icon: { CompoundIcon(\.copy) }
+                    }
                 }
-                return .handled
-            })
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: WitlyTokens.Radius.smallPicture))
-            .contextMenu {
-                Button(action: copy) {
-                    Label { Text(L10n.actionCopy) } icon: { CompoundIcon(\.copy) }
-                }
+            if !answer.images.isEmpty {
+                WitlyAskImagesView(images: answer.images, loader: thumbnails)
             }
-            .accessibilityAction(named: L10n.actionCopy, copy)
+            if let onEditIdea {
+                WitlyAskEditIdeaButton(action: onEditIdea)
+            }
+        }
+        .witlyAskBubble()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(UntranslatedL10n.screenWitlyAskAnswerFrom)
     }
     
     @ViewBuilder
     private var tools: some View {
-        WitlyAskQuietButton(title: isCopied ? UntranslatedL10n.screenWitlyAskCopied : L10n.actionCopy, icon: isCopied ? \.check : \.copy, action: copy)
-        if hasSources {
-            WitlyAskQuietButton(title: UntranslatedL10n.screenWitlyAskSources, icon: \.link) { onSources(.all) }
-                .accessibilityValue(WitlyAskAnswerView.referencesTitle(for: answer))
+        WitlyAskQuietButton(title: isCopied ? UntranslatedL10n.screenWitlyAskCopied : L10n.actionCopy, action: copy) {
+            CompoundIcon(isCopied ? \.check : \.copy, size: .xSmall, relativeTo: WitlyTokens.Fonts.note)
         }
-        if let onEditIdea {
-            WitlyAskQuietButton(title: UntranslatedL10n.screenWitlyAskEditIdea, icon: \.edit, action: onEditIdea)
+        if hasSources {
+            WitlyAskQuietButton(title: UntranslatedL10n.screenWitlyAskSources) { onSources(.all) } icon: {
+                Image(systemName: "book")
+                    .imageScale(.large)
+            }
+            .accessibilityValue(WitlyAskAnswerView.referencesTitle(for: answer))
         }
         if let onKnows {
             WitlySteadyButton(action: onKnows) {
@@ -211,20 +231,101 @@ struct WitlyAskReply: View {
     }
 }
 
-/// A small, quiet button with an icon, as under an answer.
-struct WitlyAskQuietButton: View {
-    let title: String
-    let icon: KeyPath<CompoundIcons, Image>
+/// The words of an answer: its first sentence, its paragraphs and its lists.
+private struct WitlyAskProseView: View {
+    @Environment(\.witlyAccent) private var accent
+    
+    let answer: WitlyAskAnswer
+    let onSource: (WitlyAskSource) -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(WitlyAskProse(answer.text).blocks.enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .paragraph(let lead, let rest):
+                    words(paragraph(lead: lead, rest: rest))
+                case .list(let items):
+                    list(items)
+                }
+            }
+        }
+        .font(WitlyTokens.Fonts.body)
+        .lineSpacing(4)
+        .foregroundStyle(WitlyTokens.ink)
+        .tint(accent.text)
+        .environment(\.openURL, OpenURLAction { url in
+            if let source = WitlyAskAnswerView.source(for: url, in: answer) {
+                onSource(source)
+            }
+            return .handled
+        })
+    }
+    
+    private func list(_ items: [WitlyAskProse.Item]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.number ?? "•")
+                        .fontWeight(.bold)
+                        .foregroundStyle(accent.text)
+                        .accessibilityHidden(item.number == nil)
+                    words(WitlyAskAnswerView.attributedText(for: answer, part: item.text))
+                }
+            }
+        }
+    }
+    
+    private func words(_ text: AttributedString) -> some View {
+        Text(text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    private func paragraph(lead: String, rest: String) -> AttributedString {
+        var text = WitlyAskAnswerView.attributedText(for: answer, part: lead)
+        text.font = WitlyTokens.Fonts.bodyStrong
+        return text + WitlyAskAnswerView.attributedText(for: answer, part: rest)
+    }
+}
+
+/// Opens the Make sheet with Witly's idea.
+struct WitlyAskEditIdeaButton: View {
+    @Environment(\.witlyAccent) private var accent
+    
+    /// In the bubble of an answer. Otherwise it stands on the page, which has its colour.
+    var isInBubble = true
     let action: () -> Void
     
     var body: some View {
         WitlySteadyButton(action: action) {
+            HStack(spacing: 6) {
+                CompoundIcon(\.edit, size: .small, relativeTo: WitlyTokens.Fonts.heading)
+                Text(UntranslatedL10n.screenWitlyAskEditIdea)
+                    .font(WitlyTokens.Fonts.heading)
+            }
+            .foregroundStyle(accent.text)
+            .padding(.horizontal, 16)
+            .frame(minHeight: WitlyTokens.tapSize)
+            .background(isInBubble ? WitlyTokens.input : WitlyTokens.soft, in: .rect(cornerRadius: 24))
+            .contentShape(.rect(cornerRadius: 24))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A small, quiet button with an icon, as under an answer.
+private struct WitlyAskQuietButton<Icon: View>: View {
+    let title: String
+    let action: () -> Void
+    @ViewBuilder let icon: Icon
+    
+    var body: some View {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 5) {
-                CompoundIcon(icon, size: .xSmall, relativeTo: WitlyTokens.Fonts.note)
+                icon
                 Text(title)
-                    .font(WitlyTokens.Fonts.note)
                     .lineLimit(1)
             }
+            .font(WitlyTokens.Fonts.note)
             .foregroundStyle(WitlyTokens.muted)
             .frame(minHeight: WitlyTokens.tapSize)
             .contentShape(Rectangle())

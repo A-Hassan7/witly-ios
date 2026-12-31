@@ -205,7 +205,14 @@ final class WitlyAskConversation {
         isDeleted = false
     }
     
-    /// The same without going on for an answer that is still to come.
+    /// Back to the start page. What is typed stays, as the user only leaves the conversation.
+    func leave() {
+        let draft = text
+        startOver()
+        text = draft
+    }
+    
+    /// The same as `startOver()` without going on for an answer that is still to come.
     func forget() {
         task?.cancel()
         task = nil
@@ -539,6 +546,14 @@ extension WitlyAskConversation {
 }
 
 extension WitlyAskConversation.Entry {
+    var isQuestion: Bool {
+        if case .question = content {
+            true
+        } else {
+            false
+        }
+    }
+    
     var creationID: WitlyCreation.ID? {
         if case let .creation(id, _, _) = content {
             id

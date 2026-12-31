@@ -318,8 +318,7 @@ struct WitlyAssistantSheet: View {
         // The one about all chats is a tab where the new page is on.
         case .conversation(.room(let id)) where showsAskPage:
             ElementNavigationStack {
-                WitlyAskPage(conversation: assistant.conversation(for: .room(id: id)), assistant: assistant, room: room,
-                             mediaProvider: mediaProvider, onBack: onClose)
+                WitlyAskPage(conversation: assistant.conversation(for: .room(id: id)), assistant: assistant, room: room, onBack: onClose)
             }
             .presentationDragIndicator(.visible)
         case .conversation(let scope):

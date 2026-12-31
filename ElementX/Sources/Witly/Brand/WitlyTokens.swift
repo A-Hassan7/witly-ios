@@ -145,7 +145,7 @@ nonisolated enum WitlyTokens {
         /// The headline of Welcome and of the other entry pages, and the page title on Chats and You.
         static let pageTitle = Font.compound.headingXLBold
         /// The page title on Ask Witly.
-        static let askTitle = Font.compound.headingLGBold
+        static let askTitle = Font.compound.headingMDBold
         /// The name in chat info, and the message on an empty or quiet page.
         static let message = Font.compound.headingMDBold
         /// The title of a dialog and of the Make sheet.

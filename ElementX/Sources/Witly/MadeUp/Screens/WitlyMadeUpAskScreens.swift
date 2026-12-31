@@ -21,6 +21,28 @@ class WitlyMadeUpAskScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The same with questions from before.
+final class WitlyMadeUpAskRecentScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-recent"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .recent
+    }
+}
+
+/// The menu of the + is open.
+final class WitlyMadeUpAskMenuScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-menu"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .menu
+    }
+}
+
 final class WitlyMadeUpAskChatScreen: WitlyMadeUpAskScreen {
     override class var name: String {
         "ask-chat"
@@ -58,6 +80,28 @@ final class WitlyMadeUpAskSourcesScreen: WitlyMadeUpAskScreen {
     
     override fileprivate class var state: WitlyMadeUpAskView.State {
         .sources
+    }
+}
+
+/// An answer with a list, and a number in the text for each source.
+final class WitlyMadeUpAskListScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-list"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .list
+    }
+}
+
+/// An answer from messages and from the web.
+final class WitlyMadeUpAskWebScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-web"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .web
     }
 }
 
@@ -239,7 +283,7 @@ final class WitlyMadeUpAskDraftReplacedScreen: WitlyMadeUpAskScreen {
 
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
-        case empty, chat, thinking, answer, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits, draftReplaced
+        case empty, recent, menu, chat, thinking, answer, list, web, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits, draftReplaced
         case answerEnd, areaEnd, pastEnd, failedEnd
         
         var showsEnd: Bool {
@@ -264,14 +308,15 @@ private struct WitlyMadeUpAskView: View {
     init(state: State) {
         self.state = state
         assistant = switch state {
-        case .empty, .chat, .noPast, .draftReplaced: WitlyMadeUp.askAssistant()
+        case .empty, .menu, .chat, .noPast, .draftReplaced: WitlyMadeUp.askAssistant()
         case .thinking: WitlyMadeUp.askAssistant(events: [.step(.searching)], isEndless: true)
         case .answer, .answerEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.answer)])
-        case .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
+        case .list: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.listAnswer)])
+        case .web, .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
         case .general: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.generalAnswer)])
         case .area, .areaEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.areaAnswer)])
         case .make, .makeTyping: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.makeAnswer)])
-        case .past, .pastEnd: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
+        case .recent, .past, .pastEnd: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
         case .busy: WitlyMadeUp.askAssistant(error: .busy)
         case .failed, .failedEnd: WitlyMadeUp.askAssistant(error: .failed)
         case .notReady: WitlyMadeUp.askAssistant(error: .unavailable)
@@ -280,7 +325,7 @@ private struct WitlyMadeUpAskView: View {
         case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
         }
         let question: String? = switch state {
-        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping, .draftReplaced: nil
+        case .empty, .recent, .menu, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping, .draftReplaced: nil
         case .general: "Help me say no politely"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"
@@ -302,11 +347,11 @@ private struct WitlyMadeUpAskView: View {
             case .past, .pastEnd, .noPast:
                 WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
             default:
-                WitlyAskPage(conversation: conversation, assistant: assistant, room: room, mediaProvider: nil, onBack: { })
+                WitlyAskPage(conversation: conversation, assistant: assistant, room: room, onBack: { }, isAddMenuShown: state == .menu)
             }
         }
         .sheet(isPresented: .constant(state == .sources)) {
-            WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: assistant.sources, mediaProvider: nil) { _ in }
+            WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: assistant.sources) { _ in }
         }
         .task {
             if state == .offlineLater {

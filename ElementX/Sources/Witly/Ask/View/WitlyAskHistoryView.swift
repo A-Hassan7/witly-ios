@@ -208,6 +208,12 @@ final class WitlyAskHistoryList {
         await load(before: nil)
     }
     
+    /// Also the conversation that was just left, which may still be on its way to the server.
+    func loadLatest() async {
+        await assistant.history.waitForSaves()
+        await load()
+    }
+    
     func loadMore() async {
         guard let next else { return }
         await load(before: next)

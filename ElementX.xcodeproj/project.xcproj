@@ -3588,6 +3588,7 @@
                     { "path": "WitlyAskHistory.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyAskModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyAskPatience.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyAskProse.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyAskReader.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyAskService.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyAskSourceLoader.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3603,6 +3604,7 @@
                       "kind": "group",
                       "path": "View",
                       "children": [
+                        { "path": "WitlyAskAddMenu.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskDraftNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskEntryViews.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskHistoryView.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3610,6 +3612,7 @@
                         { "path": "WitlyAskPage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskPageEntries.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskSourcesSheet.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyAskStart.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskWebViews.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyPastQuestionsPage.swift", "target-membership": [ "ElementX/compile-sources" ] },

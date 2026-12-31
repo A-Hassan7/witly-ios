@@ -174,6 +174,116 @@ final class WitlyAskUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Witly couldn’t answer this'")).firstMatch
     }
     
+    // MARK: - The +
+    
+    func testTheMenuOfThePlus() {
+        let app = launch("askTab")
+        let field = field("Message Witly", in: app)
+        field.tapWhenThere()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The simulator needs its own keyboard, without a hardware one")
+        field.typeText("Who else")
+        
+        plus(in: app).tapWhenThere()
+        let make = app.buttons["Make something"].firstMatch
+        let photo = app.buttons["Add photo"].firstMatch
+        let creations = app.buttons["Your creations"].firstMatch
+        XCTAssertTrue(make.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The menu takes the place of the keyboard")
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Menu-Of-The-Plus")
+        XCTAssertTrue(make.isHittable && photo.isHittable && creations.isHittable)
+        XCTAssertLessThan(make.frame.maxY, photo.frame.midY)
+        XCTAssertLessThan(photo.frame.maxY, creations.frame.midY)
+        XCTAssertLessThan(creations.frame.maxY, field.frame.minY, "It stands above the field")
+        
+        // Beside it, over the title.
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(make.waitForNonExistence(timeout: 5), "A tap beside it closes it")
+        XCTAssertEqual(field.value as? String, "Who else", "What was typed stays")
+        
+        plus(in: app).tap()
+        make.tapWhenThere()
+        XCTAssertTrue(make.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "Make-From-The-Plus")
+        XCTAssertFalse(plus(in: app).isHittable, "The Make sheet is over the page")
+    }
+    
+    func testYourCreationsAreInTheMenuOfThePlus() {
+        let app = launch("askTab")
+        plus(in: app).tapWhenThere()
+        app.buttons["Your creations"].firstMatch.tapWhenThere()
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "Creations-From-The-Plus")
+        XCTAssertFalse(plus(in: app).isHittable, "Your creations are over the page")
+    }
+    
+    /// The photos belong to the system, so this only opens and closes them.
+    func testClosingThePhotosLeadsBackToTheMenu() {
+        let app = launch("askTab")
+        plus(in: app).tapWhenThere()
+        let photo = app.buttons["Add photo"].firstMatch
+        photo.tapWhenThere()
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 20))
+        attach(app, "Photos")
+        cancel.tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 10), "The menu is back")
+        attach(app, "Back-From-The-Photos")
+    }
+    
+    func testASlowDragPressesNothingInTheMenuOfThePlus() {
+        let app = launch("askTab")
+        plus(in: app).tapWhenThere()
+        for name in ["Make something", "Add photo", "Your creations"] {
+            let item = app.buttons[name].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 0.5)
+            for rest in [0.05, 1.2] {
+                let start = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+                // It ends on the same item.
+                start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 60, dy: 0)), withVelocity: 40, thenHoldForDuration: 0)
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "Slow-Drag-\(name)-\(rest)")
+                XCTAssertTrue(item.exists && item.isHittable, "A slow drag pressed \(name)")
+            }
+        }
+    }
+    
+    private func plus(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Make and photos"].firstMatch
+    }
+    
+    // MARK: - The start page
+    
+    func testARecentQuestionOpensAndBackLeadsToTheStart() {
+        let app = launch("askTab")
+        let hello = app.staticTexts["What’s up?"].firstMatch
+        XCTAssertTrue(hello.waitForExistence(timeout: 20))
+        let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 10))
+        attach(app, "Start")
+        recent.tap()
+        XCTAssertTrue(text("Bohemian Rhapsody", in: app).waitForExistence(timeout: 10))
+        attach(app, "Recent-Question")
+        
+        app.buttons["Back"].firstMatch.tapWhenThere()
+        XCTAssertTrue(hello.waitForExistence(timeout: 5), "Back leads to the start page first")
+        app.buttons["Back"].firstMatch.tapWhenThere()
+        XCTAssertTrue(hello.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Chats"].firstMatch.isSelected, "Then to Chats")
+    }
+    
+    /// With the largest text the page scrolls. A tap on a chip only fills the field in.
+    func testASlowScrollDoesNotOpenARecentQuestion() {
+        let app = launch("askTab", textSize: Self.largestText)
+        let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 20))
+        checkSlowScroll(app, from: recent, isAtEnd: false)
+        checkSlowScroll(app, from: recent, isAtEnd: false, afterResting: 1.2)
+    }
+    
     // MARK: - Slow scrolls in the sheet of a chat
     
     // As in `WitlySlowScrollUITests`: a finger that scrolls slowly must not press the button it started on.
@@ -388,7 +498,15 @@ final class WitlyAskUITests: XCTestCase {
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let middle = app.frame.midX
         let ways: [(name: String, move: (CGRect) -> Void)] = [
-            ("Tap-On-The-Page", { origin.withOffset(.init(dx: middle, dy: $0.minY - 40)).tap() }),
+            ("Tap-On-The-Page", {
+                // The start page has recent questions right above the field, and a tap on one opens it.
+                let hello = app.staticTexts["What’s up?"].firstMatch
+                if hello.exists, hello.isHittable {
+                    hello.tap()
+                } else {
+                    origin.withOffset(.init(dx: middle, dy: $0.minY - 40)).tap()
+                }
+            }),
             ("Tap-At-The-Edge", { origin.withOffset(.init(dx: 5, dy: $0.minY - 120)).tap() }),
             ("Tap-Beside-The-Field", { origin.withOffset(.init(dx: 3, dy: $0.midY)).tap() }),
             // From the title, where nothing scrolls.

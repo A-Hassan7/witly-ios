@@ -58,7 +58,11 @@
 "screen_witly_ask_hello" = "What’s up?";
 "screen_witly_ask_message_witly" = "Message Witly";
 "screen_witly_ask_send_question" = "Send question";
-"screen_witly_ask_add_or_make" = "Add or make";
+"screen_witly_ask_make_and_photos" = "Make and photos";
+"screen_witly_ask_recent_questions" = "Recent questions";
+"screen_witly_ask_thinking" = "Thinking…";
+/* What VoiceOver says before an answer. */
+"screen_witly_ask_answer_from" = "Witly";
 "screen_witly_ask_edit_idea" = "Edit idea";
 "screen_witly_ask_why_this_answer" = "Why this answer?";
 /* Localazy: change %x$@ -> %x$s */
@@ -74,9 +78,10 @@
 "screen_witly_ask_no_credits_message_date" = "More on %1$@. Reply ideas and Ask Witly share the same balance.";
 "screen_witly_ask_past_title" = "Past questions";
 "screen_witly_ask_past_this_chat" = "Only this chat";
+"screen_witly_ask_past_empty_title" = "No past questions";
 "screen_witly_ask_past_empty_message" = "What you ask is kept here until you delete it.";
 "screen_witly_ask_past_delete" = "Delete question";
-"screen_witly_ask_past_delete_title" = "Delete this answer?";
-"screen_witly_ask_past_delete_message" = "This cannot be undone.";
+"screen_witly_ask_past_delete_title" = "Delete this question?";
+"screen_witly_ask_past_delete_message" = "This also removes the answers.";
 "screen_witly_ask_past_delete_all" = "Delete all questions and answers";
-"screen_witly_ask_past_delete_all_title" = "Delete all answers?";
+"screen_witly_ask_past_delete_all_title" = "Delete all questions and answers?";

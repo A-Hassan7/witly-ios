@@ -26,8 +26,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func untranslatedPlural(_ p1: Int) -> String {
       return UntranslatedL10n.tr("Untranslated", "untranslated_plural", p1)
     }
-    /// Add or make
-    internal static var screenWitlyAskAddOrMake: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_add_or_make") }
+    /// Witly
+    internal static var screenWitlyAskAnswerFrom: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_answer_from") }
     /// Not now
     internal static var screenWitlyAskAreaNotNow: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_area_not_now") }
     /// Want results near you?
@@ -102,6 +102,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskIntroductionTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_introduction_title") }
     /// Ask anything, this chat included
     internal static var screenWitlyAskIntroductionTitleChat: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_introduction_title_chat") }
+    /// Make and photos
+    internal static var screenWitlyAskMakeAndPhotos: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_make_and_photos") }
     /// Message Witly
     internal static var screenWitlyAskMessageWitly: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_message_witly") }
     /// New question
@@ -122,14 +124,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskPastDelete: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete") }
     /// Delete all questions and answers
     internal static var screenWitlyAskPastDeleteAll: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_all") }
-    /// Delete all answers?
+    /// Delete all questions and answers?
     internal static var screenWitlyAskPastDeleteAllTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_all_title") }
-    /// This cannot be undone.
+    /// This also removes the answers.
     internal static var screenWitlyAskPastDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_message") }
-    /// Delete this answer?
+    /// Delete this question?
     internal static var screenWitlyAskPastDeleteTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_title") }
     /// What you ask is kept here until you delete it.
     internal static var screenWitlyAskPastEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_empty_message") }
+    /// No past questions
+    internal static var screenWitlyAskPastEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_empty_title") }
     /// Only this chat
     internal static var screenWitlyAskPastThisChat: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_this_chat") }
     /// Past questions
@@ -140,6 +144,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskPlaceholderChat: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_placeholder_chat") }
     /// Ask a follow-up
     internal static var screenWitlyAskPlaceholderFollowUp: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_placeholder_follow_up") }
+    /// Recent questions
+    internal static var screenWitlyAskRecentQuestions: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_recent_questions") }
     /// Hide references
     internal static var screenWitlyAskReferencesHide: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_references_hide") }
     /// Plural format key: "%#@COUNT@"
@@ -192,6 +198,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskStepSearchingWeb: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_step_searching_web") }
     /// Thinking
     internal static var screenWitlyAskStepThinking: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_step_thinking") }
+    /// Thinking…
+    internal static var screenWitlyAskThinking: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_thinking") }
     /// Ask Witly
     internal static var screenWitlyAskTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_title") }
     /// It may still be setting up. Try again in a moment. Suggestions still work in every chat.

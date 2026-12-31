@@ -14,7 +14,6 @@ struct WitlyAskSourcesSheet: View {
     /// All of them, or only the message whose number was tapped in the text.
     let references: WitlyAskReferences
     let loader: WitlyAskSourceLoaderProtocol
-    let mediaProvider: MediaProviderProtocol?
     /// Told while the sheet starts to close.
     let onOpen: (WitlyAskSource) -> Void
     
@@ -30,11 +29,12 @@ struct WitlyAskSourcesSheet: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+            VStack(alignment: .leading, spacing: 17) {
+                header
                 if !messages.isEmpty {
                     section(UntranslatedL10n.screenWitlyAskSourcesMessages) {
                         ForEach(messages) { source in
-                            WitlyAskSourceRow(source: source, showsNumber: answer.hasSourceNumbers, loader: loader, mediaProvider: mediaProvider) {
+                            WitlyAskSourceRow(source: source, showsNumber: answer.hasSourceNumbers, loader: loader) {
                                 dismiss()
                                 onOpen(source)
                             }
@@ -46,32 +46,74 @@ struct WitlyAskSourcesSheet: View {
                         WitlyAskWebsiteRows(searches: answer.searches, websites: websites)
                     }
                 }
-                WitlyTextButton(title: L10n.actionCancel) { dismiss() }
             }
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            .padding(.top, 28)
+            .padding(.horizontal, 17)
+            .padding(.top, 14)
+            .padding(.bottom, 20)
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(WitlyTokens.paper.ignoresSafeArea())
+        .background(WitlyTokens.input.ignoresSafeArea())
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(WitlyTokens.Radius.sheet)
+        .presentationCornerRadius(28)
+    }
+    
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text(UntranslatedL10n.screenWitlyAskSources)
+                .font(WitlyTokens.Fonts.message)
+                .foregroundStyle(WitlyTokens.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            WitlySteadyButton { dismiss() } label: {
+                CompoundIcon(\.close)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
+                    .background(WitlyTokens.soft, in: .circle)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.actionClose)
+        }
     }
     
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 9) {
             Text(title)
                 .font(WitlyTokens.Fonts.heading)
                 .foregroundStyle(WitlyTokens.muted)
+                .padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)
             content()
         }
     }
 }
 
-/// A message an answer is based on, as it is in the chat.
+private extension View {
+    /// A source stands in a box of its own.
+    func witlyAskSourceBox() -> some View {
+        let shape = RoundedRectangle(cornerRadius: WitlyTokens.Radius.group)
+        return padding(.vertical, 10)
+            .padding(.horizontal, 13)
+            .frame(maxWidth: .infinity, minHeight: WitlyTokens.rowHeight, alignment: .leading)
+            .background(WitlyTokens.paper, in: shape)
+            .overlay { shape.strokeBorder(WitlyTokens.edge, lineWidth: 1) }
+            .contentShape(shape)
+    }
+}
+
+private struct WitlyAskSourceChevron: View {
+    var body: some View {
+        CompoundIcon(\.chevronRight, size: .xSmall, relativeTo: WitlyTokens.Fonts.body)
+            .foregroundStyle(WitlyTokens.muted)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A message an answer is based on: what it says, and who said it when.
 private struct WitlyAskSourceRow: View {
     private enum Content {
         case loading
@@ -86,39 +128,23 @@ private struct WitlyAskSourceRow: View {
     /// Only when the text has numbers to match it with.
     let showsNumber: Bool
     let loader: WitlyAskSourceLoaderProtocol
-    let mediaProvider: MediaProviderProtocol?
     let onOpen: () -> Void
     
     @State private var content = Content.loading
     
     var body: some View {
         WitlySteadyButton(action: onOpen) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    // Large words need the whole width.
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 14) {
-                            number
-                            picture
-                            Spacer(minLength: 0)
-                            chevron
-                        }
-                        words
-                    }
-                } else {
-                    HStack(spacing: 14) {
-                        number
-                        picture
-                        words
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        chevron
-                    }
+            HStack(spacing: 10) {
+                if showsNumber {
+                    Text(WitlyAskAnswerView.circled(source.number))
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(accent.text)
                 }
+                words
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                WitlyAskSourceChevron()
             }
-            .padding(.vertical, 13)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 68)
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
+            .witlyAskSourceBox()
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -130,59 +156,27 @@ private struct WitlyAskSourceRow: View {
     }
     
     @ViewBuilder
-    private var number: some View {
-        if showsNumber {
-            Text(WitlyAskAnswerView.circled(source.number))
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(accent.text)
-        }
-    }
-    
-    @ViewBuilder
-    private var picture: some View {
-        if case .message(let preview) = content {
-            RoomAvatarImage(avatar: preview.avatar, avatarSize: .custom(42), mediaProvider: mediaProvider)
-                .overlay(alignment: .bottomTrailing) {
-                    if preview.platform != .unknown {
-                        WitlyAppLogo(platform: preview.platform, size: 14)
-                            .padding(2)
-                            .background(WitlyTokens.soft, in: .circle)
-                            .offset(x: 3, y: 2)
-                    }
-                }
-                // The words need the room when they are large, as in the inbox.
-                .dynamicTypeSize(.large)
-                .accessibilityHidden(true)
-        }
-    }
-    
-    private var chevron: some View {
-        CompoundIcon(\.chevronRight, size: .xSmall, relativeTo: WitlyTokens.Fonts.body)
-            .foregroundStyle(WitlyTokens.muted)
-    }
-    
-    @ViewBuilder
     private var words: some View {
         switch content {
         case .loading:
             WitlySkeletonLines()
         case .message(let preview):
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: "“\(preview.text)”")
+                    .font(WitlyTokens.Fonts.body.weight(.medium))
+                    .foregroundStyle(WitlyTokens.ink)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
                 Group {
+                    // At the accessibility sizes each has its own line, so that none ends in a dot.
                     if dynamicTypeSize.isAccessibilitySize {
                         Text(preview.name)
-                            .foregroundStyle(WitlyTokens.ink)
                         Text(WitlyAskDate.day(of: preview.date))
-                            .foregroundStyle(WitlyTokens.muted)
                     } else {
-                        Text(title(of: preview))
+                        Text(verbatim: "\(preview.name) · \(WitlyAskDate.day(of: preview.date))")
                     }
                 }
-                .font(WitlyTokens.Fonts.body)
-                Text(preview.text)
-                    .font(WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.muted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -192,15 +186,6 @@ private struct WitlyAskSourceRow: View {
                 .foregroundStyle(WitlyTokens.muted)
                 .multilineTextAlignment(.leading)
         }
-    }
-    
-    /// "Priya · 28 Dec", on one line. At the accessibility sizes each has its own, so that none ends in a dot.
-    private func title(of preview: WitlyAskSourcePreview) -> AttributedString {
-        var name = AttributedString(preview.name)
-        name.foregroundColor = WitlyTokens.ink
-        var date = AttributedString(" · \(WitlyAskDate.day(of: preview.date))")
-        date.foregroundColor = WitlyTokens.muted
-        return name + date
     }
     
     private var accessibilityLabel: String {
@@ -227,40 +212,29 @@ private struct WitlyAskWebsiteRows: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            VStack(spacing: 0) {
-                ForEach(websites) { website in
-                    if website.id != websites.first?.id {
-                        WitlyTokens.edge
-                            .frame(height: 1)
-                            .padding(.leading, 50)
-                            .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
-                    }
-                    WitlySteadyButton { openURL(website.url) } label: { row(website) }
-                        .buttonStyle(.plain)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityRemoveTraits(.isButton)
-                        .accessibilityAddTraits(.isLink)
-                }
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(websites) { website in
+                WitlySteadyButton { openURL(website.url) } label: { row(website) }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityRemoveTraits(.isButton)
+                    .accessibilityAddTraits(.isLink)
             }
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
             if !searches.isEmpty {
                 Text(UntranslatedL10n.screenWitlyAskSearchedFor(searches.joined(separator: ", ")))
                     .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
-                    .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
+                    .padding(.horizontal, 13)
             }
         }
     }
     
     private func row(_ website: WitlyAskWebSource) -> some View {
-        HStack(spacing: 11) {
-            CompoundIcon(\.arrowUpRight)
-                .foregroundStyle(WitlyTokens.muted)
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
                 // A past conversation has no titles.
                 Text(website.title.isEmpty ? website.site : website.title)
-                    .font(WitlyTokens.Fonts.body)
+                    .font(WitlyTokens.Fonts.body.weight(.medium))
                     .foregroundStyle(WitlyTokens.ink)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 if !website.title.isEmpty {
@@ -271,11 +245,10 @@ private struct WitlyAskWebsiteRows: View {
                 }
             }
             .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            WitlyAskSourceChevron()
         }
-        .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-        .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-        .frame(maxWidth: .infinity, minHeight: WitlyTokens.rowHeight, alignment: .leading)
-        .contentShape(Rectangle())
+        .witlyAskSourceBox()
     }
 }
 

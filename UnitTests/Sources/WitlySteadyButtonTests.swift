@@ -80,8 +80,8 @@ struct WitlySteadyButtonTests {
     @Test("So do the other pages with buttons in what scrolls")
     func otherPagesWatchFinger() async throws {
         let assistant = WitlyMadeUp.askAssistant()
-        let sources = WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
-        let ask = WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: nil)
+        let sources = WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: WitlyPreviewSourceLoader()) { _ in }
+        let ask = WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant)
         let creation = WitlyCreationPage(id: "made-up", assistant: assistant, place: .init(), onClose: { }, onCreations: { }, onOpenTool: { _ in })
         let address = JoinRoomByAddressView(context: JoinRoomByAddressView_Previews.viewModel.context)
         let (media, kept) = view(of: .removeMedia)

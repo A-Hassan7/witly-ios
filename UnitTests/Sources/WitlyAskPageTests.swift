@@ -317,6 +317,108 @@ struct WitlyAskPageTests {
         #expect(page(assistant).fieldDisabledReason == nil)
     }
     
+    // MARK: - The menu of the +
+    
+    @Test
+    func theMenuStartsWithMakingSomething() {
+        #expect(WitlyAskAddItem.items(canMake: true, hasCreations: true) == [.make, .photo, .creations])
+        #expect(WitlyAskAddItem.items(canMake: true, hasCreations: false) == [.make, .photo, .creations])
+        // What was made before can still be looked at, and without that there is no +.
+        #expect(WitlyAskAddItem.items(canMake: false, hasCreations: true) == [.creations])
+        #expect(WitlyAskAddItem.items(canMake: false, hasCreations: false).isEmpty)
+    }
+    
+    @Test
+    func whatThePlusMakesStartsWithoutTheTypedQuestion() {
+        let assistant = makeAssistant(SwitchableAskService())
+        assistant.conversation(for: .inbox).text = "Who else"
+        let page = page(assistant)
+        
+        #expect(page.draft(hasMemes: true).kind == .meme)
+        #expect(page.draft(hasMemes: false).kind == .image)
+        #expect(page.draft(hasMemes: true).prompt.isEmpty)
+        #expect(page.draft(hasMemes: true).photos.isEmpty)
+        
+        // A photo is for a picture.
+        let withPhoto = page.draft(with: .preview(.systemTeal), hasMemes: true)
+        #expect(withPhoto.kind == .image)
+        #expect(withPhoto.photos.count == 1)
+        #expect(assistant.conversation(for: .inbox).text == "Who else")
+    }
+    
+    // MARK: - The start page
+    
+    @Test
+    func leavingAConversationKeepsWhatIsTyped() async throws {
+        let conversation = makeAssistant(SwitchableAskService()).conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        conversation.text = "Who else"
+        
+        conversation.leave()
+        #expect(conversation.isEmpty)
+        #expect(conversation.text == "Who else")
+    }
+    
+    @Test
+    func theQuestionThatWasJustLeftIsAmongTheRecentOnes() async throws {
+        let assistant = makeAssistant(SwitchableAskService())
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        conversation.leave()
+        
+        let list = WitlyAskHistoryList(conversation: conversation, assistant: assistant)
+        await list.loadLatest()
+        #expect(list.conversations.first?.title == question)
+        
+        let past = try #require(list.conversations.first)
+        #expect(await list.open(past))
+        #expect(conversation.entries.count == 2)
+    }
+    
+    // MARK: - The parts of an answer
+    
+    @Test
+    func anAnswerOfOneSentenceHasNoLead() {
+        #expect(WitlyAskProse("Karaoke is on Friday [1].").blocks == [.paragraph(lead: "", rest: "Karaoke is on Friday [1].")])
+        #expect(WitlyAskProse("").blocks.isEmpty)
+    }
+    
+    @Test
+    func theFirstSentenceLeadsWithItsNumber() {
+        #expect(WitlyAskProse("Karaoke is on Friday. [1] Priya is in.").blocks == [.paragraph(lead: "Karaoke is on Friday. [1] ", rest: "Priya is in.")])
+        #expect(WitlyAskProse("Karaoke is on Friday.\n\nPriya is in.").blocks
+            == [.paragraph(lead: "Karaoke is on Friday.", rest: ""), .paragraph(lead: "", rest: "Priya is in.")])
+    }
+    
+    @Test
+    func linesWithADotOrANumberAreAList() {
+        #expect(WitlyAskProse("Two things:\n- A room\n• A time\n\n1. Priya\n2) Jonah\nThat’s it.").blocks == [
+            .paragraph(lead: "Two things:", rest: ""),
+            .list([.init(number: nil, text: "A room"), .init(number: nil, text: "A time"),
+                   .init(number: "1.", text: "Priya"), .init(number: "2)", text: "Jonah")]),
+            .paragraph(lead: "", rest: "That’s it.")
+        ])
+    }
+    
+    /// Answers aren't Markdown, and nothing of them may go.
+    @Test(arguments: ["**Friday** at *eight*", "-5 degrees", "2026 was fun", "# Friday", "[Priya](https://example.com)", "3.5 km"])
+    func anythingElseStaysAsItIs(text: String) {
+        #expect(WitlyAskProse(text).blocks == [.paragraph(lead: "", rest: text)])
+    }
+    
+    @Test
+    func anAnswerFromTheWebSaysToCheckIt() {
+        let website = WitlyAskWebSource(number: 1, title: "A page", url: "https://example.com", site: "example.com")
+        let source = WitlyAskSource(number: 1, roomID: "!a:b", eventID: "$1")
+        #expect(WitlyAskAnswer(text: "Yes.", webSources: [website]).showsOutsideNote)
+        #expect(WitlyAskAnswer(text: "Yes.", sources: [source], webSources: [website]).showsOutsideNote)
+        #expect(WitlyAskAnswer(text: "Yes.").showsOutsideNote)
+        #expect(!WitlyAskAnswer(text: "Yes.", sources: [source]).showsOutsideNote)
+        #expect(!WitlyAskAnswer(text: "It isn’t in your chats.", found: false).showsOutsideNote)
+    }
+    
     // MARK: - Scrolling to "No signal"
     
     @Test
@@ -405,7 +507,7 @@ struct WitlyAskPageTests {
         let answer = WitlyAskAnswer(text: "Yes [1], and no [2].", sources: [.init(number: 1, roomID: "!a:b", eventID: "$1"), .init(number: 2, roomID: "!a:b", eventID: "$2")],
                                     webSources: [website])
         func sheet(_ references: WitlyAskReferences) -> WitlyAskSourcesSheet {
-            WitlyAskSourcesSheet(answer: answer, references: references, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
+            WitlyAskSourcesSheet(answer: answer, references: references, loader: WitlyPreviewSourceLoader()) { _ in }
         }
         
         #expect(sheet(.all).messages.map(\.eventID) == ["$1", "$2"])
@@ -448,7 +550,7 @@ struct WitlyAskPageTests {
     // MARK: - Helpers
     
     private func page(_ assistant: WitlyAssistant, room: WitlyAskRoom? = nil) -> WitlyAskPage {
-        WitlyAskPage(conversation: assistant.conversation(for: room.map { .room(id: $0.id) } ?? .inbox), assistant: assistant, room: room, mediaProvider: nil)
+        WitlyAskPage(conversation: assistant.conversation(for: room.map { .room(id: $0.id) } ?? .inbox), assistant: assistant, room: room)
     }
     
     private func makeAssistant(_ service: SwitchableAskService, credits: Int = 1_000_000) -> WitlyAssistant {
