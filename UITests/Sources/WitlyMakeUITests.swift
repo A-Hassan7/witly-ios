@@ -144,6 +144,8 @@ final class WitlyMakeUITests: XCTestCase {
     
     /// Beside the price a part of Make can be in sight while the end of the price isn't. Then a tap only puts the keyboard away. For an iPhone SE.
     func testATapOnMakeOrdersNothingWhileThePriceIsCut() throws {
+        // It scrolls in up to twenty small steps.
+        executionTimeAllowance = 300
         let app = open("make-scene", textSize: "UICTContentSizeCategoryL")
         let scene = app.textFields["Meme scene"].firstMatch
         XCTAssertTrue(scene.waitForExistence(timeout: 10))
