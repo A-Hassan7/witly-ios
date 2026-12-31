@@ -69,7 +69,7 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
     case verificationRequiredInInstagram
     case rateLimited
     case accountSuspended
-    /// The login session or an approval request expired or was denied.
+    /// The login session or an approval request expired or was denied, or the login has moved on without us.
     case expired
     /// The bridge rejected the request (typically a wrong username, password or code).
     case rejected
@@ -101,7 +101,8 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
             return .rateLimited
         case "FI.MAU.META_ACCOUNT_SUSPENDED", "FI.MAU.META_ACCOUNT_PENDING_DELETION":
             return .accountSuspended
-        case "FI.MAU.META_AFAD_STOPPED", "M_NOT_FOUND":
+        case "FI.MAU.META_AFAD_STOPPED", "M_NOT_FOUND", "M_BAD_STATE",
+             "FI.MAU.BRIDGE.LOGIN_TIMED_OUT", "FI.MAU.BRIDGE.LOGIN_CANCELLED", "FI.MAU.BRIDGE.LOGIN_LOST":
             return .expired
         case "FI.MAU.META_CAA_FAILED", "FI.MAU.META_CAA_CLIENT_HTTP_FAILED",
              "FI.MAU.META_CAA_REQUEST_FAILED",
@@ -155,6 +156,7 @@ nonisolated struct WitlyInstagramLogin: Sendable {
         return try await finish(Self.progress(from: step, loginId: prompt.loginId))
     }
     
+    /// Can be sent again when it breaks off (`WitlyLoginWaiter`): the bridge runs each step only once.
     func wait(_ wait: WitlyLoginWait) async throws -> WitlyLoginProgress {
         let step = try await api.submitBridgeLoginStep(service: .instagram, loginId: wait.loginId, stepId: wait.stepId,
                                                        stepType: "display_and_wait", data: [:])
@@ -169,10 +171,14 @@ nonisolated struct WitlyInstagramLogin: Sendable {
         return try await finish(Self.progress(from: step, loginId: challenge.loginId))
     }
     
+    func status() async throws -> BridgeStatusResponse {
+        try await api.bridgeStatus(service: .instagram)
+    }
+    
     /// `complete` only counts once the backend agrees the bridge is logged in — not merely deployed.
     private func finish(_ progress: WitlyLoginProgress) async throws -> WitlyLoginProgress {
         guard progress == .complete else { return progress }
-        guard try await api.bridgeStatus(service: .instagram).loginStatus == "CONNECTED" else {
+        guard try await status().loginStatus == "CONNECTED" else {
             throw WitlyInstagramLoginError.failed
         }
         return .complete
