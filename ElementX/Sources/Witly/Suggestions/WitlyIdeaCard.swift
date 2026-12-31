@@ -105,6 +105,8 @@ final class WitlyIdeaCard {
         case warning
         /// What `WitlyMessageFieldArea` has above the card, such as "Not encrypted".
         case notices
+        /// The pill about what is being made. Above the chat, but it takes room as well.
+        case making
         /// What there is to say under the card, or in its place.
         case note
     }
@@ -759,7 +761,7 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// The mascot in the message field. It has three states there.
     var fieldMascot: WitlyMascotState {
-        if moodInProgress != nil {
+        if moodInProgress != nil || assistant.making.isMaking {
             .think
         } else if isIdeaShowing || hasWaitingIdea {
             .idea

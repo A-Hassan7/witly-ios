@@ -89,6 +89,10 @@ struct WitlyAskPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            // Not over a chat, which has it itself.
+            if room == nil, WitlyRedesign.showsCreations {
+                WitlyMakingPillContainer(assistant: assistant) { assistant.isPanelPresented = $0 }
+            }
             messages
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }

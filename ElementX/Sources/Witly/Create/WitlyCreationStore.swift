@@ -22,6 +22,8 @@ final class WitlyCreationStore {
         var aspectRatio: String?
         var seconds: Int?
         var requestID: String?
+        /// The price that the user agreed to.
+        var agreedCredits: Int?
     }
     
     /// What can be made now. Empty until the backend has said so.
@@ -59,6 +61,8 @@ final class WitlyCreationStore {
     
     /// Sends something as soon as it is ready.
     @ObservationIgnored let readyPublisher = PassthroughSubject<WitlyCreation, Never>()
+    /// The same for something that wasn't made.
+    @ObservationIgnored let failedPublisher = PassthroughSubject<WitlyCreation, Never>()
     
     var isAvailable: Bool {
         !kinds.isEmpty
@@ -171,7 +175,7 @@ final class WitlyCreationStore {
     func place(_ order: WitlyCreationOrder, origin: Origin, isCancelled: () -> Bool = { false }) async throws -> WitlyCreation {
         let creation = try await start(order, isCancelled: isCancelled)
         WitlyLog.info("create: started a new \(order.kind.rawValue)")
-        add(creation, origin: origin)
+        add(creation, for: order, origin: origin)
         return creation
     }
     
@@ -186,7 +190,7 @@ final class WitlyCreationStore {
         }
         guard let creation = list.creations.first(where: isIt) else { return nil }
         WitlyLog.info("create: found the \(order.kind.rawValue) whose answer was lost")
-        add(creation, origin: origin)
+        add(creation, for: order, origin: origin)
         return creation
     }
     
@@ -347,7 +351,9 @@ final class WitlyCreationStore {
         }
     }
     
-    private func add(_ creation: WitlyCreation, origin: Origin) {
+    private func add(_ creation: WitlyCreation, for order: WitlyCreationOrder, origin: Origin) {
+        var origin = origin
+        origin.agreedCredits = order.agreedCredits
         origins[creation.id] = origin
         memory.asked(for: creation.id)
         // A reload can have been faster.
@@ -404,6 +410,8 @@ final class WitlyCreationStore {
         if creation.status == .done {
             countMade()
             readyPublisher.send(creation)
+        } else {
+            failedPublisher.send(creation)
         }
     }
     

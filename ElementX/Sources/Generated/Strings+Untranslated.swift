@@ -1969,10 +1969,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreationsCardSeveralMaking(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_making", p1)
     }
-    /// %1$d ready
-    internal static func screenWitlyCreationsCardSeveralReady(_ p1: Int) -> String {
-      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_ready", p1)
-    }
     /// Saved or sent copies stay where they are.
     internal static var screenWitlyCreationsDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_delete_message") }
     /// Delete this for good?
@@ -2074,6 +2070,16 @@ internal nonisolated enum UntranslatedL10n {
     /// Used %1$@ credits
     internal static func screenWitlyCreationsUsed(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_used", String(describing: p1))
+    }
+    /// Nothing was made, try again
+    internal static var screenWitlyMakingFailedLabel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_failed_label") }
+    /// %1$@, open in Make
+    internal static func screenWitlyMakingOpen(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_open", String(describing: p1))
+    }
+    /// Making your %1$@
+    internal static func screenWitlyMakingTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_title", String(describing: p1))
     }
     /// Back to results
     internal static var screenWitlyPopularBack: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_back") }
