@@ -244,7 +244,7 @@ def test_result(bundle, log, root):
 
 
 def build_and_test(change, kind, options, chosen):
-    findings = [("error", finding) for finding in rules.check(change)] + style.check(change)
+    findings = rules.with_levels(rules.check(change)) + style.check(change)
     errors = [finding for level, finding in findings if level == "error"]
     if errors:
         raise Failed("stage 0: {0.path}:{0.line}: {0.message} [{0.rule}]{1}".format(errors[0], " (and {} more)".format(len(errors) - 1) if len(errors) > 1 else ""))

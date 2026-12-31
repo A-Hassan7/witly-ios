@@ -77,7 +77,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 3. **The message says what to do about the cause,** not only what is wrong. "Declare it `nonisolated`" helps, "doesn't compile" doesn't.
 4. Look only at lines that the change adds. What was there before is not this author's.
 5. Add the wrong and the right code to `Tools/Precheck/test_precheck.py` and run it: `python3 Tools/Precheck/test_precheck.py`.
-6. Run it on a few open pull requests. A rule that is often wrong is worse than none.
+6. Run it on a few open pull requests. A rule that is often wrong is worse than none. If you aren't sure yet, `@rule(…, only_warns=True)` shows what it finds without failing.
 
 **Where a rule is wrong for one place,** say why, on the line or the one above it: `// precheck:ignore words-in-code: the name of a company`. For the rule `docs`, write `Docs: none, <reason>` as a line of a commit message.
 
@@ -93,6 +93,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `test-imports` | A test without the import of the mocks, Combine or Foundation | 168, 189, 199, 203 |
 | `test-arguments-actor` | Test arguments that belong to the main actor | 211, 228 |
 | `name-twice` | A new type with the name of another one in the same target, also one that the base has got meanwhile | 167, 237 |
+| `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()`. **Only warns for now** | 250, 253, 255 |
 | `project-file` | A new file that isn't in the project, or a removed one that still is | 197, 236 |
 | `debug-only` | Something from `#if DEBUG` used in a release build | 199, 200 |
 | `straight-apostrophe` | `'` and `"` in Witly's words | 199 |

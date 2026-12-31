@@ -9,15 +9,19 @@ Where a rule is wrong for one place, say why there: `// precheck:ignore <rule>: 
 import re
 from collections import namedtuple
 
+import steady
 from change import body, git, strings, without_comments
 
 Finding = namedtuple("Finding", "path line rule message")
 RULES = []
+ONLY_WARN = set()  # Rules that are being tried out: they are shown, and nothing fails.
 
 
-def rule(name, evidence):
+def rule(name, evidence, only_warns=False):
     def add(function):
         RULES.append((name, evidence, function))
+        if only_warns:
+            ONLY_WARN.add(name)
         return function
     return add
 
@@ -38,6 +42,10 @@ def check(change, only=None):
             if not is_ignored(change, finding):
                 found.append(finding)
     return sorted(set(found))
+
+
+def with_levels(findings):
+    return [("warning" if finding.rule in ONLY_WARN else "error", finding) for finding in findings]
 
 
 def line_at(text, position):
@@ -348,6 +356,31 @@ def name_twice(change):
                 if elsewhere:
                     yield file.path, number, ("`{}` is already the name of a type in {}:{}, so the app doesn't compile. Give the new one a name that says what it is, "
                                               "or make it `private` if only this file uses it.".format(name, *elsewhere[0]))
+
+
+# MARK: - Buttons
+
+@rule("steady-buttons", "250, 253, 255", only_warns=True)
+def steady_buttons(change):
+    if not any(file.path.startswith(steady.FOLDER + "/") and "/MadeUp/" not in file.path for file in change.present(".swift")):
+        return
+    for button in steady.unsteady(change):
+        file = change.files.get(button.path)
+        if not file:
+            continue
+        text = change.text(button.path)
+        first = line_at(text, button.position)
+        # One that sends also becomes a fault by a change around it, such as a page that loses its ScrollView.
+        start, end = button.whole if button.why == "sends" else (button.position, button.end)
+        lost = button.why == "sends" and any(re.search(r"witlySteadyButtons|witlyFinger|ScrollView", line) for line in file.removed)
+        if not lost and not any(line_at(text, start) <= line <= line_at(text, end) for line in file.added):
+            continue
+        fix = ("Put `.witlySteadyButtons()` on what the button is in (inside the `ScrollView` if there is one), and make it a `WitlySteadyButton` or a shared one "
+               "such as `WitlyMainButton`: a plain `Button` doesn't ask the finger. See `Common/WitlySteadyButton.swift` and §13 of Witly's guide.")
+        if button.why == "sends":
+            yield button.path, first, "A slow drag that starts on this `{}` presses it, and it sends something or costs credits. {}".format(button.button, fix)
+        else:
+            yield button.path, first, "A slow scroll in this sheet presses the `{}` it starts on. {}".format(button.button, fix)
 
 
 # MARK: - The project

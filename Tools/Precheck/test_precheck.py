@@ -87,6 +87,51 @@ class RuleTests(Case):
         self.assertEqual(self.found("cgfloat-expect", {}, {UNIT: wrong.replace("== moved", "== CGFloat(moved)")}), [])
         self.assertEqual(self.found("cgfloat-expect", {}, {UNIT: wrong.replace("Double", "CGFloat")}), [])
     
+    def test_steady_buttons(self):
+        def sheet(content, after="", more=""):
+            return ("struct WitlyThing: View {\n    @Environment(\\.dismiss) private var dismiss\n    var body: some View {\n        ScrollView {\n            VStack { rows }" + after +
+                    "\n        }\n        .presentationDetents([.large])\n    }\n    private var rows: some View {\n        " + content + "\n    }\n}\n" + more)
+        
+        def found(text, before=None):
+            return self.found("steady-buttons", {APP: before} if before else {}, {APP: text})
+        
+        steady = "\n                .witlySteadyButtons()"
+        plain, shared = "Button(action: open) { Text(name) }", "WitlyMainButton(title: name, action: open)"
+        self.assertEqual(found(sheet(plain)), [(APP, 10)])
+        self.assertEqual(found(sheet(plain, steady)), [(APP, 11)])
+        self.assertEqual(found(sheet(shared)), [(APP, 10)])
+        self.assertEqual(found(sheet(shared, steady)), [])
+        self.assertEqual(found(sheet(shared, "\n                .environment(\\.witlyFinger, finger)")), [])
+        self.assertEqual(found(sheet("Button(action: finger.pressing(open)) { Text(name) }")), [])
+        self.assertEqual(found(sheet("// precheck:ignore steady-buttons: opens a page, and nothing scrolls\n        " + plain)), [])
+        # In another view of the sheet too, but not in a toolbar, on a page that is no sheet, or where a type is only named.
+        row = "struct WitlyThingRow: View {\n    var body: some View {\n        " + plain + "\n    }\n}\n"
+        self.assertEqual(found(sheet("WitlyThingRow()", more=row)), [(APP, 15)])
+        self.assertEqual(found(sheet("Text(WitlyThingRow.name)", more=row)), [])
+        self.assertEqual(found(sheet("Text(name).toolbar { " + plain + " }")), [])
+        self.assertEqual(found(sheet(plain).replace(".presentationDetents([.large])", ".padding()")), [])
+        # What was there before isn't this change's.
+        self.assertEqual(found(sheet(plain) + "// End\n", sheet(plain)), [])
+    
+    def test_steady_buttons_that_send(self):
+        def page(button, after=""):
+            return "struct WitlyThing: View {\n    var body: some View {\n        VStack {\n            " + button + "\n        }" + after + "\n    }\n}\n"
+        
+        def found(text, before=None):
+            return self.found("steady-buttons", {APP: before} if before else {}, {APP: text})
+        
+        send = "WitlyMainButton(title: name, action: confirm)"
+        self.assertEqual(found(page(send)), [(APP, 4)])
+        self.assertEqual(found(page("WitlyThingButton(title: name) { viewModel.make(kind) }")), [(APP, 4)])
+        self.assertEqual(found(page(send, "\n        .witlySteadyButtons()")), [])
+        self.assertEqual(found(page("WitlyMainButton(title: name) { context.send(viewAction: .close) }")), [])
+        # The button is the same, but nothing around it is steady any more.
+        self.assertEqual(found(page(send), page(send, "\n        .witlySteadyButtons()") ), [(APP, 4)])
+    
+    def test_a_rule_that_only_warns(self):
+        levels = {rule: level for level, (_, _, rule, _) in rules.with_levels([rules.Finding(APP, 1, "steady-buttons", ""), rules.Finding(APP, 1, "seam", "")])}
+        self.assertEqual(levels, {"steady-buttons": "warning", "seam": "error"})
+    
     def test_imports(self):
         self.assertEqual(self.found("test-imports", {}, {UNIT: "import Testing\nlet room = RoomSDKMock()\n"}), [(UNIT, 2)])
         self.assertEqual(self.found("test-imports", {}, {UNIT: "import MatrixRustSDKMocks\nlet room = RoomSDKMock()\n"}), [])

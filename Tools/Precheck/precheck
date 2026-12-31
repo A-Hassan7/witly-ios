@@ -51,7 +51,7 @@ def stage0(options):
     for reason in reasons:
         print("  - " + reason)
     
-    findings = [("error", finding) for finding in rules.check(change)]
+    findings = rules.with_levels(rules.check(change))
     if not options.rules_only:
         findings += style.check(change)
     show(findings)
