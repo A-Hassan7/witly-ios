@@ -47,7 +47,7 @@ final class WitlySendAtOnceUITests: XCTestCase {
         let another = app.buttons["Send to another chat"]
         XCTAssertTrue(another.waitForExistence(timeout: 20))
         another.tap()
-        let chat = app.buttons[A11yIdentifiers.roomSelectionScreen.roomName("Mum")].firstMatch
+        let chat = Self.chatToPick("Mum", in: app)
         XCTAssertTrue(chat.waitForExistence(timeout: 10))
         attach(app, "Choose-Another-Chat")
         chat.tap()
@@ -71,20 +71,53 @@ final class WitlySendAtOnceUITests: XCTestCase {
         attach(app, "Not-Sent")
     }
     
+    /// The first frames are those of one message on an iPhone, as a test run saw them.
+    func testCountingMessages() {
+        let message = CGRect(x: 81, y: 442.33, width: 300, height: 300.33663)
+        let picture = CGRect(x: 81, y: 442.33, width: 300, height: 300.337)
+        let chat = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let second = message.offsetBy(dx: 0, dy: -304)
+        XCTAssertEqual(Self.messages(among: []), [])
+        XCTAssertEqual(Self.messages(among: [message]).count, 1)
+        XCTAssertEqual(Self.messages(among: [chat, message, picture]).count, 1)
+        XCTAssertEqual(Self.messages(among: [chat, message, picture, second, picture.offsetBy(dx: 0, dy: -304)]).count, 2)
+    }
+    
     // MARK: - Helpers
+    
+    /// A row of the chat picker, which is a switch and not a button.
+    static func chatToPick(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: A11yIdentifiers.roomSelectionScreen.roomName(name)).firstMatch
+    }
     
     /// For every way to send.
     static func assertIsSentOnce(in app: XCUIApplication, line: UInt = #line) {
+        assertAreSent(1, in: app, line: line)
+    }
+    
+    /// - Parameter count: how many pictures the chat has.
+    static func assertAreSent(_ count: Int, in app: XCUIApplication, line: UInt = #line) {
         let pictures = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Image'"))
         XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 15), "It is in the chat.", line: line)
-        // Long enough for a second one.
+        // Long enough for one too many.
         RunLoop.current.run(until: .now.addingTimeInterval(3))
-        // A message can be there with what is around it.
-        let frames = pictures.allElementsBoundByIndex.map(\.frame)
-        let messages = frames.filter { frame in !frames.contains { $0 != frame && frame.contains($0) } }
-        XCTAssertEqual(Set(messages.map(\.debugDescription)).count, 1, line: line)
-        XCTAssertLessThan(messages.first?.maxY ?? .infinity, app.windows.firstMatch.frame.maxY, "It is in sight.", line: line)
+        let messages = messages(among: pictures.allElementsBoundByIndex.map(\.frame))
+        XCTAssertEqual(messages.count, count, line: line)
+        XCTAssertLessThan(messages.map(\.maxY).max() ?? .infinity, app.windows.firstMatch.frame.maxY, "It is in sight.", line: line)
         XCTAssertFalse(app.buttons[A11yIdentifiers.mediaUploadPreviewScreen.send].exists, "Element's preview stays away.", line: line)
+    }
+    
+    /// One frame for each message. The picture, its message and what is around them can all be there, one inside the other, and their
+    /// edges differ by a rounding error. Two messages are never inside each other.
+    private static func messages(among frames: [CGRect]) -> [CGRect] {
+        var messages: [CGRect] = []
+        for frame in frames.sorted(by: { $0.width * $0.height < $1.width * $1.height }) {
+            let withSlack = frame.insetBy(dx: -1, dy: -1)
+            if !messages.contains(where: { withSlack.contains($0) }) {
+                messages.append(frame)
+            }
+        }
+        return messages
     }
     
     private func openSheet(_ app: XCUIApplication) {
