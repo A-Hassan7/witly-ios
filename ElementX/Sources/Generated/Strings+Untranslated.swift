@@ -2333,6 +2333,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_sent_title") }
     /// Share diagnostics
     internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_share") }
+    /// Log in
+    internal static var screenWitlyInstagramLogIn: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_log_in") }
+    /// Skip for now
+    internal static var screenWitlyInstagramSkip: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_skip") }
     /// This only takes a moment.
     internal static var screenWitlyPreparingMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_message") }
     /// Getting %1$@ ready…

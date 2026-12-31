@@ -12,6 +12,7 @@ import XCTest
 final class WitlySlowDragUITests: XCTestCase {
     private enum Size: String {
         case usual = "UICTContentSizeCategoryL"
+        case extraLarge = "UICTContentSizeCategoryXL"
         /// The largest that isn't an accessibility size.
         case largest = "UICTContentSizeCategoryXXXL"
         /// The smallest accessibility size, where Element's question before a log-out has its buttons in what scrolls.
@@ -130,6 +131,20 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(sheet, on: "Log out")
     }
     
+    /// At the usual size the buttons scroll only on an iPhone as small as the SE.
+    func testLogOutAtUsualSizes() {
+        for size in [Size.usual, .extraLarge] {
+            checkSlowDrag(.init(screen: "logOutOnlyDevice", title: "Do you have your recovery code?", size: size), from: "Log out")
+        }
+    }
+    
+    /// It asks once more, over the page.
+    func testResetOfTheEncryption() {
+        for size in [Size.usual, .extraLarge] {
+            checkSlowDrag(.init(screen: "encryptionReset", title: "Can't confirm?", size: size), from: "Continue")
+        }
+    }
+    
     // MARK: - Your creation
     
     /// This one sends to the chat at once. The page is as high as the screen, and it moves with the finger.
@@ -171,6 +186,52 @@ final class WitlySlowDragUITests: XCTestCase {
         let sheet = Sheet(screen: "testingNote", title: "Testing version")
         checkSlowDrag(sheet, from: "Done")
         checkTap(sheet, on: "Done")
+    }
+    
+    // MARK: - Pages with their buttons at the lower edge, which scroll with large text
+    
+    func testStartOverWhileAnAppIsConnected() {
+        let page = Sheet(screen: "connect", title: "Approve the login on Instagram", environment: ["WITLY_CONNECT": "instagramWaiting"], size: .largest)
+        checkSlowDrag(page, from: "Start over")
+    }
+    
+    /// At the usual size there is little or nothing to scroll, so only the finger moves.
+    func testSaveANewRecoveryCode() {
+        for size in [Size.usual, .largest] {
+            var page = Self.newCode
+            page.size = size
+            checkSlowDrag(page, from: "Save recovery code")
+        }
+    }
+    
+    /// Also after a press of nearly a second, which a tap gesture wouldn't notice.
+    func testContinueAfterANewRecoveryCodeWasSaved() {
+        for duration in [0.1, 0.9] {
+            let app = open(Self.newCode)
+            let save = button("Save recovery code", in: app)
+            let next = button("Continue", in: app)
+            scrollTo(save, in: app)
+            XCTAssertFalse(next.isEnabled)
+            save.press(forDuration: duration)
+            Thread.sleep(forTimeInterval: 3)
+            attach(app, "newRecoveryCode-Share-\(duration)")
+            XCTAssertFalse(save.exists && save.isHittable, "The page to share has to open")
+            let close = app.buttons["Close"].firstMatch
+            if close.exists, close.isHittable {
+                close.tap()
+            } else {
+                app.swipeDown(velocity: .fast)
+            }
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "newRecoveryCode-Saved-\(duration)")
+            XCTAssertTrue(next.waitForExistence(timeout: 5) && next.isEnabled, "Continue stays grey")
+        }
+    }
+    
+    func testNoteAboutCaptions() {
+        let sheet = Sheet(screen: "question-captions", title: "Captions might not be visible")
+        checkSlowDrag(sheet, from: "OK")
+        checkTap(sheet, on: "OK")
     }
     
     func testPlusMenu() {
@@ -315,6 +376,7 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    private static let newCode = Sheet(screen: "newRecoveryCode", title: "Save your recovery code somewhere safe", size: .largest)
     private static let today = ["WITLY_REDESIGN": "0"]
     private static let panel = Sheet(screen: "today-panel", title: "Suggestions for", environment: today)
     /// The second round of the made-up panel always fails.
@@ -345,10 +407,10 @@ final class WitlySlowDragUITests: XCTestCase {
             let current = app ?? open(sheet)
             app = current
             let button = button(title, in: current)
-            scrollTo(button, in: current)
-            guard isOpen(sheet, in: current), button.isHittable else {
+            scrollTo(button, by: distance, in: current)
+            guard isOpen(sheet, in: current), hasRoom(for: distance, from: button, in: current) else {
                 attach(current, "\(sheet.screen)-\(title)-Missing")
-                XCTFail("\(title) can't be reached")
+                XCTFail("\(title) can't be reached, or there is no room to move by \(Int(distance)) points from it")
                 return
             }
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
@@ -398,11 +460,24 @@ final class WitlySlowDragUITests: XCTestCase {
     }
     
     /// Quickly, which presses nothing.
-    private func scrollTo(_ button: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<4 where !button.isHittable {
+    /// - Parameter distance: How far a finger then moves from the middle of the button.
+    private func scrollTo(_ button: XCUIElement, by distance: CGFloat = 0, in app: XCUIApplication) {
+        for _ in 0..<4 where !hasRoom(for: distance, from: button, in: app) {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+    
+    /// A button can be half below the lower edge. A finger that leaves the screen after a few points has hardly moved, and presses it.
+    private func hasRoom(for distance: CGFloat, from button: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard button.isHittable else { return false }
+        guard distance != 0 else { return true }
+        let screen = app.windows.firstMatch.frame
+        let start = button.frame.midY
+        guard start > screen.minY, start < screen.maxY else { return false }
+        let end = min(max(start + distance, screen.minY), screen.maxY)
+        // Twice what a finger may move in a press.
+        return abs(end - start) >= 20
     }
     
     /// Exactly this one goes first, as a line of the page behind can end with the same words. Otherwise a second line of the button

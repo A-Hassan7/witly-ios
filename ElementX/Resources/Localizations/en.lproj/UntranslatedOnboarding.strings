@@ -5,6 +5,8 @@
 "screen_witly_diagnostics_sent_message" = "Thanks, the report was sent.";
 "screen_witly_diagnostics_sent_title" = "Diagnostics sent";
 "screen_witly_diagnostics_share" = "Share diagnostics";
+"screen_witly_instagram_log_in" = "Log in";
+"screen_witly_instagram_skip" = "Skip for now";
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
 "screen_witly_preparing_title" = "Getting %1$@ ready…";
 "screen_witly_preparing_message" = "This only takes a moment.";

@@ -18,6 +18,7 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
     var preferredColorScheme: ColorScheme? = .dark
     
     @State private var reason = ""
+    @FocusState private var witlyIsTyping: Bool // WITLY SEAM (sheet height)
     @State private var sheetHeight: CGFloat = .zero
     private let topPadding: CGFloat = 19
     
@@ -28,6 +29,7 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
                 preview
                 TextField(L10n.screenRoomConfirmRemovalReasonPlaceholder, text: $reason)
                     .textFieldStyle(.compound(labelText: L10n.screenRoomConfirmRemovalReasonLabel))
+                    .focused($witlyIsTyping) // WITLY SEAM (sheet height)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 40)
                 buttons
@@ -35,6 +37,7 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
             .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
             .readHeight($sheetHeight)
         }
+        .witlyFadesWhereCut(height: witlyIsTyping ? 0 : 40) // WITLY SEAM (sheet height): or the text fades right above the keyboard.
         .padding(.top, topPadding) // For the drag indicator
         .witlySheetHeight(sheetHeight + topPadding) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
