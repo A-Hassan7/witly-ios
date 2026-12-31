@@ -294,16 +294,16 @@ private struct WitlyMadeUpDubView: View {
         case .resting, .reply, .arrived, .thinking, .swipe, .swipeStill:
             break
         case .moods:
-            suggestions.openMoods()
+            await open(.moods)
         case .next:
-            suggestions.openMoods()
+            await open(.moods)
             suggestions.stepIdea(by: 1)
         case .again:
-            suggestions.openMoods()
+            await open(.moods)
             WitlyMadeUpServer.answers.withLock { $0["POST /suggestions"]?.isMissing = true }
             suggestions.generate()
         case .out:
-            suggestions.openMoods()
+            await open(.moods)
             WitlyMadeUpServer.answers.withLock {
                 $0["GET /ai/credits"] = #"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#
             }
@@ -314,11 +314,30 @@ private struct WitlyMadeUpDubView: View {
                 suggestions.moodTapped(mood)
             }
         case .make:
-            card.show(.make)
+            await open(.make)
         case .hint:
-            card.show(.hint)
+            await open(.hint)
         case .away:
             suggestions.fieldMascotTapped()
+        }
+    }
+    
+    /// Until the card is up with that row. On a busy Mac it can still be closed when the round is there, and then nothing would open the row.
+    private func open(_ row: WitlyIdeaCard.Row) async {
+        let suggestions = chat.suggestions
+        guard let card = suggestions.ideaCard else { return }
+        while !(card.isUp && card.row == row), !Task.isCancelled {
+            if !card.isOpen, suggestions.idea != nil, card.canTakeIdea, card.canGetRoom {
+                suggestions.fieldMascotTapped()
+            }
+            if card.row != row {
+                if row == .moods {
+                    suggestions.openMoods()
+                } else {
+                    card.show(row)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
     
