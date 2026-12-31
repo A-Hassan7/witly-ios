@@ -42,6 +42,28 @@ struct WitlyDraftsTests {
         #expect(drafts.shown([room()])[0].witlyDraft == nil)
     }
     
+    @Test("Once the message field has the draft, the list lets go of it, and the draft itself stays")
+    func draftInTheField() async throws {
+        let drafts = WitlyDrafts { _ in nil }
+        let roomProxy = JoinedRoomProxyMock(.init(id: id))
+        roomProxy.loadDraftThreadRootEventIDReturnValue = .success(Self.draft("hello"))
+        WitlyDrafts.changes.send(.init(roomID: id, text: "hello"))
+        
+        // A thread has a field of its own.
+        _ = await makeService(roomProxy, threadRootEventID: "$root").loadDraft()
+        #expect(drafts.shown([room()])[0].witlyDraft == "hello")
+        roomProxy.loadDraftThreadRootEventIDReturnValue = .failure(.eventNotFound)
+        _ = await makeService(roomProxy).loadDraft()
+        #expect(drafts.shown([room()])[0].witlyDraft == "hello", "It couldn't be loaded, so the field doesn't have it")
+        
+        roomProxy.loadDraftThreadRootEventIDReturnValue = .success(Self.draft("hello"))
+        let loaded = try await makeService(roomProxy).loadDraft().get()
+        #expect(loaded?.plainText == "hello")
+        #expect(drafts.shown([room()])[0].witlyDraft == nil)
+        #expect(!roomProxy.saveDraftThreadRootEventIDCalled)
+        #expect(!roomProxy.clearDraftThreadRootEventIDCalled)
+    }
+    
     @Test("What was typed in a thread isn't the draft of the chat")
     func threadDraft() async {
         let drafts = WitlyDrafts { _ in nil }
@@ -138,8 +160,8 @@ struct WitlyDraftsTests {
                        avatar: .room(id: id ?? self.id, name: "Priya", avatarURL: nil), statusEmoji: nil, canonicalAlias: nil, isTombstoned: false)
     }
     
-    private func makeService(threadRootEventID: String? = nil) -> ComposerDraftService {
-        let roomProxy = JoinedRoomProxyMock(.init(id: id))
+    private func makeService(_ roomProxy: JoinedRoomProxyMock? = nil, threadRootEventID: String? = nil) -> ComposerDraftService {
+        let roomProxy = roomProxy ?? JoinedRoomProxyMock(.init(id: id))
         roomProxy.saveDraftThreadRootEventIDReturnValue = .success(())
         let factory = RoomTimelineItemFactory(userID: "@sam:example.com",
                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),

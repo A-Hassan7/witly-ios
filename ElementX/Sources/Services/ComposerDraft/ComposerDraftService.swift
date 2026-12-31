@@ -37,6 +37,7 @@ final class ComposerDraftService: ComposerDraftServiceProtocol {
     func loadDraft() async -> Result<ComposerDraftProxy?, ComposerDraftServiceError> {
         switch await roomProxy.loadDraft(threadRootEventID: threadRootEventID) {
         case .success(let draft):
+            witlyDraftChanged(to: nil) // WITLY SEAM (drafts): from now on the field has it, and may send it.
             guard let draft else {
                 return .success(nil)
             }
@@ -81,7 +82,7 @@ final class ComposerDraftService: ComposerDraftServiceProtocol {
         volatileDraft = nil
     }
     
-    /// WITLY SEAM (drafts): the lists of chats show it. A thread isn't in them.
+    /// WITLY SEAM (drafts): only what the lists of chats show, never the draft that is kept. A thread isn't in them.
     private func witlyDraftChanged(to text: String?) {
         guard threadRootEventID == nil else { return }
         WitlyDrafts.changes.send(.init(roomID: roomProxy.id, text: text))

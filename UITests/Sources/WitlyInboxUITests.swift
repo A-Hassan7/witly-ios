@@ -369,16 +369,16 @@ final class WitlyInboxUITests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch("app", hasBar: true, hasLargeText: false)
         let first = row("Priya", in: app)
-        let last = row("Leila", in: app)
         let isTurned = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
         wait(for: [isTurned], timeout: 10)
         Thread.sleep(forTimeInterval: 2)
-        let start = first.frame.minY
+        // The first chat goes away with the list.
+        let (start, middle) = (first.frame.minY, first.frame.midX)
         
         // To the end of the list, with the finger on a chat.
         for _ in 0..<5 {
-            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: first.frame.midX, dy: app.frame.height * 0.7))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: first.frame.midX, dy: app.frame.height * 0.3)))
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: middle, dy: app.frame.height * 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: middle, dy: app.frame.height * 0.3)))
         }
         // It has to stay there once the finger is gone.
         Thread.sleep(forTimeInterval: 2)
@@ -390,6 +390,8 @@ final class WitlyInboxUITests: XCTestCase {
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.exists)
         XCTAssertFalse(first.exists && abs(first.frame.minY - start) < 1, "The list has to scroll")
+        // The list only has the chats in view, so this one wasn't there before.
+        let last = row("Leila", in: app, isFirstWord: true)
         XCTAssertLessThanOrEqual(last.frame.maxY, bar.frame.minY + 0.5, "The last chat is at \(last.frame), the bar at \(bar.frame)")
     }
     
