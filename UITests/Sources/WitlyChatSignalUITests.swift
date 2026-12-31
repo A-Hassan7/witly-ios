@@ -185,7 +185,7 @@ final class WitlyChatSignalUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_DARK": isDark ? "1" : "0"]
         if hasNewLook {
-            for name in ["WITLY_LOOK", "WITLY_IDEA_CARD", "WITLY_INBOX", "WITLY_BAR"] {
+            for name in ["WITLY_LOOK", "WITLY_IDEA_CARD", "WITLY_INBOX", "WITLY_BAR", "WITLY_ASK"] {
                 app.launchEnvironment[name] = "1"
             }
         }
