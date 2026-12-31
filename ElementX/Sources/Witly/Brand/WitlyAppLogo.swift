@@ -10,6 +10,8 @@ struct WitlyAppLogo: View {
     let platform: WitlyPlatformIdentity
     /// Of the whole disc. It doesn't grow with the text.
     let size: CGFloat
+    /// For an app that isn't connected.
+    var isGrey = false
     
     private var logo: ImageAsset? {
         switch platform {
@@ -35,6 +37,7 @@ struct WitlyAppLogo: View {
     @ViewBuilder
     private var disc: some View {
         switch platform {
+        case _ where isGrey: Circle().fill(WitlyTokens.Logo.grey)
         case .whatsapp: Circle().fill(WitlyTokens.Logo.whatsApp)
         case .instagram: Circle().fill(WitlyTokens.Logo.instagram)
         case .slack: Circle().fill(WitlyTokens.Logo.slack)

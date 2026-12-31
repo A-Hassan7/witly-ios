@@ -22,7 +22,7 @@ struct WitlyBoardTests {
         #expect(model.needs.isEmpty)
         #expect(model.appsText == "3 connected")
         #expect(model.shownApps == [.whatsapp, .instagram, .slack])
-        #expect(model.privacyText == "Face ID · Saved")
+        #expect(model.privacyText == "Lock on")
         #expect(model.creditsText == "99% left")
         #expect(model.devicesText == "2 devices")
     }
@@ -34,7 +34,7 @@ struct WitlyBoardTests {
         
         #expect(model.needs == [.saveCode, .reconnect(.slack), .finishSetup(.whatsapp)])
         #expect(model.appsText == "Slack stopped")
-        #expect(model.privacyText == "Face ID · Code needed")
+        #expect(model.privacyText == "Lock on")
         #expect(model.needs.map(\.setting) == [.recovery, .slack, .whatsapp])
         #expect(model.needs.map(\.title) == ["Save recovery code", "Reconnect Slack", "Finish WhatsApp setup"])
         #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code, Slack and 1 more")
@@ -69,7 +69,29 @@ struct WitlyBoardTests {
         
         #expect(model.needs.isEmpty)
         #expect(model.shownApps.isEmpty)
-        #expect(model.appsText == "0 connected")
+        #expect(model.hasNoApps)
+        #expect(model.appsText == "None yet")
+    }
+    
+    /// The tile says "None yet" only when that is certain, and not of an app that is only away for a moment.
+    @Test(arguments: [(WitlyMadeUp.Bridge.connected, "1 connected"), (.bringingIn, "1 connected"), (.reconnecting, "Reconnecting"), (.stopped, "Slack stopped"),
+                      (.unfinished, "Setup needed"), (.unheardOf, UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown)])
+    func withAnAppItIsNotNoneYet(bridge: WitlyMadeUp.Bridge, text: String) async {
+        let model = makeModel(platforms: .init([.slack: bridge]))
+        #expect(!model.hasNoApps)
+        await model.refresh()
+        
+        #expect(!model.hasNoApps)
+        #expect(model.appsText == text)
+        #expect(model.shownApps == (bridge == .unheardOf ? [] : [.slack]))
+    }
+    
+    @Test
+    func besideAConnectedAppTheOthersAreCounted() async {
+        let model = makeModel(platforms: .init([.whatsapp: .connected, .slack: .reconnecting]))
+        await model.refresh()
+        
+        #expect(model.appsText == "1 connected")
     }
     
     // MARK: - Nothing is claimed that isn't known
@@ -122,7 +144,7 @@ struct WitlyBoardTests {
         let model = makeModel(verificationState: verification, recoveryState: recovery)
         
         #expect(model.needs.isEmpty)
-        #expect(model.privacyText == "Face ID")
+        #expect(model.privacyText == "Lock on")
     }
     
     @Test
@@ -132,13 +154,13 @@ struct WitlyBoardTests {
         #expect(model.needs == [.enterCode])
         #expect(model.needs.map(\.title) == ["Enter recovery code"])
         #expect(model.needs.map(\.setting) == [.recovery])
-        #expect(model.privacyText == "Face ID · Code needed")
+        #expect(model.privacyText == "Lock on")
     }
     
     @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .settingUp, .unknown])
     func aCodeThatMayNotBeSavedIsToBeChecked(recovery: SecureBackupRecoveryState) async {
         let model = makeModel(platforms: .init([.slack: .stopped]), recoveryState: recovery, isCodeConfirmed: false)
-        #expect(model.privacyText == "Face ID · Code not confirmed")
+        #expect(model.privacyText == "Code not confirmed")
         #expect(model.needs == [.checkCode])
         #expect(model.needs.map(\.title) == ["Check recovery code"])
         #expect(model.needs.map(\.note) == ["We’re not sure it saved properly."])
@@ -153,7 +175,7 @@ struct WitlyBoardTests {
     func nothingIsSaidWhileWitlyFirstSetsTheCodeUp(recovery: SecureBackupRecoveryState) {
         for isCodeConfirmed in [true, false] {
             let model = makeModel(recoveryState: recovery, isCodeConfirmed: isCodeConfirmed, isOnFirstTry: true)
-            #expect(model.privacyText == "Face ID")
+            #expect(model.privacyText == "Lock on")
             #expect(model.needs.isEmpty)
         }
     }
@@ -186,6 +208,18 @@ struct WitlyBoardTests {
         let onlyPIN = AppLockServiceMock.mock(biometryType: .faceID)
         onlyPIN.biometricUnlockEnabled = false
         #expect(makeModel(appLock: onlyPIN).lockName == "PIN")
+    }
+    
+    /// Nothing else, except that a code in doubt takes its place.
+    @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .unknown])
+    func theTileSaysWhetherThereIsALock(recovery: SecureBackupRecoveryState) async {
+        for (pinCode, text) in [("2023", "Lock on"), (nil, "Lock off")] {
+            let model = makeModel(recoveryState: recovery, appLock: .mock(pinCode: pinCode))
+            await model.refresh()
+            #expect(model.privacyText == text)
+            let inDoubt = makeModel(recoveryState: recovery, isCodeConfirmed: false, appLock: .mock(pinCode: pinCode))
+            #expect(inDoubt.privacyText == "Code not confirmed")
+        }
     }
     
     @Test

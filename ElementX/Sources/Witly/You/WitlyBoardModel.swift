@@ -52,6 +52,7 @@ final class WitlyBoardModel {
     /// Nil until the server has said who is blocked.
     private(set) var blockedCount: Int?
     private(set) var lockName = ""
+    private var hasLock = false
     private var recoveryCode = RecoveryCode.unknown
     /// Matrix also calls recovery set up where this phone has no code that works, and then nothing may say that it is saved.
     private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
@@ -132,6 +133,12 @@ final class WitlyBoardModel {
         }
     }
     
+    /// Certain for every app. One that is only being set up or removed isn't connected either.
+    var hasNoApps: Bool {
+        guard case .known(let statuses) = apps else { return false }
+        return statuses.values.allSatisfy { [.notConfigured, .readyToLink, .settingUp, .removing].contains($0) }
+    }
+    
     var appsText: String {
         switch apps {
         case .checking:
@@ -145,6 +152,10 @@ final class WitlyBoardModel {
                 UntranslatedL10n.screenWitlySettingsAppSetupNeeded
             } else if statuses.values.contains(.unknown) {
                 UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown
+            } else if hasNoApps {
+                UntranslatedL10n.screenWitlySettingsAppsNone
+            } else if !statuses.values.contains(where: \.isConnected) {
+                UntranslatedL10n.screenWitlySettingsAppsReconnecting
             } else {
                 UntranslatedL10n.screenWitlySettingsAppsConnected(statuses.values.count(where: \.isConnected))
             }
@@ -160,14 +171,13 @@ final class WitlyBoardModel {
         return Self.joined(state, mutedCount > 0 ? UntranslatedL10n.screenWitlySettingsMutedCount(mutedCount) : nil)
     }
     
+    /// Whether there is a lock, and nothing of the code unless it is in doubt. A code that is needed shows at the top.
     var privacyText: String {
-        let code: String? = switch recoveryCode {
-        case .saved: savedCopy == .works ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
-        case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
-        case .notConfirmed: UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
-        case .unknown: nil
+        if recoveryCode == .notConfirmed {
+            UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
+        } else {
+            hasLock ? UntranslatedL10n.screenWitlySettingsLockOn : UntranslatedL10n.screenWitlySettingsLockOff
         }
-        return Self.joined(lockName, code)
     }
     
     /// Between the two things a tile says.
@@ -275,7 +285,8 @@ final class WitlyBoardModel {
     
     /// What needs no answer from anywhere.
     func updateFromPhone() {
-        lockName = if !appLockService.isEnabled {
+        hasLock = appLockService.isEnabled
+        lockName = if !hasLock {
             UntranslatedL10n.screenWitlySettingsOff
         } else if appLockService.biometricUnlockEnabled, appLockService.biometryType != .none {
             appLockService.biometryType.localizedString
