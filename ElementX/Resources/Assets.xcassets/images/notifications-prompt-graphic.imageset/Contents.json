@@ -3,6 +3,16 @@
     {
       "filename" : "Alerts.svg",
       "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
+      "filename" : "Alerts-dark.svg",
+      "idiom" : "universal"
     }
   ],
   "info" : {

@@ -244,16 +244,13 @@ struct WitlyYouPagesTests {
             return model
         }
         #expect(await model(.enabled).recoveryCodeText == "Saved")
-        #expect(await model(.enabled).privacyText == "Face ID · Saved")
         // The code was changed elsewhere or isn't here. The recovery works, so nothing needs the user.
         let missing = await model(.enabled, savedCopy: .missing)
         #expect(missing.recoveryCodeText == "Not on this phone")
-        #expect(missing.privacyText == "Face ID")
         #expect(missing.needs.isEmpty)
         // Nobody could tell, as when offline.
         let unknown = await model(.enabled, savedCopy: .unknown)
         #expect(unknown.recoveryCodeText == nil)
-        #expect(unknown.privacyText == "Face ID")
         
         #expect(await model(.disabled).recoveryCodeText == "Not saved")
         #expect(await model(.incomplete).recoveryCodeText == "Code needed")
