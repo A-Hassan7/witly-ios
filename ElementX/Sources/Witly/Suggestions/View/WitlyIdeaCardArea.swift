@@ -137,7 +137,7 @@ struct WitlyIdeaCardArea: View {
             }
             
             if hasRow {
-                WitlyDubRow(viewModel: viewModel, card: card, isNarrow: isNarrow)
+                WitlyDubRow(viewModel: viewModel, card: card, row: card.row, isNarrow: isNarrow)
                     .padding(.horizontal, WitlyTokens.Space.chatEdge)
                     .padding(.top, viewModel.isCardUp ? 0 : WitlyIdeaCard.spaceBelow)
                     .padding(.bottom, WitlyDubRow.spaceBelow)

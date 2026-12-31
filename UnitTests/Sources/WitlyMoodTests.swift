@@ -2071,6 +2071,43 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
+    @Test("When the row changes while the card comes up, the moods, \"Hint\", the reply and the line about low credits are all drawn",
+          arguments: [nil, 0, 20, 60, 150, 300] as [Int?])
+    func rowChangesAsTheCardComes(milliseconds: Int?) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        let window = try await window(of: viewModel, card, size: .init(width: 402, height: 600), textSize: .large)
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        #expect(!card.isUp)
+        
+        // It is called just before the card is up. Without a time the row changes right there, so in the same turn.
+        withObservationTracking { _ = card.isUp } onChange: {
+            MainActor.assumeIsolated {
+                #expect(card.row == .makeAndSuggestions)
+                guard let milliseconds else {
+                    viewModel.openMoods()
+                    return card.sayCreditsAreLow()
+                }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(milliseconds))
+                    viewModel.openMoods()
+                    card.sayCreditsAreLow()
+                }
+            }
+        }
+        viewModel.generate()
+        try await waitUntil { card.row == .moods && viewModel.isCardUp && card.isLowCreditsLineThere }
+        
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubHintField) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubAllMoods) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlySuggestionsTitle) == nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubUse("First")) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyCreditsAction) != nil }
+        viewModel.stop()
+    }
+    
     // MARK: Leaving during a round
     
     /// The first idea is there and the others are still to come, when the user leaves.
