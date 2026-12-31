@@ -59,7 +59,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
                                               showsFlirting: appSettings.witlyFlirtingEnabledPublisher)
-        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id)))
+        // With what Witly adds to Element's screens, as `UserSessionStore` does it.
+        let appHooks = AppHooks()
+        WitlyAppHooks.install(into: appHooks)
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id),
+                                                userHooks: appHooks.userSessionHook.makeUserHooks(for: clientProxy)))
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),

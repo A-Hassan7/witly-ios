@@ -17,7 +17,8 @@ enum WitlyAppHooks {
         appHooks.registerAppCoordinatorHook(WitlyCompoundHook())
         #if WITLY_DEV
         _ = WitlyDevSwitches.atStart // Read now, so that a change counts only after the next start.
-        appHooks.registerDeveloperOptionsScreenHook(WitlyDevOptionsHook())
+        appHooks.registerDeveloperOptionsScreenHook(WitlyDevOptionsHook()) // Before signing in.
+        appHooks.registerUserSessionHook(WitlyDevUserSessionHook()) // After it.
         #endif
         // appSettingsHook / clientFactoryHook land in iP1 (session handoff + rebrand config).
     }

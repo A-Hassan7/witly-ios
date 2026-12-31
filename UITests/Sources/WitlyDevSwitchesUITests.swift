@@ -1,0 +1,122 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// The way of a tester who is signed in, with the settings that Witly Dev really has.
+@MainActor
+final class WitlyDevSwitchesUITests: XCTestCase {
+    private var isWitlyDev: Bool {
+        Bundle(for: Self.self).bundleIdentifier?.hasPrefix("uk.agchat.witly.dev.") == true
+    }
+    
+    func testATesterSwitchesTheRedesignOnAndOff() throws {
+        try XCTSkipUnless(isWitlyDev, "Only Witly Dev has the switches.")
+        continueAfterFailure = false
+        
+        var app = launch()
+        if app.buttons[you].firstMatch.waitForExistence(timeout: 5) {
+            // Left on by a run that was stopped.
+            openDeveloperOptionsFromYou(in: app)
+            switchEverything("Everything off", in: app)
+            app = launch()
+        }
+        openDeveloperOptionsFromTodaysSettings(in: app)
+        attach(app, "Developer-Options-Today")
+        switchEverything("Everything on", in: app)
+        XCTAssertFalse(app.buttons[you].exists, "It counts after the next start.")
+        
+        app = launch()
+        openDeveloperOptionsFromYou(in: app)
+        attach(app, "Developer-Options-Redesign")
+        switchEverything("Everything off", in: app)
+        
+        app = launch()
+        XCTAssertTrue(app.buttons[avatar].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons[you].exists)
+        attach(app, "Off-Again")
+    }
+    
+    func testTheNormalAppHasNoRow() throws {
+        try XCTSkipIf(isWitlyDev, "Witly Dev has it.")
+        continueAfterFailure = false
+        
+        let app = launch()
+        openDeveloperOptionsFromTodaysSettings(in: app)
+        for _ in 0..<4 {
+            XCTAssertFalse(app.buttons[row].exists)
+            app.swipeUp()
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private let you = "witly-tabs-you"
+    private let avatar = "home_screen-user_avatar"
+    private let row = "witly-dev-redesign"
+    
+    private func openDeveloperOptionsFromTodaysSettings(in app: XCUIApplication) {
+        tap(app.buttons[avatar].firstMatch)
+        showDeveloperOptions(from: app.staticTexts.matching(.init(format: "label BEGINSWITH 'Version'")).firstMatch,
+                             option: app.buttons["settings_developer-options"].firstMatch, in: app)
+    }
+    
+    /// With the bottom bar, under You and Help.
+    private func openDeveloperOptionsFromYou(in app: XCUIApplication) {
+        tap(app.buttons[you].firstMatch)
+        tap(scroll(to: app.buttons["witly-board-help"].firstMatch, in: app))
+        let version = app.descendants(matching: .any).matching(.init(format: "label BEGINSWITH 'Version'")).firstMatch
+        showDeveloperOptions(from: version, option: app.buttons["witly-board-developerOptions"].firstMatch, in: app)
+    }
+    
+    /// Made-up data forgets that they were shown at each start.
+    private func showDeveloperOptions(from version: XCUIElement, option: XCUIElement, in app: XCUIApplication) {
+        scroll(to: version, in: app).tap(withNumberOfTaps: 7, numberOfTouches: 1)
+        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        tap(scroll(to: option, in: app))
+        XCTAssertTrue(app.navigationBars["Developer options"].waitForExistence(timeout: 10))
+    }
+    
+    private func switchEverything(_ title: String, in app: XCUIApplication) {
+        tap(scroll(to: app.buttons[row].firstMatch, in: app))
+        let button = app.buttons["witly-dev-everything"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertEqual(button.label, title)
+        button.tap()
+        
+        XCTAssertNotEqual(button.label, title)
+        XCTAssertEqual(app.switches["witly-dev-app"].firstMatch.value as? String, title == "Everything on" ? "1" : "0")
+        XCTAssertEqual(app.switches["witly-dev-chat-info"].firstMatch.value as? String, "0")
+        attach(app, title)
+        app.buttons["Done"].firstMatch.tap()
+    }
+    
+    private func tap(_ element: XCUIElement, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) isn't there", line: line)
+        element.tap()
+    }
+    
+    private func scroll(to element: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        for _ in 0..<8 where !element.waitForExistence(timeout: 2) || !element.isHittable {
+            app.swipeUp()
+        }
+        return element
+    }
+    
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "app"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

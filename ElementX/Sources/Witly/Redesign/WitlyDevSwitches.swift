@@ -6,6 +6,7 @@
 // Only Witly Dev has `WITLY_DEV`, from `Components/Variants/WitlyDev/witly-dev.yml`. So the normal app that users get has nothing of
 // this file. A debug build has it for the tests, but doesn't read the switches either: see `WitlyRedesign.isOn`.
 #if DEBUG || WITLY_DEV
+import MatrixRustSDK
 import SwiftUI
 
 /// The parts of the redesign that a tester can switch in Witly Dev. What only works together is one part.
@@ -41,11 +42,16 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         }
     }
     
+    /// Whether testers have the redesign before they switch anything. What they switched themselves stays as it is.
+    static let isRedesignOnByDefault = false
+    
+    /// Its texts about who can read a chat aren't approved, so it is only on when somebody switches on that part itself.
+    var isHeldBack: Bool {
+        self == .chatInfo
+    }
+    
     var isOnByDefault: Bool {
-        switch self {
-        case .app, .chat, .ask, .knows, .inChat, .creations, .plus, .messageMenu: true
-        case .chatInfo: false // Its texts about who can read a chat aren't approved.
-        }
+        Self.isRedesignOnByDefault && !isHeldBack
     }
     
     var title: String {
@@ -85,6 +91,11 @@ nonisolated struct WitlyDevSwitches {
         defaults.set(isOn, forKey: key(part))
     }
     
+    /// All but what is held back, which stays as it is.
+    func setEverything(isOn: Bool) {
+        WitlyDevPart.allCases.filter { !$0.isHeldBack }.forEach { set($0, isOn: isOn) }
+    }
+    
     /// Back to how it came, also for what a later version switches on or off.
     func reset() {
         WitlyDevPart.allCases.forEach { defaults.removeObject(forKey: key($0)) }
@@ -100,6 +111,19 @@ nonisolated struct WitlyDevSwitches {
 }
 
 // MARK: - In the developer options
+
+/// For somebody who is signed in. Before that, Developer options ask `AppHooks` itself.
+nonisolated struct WitlyDevUserSessionHook: UserSessionHookProtocol {
+    @MainActor func makeUserHooks(for clientProxy: ClientProxyProtocol) -> UserHooks {
+        UserHooks(developerOptionsScreenHook: WitlyDevOptionsHook())
+    }
+    
+    func updateRestoredClient(_ client: ClientProtocol) async { }
+    
+    func configure(_ userSettings: UserSettings, forHomeserver homeserver: String) -> UserSettings {
+        userSettings
+    }
+}
 
 struct WitlyDevOptionsHook: DeveloperOptionsScreenHookProtocol {
     func generalSectionRows() -> AnyView? {
@@ -127,6 +151,10 @@ struct WitlyDevSwitchesScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isOn: [WitlyDevPart: Bool]
     
+    private var isEverythingOn: Bool {
+        WitlyDevPart.allCases.allSatisfy { $0.isHeldBack || isOn[$0] == true }
+    }
+    
     init(switches: WitlyDevSwitches) {
         self.switches = switches
         isOn = Self.read(switches)
@@ -135,6 +163,16 @@ struct WitlyDevSwitchesScreen: View {
     var body: some View {
         ElementNavigationStack {
             Form {
+                Section {
+                    Button(isEverythingOn ? "Everything off" : "Everything on") {
+                        switches.setEverything(isOn: !isEverythingOn)
+                        isOn = Self.read(switches)
+                    }
+                    .accessibilityIdentifier("witly-dev-everything")
+                } footer: {
+                    Text("All but chat info, whose texts aren't approved.")
+                }
+                
                 Section {
                     ForEach(WitlyDevPart.allCases) { part in
                         Toggle(part.title, isOn: binding(part))
