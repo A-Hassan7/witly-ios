@@ -1,5 +1,6 @@
 """python3 Tools/Precheck/test_precheck.py"""
 
+import argparse
 import contextlib
 import datetime
 import io
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -407,6 +409,27 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(len(runs), 6)
         table = numbers.table(runs, {1: datetime.datetime(2026, 12, 29, tzinfo=datetime.timezone.utc)})
         self.assertEqual(table.splitlines()[-1], "| 2026-W53 | 1 | 2.0 | 1.0 | 120.0 | 15.0 (20.0) |")
+    
+    def test_joined_run_counts_once(self):
+        def comment(number, *lines):
+            return {"author_association": "OWNER", "issue_url": "https://api.github.com/repos/a/b/issues/{}".format(number), "body": numbers.TITLE + "\n" + "\n".join(lines)}
+        
+        start = datetime.datetime(2026, 12, 28, 10, 0, tzinfo=datetime.timezone.utc).timestamp()
+        joined = numbers.line("1a2b3c4d5e6f", "full", start, start + 80 * 60, "passed")
+        alone = numbers.line("1a2b3c4d5e6f", "full", start + 6000, start + 6000 + 40 * 60, "passed")
+        runs = list(numbers.runs_in([comment(1, joined), comment(2, joined, alone), comment(3, joined), comment(4, joined)]))
+        day = datetime.datetime(2026, 12, 29, tzinfo=datetime.timezone.utc)
+        # One run of 80 minutes for four, and one of 40 for one of them: 2 runs and 120 minutes over 4.
+        self.assertEqual(numbers.table(runs, {1: day, 2: day, 3: day, 4: day}).splitlines()[-1], "| 2026-W53 | 4 | 0.5 | 0.0 | 30.0 | - (-) |")
+        # The ones that are still open keep their share.
+        self.assertEqual(numbers.table(runs, {1: day}).splitlines()[-1], "| 2026-W53 | 1 | 0.2 | 0.0 | 20.0 | - (-) |")
+    
+    def test_record_leaves_the_same_line_in_each(self):
+        left = []
+        with mock.patch.object(numbers, "leave_line", lambda number, text: left.append((number, text))):
+            numbers.record(argparse.Namespace(pr=[243, 248, 243], kind="full", head="1a2b3c4d5e6f", start="2026-12-31T14:05Z", end="2026-12-31T15:10Z", result="passed"))
+        self.assertEqual([number for number, _ in left], [243, 248])
+        self.assertEqual(len({text for _, text in left}), 1)
 
 
 if __name__ == "__main__":

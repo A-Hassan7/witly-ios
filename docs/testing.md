@@ -129,4 +129,6 @@ Each run leaves one line in one comment of its pull request, with the commit, th
 Tools/Precheck/precheck record --pr 243 --kind full --head <commit> --start 2026-12-31T14:05Z --end 2026-12-31T15:10Z --result passed
 ```
 
+After a [joined run](#joined-runs), name all its pull requests in one command (`--pr 243 248 251`), with the head of the `batch/` branch as `--head`. The run then counts once, and its minutes are shared out over them.
+
 This needs `gh` signed in with an account that may write here. Without it, the command prints the line, to be added by hand. A pull request counts in the week it was merged in. One without any line isn't counted.
