@@ -135,6 +135,53 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(askTab(in: app).isSelected)
     }
     
+    // MARK: - An answer that was charged
+    
+    /// The connection is gone for 15 seconds after the question.
+    func testAnAnswerSurvivesALostConnection() {
+        let app = launch("askLost")
+        let field = app.textViews["Message Witly"].exists ? app.textViews["Message Witly"] : app.textFields["Message Witly"]
+        field.firstMatch.tapWhenThere()
+        field.firstMatch.typeText("When is karaoke?")
+        app.buttons["Send question"].firstMatch.tapWhenThere()
+        
+        Thread.sleep(forTimeInterval: 8)
+        attach(app, "Lost-Connection")
+        XCTAssertFalse(failure(in: app).exists, "The answer can still come")
+        XCTAssertTrue(app.buttons["Sources"].firstMatch.waitForExistence(timeout: 40))
+        XCTAssertFalse(failure(in: app).exists)
+        attach(app, "Answer-After-A-Lost-Connection")
+    }
+    
+    /// Asked half a minute before the app was opened, which closed right after the question.
+    func testAnAnswerSurvivesClosingTheApp() {
+        let app = launch("askClosed")
+        openPastQuestion(in: app)
+        attach(app, "Opened-Again")
+        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nobody has told Jonah yet'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 40))
+        XCTAssertFalse(failure(in: app).exists)
+        attach(app, "Answer-After-Closing")
+    }
+    
+    /// Asked six minutes before: the server doesn't have the answer any more.
+    func testAnAnswerThatIsGoneIsAFailure() {
+        let app = launch("askTooLate")
+        openPastQuestion(in: app)
+        XCTAssertTrue(failure(in: app).waitForExistence(timeout: 20))
+        attach(app, "Too-Late")
+    }
+    
+    private func openPastQuestion(in app: XCUIApplication) {
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Who tells Jonah?'")).firstMatch.tapWhenThere()
+        XCTAssertTrue(app.navigationBars["Past questions"].waitForNonExistence(timeout: 10))
+    }
+    
+    private func failure(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Witly couldn’t answer this'")).firstMatch
+    }
+    
     // MARK: - Slow scrolls in the sheet of a chat
     
     // As in `WitlySlowScrollUITests`: a finger that scrolls slowly must not press the button it started on.

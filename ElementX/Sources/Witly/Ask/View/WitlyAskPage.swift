@@ -143,7 +143,7 @@ struct WitlyAskPage: View {
                 headerButton(\.image, UntranslatedL10n.screenWitlyCreationsTitle) { sheet = .creations }
             }
             headerButton(\.history, UntranslatedL10n.screenWitlyAskPastTitle) { isPastShown = true }
-                // Opening another conversation would lose the answer that is on its way.
+                // The answer that is on its way shows here.
                 .disabled(conversation.isAnswering)
                 .opacity(conversation.isAnswering ? 0.4 : 1)
             headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
