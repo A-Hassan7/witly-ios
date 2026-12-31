@@ -68,6 +68,11 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
         typingMembersSubject.asCurrentValuePublisher()
     }
     
+    // WITLY SEAM (person names)
+    private var witlyTypingUserIDs = [String]()
+    /// Can be set by a test.
+    var witlyHasNewLook = { WitlyRedesign.chatAccent() != nil }
+    
     private let identityStatusChangesSubject = CurrentValueSubject<[IdentityStatusChange], Never>([])
     var identityStatusChangesPublisher: CurrentValuePublisher<[IdentityStatusChange], Never> {
         identityStatusChangesSubject.asCurrentValuePublisher()
@@ -217,7 +222,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
     }
     
     func threadListService() -> RoomThreadListServiceProxyProtocol {
-        RoomThreadListProxy(threadListService: room.threadListService(), eventStringBuilder: eventStringBuilder)
+        RoomThreadListProxy(threadListService: room.threadListService(), eventStringBuilder: eventStringBuilder.witlyMaking(linesOf: self)) // WITLY SEAM (person names)
     }
     
     func loadOrFetchEventDetails(for eventID: String) async -> Result<TimelineEvent, RoomProxyError> {
@@ -812,6 +817,22 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
     private func publishMembers(_ members: [RoomMember]) {
         publishedMembers = members
         membersSubject.value = members.map(RoomMemberProxy.init)
+        // WITLY SEAM (person names): the name as soon as it is there.
+        if witlyHasNewLook(), !witlyTypingUserIDs.isEmpty {
+            witlyUpdateTypingMembers()
+        }
+    }
+    
+    /// WITLY SEAM (person names)
+    private func witlyUpdateTypingMembers() {
+        let platform = WitlyPlatformIdentity.ofRoom(self)
+        let names = witlyTypingUserIDs.map { userID in
+            let member = membersPublisher.value.first { $0.userID == userID }
+            return WitlyPersonName.inChat(member?.displayName, of: userID, isLoaded: member != nil, platform: platform)
+        }
+        if names != typingMembersSubject.value {
+            typingMembersSubject.send(names)
+        }
     }
     
     private func subscribeToTypingNotifications() {
@@ -819,6 +840,12 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
             guard let self else { return }
             
             MXLog.info("Received typing notification update, typingUsers: \(typingUserIDs)")
+            
+            // WITLY SEAM (person names)
+            witlyTypingUserIDs = typingUserIDs
+            if witlyHasNewLook() {
+                return witlyUpdateTypingMembers()
+            }
             
             let typingMembers = typingUserIDs.compactMap { userID in
                 if let member = self.membersPublisher.value.first(where: { $0.userID == userID }) {

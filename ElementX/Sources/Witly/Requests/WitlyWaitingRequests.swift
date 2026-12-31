@@ -15,10 +15,15 @@ struct WitlyWaitingRequests: Equatable {
         /// Nil if there is only a number or an ID, or nothing.
         let name: String?
         let avatarURL: URL?
+        
+        /// Shows the sign for a person, which is the same for everybody.
+        var isSign: Bool {
+            name == nil && avatarURL == nil
+        }
     }
     
     let count: Int
-    /// The newest first.
+    /// Of the newest two, the newest first. Only one if both would be the sign for a person, which would look cut off.
     let faces: [Face]
     /// Whom they are from, if that can be said of all of them.
     let senders: [String]
@@ -36,7 +41,8 @@ struct WitlyWaitingRequests: Equatable {
     init?(_ rooms: [HomeScreenRoom], hidesInviteAvatars: Bool = false) {
         guard !rooms.isEmpty else { return nil }
         count = rooms.count
-        faces = rooms.prefix(2).map { Face($0, hidesInviteAvatars: hidesInviteAvatars) }
+        let newest = rooms.prefix(2).map { Face($0, hidesInviteAvatars: hidesInviteAvatars) }
+        faces = newest.allSatisfy(\.isSign) ? Array(newest.prefix(1)) : newest
         let senders = rooms.count > 2 ? [] : rooms.compactMap(Self.sender)
         self.senders = senders.count == rooms.count ? senders : []
     }

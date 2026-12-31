@@ -69,6 +69,17 @@ extension KnockRequestProxyProtocol {
     }
 }
 
+/// The banner in a group for those who ask to join. In the new look it says what the page behind it says, and no ID.
+extension KnockRequestInfo {
+    func witlyShownName(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String {
+        isNewLook ? WitlyPersonName.shown(displayName, of: userID) : displayName ?? userID
+    }
+    
+    func witlyShownID(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String? {
+        isNewLook || displayName == nil ? nil : userID
+    }
+}
+
 extension RoomMemberDetails {
     var witlyName: String {
         // Not `UserProfile(member:)`, which has no name for somebody who is banned.

@@ -321,3 +321,27 @@ nonisolated extension WitlyPlatformIdentity {
         return platforms.count == 1 ? platforms.first ?? .unknown : .unknown
     }
 }
+
+extension RoomTimelineItemFactoryProtocol {
+    /// The same, and it knows the app of the room: for what a bridge reports, and for the names of people.
+    func witlyMaking(rowsOf roomProxy: JoinedRoomProxyProtocol) -> RoomTimelineItemFactoryProtocol {
+        guard var factory = self as? RoomTimelineItemFactory else { return self }
+        factory.witlyPlatform = .ofRoom(roomProxy)
+        return factory
+    }
+}
+
+extension RoomEventStringBuilder {
+    /// The same for a line about an event of the room.
+    func witlyMaking(linesOf roomProxy: JoinedRoomProxyProtocol) -> RoomEventStringBuilder {
+        var builder = self
+        builder.witlyPlatform = .ofRoom(roomProxy)
+        return builder
+    }
+}
+
+extension WitlyPlatformIdentity {
+    static func ofRoom(_ roomProxy: JoinedRoomProxyProtocol) -> WitlyPlatformIdentity {
+        .ofRoom(creators: roomProxy.infoPublisher.value.creators, ownUserID: roomProxy.ownUserID)
+    }
+}
