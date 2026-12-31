@@ -173,6 +173,10 @@
 "screen_witly_settings_privacy" = "Privacy and lock";
 "screen_witly_settings_help" = "Help and about";
 "screen_witly_settings_apps_connected" = "%1$d connected";
+/* No app is connected. */
+"screen_witly_settings_apps_none" = "None yet";
+/* The apps that are set up are away for a moment, and none is connected. */
+"screen_witly_settings_apps_reconnecting" = "Reconnecting";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_settings_app_stopped" = "%1$@ stopped";
 "screen_witly_settings_app_setup_needed" = "Setup needed";
@@ -181,6 +185,8 @@
 "screen_witly_settings_blocked" = "Blocked";
 "screen_witly_settings_muted_count" = "%1$d muted";
 "screen_witly_settings_pin" = "PIN";
+"screen_witly_settings_lock_on" = "Lock on";
+"screen_witly_settings_lock_off" = "Lock off";
 "screen_witly_settings_code_saved" = "Saved";
 "screen_witly_settings_code_needed" = "Code needed";
 /* Witly made a recovery code, but could not make sure that it is saved on this phone. */

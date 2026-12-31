@@ -79,6 +79,32 @@ final class WitlyMadeUpBoardNotConfirmedScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// A new user, without an app and without a lock.
+final class WitlyMadeUpBoardNoAppsScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardNoApps"
+    }
+    
+    override var parameters: WitlyBoardCoordinatorParameters {
+        WitlyMadeUp.boardParameters(hasLock: false)
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([:]))]) { $1 }
+    }
+}
+
+/// The only app is away for a moment.
+final class WitlyMadeUpBoardReconnectingScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardReconnecting"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .reconnecting]))]) { $1 }
+    }
+}
+
 /// What a tap on "2 things need you" opens.
 class WitlyMadeUpBoardNeedsSheetScreen: WitlyMadeUpScreen {
     override class var name: String {

@@ -102,7 +102,8 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
-                Button(L10n.screenSignoutSaveRecoveryKeyActionContinue, role: .destructive) {
+                // WITLY SEAM (log-out question)
+                Button(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) {
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))

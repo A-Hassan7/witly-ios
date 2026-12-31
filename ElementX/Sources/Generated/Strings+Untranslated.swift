@@ -911,13 +911,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenSignoutKeyBackupDisabledSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_key_backup_disabled_subtitle") }
     /// Make sure you always have access to another verified device or your recovery code to avoid losing your encrypted chat history.
     internal static var screenSignoutOtherVerifiedDeviceDialogContent: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_other_verified_device_dialog_content") }
-    /// Check your recovery code
+    /// Check my recovery code
     internal static var screenSignoutSaveRecoveryKeyActionCheck: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_action_check") }
-    /// Create new recovery code
+    /// Get a new code
     internal static var screenSignoutSaveRecoveryKeyActionGenerate: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_action_generate") }
-    /// This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.
+    /// This is your only device. You’ll need the code to open your old messages when you sign in again.
     internal static var screenSignoutSaveRecoveryKeySubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_subtitle") }
-    /// Make sure you have access to your recovery code before removing this device
+    /// Do you have your recovery code?
     internal static var screenSignoutSaveRecoveryKeyTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_title") }
     /// %1$@ changed the chat picture
     internal static func stateEventRoomAvatarChanged(_ p1: Any) -> String {
@@ -2687,6 +2687,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlySettingsAppsConnected(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_apps_connected", p1)
     }
+    /// None yet
+    internal static var screenWitlySettingsAppsNone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_apps_none") }
+    /// Reconnecting
+    internal static var screenWitlySettingsAppsReconnecting: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_apps_reconnecting") }
     /// Blocked
     internal static var screenWitlySettingsBlocked: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked") }
     /// Nobody blocked
@@ -2747,6 +2751,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsLockChange: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_lock_change") }
     /// You’ll be asked each time you return. Three wrong PINs log you out.
     internal static var screenWitlySettingsLockMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_lock_message") }
+    /// Lock off
+    internal static var screenWitlySettingsLockOff: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_lock_off") }
+    /// Lock on
+    internal static var screenWitlySettingsLockOn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_lock_on") }
     /// Witly is locked
     internal static var screenWitlySettingsLockTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_lock_title") }
     /// Locked

@@ -71,7 +71,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         let (deviceRemoval, _) = makeViewModel(presentationContext: .deviceRemoval)
         
         #expect(standard.context.viewState.completionButtonTitle == L10n.actionDone)
-        #expect(deviceRemoval.context.viewState.completionButtonTitle == L10n.screenSignoutSaveRecoveryKeyActionContinue)
+        #expect(deviceRemoval.context.viewState.completionButtonTitle == UntranslatedL10n.screenWitlyAccountLogoutTitle) // WITLY SEAM (log-out question)
     }
     
     /// WITLY SEAM (log-out question): Element goes on to remove the device at once, and has no way back.
