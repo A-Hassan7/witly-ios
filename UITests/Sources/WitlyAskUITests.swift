@@ -113,9 +113,24 @@ final class WitlyAskUITests: XCTestCase {
         
         let question = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
         XCTAssertTrue(question.waitForExistence(timeout: 10))
-        checkSlowScroll(app, from: question, isAtEnd: false)
+        // A finger that moves less than about 10 points in half a second counts as holding, which opens the menu of the question.
+        checkSlowScroll(app, from: question, isAtEnd: false, duration: 0.8, menuItem: menuItem(in: app))
         question.tap()
         XCTAssertTrue(app.buttons["Sources"].firstMatch.waitForExistence(timeout: 10), "A tap still opens it")
+    }
+    
+    func testHoldingAPastQuestionOpensItsMenu() {
+        let app = launch("chat")
+        openAsk(in: app)
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        
+        let question = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        XCTAssertFalse(menuItem(in: app).exists)
+        question.press(forDuration: 1)
+        XCTAssertTrue(menuItem(in: app).waitForExistence(timeout: 5))
+        attach(app, "Menu-Of-A-Past-Question")
+        XCTAssertFalse(app.buttons["Sources"].firstMatch.exists, "Holding doesn't open the question")
     }
     
     // MARK: - Helpers
@@ -133,8 +148,14 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 10))
     }
     
-    /// Moves the finger by less than the height of a button, in one and a half seconds. Either button opens another page when it is pressed.
-    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool) {
+    /// In the menu of a past question. The button beside each question is called "Delete question".
+    private func menuItem(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Delete"].firstMatch
+    }
+    
+    /// Moves the finger by less than the height of a button, in `duration` seconds. Either button opens another page when it is pressed.
+    /// `menuItem` is in the menu that the button has for a finger that holds still.
+    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool, duration: Double = 1.5, menuItem: XCUIElement? = nil) {
         for distance in [34, 60] as [CGFloat] {
             // Quickly, which presses nothing. The other way it would close the sheet.
             for _ in 0..<4 where isAtEnd {
@@ -149,9 +170,13 @@ final class WitlyAskUITests: XCTestCase {
             let before = button.frame.minY
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
-                        withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
+                        withVelocity: .init(distance / duration), thenHoldForDuration: 0)
             Thread.sleep(forTimeInterval: 1.5)
             attach(app, "Slow-Scroll-\(Int(distance))")
+            if let menuItem, menuItem.exists {
+                XCTFail("Scrolling by \(Int(distance)) points opened the menu of \(button)")
+                return
+            }
             guard button.exists, button.isHittable else {
                 XCTFail("Scrolling by \(Int(distance)) points pressed \(button)")
                 return
