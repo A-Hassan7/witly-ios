@@ -351,8 +351,6 @@ struct WitlyBoardRowText: View {
                     Text(note)
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
-                        // It may take several lines, so only the title says how much room the words need beside the value.
-                        .frame(idealWidth: value == nil || dynamicTypeSize.isAccessibilitySize ? nil : 0, maxWidth: .infinity, alignment: .leading)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -377,7 +375,7 @@ nonisolated struct WitlyRowTextLayout: Layout {
     /// A stack would offer the value only half of the row, however short the title is. Here it gets all that the title leaves. A long
     /// title still goes on to a second line beside a value that takes less than half.
     /// - Parameters:
-    ///   - title: how wide the title is on one line.
+    ///   - title: how wide the title is on one line, or its note if that is wider.
     ///   - value: how wide the value is on one line.
     static func fitsBeside(title: CGFloat, value: CGFloat, in width: CGFloat) -> Bool {
         let room = width - beside
@@ -400,7 +398,7 @@ nonisolated struct WitlyRowTextLayout: Layout {
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let words = subviews.first else { return }
-        guard subviews.count > 1 else { return words.place(at: bounds.origin, proposal: .init(bounds.size)) }
+        guard subviews.count > 1 else { return words.place(at: bounds.origin, proposal: proposal) }
         if isBeside(subviews, in: bounds.width) {
             let value = subviews[1].sizeThatFits(.unspecified).width
             words.place(at: .init(x: bounds.minX, y: bounds.midY), anchor: .leading,
