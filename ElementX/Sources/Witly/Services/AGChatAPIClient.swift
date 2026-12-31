@@ -497,6 +497,18 @@ nonisolated struct AGChatAPIClient: Sendable {
         return statusCode == 204 ? nil : try Self.jsonDecoder.decode(IdeasResponse.self, from: data).streamKey
     }
     
+    /// Asks for an idea because the user opened the Make sheet for this kind and Witly had none ready. It uses none of their credits. Asked
+    /// again, the server gives the same look until there is a newer message. The answer is that of `postIdeas(repliesID:isRefresh:)`.
+    func postIdeas(roomID: String, kind: WitlyCreationKind) async throws -> String? {
+        do {
+            let (data, statusCode) = try await send("/ideas", method: "POST", body: ["room_id": roomID, "kind": kind.rawValue, "asked": true])
+            return statusCode == 204 ? nil : try Self.jsonDecoder.decode(IdeasResponse.self, from: data).streamKey
+        } catch let error as AGChatAPIError where error.status == 422 {
+            // A server that only looks beside replies.
+            return nil
+        }
+    }
+    
     /// The set of active prompts (+ the features/style-controls they expose). Used to render the
     /// Witly Settings tab's style controls from backend-owned metadata rather than a hardcoded roster.
     func getCatalog() async throws -> WitlyCatalogResponse {

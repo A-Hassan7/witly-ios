@@ -21,6 +21,9 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(make.waitForExistence(timeout: 10))
         let line = app.staticTexts["witly-make-line"].firstMatch
         XCTAssertFalse(line.exists, "Nothing is missing before Make is tapped.")
+        let empty = app.textFields["witly-make-prompt"].firstMatch
+        XCTAssertEqual(empty.label, "Describe the meme")
+        XCTAssertTrue([empty.placeholderValue, empty.value as? String].contains("Describe the meme…"), "\(empty.value ?? "")")
         attach(app, "Make-Empty")
         
         make.tap()

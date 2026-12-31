@@ -106,11 +106,15 @@
 "screen_witly_create_sheet_title" = "Make a %1$@";
 /* The same, for VoiceOver */
 "screen_witly_create_sheet_title_change" = "Make a %1$@, change type";
-"screen_witly_create_sheet_scene" = "Describe the scene";
-"screen_witly_create_sheet_scene_placeholder" = "A singer in a red cape…";
 /* A kind in small letters, such as "Describe the picture". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_describe" = "Describe the %1$@";
 "screen_witly_create_sheet_describe_placeholder" = "Describe the %1$@…";
+/* The same while Witly looks for an idea that would be filled in there. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_describe_or_wait" = "Describe the %1$@, or wait for an idea…";
+/* Below the mascot in place of the first picture, while Witly looks for an idea */
+"screen_witly_create_sheet_looking" = "Looking…";
+/* VoiceOver says it then */
+"screen_witly_create_sheet_looking_spoken" = "Looking for an idea";
 /* Ideas to start from: what stands below the picture, what is to be seen, and the words on the meme */
 "screen_witly_create_sheet_idea_cat" = "Not today";
 "screen_witly_create_sheet_idea_cat_scene" = "A grumpy cat that refuses to leave the sofa.";
@@ -184,6 +188,8 @@
 "screen_witly_create_sheet_already_made_message" = "It finished before you could stop it. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_message_charged" = "It finished before you could stop it, and it used AI credits. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_title" = "Already made";
+/* VoiceOver says it when an idea of Witly comes while the sheet is open and is filled in by itself. */
+"screen_witly_create_sheet_idea_filled_in" = "Idea filled in";
 /* A short notice in the chat, after the sheet of an idea closed by itself. */
 "screen_witly_create_sheet_idea_gone" = "That idea is gone.";
 "screen_witly_creations_kind_meme" = "Meme";

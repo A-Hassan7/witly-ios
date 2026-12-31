@@ -202,6 +202,17 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Since when a card is gone that went by itself.
     private var cardWentAt = Date.distantPast
     private var ideasTask: Task<Void, Never>?
+    /// Witly looks for ideas beside the round that is there now, and more can come.
+    @Published private var isLookingForIdeas = false
+    /// What `ideasTask` reads. Nil once Witly has said all of its ideas, or that it has none. Unlike `isLookingForIdeas`
+    /// it stays when the connection broke, so that coming back to the chat asks again.
+    private var ideaLook: WitlyIdeaLook?
+    /// The Make sheet was opened without an idea, and shows that Witly looks for one.
+    @Published private(set) var isLookingForMakeSheet = false
+    private var makeSheetLookTask: Task<Void, Never>?
+    private var makeSheetLookLimitTask: Task<Void, Never>?
+    /// How long the sheet shows it. What comes later is a late idea like any other.
+    var makeSheetLookLimit = Duration.seconds(20)
     private var endOfCardsTask: Task<Void, Never>?
     /// The latest round had cards that this build can't show.
     private var hasSkippedCards = false
@@ -514,6 +525,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             leaveRound()
         }
         roundReplyID = replyID
+        let isSameRound = latestRound.replyTo?.eventID == replyTo?.eventID && !isRoundOver && ideaCard?.isDone != true
+        let ideas = isSameRound ? latestRound.ideas : []
         if replyTo == nil {
             // First, as it counts as answered then. If this round fails, those from before it must not come back.
             forgetKeptIfOutdated()
@@ -528,7 +541,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         if !latestRound.moods.isEmpty {
             knownMoods = latestRound.moods
         }
-        latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
+        var newRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
+        newRound.keepAsked(ideas)
+        latestRound = newRound
         ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: hasNews)
         if !isAutomatic {
             ideaCard?.openToThink()
@@ -550,13 +565,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             let styleValues = styleValues
             let asked = WitlyAskedRound(answer: Task { [service, roomID] in
                 try await service.generate(context: context, roomID: roomID, customIntent: draftText, replyTo: replyTo, styleControls: styleValues)
-            }, askedAt: now(), request: customIntent, replyTo: replyTo, chat: watcher.moment)
+            }, askedAt: now(), request: customIntent, replyTo: replyTo, chat: watcher.moment, isAutomatic: isAutomatic)
             askedRound = asked
             do {
                 let round = try await asked.answer.value
                 guard !Task.isCancelled else { return }
                 paidRound = .init(streamKey: round.streamKey, askedAt: now())
-                lookForIdeas(besideReplies: round.requestID, isRefresh: !isAutomatic)
+                lookForIdeas(.init(repliesID: round.requestID, isRefresh: !isAutomatic, askedAt: asked.askedAt))
                 try await read(round.events)
             } catch {
                 roundFailed(with: error)
@@ -566,15 +581,21 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The server makes what it was asked for all the same, so this keeps it for when the user is back.
     private func leaveRound() {
+        let look = latestRound.phase == .ready ? ideaLook : nil
+        if let look, latestRound.replyTo == nil, !isOff {
+            assistant.keptRounds.keep(look, in: roomID)
+        }
         guard ideaCard != nil, !isOff else { return cancelRound() }
         var round = askedRound
         round?.ideaUsedAfter = ideaUsedAfter
+        round?.ideas = latestRound.ideas
         var ideas = Array(paidIdeas.values)
         if round == nil {
             // They need the round that they are for.
             ideas = latestRound.phase == .ready ? ideas : []
             for index in ideas.indices {
                 ideas[index].round = latestRound
+                ideas[index].look = look
                 ideas[index].ideaUsedAfter = ideaUsedAfter
             }
         }
@@ -616,10 +637,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         ideaCard.roundStarted(isAsked: isAsked && asked.mood == nil, isForNews: false)
         ideaUsedAfter = asked.ideaUsedAfter
         if let mood = asked.mood, let round = asked.round {
-            return bringBack(round, for: mood, isAsked: isAsked, card: ideaCard)
+            return bringBack(round, for: mood, look: asked.look, isAsked: isAsked, card: ideaCard)
         }
         askedRound = asked
-        latestRound = WitlyRoomSuggestionsState(phase: .generating, request: asked.request, replyTo: replyTarget)
+        var round = WitlyRoomSuggestionsState(phase: .generating, request: asked.request, replyTo: replyTarget)
+        round.keepAsked(asked.ideas)
+        latestRound = round
         if isAsked {
             ideaCard.openToThink()
         }
@@ -629,6 +652,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 let round = try await asked.answer.value
                 guard !Task.isCancelled else { return }
                 paidRound = .init(streamKey: round.streamKey, askedAt: asked.askedAt)
+                lookForIdeas(.init(repliesID: round.requestID, isRefresh: !asked.isAutomatic, askedAt: asked.askedAt))
                 try await read(events(of: asked, streamKey: round.streamKey))
             } catch {
                 roundFailed(with: error)
@@ -647,11 +671,14 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// A round that was done, with one more idea that wasn't.
     /// - Returns: false if all its ideas have ended meanwhile.
-    private func bringBack(_ round: WitlyRoomSuggestionsState, for mood: WitlyMood, isAsked: Bool, card: WitlyIdeaCard) -> Bool {
+    private func bringBack(_ round: WitlyRoomSuggestionsState, for mood: WitlyMood, look: WitlyIdeaLook?, isAsked: Bool, card: WitlyIdeaCard) -> Bool {
         latestRound = round
         latestRound.replyTo = replyTarget
         hideEndedCards()
         guard latestRound.phase == .ready else { return false }
+        if let look {
+            lookForIdeas(look)
+        }
         makeOneMore(in: mood, isAsked: false)
         if isAsked {
             card.openWithRoom()
@@ -691,9 +718,16 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         WitlyLog.info("suggestions: \(kept.round.suggestions.count) from before for room \(roomID)")
         ideaUsedAfter = kept.ideaUsedAfter
         isRoundOver = false
+        // A newer round that came to nothing can still have its look, and those ideas aren't for this one.
+        ideasTask?.cancel()
+        ideaLook = nil
+        isLookingForIdeas = false
         latestRound = kept.round
         hideEndedCards()
         isRoundFromBefore = latestRound.phase == .ready
+        if isRoundFromBefore, let look = kept.look {
+            lookForIdeas(look)
+        }
     }
     
     /// Someone wrote since, whoever has the last word now, or the user sent one of the ideas after they had left with it as a draft.
@@ -913,13 +947,26 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Witly's ideas for the Make sheet, the best first. Unlike `peekingIdeas` they are there without the card too, as the sheet is also opened
     /// from a menu. They stay and go with the replies of their round.
     var ideasToMake: [WitlyIdea] {
-        guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, !ideaCard.isDone, !isRoundOver, !isOff else { return [] }
-        return state.ideas.filter { canBeMade($0) }
+        hasPlaceForIdeasToMake ? state.ideas.filter { canBeMade($0) } : []
     }
     
-    /// What the Make sheet is filled in with for this kind. Nil if Witly has no such idea for this chat.
+    private var hasPlaceForIdeasToMake: Bool {
+        guard let ideaCard else { return false }
+        return ideaCard.offersMaking && !ideaCard.hasWarning && !ideaCard.isDone && !isRoundOver && !isOff
+    }
+    
+    /// What the Make sheet is filled in with for this kind: the best idea of that kind. Without one a picture or a video takes the best of any
+    /// kind, as a tap on its picture there does. A meme doesn't, as it needs the words too. Nil if Witly has none that fits.
     func ideaToFillIn(for kind: WitlyCreationKind) -> WitlyIdea? {
-        ideasToMake.first { $0.format.kind == kind }
+        let ideas = ideasToMake
+        return ideas.first { $0.format.kind == kind } ?? (kind == .meme ? nil : ideas.first)
+    }
+    
+    /// The same for a sheet that was opened without one and is still untouched. One of another kind waits until Witly has said all of them, as
+    /// they come one after the other and the next can be of this kind.
+    func lateIdeaToFillIn(for kind: WitlyCreationKind) -> WitlyIdea? {
+        guard let idea = ideaToFillIn(for: kind), idea.format.kind == kind || !(isLookingForIdeas || isLookingForMakeSheet) else { return nil }
+        return idea
     }
     
     func canBeMade(_ idea: WitlyIdea) -> Bool {
@@ -929,9 +976,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         return assistant.creations.makeKinds?.contains { $0.id == kind } ?? true
     }
     
-    /// Opens the Make sheet, filled in with an idea for that kind if there is one. Nothing is made or charged before Make there.
+    /// Opens the Make sheet, filled in with an idea for that kind if there is one. Without one Witly looks for it. Nothing is made or charged
+    /// before Make there.
     func make(_ kind: WitlyCreationKind) {
         guard draftToMake == nil else { return }
+        // First, so that the sheet comes up with it.
+        lookForMakeSheet(kind)
         draftToMake = .init(scope: .room(id: roomID), kind: kind)
     }
     
@@ -978,7 +1028,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         generationTask?.cancel()
         hasSkippedCards = false
         roundReplyID = replyID
-        latestRound = WitlyRoomSuggestionsState(phase: .generating, request: latestRound.request, replyTo: latestRound.replyTo)
+        var round = WitlyRoomSuggestionsState(phase: .generating, request: latestRound.request, replyTo: latestRound.replyTo)
+        round.keepAsked(latestRound.ideas)
+        latestRound = round
         ideaCard?.roundStarted(isAsked: true, isForNews: false)
         ideaCard?.openToThink()
         generationTask = Task { [weak self] in
@@ -1329,26 +1381,93 @@ extension WitlyRoomSuggestionsViewModel {
         creditsTask?.cancel()
         generationTask?.cancel()
         ideasTask?.cancel()
+        isLookingForIdeas = false
+        ideaLook = nil
+        makeSheetLookTask?.cancel()
+        makeSheetLookTask = nil
+        makeSheetLookLimitTask?.cancel()
+        isLookingForMakeSheet = false
         endOneMore()
     }
     
-    /// Beside the replies, which never wait for this. When it fails there are simply no ideas.
-    private func lookForIdeas(besideReplies repliesID: String, isRefresh: Bool) {
+    /// Beside the replies, which never wait for this. When it fails there are simply no ideas. Also when the user is back in the chat that they
+    /// left meanwhile.
+    private func lookForIdeas(_ look: WitlyIdeaLook) {
         // Without the Make sheet the new look has no place for them, and beside a warning they show nowhere.
-        guard ideaCard?.offersMaking != false, ideaCard?.hasWarning != true else { return }
+        guard ideaCard?.offersMaking != false, ideaCard?.hasWarning != true, look.canBeAsked(at: now()) else { return }
+        ideaLook = look
+        isLookingForIdeas = true
         ideasTask = Task { [weak self, ideasService] in
             do {
-                for try await idea in ideasService.ideas(besideReplies: repliesID, isRefresh: isRefresh) {
+                for try await idea in ideasService.ideas(besideReplies: look.repliesID, isRefresh: look.isRefresh) {
                     guard !Task.isCancelled, let self else { return }
                     WitlyLog.info("ideas: received a \(idea.format)")
                     guard canShow(idea) else { continue }
                     latestRound.add(idea)
                     hideEndedCards()
                 }
+                guard !Task.isCancelled else { return }
+                self?.ideaLook = nil
             } catch {
                 guard !Task.isCancelled else { return }
                 WitlyLog.warning("ideas: failed: \(type(of: error))")
             }
+            guard !Task.isCancelled else { return }
+            self?.isLookingForIdeas = false
+        }
+    }
+    
+    /// One look until there is a new message. If Witly still looks beside the replies, that one comes first, and is enough if it finds something.
+    private func lookForMakeSheet(_ kind: WitlyCreationKind) {
+        // Without credits the server doesn't look, and that must not count as having looked.
+        guard hasPlaceForIdeasToMake, !assistant.credits.isUsedUp, state.phase == .ready || state.phase == .streaming, ideaToFillIn(for: kind) == nil,
+              ideasToMake.count < WitlyMakeIdea.count, makeSheetLookTask != nil || isLookingForIdeas || canLookForMakeSheet else { return }
+        isLookingForMakeSheet = true
+        makeSheetLookLimitTask?.cancel()
+        makeSheetLookLimitTask = Task { [weak self, makeSheetLookLimit] in
+            try? await Task.sleep(for: makeSheetLookLimit)
+            guard !Task.isCancelled else { return }
+            self?.isLookingForMakeSheet = false
+        }
+        // It goes on when the sheet is closed, and the sheet can be open again by now.
+        guard makeSheetLookTask == nil else { return }
+        makeSheetLookTask = Task { [weak self, ideasTask] in
+            await ideasTask?.value
+            guard !Task.isCancelled else { return }
+            await self?.askForMakeSheet()
+            guard !Task.isCancelled, let self else { return }
+            makeSheetLookTask = nil
+            makeSheetLookLimitTask?.cancel()
+            isLookingForMakeSheet = false
+        }
+    }
+    
+    private var canLookForMakeSheet: Bool {
+        assistant.makeSheetLooks.moment(in: roomID).map { watcher.hasNewMessages(since: $0) } ?? true
+    }
+    
+    private func askForMakeSheet() async {
+        // Not for a sheet that was closed meanwhile, or has waited long enough. It can be another one than at first, and the look beside the
+        // replies can have filled both places, or the replies used up the credits.
+        guard isLookingForMakeSheet, let kind = draftToMake?.kind, canLookForMakeSheet, hasPlaceForIdeasToMake, !assistant.credits.isUsedUp,
+              ideaToFillIn(for: kind) == nil, ideasToMake.count < WitlyMakeIdea.count else { return }
+        let moment = watcher.moment
+        do {
+            for try await idea in ideasService.ideas(for: kind, in: roomID) {
+                guard !Task.isCancelled else { return }
+                WitlyLog.info("ideas: received a \(idea.format) for the Make sheet")
+                guard canShow(idea) else { continue }
+                var idea = idea
+                idea.isAsked = true
+                latestRound.add(idea)
+                hideEndedCards()
+            }
+            guard !Task.isCancelled else { return }
+            assistant.makeSheetLooks.looked(in: roomID, at: moment)
+        } catch {
+            // Without a connection, or when it failed, Witly hasn't looked, so the next sheet can ask again.
+            guard !Task.isCancelled else { return }
+            WitlyLog.warning("ideas: failed for the Make sheet: \(type(of: error))")
         }
     }
     
@@ -1457,8 +1576,10 @@ extension WitlyRoomSuggestionsViewModel {
         // Its idea would have no round to go into, and "Try again" is for the round now.
         endOneMore()
         failedMood = nil
-        latestRound = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
-                                                request: latestRound.request, replyTo: latestRound.replyTo)
+        var round = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
+                                              request: latestRound.request, replyTo: latestRound.replyTo)
+        round.keepAsked(latestRound.ideas)
+        latestRound = round
         ideaCard?.roundEnded(with: isOutOfCredits ? .outOfCredits : .failed)
         if isOutOfCredits {
             ideaCard?.putLowCreditsAway()
