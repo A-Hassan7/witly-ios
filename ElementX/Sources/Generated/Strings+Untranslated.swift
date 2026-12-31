@@ -220,6 +220,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Ask about this chat
     internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
+    /// Back online
+    internal static var screenWitlyChatBackOnline: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_back_online") }
     /// This chat is a continuation of another chat
     internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_continuation_message") }
     /// Crop

@@ -115,13 +115,31 @@ struct WitlyChatSignalTests {
         chat.server.send(.unreachable)
         chat.network.send(.reachable)
         try await waitUntil { chat.announced == ["No signal", "Server unreachable"] }
-        // The end of it is told once, whether chats are being caught up on or not.
+        // Not before chats are caught up on, which isn't told itself.
         chat.loading.send(.loading)
         chat.server.send(.reachable)
         try await waitUntil { chat.connection.shown == .syncing }
+        #expect(chat.announced == ["No signal", "Server unreachable"])
         chat.loading.send(.notLoading)
         try await waitUntil { chat.connection.shown == nil }
-        #expect(chat.announced == ["No signal", "Server unreachable", "Priya, WhatsApp"])
+        #expect(chat.announced == ["No signal", "Server unreachable", "Back online"])
+        // Catching up once more has nothing to do with that.
+        chat.loading.send(.loading)
+        try await waitUntil { chat.connection.shown == .syncing }
+        chat.loading.send(.notLoading)
+        try await waitUntil { chat.connection.shown == nil }
+        #expect(chat.announced == ["No signal", "Server unreachable", "Back online"])
+        withExtendedLifetime(bar) { }
+    }
+    
+    @Test("\"Back online\" is only spoken: the line has the app again")
+    func backOnlineIsNotShown() async throws {
+        let chat = Followed(network: .unreachable)
+        let bar = try Bar(place: chat.connection.place)
+        chat.network.send(.reachable)
+        try await waitUntil { chat.announced == ["Back online"] }
+        #expect(line(chat.connection.shown).text == "WhatsApp")
+        #expect(line(chat.connection.shown).spoken == "WhatsApp")
         withExtendedLifetime(bar) { }
     }
     
@@ -130,6 +148,8 @@ struct WitlyChatSignalTests {
         let chat = Followed()
         chat.network.send(.unreachable)
         try await waitUntil { chat.connection.shown == .noSignal }
+        chat.network.send(.reachable)
+        try await waitUntil { chat.connection.shown == nil }
         #expect(chat.announced.isEmpty)
     }
     
@@ -235,7 +255,7 @@ struct WitlyChatSignalTests {
             let clientProxy = ClientProxyMock(.init())
             clientProxy.homeserverReachabilityPublisher = self.server.asCurrentValuePublisher()
             clientProxy.loadingStatePublisher = self.loading.asCurrentValuePublisher()
-            connection.follow(network: NetworkMonitorMock(.init(reachabilityPublisher: self.network.asCurrentValuePublisher())), clientProxy: clientProxy) { "Priya, WhatsApp" }
+            connection.follow(network: NetworkMonitorMock(.init(reachabilityPublisher: self.network.asCurrentValuePublisher())), clientProxy: clientProxy)
             cancellable = connection.$shown.sink { [weak self] in self?.history.append($0) }
         }
     }

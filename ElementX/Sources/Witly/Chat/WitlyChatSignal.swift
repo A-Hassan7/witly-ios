@@ -78,7 +78,8 @@ final class WitlyChatConnection: ObservableObject {
     private var latest: WitlyConnectionTrouble?
     private var waiting: Task<Void, Never>?
     private var following: AnyCancellable?
-    private var spokenTitle: () -> String = { "" }
+    /// The line said that the signal or the server is gone, and VoiceOver hasn't been told the end of it.
+    private var hasSaidOutage = false
     
     /// - Parameter pause: how long something has to last before the line says it, where saying it at once would only flicker.
     init(places: WitlyInboxesOnScreen = WitlyNoSignal.chats, pause: Duration = .seconds(1), announce: @escaping (String) -> Void = WitlyChatConnection.announce) {
@@ -87,9 +88,7 @@ final class WitlyChatConnection: ObservableObject {
         self.announce = announce
     }
     
-    /// - Parameter spokenTitle: the name and the app, which VoiceOver says once all is well again.
-    func follow(network: NetworkMonitorProtocol, clientProxy: ClientProxyProtocol, spokenTitle: @escaping () -> String) {
-        self.spokenTitle = spokenTitle
+    func follow(network: NetworkMonitorProtocol, clientProxy: ClientProxyProtocol) {
         let network = network.reachabilityPublisher
         let server = clientProxy.homeserverReachabilityPublisher
         let loading = clientProxy.loadingStatePublisher
@@ -121,15 +120,21 @@ final class WitlyChatConnection: ObservableObject {
     
     private func show(_ new: WitlyConnectionTrouble?) {
         guard new != shown else { return }
-        let wasOutage = shown?.isOutage == true
         shown = new
+        let isBack = new == nil && hasSaidOutage
+        if new == nil {
+            hasSaidOutage = false
+        } else if new?.isOutage == true {
+            hasSaidOutage = true
+        }
         
         // Element's messages are announced, but stay away while the name can be seen. Anywhere else they still do it.
         guard place.isSeen else { return }
         if let new, new.isOutage {
             announce(new.text)
-        } else if wasOutage {
-            announce(spokenTitle())
+        } else if isBack {
+            // Only spoken: the line says the app again. Not while chats are still being caught up on.
+            announce(UntranslatedL10n.screenWitlyChatBackOnline)
         }
     }
     
@@ -142,10 +147,7 @@ final class WitlyChatConnection: ObservableObject {
 
 extension WitlyRoomSuggestionsViewModel {
     func followConnection(network: NetworkMonitorProtocol, clientProxy: ClientProxyProtocol) {
-        connection.follow(network: network, clientProxy: clientProxy) { [weak self] in
-            guard let self else { return "" }
-            return [room.name, platform.displayName].compactMap(\.self).joined(separator: ", ")
-        }
+        connection.follow(network: network, clientProxy: clientProxy)
     }
 }
 
