@@ -427,8 +427,7 @@ struct WitlyAskPage: View {
                 tappedSource = source
             }
         case .creations:
-            WitlyCreationsScreen(assistant: assistant, roomID: conversation.creationsRoomID, recipientName: room?.name,
-                                 isFromAskWitly: true) { self.sheet = nil }
+            WitlyCreationsScreen(assistant: assistant, roomID: conversation.creationsRoomID, recipientName: room?.name) { self.sheet = nil }
         }
     }
 }

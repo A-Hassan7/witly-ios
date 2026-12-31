@@ -41,7 +41,8 @@ struct WitlySuggestionsBarContainer: View {
         }
         .sheet(item: $viewModel.photoToMakeFrom) { photo in
             if photo.quote != nil {
-                WitlyMakeFromMessageSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, message: photo)
+                WitlyMakeFromMessageSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, message: photo, ideas: viewModel.peekingIdeas,
+                                          onIdeaOver: { viewModel.removeIdea($0) })
             } else {
                 WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,
                                          recipientName: viewModel.room.name, loadPhoto: photo.load)

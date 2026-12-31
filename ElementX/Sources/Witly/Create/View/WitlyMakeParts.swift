@@ -131,8 +131,9 @@ struct WitlyMakeNotice: View {
 struct WitlyMakeFormNotice: View {
     let form: WitlyMakeForm
     let kind: WitlyMakeKind
-    let onCredits: () -> Void
-    let onCreations: () -> Void
+    /// Nil on a page that only says what is wrong.
+    let onCredits: (() -> Void)?
+    let onCreations: (() -> Void)?
     
     var body: some View {
         if let notice = form.notice, !WitlyMakeNews.says(notice) {
@@ -151,7 +152,7 @@ struct WitlyMakeFormNotice: View {
     
     private func action(for notice: WitlyMakeForm.Notice) -> WitlyMakeNotice.Action? {
         switch notice {
-        case .problem(.outOfCredits): .init(title: UntranslatedL10n.screenWitlyCreditsAction, perform: onCredits)
+        case .problem(.outOfCredits): onCredits.map { .init(title: UntranslatedL10n.screenWitlyCreditsAction, perform: $0) }
         default: nil
         }
     }

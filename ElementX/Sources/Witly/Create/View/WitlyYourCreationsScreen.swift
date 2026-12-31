@@ -9,7 +9,6 @@ import SwiftUI
 struct WitlyYourCreationsScreen: View {
     let assistant: WitlyAssistant
     let roomID: String?
-    let isFromAskWitly: Bool
     let onClose: () -> Void
     
     @State private var openedID: WitlyCreation.ID?
@@ -19,10 +18,9 @@ struct WitlyYourCreationsScreen: View {
         assistant.creations
     }
     
-    init(assistant: WitlyAssistant, roomID: String?, isFromAskWitly: Bool = false, openedID: WitlyCreation.ID?, onClose: @escaping () -> Void) {
+    init(assistant: WitlyAssistant, roomID: String?, openedID: WitlyCreation.ID?, onClose: @escaping () -> Void) {
         self.assistant = assistant
         self.roomID = roomID
-        self.isFromAskWitly = isFromAskWitly
         self.onClose = onClose
         _openedID = State(initialValue: openedID)
     }
@@ -47,7 +45,7 @@ struct WitlyYourCreationsScreen: View {
         }
         .task { await assistant.refresh() }
         .sheet(item: $draft) { draft in
-            WitlyCreateScreen(assistant: assistant, isInChat: roomID != nil && !isFromAskWitly, onMade: { openedID = $0.id }, draft: draft)
+            WitlyCreateScreen(assistant: assistant, onMade: { openedID = $0.id }, draft: draft)
         }
         .presentationDragIndicator(.visible)
     }

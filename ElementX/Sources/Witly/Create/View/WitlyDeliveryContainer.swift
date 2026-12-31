@@ -69,7 +69,7 @@ struct WitlyDeliveryContainer: View {
                     }
                 }
             case .make(let draft, let id):
-                WitlyCreateScreen(assistant: assistant, recipientName: place.name, isInChat: true, onMade: { _ in
+                WitlyCreateScreen(assistant: assistant, recipientName: place.name, onMade: { _ in
                     // The new one takes the place of one that wasn't made.
                     if store.creation(id: id)?.problem != nil {
                         store.memory.putAway(id)

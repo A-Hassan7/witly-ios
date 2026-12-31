@@ -26,12 +26,26 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
         nil
     }
     
-    /// Not from Ask Witly.
+    /// Of the quoted message.
+    var author: WitlyMakeAuthor? {
+        quote == nil ? nil : .init(name: WitlyMadeUp.chats[0].name, userID: "@whatsapp_priya:example.com")
+    }
+    
+    /// Those of Witly for this chat. Without them the first two pictures are the same for everybody.
+    var ideas: [WitlyIdea] {
+        []
+    }
+    
+    /// Only what stands behind the sheet.
     var isInChat: Bool {
         true
     }
     
-    var showsOptions: Bool {
+    var page: WitlyMakeSheet.Page {
+        .form
+    }
+    
+    var isKindMenuOpen: Bool {
         false
     }
     
@@ -61,6 +75,65 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
     func prepare(_ form: WitlyMakeForm) async { }
 }
 
+/// Nothing is filled in yet.
+class WitlyMadeUpMakeEmptyScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-empty"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), kind: .meme)
+    }
+}
+
+/// Make was tapped before anything was written.
+final class WitlyMadeUpMakeEarlyScreen: WitlyMadeUpMakeEmptyScreen {
+    override class var name: String {
+        "make-early"
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        _ = form.explainGap()
+    }
+}
+
+final class WitlyMadeUpMakeKindsScreen: WitlyMadeUpMakeEmptyScreen {
+    override class var name: String {
+        "make-kinds"
+    }
+    
+    override var isKindMenuOpen: Bool {
+        true
+    }
+}
+
+/// Witly has ideas of its own, and the first one is filled in.
+final class WitlyMadeUpMakeIdeasScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-ideas"
+    }
+    
+    override var ideas: [WitlyIdea] {
+        [.init(id: "cape", format: .meme, emoji: "🎤", words: "Just one song, he said", scene: "Jonah on stage at karaoke in a huge red cape"),
+         .init(id: "moon", format: .image, emoji: "🌙", words: "The karaoke bar on the moon, with everybody in space suits", place: 1)]
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(idea: ideas[0], scope: .room(id: WitlyMadeUp.chats[0].id))
+    }
+}
+
+/// The popular memes and GIFs are switched off.
+final class WitlyMadeUpMakeNoPopularScreen: WitlyMadeUpMakeEmptyScreen {
+    override class var name: String {
+        "make-no-popular"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /klipy": #"{"enabled": false}"#]) { $1 }
+    }
+}
+
 final class WitlyMadeUpMakeFromMessageScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-message"
@@ -86,10 +159,6 @@ final class WitlyMadeUpMakePictureScreen: WitlyMadeUpMakeScreen {
     
     override var isInChat: Bool {
         false
-    }
-    
-    override func prepare(_ form: WitlyMakeForm) async {
-        form.showsSum = true
     }
 }
 
@@ -122,6 +191,28 @@ final class WitlyMadeUpMakeFromPhotoScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+final class WitlyMadeUpMakePhotosScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-photos"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), prompt: "Put all of them on a bigger stage",
+              photos: [.preview(.systemTeal), .preview(.systemOrange), .preview(.systemIndigo)])
+    }
+}
+
+/// A video from a photo, which has the shape of that photo.
+final class WitlyMadeUpMakeVideoPhotoScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-video-photo"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), kind: .video, prompt: "He waves at the crowd", photos: [.preview(.systemTeal)])
+    }
+}
+
 final class WitlyMadeUpMakeOptionsScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-options"
@@ -131,8 +222,8 @@ final class WitlyMadeUpMakeOptionsScreen: WitlyMadeUpMakeScreen {
         .init(scope: .inbox, prompt: "Jonah on stage at karaoke, tiny crowd, huge red cape.", photos: [.preview(.systemTeal), .preview(.systemOrange)])
     }
     
-    override var showsOptions: Bool {
-        true
+    override var page: WitlyMakeSheet.Page {
+        .options
     }
     
     override func prepare(_ form: WitlyMakeForm) async {
@@ -153,8 +244,8 @@ class WitlyMadeUpMakeVideoScreen: WitlyMadeUpMakeScreen {
         false
     }
     
-    override var showsOptions: Bool {
-        true
+    override var page: WitlyMakeSheet.Page {
+        .options
     }
 }
 
@@ -167,12 +258,12 @@ final class WitlyMadeUpMakeLargeShareScreen: WitlyMadeUpMakeVideoScreen {
         50000
     }
     
-    override var showsOptions: Bool {
-        false
+    override var page: WitlyMakeSheet.Page {
+        .form
     }
 }
 
-final class WitlyMadeUpMakeShortScreen: WitlyMadeUpMakeVideoScreen {
+class WitlyMadeUpMakeShortScreen: WitlyMadeUpMakeVideoScreen {
     override class var name: String {
         "make-short"
     }
@@ -181,12 +272,29 @@ final class WitlyMadeUpMakeShortScreen: WitlyMadeUpMakeVideoScreen {
         10000
     }
     
-    override var showsOptions: Bool {
-        false
+    override var page: WitlyMakeSheet.Page {
+        .form
+    }
+}
+
+/// The page behind the price.
+final class WitlyMadeUpMakeBillShortScreen: WitlyMadeUpMakeShortScreen {
+    override class var name: String {
+        "make-bill-short"
     }
     
-    override func prepare(_ form: WitlyMakeForm) async {
-        form.showsSum = true
+    override var page: WitlyMakeSheet.Page {
+        .bill
+    }
+}
+
+final class WitlyMadeUpMakeBillScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-bill"
+    }
+    
+    override var page: WitlyMakeSheet.Page {
+        .bill
     }
 }
 
@@ -196,8 +304,8 @@ final class WitlyMadeUpMakeNewPriceScreen: WitlyMadeUpMakeVideoScreen {
         "make-price"
     }
     
-    override var showsOptions: Bool {
-        false
+    override var page: WitlyMakeSheet.Page {
+        .form
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
@@ -250,10 +358,6 @@ final class WitlyMadeUpMakeTypingScreen: WitlyMadeUpMakeScreen {
         """)
     }
     
-    override var showsOptions: Bool {
-        true
-    }
-    
     override func prepare(_ form: WitlyMakeForm) async {
         Task {
             // Once the sheet is up.
@@ -291,14 +395,31 @@ final class WitlyMadeUpMakeLimitScreen: WitlyMadeUpMakeScreen {
     }
 }
 
-/// Two are already being made, and Make was tapped.
+/// Two are already being made.
 final class WitlyMadeUpMakeBusyScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-busy"
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["POST /create": .init(#"{"detail": {"code": "still_busy", "message": "m"}}"#, status: 429)]) { $1 }
+        let making = ["one", "two"].map {
+            #"{"id": "\#($0)", "kind": "image", "status": "running", "prompt": "Jonah on stage", "created_at": "2026-12-30T09:00:00Z"}"#
+        }
+        let creations = #""creations": [\#(making.joined(separator: ", "))]"#
+        return super.answers.merging(["GET /create": .init(WitlyMadeUp.createAnswer.replacing(#""creations": []"#, with: creations))]) { $1 }
+    }
+}
+
+/// There was no connection when Make was tapped, so nothing was sent.
+final class WitlyMadeUpMakeNoSignalScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-no-signal"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var gone = WitlyMadeUpAnswer("")
+        gone.isOffline = true
+        return super.answers.merging(["POST /create": gone]) { $1 }
     }
     
     override func prepare(_ form: WitlyMakeForm) async {
@@ -336,7 +457,7 @@ class WitlyMadeUpMakeLostScreen: WitlyMadeUpMakeScreen {
     }
 }
 
-/// Then Cancel was tapped, which couldn't be sent either.
+/// Then the sheet was closed, which couldn't be sent either.
 final class WitlyMadeUpMakeNotCancelledScreen: WitlyMadeUpMakeLostScreen {
     override class var name: String {
         "make-cancel"
@@ -348,7 +469,7 @@ final class WitlyMadeUpMakeNotCancelledScreen: WitlyMadeUpMakeLostScreen {
     }
 }
 
-/// It was done by the time Cancel was tapped.
+/// It was done by the time the sheet was closed.
 final class WitlyMadeUpMakeAlreadyMadeScreen: WitlyMadeUpMakeLostScreen {
     override class var name: String {
         "make-made"
@@ -435,8 +556,8 @@ private struct WitlyMadeUpMakeView: View {
                 if screen.opensAsInApp {
                     WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
                 } else {
-                    WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
-                                   onMade: { _ in })
+                    WitlyMakeSheet(assistant: assistant, form: form, ideas: screen.ideas, quote: screen.quote, author: screen.author, page: screen.page,
+                                   isKindMenuOpen: screen.isKindMenuOpen, library: WitlyMadeUpPhotoLibrary(access: .full), onMade: { _ in })
                 }
             }
             // Its end, for a picture of large text.

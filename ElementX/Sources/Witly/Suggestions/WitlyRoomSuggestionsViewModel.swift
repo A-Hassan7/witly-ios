@@ -971,6 +971,8 @@ struct WitlyPhotoInChat: Identifiable {
     let load: () async -> Data?
     /// What stands above the empty description in the Make sheet. Nil opens today's page.
     var quote: String?
+    /// Beside the quote.
+    var author: WitlyMakeAuthor?
     /// Whether there is a photo to load, not only words.
     var isPhoto = true
 }

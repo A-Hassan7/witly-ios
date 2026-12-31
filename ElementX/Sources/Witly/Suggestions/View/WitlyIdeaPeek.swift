@@ -63,9 +63,11 @@ struct WitlyIdeaPeek: ViewModifier {
                                           viewModel?.removeIdea(idea.id)
                                       })
                 } else {
-                    WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)), isInChat: true,
+                    WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)),
+                                   ideas: [idea] + viewModel.peekingIdeas.filter { $0.id != idea.id },
                                    onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
-                                   onMade: { _ in viewModel.removeIdea(idea.id) })
+                                   onIdeaOver: { viewModel.removeIdea($0) },
+                                   onMade: { _ in })
                 }
             }
     }

@@ -188,10 +188,18 @@ final class WitlyMadeUpPhotoLibrary: WitlyPhotoLibraryProtocol {
     }
     
     func pictures(of photo: WitlyRecentPhoto, size: CGSize) -> AsyncStream<UIImage> {
-        let drawing = Self.drawings[(Int(photo.id) ?? 0) % Self.drawings.count]
+        let picture = Self.picture(of: photo, size: size)
+        return AsyncStream { continuation in
+            continuation.yield(picture)
+            continuation.finish()
+        }
+    }
+    
+    private static func picture(of photo: WitlyRecentPhoto, size: CGSize) -> UIImage {
+        let drawing = drawings[(Int(photo.id) ?? 0) % drawings.count]
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let picture = UIGraphicsImageRenderer(size: size, format: format).image { context in
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
             drawing.color.setFill()
             context.fill(CGRect(origin: .zero, size: size))
             let side: CGFloat = min(size.width, size.height)
@@ -201,10 +209,6 @@ final class WitlyMadeUpPhotoLibrary: WitlyPhotoLibraryProtocol {
             (drawing.symbol as NSString).draw(at: CGPoint(x: x, y: y),
                                               withAttributes: [.font: UIFont.systemFont(ofSize: side * 0.48)])
         }
-        return AsyncStream { continuation in
-            continuation.yield(picture)
-            continuation.finish()
-        }
     }
     
     func file(of photo: WitlyRecentPhoto) async throws -> WitlyPhotoFile {
@@ -213,7 +217,7 @@ final class WitlyMadeUpPhotoLibrary: WitlyPhotoLibraryProtocol {
         case .endless: try await Task.sleep(for: .seconds(3600))
         case .failing: throw CocoaError(.fileNoSuchFile)
         }
-        return .init(name: photo.id, type: .jpeg, data: Data())
+        return .init(name: photo.id, type: .jpeg, data: Self.picture(of: photo, size: .init(width: 600, height: 600)).jpegData(compressionQuality: 0.8) ?? Data())
     }
     
     func changes() -> AsyncStream<Void> {
