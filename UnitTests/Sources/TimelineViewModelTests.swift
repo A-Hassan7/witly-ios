@@ -1155,6 +1155,21 @@ final class TimelineViewModelTests {
         #expect(unknownViewModel.context.viewState.linkPreviewsMode == .off)
     }
     
+    // MARK: - Deleting (Witly)
+    
+    /// Today's look says nothing, as Element.
+    @Test
+    func failedRedactionSaysSo() async throws {
+        let timelineController = TimelineControllerMock(.init())
+        let userIndicatorController = UserIndicatorControllerMock()
+        let viewModel = makeViewModel(timelineController: timelineController, userIndicatorController: userIndicatorController)
+        timelineController.callbacks.send(.witlyFailedRedacting)
+        try await Task.sleep(for: .milliseconds(100))
+        let shown = userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title
+        #expect(shown == (WitlyRedesign.showsMessageMenu ? "That didn’t work. Try again." : nil))
+        withExtendedLifetime(viewModel) { }
+    }
+    
     // MARK: - Helpers
     
     private func makeViewModel(items: [RoomTimelineItemProtocol],

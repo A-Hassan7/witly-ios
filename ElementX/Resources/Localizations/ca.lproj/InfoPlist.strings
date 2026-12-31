@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "Per fer fotos o vídeos i enviar-los com a missatge, Element X necessita accés a la càmera.";
-"NSFaceIDUsageDescription" = "Face ID s'utilitza per accedir a l'aplicació.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "To share your location live in chats, location access is needed when the app is in the background.";
-"NSLocationWhenInUseUsageDescription" = "Concedeix accés a la ubicació perquè Element X pugui compartir la teva ubicació.";
-"NSMicrophoneUsageDescription" = "Per gravar i enviar missatges amb àudio, Element X necessita accedir al micròfon.";
+"NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
+"NSFaceIDUsageDescription" = "Lets you unlock Witly, open What Witly knows and show your recovery code.";
+"NSLocationWhenInUseUsageDescription" = "Lets Ask Witly use your rough area for local answers, if you turn that on.";
+"NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
+"NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

@@ -76,14 +76,7 @@ struct WitlyForwardScreen: View {
         return Button { context.send(viewAction: .selectRoom(roomID: room.id)) } label: {
             HStack(alignment: picture.alignment, spacing: picture.spacing) {
                 roomPicture(room)
-                    .overlay(alignment: .bottomTrailing) {
-                        if room.platform != .unknown {
-                            WitlyAppLogo(platform: room.platform, size: picture.logoSize)
-                                .padding(2)
-                                .background(WitlyTokens.paper, in: .circle)
-                                .offset(x: 3, y: 2)
-                        }
-                    }
+                    .witlyAppLogo(of: room.platform, size: picture.logoSize, on: WitlyTokens.paper)
                     // The size is the one above, which leaves the room to the names.
                     .dynamicTypeSize(.large)
                     .accessibilityHidden(true)

@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The new + menu, and the bar for a voice message. Off in every build. A debug build can be started with `WITLY_PLUS=1`.
+    /// The new + menu, and the bar for a voice message. Off in the normal app. A debug build can be started with `WITLY_PLUS=1`.
     static let showsPlusMenu = isOn("WITLY_PLUS")
 }
 

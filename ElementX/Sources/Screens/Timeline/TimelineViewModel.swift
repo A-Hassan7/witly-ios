@@ -112,7 +112,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                        pinnedEventIDs: roomProxy.infoPublisher.value.pinnedEventIDs,
                                                        emojiProvider: emojiProvider,
                                                        linkMetadataProvider: hideTimelineMedia ? nil : linkMetadataProvider,
-                                                       mapTilerConfiguration: userSettings.account.mapTilerConfiguration.publisher.value,
+                                                       mapTilerConfiguration: userSettings.account.mapTilerConfiguration.publisher.value.witlyInChats, // WITLY SEAM (no-location)
                                                        bindings: .init(reactionsCollapsed: [:])),
                    mediaProvider: userSession.mediaProvider,
                    contentScannerService: userSession.contentScannerService)
@@ -502,6 +502,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.composer(action: .clear))
                 case .fullyReadEventID(let eventID):
                     state.timelineState.fullyReadEventID = eventID
+                case .witlyFailedRedacting: // WITLY SEAM (message-menu)
+                    if WitlyRedesign.showsMessageMenu {
+                        displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+                    }
                 }
             }
             .store(in: &cancellables)

@@ -11,6 +11,7 @@ import SwiftUI
 
 struct ReportRoomScreen: View {
     @Bindable var context: ReportRoomScreenViewModel.Context
+    var witlyFoot = WitlyReportWords.foot(platform: .unknown) // WITLY SEAM (report words)
     
     var body: some View {
         Form {
@@ -18,7 +19,7 @@ struct ReportRoomScreen: View {
             leaveRoomSection
         }
         .compoundList()
-        .navigationTitle(UntranslatedL10n.screenWitlyChatInfoReportAction)
+        .navigationTitle(UntranslatedL10n.screenWitlyChatReportTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .alert(item: $context.alert)
@@ -30,7 +31,7 @@ struct ReportRoomScreen: View {
                     kind: .textField(text: $context.reason, axis: .vertical))
                 .lineLimit(4, reservesSpace: true)
         } footer: {
-            Text(L10n.screenReportRoomReasonFooter)
+            Text(witlyFoot)
                 .compoundListSectionFooter()
         }
     }
@@ -51,7 +52,7 @@ struct ReportRoomScreen: View {
         }
         
         ToolbarItem(placement: .confirmationAction) {
-            Button(L10n.actionReport) {
+            Button(UntranslatedL10n.screenWitlyChatReportSend) {
                 context.send(viewAction: .report)
             }
             .disabled(!context.viewState.canReport)

@@ -417,6 +417,7 @@ class ClientProxy: ClientProxyProtocol {
             guard result else { // WITLY SEAM (own-devices): the SDK also counts the Witly AI device.
                 return try await .success(witlyOwnDevices.isOnlyDevice(client.session()))
             }
+            WitlyOwnDevices.setIsGuess(false, userID: userID, deviceID: deviceID ?? "") // WITLY SEAM (own-devices)
             return .success(result)
         } catch {
             MXLog.error("Failed checking isLastDevice with error: \(error)")

@@ -66,10 +66,17 @@ extension WitlyMadeUp {
     
     static func timelineViewModel(kind: TimelineKind, items: [RoomTimelineItemProtocol], roomProxy: JoinedRoomProxyProtocol) -> TimelineViewModel {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        // There is nothing to hear: after a tap on play, a voice message loads for ever.
+        let voiceMessages = VoiceMessageMediaManagerMock()
+        voiceMessages.loadVoiceMessageFromSourceBodyClosure = { _, _ in
+            try await Task.sleep(for: .seconds(3600))
+            throw CancellationError()
+        }
+        userSession.voiceMessageMediaManager = voiceMessages
         return TimelineViewModel(roomProxy: roomProxy,
                                  timelineController: timelineController(kind: kind, items: items, roomProxy: roomProxy),
                                  userSession: userSession,
-                                 mediaPlayerProvider: MediaPlayerProviderMock(),
+                                 mediaPlayerProvider: MediaPlayerProvider(),
                                  userIndicatorController: UserIndicatorControllerMock(),
                                  appMediator: AppMediatorMock(.init()),
                                  analyticsService: AnalyticsServiceMock(.init()),

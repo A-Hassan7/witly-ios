@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The menu of a held message, "Seen by" and "Forward" of the redesign, in place of Element's. Off in every build.
+    /// The menu of a held message, "Seen by" and "Forward" of the redesign, in place of Element's. Off in the normal app.
     static let showsMessageMenu = isOn("WITLY_MESSAGE_MENU")
     
     /// Whether "Make something" opens the Make sheet with the message above it, also for words. Otherwise it is only for a photo,

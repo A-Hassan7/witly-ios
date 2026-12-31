@@ -19,5 +19,8 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: WitlyDevAppIcon
+        # Lets testers have the redesign: WitlyDevSwitches.swift. Never set it for the normal app.
+        # WITLY_DEV_ALSO is empty, but `WITLY_DEV_ALSO=DEBUG` after xcodebuild gives a release build made-up data.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WITLY_DEV $(WITLY_DEV_ALSO)
     sources:
     - path: Resources

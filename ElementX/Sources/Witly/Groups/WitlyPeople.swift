@@ -43,6 +43,11 @@ extension KnockRequestProxyProtocol {
     var witlyName: String {
         UserProfile(userID: userID, displayName: displayName).witlyName
     }
+    
+    /// The name, else the phone number, else nil.
+    var witlyKnownName: String? {
+        WitlyBlockedPeopleScreen.name(of: UserProfile(userID: userID, displayName: displayName))
+    }
 }
 
 extension RoomMemberDetails {

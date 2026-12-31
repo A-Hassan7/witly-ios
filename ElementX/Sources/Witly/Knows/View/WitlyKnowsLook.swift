@@ -7,7 +7,7 @@ import Compound
 import SwiftUI
 
 extension WitlyRedesign {
-    /// What Witly knows in the new look. Off in every build. A debug build can be started with `WITLY_KNOWS=1`.
+    /// What Witly knows in the new look. Off in the normal app. A debug build can be started with `WITLY_KNOWS=1`.
     static let showsKnows = isOn("WITLY_KNOWS")
 }
 

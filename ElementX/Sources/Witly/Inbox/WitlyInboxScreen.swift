@@ -8,7 +8,7 @@ import Compound
 import SwiftUI
 
 extension WitlyRedesign {
-    /// Our own inbox in place of Element's. Off in every build. A debug build can be started with `WITLY_INBOX=1`.
+    /// Our own inbox in place of Element's. Off in the normal app. A debug build can be started with `WITLY_INBOX=1`.
     static let showsInbox = isOn("WITLY_INBOX")
     
     /// Where the bottom bar floats, search is a tab of its own.
@@ -297,8 +297,6 @@ struct WitlyInboxScreen: View {
             Group {
                 if case let .show(state) = context.viewState.securityBannerMode {
                     HomeScreenRecoveryKeyConfirmationBanner(state: state, context: context)
-                } else if context.viewState.shouldShowNewSoundBanner {
-                    HomeScreenNewSoundBanner { context.send(viewAction: .dismissNewSoundBanner) }
                 }
             }
             // The banners have no side margins of their own.

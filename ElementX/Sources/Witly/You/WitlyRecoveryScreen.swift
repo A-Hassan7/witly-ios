@@ -57,7 +57,6 @@ struct WitlyRecoverySummary: Equatable {
 
 /// Recovery code. What it offers in each state is what `SecureBackupScreen` offers, through the same view model.
 struct WitlyRecoveryScreen: View {
-    @Environment(\.openURL) private var openURL
     @Bindable var context: SecureBackupScreenViewModel.Context
     let clientProxy: ClientProxyProtocol
     var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
@@ -148,9 +147,6 @@ struct WitlyRecoveryScreen: View {
                     context.send(viewAction: .keyStorageToggled(newValue))
                 }
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.keyStorage)
-            WitlyBoardRow(icon: .compound(\.popOut), title: UntranslatedL10n.screenWitlySecurityBackupLearn, leads: false) {
-                openURL(context.viewState.chatBackupDetailsURL)
-            }
         }
     }
 }

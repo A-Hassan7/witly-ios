@@ -302,8 +302,8 @@ struct WitlyControls_Previews: PreviewProvider, TestablePreview {
             Field(text: "Tell them I'm running late")
             Field(text: "", disabledReason: "Available again on 1 January")
             Field(text: "", isBusy: true)
-            WitlyPrimaryButton(title: "Make image") { }
-            WitlyPrimaryButton(title: "Make image") { }
+            WitlyPrimaryButton(title: "Make picture") { }
+            WitlyPrimaryButton(title: "Make picture") { }
                 .disabled(true)
         }
         .padding(16)

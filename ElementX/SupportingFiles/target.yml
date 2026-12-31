@@ -102,20 +102,19 @@ targets:
           INSendMessageIntent,
           INStartCallIntent,
         ]
-        NSCameraUsageDescription: To take pictures or videos and send them as a message $(APP_DISPLAY_NAME) needs access to the camera.
-        NSMicrophoneUsageDescription: To record and send messages with audio, $(APP_DISPLAY_NAME) needs to access the microphone.
+        NSCameraUsageDescription: Lets you take photos and videos, join video calls and scan QR codes.
+        NSMicrophoneUsageDescription: Lets you record voice messages, film videos with sound and join calls.
         NSPhotoLibraryAddUsageDescription: This lets you save images and videos to your photo library.
         # Only asked for when the new + menu opens (WitlyPlusMenu.swift).
-        NSPhotoLibraryUsageDescription: This shows your recent photos when you tap + in a chat. Only the ones you choose are sent.
-        NSLocationWhenInUseUsageDescription: Grant location access so that $(APP_DISPLAY_NAME) can share your location, or find results near you if you turn that on.
-        NSLocationAlwaysAndWhenInUseUsageDescription: To share your live location, $(APP_DISPLAY_NAME) needs location access when the app is in the background.
-        NSFaceIDUsageDescription: Face ID is used to access your app.
+        NSPhotoLibraryUsageDescription: See your recent photos when you tap + in a chat. Only the ones you pick get sent.
+        NSLocationWhenInUseUsageDescription: Lets Ask Witly use your rough area for local answers, if you turn that on.
+        NSFaceIDUsageDescription: Lets you unlock Witly, open What Witly knows and show your recovery code.
+        # No "location", see WitlyLocationSharing.
         UIBackgroundModes: [
           audio,
           fetch,
           processing,
-          voip,
-          location
+          voip
         ]
         BGTaskSchedulerPermittedIdentifiers: [
           io.element.elementx.background.refresh,
