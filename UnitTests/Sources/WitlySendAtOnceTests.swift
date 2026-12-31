@@ -92,7 +92,7 @@ struct WitlySendAtOnceTests {
     
     // MARK: - Really sent
     
-    // These have no `await`, as the sign-outs of other tests forget all files, and each has a chat of its own.
+    // Each has a chat of its own, as all tests share the list of files.
     
     @Test("Other messages of the chat and the same moment in another chat don't count for the file")
     func onlyItsOwnMessage() {
@@ -168,7 +168,6 @@ struct WitlySendAtOnceTests {
         var isCounted = false
         await WitlySendAtOnce.deliver(file, to: sender, preprocessor: preprocessor, userIndicatorController: indicators) {
             countWhenSending = sender.sent.count
-            // Only now, as the sign-outs of other tests forget all files.
             WitlySentFiles.whenInItsChat(file) { isCounted = true }
         }
         #expect(countWhenSending == 0, "The chat goes to its end before the picture is there")

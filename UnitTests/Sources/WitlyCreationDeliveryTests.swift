@@ -304,7 +304,6 @@ struct WitlyCreationDeliveryTests {
         try FileManager.default.copyItem(at: #require(Bundle(for: Counted.self).url(forResource: "test_pdf.pdf", withExtension: nil)), to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         var count = 0
-        // Only now, as the sign-outs of other tests forget all files.
         let sender = MediaSender {
             WitlySentFiles.whenInItsChat(file) { count += 1 }
             return sentCount.map { .success($0) } ?? .failure(.sdkError(CancellationError()))
