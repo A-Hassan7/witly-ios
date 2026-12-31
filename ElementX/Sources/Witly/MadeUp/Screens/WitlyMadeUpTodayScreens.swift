@@ -45,8 +45,12 @@ private struct WitlyMadeUpTodayPanelView: View {
 }
 
 /// Ask Witly over the inbox. Every question gets the same answer.
-final class WitlyMadeUpTodayAskScreen: WitlyMadeUpScreen {
-    private let assistant = WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
+class WitlyMadeUpTodayAskScreen: WitlyMadeUpScreen {
+    private lazy var assistant = WitlyMadeUp.askAssistant(events: [.answer(answer)])
+    
+    fileprivate var answer: WitlyAskAnswer {
+        WitlyMadeUp.mixedAnswer
+    }
     
     override class var name: String {
         "today-ask"
@@ -56,6 +60,17 @@ final class WitlyMadeUpTodayAskScreen: WitlyMadeUpScreen {
         AnyView(WitlyMadeUpSheet { [assistant] close in
             WitlyAskScreen(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: nil, onClose: close)
         })
+    }
+}
+
+/// The answer comes with the tool to make a picture.
+final class WitlyMadeUpTodayAskToolScreen: WitlyMadeUpTodayAskScreen {
+    override class var name: String {
+        "today-ask-tool"
+    }
+    
+    override fileprivate var answer: WitlyAskAnswer {
+        WitlyMadeUp.makeAnswer
     }
 }
 

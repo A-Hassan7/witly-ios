@@ -151,7 +151,7 @@ def unsteady(change):
     in_sheet = by_path(views.reach(sheets))
     scrolls = [span for span in views.spans(re.compile(r"(?<![.\w])(?:Witly\w*)?ScrollView\b"), lambda code, match: (match.end(), call_end(code, match.end()))) if inside(in_sheet, span[0], span[2])]
     scrolling = by_path(views.reach(scrolls))
-    steady = by_path(views.reach(views.spans(re.compile(r"\.witlySteadyButtons\(\)|\.environment\(\\\.witlyFinger\b"), lambda code, match: (receiver(code, match.start()), match.start()))))
+    steady = by_path(views.reach(views.spans(re.compile(r"\.witlySteadyButtons\((?:hasSwitch: true)?\)|\.environment\(\\\.witlyFinger\b"), lambda code, match: (receiver(code, match.start()), match.start()))))
     
     seen = set()
     for path, parts in views.in_path.items():

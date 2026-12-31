@@ -45,7 +45,8 @@ struct WitlyAskView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
-                    .witlySteadyButtons()
+                    // The tool to make something can be in the conversation.
+                    .witlySteadyButtons(hasSwitch: true)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .environment(\.witlyScrollTo) { proxy.scrollTo($0) }

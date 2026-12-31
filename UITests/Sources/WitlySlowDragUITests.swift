@@ -231,6 +231,16 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(Self.tool, on: "Make video")
     }
     
+    /// A tap gesture around the switch can keep it from taking taps.
+    func testSwitchInTheToolTap() {
+        checkTap(Self.tool, on: "Picture", opens: "Make picture")
+    }
+    
+    func testSwitchInAConversationTap() {
+        let sheet = Sheet(screen: "today-ask-tool", title: "Description", environment: Self.today, opener: Self.example)
+        checkTap(sheet, on: "Video", opens: "Make video")
+    }
+    
     /// A video has one photo, so another one can be added once it is gone.
     func testRemovePhotoInTheTool() {
         var tool = Self.tool

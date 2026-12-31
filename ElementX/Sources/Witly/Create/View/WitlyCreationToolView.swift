@@ -363,7 +363,7 @@ struct WitlyCreateScreen: View {
                     // A new draft is a new form.
                     .id(draft.id)
                     .padding(16)
-                    .witlySteadyButtons()
+                    .witlySteadyButtons(hasSwitch: true)
                 }
             }
             .background(Color.compound.bgCanvasDefault)
