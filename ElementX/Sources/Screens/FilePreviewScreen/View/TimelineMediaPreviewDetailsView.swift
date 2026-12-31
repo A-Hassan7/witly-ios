@@ -49,11 +49,12 @@ struct TimelineMediaPreviewDetailsView: View {
         VStack(alignment: .leading, spacing: 20) {
             DetailsRow(title: L10n.screenMediaDetailsUploadedBy) {
                 HStack(spacing: 12) {
-                    LoadableAvatarImage(url: item.sender.avatarURL,
-                                        name: item.sender.displayName,
-                                        contentID: item.sender.id,
-                                        avatarSize: .user(on: .mediaPreviewDetails),
-                                        mediaProvider: context.mediaProvider)
+                    // WITLY SEAM (file-info): the sign for a person in place of the first letter of the ID.
+                    WitlyPersonPicture(name: item.sender.witlyName,
+                                       userID: item.sender.id,
+                                       avatarURL: item.sender.avatarURL,
+                                       size: UserAvatarSizeOnScreen.mediaPreviewDetails.value,
+                                       mediaProvider: context.mediaProvider)
                         .accessibilityHidden(true)
                     
                     // WITLY SEAM (file-info): the name, else the phone number, else "Unknown person". Never the ID.
