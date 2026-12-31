@@ -310,15 +310,20 @@ final class WitlyKnowsLoader {
         let service = service
         let closeCount = closeCount
         var failures: [Error] = []
+        var remaining = missing[...]
+        var askedVersions: [String: Int] = [:]
+        
+        func takeNext() -> String? {
+            // One can have been switched off since.
+            remaining = remaining.drop { chatsOff.isOff($0) }
+            guard let roomID = remaining.popFirst() else { return nil }
+            askedVersions[roomID] = version(of: roomID)
+            return roomID
+        }
         
         await withTaskGroup(of: (String, Result<WitlyContextSections, Error>).self) { group in
-            var remaining = missing[...]
-            var askedVersions: [String: Int] = [:]
-            func addNext() {
-                // One can have been switched off since.
-                remaining = remaining.drop { chatsOff.isOff($0) }
-                guard let roomID = remaining.popFirst() else { return }
-                askedVersions[roomID] = version(of: roomID)
+            func ask(_ roomID: String?) {
+                guard let roomID else { return }
                 group.addTask {
                     do {
                         // Wait first, then build the pair. Waiting inside the pair crashes optimised builds
@@ -332,7 +337,7 @@ final class WitlyKnowsLoader {
             }
             
             for _ in 0..<Self.maxRequests {
-                addNext()
+                ask(takeNext())
             }
             for await (roomID, result) in group {
                 // Leaving the screen says nothing about the chats, and nothing may be kept once the lock has closed.
@@ -343,7 +348,7 @@ final class WitlyKnowsLoader {
                 // It changed since it was asked for, so the answer may hold what was forgotten.
                 guard askedVersions[roomID] == version(of: roomID) else {
                     remaining.append(roomID)
-                    addNext()
+                    ask(takeNext())
                     continue
                 }
                 switch result {
@@ -358,7 +363,7 @@ final class WitlyKnowsLoader {
                 // Without a connection or an answer the rest would fail too, each after half a minute. One that was lost
                 // can be a coincidence.
                 if failures.count(where: Self.isWithoutAnswer) < Self.maxRequests {
-                    addNext()
+                    ask(takeNext())
                 }
             }
         }
