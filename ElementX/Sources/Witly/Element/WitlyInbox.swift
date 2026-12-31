@@ -22,10 +22,15 @@ enum WitlyInbox {
     static let showsHeaderSpaceFilterButton = false
     
     /// Room-list filters offered as chips (Element's own order is kept).
-    static func isFilterVisible(_ filter: RoomListFilter) -> Bool {
+    ///
+    /// An invitation stands below every chat with a message, so the invites chip comes first while one waits. `RoomListFiltersState` leaves
+    /// it out when there is none. An active chip stays until it is tapped, also after the last invitation was answered.
+    /// - Parameter hasInvites: nil while nobody looks for invitations.
+    static func isFilterVisible(_ filter: RoomListFilter, hasInvites: Bool?) -> Bool {
         switch filter {
         case .unreads, .favourites, .rooms: true
-        case .mentions, .people, .invites, .lowPriority: false
+        case .invites: hasInvites != nil
+        case .mentions, .people, .lowPriority: false
         }
     }
     
