@@ -58,7 +58,6 @@
 "screen_witly_inbox_empty_unknown_message" = "We can’t tell if new messages are coming in right now.";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_inbox_no_hits_title" = "No “%1$@”";
-"screen_witly_inbox_no_hits_message" = "Search looks at chat names. Ask Witly to look inside messages.";
 "screen_witly_inbox_no_hits_ask" = "Ask Witly instead";
 "screen_witly_requests_title" = "Requests";
 /* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s */

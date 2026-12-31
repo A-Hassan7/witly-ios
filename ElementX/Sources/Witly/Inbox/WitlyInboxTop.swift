@@ -27,6 +27,8 @@ struct WitlyInboxTop: View {
     /// A tap on the title.
     var onTapTitle: () -> Void = { }
     var onTitleHeight: (CGFloat) -> Void = { _ in }
+    /// Closes the search. There only while the field at the top is in use.
+    var onCancelSearch: (() -> Void)?
     let onShowRequests: () -> Void
     
     /// The sign in the slim bar takes its place.
@@ -61,16 +63,20 @@ struct WitlyInboxTop: View {
                     .layoutValue(key: WitlyInboxTopPart.self, value: .line)
                     .transition(.opacity)
             }
-            switch noSignal {
-            case .none:
-                EmptyView()
-            case .shown:
-                WitlyNoSignalLabel()
-                    .layoutValue(key: WitlyInboxTopPart.self, value: .noSignal)
-            case .place:
-                WitlyNoSignalLabel()
-                    .hidden()
-                    .layoutValue(key: WitlyInboxTopPart.self, value: .noSignal)
+            if noSignal != .none || onCancelSearch != nil {
+                HStack(spacing: WitlyInboxTopLayout.beforeNoSignal) {
+                    if noSignal != .none {
+                        WitlyNoSignalLabel()
+                            .opacity(noSignal == .shown ? 1 : 0)
+                            .accessibilityHidden(noSignal != .shown)
+                    }
+                    if let onCancelSearch {
+                        WitlyTextButton(title: L10n.actionCancel, action: onCancelSearch)
+                            .fixedSize()
+                            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.cancelSearch)
+                    }
+                }
+                .layoutValue(key: WitlyInboxTopPart.self, value: .noSignal)
             }
         }
         // Keeps the title and the button apart for VoiceOver.

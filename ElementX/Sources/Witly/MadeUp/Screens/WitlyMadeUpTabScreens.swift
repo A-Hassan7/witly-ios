@@ -43,19 +43,70 @@ final class WitlyMadeUpSearchTabScreen: WitlyMadeUpAppScreen {
     }
 }
 
+/// Ask Witly, opened from there with the words. It has Back.
+class WitlyMadeUpAskInsteadScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "askTabInstead"
+    }
+    
+    override var route: AppRoute? {
+        .search
+    }
+    
+    override var askedInstead: (words: String, draft: String)? {
+        ("Karaoke", "")
+    }
+}
+
+/// The same with "Draft replaced", for five seconds.
+final class WitlyMadeUpAskInsteadDraftScreen: WitlyMadeUpAskInsteadScreen {
+    override class var name: String {
+        "askTabInsteadDraft"
+    }
+    
+    override var askedInstead: (words: String, draft: String)? {
+        ("Karaoke", "What’s the plan for Friday?")
+    }
+}
+
 /// Find a chat by itself, when no chat has the name.
-final class WitlyMadeUpSearchNoHitsScreen: WitlyMadeUpScreen {
+class WitlyMadeUpSearchNoHitsScreen: WitlyMadeUpScreen {
     private let search = WitlyChatSearch(roomSummaryProvider: WitlyMadeUp.roomList(WitlyMadeUp.chats.map(\.summary)))
     
     override class var name: String {
         "searchTabNoHits"
     }
     
+    var query: String {
+        "Karaoke"
+    }
+    
     override var view: AnyView {
-        search.query = "karoke"
+        search.query = query
         return AnyView(ElementNavigationStack {
             WitlyChatSearchScreen(search: search, mediaProvider: nil) { _, _ in } onAskWitly: { _ in } onCancel: { }
         })
+    }
+}
+
+/// With more chats than fit.
+final class WitlyMadeUpSearchManyHitsScreen: WitlyMadeUpSearchNoHitsScreen {
+    override class var name: String {
+        "searchTabMany"
+    }
+    
+    override var query: String {
+        "a"
+    }
+}
+
+final class WitlyMadeUpSearchOneHitScreen: WitlyMadeUpSearchNoHitsScreen {
+    override class var name: String {
+        "searchTabOne"
+    }
+    
+    override var query: String {
+        "Priya"
     }
 }
 

@@ -782,7 +782,7 @@ final class WitlyMadeUpInboxNoHitsScreen: WitlyMadeUpInboxScreen {
     }
     
     override var search: String {
-        "karoke"
+        "Karaoke"
     }
 }
 

@@ -1075,8 +1075,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxNoChats: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_chats") }
     /// Ask Witly instead
     internal static var screenWitlyInboxNoHitsAsk: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_hits_ask") }
-    /// Search looks at chat names. Ask Witly to look inside messages.
-    internal static var screenWitlyInboxNoHitsMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_hits_message") }
     /// No “%1$@”
     internal static func screenWitlyInboxNoHitsTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_hits_title", String(describing: p1))

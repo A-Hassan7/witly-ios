@@ -16,8 +16,8 @@ struct WitlyChatSearchResults: View {
     let onOpen: (_ roomID: String) -> Void
     /// The last chat is on the screen, so the next ones are needed.
     let onReachedEnd: () -> Void
-    /// Opens Ask Witly with these words, see `WitlyAssistant.ask(_:)`.
-    let onAskWitly: (_ question: String) -> Void
+    /// The room for the words when nothing was found.
+    let height: CGFloat
     let onClear: () -> Void
     
     var body: some View {
@@ -30,7 +30,8 @@ struct WitlyChatSearchResults: View {
                 }
         }
         if answer.isNothing(chats, for: query) {
-            WitlyInboxNoHitsView(query: query, onAskWitly: onAskWitly, onClear: onClear)
+            WitlyInboxNoHitsView(query: query, onClear: onClear)
+                .frame(minHeight: height)
         }
     }
 }

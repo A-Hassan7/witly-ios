@@ -95,10 +95,9 @@ struct WitlyInboxNoMatchView: View {
     }
 }
 
-/// No chat has a name like that.
+/// No chat has a name like that. "Ask Witly instead" stands below it, see `WitlyAskInsteadBar`.
 struct WitlyInboxNoHitsView: View {
     let query: String
-    let onAskWitly: (String) -> Void
     let onClear: () -> Void
     
     private var trimmedQuery: String {
@@ -106,13 +105,19 @@ struct WitlyInboxNoHitsView: View {
     }
     
     var body: some View {
-        WitlyInboxMessage(title: UntranslatedL10n.screenWitlyInboxNoHitsTitle(trimmedQuery), message: UntranslatedL10n.screenWitlyInboxNoHitsMessage) {
-            WitlyMascotView(.none, size: 98, isAnimated: true)
+        let title = UntranslatedL10n.screenWitlyInboxNoHitsTitle(trimmedQuery)
+        WitlyInboxMessage(title: title, message: nil) {
+            WitlyMascotView(.none, size: 58, isAnimated: true)
         } buttons: {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyInboxNoHitsAsk) { onAskWitly(trimmedQuery) }
-                .accessibilityIdentifier(WitlyInboxA11yIdentifiers.askInstead)
             WitlyTextButton(title: L10n.actionClear, action: onClear)
                 .accessibilityIdentifier(WitlyInboxA11yIdentifiers.clearSearch)
+        }
+        // Once the user stops typing, as the next letter ends it.
+        .task(id: title) {
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled {
+                AccessibilityNotification.Announcement(title).post()
+            }
         }
     }
 }

@@ -42,6 +42,8 @@ struct WitlyAskPage: View {
     let mediaProvider: MediaProviderProtocol?
     /// Goes back to that chat.
     var onBack: (() -> Void)?
+    /// Goes back to the search that it was opened from.
+    var onBackToSearch: (() -> Void)?
     /// Told when the past questions open and close. The tab hides the bar for them, as it has the last word on that.
     var onPushedPage: (Bool) -> Void = { _ in }
     
@@ -131,6 +133,14 @@ struct WitlyAskPage: View {
     
     private var header: some View {
         HStack(spacing: 2) {
+            if let onBackToSearch {
+                WitlyBackButton {
+                    isFocused = false
+                    onBackToSearch()
+                }
+                // The arrow itself is as far from the edge as the title without it.
+                .padding(.leading, -12)
+            }
             Text(UntranslatedL10n.screenWitlyAskTitle)
                 .font(WitlyTokens.Fonts.askTitle)
                 .foregroundStyle(WitlyTokens.ink)

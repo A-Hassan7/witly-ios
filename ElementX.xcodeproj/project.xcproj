@@ -3671,6 +3671,7 @@
                   "kind": "group",
                   "path": "Common",
                   "children": [
+                    { "path": "WitlyBackButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBoardRows.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyControls.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyDiagnosticsAlert.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3813,8 +3814,10 @@
                   "path": "Inbox",
                   "children": [
                     { "path": "WitlyAppsReport.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyAskInsteadBar.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatActions.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatSearch.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyChatSearchField.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatSearchResults.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatSwipe.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyEmptyChatCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3833,7 +3836,6 @@
                     { "path": "WitlyInboxTop.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxTopPace.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPageMotion.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlySearchFieldTouches.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
@@ -5290,6 +5292,7 @@
             { "path": "WitlyAskUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyChatInfoUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyChatMediaUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyChatSearchUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyConnectedAppsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDevSwitchesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

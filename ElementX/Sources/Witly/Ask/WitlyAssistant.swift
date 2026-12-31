@@ -179,10 +179,24 @@ final class WitlyAssistant {
         return conversation
     }
     
-    /// Opens Ask Witly about all chats with this in its field, not sent. It takes the place of a draft.
-    func ask(_ question: String) {
-        conversation(for: .inbox).replaceText(with: question)
+    /// For "Ask Witly instead" in a search: opens Ask Witly about all chats with this in its field, not sent. It takes the place of a
+    /// draft, but nothing doesn't.
+    func ask(_ question: String, now: Date = .now) {
+        if !question.isEmpty {
+            conversation(for: .inbox).replaceText(with: question)
+        }
+        searchRequest = now
         actions.send(.showConversation(.inbox))
+    }
+    
+    /// When a search last asked for the page.
+    @ObservationIgnored private var searchRequest: Date?
+    
+    /// Whether the page opens from a search, and Back leads there. Only once, as others open it too.
+    func takeSearchRequest(now: Date = .now) -> Bool {
+        defer { searchRequest = nil }
+        // It only waits for a sheet to close.
+        return searchRequest.map { now.timeIntervalSince($0) < 5 } ?? false
     }
     
     // MARK: - Reply ideas

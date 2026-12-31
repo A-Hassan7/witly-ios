@@ -30,6 +30,7 @@ enum WitlyInboxA11yIdentifiers {
     static let stopped = "witly-inbox-stopped"
     static let notWorking = "witly-inbox-not_working"
     static let appsAction = "witly-inbox-apps_action"
+    static let cancelSearch = "witly-inbox-cancel_search"
     static let askInstead = "witly-inbox-ask_instead"
     static let clearSearch = "witly-inbox-clear_search"
     static let connectApp = "witly-inbox-connect_app"
@@ -96,6 +97,7 @@ struct WitlyInboxScreen: View {
     @State private var inboxID = UUID()
     @State private var place = WitlyInboxPlace()
     @State private var searchAnswer = WitlyChatSearchAnswer()
+    @FocusState private var isSearchFocused: Bool
     @State private var swipe = WitlyChatSwipe()
     @State private var heldChat: HomeScreenRoom?
     @State private var hasShownOpened = false
@@ -119,6 +121,16 @@ struct WitlyInboxScreen: View {
         context.isSearchFieldFocused
     }
     
+    /// Whether the search field at the top is in use. It has "Cancel" then, and "Ask Witly instead" below.
+    private var isSearchOpen: Bool {
+        hasSearchField && (isSearchFocused || isSearching)
+    }
+    
+    /// Beside the title, which has "Cancel" during a search.
+    private var waiting: WitlyWaitingRequests? {
+        isSearchOpen ? nil : topPace.content.waiting
+    }
+    
     private var request: WitlyInboxRequest {
         .init(selection: context.witlySelection, search: isSearching ? context.witlySearch : nil, index: platformIndex.value)
     }
@@ -140,6 +152,11 @@ struct WitlyInboxScreen: View {
         list
             .scrollDismissesKeyboard(.immediately)
             .scrollDisabled(isLoading)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSearchOpen {
+                    WitlyAskInsteadBar(query: context.witlySearch, onAskWitly: onAskWitly)
+                }
+            }
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
             .animation(.none, value: requests.requestIDs)
@@ -241,7 +258,7 @@ struct WitlyInboxScreen: View {
             
             if context.viewState.roomListMode == .rooms {
                 if hasSearchField {
-                    WitlyInboxSearchField(text: $context.witlySearch)
+                    WitlyChatSearchField(text: $context.witlySearch, prompt: UntranslatedL10n.screenRoomlistSearchPrompt, isFocused: $isSearchFocused)
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.bottom, 16)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchFieldHeight = $0 }
@@ -258,23 +275,31 @@ struct WitlyInboxScreen: View {
     }
     
     private var top: some View {
-        WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: topPace.content.isOffline ? .place : .none,
-                      mediaProvider: context.mediaProvider, onTitleHeight: { topPace.titleHeight = $0 }, onShowRequests: onShowRequests)
+        WitlyInboxTop(title: title, waiting: waiting, noSignal: topPace.content.isOffline ? .place : .none,
+                      mediaProvider: context.mediaProvider, onTitleHeight: { topPace.titleHeight = $0 }, onCancelSearch: isSearchOpen ? cancelSearch : nil,
+                      onShowRequests: onShowRequests)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
     /// The title, what waits, "No signal" and the filters, over the list, which keeps the same place for them.
     private var bar: some View {
         let hasFilters = context.viewState.roomListMode == .rooms && !isSearching
-        return WitlyInboxBar(topPace: topPace, waiting: topPace.content.waiting, hasFilters: hasFilters, gap: hasFilters && hasSearchField ? searchFieldHeight : 0,
+        return WitlyInboxBar(topPace: topPace, waiting: waiting, hasFilters: hasFilters, gap: hasFilters && hasSearchField ? searchFieldHeight : 0,
                              hasNoSignal: isOffline, onShowRequests: onShowRequests) { shrunk, onTitleFrame in
-            WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: isOffline ? .shown : topPace.content.isOffline ? .place : .none,
+            WitlyInboxTop(title: title, waiting: waiting, noSignal: isOffline ? .shown : topPace.content.isOffline ? .place : .none,
                           mediaProvider: context.mediaProvider, shrunk: shrunk, onTitleFrame: onTitleFrame,
-                          onTapTitle: { topPace.goToTop(isAnimated: true) }, onShowRequests: onShowRequests)
+                          onTapTitle: { topPace.goToTop(isAnimated: true) }, onCancelSearch: isSearchOpen ? cancelSearch : nil,
+                          onShowRequests: onShowRequests)
         } filters: {
             WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
                                 startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
         }
+    }
+    
+    private func cancelSearch() {
+        context.witlySearch = ""
+        isSearchFocused = false
+        topPace.goToTop(isAnimated: false)
     }
     
     /// What the top is to show, once it may change.
@@ -354,7 +379,8 @@ struct WitlyInboxScreen: View {
             if isSearching {
                 // Also while chats are still coming in, which can take minutes. One that fits shows once it is there.
                 if searchAnswer.isNothing(rows, for: context.witlySearch) {
-                    WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
+                    WitlyInboxNoHitsView(query: context.witlySearch) { context.witlySearch = "" }
+                        .frame(minHeight: height)
                 }
             } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty && requests.count == 0) {
                 listEnd
@@ -488,49 +514,5 @@ struct WitlyInboxScreen: View {
             isAddingApp = false
             onConnectApp(nil)
         }
-    }
-}
-
-private struct WitlyInboxSearchField: View {
-    @Environment(\.witlyAccent) private var accent
-    @FocusState private var isFocused: Bool
-    
-    @Binding var text: String
-    
-    var body: some View {
-        HStack(spacing: 8) {
-            CompoundIcon(\.search, size: .small, relativeTo: WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-                .accessibilityHidden(true)
-            TextField(text: $text, prompt: Text(UntranslatedL10n.screenRoomlistSearchPrompt).foregroundStyle(WitlyTokens.muted)) {
-                Text(UntranslatedL10n.screenRoomlistSearchPrompt)
-            }
-            .font(WitlyTokens.Fonts.body)
-            .foregroundStyle(WitlyTokens.ink)
-            .focused($isFocused)
-            .autocorrectionDisabled()
-            .submitLabel(.search)
-            .frame(minHeight: WitlyTokens.tapSize)
-            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.search)
-            
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    CompoundIcon(\.close, size: .small, relativeTo: WitlyTokens.Fonts.body)
-                        .foregroundStyle(WitlyTokens.muted)
-                        .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.actionClear)
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, text.isEmpty ? 14 : 0)
-        .background(WitlyTokens.field, in: .capsule)
-        .overlay {
-            Capsule().strokeBorder(accent.text, lineWidth: isFocused ? 2 : 0)
-        }
-        .contentShape(.capsule)
-        .onTapGesture { isFocused = true }
     }
 }

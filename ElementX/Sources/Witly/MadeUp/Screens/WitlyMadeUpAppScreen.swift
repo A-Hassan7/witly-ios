@@ -31,6 +31,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         WitlyMadeUp.clientProxy
     }
     
+    /// The words that "Ask Witly instead" takes from the search in `route`, and what Ask Witly had in its field before.
+    var askedInstead: (words: String, draft: String)? {
+        nil
+    }
+    
     /// The questions to Ask Witly whose answers were still to come when the app was closed.
     var keptQuestions: [WitlyKeptQuestion] {
         []
@@ -97,6 +102,10 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         case .showIdeas(let roomID): assistant.showIdeas(in: roomID)
         case .some(let action): assistant.actions.send(action)
         case nil: break
+        }
+        if let askedInstead {
+            assistant.conversation(for: .inbox).text = askedInstead.draft
+            assistant.ask(askedInstead.words)
         }
         return nil
     }
