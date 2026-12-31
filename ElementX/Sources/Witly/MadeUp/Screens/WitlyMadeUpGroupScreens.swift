@@ -80,7 +80,18 @@ final class WitlyMadeUpInvitePeopleChosenScreen: WitlyMadeUpPeopleScreen {
     }
     
     override var page: AnyView {
-        AnyView(group.invite(isChosen: true))
+        AnyView(group.invite(chosen: [WitlyMadeUpGroup.suggested[0], WitlyMadeUpGroup.suggested[4]]))
+    }
+}
+
+/// The same with somebody on Matrix chosen, who has the ID under the name. A user has to type the whole ID to find them.
+final class WitlyMadeUpInvitePeopleMatrixScreen: WitlyMadeUpPeopleScreen {
+    override class var name: String {
+        "invitePeopleMatrix"
+    }
+    
+    override var page: AnyView {
+        AnyView(group.invite(chosen: [WitlyMadeUpGroup.suggested[0], .init(userID: "@ines:example.com", displayName: "Ines")]))
     }
 }
 
@@ -386,15 +397,13 @@ struct WitlyMadeUpGroup {
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     
-    func invite(isChosen: Bool = false) -> some View {
+    func invite(chosen: [UserProfile] = []) -> some View {
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.recentConversationCounterpartsReturnValue = Self.suggested
         let viewModel = InviteUsersScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), roomType: .existingRoom(roomProxy: roomProxy),
                                                    isSkippable: false, userDiscoveryService: UserDiscoveryServiceMock(),
                                                    userIndicatorController: UserIndicatorControllerMock())
-        if isChosen {
-            [Self.suggested[0], Self.suggested[4]].forEach { viewModel.context.send(viewAction: .toggleUser($0)) }
-        }
+        chosen.forEach { viewModel.context.send(viewAction: .toggleUser($0)) }
         return InviteUsersScreen(context: viewModel.context)
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
