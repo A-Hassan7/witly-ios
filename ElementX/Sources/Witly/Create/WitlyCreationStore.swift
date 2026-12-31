@@ -59,6 +59,8 @@ final class WitlyCreationStore {
     
     /// Sends something as soon as it is ready.
     @ObservationIgnored let readyPublisher = PassthroughSubject<WitlyCreation, Never>()
+    /// The same for something that wasn't made.
+    @ObservationIgnored let failedPublisher = PassthroughSubject<WitlyCreation, Never>()
     
     var isAvailable: Bool {
         !kinds.isEmpty
@@ -409,6 +411,8 @@ final class WitlyCreationStore {
         if creation.status == .done {
             countMade()
             readyPublisher.send(creation)
+        } else {
+            failedPublisher.send(creation)
         }
     }
     

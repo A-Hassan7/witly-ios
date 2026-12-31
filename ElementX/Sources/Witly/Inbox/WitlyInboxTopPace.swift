@@ -15,6 +15,8 @@ import UIKit.UIGestureRecognizerSubclass
         var waiting: WitlyWaitingRequests?
         /// "No signal" needs a place too.
         var isOffline = false
+        /// The pill about what is being made.
+        var hasMaking = false
     }
     
     private(set) var content = Content()

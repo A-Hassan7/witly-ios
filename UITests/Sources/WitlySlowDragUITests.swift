@@ -28,6 +28,7 @@ final class WitlySlowDragUITests: XCTestCase {
         var opener: String?
         var size = Size.usual
         var distances: [CGFloat] = [40, -40]
+        var isSideways = false
     }
     
     // MARK: - Requests and invitations
@@ -212,6 +213,31 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(menu, on: "Cancel")
     }
     
+    // MARK: - The pill about what is being made
+    
+    func testMakingPill() {
+        checkPill("creation-making", says: "Making your picture, open in Make")
+    }
+    
+    func testReadyPicture() {
+        checkPill("creation-ready", says: "Meme ready, open in Make")
+    }
+    
+    /// This one goes to Make.
+    func testTryAgain() {
+        checkPill("creation-not-made", says: "Nothing was made, try again in Make")
+    }
+    
+    /// It is 44 high, and a finger that goes up by more than 32 puts it away.
+    private func checkPill(_ screen: String, says title: String) {
+        var pill = Sheet(screen: screen, title: title, environment: ["WITLY_CREATIONS": "1", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1"],
+                         distances: [18, -18])
+        checkSlowDrag(pill, from: title)
+        // The narrowest of them is as wide as it is high.
+        pill.isSideways = true
+        checkSlowDrag(pill, from: title)
+    }
+    
     // MARK: - Helpers
     
     private static let deletion = Sheet(screen: "message", title: "Delete for everyone?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "1"],
@@ -233,7 +259,7 @@ final class WitlySlowDragUITests: XCTestCase {
                 return
             }
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(sheet.isSideways ? .init(dx: distance, dy: 0) : .init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
                         thenHoldForDuration: 0)
             // What it does can come a moment after the sheet has gone.
             Thread.sleep(forTimeInterval: 1.5)

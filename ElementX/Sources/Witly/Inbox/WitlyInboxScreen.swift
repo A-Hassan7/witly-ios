@@ -62,6 +62,8 @@ struct WitlyInboxScreen: View {
     @ObservedObject var requests: WitlyRequests
     var emptyInbox = WitlyEmptyInbox.inert()
     let chatActions: WitlyChatActions
+    /// For the pill about what is being made.
+    var assistant: WitlyAssistant?
     /// Whether the iPhone has no connection.
     var isOfflineUpdates: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()
     /// Before iOS 26 the bottom bar has no search, so it is here.
@@ -241,8 +243,6 @@ struct WitlyInboxScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             top
-                .opacity(isOffline ? 0 : 1)
-                .accessibilityHidden(isOffline)
             
             if context.viewState.roomListMode == .rooms {
                 if hasSearchField {
@@ -264,9 +264,16 @@ struct WitlyInboxScreen: View {
     }
     
     private var top: some View {
-        WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: topPace.content.isOffline ? .place : .none,
-                      mediaProvider: context.mediaProvider, onTitleHeight: { topPace.titleHeight = $0 }, onShowRequests: onShowRequests)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
+        VStack(spacing: 0) {
+            WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: topPace.content.isOffline ? .place : .none,
+                          mediaProvider: context.mediaProvider, onTitleHeight: { topPace.titleHeight = $0 }, onShowRequests: onShowRequests)
+                .opacity(isOffline ? 0 : 1)
+                .accessibilityHidden(isOffline)
+            if let assistant, WitlyRedesign.showsCreations {
+                WitlyMakingPillContainer(assistant: assistant, hasRoom: topPace.content.hasMaking)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
     /// Over the one in the list, which keeps the same place for it.
@@ -279,7 +286,8 @@ struct WitlyInboxScreen: View {
     private var topContent: WitlyInboxTopPace.Content {
         // Also on the pages without any chat, which don't have the row of filters with the other way to Requests.
         let hasButton = !isLoading && !isSearching
-        return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil, isOffline: isOffline)
+        return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil,
+                     isOffline: isOffline, hasMaking: assistant?.making.content != nil)
     }
     
     @ViewBuilder

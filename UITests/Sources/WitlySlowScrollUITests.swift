@@ -98,6 +98,16 @@ final class WitlySlowScrollUITests: XCTestCase {
         checkTap("creation-sheet", on: "Send to Priya", start: .end)
     }
     
+    // MARK: - Your creations
+    
+    func testYourCreationsFromOneBeingMade() {
+        checkSlowScroll("creations", from: "Still making your picture")
+    }
+    
+    func testYourCreationsTap() {
+        checkTap("creations", on: "Still making your picture")
+    }
+    
     // MARK: - The menu of a held chat
     
     /// `WitlySlowDragUITests` has the sizes where it doesn't scroll.

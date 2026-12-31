@@ -84,6 +84,7 @@ struct WitlyYourCreationsScreen: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 12)
+            .witlySteadyButtons()
         }
     }
     
@@ -113,7 +114,7 @@ struct WitlyYourCreationsScreen: View {
     private func makingRows(_ creations: [WitlyCreation]) -> some View {
         VStack(spacing: 0) {
             ForEach(creations) { creation in
-                Button { openedID = creation.id } label: {
+                WitlySteadyButton { openedID = creation.id } label: {
                     HStack(spacing: 12) {
                         WitlyMascotView(.think, size: 28, isAnimated: creation == creations.first)
                         Text(UntranslatedL10n.screenWitlyCreationsStillMaking(store.name(of: creation.kind).lowercased()))
@@ -154,7 +155,7 @@ struct WitlyYourCreationsScreen: View {
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(shelf.creations) { creation in
-                    Button { openedID = creation.id } label: {
+                    WitlySteadyButton { openedID = creation.id } label: {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 15)
                             .aspectRatio(1, contentMode: .fit)
                     }
