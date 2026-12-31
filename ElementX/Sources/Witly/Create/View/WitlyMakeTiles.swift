@@ -42,14 +42,14 @@ struct WitlyMakeTiles: View {
                 case .witly(let idea):
                     WitlyTokens.Make.grounds[idea.place % WitlyTokens.Make.grounds.count]
                         .overlay { emoji(of: idea) }
-                case .cat: drawing(Asset.Images.witlyPrintCat)
-                case .snail: drawing(Asset.Images.witlyPrintSnail)
+                case .cat: drawing(Asset.witlyPrintCat)
+                case .snail: drawing(Asset.witlyPrintSnail)
                 }
             }
         }
         if let onPopular {
             tile(UntranslatedL10n.screenWitlyPopularTitle, action: onPopular) {
-                drawing(Asset.Images.witlyPrintCup, saturation: 0.42)
+                drawing(Asset.witlyPrintCup, saturation: 0.42)
             }
             .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetPopular)
         }
