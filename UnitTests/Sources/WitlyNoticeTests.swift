@@ -25,7 +25,7 @@ struct WitlyNoticeTests {
         ("sticker", "Sticker didn’t load", "Sticker")
     ])
     func failedMedia(medium: String, title: String, inbox: String) throws {
-        let notice = try #require(notice("media_failed.\(medium)", from: priya))
+        let notice = try #require(makeNotice("media_failed.\(medium)", from: priya))
         #expect(notice.title == title)
         #expect(notice.secondLine == "See it in WhatsApp.")
         #expect(notice.shortText(by: "Priya") == inbox)
@@ -33,7 +33,7 @@ struct WitlyNoticeTests {
     
     @Test("Instagram doesn't say what a file was")
     func instagramAttachment() throws {
-        let notice = try #require(notice("media_failed.file", from: kofi))
+        let notice = try #require(makeNotice("media_failed.file", from: kofi))
         #expect(notice.title == "Attachment didn’t load")
         #expect(notice.shortText(by: "Kofi") == "Attachment")
     }
@@ -47,7 +47,7 @@ struct WitlyNoticeTests {
     ])
     func failedMediaReason(reason: String, line: String) throws {
         for sender in [priya, me] {
-            let notice = try #require(notice("media_failed.photo", from: sender, field: #"{"v":1,"reason":"\#(reason)"}"#))
+            let notice = try #require(makeNotice("media_failed.photo", from: sender, field: #"{"v":1,"reason":"\#(reason)"}"#))
             #expect(notice.secondLine == line)
             #expect(notice.shortText(by: "Priya") == "Photo", "Never the reason")
         }
@@ -64,7 +64,7 @@ struct WitlyNoticeTests {
         ("other", "Something new in WhatsApp", "See it in WhatsApp.", "Something new in WhatsApp")
     ])
     func bubble(kind: String, title: String, line: String, inbox: String) throws {
-        let notice = try #require(notice(kind, from: priya))
+        let notice = try #require(makeNotice(kind, from: priya))
         #expect(notice.title == title)
         #expect(notice.secondLine == line)
         #expect(notice.shortText(by: "Priya") == inbox)
@@ -73,32 +73,32 @@ struct WitlyNoticeTests {
     
     @Test("A call has no second line, and a huddle leads to Slack")
     func callAndHuddle() throws {
-        let call = try #require(notice("call", from: priya))
+        let call = try #require(makeNotice("call", from: priya))
         #expect(call.title == "WhatsApp call")
         #expect(call.secondLine == nil)
-        let huddle = try #require(notice("huddle", from: leila))
+        let huddle = try #require(makeNotice("huddle", from: leila))
         #expect(huddle.title == "Huddle started")
         #expect(huddle.secondLine == "Join it in Slack.")
     }
     
     @Test("A kind that this app doesn't know is something new", arguments: ["something_new", "media_failed.hologram", "media_failed", ""])
     func unknownKind(kind: String) throws {
-        let notice = try #require(notice(kind, from: leila))
+        let notice = try #require(makeNotice(kind, from: leila))
         #expect(notice.title == "Something new in Slack")
         #expect(notice.secondLine == "See it in Slack.")
     }
     
     @Test("What the user sent has no second line, and isn't new in the inbox")
     func ownNotice() throws {
-        let unsupported = try #require(notice("unsupported", from: me))
+        let unsupported = try #require(makeNotice("unsupported", from: me))
         #expect(unsupported.secondLine == nil)
         #expect(unsupported.shortText(by: "Sam") == "Message")
-        #expect(try #require(notice("view_once", from: me)).secondLine == nil)
+        #expect(try #require(makeNotice("view_once", from: me)).secondLine == nil)
     }
     
     @Test("A caption stands in the inbox in place of the short text")
     func caption() throws {
-        let notice = try #require(notice("media_failed.photo", from: priya, body: " our dog\n"))
+        let notice = try #require(makeNotice("media_failed.photo", from: priya, body: " our dog\n"))
         #expect(notice.caption == "our dog")
         #expect(notice.shortText(by: "Priya") == "our dog")
         #expect(notice.title == "Photo didn’t load")
@@ -106,9 +106,9 @@ struct WitlyNoticeTests {
     
     @Test("Without a known app nothing names one")
     func unknownApp() throws {
-        #expect(try #require(notice("unsupported", from: me, in: .unknown)).secondLine == nil)
-        #expect(try #require(notice("media_failed.photo", from: me, in: .unknown)).title == "Photo didn’t load")
-        let other = try #require(notice("other", from: me, in: .unknown))
+        #expect(try #require(makeNotice("unsupported", from: me, in: .unknown)).secondLine == nil)
+        #expect(try #require(makeNotice("media_failed.photo", from: me, in: .unknown)).title == "Photo didn’t load")
+        let other = try #require(makeNotice("other", from: me, in: .unknown))
         #expect(other.title == nil)
         #expect(other.shortText(by: "Sam") == nil)
     }
@@ -123,17 +123,17 @@ struct WitlyNoticeTests {
         ("status_mention", "mentioned this chat in a status")
     ])
     func line(kind: String, words: String) throws {
-        let theirs = try #require(notice(kind, from: priya))
+        let theirs = try #require(makeNotice(kind, from: priya))
         #expect(theirs.line(by: "Priya") == "Priya \(words)")
         #expect(theirs.shortText(by: "Priya") == "Priya \(words)")
         #expect(theirs.title == nil)
-        #expect(try #require(notice(kind, from: me)).line(by: "Sam") == "You \(words)")
+        #expect(try #require(makeNotice(kind, from: me)).line(by: "Sam") == "You \(words)")
     }
     
     @Test("Two lines name nobody")
     func lineWithoutName() throws {
-        #expect(try #require(notice("huddle_ended", from: leila)).line(by: "Leila") == "Huddle ended")
-        #expect(try #require(notice("history_shared", from: priya)).line(by: "Priya") == "A new member can see earlier messages")
+        #expect(try #require(makeNotice("huddle_ended", from: leila)).line(by: "Leila") == "Huddle ended")
+        #expect(try #require(makeNotice("history_shared", from: priya)).line(by: "Priya") == "A new member can see earlier messages")
     }
     
     @Test("The timer says who set it to what", arguments: [
@@ -145,8 +145,8 @@ struct WitlyNoticeTests {
         ("{}", "Disappearing messages changed", "Disappearing messages changed")
     ])
     func timer(field: String, byPriya: String, byBot: String) throws {
-        #expect(try #require(notice("timer", from: priya, field: field)).line(by: "Priya") == byPriya)
-        #expect(try #require(notice("timer", from: bot, field: field)).line(by: "WhatsApp bridge bot") == byBot)
+        #expect(try #require(makeNotice("timer", from: priya, field: field)).line(by: "Priya") == byPriya)
+        #expect(try #require(makeNotice("timer", from: bot, field: field)).line(by: "WhatsApp bridge bot") == byBot)
     }
     
     @Test("A time is in its largest whole unit", arguments: [
@@ -162,7 +162,7 @@ struct WitlyNoticeTests {
         "@tess:example.com", "@whatsapp_1:elsewhere.com", "@whatsappbot:elsewhere.com"
     ])
     func stranger(sender: String) {
-        #expect(notice("view_once", from: sender) == nil)
+        #expect(makeNotice("view_once", from: sender) == nil)
     }
     
     @Test("Every other type of message is left alone", arguments: ["m.notice", "com.witly.notice", "com.example.photo"])
@@ -219,7 +219,7 @@ struct WitlyNoticeTests {
     
     // MARK: - Helpers
     
-    private func notice(_ kind: String, from sender: String, in room: WitlyPlatformIdentity = .whatsapp, field: String? = nil, body: String = "") -> WitlyNotice? {
+    private func makeNotice(_ kind: String, from sender: String, in room: WitlyPlatformIdentity = .whatsapp, field: String? = nil, body: String = "") -> WitlyNotice? {
         WitlyNotice(type: "com.witly.notice.\(kind)", body: body, from: sender, ownUserID: me, roomPlatform: room,
                     json: field.map { #"{"content":{"com.witly.notice":\#($0)}}"# })
     }

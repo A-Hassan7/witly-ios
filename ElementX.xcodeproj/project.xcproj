@@ -3990,6 +3990,7 @@
                   "children": [
                     { "path": "WitlyNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNoticeView.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyResend.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUndelivered.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {

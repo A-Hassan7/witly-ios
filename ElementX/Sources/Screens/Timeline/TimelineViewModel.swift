@@ -817,7 +817,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                            sendHandle: sendHandle))
             
         } else if let undelivered = eventTimelineItem.properties.witlyUndelivered { // WITLY SEAM (bridge notices)
-            displayAlert(.witlyUndelivered(undelivered))
+            displayAlert(.witlyUndelivered(undelivered, itemID: itemID))
         } else if let forwarderMessage = eventTimelineItem.properties.encryptionForwarder?.message {
             displayAlert(.encryptionForwarder(forwarderMessage))
         } else if let authenticityMessage =
@@ -1223,11 +1223,14 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.bindings.alertInfo = .witlyDelete(id: type, on: state.witlyMessageChat?.platform() ?? .unknown) { [weak self] in
                 self?.timelineInteractionHandler.redact(itemID, reason: nil)
             }
-        case .witlyUndelivered(let undelivered): // WITLY SEAM (bridge notices)
+        case .witlyUndelivered(let undelivered, let itemID): // WITLY SEAM (bridge notices)
             state.bindings.alertInfo = .init(id: type,
                                              title: undelivered.title,
                                              message: undelivered.explanation,
-                                             primaryButton: .init(title: L10n.actionOk, action: nil))
+                                             primaryButton: .init(title: undelivered.canTryAgain ? L10n.actionCancel : L10n.actionOk, role: .cancel, action: nil),
+                                             verticalButtons: undelivered.canTryAgain ? [.init(title: L10n.actionTryAgain) { [weak self] in
+                                                 self?.witlyResend(undelivered, itemID: itemID)
+                                             }] : nil)
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,
@@ -1240,6 +1243,16 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                              message: L10n.commonUnableToInviteMessage)
         case .unknown:
             state.bindings.alertInfo = .init(id: .unknown, title: L10n.commonError)
+        }
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    private func witlyResend(_ undelivered: WitlyUndelivered, itemID: TimelineItemIdentifier) {
+        let event = timelineController.debugInfo(for: itemID)
+        Task { [weak self] in
+            guard let self, let resend = state.witlyMessageChat?.resend,
+                  await !resend(undelivered, event.originalJSON, event.latestEditJSON) else { return }
+            displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
         }
     }
     

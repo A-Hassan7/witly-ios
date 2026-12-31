@@ -62,7 +62,7 @@ private extension WitlyMadeUp {
             notice("timer", id: "$4", from: priya, field: ["state": "on", "seconds": 86400], at: date("18:35")),
             notice("view_once", id: "$5", from: priya, at: date("18:36")),
             text("booked us in for friday", id: "$6", from: me, at: date("18:40")),
-            notice("not_delivered", id: "$7", from: whatsAppBot, field: ["what": "message", "reason": "timeout", "certain": false], about: "$6", at: date("18:41"))
+            notice("not_delivered", id: "$7", from: whatsAppBot, field: ["what": "message", "reason": "timeout", "certain": false, "retry": true], about: "$6", at: date("18:41"))
         ]
     }
     
@@ -87,7 +87,7 @@ private extension WitlyMadeUp {
         [
             text("ok but who's telling him", id: "$1", from: priyaOnWhatsApp, at: date("18:42")),
             text("not me", id: "$2", from: me, at: date("18:43")),
-            notice("not_delivered", id: "$3", from: whatsAppBot, field: ["what": "message", "reason": "failed"], about: "$2", at: date("18:43")),
+            notice("not_delivered", id: "$3", from: whatsAppBot, field: ["what": "message", "reason": "failed", "retry": true], about: "$2", at: date("18:43")),
             text("you, obviously", id: "$4", from: me, at: date("18:44")),
             notice("not_delivered", id: "$5", from: whatsAppBot, field: ["what": "edit", "reason": "not_allowed", "target": "$4"], about: "$edit", at: date("18:45")),
             deletedMessage(id: "$6", from: me, at: date("18:46")),

@@ -14,11 +14,24 @@ nonisolated struct WitlyUndelivered: Hashable {
     }
     
     let what: What
+    /// The event that failed: for an edit or a deletion not the message itself.
+    let failedEventID: String
     let reason: String?
     /// False if it may have gone out all the same.
     let isCertain: Bool
+    /// Whether the bridge says that trying again makes sense.
+    let mayRetry: Bool
     /// The name of the app that didn't get it.
     let app: String
+    
+    /// Not for what would fail again, whatever the bridge says. After "Connect WhatsApp again" the user has to do that first.
+    var canTryAgain: Bool {
+        guard mayRetry, what != .deletion else { return false }
+        return switch reason {
+        case "too_large", "unsupported", "not_allowed", "not_logged_in": false
+        default: true
+        }
+    }
     
     var title: String {
         switch what {
@@ -31,7 +44,7 @@ nonisolated struct WitlyUndelivered: Hashable {
     /// After a tap.
     var explanation: String {
         switch what {
-        case .message: reasonText
+        case .message: canTryAgain && !isCertain ? reasonText + "\n" + UntranslatedL10n.screenWitlyUndeliveredCheck(app) : reasonText
         case .edit: reasonText + "\n" + (isCertain ? UntranslatedL10n.screenWitlyUndeliveredEditNote(app) : UntranslatedL10n.screenWitlyUndeliveredEditMaybeNote(app))
         case .deletion: UntranslatedL10n.screenWitlyUndeliveredDeletionNote
         }
@@ -54,6 +67,8 @@ nonisolated struct WitlyUndeliveredNotices {
     private(set) var marks = [String: WitlyUndelivered]()
     /// The events of reactions that didn't go out.
     private(set) var reactions = Set<String>()
+    /// The messages that were sent again, whether or not the failed one is deleted yet.
+    private(set) var replaced = Set<String>()
     
     /// - Parameter itemProxies: The oldest first. A later notice about the same message counts.
     init(in itemProxies: [TimelineItemProxy], ownUserID: String) {
@@ -68,7 +83,8 @@ nonisolated struct WitlyUndeliveredNotices {
             
             func mark(_ eventID: String?, _ what: WitlyUndelivered.What) {
                 guard let eventID else { return }
-                marks[eventID] = .init(what: what, reason: notice.details.reason, isCertain: notice.details.isCertain, app: app)
+                marks[eventID] = .init(what: what, failedEventID: failedEventID, reason: notice.details.reason, isCertain: notice.details.isCertain,
+                                       mayRetry: notice.details.mayRetry, app: app)
             }
             switch notice.details.what {
             case "edit": mark(notice.details.target, .edit)
@@ -79,14 +95,33 @@ nonisolated struct WitlyUndeliveredNotices {
             default: mark(failedEventID, .message)
             }
         }
+        findReplaced(in: itemProxies)
     }
     
-    /// Puts the marks on the messages. One that was deleted since has none, except that this didn't go out.
+    /// Only looked for where something failed. An edit that was sent again leaves its message, without the mark.
+    private mutating func findReplaced(in itemProxies: [TimelineItemProxy]) {
+        guard !marks.isEmpty else { return }
+        let resent = Set(itemProxies.compactMap { itemProxy -> String? in
+            guard case .event(let event) = itemProxy, event.isOwn else { return nil }
+            return WitlyResend.failedEventID(in: event.item.lazyProvider.latestJson())
+        })
+        for (eventID, mark) in marks where resent.contains(mark.failedEventID) {
+            marks[eventID] = nil
+            if mark.what == .message {
+                replaced.insert(eventID)
+            }
+        }
+    }
+    
+    /// Puts the marks on the messages. Leaves out those that were sent again, and "Message removed" for one that never went out.
     func marked(_ items: [RoomTimelineItemProtocol]) -> [RoomTimelineItemProtocol] {
-        guard !marks.isEmpty else { return items }
-        return items.map { item in
+        guard !marks.isEmpty || !replaced.isEmpty else { return items }
+        return items.compactMap { item in
+            if let eventID = (item as? EventBasedTimelineItemProtocol)?.id.eventID, replaced.contains(eventID) { return nil }
             guard var event = item as? EventBasedTimelineItemProtocol, let eventID = event.id.eventID, let mark = marks[eventID],
-                  mark.what == .deletion ? event.isRedacted : event.isOutgoing && !event.isRedacted else { return item }
+                  event.isOutgoing || mark.what == .deletion else { return item }
+            if mark.what == .message, event.isRedacted { return nil }
+            guard event.isRedacted == (mark.what == .deletion) else { return item }
             event.properties.witlyUndelivered = mark
             return event
         }

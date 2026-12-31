@@ -550,7 +550,7 @@ class TimelineController: TimelineControllerProtocol {
             }
             
             let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID)
-            return (undelivered.marked(WitlyTimelineRules.withoutEmptyDays(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
+            return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
         }.value
         var newTimelineItems = builtItems
         

@@ -108,6 +108,8 @@ nonisolated struct WitlyNoticeDetails: Hashable {
     var reason: String?
     /// False if it may have gone out all the same.
     var isCertain = true
+    /// Whether trying again makes sense.
+    var mayRetry = false
     /// What was not delivered: `message`, `edit`, `reaction`, `deletion` or `reaction_removal`.
     var what: String?
     /// The event that was edited, reacted to or removed.
@@ -129,6 +131,7 @@ nonisolated extension WitlyNoticeDetails {
         }
         self.init(reason: field["reason"] as? String,
                   isCertain: field["certain"] as? Bool ?? true,
+                  mayRetry: field["retry"] as? Bool ?? false,
                   what: field["what"] as? String,
                   target: field["target"] as? String,
                   state: field["state"] as? String,

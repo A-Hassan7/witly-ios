@@ -301,3 +301,6 @@
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_connect" = "Connect %1$@ again, then try again.";
 "screen_witly_undelivered_wrong" = "Something went wrong.";
+/* Above "Try again". */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_check" = "Check %1$@ first, or it may send twice.";

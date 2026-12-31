@@ -25,15 +25,15 @@ struct WitlyUndeliveredTests {
     
     @Test("What may have gone out says that it might not have")
     func uncertain() {
-        #expect(mark(["what": "message", "certain": false])?.title == "Might not have sent")
-        #expect(mark(["what": "edit", "certain": false])?.title == "Edit might not have sent")
+        #expect(makeMark(["what": "message", "certain": false])?.title == "Might not have sent")
+        #expect(makeMark(["what": "edit", "certain": false])?.title == "Edit might not have sent")
     }
     
     @Test("A missing or unknown word for what failed is a message", arguments: [nil, "message", "something_new"])
     func unknownWhat(what: String?) {
         var field = [String: Any]()
         field["what"] = what
-        #expect(mark(field)?.what == .message)
+        #expect(makeMark(field)?.what == .message)
     }
     
     @Test("A tap gives the reason", arguments: [
@@ -47,7 +47,7 @@ struct WitlyUndeliveredTests {
         ("something_new", "Something went wrong.")
     ])
     func reason(reason: String, text: String) {
-        #expect(mark(["reason": reason])?.explanation == text)
+        #expect(makeMark(["reason": reason])?.explanation == text)
     }
     
     @Test("A failed edit stands on the message that was edited, with what the other app shows")
@@ -59,7 +59,7 @@ struct WitlyUndeliveredTests {
         #expect(row.localizedSendInfo == "Edit not sent")
         #expect(row.properties.witlyUndelivered?.explanation == "WhatsApp didn’t allow it.\nWhatsApp still shows the old text.")
         #expect(row.witlyCanBeEdited)
-        #expect(mark(["what": "edit", "certain": false])?.explanation == "Something went wrong.\nWhatsApp may still show the old text.")
+        #expect(makeMark(["what": "edit", "certain": false])?.explanation == "Something went wrong.\nWhatsApp may still show the old text.")
     }
     
     @Test("A failed deletion stands on the deleted message, which keeps its time")
@@ -72,9 +72,11 @@ struct WitlyUndeliveredTests {
         #expect(row.localizedSendInfo == row.timestamp.formattedTime())
     }
     
-    @Test("A message that was deleted since isn't not sent any more")
+    @Test("A message that never went out and was deleted leaves nothing, and one whose edit didn't is just removed")
     func deletedSince() throws {
-        let rows = WitlyMadeUp.rows(of: [WitlyMadeUp.deletedMessage(id: "$mine", from: me), failed(["what": "message"], about: "$mine")])
+        let deleted = WitlyMadeUp.deletedMessage(id: "$mine", from: me)
+        #expect(WitlyMadeUp.rows(of: [deleted, failed(["what": "message"], about: "$mine")]).isEmpty)
+        let rows = WitlyMadeUp.rows(of: [deleted, failed(["what": "edit", "target": "$mine"], about: "$edit")])
         #expect(try #require(rows.first as? RedactedRoomTimelineItem).properties.witlyUndelivered == nil)
     }
     
@@ -125,6 +127,101 @@ struct WitlyUndeliveredTests {
         #expect(viewModel.state.bindings.alertInfo?.verticalButtons == nil)
     }
     
+    // MARK: - Try again
+    
+    @Test("Trying again is only offered where it makes sense", arguments: [
+        (["retry": true, "reason": "timeout"], true),
+        (["retry": true], true),
+        (["reason": "timeout"], false),
+        (["retry": true, "reason": "too_large"], false),
+        (["retry": true, "reason": "unsupported"], false),
+        (["retry": true, "reason": "not_allowed"], false),
+        (["retry": true, "reason": "not_logged_in"], false),
+        (["retry": true, "what": "edit"], true),
+        (["retry": true, "what": "deletion"], false)
+    ] as [([String: any Sendable], Bool)])
+    func canTryAgain(field: [String: any Sendable], isOffered: Bool) {
+        #expect(makeMark(field)?.canTryAgain == isOffered)
+    }
+    
+    @Test("Before sending twice the user is told to look, but not for an edit")
+    func check() {
+        #expect(makeMark(["retry": true, "certain": false])?.explanation == "Something went wrong.\nCheck WhatsApp first, or it may send twice.")
+        #expect(makeMark(["certain": false])?.explanation == "Something went wrong.")
+        #expect(makeMark(["retry": true])?.explanation == "Something went wrong.")
+        #expect(makeMark(["retry": true, "certain": false, "what": "edit"])?.explanation == "Something went wrong.\nWhatsApp may still show the old text.")
+    }
+    
+    @Test("The same goes out again, with what it answers, and names the one that failed")
+    func resentMessage() throws {
+        let original = #"{"type":"m.room.message","content":{"msgtype":"m.image","url":"mxc://a/b","m.relates_to":{"m.in_reply_to":{"event_id":"$q"}}}}"#
+        let mark = try #require(makeMark([:]))
+        let event = try #require(WitlyResend.event(for: mark, original: original, latestEdit: nil))
+        let content = try object(event.content)
+        #expect(event.type == "m.room.message")
+        #expect(content["url"] as? String == "mxc://a/b")
+        #expect(((content["m.relates_to"] as? [String: Any])?["m.in_reply_to"] as? [String: Any])?["event_id"] as? String == "$q")
+        #expect(content["com.witly.retry_of"] as? String == "$mine")
+    }
+    
+    @Test("A message that was edited goes out with its newest words, and not as an edit")
+    func resentEditedMessage() throws {
+        let original = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"old","m.relates_to":{"m.in_reply_to":{"event_id":"$q"}}}}"#
+        let edit = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"* new","m.new_content":{"msgtype":"m.text","body":"new"},"m.relates_to":{"rel_type":"m.replace"}}}"#
+        let mark = try #require(makeMark([:]))
+        let event = try #require(WitlyResend.event(for: mark, original: original, latestEdit: edit))
+        let content = try object(event.content)
+        #expect(content["body"] as? String == "new")
+        #expect((content["m.relates_to"] as? [String: Any])?["rel_type"] == nil)
+        #expect((content["m.relates_to"] as? [String: Any])?["m.in_reply_to"] != nil)
+    }
+    
+    @Test("A failed edit goes out as an edit again")
+    func resentEdit() throws {
+        let original = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"old"}}"#
+        let edit = #"{"type":"m.room.message","content":{"msgtype":"m.text","m.new_content":{"body":"new"},"m.relates_to":{"rel_type":"m.replace","event_id":"$mine"}}}"#
+        let mark = try #require(makeMark(["what": "edit"], about: "$edit"))
+        let event = try #require(WitlyResend.event(for: mark, original: original, latestEdit: edit))
+        let content = try object(event.content)
+        #expect((content["m.relates_to"] as? [String: Any])?["rel_type"] as? String == "m.replace")
+        #expect(content["com.witly.retry_of"] as? String == "$edit")
+        #expect(WitlyResend.event(for: mark, original: original, latestEdit: nil) == nil)
+    }
+    
+    @Test("What can't be read isn't sent", arguments: [nil, "", #"{"type":"m.room.message","content":{}}"#, #"{"type":"m.room.encrypted","content":{"algorithm":"a"}}"#])
+    func unreadable(original: String?) throws {
+        let mark = try #require(makeMark([:]))
+        #expect(WitlyResend.event(for: mark, original: original, latestEdit: nil) == nil)
+    }
+    
+    @Test("The failed one is deleted only once the new one is there", arguments: [true, false])
+    func deletesAfterSending(isSent: Bool) async throws {
+        var steps = [String]()
+        let resender = WitlyResender { _ in
+            steps.append("send")
+            return isSent
+        } delete: { steps.append("delete \($0)") }
+        let original = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"hi"}}"#
+        let mark = try #require(makeMark([:]))
+        #expect(await resender.resend(mark, original: original, latestEdit: nil) == isSent)
+        #expect(steps == (isSent ? ["send", "delete $mine"] : ["send"]))
+    }
+    
+    @Test("What was sent again hides the failed one, deleted or not", arguments: [false, true])
+    func replacedMessage(isDeleted: Bool) {
+        let old = isDeleted ? WitlyMadeUp.deletedMessage(id: "$mine", from: me) : WitlyMadeUp.text("booked", id: "$mine", from: me)
+        let rows = WitlyMadeUp.rows(of: [old, failed(["retry": true], about: "$mine"), WitlyMadeUp.text("booked", id: "$again", from: me, retryOf: "$mine")])
+        #expect(rows.map(\.id.uniqueID.value) == ["$again"])
+        #expect((rows.first as? TextRoomTimelineItem)?.properties.witlyUndelivered == nil)
+    }
+    
+    @Test("Nobody else can hide a message of the user's")
+    func replacedByOther() {
+        let rows = WitlyMadeUp.rows(of: [WitlyMadeUp.text("booked", id: "$mine", from: me), failed(["retry": true], about: "$mine"),
+                                         WitlyMadeUp.text("hi", id: "$theirs", from: WitlyMadeUp.priyaOnWhatsApp, retryOf: "$mine")])
+        #expect(rows.map(\.id.uniqueID.value) == ["$mine", "$theirs"])
+    }
+    
     // MARK: - Reactions
     
     @Test("A reaction that didn't go out is taken back once, however often the chat updates")
@@ -165,8 +262,14 @@ struct WitlyUndeliveredTests {
         WitlyMadeUp.notice("not_delivered", id: id, from: bot, field: field, about: failedID)
     }
     
-    private func mark(_ field: [String: Any]) -> WitlyUndelivered? {
+    /// On the message `$mine`.
+    private func makeMark(_ field: [String: Any], about failedID: String = "$mine") -> WitlyUndelivered? {
         let field = field.merging(["target": "$mine"]) { old, _ in old }
-        return WitlyUndeliveredNotices(in: [failed(field, about: "$mine")], ownUserID: me.id).marks["$mine"]
+        return WitlyUndeliveredNotices(in: [failed(field, about: failedID)], ownUserID: me.id).marks["$mine"]
+    }
+    
+    private func object(_ json: String) throws -> [String: Any] {
+        let object = try JSONSerialization.jsonObject(with: Data(json.utf8))
+        return try #require(object as? [String: Any])
     }
 }

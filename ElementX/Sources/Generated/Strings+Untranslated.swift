@@ -758,6 +758,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySuggestionsTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_title") }
     /// Undo
     internal static var screenWitlySuggestionsUndo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_undo") }
+    /// Check %1$@ first, or it may send twice.
+    internal static func screenWitlyUndeliveredCheck(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_check", String(describing: p1))
+    }
     /// Connect %1$@ again, then try again.
     internal static func screenWitlyUndeliveredConnect(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_connect", String(describing: p1))
