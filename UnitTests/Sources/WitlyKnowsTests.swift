@@ -294,7 +294,7 @@ struct WitlyKnowsTests {
         // The others answered that Witly knows nothing about them.
         let overview = try await makeLoader(.noneChecked).overview()
         #expect(overview.entries.map(\.chat.name) == ["Sam", "Priya"])
-        #expect(overview.entries.allSatisfy(\.isFailed))
+        #expect(overview.entries.filter { !$0.isFailed }.isEmpty)
         #expect(!overview.knowsYou)
         #expect(!overview.isEmpty)
         
@@ -310,7 +310,7 @@ struct WitlyKnowsTests {
             service.current.brokenBriefs = .init(uniqueKeysWithValues: chats.dropFirst(20).map { ($0.id, error) })
             let overview = try await WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory(chats: chats)).overview()
             
-            #expect(overview.entries.count { !$0.isFailed } == 20)
+            #expect(overview.entries.filter { !$0.isFailed }.count == 20)
             #expect(overview.isMissingChats)
             // Those under way when it gave up are still answered.
             #expect(service.asked < 45)
@@ -364,7 +364,7 @@ struct WitlyKnowsTests {
         await model.load()
         #expect(model.remainder == nil)
         #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
-        #expect(!model.entries.contains(where: \.isFailed))
+        #expect(model.entries.filter(\.isFailed).isEmpty)
     }
     
     @Test
@@ -419,7 +419,7 @@ struct WitlyKnowsTests {
         await load.value
         // Those that were stopped haven't failed.
         #expect(model.entries.count == 5)
-        #expect(!model.entries.contains(where: \.isFailed))
+        #expect(model.entries.filter(\.isFailed).isEmpty)
         
         service.release(Set(chats.map(\.id)))
         await model.load()
@@ -467,7 +467,7 @@ struct WitlyKnowsTests {
         // It asked for no more, showed no more, and says nothing about the chats.
         #expect(service.asked == 16)
         #expect(model.entries.count == 5)
-        #expect(!model.entries.contains(where: \.isFailed))
+        #expect(model.entries.filter(\.isFailed).isEmpty)
         
         // Nothing was kept: all are asked for, once each.
         await model.load()
