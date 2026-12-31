@@ -137,7 +137,7 @@ struct WitlyCreationChatTests {
                                                 userIndicatorController: UserIndicatorControllerMock(),
                                                 appMediator: AppMediatorMock(.init()),
                                                 diagnosticsURL: nil,
-                                                canReport: true,
+                                                makeReport: nil,
                                                 openRoute: { routes.append($0) },
                                                 showCredits: { },
                                                 forceLogout: { })
@@ -171,7 +171,7 @@ struct WitlyCreationChatTests {
                                                 userIndicatorController: UserIndicatorControllerMock(),
                                                 appMediator: AppMediatorMock(.init()),
                                                 diagnosticsURL: nil,
-                                                canReport: true,
+                                                makeReport: nil,
                                                 openRoute: { routes.append($0) },
                                                 showCredits: { },
                                                 forceLogout: { })

@@ -10,6 +10,7 @@ import SwiftUI
 
 struct LocationRoomTimelineView: View {
     @Environment(\.timelineContext) private var context: TimelineViewModel.Context!
+    @Environment(\.openURL) private var openURL // WITLY SEAM (received-location)
     let timelineItem: LocationRoomTimelineItem
     
     var body: some View {
@@ -18,7 +19,13 @@ struct LocationRoomTimelineView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.commonSharedLocation)
                 .onTapGesture {
-                    guard context.viewState.mapTilerConfiguration.isEnabled else { return }
+                    guard context.viewState.mapTilerConfiguration.isEnabled else {
+                        // WITLY SEAM (received-location)
+                        if let geoURI = timelineItem.content.geoURI {
+                            openURL(WitlyReceivedLocation.appleMapsURL(for: geoURI))
+                        }
+                        return
+                    }
                     context.send(viewAction: .mediaTapped(itemID: timelineItem.id))
                 }
         }
@@ -35,6 +42,12 @@ struct LocationRoomTimelineView: View {
             }
             .frame(maxHeight: mapMaxHeight)
             .aspectRatio(mapAspectRatio, contentMode: .fit)
+            .overlay(alignment: .topLeading) {
+                // WITLY SEAM (received-location)
+                if !context.viewState.mapTilerConfiguration.isEnabled {
+                    WitlyReceivedLocationLabel()
+                }
+            }
             .clipped()
         } else {
             FormattedBodyText(text: timelineItem.body,

@@ -93,7 +93,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        userIndicatorController: flowParameters.userIndicatorController,
                                                                        appMediator: flowParameters.appMediator,
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
-                                                                       canReport: userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled,
+                                                                       makeReport: witlyMakeReport,
                                                                        askTab: witlyTabs?.askTab) { [weak self] route in
         guard let self else { return }
         if case .share(let payload) = route, payload.roomID == nil {
@@ -119,6 +119,18 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self?.settingsFlowCoordinator?.presentWitlyCredits() // WITLY SEAM (board)
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
+    }
+    
+    /// WITLY SEAM (assistant): "Report a problem" in the sheet Connected apps over the inbox.
+    private var witlyMakeReport: ((NavigationStackCoordinator) -> BugReportFlowCoordinator)? {
+        guard userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled else { return nil }
+        return { [flowParameters] stackCoordinator in
+            BugReportFlowCoordinator(parameters: .init(flow: .userSession(flowParameters.userSession),
+                                                       presentationMode: .push(stackCoordinator),
+                                                       bugReportService: flowParameters.bugReportService,
+                                                       bugReportHook: flowParameters.userSession.userHooks.bugReportHook,
+                                                       userIndicatorController: flowParameters.userIndicatorController))
+        }
     }
     
     /// WITLY SEAM (onboarding): the first pages after a sign-in, or a deletion that is under way, are over the chats.
@@ -764,7 +776,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard secureBackupController.recoveryState.value == .enabled else {
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutRecoveryDisabledTitle,
-                                                               warning: L10n.screenSignoutRecoveryDisabledSubtitle,
+                                                               // WITLY SEAM (own-devices)
+                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
                                                                unsent: unsent, other: settings, logOut: logOut)
             return
         }
@@ -772,7 +785,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard isBackupWorking else { // WITLY SEAM (own-devices)
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutKeyBackupDisabledTitle,
-                                                               warning: L10n.screenSignoutKeyBackupDisabledSubtitle,
+                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
                                                                unsent: unsent, other: settings, logOut: logOut)
             return
         }

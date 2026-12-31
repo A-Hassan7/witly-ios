@@ -199,6 +199,7 @@ struct MediaUploadPreviewScreen: View {
                 Button { context.presentedEditor = .crop(index: currentIndex) } label: {
                     CompoundIcon(\.crop)
                 }
+                .accessibilityLabel(UntranslatedL10n.screenWitlyChatCrop) // WITLY SEAM (icon names)
                 
                 if isCurrentMediaDrawable {
                     Button { context.presentedEditor = .draw(index: currentIndex) } label: {

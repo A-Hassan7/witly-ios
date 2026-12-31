@@ -52,12 +52,6 @@ struct WitlyChatSecurityScreen: View {
                         }
                         .buttonStyle(WitlyBoardPressedStyle())
                     }
-                    // Element's own page.
-                    if model.canChangeAccess(context.viewState) {
-                        WitlyBoardRow(icon: .compound(\.admin), title: L10n.screenSecurityAndPrivacyRoomAccessSectionHeader) {
-                            context.send(viewAction: .processTapSecurityAndPrivacy)
-                        }
-                    }
                 }
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)

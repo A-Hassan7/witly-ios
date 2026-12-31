@@ -86,7 +86,7 @@ final class WitlyYouPages {
         let analytics = AnalyticsSettingsScreenViewModel(userSettings: userSettings, analytics: parameters.analytics)
         self.privacy = privacy
         self.analytics = analytics
-        return WitlyPrivacyScreen(context: privacy.context, analytics: analytics.context, analyticsURL: userSettings.app.analyticsTermsURL,
+        return WitlyPrivacyScreen(context: privacy.context, analytics: analytics.context,
                                   model: model, onOpen: onOpen)
     }
     

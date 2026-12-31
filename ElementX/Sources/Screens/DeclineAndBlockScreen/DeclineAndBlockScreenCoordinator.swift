@@ -30,7 +30,10 @@ final class DeclineAndBlockScreenCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
+    private let witlyFoot: String // WITLY SEAM (report words)
+    
     init(parameters: DeclineAndBlockScreenCoordinatorParameters) {
+        witlyFoot = WitlyReportWords.foot(roomID: parameters.roomID, clientProxy: parameters.clientProxy)
         viewModel = DeclineAndBlockScreenViewModel(userID: parameters.userID,
                                                    roomID: parameters.roomID,
                                                    clientProxy: parameters.clientProxy,
@@ -51,6 +54,6 @@ final class DeclineAndBlockScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(DeclineAndBlockScreen(context: viewModel.context))
+        AnyView(DeclineAndBlockScreen(context: viewModel.context, witlyFoot: witlyFoot))
     }
 }

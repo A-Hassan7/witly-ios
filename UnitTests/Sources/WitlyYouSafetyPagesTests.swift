@@ -51,21 +51,18 @@ struct WitlyYouSafetyPagesTests {
         #expect(unavailable.message != nil)
     }
     
-    /// A setup that must not be started again leads to the report, or says where that is.
+    /// A setup that must not be started again leads to the report.
     @Test
     func aFailedSetupLeadsToTheReport() {
-        func failed(opensReport: Bool = false, reportsInSettings: Bool = false, removal: WitlyPlatformRemoval = .idle) -> WitlyAppSummary {
-            .init(row: .init(platform: .slack, status: .needsAttention, removal: removal), isConnectable: true, opensReport: opensReport,
-                  reportsInSettings: reportsInSettings)
+        func failed(opensReport: Bool = false, removal: WitlyPlatformRemoval = .idle) -> WitlyAppSummary {
+            .init(row: .init(platform: .slack, status: .needsAttention, removal: removal), isConnectable: true, opensReport: opensReport)
         }
         #expect(failed(opensReport: true).rowTarget == .report)
         #expect(failed(opensReport: true).value == "Report a problem")
         #expect(failed(opensReport: true).message == "Slack couldn’t be set up.")
         #expect(failed().rowTarget == .page)
-        // Also over the inbox, where Witly can't take reports.
+        // Where Witly can't take reports.
         #expect(failed().message == "Slack couldn’t be set up.")
-        #expect(failed(reportsInSettings: true).rowTarget == .page)
-        #expect(failed(reportsInSettings: true).message == "Slack couldn’t be set up. You can report this in Settings.")
         #expect(failed(opensReport: true, removal: .queued).rowTarget == .nothing)
         
         // Every other app keeps its page, which has more than the report.
@@ -141,12 +138,12 @@ struct WitlyYouSafetyPagesTests {
     
     /// Each text names only what the page can do then: get a new code, or enter it.
     @Test(arguments: [(SecureBackupRecoveryState.enabled, "Get a new one", nil), (.disabled, "Get a new one", "Get a new code"),
-                      (.incomplete, "Enter it", "I already have a code")] as [(SecureBackupRecoveryState, String, String?)])
+                      (.incomplete, "Enter it to check", "I already have a code")] as [(SecureBackupRecoveryState, String, String?)])
     func aCodeThatIsNotConfirmed(state: SecureBackupRecoveryState, does: String, action: String?) throws {
         for copy in Self.copies {
             let summary = try #require(WitlyRecoverySummary(state: state, saveState: .notConfirmed, savedCopy: copy))
             #expect(summary.title == "Code not confirmed")
-            #expect(summary.message == "Witly hasn’t confirmed that your code is saved. \(does), so you don’t lose your chats if you lose this phone.")
+            #expect(summary.message == "We’re not sure your recovery code saved properly. \(does), so losing your phone doesn’t mean losing your chats.")
             #expect(summary.action == action)
             // Where there is no button, the row that replaces the code is there.
             #expect(summary.hasCode == (action == nil))

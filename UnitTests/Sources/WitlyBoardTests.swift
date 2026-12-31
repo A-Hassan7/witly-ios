@@ -141,7 +141,7 @@ struct WitlyBoardTests {
         #expect(model.privacyText == "Face ID · Code not confirmed")
         #expect(model.needs == [.checkCode])
         #expect(model.needs.map(\.title) == ["Check recovery code"])
-        #expect(model.needs.map(\.note) == ["Witly hasn’t confirmed that it’s saved."])
+        #expect(model.needs.map(\.note) == ["We’re not sure it saved properly."])
         #expect(model.needs.map(\.setting) == [.recovery])
         
         await model.refresh()
