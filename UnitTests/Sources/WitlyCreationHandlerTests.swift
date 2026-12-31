@@ -208,6 +208,31 @@ struct WitlyCreationHandlerTests {
     }
     
     @Test
+    func aFailedCancelCanBeTriedAgain() async throws {
+        let server = MakingServer()
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        await server.goOffline()
+        let handler = WitlyCreationHandler(assistant: assistant)
+        handler.isShown = true
+        var stopCount = 0
+        for _ in 0..<2 {
+            handler.cancel(creation) { stopCount += 1 }
+            #expect(handler.note(about: creation) == nil, "Not while it is tried again.")
+            try await waitUntil { !handler.isBusy }
+            #expect(handler.note(about: creation) == .cancel(.notCancelled))
+        }
+        #expect(stopCount == 0)
+        
+        await server.goOffline(false)
+        handler.cancel(creation) { stopCount += 1 }
+        try await waitUntil { !handler.isBusy }
+        #expect(stopCount == 1)
+        #expect(handler.note(about: creation) == nil)
+        #expect(assistant.creations.creation(id: creation.id) == nil)
+    }
+    
+    @Test
     func anErrorIsOnlyAboutItsOwnCreation() async throws {
         // Without a picture there is nothing to send.
         let assistant = makeAssistant(MakingServer([creation("1", roomID: sam), creation("2", roomID: sam)]))
@@ -219,6 +244,88 @@ struct WitlyCreationHandlerTests {
         try await waitUntil { !handler.isBusy }
         #expect(handler.note(about: first) == .error(L10n.commonSomethingWentWrong))
         #expect(handler.note(about: second) == nil)
+    }
+    
+    // MARK: - Behind Dub
+    
+    /// As large as on the page of a normal phone.
+    @Test("Violet, yellow and coral run into each other without an edge", arguments: [ColorScheme.light, .dark])
+    func softColours(scheme: ColorScheme) throws {
+        let renderer = ImageRenderer(content: WitlyMakingBackdrop(photo: nil).frame(width: 330, height: 246).environment(\.colorScheme, scheme))
+        renderer.scale = 1
+        let picture = try Pixels(#require(renderer.cgImage))
+        #expect(picture.width == 330 && picture.height == 246)
+        #expect(picture.largestStep <= 8)
+        
+        let (yellow, coral, violet) = (picture[86, 74], picture[264, 162], picture[310, 20])
+        #expect(yellow[0] > 230 && yellow[1] > 180 && yellow[2] < 120, "\(yellow)")
+        #expect(coral[0] > 230 && (140...200).contains(coral[1]) && (110...170).contains(coral[2]), "\(coral)")
+        #expect(violet[2] > 210 && violet[2] > violet[0] && violet[0] > violet[1], "\(violet)")
+    }
+    
+    /// Four colours with hard edges, in another shape than the page's.
+    @Test("The photo keeps its colours where they are, and has no edge left", arguments: [CGSize(width: 1200, height: 900), .init(width: 600, height: 1600), .init(width: 40, height: 30)])
+    func softPhoto(size: CGSize) async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let photo = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            for (index, color) in [UIColor.red, .green, .blue, .white].enumerated() {
+                color.setFill()
+                context.fill(.init(x: CGFloat(index % 2) * size.width / 2, y: CGFloat(index / 2) * size.height / 2, width: size.width / 2, height: size.height / 2))
+            }
+        }
+        let picture = try await Pixels(#require(WitlyMakingBackdrop.blurred(#require(photo.cgImage))))
+        #expect(picture.width == 128 && picture.height == 96)
+        // It is shown more than twice as large.
+        #expect(picture.largestStep <= 28)
+        #expect(picture[8, 8][0] > 240 && picture[8, 8][1] < 15 && picture[8, 8][2] < 15, "Red at the top left.")
+        #expect(picture[119, 8][1] > 240 && picture[119, 8][0] < 15, "Green at the top right.")
+        #expect(picture[8, 87][2] > 240 && picture[8, 87][0] < 15, "Blue at the bottom left.")
+        #expect(picture[119, 87].allSatisfy { $0 > 240 }, "White at the bottom right.")
+    }
+    
+    /// Red, green and blue of a picture.
+    private struct Pixels {
+        let width: Int
+        let height: Int
+        private var bytes: [UInt8]
+        
+        init(_ picture: CGImage) throws {
+            (width, height) = (picture.width, picture.height)
+            bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let area = CGRect(x: 0, y: 0, width: width, height: height)
+            let (width, height) = (width, height)
+            try bytes.withUnsafeMutableBytes { bytes in
+                let context = try #require(CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(picture, in: area)
+            }
+        }
+        
+        subscript(x: Int, y: Int) -> [Int] {
+            let start = (y * width + x) * 4
+            return bytes[start..<start + 3].map(Int.init)
+        }
+        
+        /// By how much two pixels beside or below each other differ at most, in any of the three.
+        var largestStep: Int {
+            var largest = 0
+            for y in 0..<height {
+                for x in 0..<width {
+                    let start = (y * width + x) * 4
+                    for channel in start..<start + 3 {
+                        if x > 0 {
+                            largest = max(largest, abs(Int(bytes[channel]) - Int(bytes[channel - 4])))
+                        }
+                        if y > 0 {
+                            largest = max(largest, abs(Int(bytes[channel]) - Int(bytes[channel - width * 4])))
+                        }
+                    }
+                }
+            }
+            return largest
+        }
     }
     
     // MARK: - In its chat

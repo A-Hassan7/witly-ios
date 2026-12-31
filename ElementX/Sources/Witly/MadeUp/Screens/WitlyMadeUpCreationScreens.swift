@@ -418,12 +418,17 @@ class WitlyMadeUpMakePageScreen: WitlyMadeUpScreen {
         nil
     }
     
+    /// What the first is made from.
+    var photo: UIImage? {
+        nil
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }.merging(WitlyMadeUp.answers(with: creations)) { $1 }
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpMakePageView(start: .init(id: creations[0].id, cancelNotice: cancelNotice), ids: creations.map(\.id),
+        AnyView(WitlyMadeUpMakePageView(start: .init(id: creations[0].id, cancelNotice: cancelNotice), ids: creations.map(\.id), photo: photo,
                                         assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
     }
 }
@@ -435,6 +440,27 @@ final class WitlyMadeUpMakePageMakingScreen: WitlyMadeUpMakePageScreen {
     
     override var creations: [WitlyCreation] {
         [WitlyMadeUp.runningPicture]
+    }
+}
+
+/// It is made from a photo, which this phone still has.
+final class WitlyMadeUpMakePagePhotoScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-photo"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningPicture]
+    }
+    
+    override var photo: UIImage? {
+        // Drawn once, so that it is made of pixels as a photo is.
+        let drawing = Asset.witlyPrintEncore.image
+        return UIGraphicsImageRenderer(size: drawing.size).image { _ in drawing.draw(at: .zero) }
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["POST /create": .init(WitlyMadeUp.json(WitlyMadeUp.object(WitlyMadeUp.runningPicture)))]) { $1 }
     }
 }
 
@@ -523,6 +549,7 @@ private struct WitlyMadeUpMakePageView: View {
     let start: WitlyMakePage.Start
     /// As if these had been asked for on this phone.
     let ids: [WitlyCreation.ID]
+    let photo: UIImage?
     let assistant: WitlyAssistant
     
     @State private var isPresented = false
@@ -532,6 +559,11 @@ private struct WitlyMadeUpMakePageView: View {
             .ignoresSafeArea()
             .task {
                 ids.forEach(assistant.creations.memory.asked)
+                if let photo {
+                    // Only an order from this phone has its photo.
+                    _ = try? await assistant.creations.place(.init(kind: .image, prompt: "", photoIDs: ["photo"]),
+                                                             origin: .init(photos: [.init(image: photo, data: Data())], scope: .inbox))
+                }
                 await assistant.refresh()
                 isPresented = true
             }

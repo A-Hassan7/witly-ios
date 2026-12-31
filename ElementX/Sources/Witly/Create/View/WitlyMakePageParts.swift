@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Accelerate
 import SwiftUI
 
 // What the page Make is made of.
@@ -102,7 +103,7 @@ struct WitlyMakeTabs: View {
     }
 }
 
-/// The picture, always in the same place: a blur while it is being made, and then what was made, whole and in its own shape.
+/// The picture, always in the same place: soft colours while it is being made, and then what was made, whole and in its own shape.
 struct WitlyMakeCanvas: View {
     private static let corner: CGFloat = 20
     private static let edge: CGFloat = 7
@@ -116,7 +117,8 @@ struct WitlyMakeCanvas: View {
         ZStack {
             if creation.isInProgress {
                 framed {
-                    blur.clipShape(.rect(cornerRadius: Self.corner - Self.edge))
+                    WitlyMakingBackdrop(photo: store.origin(of: creation.id)?.photos.first?.image)
+                        .clipShape(.rect(cornerRadius: Self.corner - Self.edge))
                 }
                 .overlay {
                     WitlyMascotView(.think, size: 68, isAnimated: true)
@@ -150,37 +152,78 @@ struct WitlyMakeCanvas: View {
                     .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
             }
     }
+}
+
+/// What stands behind Dub while something is being made: the photo it is made from, blurred, if this phone still has it. Nobody knows yet
+/// what it will look like, so otherwise only colours that run into each other.
+///
+/// Never with `blur(radius:)`: in the simulator that left hard blocks with broken pixels. The colours are plain gradients, and the photo is
+/// blurred once, by the processor and very small. Nothing in it moves.
+struct WitlyMakingBackdrop: View {
+    let photo: UIImage?
     
-    /// The photo it is made from, if this phone still has it. Nobody knows yet what it will look like, so otherwise only colours.
-    private var blur: some View {
-        GeometryReader { proxy in
-            Group {
-                if let photo = store.origin(of: creation.id)?.photos.first?.image {
-                    Image(uiImage: photo)
+    @State private var blurred: (photo: UIImage, picture: CGImage)?
+    
+    var body: some View {
+        colors
+            .overlay {
+                if let blurred, blurred.photo === photo {
+                    Image(decorative: blurred.picture, scale: 1)
                         .resizable()
+                        .interpolation(.high)
                         .scaledToFill()
-                } else {
-                    colors(in: proxy.size)
                 }
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .blur(radius: 13, opaque: true)
-        }
+            .clipped()
+            .task(id: photo.map(ObjectIdentifier.init)) {
+                guard let photo, let whole = photo.cgImage, let picture = await Self.blurred(whole) else { return }
+                blurred = (photo, picture)
+            }
     }
     
-    private func colors(in size: CGSize) -> some View {
+    private var colors: some View {
         let grounds = WitlyTokens.Make.grounds
-        return ZStack {
-            grounds[1]
-            Ellipse().fill(grounds[3])
-                .frame(width: size.width * 0.5, height: size.height * 1.2)
-                .offset(x: -size.width * 0.16)
-            Ellipse().fill(grounds[0])
-                .frame(width: size.width * 0.5, height: size.height * 0.75)
-                .offset(x: size.width * 0.3, y: size.height * 0.12)
-            Rectangle().fill(grounds[1])
-                .frame(height: size.height * 0.22)
-                .offset(y: size.height * 0.42)
+        return grounds[1]
+            .overlay { glow(grounds[3], at: .init(x: 0.26, y: 0.3), reach: 0.62) }
+            .overlay { glow(grounds[0], at: .init(x: 0.8, y: 0.66), reach: 0.62) }
+            .overlay { glow(grounds[1], at: .init(x: 0.34, y: 1.1), reach: 0.5) }
+    }
+    
+    /// Full in the middle and nothing at its end, without a line at either.
+    private func glow(_ color: Color, at center: UnitPoint, reach: CGFloat) -> some View {
+        let stops = (0...10).map { step in
+            let way = CGFloat(step) / 10
+            return Gradient.Stop(color: color.opacity(1 - way * way * (3 - 2 * way)), location: way)
+        }
+        return EllipticalGradient(stops: stops, center: center, startRadiusFraction: 0, endRadiusFraction: reach)
+    }
+    
+    // MARK: - The photo
+    
+    /// The middle of the photo in the shape of the page's picture, as soft as with a blur of 13 there. So small that it takes no time.
+    @concurrent
+    nonisolated static func blurred(_ photo: CGImage) async -> CGImage? {
+        let (width, height) = (128, 96)
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.noneSkipLast.rawValue
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: info),
+              let result = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: info),
+              let (first, second) = context.data.flatMap({ first in result.data.map { (first, $0) } }) else { return nil }
+        let scale = max(CGFloat(width) / CGFloat(photo.width), CGFloat(height) / CGFloat(photo.height))
+        let size = CGSize(width: CGFloat(photo.width) * scale, height: CGFloat(photo.height) * scale)
+        context.interpolationQuality = .high
+        context.draw(photo, in: .init(x: (CGFloat(width) - size.width) / 2, y: (CGFloat(height) - size.height) / 2, width: size.width, height: size.height))
+        
+        var (source, target) = (vImage_Buffer(data: first, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * 4),
+                                vImage_Buffer(data: second, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * 4))
+        // Three times the mean of what is around each pixel is as good as a real blur. An odd number of times, so that it ends in `result`.
+        // Neither may go before the last time, as only their memory is used.
+        return withExtendedLifetime((context, result)) {
+            for _ in 0..<3 {
+                guard vImageBoxConvolve_ARGB8888(&source, &target, nil, 0, 0, 11, 11, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return nil }
+                swap(&source, &target)
+            }
+            return result.makeImage()
         }
     }
 }
