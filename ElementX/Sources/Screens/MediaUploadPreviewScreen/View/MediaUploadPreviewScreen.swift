@@ -19,6 +19,7 @@ struct MediaUploadPreviewScreen: View {
     @Bindable var context: MediaUploadPreviewScreenViewModel.Context
     
     @State private var captionWarningFrame: CGRect = .zero
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize // WITLY SEAM (sheet height)
     @State private var currentIndex = 0
     @FocusState private var isComposerFocussed
     
@@ -152,12 +153,27 @@ struct MediaUploadPreviewScreen: View {
         .accessibilityLabel(L10n.a11yInfo)
         .tint(.compound.iconCriticalPrimary)
         .popover(isPresented: $context.isPresentingMediaCaptionWarning, arrowEdge: .bottom) {
-            captionWarningContent
-                .witlySheetHeight(captionWarningFrame.height, isPopover: true) // WITLY SEAM (sheet height)
+            witlyCaptionWarning // WITLY SEAM (sheet height)
+                .witlySheetHeight(captionWarningFrame.height + (witlyCaptionWarningScrolls ? 19 : 0), isPopover: true) // WITLY SEAM (sheet height)
                 .presentationDragIndicator(.visible)
                 .padding(.top, 19) // For the drag indicator
                 .presentationBackground(.compound.bgCanvasDefault)
                 .presentationColorScheme(colorSchemeOverride)
+        }
+    }
+    
+    /// WITLY SEAM (sheet height): so that "OK" can be reached where very large text doesn't fit, as on an iPhone on its side. An iPad has room.
+    private var witlyCaptionWarningScrolls: Bool {
+        dynamicTypeSize.isAccessibilitySize && UIDevice.current.userInterfaceIdiom == .phone
+    }
+    
+    @ViewBuilder
+    private var witlyCaptionWarning: some View {
+        if witlyCaptionWarningScrolls {
+            ScrollView { captionWarningContent }
+                .witlyFadesWhereCut(height: 40)
+        } else {
+            captionWarningContent
         }
     }
     

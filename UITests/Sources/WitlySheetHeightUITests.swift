@@ -264,6 +264,15 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
+    /// Where not all of it fits, "OK" has to be reached by scrolling.
+    func testTheNoteAboutCaptionsOnItsSideWithTheLargestText() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let note = Sheet(screen: "question-captions", button: "OK")
+        let app = open(note, size: .largest)
+        attachScreen("Side-question-captions-Largest")
+        checkAnswer(of: app, to: note, size: .largest)
+    }
+    
     /// Its two buttons stay in place upright, and covered the title and the text here.
     func testTheQuestionBeforeALogOutCanBeReadOnItsSide() {
         for isDark in [false, true] {
@@ -285,11 +294,15 @@ final class WitlySheetHeightUITests: XCTestCase {
             attachScreen("Side-Log-Out-Question-\(size)")
             checkTheQuestion(in: app, isAbove: app.buttons["Remove"].firstMatch.frame.minY)
             let cancel = app.buttons["Cancel"].firstMatch
-            for _ in 0..<4 where !cancel.isHittable {
+            // To the end. A half visible button can be pressed already.
+            for _ in 0..<6 {
+                let before = cancel.frame.minY
                 app.swipeUp()
                 Thread.sleep(forTimeInterval: 1)
+                if abs(cancel.frame.minY - before) < 1 { break }
             }
             attachScreen("Side-Log-Out-Question-\(size)-End")
+            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.windows.firstMatch.frame.maxY + 0.5, "Cancel has to be in view at the end")
             cancel.tap()
             XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "Cancel has to close it")
         }
