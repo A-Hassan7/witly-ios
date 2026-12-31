@@ -514,6 +514,38 @@ struct WitlyKeptAnswerTests {
         #expect(kept.questions.isEmpty)
     }
     
+    /// The server got it and said no, so it stays on the page and in the past questions only.
+    @Test(arguments: [WitlyAskError.outOfCredits, .helpLimit(.init(questions: 30, resetsAt: .distantFuture))])
+    func aRefusedQuestionDoesNotComeBack(refusal: WitlyAskError) async throws {
+        service.holdsReplies = true
+        kept.keep(unsentQuestion())
+        let conversation = makeAssistant().conversation(for: .inbox)
+        #expect(conversation.text == question)
+        conversation.send()
+        try await waitUntil { service.asked == 1 }
+        service.refuseFirst(with: refusal)
+        try await waitUntil { !conversation.isAnswering }
+        conversation.takeBackUnsentQuestion()
+        
+        #expect(conversation.text.isEmpty)
+        #expect(conversation.entries.count == 2)
+        #expect(kept.questions.isEmpty)
+        #expect(makeAssistant().conversation(for: .inbox).text.isEmpty)
+    }
+    
+    /// The user pressed "New question" before the refusal was there.
+    @Test(arguments: [WitlyAskError.outOfCredits, .helpLimit(.init(questions: 30, resetsAt: .distantFuture))])
+    func aRefusedQuestionThatWasLeftDoesNotComeBack(refusal: WitlyAskError) async throws {
+        service.holdsReplies = true
+        let conversation = makeAssistant().conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 }
+        conversation.startOver()
+        service.refuseFirst(with: refusal)
+        try await waitUntil { kept.questions.isEmpty }
+        #expect(makeAssistant().conversation(for: .inbox).text.isEmpty)
+    }
+    
     /// What is typed stays then, and so does this.
     @Test
     func openingAPastConversationKeepsItAndSendsNothing() async throws {
