@@ -161,6 +161,34 @@ struct TimelineControllerTests {
         #expect(failures == (fails ? 1 : 0))
     }
     
+    @Test("A reaction that only the other app still has is never sent again, and what comes while the chat is open is said once")
+    func keptReaction() async throws {
+        roomProxy.ownUserID = WitlyMadeUp.me.id
+        func notRemoved(_ emoji: String, id: String, at date: Date) -> TimelineItemProxy {
+            WitlyMadeUp.notice("not_delivered", id: id, from: WitlyMadeUp.whatsAppBot, field: ["what": "reaction_removal", "reaction": emoji, "message": "$event"],
+                               about: "$removal", at: date)
+        }
+        let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$event", from: WitlyMadeUp.priyaOnWhatsApp),
+                                                  notRemoved("👍", id: "$old", at: .distantPast), notRemoved("😂", id: "$new", at: .now)],
+                                    paginationState: .init(backward: .idle, forward: .endReached))
+        timeline.toggleReactionToReturnValue = .success(())
+        let controller = makeController(liveTimeline: timeline)
+        var said = [String]()
+        let cancellable = controller.callbacks.sink { callback in
+            if case .witlyReactionFailed(let words) = callback { said.append(words) }
+        }
+        defer { cancellable.cancel() }
+        try await waitForTimelineItems(controller)
+        
+        await controller.toggleReaction("😂", to: .eventID("$event"))
+        #expect(timeline.toggleReactionToCallsCount == 0)
+        #expect(said == ["Reaction not removed", "Reaction not removed"], "Once as it came and once for the tap")
+        
+        await controller.toggleReaction("👍", to: .eventID("$event"))
+        #expect(timeline.toggleReactionToCallsCount == 1, "In WhatsApp the newer one took its place")
+        #expect(said.count == 2)
+    }
+    
     private func file() -> MediaInfo {
         .file(fileURL: URL(filePath: "/tmp/file.pdf"), fileInfo: FileInfo(mimetype: "application/pdf", size: 1, thumbnailInfo: nil, thumbnailSource: nil))
     }

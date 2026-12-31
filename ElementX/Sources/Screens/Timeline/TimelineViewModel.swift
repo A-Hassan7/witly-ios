@@ -504,8 +504,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     witlyUpdateFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
                 case .witlyFailedRedacting: // WITLY SEAM (message-menu)
                     witlySayDeletingFailed()
-                case .witlyReactionNotSent: // WITLY SEAM (bridge notices)
-                    displayErrorToast(UntranslatedL10n.screenWitlyUndeliveredReaction)
+                case .witlyReactionFailed(let words): // WITLY SEAM (bridge notices)
+                    displayErrorToast(words)
                 }
             }
             .store(in: &cancellables)

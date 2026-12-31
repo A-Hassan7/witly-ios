@@ -29,7 +29,7 @@ final class WitlyMadeUpMoreNoticesScreen: WitlyMadeUpScreen {
     }
 }
 
-/// What didn't reach the other app: a message, an edit and a deletion.
+/// What didn't reach the other app: a message, an edit, a deletion, and a removed reaction.
 final class WitlyMadeUpUndeliveredScreen: WitlyMadeUpScreen {
     override class var name: String {
         "chat-notices-undelivered"
@@ -91,7 +91,8 @@ private extension WitlyMadeUp {
             text("you, obviously", id: "$4", from: me, at: date("18:44")),
             notice("not_delivered", id: "$5", from: whatsAppBot, field: ["what": "edit", "reason": "not_allowed", "target": "$4"], about: "$edit", at: date("18:45")),
             deletedMessage(id: "$6", from: me, at: date("18:46")),
-            notice("not_delivered", id: "$7", from: whatsAppBot, field: ["what": "deletion", "reason": "failed", "target": "$6"], about: "$deletion", at: date("18:47"))
+            notice("not_delivered", id: "$7", from: whatsAppBot, field: ["what": "deletion", "reason": "failed", "target": "$6"], about: "$deletion", at: date("18:47")),
+            notice("not_delivered", id: "$8", from: whatsAppBot, field: ["what": "reaction_removal", "reaction": "😂", "message": "$1"], about: "$removal", at: date("18:48"))
         ]
     }
     

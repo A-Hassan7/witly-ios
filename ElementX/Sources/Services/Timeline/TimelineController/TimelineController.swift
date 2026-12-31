@@ -164,6 +164,14 @@ class TimelineController: TimelineControllerProtocol {
     func processItemDisappearance(_ itemID: TimelineItemIdentifier) { }
     
     func toggleReaction(_ reaction: String, to eventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID) async {
+        // WITLY SEAM (bridge notices): sent again it could never be removed.
+        if case .eventID(let eventID) = eventOrTransactionID,
+           let item = timelineItems.first(where: { $0.id.eventID == eventID }) as? EventBasedTimelineItemProtocol,
+           let isCertain = item.properties.witlyKeptReactions[reaction] {
+            callbacks.send(.witlyReactionFailed(words: WitlyKeptReaction.title(isCertain: isCertain)))
+            return
+        }
+        
         MXLog.info("Toggle reaction \(reaction) to \(eventOrTransactionID)")
         
         switch await activeTimeline.toggleReaction(reaction, to: eventOrTransactionID) {
@@ -578,6 +586,18 @@ class TimelineController: TimelineControllerProtocol {
         }
         self.paginationState = paginationState
         witlyTakeBackReactions(undelivered.reactions)
+        witlySayWhatWasNotRemoved(undelivered.keptReactions)
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    private let witlyOpenedAt = Date.now
+    private var witlySaidNoticeIDs = Set<String>()
+    
+    /// Only what happens while the chat is open, and each once. The minute is for a phone whose clock is ahead.
+    private func witlySayWhatWasNotRemoved(_ reactions: [WitlyKeptReaction]) {
+        for reaction in reactions where reaction.noticedAt > witlyOpenedAt.addingTimeInterval(-60) && witlySaidNoticeIDs.insert(reaction.noticeID).inserted {
+            callbacks.send(.witlyReactionFailed(words: WitlyKeptReaction.title(isCertain: reaction.isCertain)))
+        }
     }
     
     /// WITLY SEAM (bridge notices)
@@ -585,7 +605,7 @@ class TimelineController: TimelineControllerProtocol {
         guard !eventIDs.isEmpty else { return }
         Task { [weak self, reactions = WitlyUndeliveredReactions(roomProxy: roomProxy, timeline: activeTimeline)] in
             if await reactions.takeBack(eventIDs) {
-                self?.callbacks.send(.witlyReactionNotSent)
+                self?.callbacks.send(.witlyReactionFailed(words: UntranslatedL10n.screenWitlyUndeliveredReaction))
             }
         }
     }

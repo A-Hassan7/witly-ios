@@ -114,6 +114,9 @@ nonisolated struct WitlyNoticeDetails: Hashable {
     var what: String?
     /// The event that was edited, reacted to or removed.
     var target: String?
+    /// Of a reaction that wasn't removed: its key, if the bridge knows it, and the message it is on. The reaction itself is empty by then.
+    var reaction: String?
+    var message: String?
     /// Of the timer: `on`, `off` or `changed`.
     var state: String?
     var seconds: Int?
@@ -134,6 +137,8 @@ nonisolated extension WitlyNoticeDetails {
                   mayRetry: field["retry"] as? Bool ?? false,
                   what: field["what"] as? String,
                   target: field["target"] as? String,
+                  reaction: field["reaction"] as? String,
+                  message: field["message"] as? String,
                   state: field["state"] as? String,
                   seconds: field["seconds"] as? Int)
     }

@@ -291,6 +291,8 @@
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_edit_not_allowed" = "%1$@ didn’t allow this edit.";
 "screen_witly_undelivered_reaction" = "Reaction not sent";
+"screen_witly_undelivered_reaction_removal" = "Reaction not removed";
+"screen_witly_undelivered_reaction_removal_maybe" = "Reaction might not be removed";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_deletion" = "Not deleted in %1$@";
 "screen_witly_undelivered_deletion_note" = "Others may still see it.";

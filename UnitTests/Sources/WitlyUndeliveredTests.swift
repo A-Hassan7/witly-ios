@@ -286,14 +286,53 @@ struct WitlyUndeliveredTests {
         #expect(await !reactions.takeBack(["$\(UUID().uuidString)"]))
     }
     
-    @Test("A removed reaction that is still in the other app shows nothing yet")
-    func reactionRemoval() {
-        let notices = WitlyUndeliveredNotices(in: [failed(["what": "reaction_removal", "target": "$reaction"], about: "$removal")], ownUserID: me.id)
-        #expect(notices.marks.isEmpty)
-        #expect(notices.reactions.isEmpty)
+    @Test("A removed reaction that is still in the other app shows on its message again")
+    func reactionRemoval() throws {
+        let theirs = WitlyMadeUp.text("hi", id: "$theirs", from: WitlyMadeUp.priyaOnWhatsApp)
+        let rows = WitlyMadeUp.rows(of: [theirs, notRemoved("😂")])
+        let row = try #require(rows.first as? TextRoomTimelineItem)
+        #expect(rows.count == 1)
+        #expect(row.properties.reactions.map(\.key) == ["😂"])
+        #expect(row.properties.reactions.first?.isHighlighted == true)
+        #expect(row.properties.witlyKeptReactions == ["😂": true])
+        #expect(row.properties.witlyUndelivered == nil)
+        
+        let withoutEmoji = try #require(WitlyMadeUp.rows(of: [theirs, notRemoved(nil)]).first as? TextRoomTimelineItem)
+        #expect(withoutEmoji.properties.reactions.isEmpty)
+        let deleted = WitlyMadeUp.rows(of: [WitlyMadeUp.deletedMessage(id: "$theirs", from: WitlyMadeUp.priyaOnWhatsApp), notRemoved("😂")])
+        #expect((deleted.first as? RedactedRoomTimelineItem)?.properties.reactions.isEmpty == true)
+    }
+    
+    @Test("It joins the same reaction of others, and gives way to a newer one of the user's where there is only one")
+    func keptReactionBesideOthers() {
+        let priya = WitlyMadeUp.priyaOnWhatsApp.id
+        func reaction(_ key: String, from senders: String...) -> AggregatedReaction {
+            .init(accountOwnerID: me.id, key: key, senders: senders.map { .init(id: $0, timestamp: .mock) })
+        }
+        func added(to reactions: [AggregatedReaction], isOnlyOne: Bool) -> [String: Int] {
+            let kept = WitlyKeptReaction(noticeID: "$n", noticedAt: .mock, key: "😂", messageID: "$m", isCertain: true, isOnlyOne: isOnlyOne)
+            return Dictionary(uniqueKeysWithValues: kept.added(to: reactions, ownUserID: me.id).map { ($0.key, $0.count) })
+        }
+        #expect(added(to: [reaction("😂", from: priya)], isOnlyOne: true) == ["😂": 2])
+        #expect(added(to: [reaction("😂", from: me.id)], isOnlyOne: false) == ["😂": 1], "It is there for real")
+        #expect(added(to: [reaction("👍", from: me.id)], isOnlyOne: true) == ["👍": 1])
+        #expect(added(to: [reaction("👍", from: me.id)], isOnlyOne: false) == ["👍": 1, "😂": 1])
+    }
+    
+    @Test("The words for a reaction that wasn't removed")
+    func reactionRemovalWords() {
+        #expect(WitlyKeptReaction.title(isCertain: true) == "Reaction not removed")
+        #expect(WitlyKeptReaction.title(isCertain: false) == "Reaction might not be removed")
     }
     
     // MARK: - Helpers
+    
+    /// On the message `$theirs`.
+    private func notRemoved(_ emoji: String?) -> TimelineItemProxy {
+        var field: [String: Any] = ["what": "reaction_removal", "target": "$reaction", "message": "$theirs"]
+        field["reaction"] = emoji
+        return failed(field, about: "$removal")
+    }
     
     private func failed(_ field: [String: Any], about failedID: String, id: String = "$notice") -> TimelineItemProxy {
         WitlyMadeUp.notice("not_delivered", id: id, from: bot, field: field, about: failedID)

@@ -800,6 +800,10 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Reaction not sent
     internal static var screenWitlyUndeliveredReaction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_reaction") }
+    /// Reaction not removed
+    internal static var screenWitlyUndeliveredReactionRemoval: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_reaction_removal") }
+    /// Reaction might not be removed
+    internal static var screenWitlyUndeliveredReactionRemovalMaybe: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_reaction_removal_maybe") }
     /// %1$@ can’t take this kind of message.
     internal static func screenWitlyUndeliveredUnsupported(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_unsupported", String(describing: p1))

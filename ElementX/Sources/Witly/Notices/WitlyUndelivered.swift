@@ -67,17 +67,50 @@ nonisolated struct WitlyUndelivered: Hashable {
     }
 }
 
+/// A reaction that the user removed and that the other app still has. The app only shows it: a new one would be a duplicate for the
+/// bridge, and could never be removed again.
+nonisolated struct WitlyKeptReaction: Hashable {
+    let noticeID: String
+    let noticedAt: Date
+    /// Nil if the bridge doesn't know it, and then there is nothing to show on the message.
+    let key: String?
+    let messageID: String?
+    /// False if it may be gone all the same.
+    let isCertain: Bool
+    /// In WhatsApp and Instagram a person's new reaction takes the place of the one before.
+    let isOnlyOne: Bool
+    
+    static func title(isCertain: Bool) -> String {
+        isCertain ? UntranslatedL10n.screenWitlyUndeliveredReactionRemoval : UntranslatedL10n.screenWitlyUndeliveredReactionRemovalMaybe
+    }
+    
+    func added(to reactions: [AggregatedReaction], ownUserID: String) -> [AggregatedReaction] {
+        guard let key, !reactions.contains(where: { $0.isHighlighted && (isOnlyOne || $0.key == key) }) else { return reactions }
+        let me = ReactionSender(id: ownUserID, timestamp: noticedAt)
+        guard let index = reactions.firstIndex(where: { $0.key == key }) else {
+            return reactions + [.init(accountOwnerID: ownUserID, key: key, senders: [me])]
+        }
+        var reactions = reactions
+        reactions[index] = .init(accountOwnerID: ownUserID, key: key, senders: [me] + reactions[index].senders)
+        return reactions
+    }
+}
+
 /// What the notices of the user's bridges in a chat say about what they couldn't deliver.
 nonisolated struct WitlyUndeliveredNotices {
     /// By the event of the message.
     private(set) var marks = [String: WitlyUndelivered]()
     /// The events of reactions that didn't go out.
     private(set) var reactions = Set<String>()
+    /// The oldest first.
+    private(set) var keptReactions = [WitlyKeptReaction]()
     /// The messages that were sent again, whether or not the failed one is deleted yet.
     private(set) var replaced = Set<String>()
+    private let ownUserID: String
     
     /// - Parameter itemProxies: The oldest first. A later notice about the same message counts.
     init(in itemProxies: [TimelineItemProxy], ownUserID: String) {
+        self.ownUserID = ownUserID
         for case .event(let event) in itemProxies {
             guard case .msgLike(let content) = event.content, case .message(let message) = content.kind,
                   case .other(let type, let body) = message.msgType, WitlyNotice.kind(of: type) == .notDelivered,
@@ -96,8 +129,9 @@ nonisolated struct WitlyUndeliveredNotices {
             case "edit": mark(notice.details.target, .edit)
             case "deletion": mark(notice.details.target, .deletion)
             case "reaction": reactions.insert(failedEventID)
-            // The emoji went with the reaction, so it can't come back yet.
-            case "reaction_removal": break
+            case "reaction_removal":
+                keptReactions.append(.init(noticeID: event.id.eventID ?? failedEventID, noticedAt: event.timestamp, key: notice.details.reaction,
+                                           messageID: notice.details.message, isCertain: notice.details.isCertain, isOnlyOne: notice.platform != .slack))
             default: mark(failedEventID, .message)
             }
         }
@@ -131,6 +165,7 @@ nonisolated struct WitlyUndeliveredNotices {
     
     /// Puts the marks on the messages. Leaves out those that were sent again, and "Message removed" for one that never went out.
     func marked(_ items: [RoomTimelineItemProtocol]) -> [RoomTimelineItemProtocol] {
+        let items = withKeptReactions(items)
         guard !marks.isEmpty || !replaced.isEmpty else { return items }
         return items.compactMap { item in
             if let eventID = (item as? EventBasedTimelineItemProtocol)?.id.eventID, replaced.contains(eventID) { return nil }
@@ -139,6 +174,23 @@ nonisolated struct WitlyUndeliveredNotices {
             if mark.what == .message, event.isRedacted { return nil }
             guard event.isRedacted == (mark.what == .deletion) else { return item }
             event.properties.witlyUndelivered = mark
+            return event
+        }
+    }
+    
+    private func withKeptReactions(_ items: [RoomTimelineItemProtocol]) -> [RoomTimelineItemProtocol] {
+        let keptByMessage = Dictionary(grouping: keptReactions.filter { $0.key != nil && $0.messageID != nil }, by: \.messageID)
+        guard !keptByMessage.isEmpty else { return items }
+        return items.map { item in
+            guard var event = item as? EventBasedTimelineItemProtocol, !event.isRedacted,
+                  let eventID = event.id.eventID, let kept = keptByMessage[eventID] else { return item }
+            // The newest first, as it is the one that counts where a person has only one.
+            for reaction in kept.reversed() {
+                let reactions = reaction.added(to: event.properties.reactions, ownUserID: ownUserID)
+                guard let key = reaction.key, reactions != event.properties.reactions else { continue }
+                event.properties.reactions = reactions
+                event.properties.witlyKeptReactions[key] = reaction.isCertain
+            }
             return event
         }
     }
