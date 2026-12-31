@@ -130,7 +130,6 @@ struct WitlyMenuCard<ID: Hashable, Footer: View>: View {
                         .witlySteadyButtons()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
                 }
-                .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: rowsHeight)
                 .witlyFadesWhereCut(height: metrics.rowHeight)
