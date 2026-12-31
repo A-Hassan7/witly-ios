@@ -67,6 +67,44 @@ final class WitlyKnowsLockUITests: XCTestCase {
         XCTAssertEqual(before.filter { !inBar.contains($0) }, ["Unlock"])
     }
     
+    /// Every page behind the lock and every sheet opened from one, by itself. Of what it showed, nothing is left in the accessibility tree
+    /// once the cover is there, whether or not it can be seen.
+    func testNothingIsLeftBehindTheCover() throws {
+        for (screen, words) in Self.pages + [("rules", "Never agree to plans"), ("knowsTrace", "Priya")] {
+            try checkNothingIsLeft(of: screen, showing: words, isToday: false)
+        }
+    }
+    
+    /// The same in today's look, where most pages are a form.
+    func testNothingIsLeftBehindTheCoverInTodaysLook() throws {
+        for (screen, words) in Self.pages {
+            try checkNothingIsLeft(of: screen, showing: words, isToday: true)
+        }
+    }
+    
+    /// A sheet that is open stays open, with its page behind it, and what was in both is there again after "Unlock".
+    func testASheetOverAPageComesBack() throws {
+        for isToday in [false, true] {
+            let app = launch("knowsRefused", isDark: false, isToday: isToday)
+            let person = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Priya'")).firstMatch
+            XCTAssertTrue(person.waitForExistence(timeout: 20))
+            person.tap()
+            let words = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'In your words'")).firstMatch
+            open(words, in: app)
+            let shown = try settledWords(in: app, containing: "My oldest friend")
+            
+            leaveAndReturn(app)
+            XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertEqual(try leftovers(of: shown, in: app), [])
+            attach(app, isToday ? "Words-Covered-Today" : "Words-Covered")
+            
+            let unlock = app.buttons.matching(identifier: "Unlock").allElementsBoundByIndex.first { $0.isHittable }
+            try XCTUnwrap(unlock).tap()
+            _ = try settledWords(in: app, containing: "My oldest friend")
+            attach(app, isToday ? "Words-Back-Today" : "Words-Back")
+        }
+    }
+    
     /// The question before leaving opens above the cover, and has no Save there.
     func testUnsavedRulesAreNotSavedOverTheCover() {
         continueAfterFailure = false
@@ -99,6 +137,60 @@ final class WitlyKnowsLockUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// Each with something it shows only once it has loaded, in both looks.
+    private static let pages = [("knows", "Priya"), ("knowsPerson", "My oldest friend"), ("knowsGroup", "Keep it friendly"), ("knowsYou", "Describe yourself"),
+                                ("knowsEverything", "How you talk"), ("knowsTopic", "The six-minute solo"), ("knowsPeople", "Books the pitch"),
+                                ("knowsWords", "My oldest friend"), ("knowsForget", "Jonah wants to sing"), ("knowsForgetChat", "Priya")]
+    
+    private func checkNothingIsLeft(of screen: String, showing words: String, isToday: Bool) throws {
+        try XCTContext.runActivity(named: "\(screen)\(isToday ? " in today's look" : "")") { _ in
+            let app = launch(screen, isDark: false, isToday: isToday)
+            let shown = try settledWords(in: app, containing: words)
+            
+            leaveAndReturn(app)
+            _ = try settledWords(in: app, containing: "Is that you?")
+            attach(app, "Covered-\(screen)\(isToday ? "-Today" : "")")
+            XCTAssertEqual(try leftovers(of: shown, in: app), [], screen)
+        }
+    }
+    
+    /// What was there before and still is, without the ways out and what belongs to iOS.
+    private func leftovers(of shown: Set<String>, in app: XCUIApplication) throws -> [String] {
+        try words(in: app).intersection(shown)
+            .subtracting(["", "Back", "Close", "Sheet Grabber", "dismiss popup", "PopoverDismissRegion"])
+            .filter { !$0.contains("scroll bar") }
+            .sorted()
+    }
+    
+    /// Returns once something is there and nothing changes any more.
+    private func settledWords(in app: XCUIApplication, containing text: String) throws -> Set<String> {
+        var last: Set<String> = []
+        for _ in 0..<30 {
+            let now = try words(in: app)
+            if now == last, now.contains(where: { $0.contains(text) }) {
+                return now
+            }
+            last = now
+            Thread.sleep(forTimeInterval: 0.7)
+        }
+        XCTFail("\(text) isn't there. There is: \(last.sorted())")
+        return last
+    }
+    
+    /// All that the accessibility tree says, also of what can't be seen or tapped, and what is written in fields.
+    private func words(in app: XCUIApplication) throws -> Set<String> {
+        var words: Set<String> = []
+        var elements = try app.snapshot().children
+        while let element = elements.popLast() {
+            words.insert(element.label)
+            if let text = element.value as? String, [.textField, .textView, .searchField].contains(element.elementType) {
+                words.insert(text)
+            }
+            elements += element.children
+        }
+        return words
+    }
     
     private func leaveAndReturn(_ app: XCUIApplication) {
         XCUIDevice.shared.press(.home)
@@ -153,12 +245,15 @@ final class WitlyKnowsLockUITests: XCTestCase {
         XCTAssertFalse(unlock.exists)
     }
     
-    private func launch(_ screen: String, isDark: Bool, colour: String? = nil) -> XCUIApplication {
+    private func launch(_ screen: String, isDark: Bool, colour: String? = nil, isToday: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_DARK": isDark ? "1" : "0"]
         if let colour {
             app.launchEnvironment["WITLY_LOOK"] = "1"
             app.launchEnvironment["WITLY_COLOUR"] = colour
+        }
+        if isToday {
+            app.launchEnvironment["WITLY_KNOWS"] = "0"
         }
         app.launch()
         return app

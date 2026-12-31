@@ -32,10 +32,10 @@ class WitlyMadeUpKnowsScreen: WitlyMadeUpScreen {
         return newLook(stackCoordinator.toPresentable())
     }
     
-    /// The switch is for the app as it is today. These screens are only ever the new ones.
+    /// The switch is for the app as it is today. These screens are the new ones, unless they are started with `WITLY_KNOWS=0`.
     fileprivate func newLook(_ view: some View) -> AnyView {
         WitlyMadeUp.scrollIfAsked()
-        return AnyView(view.environment(\.witlyShowsNewKnows, true))
+        return AnyView(view.environment(\.witlyShowsNewKnows, ProcessInfo.witlySetting("WITLY_KNOWS") != "0"))
     }
 }
 
@@ -88,6 +88,17 @@ final class WitlyMadeUpKnowsPersonScreen: WitlyMadeUpKnowsScreen {
     
     override var destination: WitlyKnowsDestination {
         .card(.chat(roomID: WitlyMadeUp.chats[0].id))
+    }
+}
+
+/// "Why these replies?", which has today's look only.
+final class WitlyMadeUpKnowsTraceScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsTrace"
+    }
+    
+    override var destination: WitlyKnowsDestination {
+        .trace(.replies(roomID: WitlyMadeUp.chats[0].id))
     }
 }
 

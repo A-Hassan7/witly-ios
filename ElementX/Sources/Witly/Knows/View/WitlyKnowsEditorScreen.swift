@@ -26,25 +26,28 @@ struct WitlyKnowsEditorScreen: View {
                     form
                 }
             }
+            // Each time it is there again, as the cover takes it away.
+            .onAppear { isFocused = true }
+            // Today's can have the person's name in it.
+            .witlyKnowsPrivacy(lock, title: isNewLook ? UntranslatedL10n.screenWitlyKnowsYourWords : UntranslatedL10n.screenWitlyKnowsTitle,
+                               privateTitle: isNewLook ? nil : model.editorTitle(for: editor.note))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // The page has its Cancel in itself, where the cover is over it.
-                if isNewLook, lock.isCovered {
+                // Cancel goes with what the cover takes away.
+                if lock.isCovered {
                     ToolbarItem(placement: .cancellationAction) {
                         ToolbarButton(role: .close) { model.editor = nil }
                             .disabled(editor.isSaving)
                     }
                 }
             }
-            // Today's can have the person's name in it.
-            .witlyKnowsPrivacy(lock, title: isNewLook ? UntranslatedL10n.screenWitlyKnowsYourWords : UntranslatedL10n.screenWitlyKnowsTitle,
-                               privateTitle: isNewLook ? nil : model.editorTitle(for: editor.note))
         }
         .interactiveDismissDisabled(editor.hasChanges)
-        .onAppear { isFocused = true }
         .onChange(of: lock.isCovered) { _, isCovered in
             // The keyboard's suggestions would show words of it in the app switcher.
-            isFocused = !isCovered
+            if isCovered {
+                isFocused = false
+            }
         }
     }
     
@@ -78,7 +81,7 @@ struct WitlyKnowsEditorScreen: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(L10n.actionSave) { Task { await model.save() } }
-                    .disabled(!editor.canSave(behind: lock))
+                    .disabled(!editor.canSave)
             }
         }
     }

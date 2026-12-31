@@ -67,7 +67,12 @@ struct WitlyKnowsInfoButton: View {
 // MARK: - Privacy
 
 extension View {
-    /// Covers a screen while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
+    /// Puts the cover in place of a screen while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
+    ///
+    /// Everything it is applied to is taken away then, and not only hidden: the rows of a `List` or a `Form` stay in the accessibility
+    /// tree under `accessibilityHidden`. So it goes right after what the screen shows. After it goes what has to stay: the buttons of
+    /// the bar, sheets, questions, tasks, and the state of the screen in the view around it. What a sheet shows needs this too, and a
+    /// question must close with the lock.
     ///
     /// The navigation bar stays above the cover, with its Back or ×. So give the title here and not in a `navigationTitle`, to be hidden
     /// with the rest. Nothing else in the bar may say what is behind the lock.
@@ -116,36 +121,38 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     }
     
     func body(content: Content) -> some View {
-        content
-            .environment(\.witlyKnowsIsCovered, isCovered)
-            .accessibilityHidden(isCovered)
-            .overlay {
-                if isCovered {
-                    WitlyKnowsLockCover(pose: pose, canUnlock: lock.canAskAgain, onUnlock: { Task { await lock.askAgain() } }, onClose: onClose)
-                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
-                }
+        ZStack {
+            if isCovered {
+                WitlyKnowsLockCover(pose: pose, canUnlock: lock.canAskAgain, onUnlock: { Task { await lock.askAgain() } }, onClose: onClose)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    // It fades over the page, which is there at once.
+                    .zIndex(1)
+            } else {
+                content
+                    .transition(.identity)
             }
-            .modifier(WitlyKnowsTitle(title: title, privateTitle: privateTitle, isCovered: isCovered))
-            .task(id: lock.isOpen) {
-                guard lock.isOpen else {
-                    isLockShown = true
-                    return
-                }
-                guard isLockShown else { return }
-                if !reduceMotion {
-                    try? await Task.sleep(for: .milliseconds(600))
-                }
-                guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { isLockShown = false }
+        }
+        .modifier(WitlyKnowsTitle(title: title, privateTitle: privateTitle, isCovered: isCovered))
+        .task(id: lock.isOpen) {
+            guard lock.isOpen else {
+                isLockShown = true
+                return
             }
-            .onChange(of: scenePhase) { _, phase in
-                isWindowInactive = phase != .active
-                if phase == .background {
-                    lock.windowEnteredBackground()
-                }
+            guard isLockShown else { return }
+            if !reduceMotion {
+                try? await Task.sleep(for: .milliseconds(600))
             }
-            .onAppear(perform: lock.screenAppeared)
-            .onDisappear(perform: lock.screenDisappeared)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { isLockShown = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            isWindowInactive = phase != .active
+            if phase == .background {
+                lock.windowEnteredBackground()
+            }
+        }
+        .onAppear(perform: lock.screenAppeared)
+        .onDisappear(perform: lock.screenDisappeared)
     }
 }
 

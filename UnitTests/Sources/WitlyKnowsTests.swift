@@ -527,6 +527,34 @@ struct WitlyKnowsTests {
         #expect(flow.stack.stackCoordinators.count == 1)
     }
     
+    /// The rows of a list stay in the accessibility tree when they are only hidden from it, so the whole list has to go. Most pages of
+    /// today's look are one.
+    @Test(arguments: [("list", false), ("card", false), ("everything", false), ("topic", false), ("trace", false), ("topic", true)])
+    func theCoverTakesThePageAway(page: String, isNewLook: Bool) async throws {
+        let lock = makeLock(.cancelled)
+        lock.open()
+        let loader = makeLoader()
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: loader)
+        await model.load()
+        let screen = switch page {
+        case "list": AnyView(WitlyKnowsListScreen(model: .init(loader: loader), lock: lock, mediaProvider: nil, onOpen: { _ in }))
+        case "card": AnyView(WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: nil, onOpenEverything: { }, onOpenTopic: { _ in }))
+        case "everything": AnyView(WitlyKnowsTopicsScreen(model: model, lock: lock) { _ in })
+        case "trace": AnyView(WitlyKnowsTraceScreen(model: .init(subject: .replies(roomID: sam), loader: loader), lock: lock, mediaProvider: nil, onOpen: { _ in }))
+        default: AnyView(WitlyKnowsTopicScreen(model: model, kind: .jokes, lock: lock, mediaProvider: nil, sources: nil, onOpen: { _ in }, onOpenMessage: { _ in }))
+        }
+        let window = try await show(AnyView(ElementNavigationStack { screen }.environment(\.witlyShowsNewKnows, isNewLook)))
+        defer { window.isHidden = true }
+        try await waitUntil { hasList(in: window) }
+        
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        #expect(lock.isCovered)
+        try await waitUntil { !hasList(in: window) }
+        
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try await waitUntil { hasList(in: window) }
+    }
+    
     /// Holding Back lists the titles of the pages below, also while the lock is closed.
     @Test
     func noTitleSaysAName() async throws {
@@ -730,6 +758,10 @@ struct WitlyKnowsTests {
         window.isHidden = false
         try await waitUntil { controller.hasAppeared }
         return window
+    }
+    
+    private func hasList(in view: UIView) -> Bool {
+        view is UICollectionView || view.subviews.contains { hasList(in: $0) }
     }
     
     /// Those of all pages in the window's navigation stack, from the first one.
