@@ -31,6 +31,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         WitlyMadeUp.clientProxy
     }
     
+    /// The questions to Ask Witly whose answers were still to come when the app was closed.
+    var keptQuestions: [WitlyKeptQuestion] {
+        []
+    }
+    
     /// How long the made-up Face ID looks before it passes. What Witly knows shows its lock until then.
     var checkDuration: Duration {
         .zero
@@ -63,7 +68,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
-                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher)
+                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher, keptQuestions: keptQuestions)
         // With what Witly adds to Element's screens, as `UserSessionStore` does it.
         let appHooks = AppHooks()
         WitlyAppHooks.install(into: appHooks)
@@ -148,7 +153,8 @@ extension WitlyMadeUp {
     /// The app's own, signed in with the made-up account. Only what would leave the app is replaced: the check that it's the
     /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
     static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero,
-                          showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()) -> WitlyAssistant {
+                          showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher(),
+                          keptQuestions: [WitlyKeptQuestion] = []) -> WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
@@ -169,7 +175,8 @@ extension WitlyMadeUp {
                                        thumbnails: WitlyPreviewThumbnailLoader(),
                                        creationMemory: creationMemory,
                                        // Off unless the screen has an answer for `GET /klipy`.
-                                       popular: .init(client: WitlyKlipyClient()))
+                                       popular: .init(client: WitlyKlipyClient()),
+                                       keptQuestions: .init(questions: keptQuestions))
         // For a page by itself. In the whole app `WitlyAssistantNavigator` sets the app's own.
         assistant.makeChatPicker = {
             .picker(userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock())), appMediator: AppMediatorMock(.init()),
