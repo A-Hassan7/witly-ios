@@ -220,7 +220,8 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     // MARK: - What stays in the other sheets of full height
     
-    // Each has something beside what scrolls that takes no pull (`witlyTakesPulls`). Not every such sheet stops the app, so these say which do.
+    // The first six have something beside what scrolls that takes no pull (`witlyTakesPulls`). Not every such sheet stops the app, so these say
+    // which do.
     
     func testSlowDragsAtTheTitleOfTodaysCreations() {
         let sheet = Sheet(screen: "today-creations", button: "Close", environment: ["WITLY_REDESIGN": "0"])
@@ -253,7 +254,8 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
-    // Pages of Element's, whose buttons stay in place at the usual text size on every iPhone. With larger text they scroll.
+    // Pages of Element's, whose buttons stay in place at the usual text size on every iPhone. With larger text they scroll. On a small iPhone
+    // they take a pull: one at "Reset identity" stopped the app. The bar above is iOS's own.
     
     func testSlowDragsAtTheButtonOfALogOut() {
         checkSlowDragsAtWhatStays(in: .init(screen: "logOutCodeChecked", button: "Log out"), sizes: [.usual], isAtTheTop: false) {

@@ -6,8 +6,8 @@
 import SwiftUI
 
 /// Where the buttons of Element's `FullscreenDialog` are. Where all of a page fits, buttons that scroll look the same, as they stand at the lower
-/// edge either way. Where it doesn't, buttons that stay in place stopped the app for good on an iPhone SE with iOS 27.3, after one slow pull at the
-/// sheet. Why isn't known.
+/// edge either way. Buttons that stay in place stopped the app for good on an iPhone SE with iOS 27.3, after one slow pull that started on them: it
+/// pulled the sheet itself up (`witlyTakesPulls`). So on a small iPhone those that stay take the pull.
 ///
 /// It goes by the page, the text size and the iPhone and not by what fits: the page before a log-out also stopped where nothing seemed to scroll,
 /// and with another layout in the middle of typing a text field loses the keyboard.
@@ -30,6 +30,12 @@ nonisolated enum WitlyDialogButtons {
         }
     }
     
+    /// Whether buttons that stay in place take a pull, so that it doesn't pull at the sheet. The same for as long as a page is there, or a text
+    /// field in it would lose the keyboard. The lock page is never a sheet.
+    func takePulls(isSmallPhone: Bool) -> Bool {
+        isSmallPhone && self != .stay
+    }
+    
     /// With large text a small iPhone has no room to spare above the icon.
     static func topPadding(_ usual: CGFloat, at size: DynamicTypeSize, isSmallPhone: Bool) -> CGFloat {
         isSmallPhone && size >= .xLarge ? max(0, usual - 24) : usual
@@ -42,4 +48,16 @@ nonisolated enum WitlyDialogButtons {
     }
     
     @MainActor static let isOnSmallPhone = isSmallPhone(UIScreen.main.bounds.size, isPhone: UIDevice.current.userInterfaceIdiom == .phone)
+}
+
+extension View {
+    /// For the buttons of a `FullscreenDialog` that stay in place. They scroll then, so a slow pull must not press them either.
+    @ViewBuilder
+    func witlyDialogButtonsTakePulls(_ takePulls: Bool) -> some View {
+        if takePulls {
+            witlySteadyButtons().witlyTakesPulls()
+        } else {
+            self
+        }
+    }
 }

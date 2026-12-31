@@ -251,7 +251,7 @@ struct WitlyOnboardingConnectScreen: View {
             .padding(.horizontal, 16)
         } bottomContent: {
             if context.viewState.phase == .ready {
-                Button(L10n.actionContinue) {
+                WitlySteadyButton(L10n.actionContinue) {
                     context.send(viewAction: .confirmReady)
                 }
                 .buttonStyle(.compound(.primary))
@@ -299,7 +299,7 @@ struct WitlyOnboardingConnectScreen: View {
                         .foregroundColor(.compound.textCriticalPrimary)
                         .multilineTextAlignment(.center)
                 }
-                Button(context.viewState.isLoading ? "Just a sec…" : "Send me a code") {
+                WitlySteadyButton(context.viewState.isLoading ? "Just a sec…" : "Send me a code") {
                     context.send(viewAction: .submitPhone)
                 }
                 .buttonStyle(.compound(.primary))
@@ -460,7 +460,7 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button(L10n.actionContinue) {
+                WitlySteadyButton(L10n.actionContinue) {
                     context.send(viewAction: .submitInstagramVerification)
                 }
                 .buttonStyle(.compound(.primary))
@@ -560,7 +560,7 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button(context.viewState.isLoading ? "Just a sec…" : "Open the check again") {
+                WitlySteadyButton(context.viewState.isLoading ? "Just a sec…" : "Open the check again") {
                     context.send(viewAction: .reopenWebChallenge)
                 }
                 .buttonStyle(.compound(.primary))
@@ -697,7 +697,7 @@ struct WitlyOnboardingConnectScreen: View {
             }
             .padding(.horizontal, 16)
         } bottomContent: {
-            Button(L10n.actionDone) {
+            WitlySteadyButton(L10n.actionDone) {
                 context.send(viewAction: .skip)
             }
             .buttonStyle(.compound(.tertiary))
@@ -723,7 +723,7 @@ struct WitlyOnboardingConnectScreen: View {
             }
             .padding(.horizontal, 16)
         } bottomContent: {
-            Button(UntranslatedL10n.screenWitlySlackStartOver) {
+            WitlySteadyButton(UntranslatedL10n.screenWitlySlackStartOver) {
                 context.send(viewAction: .requestSlackStartOver)
             }
             .buttonStyle(.compound(.primary))
@@ -764,7 +764,7 @@ struct WitlyOnboardingConnectScreen: View {
                     ProgressView()
                 }
                 if let buttonTitle, let buttonAction {
-                    Button(buttonTitle) {
+                    WitlySteadyButton(buttonTitle) {
                         context.send(viewAction: buttonAction)
                     }
                     .buttonStyle(.compound(.primary))
@@ -772,7 +772,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .accessibilityIdentifier("\(identifier)Button")
                 }
                 if showsStartOver {
-                    Button(UntranslatedL10n.screenWitlySlackStartOver) {
+                    WitlySteadyButton(UntranslatedL10n.screenWitlySlackStartOver) {
                         context.send(viewAction: .requestSlackStartOver)
                     }
                     .buttonStyle(.compound(.tertiary))
@@ -810,7 +810,7 @@ struct WitlyOnboardingConnectScreen: View {
             }
             .padding(.horizontal, 16)
         } bottomContent: {
-            Button("Take me to my chats") {
+            WitlySteadyButton("Take me to my chats") {
                 context.send(viewAction: .finish)
             }
             .buttonStyle(.compound(.primary))
