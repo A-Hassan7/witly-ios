@@ -150,12 +150,14 @@ class TimelineInteractionHandler {
         case .copy:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
             UIPasteboard.general.string = messageTimelineItem.body
+            userIndicatorController.submitIndicator(.witlyCopied) // WITLY SEAM (copied)
         case .copyCaption:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol,
                   let caption = messageTimelineItem.mediaCaption else {
                 return
             }
             UIPasteboard.general.string = caption
+            userIndicatorController.submitIndicator(.witlyCopied) // WITLY SEAM (copied)
         case .edit, .addCaption, .editCaption, .editPoll:
             switch timelineItem {
             case let messageTimelineItem as EventBasedMessageTimelineItemProtocol:

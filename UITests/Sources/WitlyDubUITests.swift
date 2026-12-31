@@ -258,6 +258,42 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 10))
     }
     
+    /// The arrow has the full colour only while the field is in use. A tap on the background of the chat puts the keyboard away.
+    func testTheArrowOfAHintIsSoftWhileTheFieldIsNotInUse() {
+        for isDark in [false, true] {
+            let app = open("dubMoods", isDark: isDark)
+            let hint = app.buttons["witly-dub-hint"]
+            XCTAssertTrue(hint.waitForExistence(timeout: 20))
+            hint.tap()
+            let field = app.textFields["witly-dub-hint_field"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            field.typeText("say yes")
+            Thread.sleep(forTimeInterval: 1)
+            let send = app.buttons["witly-dub-hint_send"]
+            let inUse = fill(of: send)
+            XCTAssertEqual(inUse.count, 3)
+            
+            // At the very edge, which no message reaches.
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 2, dy: app.navigationBars.firstMatch.frame.maxY + 40)).tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "dubHint-Not-In-Use-\(isDark ? "Dark" : "Light")")
+            XCTAssertTrue(send.isEnabled, "It still sends.")
+            XCTAssertEqual(field.value as? String, "say yes")
+            let resting = fill(of: send)
+            XCTAssertGreaterThan(zip(inUse, resting).map { abs($0 - $1) }.reduce(0, +), 60, "\(inUse) \(resting)")
+            
+            field.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            for (one, other) in zip(inUse, fill(of: send)) {
+                XCTAssertEqual(one, other, accuracy: 12)
+            }
+        }
+    }
+    
     /// The field is only as high as its text, and the room above and below it has to work too.
     func testATapAtTheEdgesOfTheHintPutsTheCursorIn() {
         let app = open("dubHint")
@@ -461,6 +497,19 @@ final class WitlyDubUITests: XCTestCase {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
+    }
+    
+    /// Red, green and blue at the left edge of a round button, each up to 255.
+    private func fill(of button: XCUIElement) -> [Int] {
+        guard let image = button.screenshot().image.cgImage,
+              let point = image.cropping(to: CGRect(x: image.width / 8, y: image.height / 2, width: 1, height: 1)) else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return pixel.prefix(3).map(Int.init)
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {

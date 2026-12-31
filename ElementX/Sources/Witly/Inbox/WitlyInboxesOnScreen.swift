@@ -150,7 +150,7 @@ final class WitlyInboxPlace {
     private static func isPage(_ controller: UIViewController) -> Bool {
         let isPage = controller.presentationController is UISheetPresentationController || controller is QLPreviewController
             || [.fullScreen, .overFullScreen].contains(controller.modalPresentationStyle)
-        return isPage && !controller.isBeingDismissed
+        return isPage && !controller.isBeingDismissed && !(controller.viewIfLoaded.map(WitlyQuestionMark.isIn) ?? false)
     }
     
     /// The sheet or page in front of an open chat: the last one that was presented and reaches the top, or else the pages of the chat's

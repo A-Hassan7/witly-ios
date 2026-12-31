@@ -154,6 +154,10 @@ private struct WitlyDubHint: View {
         !canSend || card.hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     
+    private var arrow: WitlyHintArrow {
+        .init(isReady: !isHeld, isInUse: isFocused)
+    }
+    
     var body: some View {
         WitlyDubBackButton(label: UntranslatedL10n.screenWitlyDubBackToMoods) { card.show(.moods) }
         HStack(spacing: 5) {
@@ -172,9 +176,9 @@ private struct WitlyDubHint: View {
             WitlySteadyButton(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(isHeld ? WitlyTokens.muted : accent.onFill)
+                    .foregroundStyle(arrow.color(in: accent))
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                    .background(isHeld ? WitlyTokens.soft : accent.fill, in: .circle)
+                    .background(arrow.fill(in: accent), in: .circle)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
@@ -206,6 +210,35 @@ private struct WitlyDubHint: View {
     private func send() {
         guard !isHeld else { return }
         onSend(card.hint)
+    }
+}
+
+/// How the arrow beside a hint looks.
+enum WitlyHintArrow {
+    /// Nothing to send, or not yet.
+    case quiet
+    /// It sends what was written, but the field isn't in use.
+    case soft
+    case full
+    
+    init(isReady: Bool, isInUse: Bool) {
+        self = !isReady ? .quiet : isInUse ? .full : .soft
+    }
+    
+    func color(in accent: WitlyAccent) -> Color {
+        switch self {
+        case .quiet: WitlyTokens.muted
+        case .soft: accent.text
+        case .full: accent.onFill
+        }
+    }
+    
+    func fill(in accent: WitlyAccent) -> Color {
+        switch self {
+        case .quiet: WitlyTokens.soft
+        case .soft: accent.tint
+        case .full: accent.fill
+        }
     }
 }
 

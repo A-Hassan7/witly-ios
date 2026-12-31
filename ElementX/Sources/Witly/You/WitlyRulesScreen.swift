@@ -67,16 +67,7 @@ struct WitlyRulesScreen: View {
                 }
             }
             // Back stays above the cover. From there it only leaves, without saving.
-            .alert(lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardTitle : L10n.dialogUnsavedChangesTitle, isPresented: $isLeaving) {
-                if let editor, editor.canSave(behind: lock) {
-                    Button(L10n.actionSave) { save(editor) }
-                }
-                Button(L10n.actionDiscard, role: .destructive) { dismiss() }
-                Button(L10n.actionCancel, role: .cancel) { }
-                    .keyboardShortcut(.defaultAction)
-            } message: {
-                Text(lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription)
-            }
+            .witlyQuestion(.init { isLeaving ? leavingQuestion : nil } set: { _ in isLeaving = false })
             // It asks something else then.
             .onChange(of: lock.isCovered) { isLeaving = false }
             // Nothing is asked for before the user has proved it's them.
@@ -84,6 +75,18 @@ struct WitlyRulesScreen: View {
                 guard lock.isOpen else { return }
                 await model.load()
             }
+    }
+    
+    private var leavingQuestion: WitlyQuestion {
+        var answers = [WitlyQuestion.Answer(title: L10n.actionDiscard, isDanger: true) { dismiss() }]
+        if let editor, editor.canSave(behind: lock) {
+            answers.insert(.init(title: L10n.actionSave) { save(editor) }, at: 0)
+        }
+        return .init(id: "leaving",
+                     title: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardTitle : L10n.dialogUnsavedChangesTitle,
+                     message: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription,
+                     answers: answers,
+                     wayOut: .init(title: L10n.actionCancel))
     }
     
     @ViewBuilder
