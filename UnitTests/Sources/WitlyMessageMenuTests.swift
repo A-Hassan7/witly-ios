@@ -286,10 +286,11 @@ struct WitlyMessageMenuTests {
         // SwiftUI tells of its buttons only if something asks for them.
         let automation = try Automation()
         defer { automation.end() }
+        // The button can be found before the finger is watched, so it waits for both.
+        try await waitUntil { finger(watchedIn: window) != nil }
         try await waitUntil { button(label, in: window) != nil }
+        let finger = try #require(finger(watchedIn: window))
         let button = try #require(button(label, in: window))
-        let recognizer = window.gestureRecognizers?.lazy.compactMap { $0 as? WitlyFingerWatch.Recognizer }.first
-        let finger = try #require(recognizer?.finger)
         
         finger.touched(at: 400)
         finger.moved(to: 340)
@@ -636,6 +637,10 @@ struct WitlyMessageMenuTests {
         func end() {
             set(wasOn)
         }
+    }
+    
+    private func finger(watchedIn window: UIWindow) -> WitlyFinger? {
+        window.gestureRecognizers?.lazy.compactMap { ($0 as? WitlyFingerWatch.Recognizer)?.finger }.first
     }
     
     /// The first one whose label starts so, as VoiceOver finds it.
