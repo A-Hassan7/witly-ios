@@ -18,7 +18,7 @@ nonisolated struct WitlyUserSessionHook: UserSessionHookProtocol {
     }
 }
 
-/// A new group is private, and with that encrypted. "Public" isn't offered.
+/// A new group is private, and with that encrypted. "Public" isn't offered. The same page makes a space, so a new one is private too.
 struct WitlyCreateRoomScreenHook: CreateRoomScreenHookProtocol {
     func update(_ viewState: CreateRoomScreenViewState) -> CreateRoomScreenViewState {
         var viewState = viewState
