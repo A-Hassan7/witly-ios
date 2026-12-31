@@ -18,6 +18,9 @@ final class WitlyChatsOff {
     /// The one switched off last first.
     private(set) var roomIDs: [String]
     
+    /// Told of every list that is taken, also one from the backend.
+    @ObservationIgnored var onChange: (([String]) -> Void)?
+    
     @ObservationIgnored private let service: WitlyContextServiceProtocol
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let key: String
@@ -76,5 +79,6 @@ final class WitlyChatsOff {
         roomIDs = new
         Self.current = Set(new)
         defaults?.set(new, forKey: key)
+        onChange?(new)
     }
 }
