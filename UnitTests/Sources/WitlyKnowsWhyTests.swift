@@ -67,18 +67,14 @@ struct WitlyKnowsWhyTests {
     }
     
     @Test
-    func theSecondTextNeverRepeatsTheNote() {
-        func added(_ text: String, to title: String) -> String? {
-            WitlyKnowsTrace.added(by: text, to: title)
+    func theSecondTextShowsUnlessItIsTheNoteOnceMore() {
+        for same in ["Friday is karaoke night.", "friday is Karaoke night", " Friday  is karaoke night. "] {
+            #expect(WitlyKnowsTrace.added(by: same, to: "Friday is karaoke night.") == nil)
         }
-        #expect(added("Seven people are coming.", to: "Friday is karaoke night.") == "Seven people are coming.")
-        #expect(added("Friday is karaoke night", to: "Friday is karaoke night.") == nil)
-        #expect(added("On Friday it's KARAOKE night.", to: "Friday is karaoke night.") == nil)
-        #expect(added("Friday is karaoke night. Seven people are coming.", to: "Friday is karaoke night.") == "Seven people are coming.")
-        // The name alone is no repetition.
-        #expect(added("Marcus books the pitch", to: "Marcus") == "Marcus books the pitch")
-        #expect(added("Café am Markt", to: "Cafe am Markt") == nil)
-        #expect(added("", to: "Karaoke") == nil)
+        // Whole, also when it says some of it again.
+        let more = "Friday is karaoke night. Seven people are coming."
+        #expect(WitlyKnowsTrace.added(by: more, to: "Friday is karaoke night.") == more)
+        #expect(WitlyKnowsTrace.added(by: "Friday is karaoke night?", to: "Friday is karaoke night.") == "Friday is karaoke night?")
     }
     
     // MARK: - The page

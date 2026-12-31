@@ -22,7 +22,7 @@ struct WitlyKnowsWhyNote: Identifiable, Equatable {
     /// The same after loading again, so that the note that is open stays open.
     let id: String
     let title: String
-    /// What there is to add once it is open. Never the title in other words, as far as the words tell.
+    /// More about it, once it is open. Nil when it is the same as the title.
     var text: String?
     var isGuess = false
     let source: Source
@@ -82,28 +82,14 @@ extension WitlyKnowsTrace {
                      isGuess: line.isGuess, source: line.sources.isEmpty ? .unknown : .messages(Array(line.sources.uniqued())))
     }
     
-    /// The sentences of a text that say more than the title does. A sentence repeats it when at least half of its words are the title's.
+    /// The text of a line, unless it is only the title once more.
     static func added(by text: String, to title: String) -> String? {
-        let said = words(of: title)
-        var sentences: [String] = []
-        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, _ in
-            guard let sentence else { return }
-            let words = words(of: sentence)
-            if words.intersection(said).count * 2 < words.count {
-                sentences.append(sentence.trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-        }
-        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+        plain(text) == plain(title) ? nil : text
     }
     
-    /// Without short words such as "the", unless there are no others.
-    private static func words(of text: String) -> Set<String> {
-        var words: Set<String> = []
-        text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { word, _, _, _ in
-            guard let word else { return }
-            words.insert(word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil))
-        }
-        let long = words.filter { $0.count > 3 }
-        return long.isEmpty ? words : long
+    /// Without capitals, spaces and the full stop.
+    private static func plain(_ text: String) -> String {
+        let letters = text.lowercased().filter { !$0.isWhitespace }
+        return letters.hasSuffix(".") ? String(letters.dropLast()) : letters
     }
 }

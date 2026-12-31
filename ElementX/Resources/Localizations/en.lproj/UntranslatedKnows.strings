@@ -167,6 +167,8 @@
 "screen_witly_knows_why_wrote" = "You wrote this.";
 "screen_witly_knows_why_no_source" = "No saved source for this note.";
 "screen_witly_knows_why_message_gone" = "This message is no longer available.";
+/* The older messages behind a note. Also "Show 1 more". */
+"screen_witly_knows_why_more" = "Show %1$d more";
 "screen_witly_knows_why_foot" = "This shows what’s available now. It may have changed since the ideas were made.";
 "screen_witly_off_switch_title" = "Witly in this chat";
 "screen_witly_off_switch_on" = "Reads this chat, suggests replies and remembers what matters";

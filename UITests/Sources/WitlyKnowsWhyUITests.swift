@@ -59,6 +59,7 @@ final class WitlyKnowsWhyUITests: XCTestCase {
                 ("Friday is karaoke night.", "“so. karaoke friday”", true),
                 ("Jonah wants the whole song.", "“the WHOLE thing”", true),
                 ("Keep it friendly and short.", "Your rules", true),
+                ("You met at a karaoke night.", "“so. karaoke friday”", true),
                 ("Priya likes a dry joke.", "No saved source for this note.", false),
                 ("You usually offer to sing together.", "This message is no longer available.", false),
                 ("My oldest friend.", "In your words", true)
@@ -78,6 +79,9 @@ final class WitlyKnowsWhyUITests: XCTestCase {
                     XCTAssertTrue(element(source, in: app).waitForExistence(timeout: 5), "\(title) doesn't say that there is no source")
                     XCTAssertFalse(button.exists, "There is nothing to open")
                 }
+                if title == "You met at a karaoke night." {
+                    XCTAssertTrue(note.label.contains("you sang the last song together."), "Its second text is missing")
+                }
                 XCTAssertEqual(note.value as? String, "Expanded")
                 XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'witly-why-note' AND value == 'Expanded'")).count, 1)
                 attach(app, "why-source-\(index)-\(isDark ? "Dark" : "Light")")
@@ -92,17 +96,17 @@ final class WitlyKnowsWhyUITests: XCTestCase {
             let note = note("Jonah wants the whole song.", in: app)
             XCTAssertTrue(note.waitForExistence(timeout: 20))
             note.tap()
-            let showAll = app.buttons["witly-why-show_all"].firstMatch
-            XCTAssertTrue(showAll.waitForExistence(timeout: 5))
-            XCTAssertEqual(showAll.label, "Show all 4")
+            let showMore = app.buttons["witly-why-show_more"].firstMatch
+            XCTAssertTrue(showMore.waitForExistence(timeout: 5))
+            XCTAssertEqual(showMore.label, "Show 3 more")
             let messages = app.buttons.matching(identifier: "witly-why-source")
             XCTAssertEqual(messages.count, 1)
             attach(app, "why-older-closed-\(isDark ? "Dark" : "Light")")
             
-            bringIntoView(showAll, in: app)
-            showAll.tap()
+            bringIntoView(showMore, in: app)
+            showMore.tap()
             XCTAssertTrue(messages.element(boundBy: 3).waitForExistence(timeout: 5))
-            XCTAssertFalse(showAll.exists)
+            XCTAssertFalse(showMore.exists)
             for (index, text) in ["the WHOLE thing", "bohemian rhapsody", "i'm listening", "karaoke friday"].enumerated() {
                 XCTAssertTrue(messages.element(boundBy: index).label.contains(text), "\(messages.element(boundBy: index).label) isn't \(text)")
             }
@@ -113,7 +117,7 @@ final class WitlyKnowsWhyUITests: XCTestCase {
             }
             note.tap()
             note.tap()
-            XCTAssertTrue(showAll.waitForExistence(timeout: 5), "Opened again it shows the newest only")
+            XCTAssertTrue(showMore.waitForExistence(timeout: 5), "Opened again it shows the newest only")
         }
     }
     

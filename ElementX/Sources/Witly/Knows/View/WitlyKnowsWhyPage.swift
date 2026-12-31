@@ -168,7 +168,7 @@ struct WitlyKnowsWhyPage: View {
                         .accessibilityFocused($focusedMessage, equals: source)
                 }
                 if messages.count > 1, !model.showsAllMessages {
-                    showAll(messages)
+                    showMore(messages)
                 }
             }
         case .rules:
@@ -181,13 +181,13 @@ struct WitlyKnowsWhyPage: View {
     }
     
     /// Opens the older messages in its place.
-    private func showAll(_ messages: [WitlyContextSource]) -> some View {
+    private func showMore(_ messages: [WitlyContextSource]) -> some View {
         WitlySteadyButton {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { model.showAllMessages() }
             // The button is gone, so VoiceOver goes on with what came in its place.
             focusedMessage = messages[1]
         } label: {
-            Text(UntranslatedL10n.screenWitlyKnowsForgetShowAll(messages.count))
+            Text(UntranslatedL10n.screenWitlyKnowsWhyMore(messages.count - 1))
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(accent.text)
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
@@ -195,7 +195,7 @@ struct WitlyKnowsWhyPage: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("witly-why-show_all")
+        .accessibilityIdentifier("witly-why-show_more")
     }
     
     // MARK: - The person

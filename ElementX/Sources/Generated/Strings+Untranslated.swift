@@ -1575,6 +1575,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsWhyHeading: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_heading") }
     /// This message is no longer available.
     internal static var screenWitlyKnowsWhyMessageGone: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_message_gone") }
+    /// Show %1$d more
+    internal static func screenWitlyKnowsWhyMore(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_more", p1)
+    }
     /// No saved source for this note.
     internal static var screenWitlyKnowsWhyNoSource: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_no_source") }
     /// Why these replies?
