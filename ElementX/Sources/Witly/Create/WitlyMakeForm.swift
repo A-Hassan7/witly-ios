@@ -146,8 +146,8 @@ final class WitlyMakeForm {
     @ObservationIgnored private let retryDelay: Duration
     @ObservationIgnored private let cancelLimit: Duration
     @ObservationIgnored private let priceReadingTime: Duration
-    /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the new price yet.
-    @ObservationIgnored private var newPriceIsReadAt: ContinuousClock.Instant?
+    /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the price yet.
+    @ObservationIgnored private var priceIsReadAt: ContinuousClock.Instant?
     @ObservationIgnored private let limitPause: Duration
     
     /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
@@ -300,7 +300,7 @@ final class WitlyMakeForm {
     /// Starts making it for the price on the screen. Nil if that didn't work, with everything still filled in.
     func make() async -> WitlyCreation? {
         guard canMake, let kind, let price else { return nil }
-        if let newPriceIsReadAt, newPriceIsReadAt > .now { return nil }
+        if let priceIsReadAt, priceIsReadAt > .now { return nil }
         lastKinds = offeredKinds
         isPriceNew = false
         refusal = nil
@@ -312,6 +312,15 @@ final class WitlyMakeForm {
                                     orderID: ideaID == nil ? UUID() : nil, ideaID: ideaID, origin: origin)
         }
         return await start { await self.order(kind.id, isIdea: ideaID != nil, origin: origin) }.value
+    }
+    
+    /// Whether a tap on Make may order. Not while the keyboard cuts the price: that tap only shows it, and the next one orders, but not
+    /// if it is the second of a double tap.
+    func canOrder(whilePriceIsCut isCut: Bool) -> Bool {
+        if isCut {
+            priceIsReadAt = .now + priceReadingTime
+        }
+        return !isCut
     }
     
     /// Looks once more for an order without an answer, and sends it again if it isn't there. Its creation, if there is one.
@@ -578,7 +587,7 @@ final class WitlyMakeForm {
                 }
             }
             isPriceNew = true
-            newPriceIsReadAt = .now + priceReadingTime
+            priceIsReadAt = .now + priceReadingTime
         case .outOfCredits:
             await credits.refresh()
             await store.refresh()

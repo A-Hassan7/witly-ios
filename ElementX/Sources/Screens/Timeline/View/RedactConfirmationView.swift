@@ -29,16 +29,16 @@ struct RedactConfirmationView: View {
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
+                .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
                 .readHeight($sheetHeight)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     ToolbarButton(role: .close) { dismiss() }
                 }
             }
         }
-        .presentationDetents([.height(sheetHeight + topPadding)])
+        .witlySheetHeight(sheetHeight + topPadding, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.hidden)
         .presentationBackground(.compound.bgCanvasDefault)
         .interactiveDismissDisabled()
@@ -71,14 +71,14 @@ struct RedactConfirmationView: View {
     }
     
     private var cancelButton: some View {
-        Button(L10n.actionCancel) {
+        WitlySteadyButton(L10n.actionCancel) { // WITLY SEAM (slow scroll)
             dismiss()
         }
         .buttonStyle(.compound(.secondary))
     }
     
     private var removeButton: some View {
-        Button(L10n.actionRemove, role: .destructive) {
+        WitlySteadyButton(L10n.actionRemove, role: .destructive) { // WITLY SEAM (slow scroll)
             confirm(reason)
         }
         .buttonStyle(.compound(.primary))

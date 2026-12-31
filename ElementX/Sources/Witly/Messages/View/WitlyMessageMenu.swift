@@ -68,13 +68,12 @@ struct WitlyMessageMenu: View {
             .background { WitlyFingerMoveWatch(finger: finger) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
-        .scrollBounceBehavior(.basedOnSize)
         // An iPad's sheet is lower than the menu with large text, and can end right between two buttons.
         .witlyFadesWhereCut(height: fadeHeight)
         .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)

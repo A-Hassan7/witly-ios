@@ -228,16 +228,17 @@ struct WitlyPlatformRemovalQuestion: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .confirmationDialog("Remove \(platform.name)?",
-                                isPresented: isConfirmingRemoval,
-                                titleVisibility: .visible,
-                                presenting: context.platformPendingRemoval) { platform in
-                Button("Remove \(platform.name)", role: .destructive) {
+            // Not a `confirmationDialog`, which iOS 26 shows without its Cancel.
+            .alert(UntranslatedL10n.screenWitlyPlatformsRemoveQuestion(platform.name),
+                   isPresented: isConfirmingRemoval,
+                   presenting: context.platformPendingRemoval) { platform in
+                Button(UntranslatedL10n.screenWitlyPlatformsRemoveConfirm(platform.name), role: .destructive) {
                     context.send(viewAction: .confirmRemoval(platform))
                 }
                 Button(L10n.actionCancel, role: .cancel) {
                     context.send(viewAction: .cancelRemoval)
                 }
+                .keyboardShortcut(.defaultAction)
             } message: { platform in
                 Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren’t affected.")
             }

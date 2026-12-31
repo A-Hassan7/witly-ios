@@ -20,7 +20,7 @@ struct WitlyTextButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Text(title)
                 .font(isSmall ? WitlyTokens.Fonts.note.weight(.semibold) : WitlyTokens.Fonts.bodyStrong)
                 .multilineTextAlignment(isSmall ? .leading : .center)

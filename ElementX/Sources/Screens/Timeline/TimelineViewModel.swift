@@ -501,7 +501,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 case .messageSentOrEdited:
                     actionsSubject.send(.composer(action: .clear))
                 case .fullyReadEventID(let eventID):
-                    state.timelineState.fullyReadEventID = eventID
+                    witlyUpdateFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
                 case .witlyFailedRedacting: // WITLY SEAM (message-menu)
                     if WitlyRedesign.showsMessageMenu {
                         displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
@@ -562,7 +562,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):
-                    state.bindings.redactConfirmationInfo = .init(id: itemID)
+                    askBeforeRedacting(itemID) // WITLY SEAM (message-menu)
                 case .witlyConfirmRemovingUnsent(let itemID): // WITLY SEAM (waiting-messages)
                     displayAlert(.witlyRemoveUnsent(itemID))
                 case .showDebugInfo(let debugInfo):
@@ -667,13 +667,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 return
             }
             
-            switch await timelineController.paginateBackwards(requestSize: Constants.paginationEventLimit) {
+            let result = await timelineController.paginateBackwards(requestSize: Constants.paginationEventLimit)
+            paginateBackwardsTask = nil
+            
+            switch result {
+            case .success:
+                state.timelineState.witlyPageLoadedPublisher.send(()) // WITLY SEAM (hidden rows)
             case .failure:
                 displayErrorToast(L10n.errorFailedLoadingMessages)
-            default:
-                break
             }
-            paginateBackwardsTask = nil
         }
     }
     
@@ -735,6 +737,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .failure:
             displayErrorToast(L10n.errorMessageNotFound)
         }
+    }
+    
+    /// WITLY SEAM (hidden rows): a jump that waits for an event without a row goes to the closest one before it, once that is known.
+    private func witlyUpdateFullyReadEventID(_ eventID: String?) {
+        if let eventID, let focussedEvent = state.timelineState.focussedEvent, focussedEvent.appearance != .hasAppeared,
+           focussedEvent.eventID == state.timelineState.fullyReadEventID, focussedEvent.eventID != eventID {
+            state.timelineState.focussedEvent = .init(eventID: eventID, appearance: .immediate)
+        }
+        state.timelineState.fullyReadEventID = eventID
     }
     
     private func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {
@@ -1150,6 +1161,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         userIndicatorController.retractIndicatorWithId(Constants.focusTimelineToastIndicatorID)
     }
     
+    /// WITLY SEAM (message-menu): the new menu asks for no reason.
+    private func askBeforeRedacting(_ itemID: TimelineItemIdentifier) {
+        if WitlyRedesign.showsMessageMenu {
+            displayAlert(.witlyDelete(itemID))
+        } else {
+            state.bindings.redactConfirmationInfo = .init(id: itemID)
+        }
+    }
+    
     private func displayAlert(_ type: TimelineAlertInfoType) {
         switch type {
         case .audioRecodingPermissionError:
@@ -1197,6 +1217,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                  let currentID = timelineController.timelineItems.first { $0.id.uniqueID == itemID.uniqueID }?.id
                                                  timelineInteractionHandler.redact(currentID ?? itemID, reason: nil)
                                              })
+        case .witlyDelete(let itemID): // WITLY SEAM (message-menu)
+            state.bindings.alertInfo = .witlyDelete(id: type, on: state.witlyMessageChat?.platform() ?? .unknown) { [weak self] in
+                self?.timelineInteractionHandler.redact(itemID, reason: nil)
+            }
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,

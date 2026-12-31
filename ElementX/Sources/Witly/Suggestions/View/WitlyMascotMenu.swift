@@ -138,11 +138,11 @@ struct WitlyMascotMenu: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 26)
             .padding(.bottom, 12)
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.Chat.paper)
@@ -158,7 +158,7 @@ private struct WitlyMascotMenuButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 0) {

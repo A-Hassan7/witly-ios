@@ -16,6 +16,9 @@ struct SecureBackupLogoutConfirmationScreen: View {
     @State private var navigationBarHeight: CGFloat = .zero
     @State private var contentHeight: CGFloat = .zero
     @State private var buttonsHeight: CGFloat = .zero
+    // WITLY SEAM (sheet height)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var witlyHeightOnItsSide: CGFloat = .zero
     
     private let topPadding = UIConstants.titleTopPaddingToNavigationBar
     private let spacing = 16.0
@@ -24,23 +27,36 @@ struct SecureBackupLogoutConfirmationScreen: View {
         context.viewState.mode
     }
     
+    /// WITLY SEAM (sheet height): the buttons would cover the whole question.
+    private var witlyIsOnItsSide: Bool {
+        mode == .confirmationOnly && verticalSizeClass == .compact
+    }
+    
     /// The height of the sheet when it is only as tall as its content, which is how the question is shown.
     private var fittedSheetHeight: CGFloat {
         navigationBarHeight + topPadding + contentHeight + spacing + buttonsHeight + UIConstants.actionButtonBottomPadding
     }
     
     var body: some View {
-        FullscreenDialog(topPadding: topPadding, spacing: spacing) {
-            content
-        } bottomContent: {
-            buttons
+        Group { // WITLY SEAM (sheet height)
+            if witlyIsOnItsSide {
+                WitlyLogOutQuestionOnItsSide(context: context, height: $witlyHeightOnItsSide)
+            } else {
+                FullscreenDialog(topPadding: topPadding, spacing: spacing) {
+                    content
+                } bottomContent: {
+                    buttons
+                }
+            }
         }
         .toolbar { toolbar }
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
-        .presentationDetents(mode.isInitial ? [.height(fittedSheetHeight)] : [.large])
+        .toolbarVisibility(witlyIsOnItsSide ? .hidden : .visible, for: .navigationBar) // WITLY SEAM (sheet height)
+        .witlyReadsSheetBar($navigationBarHeight) // WITLY SEAM (sheet height)
+        // WITLY SEAM (sheet height): without a close button, "Cancel" can be below the screen on an iPhone on its side.
+        .witlySheetHeight(witlyIsOnItsSide ? witlyHeightOnItsSide : mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: !mode.showsCloseButton)
+        .presentationDragIndicator(mode.showsCloseButton ? .automatic : .visible)
         .alert(item: $context.alertInfo)
     }
     
@@ -85,49 +101,49 @@ struct SecureBackupLogoutConfirmationScreen: View {
         VStack(spacing: 16) {
             switch mode {
             case .confirmationOnly:
-                Button(L10n.actionRemove, role: .destructive) {
+                WitlySteadyButton(L10n.actionRemove, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
                 
-                Button(L10n.actionCancel) {
+                WitlySteadyButton(L10n.actionCancel) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .cancel)
                 }
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
-                Button(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
                 
-                Button(L10n.screenSignoutSaveRecoveryKeyActionCheck) {
+                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .checkRecoveryKey)
                 }
                 .buttonStyle(.compound(.secondary))
                 
-                Button(L10n.screenSignoutSaveRecoveryKeyActionGenerate) {
+                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .generateRecoveryKey)
                 }
                 .buttonStyle(.compound(.tertiary))
             case .noRecovery:
                 // WITLY SEAM (log-out question)
-                Button {
+                WitlySteadyButton { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .generateRecoveryKey)
                 } label: {
                     Label(L10n.bannerSetUpRecoverySubmit, icon: \.key)
                 }
                 .buttonStyle(.compound(.primary))
                 
-                Button(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.tertiary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             case .waitingToStart, .backupOngoing, .offline:
-                Button(L10n.actionSignout, role: .destructive) {
+                WitlySteadyButton(L10n.actionSignout, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))

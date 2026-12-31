@@ -80,7 +80,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                         .padding(.top, topPadding)
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 0) {
                     bottomContent()
@@ -122,8 +122,9 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                         .frame(height: UIConstants.spacerHeight(in: geometry))
                 }
                 .frame(minHeight: geometry.size.height)
+                .witlySteadyButtons() // WITLY SEAM (slow scroll): here the buttons scroll too.
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
         }
     }
     

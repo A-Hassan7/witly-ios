@@ -105,7 +105,7 @@ struct WitlyOnboardingAuthScreen: View {
                 }
             }
             // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
-            .scrollBounceBehavior(focus == nil ? .basedOnSize : .always)
+            .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
             .scrollDismissesKeyboard(.immediately)
         }
     }

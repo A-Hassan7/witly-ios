@@ -22,10 +22,11 @@ struct ResolveVerifiedUserSendFailureScreen: View {
             .padding(.top, 24)
             .padding(.bottom, 16)
             .padding(.horizontal, 16)
+            .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
             .readFrame($sheetFrame)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.height(sheetFrame.height)])
+        .witlySheetHeight(sheetFrame.height) // WITLY SEAM (sheet height)
+        .presentationDragIndicator(.visible) // WITLY SEAM (sheet height)
     }
     
     var header: some View {
@@ -50,18 +51,18 @@ struct ResolveVerifiedUserSendFailureScreen: View {
     var buttons: some View {
         VStack(spacing: 16) {
             if context.viewState.witlyCanResolve { // WITLY SEAM (left-out-devices)
-                Button(context.viewState.primaryButtonTitle) {
+                WitlySteadyButton(context.viewState.primaryButtonTitle) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .resolveAndResend)
                 }
                 .buttonStyle(.compound(.primary))
             }
             
-            Button(L10n.actionRetry) {
+            WitlySteadyButton(L10n.actionRetry) { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .resend)
             }
             .buttonStyle(.compound(context.viewState.witlyCanResolve ? .secondary : .primary))
             
-            Button { context.send(viewAction: .cancel) } label: {
+            WitlySteadyButton { context.send(viewAction: .cancel) } label: { // WITLY SEAM (slow scroll)
                 Text(L10n.actionCancelForNow)
             }
             .buttonStyle(.compound(.tertiary))

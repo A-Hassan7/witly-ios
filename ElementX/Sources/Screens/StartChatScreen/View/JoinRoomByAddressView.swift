@@ -57,17 +57,17 @@ struct JoinRoomByAddressView: View {
                         context.roomAddress = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
                     }
                 
-                Button(L10n.actionContinue) {
+                WitlySteadyButton(L10n.actionContinue) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .joinRoomByAddress)
                 }
                 .buttonStyle(.compound(.primary))
             }
             .padding(.horizontal, 16)
+            .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses the button.
             .readHeight($sheetHeight)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .padding(.top, topPadding) // For the drag indicator
-        .presentationDetents([.height(sheetHeight + topPadding)])
+        .witlySheetHeight(sheetHeight + topPadding) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
         .presentationBackground(.compound.bgCanvasDefault)
         .onAppear {
