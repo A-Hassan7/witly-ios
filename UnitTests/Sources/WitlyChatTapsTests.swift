@@ -61,6 +61,32 @@ struct WitlyChatTapsTests {
         #expect(field.text == "not yet")
     }
     
+    // MARK: - The text of a message
+    
+    @Test("The text of a message takes no focus from a field in use, and is as iOS has it without one")
+    func textLeavesTheFocus() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        let text = MessageTextView(usingTextLayoutManager: false)
+        text.isEditable = false
+        text.isSelectable = true
+        let fields: [UIView] = [UITextView(), UITextField()]
+        for view in fields + [text] {
+            view.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
+            window.addSubview(view)
+        }
+        for field in fields {
+            try #require(field.becomeFirstResponder())
+            #expect(!text.becomeFirstResponder())
+            #expect(field.isFirstResponder)
+            field.resignFirstResponder()
+        }
+        #expect(!text.witlyLeavesFocus)
+        #expect(text.becomeFirstResponder())
+        #expect(!text.witlyLeavesFocus, "Its own focus is none of a field.")
+    }
+    
     // MARK: - Copied
     
     @Test

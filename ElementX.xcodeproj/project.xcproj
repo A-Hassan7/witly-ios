@@ -3662,6 +3662,7 @@
                     { "path": "WitlyChatSignal.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatTitle.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyConnectionNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyTextFocus.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",

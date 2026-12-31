@@ -11,9 +11,9 @@ import XCTest
 final class WitlyChatTapsUITests: XCTestCase {
     private static let theirs = "Are you eating with us tonight?"
     /// From the left edge of what is found for a message. That starts 37 points before its bubble, as the hidden arrow for a reply belongs to it.
-    /// This is on the edge of the bubble, before its text. On the text itself iOS takes the focus from the message field, as the text can be
-    /// selected, so the keyboard closes there. It always did, and that isn't checked here.
+    /// This is on the edge of the bubble, before its text.
     private static let toEdge: CGFloat = 41
+    private static let toText: CGFloat = 60
     
     func testATapOnTheBackgroundClosesTheKeyboardAndKeepsTheDraft() {
         checkBackground(hasNewLook: true)
@@ -38,6 +38,15 @@ final class WitlyChatTapsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Message-Tapped")
         XCTAssertTrue(keyboard.exists, "A tap on the edge of a message closed the keyboard. \(message.frame)")
+    }
+    
+    /// By itself iOS gives the text the focus, as it can be selected, and the keyboard closes.
+    func testATapOnTheTextKeepsTheKeyboard() {
+        checkText(hasNewLook: true)
+    }
+    
+    func testATapOnTheTextInTodaysLook() {
+        checkText(hasNewLook: false)
     }
     
     func testCopyingAMessageSaysSo() {
@@ -66,6 +75,30 @@ final class WitlyChatTapsUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    private func checkText(hasNewLook: Bool, line: UInt = #line) {
+        let app = open("chat", hasNewLook: hasNewLook)
+        let message = text("the WHOLE thing", in: app)
+        XCTAssertTrue(message.waitForExistence(timeout: 20), line: line)
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        let keyboard = app.keyboards.firstMatch
+        Thread.sleep(forTimeInterval: 1)
+        field.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one", line: line)
+        field.typeText("not")
+        Thread.sleep(forTimeInterval: 1)
+        tap(x: message.frame.minX + Self.toText, y: message.frame.midY, in: app)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(keyboard.exists, "A tap on the text of a message closed the keyboard. \(message.frame)", line: line)
+        // The field still has the cursor.
+        app.typeText(" yet")
+        XCTAssertEqual(field.value as? String, "not yet", line: line)
+        attach(app, "Text-Tapped-\(hasNewLook ? "New" : "Today")")
+        
+        // Holding the text opens the menu of the message as before.
+        message.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: Self.toText, dy: 0)).press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Copy"].firstMatch.waitForExistence(timeout: 5), line: line)
+    }
     
     private func checkBackground(hasNewLook: Bool, line: UInt = #line) {
         let app = open("chat-short", hasNewLook: hasNewLook)

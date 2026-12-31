@@ -21,6 +21,11 @@ final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIG
         super.addGestureRecognizer(gestureRecognizer)
     }
     
+    /// WITLY SEAM (text focus): a tap on the text leaves the keyboard open while somebody writes.
+    override func becomeFirstResponder() -> Bool {
+        witlyLeavesFocus ? false : super.becomeFirstResponder()
+    }
+    
     /// This prevents the magnifying glass from showing up
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         if otherGestureRecognizer is UILongPressGestureRecognizer {
