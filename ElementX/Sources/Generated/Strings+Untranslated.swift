@@ -290,13 +290,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyChatInfoPinsCount(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_pins_count", p1)
     }
-    /// Remove from Witly
+    /// Remove from Chats
     internal static var screenWitlyChatInfoRemoveAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_action") }
-    /// You’ll still be in the group on %1$@.
+    /// You’ll still be in the group on %1$@. It comes back here when something new happens in it.
     internal static func screenWitlyChatInfoRemoveMessage(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_message", String(describing: p1))
     }
-    /// Remove this group from Witly?
+    /// Remove this group from Chats?
     internal static var screenWitlyChatInfoRemoveTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_title") }
     /// Removing group
     internal static var screenWitlyChatInfoRemovingIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_removing_indicator") }
