@@ -35,7 +35,7 @@ struct WitlyAskView: View {
                             WitlyAskIntroduction(room: room,
                                                  showsExamples: !isFocused && fieldDisabledReason == nil && !conversation.isEnded && !assistant.credits.isUsedUp,
                                                  showsCreate: room == nil && !conversation.isEnded && assistant.creations.isAvailable,
-                                                 onAsk: conversation.ask,
+                                                 onAsk: { conversation.ask($0) },
                                                  onCreate: openCreate)
                         }
                         ForEach(conversation.entries) { entry in
