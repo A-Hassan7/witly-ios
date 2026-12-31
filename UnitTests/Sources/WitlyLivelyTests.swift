@@ -292,7 +292,7 @@ final class WitlyLivelyDirectorTests {
     @Test("A tap that puts it away ends at rest, without a wink on the way", arguments: [(false, WitlyLivelyFace.rest), (true, .soft)])
     func tapPutsAway(hasDraft: Bool, last: WitlyLivelyFace) async throws {
         let director = openedDirector(in: .init(hasIdea: true, hasDraft: hasDraft))
-        director.tapped(putsAway: true)
+        director.tapped(showsIdea: false)
         #expect(director.pose(at: date + 0.235).face == .happy)
         #expect(director.pose(at: date + 0.5).face == last)
         director.changed(to: .init(hasDraft: hasDraft))
@@ -300,10 +300,32 @@ final class WitlyLivelyDirectorTests {
         #expect(face(of: director) == last)
         
         director.reducesMotion = true
-        director.tapped(putsAway: true)
+        director.tapped(showsIdea: false)
         #expect(face(of: director) == last)
         director.tapped()
         #expect(face(of: director) == .wink, "the next one has its own face")
+    }
+    
+    @Test("A tap that brings no idea, as without credits, leaves no wink", arguments: [false, true], [false, true])
+    func tapWithoutIdea(reducesMotion: Bool, isExpected: Bool) async throws {
+        let director = openedDirector()
+        director.reducesMotion = reducesMotion
+        director.tapped(showsIdea: isExpected)
+        if !isExpected {
+            #expect(director.pose(at: date + 0.5).face == .rest)
+        }
+        try await waitUntil { !director.isMoving && self.face(of: director) == .rest }
+    }
+    
+    @Test("The wink ends as soon as no idea waits", arguments: [false, true])
+    func ideaGone(reducesMotion: Bool) async throws {
+        let director = openedDirector(in: .init(hasIdea: true))
+        director.reducesMotion = reducesMotion
+        director.tapped()
+        try await waitUntil { !director.isMoving }
+        #expect(face(of: director) == .wink)
+        director.changed(to: .init())
+        #expect(face(of: director) == .rest)
     }
     
     @Test("It moves again as soon as the chat is back at its end")
@@ -394,6 +416,21 @@ final class WitlyLivelyDirectorTests {
         #expect(!director.isMoving, "only once")
         director.somethingHappened()
         #expect(face(of: director) == .rest)
+        try await waitUntil { self.moment(of: director) == .quiet }
+    }
+    
+    @Test("Slow writing wakes it, also in the middle of the yawn", arguments: [false, true])
+    func wakesForText(isYawning: Bool) async throws {
+        let director = openedDirector(times: .init(quiet: 0.05), in: .init(hasDraft: true))
+        try await waitUntil { self.moment(of: director) == .quiet }
+        if !isYawning {
+            try await waitUntil { !director.isMoving }
+        }
+        date += 20
+        director.textChanged(isFirst: false, isEmpty: false)
+        #expect(!director.isMoving)
+        #expect(director.pose(at: date + 5).face == .soft)
+        #expect(director.show == .still(.init(.soft)), "not the pose of its sleep")
         try await waitUntil { self.moment(of: director) == .quiet }
     }
     

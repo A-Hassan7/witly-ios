@@ -163,7 +163,7 @@ final class WitlyLivelyDirector {
             play(.thinking)
         } else {
             // A movement goes on, and looks at the situation once it is over.
-            if !isBusy {
+            if !isBusy || isAsleep {
                 settle()
             }
             waitForQuiet()
@@ -209,6 +209,8 @@ final class WitlyLivelyDirector {
             settle()
         } else if isFirst, gap > times.newDraft {
             play(.typing)
+        } else if isAsleep {
+            settle()
         }
         waitForQuiet()
         pauseTask?.cancel()
@@ -223,7 +225,7 @@ final class WitlyLivelyDirector {
     /// Anything else, such as a tap into the field.
     func somethingHappened() {
         guard isThere else { return }
-        if hasDozed {
+        if isAsleep {
             settle()
         }
         waitForQuiet()
@@ -254,11 +256,11 @@ final class WitlyLivelyDirector {
     }
     
     /// Goes on from where the press is. Without a finger, as with VoiceOver, it is all of the movement.
-    /// - Parameter putsAway: The tap takes the idea away. Then the mascot doesn't wink, and rests.
-    func tapped(putsAway: Bool = false) {
+    /// - Parameter showsIdea: false when the tap puts the idea away, or there is none. Then the mascot doesn't wink, and rests.
+    func tapped(showsIdea: Bool = true) {
         let pressed = pressedAt.map { now().timeIntervalSince($0) } ?? 0
         pressedAt = nil
-        play(.tap, from: min(max(0, pressed), times.press), lastFace: putsAway ? situation.faceWithoutIdea : nil)
+        play(.tap, from: min(max(0, pressed), times.press), lastFace: showsIdea ? nil : situation.faceWithoutIdea)
     }
     
     /// The menu opens now. Call it before that, as a menu can cover the chat.
@@ -304,6 +306,12 @@ final class WitlyLivelyDirector {
         return false
     }
     
+    /// Or it yawns now and is about to be.
+    private var isAsleep: Bool {
+        if case .moving(.quiet, _, _) = show { return true }
+        return hasDozed
+    }
+    
     private func score(_ moment: WitlyLivelyMoment) -> WitlyLivelyScore {
         let score = lively?.scores[moment] ?? .init(keys: [])
         return lastFace.map(score.ending) ?? score
@@ -328,6 +336,14 @@ final class WitlyLivelyDirector {
         guard !reducesMotion else {
             show = .still(.init(isPress ? .press : stillFace(moment)))
             hasDozed = moment == .quiet
+            if moment == .tap {
+                // Nothing moves, but the wink has to end here too when the tap has brought no idea.
+                showTask = after(self.score(moment).duration - offset) { director in
+                    if !director.situation.hasIdea {
+                        director.settle()
+                    }
+                }
+            }
             return
         }
         let score = score(moment)

@@ -268,7 +268,7 @@ struct WitlyFieldMascotButton: View {
     }
     
     private func tapped() {
-        card.lively.tapped(putsAway: viewModel.isDubShowing)
+        card.lively.tapped(showsIdea: viewModel.idea != nil && !viewModel.isDubShowing)
         viewModel.fieldMascotTapped()
     }
     
