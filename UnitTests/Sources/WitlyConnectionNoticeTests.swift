@@ -186,9 +186,11 @@ struct WitlyConnectionNoticeTests {
     
     @Test("Both lines grow with the text, the name up to 19, and where not both have room the second one stops first")
     func titleSizes() {
-        #expect(WitlyChatTitleSizes(for: .large, height: 50) == .init(name: .large, line: .large))
-        #expect(WitlyChatTitleSizes(for: .xLarge, height: 50) == .init(name: .xLarge, line: .xLarge))
-        #expect(WitlyChatTitleSizes(for: .xxxLarge, height: 50) == .init(name: .xLarge, line: .xLarge))
+        // Not a fixed height: the lines are taller if the iPhone also has a language such as Thai or Hindi, and less fits then.
+        let height = WitlyChatTitleSizes.height(name: .xLarge, line: .xLarge)
+        #expect(WitlyChatTitleSizes(for: .large, height: height) == .init(name: .large, line: .large))
+        #expect(WitlyChatTitleSizes(for: .xLarge, height: height) == .init(name: .xLarge, line: .xLarge))
+        #expect(WitlyChatTitleSizes(for: .xxxLarge, height: height) == .init(name: .xLarge, line: .xLarge))
         let full = WitlyChatTitleSizes.height(name: .xLarge, line: .large)
         #expect(WitlyChatTitleSizes(for: .xLarge, height: full) == .init(name: .xLarge, line: .large))
     }

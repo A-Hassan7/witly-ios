@@ -7,7 +7,7 @@
 import Foundation
 
 /// The app with settings open.
-final class WitlyMadeUpSettingsScreen: WitlyMadeUpAppScreen {
+class WitlyMadeUpSettingsScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "settings"
     }

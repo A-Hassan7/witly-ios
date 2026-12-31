@@ -279,7 +279,8 @@ enum WitlyNoSignal {
         case nothing
         /// Chats says that the iPhone has no connection.
         case noSignal
-        /// An open chat also says that the server doesn't answer, or that chats are being caught up on (`WitlyConnectionTrouble`).
+        /// An open chat, You and Ask Witly also say that the server doesn't answer, or that chats are being caught up on
+        /// (`WitlyConnectionTrouble`).
         case everything
         
         init(byInbox: Bool, byChat: Bool) {
@@ -290,8 +291,10 @@ enum WitlyNoSignal {
     static let inboxes = WitlyInboxesOnScreen()
     /// The names of open chats with the new top bar.
     static let chats = WitlyInboxesOnScreen()
-    static let said = inboxes.isShown.combineLatest(chats.isShown)
-        .map { Said(byInbox: $0, byChat: $1) }
+    /// You and Ask Witly. Not among the chats, as a page over one of these two has Element's message as it is.
+    static let pages = WitlyInboxesOnScreen()
+    static let said = inboxes.isShown.combineLatest(chats.isShown, pages.isShown)
+        .map { Said(byInbox: $0, byChat: $1 || $2) }
         .removeDuplicates()
         .eraseToAnyPublisher()
     /// Whether a sheet or a page lies over Chats, which then can't say it. SwiftUI sees a change if this is read in a `body`.

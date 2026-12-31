@@ -185,6 +185,28 @@ final class ComposerToolbarViewModelTests {
         #expect(attachment?.pillData?.type == .user(userID: userID))
     }
     
+    @Test("Of two people with the same name the one that was tapped is mentioned")
+    func mentionOfTheRightPerson() {
+        viewModel.context.composerFormattingEnabled = false
+        for userID in ["@whatsapp_447700900001:example.com", "@whatsapp_lid-1001:example.com"] {
+            viewModel.state.bindings.plainComposerText = NSAttributedString(string: "@te")
+            let suggestion = SuggestionItem(suggestionType: .user(.init(id: userID, displayName: "Tess", avatarURL: nil)), range: .init(location: 0, length: 3), rawSuggestionText: "te")
+            viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
+            #expect(viewModel.state.bindings.plainComposerText.attribute(.MatrixUserID, at: 0, effectiveRange: nil) as? String == userID)
+        }
+    }
+    
+    @Test("In the new look a mention in the formatting editor has the name as its text, and still goes to the person by the ID")
+    func mentionByNameInRTE() {
+        viewModel.witlyHasNewLook = true
+        let userID = "@whatsapp_lid-1001:example.com"
+        let suggestion = SuggestionItem(suggestionType: .user(.init(id: userID, displayName: "Tess <Vale>", avatarURL: nil)), range: .init(), rawSuggestionText: "")
+        viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
+        
+        #expect(wysiwygViewModel.content.html.contains(">Tess Vale</a>"))
+        #expect(wysiwygViewModel.getMentionsState().userIds == [userID])
+    }
+    
     @Test
     func roomMentionPillInRTE() async {
         viewModel.context.send(viewAction: .composerAppeared)
@@ -728,6 +750,34 @@ final class ComposerToolbarViewModelTests {
             }
         }
         
+        viewModel.process(viewAction: .sendMessage)
+        try await deferred.fulfill()
+    }
+    
+    @Test("In the new look an edit in the plain field sends a mention with the name as its text, and never with the ID", arguments: [
+        // Written in the formatting editor.
+        ("Ask Tess", #"Ask <a href="https://matrix.to/#/@tess:matrix.org">Tess</a>"#, "Ask [Tess](https://matrix.to/#/@tess:matrix.org)"),
+        // A name with the sign of a mention.
+        ("Ask @ndrew", #"Ask <a href="https://matrix.to/#/@andrew:matrix.org">@ndrew</a>"#, "Ask [@ndrew](https://matrix.to/#/@andrew:matrix.org)"),
+        // With the ID as its text, as the formatting editor wrote it before.
+        ("Ask @alice:matrix.org", #"Ask <a href="https://matrix.to/#/@alice:matrix.org">@alice:matrix.org</a>"#, "Ask [Alice](https://matrix.to/#/@alice:matrix.org)"),
+        // Written in the plain field.
+        ("Ask [Tess](https://matrix.to/#/@tess:matrix.org)", nil, "Ask [Tess](https://matrix.to/#/@tess:matrix.org)")
+    ] as [(String, String?, String)])
+    func editedMentionKeepsItsName(plainText: String, html: String?, sent: String) async throws {
+        let userID = try String(#require(sent.split(separator: "/").last).dropLast())
+        viewModel.witlyHasNewLook = true
+        viewModel.context.composerFormattingEnabled = false
+        viewModel.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("mock"), type: .default)))
+        viewModel.process(timelineAction: .setText(plainText: plainText, htmlText: html))
+        let edited = NSMutableAttributedString(attributedString: viewModel.context.plainComposerText)
+        edited.append(NSAttributedString(string: " again"))
+        viewModel.context.plainComposerText = edited
+        
+        let deferred = deferFulfillment(viewModel.actions) { action in
+            guard case let .sendMessage(plainText, _, _, mentions) = action else { return false }
+            return plainText == sent + " again" && mentions == IntentionalMentions(userIDs: [userID], atRoom: false)
+        }
         viewModel.process(viewAction: .sendMessage)
         try await deferred.fulfill()
     }

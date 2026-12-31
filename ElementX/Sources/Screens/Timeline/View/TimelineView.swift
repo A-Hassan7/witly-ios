@@ -59,6 +59,7 @@ struct TimelineView: View {
                 ReactionsSummaryView(reactions: $0.reactions,
                                      members: timelineContext.viewState.members,
                                      mediaProvider: timelineContext.mediaProvider,
+                                     witlyPlatform: timelineContext.viewState.witlyPlatform, // WITLY SEAM (person names)
                                      selectedReactionKey: $0.selectedKey)
                     .edgesIgnoringSafeArea([.bottom])
             }

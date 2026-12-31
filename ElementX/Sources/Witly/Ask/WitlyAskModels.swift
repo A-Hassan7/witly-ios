@@ -66,6 +66,19 @@ nonisolated extension WitlyCreationRequest {
     }
 }
 
+/// The quiet line under an answer that has no messages or websites to show.
+nonisolated enum WitlyAskOrigin: Equatable, Sendable {
+    case fromHelp
+    case notFromChats
+    
+    var text: String {
+        switch self {
+        case .fromHelp: UntranslatedL10n.screenWitlyAskFromHelp
+        case .notFromChats: UntranslatedL10n.screenWitlyAskNotFromChats
+        }
+    }
+}
+
 nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     let text: String
     var sources: [WitlyAskSource] = []
@@ -78,13 +91,19 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     var searches: [String] = []
     /// The answer would have been better with the user's general area.
     var wantsArea = false
+    /// Only a greeting, small talk or a message for the user to send. Only the server decides that: without its mark, as from an
+    /// older one, there may be something to check.
+    var hasNothingToCheck = false
+    /// The text is from Witly's help, word for word.
+    var isFromHelp = false
     /// The question's, from the reply to `POST /ask`. Not part of the answer itself.
     var requestID: String?
     
     enum CodingKeys: String, CodingKey {
-        case text, sources, found, create, images, searches
+        case text, sources, found, create, images, searches, help
         case webSources = "web_sources"
         case wantsArea = "wants_area"
+        case hasNothingToCheck = "nothing_to_check"
     }
     
     var isFromWeb: Bool {
@@ -93,16 +112,18 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     
     /// General knowledge and advice have no message to point to, so say the user's chats aren't behind it.
     /// Not when something was looked for in them and not found (`found` is false): the text says that itself.
-    var showsNotFromChatsNote: Bool {
-        sources.isEmpty && !isFromWeb && found && create == nil
+    var note: WitlyAskOrigin? {
+        guard !isFromHelp else { return .fromHelp }
+        guard sources.isEmpty, !isFromWeb, found, create == nil, !hasNothingToCheck else { return nil }
+        return .notFromChats
     }
     
     /// The line on the new page. It has one under an answer that used the web too, and tells whether messages are behind that as well.
     var outsideNote: String? {
-        if isFromWeb, !sources.isEmpty {
-            UntranslatedL10n.screenWitlyAskNotAllFromChats
-        } else if isFromWeb || showsNotFromChatsNote {
-            UntranslatedL10n.screenWitlyAskNotFromChats
+        if let note {
+            note.text
+        } else if isFromWeb {
+            sources.isEmpty ? UntranslatedL10n.screenWitlyAskNotFromChats : UntranslatedL10n.screenWitlyAskNotAllFromChats
         } else {
             nil
         }
@@ -122,6 +143,8 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
 }
 
 nonisolated extension WitlyAskAnswer {
+    private nonisolated struct Help: Decodable { }
+    
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         text = try container.decode(String.self, forKey: .text)
@@ -133,6 +156,9 @@ nonisolated extension WitlyAskAnswer {
         images = (try? container.decodeIfPresent(WitlyLossyArray<WitlyAskImage>.self, forKey: .images))?.elements ?? []
         searches = (try? container.decodeIfPresent(WitlyLossyArray<String>.self, forKey: .searches))?.elements ?? []
         wantsArea = (try? container.decodeIfPresent(Bool.self, forKey: .wantsArea)) ?? false
+        hasNothingToCheck = (try? container.decodeIfPresent(Bool.self, forKey: .hasNothingToCheck)) ?? false
+        // An object with more about it, which isn't used.
+        isFromHelp = (try? container.decodeIfPresent(Help.self, forKey: .help)) != nil
     }
 }
 

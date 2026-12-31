@@ -458,10 +458,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     }
     
     private func updateMembers(_ members: [RoomMemberProxyProtocol]) {
+        state.witlyKnowsEverybody = members.witlyIsEverybody(in: roomProxy.infoPublisher.value) // WITLY SEAM (person names)
         state.members = members.reduce(into: [String: RoomMemberState]()) { dictionary, member in
             dictionary[member.userID] = RoomMemberState(displayName: member.displayName,
                                                         avatarURL: member.avatarURL,
-                                                        status: member.status)
+                                                        status: member.status,
+                                                        witlyHasSameName: member.witlyHasSameName) // WITLY SEAM (person names)
             if member.userID == roomProxy.ownUserID {
                 currentUserProxy = member
             }
@@ -471,6 +473,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private func updateRoomInfo(_ roomInfo: RoomInfoProxyProtocol) {
         state.pinnedEventIDs = roomInfo.pinnedEventIDs
         state.isDM = roomInfo.isDM
+        // WITLY SEAM (person names)
+        state.witlyPlatform = .ofRoom(roomProxy)
+        state.witlyKnowsEverybody = roomProxy.membersPublisher.value.witlyIsEverybody(in: roomInfo)
         state.linkPreviewsMode = LinkPreviewMode(roomInfo: roomInfo, userSettings: userSettings)
         
         if let powerLevels = roomInfo.powerLevels {
@@ -1131,10 +1136,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 .map { viewState -> PillViewState in
                     if let profile = viewState.members[id] {
                         .mention(isOwnMention: isOwnMention,
-                                 displayText: PillUtilities.userPillDisplayText(username: profile.displayName, userID: id),
+                                 displayText: viewState.witlyMention(of: id) ?? PillUtilities.userPillDisplayText(username: profile.displayName, userID: id), // WITLY SEAM (person names)
                                  statusEmoji: profile.status.displayed?.emoji)
                     } else {
-                        .mention(isOwnMention: isOwnMention, displayText: id, statusEmoji: nil)
+                        .mention(isOwnMention: isOwnMention, displayText: viewState.witlyMention(of: id) ?? id, statusEmoji: nil) // WITLY SEAM (person names)
                     }
                 }
                 .removeDuplicates()

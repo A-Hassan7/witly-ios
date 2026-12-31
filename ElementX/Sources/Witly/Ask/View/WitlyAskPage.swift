@@ -129,6 +129,9 @@ struct WitlyAskPage: View {
     private var page: some View {
         VStack(spacing: 0) {
             header
+                // Over a chat Element's message stands below this bar, as on every page there.
+                .witlySaysConnection(room == nil ? WitlyPageSignal.ask : nil)
+                .witlyConnectionLine(WitlyPageSignal.ask, isOverAChat: room != nil)
             // Not over a chat, which has it itself.
             if room == nil, WitlyRedesign.showsCreations {
                 WitlyMakingPillContainer(assistant: assistant) { assistant.isPanelPresented = $0 }

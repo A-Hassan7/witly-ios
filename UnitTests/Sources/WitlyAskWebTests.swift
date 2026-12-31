@@ -26,7 +26,7 @@ struct WitlyAskWebTests {
         #expect(answer.images.map(\.thumbnailURL.absoluteString) == ["https://img.example/1.jpg"])
         #expect(answer.searches == ["Dishoom Leeds"])
         #expect(answer.wantsArea)
-        #expect(!answer.showsNotFromChatsNote)
+        #expect(answer.note == nil)
     }
     
     @Test
@@ -37,7 +37,7 @@ struct WitlyAskWebTests {
         #expect(answer.images.isEmpty)
         #expect(answer.searches.isEmpty)
         #expect(!answer.wantsArea)
-        #expect(answer.showsNotFromChatsNote)
+        #expect(answer.note == .notFromChats)
     }
     
     @Test(arguments: ["javascript:alert(1)", "file:///etc/hosts", "ftp://example.com/a", "tel:123", "https://user:pw@example.com", "https://", "example.com"])

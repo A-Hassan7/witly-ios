@@ -564,6 +564,8 @@ struct WitlyAskPageTests {
         #expect(WitlyAskAnswer(text: "Yes.").outsideNote == onlyOutside)
         #expect(WitlyAskAnswer(text: "Yes.", sources: [source]).outsideNote == nil)
         #expect(WitlyAskAnswer(text: "It isn’t in your chats.", found: false).outsideNote == nil)
+        #expect(WitlyAskAnswer(text: "Hi!", hasNothingToCheck: true).outsideNote == nil)
+        #expect(WitlyAskAnswer(text: "In Witly, open Settings.", isFromHelp: true).outsideNote == "From Witly’s help")
     }
     
     // MARK: - Scrolling to "No signal"

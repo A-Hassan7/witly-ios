@@ -59,7 +59,7 @@ struct WitlyChatLine: Equatable {
     }
 }
 
-/// The connection as one open chat says it.
+/// The connection as one open chat says it, or You or Ask Witly (`WitlyPageSignal`).
 final class WitlyChatConnection: ObservableObject {
     /// What the line under the name says.
     @Published private(set) var shown: WitlyConnectionTrouble?
@@ -164,9 +164,10 @@ extension WitlyRoomSuggestionsViewModel {
 /// `onDisappear` can't be relied on in a bar.
 struct WitlyChatPlaceView: UIViewRepresentable {
     let place: WitlyInboxPlace
+    var places = WitlyNoSignal.chats
     
     func makeUIView(context: Context) -> PlaceView {
-        PlaceView(place: place)
+        PlaceView(place: place, places: places)
     }
     
     /// On an iPad the bar can stay while another chat opens.

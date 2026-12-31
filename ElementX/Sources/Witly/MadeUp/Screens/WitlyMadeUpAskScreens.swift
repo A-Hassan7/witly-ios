@@ -105,6 +105,7 @@ final class WitlyMadeUpAskWebScreen: WitlyMadeUpAskScreen {
     }
 }
 
+/// A real answer, with "Not from your chats. Check anything important."
 final class WitlyMadeUpAskGeneralScreen: WitlyMadeUpAskScreen {
     override class var name: String {
         "ask-general"
@@ -112,6 +113,39 @@ final class WitlyMadeUpAskGeneralScreen: WitlyMadeUpAskScreen {
     
     override fileprivate class var state: WitlyMadeUpAskView.State {
         .general
+    }
+}
+
+/// A greeting has no line under it.
+final class WitlyMadeUpAskGreetingScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-greeting"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .greeting
+    }
+}
+
+/// Nor has a message for the user to send.
+final class WitlyMadeUpAskMessageScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-message"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .message
+    }
+}
+
+/// An answer from Witly's help says so.
+final class WitlyMadeUpAskHelpScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-help"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .help
     }
 }
 
@@ -304,7 +338,8 @@ final class WitlyMadeUpAskDraftReplacedScreen: WitlyMadeUpAskScreen {
 
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
-        case empty, recent, menu, chat, thinking, answer, list, web, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits, draftReplaced, ended
+        case empty, recent, menu, chat, thinking, answer, list, web, sources, general, greeting, message, help, area, make, makeTyping, past, noPast, busy, failed
+        case notReady, offline, offlineLater, noCredits, draftReplaced, ended
         case answerEnd, areaEnd, pastEnd, failedEnd, endedEnd
         
         var showsEnd: Bool {
@@ -335,6 +370,9 @@ private struct WitlyMadeUpAskView: View {
         case .list: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.listAnswer)])
         case .web, .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
         case .general: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.generalAnswer)])
+        case .greeting: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.greetingAnswer)])
+        case .message: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.messageAnswer)])
+        case .help: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.helpAnswer)])
         case .area, .areaEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.areaAnswer)])
         case .make, .makeTyping: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.makeAnswer)])
         case .recent, .past, .pastEnd: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
@@ -347,7 +385,10 @@ private struct WitlyMadeUpAskView: View {
         }
         let question: String? = switch state {
         case .empty, .recent, .menu, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping, .draftReplaced, .ended, .endedEnd: nil
-        case .general: "Help me say no politely"
+        case .general: "How long is Bohemian Rhapsody?"
+        case .greeting: "Hi"
+        case .message: "Help me say no politely"
+        case .help: "Who runs Witly?"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"
         case .make: Self.makeQuestion

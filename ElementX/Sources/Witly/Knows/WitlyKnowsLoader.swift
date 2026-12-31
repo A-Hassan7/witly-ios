@@ -32,6 +32,10 @@ final class WitlyKnowsLoader {
     @ObservationIgnored private var briefs: [String: WitlyContextSections] = [:]
     /// The chats that couldn't be loaded the last time. Every load tries them again.
     @ObservationIgnored private var failedRoomIDs: Set<String> = []
+    /// How often each chat changed. What was asked before a change is never used after it.
+    private var versions: [String: Int] = [:]
+    /// How often the lock closed. Whatever was loading then is thrown away.
+    @ObservationIgnored private var closeCount = 0
     
     init(service: WitlyContextServiceProtocol, directory: WitlyKnowsDirectoryProtocol, chatsOff: WitlyChatsOff? = nil) {
         self.service = service
@@ -50,53 +54,82 @@ final class WitlyKnowsLoader {
     
     /// Everything on one card, always up to date.
     func card(for subject: WitlyKnowsSubject) async throws -> WitlyKnowsCard {
+        let closeCount = closeCount
         async let notes = service.notes()
         switch subject {
         case .you:
             async let summary = service.summary()
-            return try await Self.yourCard(notes: notes, summary: summary)
+            let card = try await Self.yourCard(notes: notes, summary: summary)
+            try checkStillOpen(since: closeCount)
+            return card
         case .chat(let roomID):
             // Not asked for while Witly is off there, so nothing it learned can show.
             if chatsOff.isOff(roomID) {
                 briefs[roomID] = nil
             } else {
-                async let brief = service.brief(roomID: roomID)
-                briefs[roomID] = try await brief
+                try await loadBrief(of: roomID)
             }
-            return try await chatCard(roomID: roomID, notes: notes)
+            let notes = try await notes
+            try checkStillOpen(since: closeCount)
+            return chatCard(roomID: roomID, notes: notes)
         }
     }
     
-    /// The user and every chat with something to show. Chats that can't be loaded are left out.
-    func overview() async throws -> WitlyKnowsOverview {
-        async let notes = service.notes()
+    /// Goes up when something was forgotten in the chat, or Witly was switched off or on there.
+    func version(of roomID: String) -> Int {
+        versions[roomID, default: 0]
+    }
+    
+    /// The user and every chat with something to show. One that can't be loaded is in it too, marked.
+    /// - Parameter onPart: Gets what there is so far, each time a chat is added. Only once there is something to read.
+    func overview(onPart: (WitlyKnowsOverview) -> Void = { _ in }) async throws -> WitlyKnowsOverview {
+        let closeCount = closeCount
         async let summary = service.summary()
+        // First, as nothing can show without them. Waiting for the chats too would only tell later that it failed.
+        let notes = try await service.notes()
+        try checkStillOpen(since: closeCount)
         let chats = shownChats
-        let failure = try await loadBriefs(of: chats.map(\.id))
-        let entries = try await entries(for: chats, notes: notes)
-        // An empty list would say that Witly knows nobody.
-        if let failure, entries.isEmpty {
-            throw failure
+        let chatsByID = Dictionary(chats.map { ($0.id, $0) }) { first, _ in first }
+        var found = chatsByID.compactMapValues { listEntry(for: $0, notes: notes) }
+        
+        func showPart() {
+            guard found.values.contains(where: { !$0.isFailed }) else { return }
+            onPart(.init(knowsYou: true, entries: chats.compactMap { found[$0.id] }, isLoading: true, isMissingChats: isMissingAny(of: chats)))
         }
         
+        showPart()
+        let failure = try await loadBriefs(of: chats.map(\.id)) { roomID in
+            // Only this one is worked out again: there can be hundreds.
+            let entry = chatsByID[roomID].flatMap { listEntry(for: $0, notes: notes) }
+            guard entry != found[roomID] else { return }
+            found[roomID] = entry
+            showPart()
+        }
+        
+        // An empty list would say that Witly knows nobody.
+        if let failure, self.entries(for: chats, notes: notes).isEmpty {
+            throw failure
+        }
         var yours = WitlyContextSections()
+        var summaryFailure: Error?
         do {
             yours = try await summary
         } catch {
-            // It only matters when there is nobody else.
-            guard !entries.isEmpty else { throw error }
+            summaryFailure = error
         }
-        return try await .init(knowsYou: !Self.yourCard(notes: notes, summary: yours).isEmpty, entries: entries)
+        try checkStillOpen(since: closeCount)
+        // Last, as a chat can change while the summary is on its way.
+        let entries = chats.filter { !chatsOff.isOff($0.id) }.compactMap { listEntry(for: $0, notes: notes) }
+        // It only matters when there is nobody else.
+        if let summaryFailure, entries.isEmpty {
+            throw summaryFailure
+        }
+        return .init(knowsYou: !Self.yourCard(notes: notes, summary: yours).isEmpty, entries: entries, isMissingChats: isMissingAny(of: chats))
     }
     
-    /// The same without waiting for the chats that failed before, so that a change of the user's shows at once.
-    /// Nil when there are none, or when other chats still have to be loaded.
-    func overviewWithoutFailed() async throws -> WitlyKnowsOverview? {
-        let chats = shownChats
-        let missing = chats.map(\.id).filter { briefs[$0] == nil }
-        guard !missing.isEmpty, failedRoomIDs.isSuperset(of: missing) else { return nil }
-        let entries = try await entries(for: chats, notes: service.notes())
-        return entries.isEmpty ? nil : .init(knowsYou: true, entries: entries)
+    /// Every chat that was loaded is in memory, also one that Witly knows nothing about.
+    private func isMissingAny(of chats: [WitlyKnowsChat]) -> Bool {
+        chats.contains { briefs[$0.id] == nil && !failedRoomIDs.contains($0.id) && !chatsOff.isOff($0.id) }
     }
     
     private var shownChats: [WitlyKnowsChat] {
@@ -180,11 +213,13 @@ final class WitlyKnowsLoader {
     /// What was loaded about a chat no longer holds.
     func changed(roomID: String) {
         briefs[roomID] = nil
+        versions[roomID, default: 0] += 1
         changeCount += 1
     }
     
     /// Called when the lock closes.
     func forget() {
+        closeCount += 1
         briefs = [:]
         failedRoomIDs = []
     }
@@ -201,11 +236,25 @@ final class WitlyKnowsLoader {
     }
     
     private func entries(for chats: [WitlyKnowsChat], notes: [WitlyContextNote]) -> [WitlyKnowsEntry] {
-        chats.compactMap { chat in
-            let card = chatCard(roomID: chat.id, notes: notes)
-            let newest = card.lines.max { $0.lastSeen ?? .distantPast < $1.lastSeen ?? .distantPast }
-            return (Self.rows(of: card.words).first ?? newest?.text).map { .init(chat: chat, firstLine: $0) }
+        chats.compactMap { entry(for: $0, notes: notes) }
+    }
+    
+    private func entry(for chat: WitlyKnowsChat, notes: [WitlyContextNote]) -> WitlyKnowsEntry? {
+        let card = chatCard(roomID: chat.id, notes: notes)
+        if let words = Self.rows(of: card.words).first {
+            return .init(chat: chat, firstLine: words)
         }
+        let newest = card.lines.max { $0.lastSeen ?? .distantPast < $1.lastSeen ?? .distantPast }
+        return newest.map { .init(chat: chat, firstLine: $0.text, version: version(of: chat.id)) }
+    }
+    
+    /// Also for a chat that couldn't be loaded. The user's own words still show then.
+    private func listEntry(for chat: WitlyKnowsChat, notes: [WitlyContextNote]) -> WitlyKnowsEntry? {
+        if let entry = entry(for: chat, notes: notes) {
+            return entry
+        }
+        guard briefs[chat.id] == nil, failedRoomIDs.contains(chat.id) else { return nil }
+        return .init(chat: chat, firstLine: UntranslatedL10n.screenWitlyKnowsFailedTitle, isFailed: true)
     }
     
     private func chatCard(roomID: String, notes: [WitlyContextNote]) -> WitlyKnowsCard {
@@ -234,16 +283,51 @@ final class WitlyKnowsLoader {
         text.unicodeScalars.count
     }
     
-    /// Loads those that aren't in memory. Returns why, when after that not one of them is.
-    private func loadBriefs(of roomIDs: [String]) async throws -> Error? {
+    /// Throws when the lock has closed since, as nothing from behind it may stay.
+    private func checkStillOpen(since count: Int) throws {
+        guard count == closeCount else { throw CancellationError() }
+    }
+    
+    private func loadBrief(of roomID: String) async throws {
+        let closeCount = closeCount
+        // Asked again when the chat changed meanwhile.
+        while !chatsOff.isOff(roomID) {
+            let version = version(of: roomID)
+            let brief = try await service.brief(roomID: roomID)
+            try checkStillOpen(since: closeCount)
+            if version == self.version(of: roomID) {
+                briefs[roomID] = brief
+                return
+            }
+        }
+    }
+    
+    /// `AGChatAPIClient` gives a request that took too long the status -1.
+    private static func isWithoutAnswer(_ error: Error) -> Bool {
+        error is URLError || (error as? AGChatAPIError)?.status == -1
+    }
+    
+    /// Loads those that aren't in memory. Returns why, when after that not one of them is. A chat that Witly knows nothing
+    /// about counts as loaded, so without an error there can still be some missing. `onAnswer` is called after each.
+    private func loadBriefs(of roomIDs: [String], onAnswer: (String) -> Void = { _ in }) async throws -> Error? {
         let missing = roomIDs.filter { briefs[$0] == nil }
         let service = service
+        let closeCount = closeCount
         var failures: [Error] = []
+        var remaining = missing[...]
+        var askedVersions: [String: Int] = [:]
+        
+        func takeNext() -> String? {
+            // One can have been switched off since.
+            remaining = remaining.drop { chatsOff.isOff($0) }
+            guard let roomID = remaining.popFirst() else { return nil }
+            askedVersions[roomID] = version(of: roomID)
+            return roomID
+        }
         
         await withTaskGroup(of: (String, Result<WitlyContextSections, Error>).self) { group in
-            var remaining = missing.makeIterator()
-            func addNext() {
-                guard let roomID = remaining.next() else { return }
+            func ask(_ roomID: String?) {
+                guard let roomID else { return }
                 group.addTask {
                     do {
                         // Wait first, then build the pair. Waiting inside the pair crashes optimised builds
@@ -257,9 +341,20 @@ final class WitlyKnowsLoader {
             }
             
             for _ in 0..<Self.maxRequests {
-                addNext()
+                ask(takeNext())
             }
             for await (roomID, result) in group {
+                // Leaving the screen says nothing about the chats, and nothing may be kept once the lock has closed.
+                guard !Task.isCancelled, closeCount == self.closeCount else {
+                    group.cancelAll()
+                    continue
+                }
+                // It changed since it was asked for, so the answer may hold what was forgotten.
+                guard askedVersions[roomID] == version(of: roomID) else {
+                    remaining.append(roomID)
+                    ask(takeNext())
+                    continue
+                }
                 switch result {
                 case .success(let brief):
                     briefs[roomID] = brief
@@ -268,14 +363,17 @@ final class WitlyKnowsLoader {
                     failures.append(error)
                     failedRoomIDs.insert(roomID)
                 }
-                // Without a connection the rest would fail too. One that was lost can be a coincidence.
-                if failures.count(where: { $0 is URLError }) < Self.maxRequests {
-                    addNext()
+                onAnswer(roomID)
+                // Without a connection or an answer the rest would fail too, each after half a minute. One that was lost
+                // can be a coincidence.
+                if failures.count(where: Self.isWithoutAnswer) < Self.maxRequests {
+                    ask(takeNext())
                 }
             }
         }
         
         try Task.checkCancellation()
+        try checkStillOpen(since: closeCount)
         if !failures.isEmpty {
             WitlyLog.warning("knows: \(failures.count) of \(missing.count) chats could not be loaded")
         }
