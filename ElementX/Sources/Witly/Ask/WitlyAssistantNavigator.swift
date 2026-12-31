@@ -13,6 +13,11 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         .milliseconds(600)
     }
     
+    /// After that it goes on without knowing that the sheet is gone, rather than do nothing.
+    private static var longestSheetDismissal: Duration {
+        .seconds(3)
+    }
+    
     private static var readyToastDuration: Duration {
         .seconds(6)
     }
@@ -196,9 +201,11 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     
     /// Sheets of a chat, such as its Witly panel, dismiss themselves at the same time.
     private func afterDismissingSheets(_ action: @escaping (WitlyAssistantNavigator) -> Void) {
+        let presence = (sheetCoordinator as? WitlyAssistantSheetCoordinator)?.presence
         dismissSheet(animated: true)
         Task { [weak self] in
             try? await Task.sleep(for: Self.sheetDismissal)
+            await presence?.waitUntilGone(atMost: Self.longestSheetDismissal)
             guard let self else { return }
             action(self)
         }
@@ -226,8 +233,22 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     }
 }
 
+/// Whether a sheet is still on the screen, also while it closes. Its coordinator is gone by then.
+final class WitlyAssistantSheetPresence {
+    var isOnScreen = false
+    
+    /// Opening a chat under a sheet that is still closing can leave its page empty.
+    func waitUntilGone(atMost limit: Duration) async {
+        let end = ContinuousClock.now + limit
+        while isOnScreen, ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+}
+
 final class WitlyAssistantSheetCoordinator: CoordinatorProtocol {
     let sheet: WitlyAssistantSheet
+    let presence = WitlyAssistantSheetPresence()
     
     init(content: WitlyAssistantSheet.Content, assistant: WitlyAssistant, room: WitlyAskRoom?, mediaProvider: MediaProviderProtocol?,
          onClose: @escaping () -> Void) {
@@ -235,7 +256,9 @@ final class WitlyAssistantSheetCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(sheet)
+        AnyView(sheet
+            .onAppear { [presence] in presence.isOnScreen = true }
+            .onDisappear { [presence] in presence.isOnScreen = false })
     }
 }
 

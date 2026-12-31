@@ -88,6 +88,17 @@ struct WitlyRoomSuggestionsViewModelTests {
         #expect(assistant.openedSource?.roomID == "!a:b")
     }
     
+    @Test("The chat that was open shows the message itself, so no other screen of it needs the way back")
+    func leavingTheChatThatWasOpenAlreadyEndsTheWayBack() {
+        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .room(id: "!a:b"))
+        assistant.openedSourceInOpenChat("!other:b")
+        #expect(assistant.openedSource?.isInOpenChat == false)
+        assistant.openedSourceInOpenChat("!a:b")
+        #expect(assistant.openedSource?.isInOpenChat == true)
+        viewModel.stop()
+        #expect(assistant.openedSource == nil)
+    }
+    
     @Test
     func leavingTheChatEndsTheWayBack() {
         assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .inbox)

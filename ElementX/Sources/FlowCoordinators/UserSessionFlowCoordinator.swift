@@ -104,6 +104,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             _ = witlyTabs?.showFoundChat(roomID)
         }
         if navigationTabCoordinator.selectedTab == .search, witlyTabs?.foundChat?.handleOwn(route, animated: true) == true {
+            if case .event(_, let roomID, _) = route {
+                flowParameters.witlyAssistant.openedSourceInOpenChat(roomID)
+            }
+            return
+        }
+        if case .event(let eventID, let roomID, _) = route, witlyShowInOpenChat(eventID: eventID, roomID: roomID) {
             return
         }
         handleAppRoute(route, animated: true)
@@ -327,6 +333,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         case .settingsScreen:
             navigationTabCoordinator.setSheetCoordinator(nil, animated: animated)
         }
+    }
+    
+    /// WITLY SEAM (assistant): a message behind an answer, in the chat that is open in Chats. Only with the bottom bar.
+    /// - Returns: false if that is another chat, or none.
+    private func witlyShowInOpenChat(eventID: String, roomID: String) -> Bool {
+        guard witlyTabs != nil, !witlyStaysOnDeletion, chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID) else { return false }
+        flowParameters.witlyAssistant.openedSourceInOpenChat(roomID)
+        clearPresentedSheets(animated: true)
+        chatsTabFlowCoordinator.witlyShowInOpenChat(eventID: eventID, roomID: roomID, animated: true)
+        navigationTabCoordinator.selectedTab = .chats
+        return true
     }
     
     /// WITLY SEAM (assistant): closes what is open over the tabs, as a chat does that opens. The chat picker is a sheet of the

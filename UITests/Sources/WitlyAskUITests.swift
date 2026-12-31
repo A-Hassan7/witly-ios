@@ -9,7 +9,17 @@ import XCTest
 @MainActor
 final class WitlyAskUITests: XCTestCase {
     func testAChatsAnswerLeadsToItsMessageAndBack() {
-        let app = launch("chat")
+        checkAnswerLeadsToItsMessageAndBack(in: launch("chat"))
+    }
+    
+    func testAnAnswerInAChatFromTheListLeadsToItsMessageAndBack() {
+        let app = launch("app")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Priya'")).firstMatch.tapWhenThere()
+        checkAnswerLeadsToItsMessageAndBack(in: app)
+    }
+    
+    /// The chat with Priya is open.
+    private func checkAnswerLeadsToItsMessageAndBack(in app: XCUIApplication) {
         app.buttons["Chat options"].firstMatch.tapWhenThere()
         app.buttons["Ask about this chat"].firstMatch.tapWhenThere()
         
@@ -26,15 +36,20 @@ final class WitlyAskUITests: XCTestCase {
         attach(app, "Answer")
         
         sources.tap()
-        let message = app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch
+        let isMessage = NSPredicate(format: "label CONTAINS 'karaoke friday'")
+        let message = app.buttons.matching(isMessage).firstMatch
         XCTAssertTrue(message.waitForExistence(timeout: 10))
         attach(app, "Sources")
         message.tap()
         
+        XCTAssertTrue(sources.waitForNonExistence(timeout: 10), "Both sheets have to be gone")
+        // Long enough for a chat that would open anew.
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Message")
         let backToAnswer = app.buttons["Back to answer"].firstMatch
         XCTAssertTrue(backToAnswer.waitForExistence(timeout: 15))
-        XCTAssertFalse(sources.exists, "Both sheets have to be gone")
-        attach(app, "Message")
+        XCTAssertTrue(app.descendants(matching: .any).matching(isMessage).firstMatch.exists, "The chat shows its messages")
+        XCTAssertTrue(app.buttons["Chat options"].firstMatch.isHittable)
         
         backToAnswer.tap()
         XCTAssertTrue(sources.waitForExistence(timeout: 10), "The answer is still there")

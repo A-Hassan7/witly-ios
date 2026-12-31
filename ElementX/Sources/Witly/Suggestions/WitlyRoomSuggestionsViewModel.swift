@@ -275,7 +275,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         ideaToMake = nil
         ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
-        if !isMakingWayForSource {
+        if !isMakingWayForSource || assistant.openedSource?.isInOpenChat == true {
             assistant.forgetOpenedSource(in: roomID)
         }
         cancelRound()

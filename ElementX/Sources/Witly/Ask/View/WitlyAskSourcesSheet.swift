@@ -15,6 +15,7 @@ struct WitlyAskSourcesSheet: View {
     let references: WitlyAskReferences
     let loader: WitlyAskSourceLoaderProtocol
     let mediaProvider: MediaProviderProtocol?
+    /// Told while the sheet starts to close.
     let onOpen: (WitlyAskSource) -> Void
     
     @State private var height: CGFloat = 240
