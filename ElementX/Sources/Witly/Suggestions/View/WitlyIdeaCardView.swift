@@ -122,9 +122,6 @@ struct WitlyIdeaCardView: View {
             .contentShape(shape)
             .onTapGesture(perform: use)
             .witlySwipeBeforeBack(isExclusive: true, onChange: swiped)
-            .modifier(WitlySwipeHintLook(phase: swipeHint, emoji: nextEmoji))
-            .offset(dragged)
-            .modifier(WitlyNextIdea(id: place?.id, offset: reduceMotion || isThinking ? nil : arrivalOffset))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenText)
             .accessibilityHint(spokenHint)
@@ -141,6 +138,10 @@ struct WitlyIdeaCardView: View {
                 }
             }
             .accessibilityIdentifier(identifier)
+            // After the accessibility of the reply, or the start of the next card would count as part of it.
+            .modifier(WitlySwipeHintLook(phase: swipeHint, emoji: nextEmoji))
+            .offset(dragged)
+            .modifier(WitlyNextIdea(id: place?.id, offset: reduceMotion || isThinking ? nil : arrivalOffset))
             
             if let onHint {
                 WitlyDubHintKey(action: onHint)
