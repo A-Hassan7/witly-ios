@@ -117,6 +117,8 @@ enum TimelineComposerAction {
     case witlyReplyForIdeas(mode: ComposerMode)
     /// Those ideas were put away.
     case witlyIdeasPutAway
+    /// The user wants to see them again.
+    case witlyIdeasBroughtBack
 }
 
 struct TimelineViewState: BindableState {

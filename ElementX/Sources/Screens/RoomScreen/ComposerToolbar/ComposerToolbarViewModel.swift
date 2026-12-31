@@ -74,6 +74,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     }
     
     private var witlyReplaced: WitlyReplaced?
+    /// The reply to the message that the ideas are about, once they were put away.
+    private var witlyPutAwayMode: ComposerMode?
     
     init(initialText: String? = nil,
          roomProxy: JoinedRoomProxyProtocol,
@@ -300,7 +302,9 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     func process(timelineAction: TimelineComposerAction) {
         switch timelineAction {
         case .setMode(let mode):
-            witlyReplaced = nil // WITLY SEAM (reply stays)
+            // WITLY SEAM (reply stays)
+            witlyReplaced = nil
+            witlyPutAwayMode = nil
             if state.composerMode.isComposingNewMessage, mode.isEdit {
                 handleSaveDraft(isVolatile: true)
             }
@@ -332,6 +336,9 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             witlyReplyForIdeas(mode)
         case .witlyIdeasPutAway:
             witlyGoBackToReplaced()
+        case .witlyIdeasBroughtBack:
+            guard let mode = witlyPutAwayMode, state.composerMode.replyEventID != nil else { return }
+            witlyReplyForIdeas(mode, focuses: false)
         }
     }
     
@@ -401,7 +408,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     }
     
     // WITLY SEAM (reply stays)
-    private func witlyReplyForIdeas(_ mode: ComposerMode) {
+    private func witlyReplyForIdeas(_ mode: ComposerMode, focuses: Bool = true) {
         let current = state.composerMode
         if var replaced = witlyReplaced, current.replyEventID == replaced.ideasEventID, currentContent == replaced.content {
             // Ideas about one message after another: the first reply is still the user's own.
@@ -412,7 +419,13 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         } else {
             witlyReplaced = nil
         }
-        set(mode: mode)
+        witlyPutAwayMode = nil
+        if focuses {
+            set(mode: mode)
+        } else {
+            replyLoadingTask?.cancel()
+            state.composerMode = mode
+        }
     }
     
     /// Not once the text has changed: an idea was chosen, or the user wrote below the new quote.
@@ -420,6 +433,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         guard let replaced = witlyReplaced else { return }
         witlyReplaced = nil
         guard state.composerMode.replyEventID == replaced.ideasEventID, currentContent == replaced.content else { return }
+        witlyPutAwayMode = state.composerMode
         // Not with `set(mode:)`, which brings the keyboard up.
         state.composerMode = replaced.mode
         originalEditContent = replaced.originalEditContent
