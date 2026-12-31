@@ -33,7 +33,7 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         
         // With nothing saved, as at the first start.
         app = launch()
-        XCTAssertTrue(app.buttons[you].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(you(in: app).waitForExistence(timeout: 20))
         attach(app, "As-It-Came")
     }
     
@@ -41,7 +41,7 @@ final class WitlyDevSwitchesUITests: XCTestCase {
     func testASettingStartsEitherLook() {
         continueAfterFailure = false
         var app = launch(["WITLY_REDESIGN": "1"])
-        XCTAssertTrue(app.buttons[you].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(you(in: app).waitForExistence(timeout: 20))
         attach(app, "Setting-New-Look")
         
         app = launch(["WITLY_REDESIGN": "0"])
@@ -63,9 +63,13 @@ final class WitlyDevSwitchesUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private let you = "witly-tabs-you"
     private let avatar = "home_screen-user_avatar"
     private let row = "witly-dev-redesign"
+    
+    /// Only with the bottom bar, whose tabs have no identifiers here.
+    private func you(in app: XCUIApplication) -> XCUIElement {
+        app.tabBars.buttons["You"].firstMatch
+    }
     
     private func openDeveloperOptionsFromTodaysSettings(in app: XCUIApplication) {
         tap(app.buttons[avatar].firstMatch)
@@ -75,7 +79,7 @@ final class WitlyDevSwitchesUITests: XCTestCase {
     
     /// With the bottom bar, under You and Help.
     private func openDeveloperOptionsFromYou(in app: XCUIApplication) {
-        tap(app.buttons[you].firstMatch)
+        tap(you(in: app))
         tap(scroll(to: app.buttons["witly-board-help"].firstMatch, in: app))
         let version = app.descendants(matching: .any).matching(.init(format: "label BEGINSWITH 'Version'")).firstMatch
         showDeveloperOptions(from: version, option: app.buttons["witly-board-developerOptions"].firstMatch, in: app)
@@ -91,7 +95,7 @@ final class WitlyDevSwitchesUITests: XCTestCase {
     
     private func assertIsTodaysLook(_ app: XCUIApplication, line: UInt = #line) {
         XCTAssertTrue(app.buttons[avatar].firstMatch.waitForExistence(timeout: 20), line: line)
-        XCTAssertFalse(app.buttons[you].exists, line: line)
+        XCTAssertFalse(you(in: app).exists, line: line)
     }
     
     private func switchEverything(on: Bool, in app: XCUIApplication, thenResets: Bool = false) {
