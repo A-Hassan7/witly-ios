@@ -967,9 +967,11 @@ struct WitlyIdeasTests {
         viewModel.stop()
         #expect(viewModel.ideaToMake == nil)
     }
-    
-    // MARK: - Popular ones
-    
+}
+
+// MARK: - Popular ones
+
+extension WitlyIdeasTests {
     @Test("A popular idea shows only while the server has KLIPY on, and else takes no place from another", arguments: [true, false])
     func popularSticker(isOn: Bool) async throws {
         let assistant = makeAssistant(popular: .init(client: PopularFake(isOn: isOn)))

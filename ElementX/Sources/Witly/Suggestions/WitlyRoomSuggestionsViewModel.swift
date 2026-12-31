@@ -1103,9 +1103,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             self?.latestRound.endMoods(except: replies.moods)
         }
     }
-    
-    // MARK: - Style controls
-    
+}
+
+// MARK: - Style controls
+
+extension WitlyRoomSuggestionsViewModel {
     /// Fetches the style-control roster once (repeat calls are a no-op) and hydrates persisted
     /// global/per-room selections. Safe to call every time the panel's Settings tab appears.
     func loadStyleControlsIfNeeded() {
