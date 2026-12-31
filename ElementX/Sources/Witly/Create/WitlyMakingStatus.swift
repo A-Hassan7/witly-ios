@@ -70,7 +70,7 @@ final class WitlyMakingStatus {
     /// Nil if there is nothing to say.
     var content: Content? {
         let shown = Array(waiting.suffix(Self.limit))
-        guard let first = shown.first else { return nil }
+        guard !shown.isEmpty else { return nil }
         if let failed = shown.first(where: isFailed) {
             return .failed(failed)
         }
@@ -81,8 +81,10 @@ final class WitlyMakingStatus {
             UntranslatedL10n.screenWitlyCreationsCardSeveralBoth(shown.count - 1, 1)
         } else if making.count > 1 {
             UntranslatedL10n.screenWitlyCreationsCardSeveralMaking(making.count)
+        } else if shown.count > 1 {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralReady(shown.count)
         } else {
-            title(of: making.first ?? new ?? first)
+            title(of: subject)
         }
         return .words(shown, title: title, opens: subject)
     }
