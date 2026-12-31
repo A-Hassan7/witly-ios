@@ -102,8 +102,12 @@ final class WitlyMadeUpEncryptionResetPasswordScreen: WitlyMadeUpScreen {
 }
 
 /// The page that asks for the PIN, a full page as in the app.
-final class WitlyMadeUpEnterPINScreen: WitlyMadeUpScreen {
-    private let viewModel = AppLockScreenViewModel(appLockService: AppLockServiceMock.mock())
+class WitlyMadeUpEnterPINScreen: WitlyMadeUpScreen {
+    private lazy var viewModel = AppLockScreenViewModel(appLockService: AppLockServiceMock.mock(), mode: mode)
+    
+    var mode: AppLockScreenMode {
+        .appUnlock
+    }
     
     override class var name: String {
         "enterPIN"
@@ -113,6 +117,17 @@ final class WitlyMadeUpEnterPINScreen: WitlyMadeUpScreen {
         AnyView(ElementNavigationStack { [viewModel] in
             AppLockScreen(context: viewModel.context)
         })
+    }
+}
+
+/// The same before What Witly knows, with an X at the top.
+final class WitlyMadeUpEnterPINToKnowScreen: WitlyMadeUpEnterPINScreen {
+    override class var name: String {
+        "enterPINToKnow"
+    }
+    
+    override var mode: AppLockScreenMode {
+        .verifyDeviceOwner
     }
 }
 #endif

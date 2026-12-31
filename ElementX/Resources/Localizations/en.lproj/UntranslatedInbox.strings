@@ -25,8 +25,12 @@
 "screen_witly_inbox_only_quiet_message" = "New messages are only in chats that don’t notify you.";
 "screen_witly_inbox_no_match_title" = "No chats here";
 "screen_witly_inbox_no_match_message" = "Try another filter.";
+"screen_witly_inbox_no_favourites_title" = "No favourites yet";
+"screen_witly_inbox_no_favourites_message" = "Hold a chat, then tap Favourite.";
 "screen_witly_inbox_only_requests_title" = "No unread chats";
 "screen_witly_inbox_show_all" = "Show all chats";
+/* Before what was typed in a chat and not sent, in the place of its last message. */
+"screen_witly_inbox_draft" = "Draft:";
 "screen_witly_inbox_footnote" = "To start a new chat, send the first message in the other app.";
 "screen_witly_inbox_stopped_message" = "New messages aren’t arriving.";
 "screen_witly_inbox_stopped_several_title" = "%1$d apps stopped";

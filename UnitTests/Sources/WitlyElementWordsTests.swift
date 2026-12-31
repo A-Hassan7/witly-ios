@@ -16,6 +16,9 @@ struct WitlyElementWordsTests {
     /// Element's British text says "wifi" and the American one "Wi-Fi", which isn't a matter of spelling.
     private static let keptAmerican: Set = ["screen_qr_code_login_connection_note_secure_state_list_item_2"]
     
+    /// Element's plural goes by the first placeholder, which is a name here, and so says "+1 others". `thePluralsAreOurs` checks ours.
+    private static let countsSecond: Set = ["screen_room_multiple_knock_requests_title"]
+    
     private let ours: Table
     private let element: Table
     private let american: Table
@@ -34,7 +37,7 @@ struct WitlyElementWordsTests {
     
     @Test
     func thePlaceholdersAreElements() {
-        for (key, text) in ours {
+        for (key, text) in ours where !Self.countsSecond.contains(key) {
             guard let original = element[key] else { continue }
             #expect(Self.placeholders(text) == Self.placeholders(original), "\(key): \(original)")
         }
@@ -129,7 +132,8 @@ struct WitlyElementWordsTests {
         #expect(L10n.screenRoomTimelineStateChanges(1) == "1 chat change")
         #expect(L10n.screenRoomTimelineStateChanges(3) == "3 chat changes")
         // As `KnockRequestsBannerView` asks for it.
-        #expect(L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", "Ines", 2) == "Ines +2 others want to join this chat")
+        #expect(L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", "Ines", 2) == "Ines and 2 others want to join this chat")
+        #expect(L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", "Unknown person", 1) == "Unknown person and 1 other want to join this chat")
     }
     
     @Test

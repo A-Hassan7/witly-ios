@@ -141,6 +141,23 @@ final class WitlyMadeUpInboxGroupsScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+/// Drafts in a chat with new messages, in a muted one and in one that was read. The last is longer than its two lines.
+final class WitlyMadeUpInboxDraftsScreen: WitlyMadeUpInboxScreen {
+    override static var name: String {
+        "inbox_drafts"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        let drafts = ["Priya": "i’ll tell him if you", "Flat 4 (no drama)": "it was me, sorry",
+                      "Mum": "actually, can we make it nine? The meeting is running late and I still have to pick up the cake on the way home"]
+        return super.chats.map { chat in
+            var chat = chat
+            chat.draft = drafts[chat.name]
+            return chat
+        }
+    }
+}
+
 final class WitlyMadeUpInboxFavouritesScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_favourites"
@@ -961,6 +978,7 @@ private struct WitlyMadeUpInboxView: View {
     private let canReport: Bool
     private let opened: WitlyInboxOpened?
     @State private var chatActions: WitlyChatActions
+    @State private var drafts: WitlyDrafts
     private let isOfflineUpdates: AnyPublisher<Bool, Never>
     @State private var emptyInbox: WitlyEmptyInbox
     @State private var phoneWait: WitlyPhoneWait
@@ -986,6 +1004,7 @@ private struct WitlyMadeUpInboxView: View {
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(listsWaiting ? summaries : chats.map(\.summary))
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
+        _drafts = .init(initialValue: .init(of: clientProxy.roomSummaryProvider))
         appsWithChats = clientProxy.witlyAppsWithChats
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
         requests = WitlyMadeUp.requests(in: summaries, later: waitingLater.map { $0 + chats.map(\.summary) })
@@ -1033,6 +1052,7 @@ private struct WitlyMadeUpInboxView: View {
                              emptyInbox: emptyInbox,
                              chatActions: chatActions,
                              phoneWait: phoneWait,
+                             drafts: drafts,
                              isOfflineUpdates: isOfflineUpdates,
                              hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
                              opensAppsMenu: opensAppsMenu,

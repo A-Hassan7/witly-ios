@@ -134,7 +134,55 @@ final class WitlyMessageMenuUITests: XCTestCase {
         }
     }
     
+    // MARK: - A reply in progress
+    
+    func testCopyKeepsTheQuoteOfAReply() {
+        checkCopyKeepsTheQuote(isToday: false)
+    }
+    
+    func testCopyInTodaysMenuKeepsTheQuoteOfAReply() {
+        checkCopyKeepsTheQuote(isToday: true)
+    }
+    
     // MARK: - Helpers
+    
+    /// In the whole app, as only that has the menu and the message field of a chat work together.
+    private func checkCopyKeepsTheQuote(isToday: Bool) {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat"]
+            .merging(["WITLY_LOOK", "WITLY_IDEA_CARD", "WITLY_MESSAGE_MENU"].map { ($0, isToday ? "0" : "1") }) { $1 }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        
+        hold("the WHOLE thing", in: app)
+        XCTAssertTrue(reply(in: app).waitForExistence(timeout: 5))
+        reply(in: app).tap()
+        // The x of the quote.
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("oh no")
+        
+        hold("already told everyone", in: app)
+        let copy = app.buttons.matching(NSPredicate(format: "label IN {'Copy', 'Copy text'}")).firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+        // The quote went a moment after the menu.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Copied-While-Replying-\(isToday ? "Today" : "New")")
+        XCTAssertTrue(close.exists, "The quote stays")
+        XCTAssertEqual((field.value as? String)?.lowercased(), "oh no")
+    }
+    
+    private func hold(_ words: String, in app: XCUIApplication) {
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 20))
+        message.press(forDuration: 1.2)
+    }
     
     private enum Place {
         /// The start of the list.

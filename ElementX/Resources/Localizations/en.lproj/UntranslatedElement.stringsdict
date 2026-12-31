@@ -11,12 +11,12 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>one</key>
-			<string>%1$@ +%2$d other want to join this chat</string>
+			<string>%d other want to join this chat</string>
 			<key>other</key>
-			<string>%1$@ +%2$d others want to join this chat</string>
+			<string>%d others want to join this chat</string>
 		</dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@COUNT@</string>
+		<string>%1$@ and %2$#@COUNT@</string>
 	</dict>
 	<key>screen_room_timeline_state_changes</key>
 	<dict>
