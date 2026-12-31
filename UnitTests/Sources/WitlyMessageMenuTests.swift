@@ -263,6 +263,52 @@ struct WitlyMessageMenuTests {
         try await waitUntil { contrast(in: window, rows: (sheetHeight - 2)..<sheetHeight) < 5 }
     }
     
+    /// `WitlyMessageMenuUITests` tries what a finger does.
+    @Test("What needs no finger, such as VoiceOver, presses also at the moment when a finger has scrolled",
+          arguments: ["Add reaction", "Reply", "Delete for everyone"])
+    func pressWithoutFinger(label: String) async throws {
+        let item = text(isOutgoing: true)
+        let timelineController = TimelineControllerMock(.init(timelineItems: [item]))
+        let viewModel = TimelineViewModel.mock(timelineController: timelineController)
+        var hasReplied = false
+        let cancellable = viewModel.actions.sink { action in
+            if case .composer(action: .setMode(mode: .reply)) = action {
+                hasReplied = true
+            }
+        }
+        defer { cancellable.cancel() }
+        let menu = try WitlyMessageMenu(item: item, actions: #require(makeActions(for: item))).environmentObject(viewModel.context)
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: menu)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        // SwiftUI tells of its buttons only if something asks for them.
+        let automation = try Automation()
+        defer { automation.end() }
+        // The button can be found before the finger is watched, so it waits for both.
+        try await waitUntil { finger(watchedIn: window) != nil }
+        try await waitUntil { button(label, in: window) != nil }
+        let finger = try #require(finger(watchedIn: window))
+        let button = try #require(button(label, in: window))
+        
+        finger.touched(at: 400)
+        finger.moved(to: 340)
+        finger.lifted()
+        try #require(finger.isScrolling())
+        #expect(button.accessibilityActivate())
+        try await waitUntil {
+            switch label {
+            case "Reply": hasReplied
+            case "Delete for everyone": viewModel.context.redactConfirmationInfo != nil
+            default: timelineController.toggleReactionToCalled
+            }
+        }
+        // Once, and not also as a tap.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(timelineController.toggleReactionToCallsCount == (label == "Add reaction" ? 1 : 0))
+    }
+    
     @Test("There is more below only if something of the content is, whatever the room at the edges")
     func hasMoreBelow() {
         let hasMore = { (offset: CGFloat, shown: CGFloat, top: CGFloat, bottom: CGFloat) in
@@ -573,6 +619,40 @@ struct WitlyMessageMenuTests {
     }
     
     // MARK: - Helpers
+    
+    /// Turns on what XCUITest turns on as well, so that SwiftUI tells of its buttons. Only Apple's own library can do that.
+    private struct Automation {
+        private let set: @convention(c) (Int32) -> Void
+        private let wasOn: Int32
+        
+        init() throws {
+            let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+            let library = try #require(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
+            let get = try unsafeBitCast(#require(dlsym(library, "_AXSAutomationEnabled")), to: (@convention(c) () -> Int32).self)
+            set = try unsafeBitCast(#require(dlsym(library, "_AXSSetAutomationEnabled")), to: (@convention(c) (Int32) -> Void).self)
+            wasOn = get()
+            set(1)
+        }
+        
+        func end() {
+            set(wasOn)
+        }
+    }
+    
+    private func finger(watchedIn window: UIWindow) -> WitlyFinger? {
+        window.gestureRecognizers?.lazy.compactMap { ($0 as? WitlyFingerMoveWatch.Recognizer)?.finger }.first
+    }
+    
+    /// The first one whose label starts so, as VoiceOver finds it.
+    private func button(_ label: String, in element: NSObject) -> NSObject? {
+        if element.accessibilityTraits.contains(.button), element.accessibilityLabel?.hasPrefix(label) == true {
+            return element
+        }
+        let count = element.accessibilityElementCount()
+        let elements = count == NSNotFound ? [] : (0..<count).compactMap { element.accessibilityElement(at: $0) as? NSObject }
+        let views = (element as? UIView)?.subviews ?? []
+        return (elements + views).lazy.compactMap { button(label, in: $0) }.first
+    }
     
     private var failedText: TextRoomTimelineItem {
         var item = text(id: .event(uniqueID: .init("failed"), eventOrTransactionID: .transactionID("failed")), isOutgoing: true)
