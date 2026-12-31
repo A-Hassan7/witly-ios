@@ -82,7 +82,6 @@ struct WitlyOnboardingConnectScreen: View {
                 context.send(viewAction: .confirmSlackStartOver)
             }
             Button(L10n.actionCancel, role: .cancel) { }
-                .keyboardShortcut(.defaultAction)
         } message: {
             Text(UntranslatedL10n.screenWitlySlackStartOverConfirmMessage)
         }
