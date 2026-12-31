@@ -32,7 +32,7 @@ struct WitlyKnowsListPage: View {
                 }
             } else {
                 WitlyKnowsPageStatus(state: model.state) {
-                    Task { await model.retry() }
+                    model.retry()
                 }
             }
         }
@@ -52,10 +52,12 @@ struct WitlyKnowsListPage: View {
             WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyKnowsPeopleAndGroups, hasPictures: true) {
                 ForEach(entries) { WitlyKnowsChatRow(entry: $0, mediaProvider: mediaProvider, onOpen: onOpen) }
             }
-        } else if model.isSearching, offChats.isEmpty {
-            WitlyKnowsHero(mascot: .none, size: 68, title: UntranslatedL10n.screenWitlyKnowsPageNobodyFound)
-        } else if offChats.isEmpty {
-            WitlyKnowsGroupFooter(text: UntranslatedL10n.screenWitlyKnowsEmptyPeople)
+        } else if model.saysNobody {
+            if model.isSearching {
+                WitlyKnowsHero(mascot: .none, size: 68, title: UntranslatedL10n.screenWitlyKnowsPageNobodyFound)
+            } else {
+                WitlyKnowsGroupFooter(text: UntranslatedL10n.screenWitlyKnowsEmptyPeople)
+            }
         }
         if model.seeAllCount != nil {
             WitlyTextButton(title: UntranslatedL10n.screenWitlyKnowsPageSeeAll) {
@@ -63,6 +65,7 @@ struct WitlyKnowsListPage: View {
             }
             .padding(.top, 4)
         }
+        remainder
         if !offChats.isEmpty {
             WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyOffListHeading, hasPictures: true) {
                 ForEach(offChats) { chat in
@@ -70,6 +73,30 @@ struct WitlyKnowsListPage: View {
                         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.offListRow)
                 }
             }
+        }
+    }
+    
+    @ViewBuilder
+    private var remainder: some View {
+        switch model.remainder {
+        case .loading:
+            ProgressView()
+                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
+                .accessibilityLabel(L10n.commonLoading)
+        case .tryAgain(let isMissingChats):
+            VStack(alignment: .leading, spacing: 0) {
+                if isMissingChats {
+                    WitlyKnowsGroupFooter(text: UntranslatedL10n.screenRoomlistPlatformsPartial)
+                }
+                WitlyTextButton(title: L10n.actionTryAgain, isSmall: true) {
+                    model.checkAgain()
+                }
+                .disabled(model.isCheckingAgain)
+                .padding(.horizontal, 12)
+                .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.listTryAgain)
+            }
+        case nil:
+            EmptyView()
         }
     }
 }
@@ -130,7 +157,7 @@ private struct WitlyKnowsYouPicture: View {
 
 private extension WitlyKnowsChatRow {
     init(entry: WitlyKnowsEntry, mediaProvider: MediaProviderProtocol?, onOpen: @escaping (WitlyKnowsSubject) -> Void) {
-        self.init(chat: entry.chat, subtitle: entry.chat.isGroup ? UntranslatedL10n.screenWitlyKnowsGroupOf(entry.chat.peopleCount) : entry.firstLine,
+        self.init(chat: entry.chat, subtitle: entry.chat.isGroup && !entry.isFailed ? UntranslatedL10n.screenWitlyKnowsGroupOf(entry.chat.peopleCount) : entry.firstLine,
                   mediaProvider: mediaProvider, onOpen: onOpen)
     }
 }
