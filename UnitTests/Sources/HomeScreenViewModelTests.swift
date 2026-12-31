@@ -298,6 +298,29 @@ final class HomeScreenViewModelTests {
         }
     }
     
+    @Test("The invites filter knows whether an invitation waits, and leaves out the ones that the list hides")
+    func waitingInvites() async throws {
+        let allRooms = CurrentValueSubject<[RoomSummary], Never>(.mockRooms)
+        let staticProvider = RoomSummaryProviderMock(.init(state: .loaded([])))
+        staticProvider.roomListPublisher = allRooms.asCurrentValuePublisher()
+        setupViewModel(staticRoomSummaryProvider: staticProvider)
+        
+        var deferred = deferFulfillment(context.$viewState) { $0.bindings.filtersState.hasInvites == false }
+        try await deferred.fulfill()
+        
+        deferred = deferFulfillment(context.$viewState) { $0.bindings.filtersState.hasInvites == true }
+        allRooms.send(.mockRooms + .mockInvites)
+        try await deferred.fulfill()
+        
+        deferred = deferFulfillment(context.$viewState) { $0.bindings.filtersState.hasInvites == false }
+        allRooms.send(.mockRooms + [RoomSummary].mockInvites.map { invite in
+            var invite = invite
+            invite.serviceRoom = .bridgeManagement
+            return invite
+        })
+        try await deferred.fulfill()
+    }
+    
     @Test("Accepting an invite presents the room and forgets that it was seen")
     func acceptInvite() async throws {
         setupViewModel(invites: .rooms)
@@ -705,6 +728,7 @@ final class HomeScreenViewModelTests {
     }
     
     private func setupViewModel(otherAccountUserIDs: [String] = [], securityStatePublisher: CurrentValuePublisher<SessionSecurityState, Never>? = nil, invites: InviteType? = nil, roomSummaryProvider: RoomSummaryProviderMock? = nil,
+                                staticRoomSummaryProvider: RoomSummaryProviderMock? = nil,
                                 bugReportService: BugReportServiceMock? = nil) {
         cancellables.removeAll()
         
@@ -723,6 +747,9 @@ final class HomeScreenViewModelTests {
         
         clientProxy = ClientProxyMock(.init(userID: "@mock:client.com",
                                             roomSummaryProvider: self.roomSummaryProvider))
+        if let staticRoomSummaryProvider {
+            clientProxy.staticRoomSummaryProvider = staticRoomSummaryProvider
+        }
         
         clientProxy.joinRoomViaReturnValue = .success(())
         clientProxy.joinRoomAliasReturnValue = .success(())

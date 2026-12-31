@@ -221,6 +221,22 @@ final class WitlyMadeUpMakeTooLongScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// A scene of several lines, and a price that takes several too. On an iPhone SE there is no room for both above the keyboard.
+final class WitlyMadeUpMakeSceneScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-scene"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), kind: .meme, prompt: "Jonah on stage at karaoke, tiny crowd, huge red cape. Priya covers her eyes, laughing.",
+              lettering: "JUST ONE SONG")
+    }
+    
+    override var creditsLeft: Int? {
+        3000
+    }
+}
+
 /// A description that is longer than the room above the keyboard, and more is typed: at its end, or in its middle with `WITLY_MIDDLE=1`.
 final class WitlyMadeUpMakeTypingScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
