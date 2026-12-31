@@ -240,6 +240,32 @@ struct WitlyMenusTests {
         #expect(card.isMenuShown)
     }
     
+    @Test("Where the keyboard leaves no room for the hint and the message field, the message field gives way while the hint is written",
+          arguments: [(false, 58), (true, 80)] as [(Bool, CGFloat)])
+    func hintInPlaceOfField(hasLargestText: Bool, height: CGFloat) {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        card.hasLargestText = hasLargestText
+        card.fieldHeight = 60
+        card.roomHeight = 300
+        card.openMenu()
+        card.isHintFocused = true
+        #expect(!card.isHintInPlaceOfField, "there is room for both")
+        
+        // With the space around the menu.
+        card.roomHeight = 60 + 24 + height
+        #expect(!card.isHintInPlaceOfField)
+        card.roomHeight = 60 + 24 + height - 1
+        #expect(card.isHintInPlaceOfField)
+        #expect(card.maxMenuHeight == height)
+        #expect(card.isMenuShown)
+        
+        card.isHintFocused = false
+        #expect(!card.isHintInPlaceOfField)
+        card.isHintFocused = true
+        card.closeMenu()
+        #expect(!card.isHintInPlaceOfField, "it is back with the answer")
+    }
+    
     @Test("The hint is a new one each time")
     func hintIsForgotten() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)

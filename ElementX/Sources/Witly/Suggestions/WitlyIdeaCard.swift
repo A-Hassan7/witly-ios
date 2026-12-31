@@ -149,7 +149,7 @@ final class WitlyIdeaCard {
     
     /// Of the message field. Set by `witlyMessageField(_:hasField:isShown:)`. On an iPhone on its side with large text the field
     /// takes what the card leaves, two lines or one. That can't go back and forth: a lower field only allows a higher card, which
-    /// leaves the field no more. But the field may stay at one line until the card closes.
+    /// leaves the field no more. But the field may stay at one line until the card closes. It doesn't change while the field is gone for a hint.
     var fieldHeight: CGFloat = 0
     /// Of the whole screen, whatever the keyboard covers. Set by `witlyRoomForCard(_:)`.
     var phoneHeight: CGFloat?
@@ -252,11 +252,21 @@ final class WitlyIdeaCard {
     /// Its field and a few rows, which scroll.
     private static let leastMenuHeight: CGFloat = 180
     /// Its field alone.
-    private static let hintHeight: CGFloat = 58
+    private var hintHeight: CGFloat {
+        hasLargestText ? 80 : 58
+    }
     
-    /// Its rows scroll when it would be higher. The message field stays whole.
+    /// While the user writes a hint in the menu, and the keyboard leaves no room for that field and the message field: on an iPhone on its side,
+    /// where the menu would go under the top bar. The message field is gone until then, and the menu is only the field for the hint.
+    var isHintInPlaceOfField: Bool {
+        guard isMenuShown, isHintFocused, let menuRoom else { return false }
+        return menuRoom < hintHeight
+    }
+    
+    /// Its rows scroll when it would be higher. The message field stays whole, or is gone.
     var maxMenuHeight: CGFloat? {
-        menuRoom.map { max($0 - Self.chatAboveMenu, min($0, Self.wholeMenuHeight), Self.hintHeight) }
+        guard !isHintInPlaceOfField else { return hintHeight }
+        return menuRoom.map { max($0 - Self.chatAboveMenu, min($0, Self.wholeMenuHeight), hintHeight) }
     }
     
     private var menuRoom: CGFloat? {

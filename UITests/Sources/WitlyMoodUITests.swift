@@ -8,6 +8,11 @@ import XCTest
 /// One more idea costs credits, so only a real tap on the chosen mood may ask for it. The made-up chat makes one for every request.
 @MainActor
 final class WitlyMoodUITests: XCTestCase {
+    /// Also after a test that failed, which stops where it is and doesn't get to a `defer`.
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     func testASwipeOnTheChosenMoodMakesNoIdea() {
         for count in [3, 5] {
             let app = launch(moods: count)
@@ -66,7 +71,6 @@ final class WitlyMoodUITests: XCTestCase {
     
     /// With the keyboard open there is no room for the card on an iPhone on its side, so it waits, and the field is whole.
     func testOnItsSideTheCardGivesWayToTheMessageField() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         for hasLargeText in [false, true] {
             let app = launch(moods: 5, hasLargeText: hasLargeText)
             XCUIDevice.shared.orientation = .landscapeLeft
@@ -90,7 +94,6 @@ final class WitlyMoodUITests: XCTestCase {
     
     /// On its side the mascot is the way to put the keyboard away, so it must not take away what the line says.
     func testTheMascotBringsTheNoteBeforeTheCard() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         for (mood, button) in [("credits", "See credits"), ("failed", "Try again")] {
             for hasLargeText in [false, true] {
                 let place = "\(mood), large text \(hasLargeText)"
@@ -128,7 +131,6 @@ final class WitlyMoodUITests: XCTestCase {
     
     /// The hint is written on a keyboard too, which has to go with the menu, or there would be no room for the new idea.
     func testAskingOnItsSidePutsTheKeyboardAway() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         for mood in ["first", "credits"] {
             let app = launch(moods: 5, mood: mood)
             XCUIDevice.shared.orientation = .landscapeLeft
@@ -152,7 +154,10 @@ final class WitlyMoodUITests: XCTestCase {
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the menu has no room beside the keyboard")
             hint.tap()
             hint.typeText("keep it kind")
-            app.buttons["Get ideas with this hint"].firstMatch.tap()
+            let send = app.buttons["Get ideas with this hint"].firstMatch
+            XCTAssertGreaterThanOrEqual(send.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, "not under the top bar")
+            XCTAssertLessThanOrEqual(send.frame.maxY, app.keyboards.firstMatch.frame.minY + 0.5)
+            send.tap()
             let answer = mood == "first" ? idea(1, of: 5, in: app) : credits
             XCTAssertTrue(answer.waitForExistence(timeout: 10), mood)
             XCTAssertFalse(hint.exists, mood)
@@ -164,7 +169,6 @@ final class WitlyMoodUITests: XCTestCase {
     
     /// Run it on the smallest iPhone too, where this is the least room that there is upright.
     func testANoteGivesWayToTheMessageField() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         for (mood, button) in [("credits", "See credits"), ("failed", "Try again")] {
             for hasLargeText in [false, true] {
                 let app = launch(moods: 5, mood: mood, hasLargeText: hasLargeText, hasLongIdea: true)
@@ -237,7 +241,6 @@ final class WitlyMoodUITests: XCTestCase {
     }
     
     func testAnIdeaIsChosenOnItsSide() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
         checkAnIdeaIsChosen()
     }
