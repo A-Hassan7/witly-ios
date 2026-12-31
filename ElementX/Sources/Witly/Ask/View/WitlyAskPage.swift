@@ -91,6 +91,10 @@ struct WitlyAskPage: View {
             header
             messages
         }
+        // A tap anywhere above the field puts the keyboard away, which covers the bottom bar. Together with what else is tapped there, so
+        // buttons, links and holding the text of an answer work as before.
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { isFocused = false })
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .background(WitlyTokens.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
@@ -197,7 +201,8 @@ struct WitlyAskPage: View {
                 .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
-            .scrollDismissesKeyboard(.interactively)
+            // With `.interactively` the finger has to come down as far as the keyboard first.
+            .scrollDismissesKeyboard(.immediately)
             // A conversation that is opened again shows its latest answer.
             .onAppear { showLatest(proxy) }
             .onChange(of: conversation.entries.last?.id) {
@@ -393,7 +398,12 @@ struct WitlyAskPage: View {
         .padding(.top, 4)
         .padding(.bottom, 8)
         // Also behind the keyboard, where the conversation would show through.
-        .background { WitlyTokens.paper.ignoresSafeArea() }
+        .background {
+            WitlyTokens.paper.ignoresSafeArea()
+                // Beside the field too. Not around all of it: a tap on the field has to open the keyboard.
+                .onTapGesture { isFocused = false }
+                .accessibilityHidden(true)
+        }
     }
     
     private func add() {
