@@ -38,9 +38,16 @@ final class WitlyQuestionsUITests: XCTestCase {
         for (one, other) in zip(cancel, startOver) {
             XCTAssertEqual(one, other, accuracy: 12, "\(cancel) \(startOver)")
         }
-        // We give Return no button here. What iOS does with it is only in the picture. Twice, as the simulator loses the first key.
+        // We give Return no button here. What iOS does with it is only in the picture. On a second question, as the first one after the
+        // simulator's start ignores every key.
         app.typeKey("\n", modifierFlags: [])
-        app.typeKey("\n", modifierFlags: [])
+        if !question.waitForNonExistence(timeout: 2) {
+            question.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+            app.buttons["Start over"].firstMatch.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            app.typeKey("\n", modifierFlags: [])
+        }
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Start-Over-After-Return")
     }
@@ -90,7 +97,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         checkKeys(in: app, after: "Delete", question: "Delete this for good?")
         
         app = launch("creation-page-making")
-        checkKeys(in: app, after: "Cancel creation", question: "Cancel creation?")
+        checkKeys(in: app, after: "Cancel creation", question: "Cancel creation?", wayOut: "Keep going")
         
         app = launch("iconNames", settings: ["WITLY_ICON": "ownPhoto", "WITLY_MESSAGE_MENU": "1"])
         let info = app.buttons["Info"].firstMatch
@@ -107,18 +114,21 @@ final class WitlyQuestionsUITests: XCTestCase {
         var app = openLogOutQuestion()
         let logOut = app.buttons["witly-account-logout"].firstMatch
         for key in Self.keys {
-            if !app.alerts.firstMatch.exists {
-                logOut.tap()
+            press(key, on: app.alerts.firstMatch, in: app) {
+                // It is open already the first time.
+                if !app.alerts.firstMatch.exists {
+                    logOut.tap()
+                }
             }
-            press(key, on: app.alerts.firstMatch, in: app)
             XCTAssertTrue(logOut.exists)
         }
         
         app = launch("appLeaving", settings: ["WITLY_INBOX": "1"])
         for key in Self.keys {
-            hold("Flat 4", in: app)
-            app.buttons["Remove from Chats"].firstMatch.tap()
-            press(key, on: app.alerts["Remove this group from Chats?"].firstMatch, in: app)
+            press(key, on: app.alerts["Remove this group from Chats?"].firstMatch, in: app) {
+                hold("Flat 4", in: app)
+                app.buttons["Remove from Chats"].firstMatch.tap()
+            }
             XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Removing group'")).firstMatch.exists)
         }
     }
@@ -332,23 +342,30 @@ final class WitlyQuestionsUITests: XCTestCase {
     private static let keys: [(name: String, key: String, flags: XCUIElement.KeyModifierFlags)] = [("Return", "\n", []), ("Command and full stop", ".", .command)]
     
     /// Both keys close the question, and what it asks about is still there.
-    private func checkKeys(in app: XCUIApplication, after button: String, question title: String, line: UInt = #line) {
+    private func checkKeys(in app: XCUIApplication, after button: String, question title: String, wayOut: String = "Cancel", line: UInt = #line) {
         let opener = app.buttons[button].firstMatch
         XCTAssertTrue(opener.waitForExistence(timeout: 20), line: line)
         // Until the page or the sheet stands.
         Thread.sleep(forTimeInterval: 1)
         for key in Self.keys {
-            opener.tap()
-            press(key, on: app.alerts[title].firstMatch, in: app, line: line)
+            press(key, on: app.alerts[title].firstMatch, in: app, wayOut: wayOut, line: line) { opener.tap() }
             XCTAssertTrue(opener.exists, "\(title) \(key.name) changes nothing.", line: line)
         }
     }
     
-    private func press(_ key: (name: String, key: String, flags: XCUIElement.KeyModifierFlags), on question: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
+    /// Opens the question and presses the key. The first question after the simulator's start ignores every key, and the next one takes the first.
+    /// So if nothing happens, the question is closed with its button and opened once more.
+    private func press(_ key: (name: String, key: String, flags: XCUIElement.KeyModifierFlags), on question: XCUIElement, in app: XCUIApplication,
+                       wayOut: String = "Cancel", line: UInt = #line, open: () -> Void) {
+        open()
         XCTAssertTrue(question.waitForExistence(timeout: 20), line: line)
         app.typeKey(key.key, modifierFlags: key.flags)
-        // The simulator loses the first key after its start. A key that arrives closes the question, whichever button it takes.
+        // A key that arrives closes the question, whichever button it takes.
         if !question.waitForNonExistence(timeout: 2) {
+            question.buttons[wayOut].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5), line: line)
+            open()
+            XCTAssertTrue(question.waitForExistence(timeout: 20), line: line)
             app.typeKey(key.key, modifierFlags: key.flags)
         }
         XCTAssertTrue(question.waitForNonExistence(timeout: 5), "\(key.name) closes it.", line: line)
