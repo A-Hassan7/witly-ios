@@ -10,9 +10,10 @@ import Testing
 /// How the title and the filters of Chats become one bar while the list scrolls.
 struct WitlyInboxBarTests {
     private static let topHeight: CGFloat = 60
-    /// "Chats" at 30, and "Instagram".
-    private static let chats = CGRect(x: 18, y: 6, width: 86, height: 44)
-    private static let instagram = CGRect(x: 18, y: 6, width: 150, height: 44)
+    /// "Chats" at 34, and "Instagram".
+    private static let titleSize: CGFloat = 34
+    private static let chats = CGRect(x: 18, y: 6, width: 97, height: 44)
+    private static let instagram = CGRect(x: 18, y: 6, width: 170, height: 44)
     private static let noSignal = CGSize(width: 90, height: 24)
     private static let sign: CGFloat = 52
     
@@ -63,16 +64,17 @@ struct WitlyInboxBarTests {
         #expect(shape(92, gap: 60, reduceMotion: true).filters == 1)
     }
     
-    @Test("The filters never lie over the title", arguments: [0, 60] as [CGFloat])
-    func neverOverTheTitle(gap: CGFloat) throws {
-        let room = room(393)
+    @Test("The filters never lie over the title", arguments: [0, 60] as [CGFloat], [31, 34, 40] as [CGFloat])
+    func neverOverTheTitle(gap: CGFloat, titleSize: CGFloat) throws {
+        let title = CGRect(x: 18, y: 6, width: Self.chats.width * titleSize / Self.titleSize, height: 44)
+        let room = room(393, title: title, titleSize: titleSize)
         for offset in stride(from: 0, through: 200, by: 1) as StrideThrough<CGFloat> {
-            let shape = shape(offset, gap: gap)
+            let shape = shape(offset, gap: gap, titleSize: titleSize)
             let filters = try #require(layout(room, shape, gap: gap).frames(width: 393, topHeight: Self.topHeight, hasFilters: true, sign: nil).frames[.filters])
-            let size = WitlyInboxBarRoom.titleSize - shape.title * (WitlyInboxBarRoom.titleSize - WitlyInboxBarRoom.slimTitleSize)
-            let titleEnd = Self.chats.minX + Self.chats.width * size / WitlyInboxBarRoom.titleSize
-            // The words are 36 high in their row of 44, and a filter is as high as its row.
-            let titleBottom = Self.chats.midY + size * 0.6
+            let size = titleSize - shape.title * (titleSize - WitlyInboxBarRoom.slimTitleSize)
+            let titleEnd = title.minX + title.width * size / titleSize
+            // The words are 1.2 times their size high, and a filter is as high as its row.
+            let titleBottom = title.midY + size * 0.6
             #expect(filters.minY >= titleBottom - 0.5 || filters.minX + WitlyInboxBarRoom.edge >= titleEnd, "Scrolled by \(offset)")
         }
     }
@@ -89,7 +91,7 @@ struct WitlyInboxBarTests {
         
         let filters = try #require(slim.frames[.filters])
         // 10 after the title, and their margin before that.
-        let titleEnd = Self.chats.minX + Self.chats.width * 0.6
+        let titleEnd = Self.chats.minX + Self.chats.width * 18 / 34
         #expect(abs(filters.minX + WitlyInboxBarRoom.edge - titleEnd - 10) < 0.01)
         let sign = try #require(slim.frames[.sign])
         #expect(sign.maxX == 393 - WitlyInboxBarRoom.edge)
@@ -123,7 +125,7 @@ struct WitlyInboxBarTests {
     
     @Test("Without room for one filter beside the title they have a line of their own, and the sign stays")
     func aLineOfTheirOwn() {
-        let long = CGRect(x: 18, y: 6, width: 370, height: 44)
+        let long = CGRect(x: 18, y: 6, width: 420, height: 44)
         let room = room(320, title: long)
         #expect(!room.isBesideTitle)
         #expect(room.filtersY >= Self.chats.maxY)
@@ -148,15 +150,25 @@ struct WitlyInboxBarTests {
         #expect(room.filtersY == 120)
     }
     
-    // MARK: - Helpers
-    
-    private func shape(_ scrolled: CGFloat, gap: CGFloat = 0, reduceMotion: Bool = false) -> WitlyInboxBarShape {
-        .init(scrolled: scrolled, topHeight: Self.topHeight, gap: gap, compactY: WitlyInboxBarRoom.lineTop, reduceMotion: reduceMotion)
+    @Test("As large as the title of You, and no larger with the accessibility text sizes")
+    @MainActor
+    func theTitleGrowsWithTheText() {
+        #expect(WitlyInboxBarRoom.titleSize(at: .large) == 34)
+        #expect(WitlyInboxBarRoom.titleSize(at: .small) < 34)
+        let largest = WitlyInboxBarRoom.titleSize(at: .xxxLarge)
+        #expect(largest > 34)
+        #expect(WitlyInboxBarRoom.titleSize(at: .accessibility5) == largest)
     }
     
-    private func room(_ width: CGFloat, title: CGRect = Self.chats, noSignal: CGSize? = nil, sign: CGFloat? = nil,
+    // MARK: - Helpers
+    
+    private func shape(_ scrolled: CGFloat, gap: CGFloat = 0, titleSize: CGFloat = Self.titleSize, reduceMotion: Bool = false) -> WitlyInboxBarShape {
+        .init(scrolled: scrolled, topHeight: Self.topHeight, gap: gap, compactY: WitlyInboxBarRoom.lineTop, titleSize: titleSize, reduceMotion: reduceMotion)
+    }
+    
+    private func room(_ width: CGFloat, title: CGRect = Self.chats, titleSize: CGFloat = Self.titleSize, noSignal: CGSize? = nil, sign: CGFloat? = nil,
                       topHeight: CGFloat = Self.topHeight) -> WitlyInboxBarRoom {
-        .init(width: width, title: title, noSignal: noSignal, sign: sign, topHeight: topHeight)
+        .init(width: width, title: title, titleSize: titleSize, noSignal: noSignal, sign: sign, topHeight: topHeight)
     }
     
     private func layout(_ room: WitlyInboxBarRoom, _ shape: WitlyInboxBarShape, gap: CGFloat = 0) -> WitlyInboxBarLayout {
