@@ -169,80 +169,46 @@ struct WitlyMakingStatusTests {
             return
         }
         #expect(shown.id == failed)
-        #expect(said.texts == ["Nothing was made, try again"])
+        #expect(said.texts == ["Nothing was made, try again in Make"])
         
         status.putAway()
         #expect(words(status) == "Making your picture")
     }
     
-    @Test("The same is ordered once more, for the price that was agreed to")
+    @Test("The Make sheet opens filled in, and nothing is ordered before the user taps Make there")
     func tryAgain() async throws {
         let server = PricedServer()
         let store = makeStore(server)
         let status = makeStatus(store)
         await store.refresh()
         let failed = try await failed(in: store, on: server)
-        guard case .made = await status.tryAgain(failed, credits: credits) else {
-            Issue.record("It asked first")
-            return
-        }
-        let orders = await server.orders
-        #expect(orders.count == 2)
-        #expect(orders.map(\.prompt) == ["Moon", "Moon"])
-        #expect(orders.map(\.roomID) == [sam, sam])
-        #expect(orders.map(\.agreedCredits) == [1000, 1000])
-        #expect(words(status) == "Making your picture")
-        #expect(status.content?.creations.count == 1, "The old one is gone.")
-        #expect(status.retriedID == nil)
-    }
-    
-    @Test("Nothing is ordered for a price that the user hasn't seen", arguments: [900, nil])
-    func tryAgainWithAnotherPriceAsksFirst(agreed: Int?) async throws {
-        let server = PricedServer()
-        let store = makeStore(server)
-        let status = makeStatus(store)
-        await store.refresh()
-        let failed = try await failed(in: store, on: server, agreedCredits: agreed)
-        guard case .needsSheet(let form) = await status.tryAgain(failed, credits: credits) else {
-            Issue.record("It didn't ask")
-            return
-        }
+        let form = try #require(await status.formToTryAgain(failed, credits: credits))
         #expect(form.content.prompt == "Moon")
+        #expect(form.kind?.id == .image)
         #expect(form.scope == .room(id: sam))
+        #expect(form.price?.credits == 1000)
         #expect(await server.orders.count == 1)
         #expect(status.content == .failed(failed), "It still says so.")
+        
+        let again = try #require(await form.make())
+        store.memory.putAway(failed.id)
+        #expect(await server.orders.map(\.prompt) == ["Moon", "Moon"])
+        #expect(status.content?.creations.map(\.id) == [again.id], "The new one takes its place.")
     }
     
-    /// The app was started again, so it doesn't know the price any more.
+    /// The app was started again, so only the server knows what was asked for.
     @Test
-    func tryAgainAfterARestartAsksFirst() async {
+    func tryAgainAfterARestart() async throws {
         let failed = WitlyCreation(id: "failed", kind: .image, status: .failed, reason: "timeout", prompt: "Moon", roomID: sam, createdAt: .now)
         let server = PricedServer([failed])
         let store = makeStore(server)
         store.memory.asked(for: failed.id)
         let status = makeStatus(store)
         await store.refresh()
-        guard case .needsSheet = await status.tryAgain(failed, credits: credits) else {
-            Issue.record("It didn't ask")
-            return
-        }
+        let form = try #require(await status.formToTryAgain(failed, credits: credits))
+        #expect(form.content.prompt == "Moon")
+        #expect(form.scope == .room(id: sam))
         #expect(await server.orders.isEmpty)
-    }
-    
-    @Test
-    func tryAgainThatFailsAtOnceOpensTheSheet() async throws {
-        let server = PricedServer()
-        let store = makeStore(server)
-        let status = makeStatus(store)
-        await store.refresh()
-        let failed = try await failed(in: store, on: server)
-        await server.refuse()
-        guard case .needsSheet(let form) = await status.tryAgain(failed, credits: credits) else {
-            Issue.record("Nothing told why")
-            return
-        }
-        #expect(form.notice == .problem(.busy))
-        #expect(status.retriedID == nil)
     }
     
     @Test("One that was turned down would be turned down again, so its page says why")
@@ -254,10 +220,7 @@ struct WitlyMakingStatusTests {
         let status = makeStatus(store)
         await store.refresh()
         #expect(status.content == .failed(refused))
-        guard case .needsPage = await status.tryAgain(refused, credits: credits) else {
-            Issue.record("It was ordered again")
-            return
-        }
+        #expect(await status.formToTryAgain(refused, credits: credits) == nil)
         #expect(await server.orders.isEmpty)
         status.pageOpened(refused.id)
         #expect(status.content == nil)
@@ -276,12 +239,12 @@ struct WitlyMakingStatusTests {
     }
     
     @discardableResult
-    private func make(in store: WitlyCreationStore, for roomID: String? = nil, agreedCredits: Int? = 1000) async throws -> WitlyCreation {
-        try await store.make(kind: .image, prompt: "Moon", agreedCredits: agreedCredits, origin: .init(photos: [], scope: .room(id: roomID ?? sam)))
+    private func make(in store: WitlyCreationStore, for roomID: String? = nil) async throws -> WitlyCreation {
+        try await store.make(kind: .image, prompt: "Moon", agreedCredits: 1000, origin: .init(photos: [], scope: .room(id: roomID ?? sam)))
     }
     
-    private func failed(in store: WitlyCreationStore, on server: PricedServer, agreedCredits: Int? = 1000) async throws -> WitlyCreation {
-        let id = try await make(in: store, agreedCredits: agreedCredits).id
+    private func failed(in store: WitlyCreationStore, on server: PricedServer) async throws -> WitlyCreation {
+        let id = try await make(in: store).id
         await server.fail(id)
         try await waitUntil { store.creation(id: id)?.status == .failed }
         return try #require(store.creation(id: id))
@@ -306,15 +269,10 @@ struct WitlyMakingStatusTests {
 /// A backend that also says what the Make sheet needs, and keeps the orders.
 private actor PricedServer: WitlyCreationServiceProtocol {
     private var made: [WitlyCreation]
-    private var refuses = false
     private(set) var orders: [WitlyCreationOrder] = []
     
     init(_ made: [WitlyCreation] = []) {
         self.made = made
-    }
-    
-    func refuse() {
-        refuses = true
     }
     
     func finish(_ id: WitlyCreation.ID) {
@@ -353,7 +311,6 @@ private actor PricedServer: WitlyCreationServiceProtocol {
     }
     
     func make(_ order: WitlyCreationOrder) async throws -> WitlyCreation {
-        guard !refuses else { throw AGChatAPIError(status: 409, detail: "", code: "still_busy") }
         orders.append(order)
         let creation = WitlyCreation(id: UUID().uuidString, kind: order.kind, status: .queued, prompt: order.prompt, roomID: order.roomID, createdAt: .now)
         made.insert(creation, at: 0)

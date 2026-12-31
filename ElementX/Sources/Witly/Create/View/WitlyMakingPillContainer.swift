@@ -15,7 +15,7 @@ struct WitlyMakingPillContainer: View {
         /// Everything that was made for this chat.
         case all
         case make(WitlyCreationDraft)
-        /// "Try again" has something to ask first.
+        /// "Try again", filled in.
         case again(WitlyMakeForm, from: WitlyCreation.ID)
         
         var id: String {
@@ -52,6 +52,7 @@ struct WitlyMakingPillContainer: View {
     
     @State private var sheet: Sheet?
     @State private var isOnScreen = false
+    @State private var isPreparing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var store: WitlyCreationStore {
@@ -99,20 +100,18 @@ struct WitlyMakingPillContainer: View {
     }
     
     private func tryAgain(_ creation: WitlyCreation) {
-        guard assistant.making.retriedID == nil else { return }
+        guard !isPreparing else { return }
+        isPreparing = true
         Task {
-            switch await assistant.making.tryAgain(creation, credits: assistant.credits) {
-            case .made:
-                break
-            case .needsSheet(let form):
-                // Not over another page.
-                if isOnScreen, sheet == nil {
-                    sheet = .again(form, from: creation.id)
-                }
-            case .needsPage:
-                if isOnScreen, sheet == nil {
-                    open(creation)
-                }
+            // Its photos may have to be loaded first.
+            let form = await assistant.making.formToTryAgain(creation, credits: assistant.credits)
+            isPreparing = false
+            // Not over another page.
+            guard isOnScreen, sheet == nil else { return }
+            if let form {
+                sheet = .again(form, from: creation.id)
+            } else {
+                open(creation)
             }
         }
     }
