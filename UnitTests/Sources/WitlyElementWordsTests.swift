@@ -49,10 +49,11 @@ struct WitlyElementWordsTests {
     
     // MARK: The rules
     
+    /// The one that is left shows nowhere: `screen_witly_log_out_no_code` took its place, in every language.
     @Test
     func aRecoveryKeyIsCalledACode() {
         let shown = element.merging(ours) { $1 }
-        #expect(shown.filter { $1.localizedCaseInsensitiveContains("recovery key") }.keys.sorted() == [])
+        #expect(shown.filter { $1.localizedCaseInsensitiveContains("recovery key") }.keys.sorted() == ["screen_signout_recovery_disabled_subtitle"])
     }
     
     /// The two that are left name a setting of Element's older app, on another phone.
