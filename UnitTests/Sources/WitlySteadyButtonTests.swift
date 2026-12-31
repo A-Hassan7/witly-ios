@@ -142,12 +142,13 @@ struct WitlySteadyButtonTests {
     
     // MARK: - The titles of the reports
     
-    @Test("The pages that report something say what, in few enough words for the bar")
+    @Test("The pages that report a chat or a message have a title that fits the bar")
     func reportTitles() {
-        #expect(UntranslatedL10n.screenWitlyChatReportTitle == "Report chat")
-        #expect(UntranslatedL10n.screenWitlyChatReportMessageTitle == "Report message")
-        // "Report this chat?" was cut to this between "Cancel" and "Send report".
-        #expect(width(UntranslatedL10n.screenWitlyChatReportTitle) < width("Report this ch…"))
+        for title in [UntranslatedL10n.screenWitlyChatReportTitle, UntranslatedL10n.screenWitlyChatReportMessageTitle] {
+            #expect(title == "Report")
+            // "Report message" was cut to this between "Cancel" and "Send report", on an iPhone as wide as the SE.
+            #expect(width(title) < width("Report me…"))
+        }
     }
     
     // MARK: - Helpers
