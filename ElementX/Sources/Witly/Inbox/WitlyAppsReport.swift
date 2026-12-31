@@ -28,6 +28,15 @@ struct WitlyAppsReport: Equatable {
         Set(apps { $0.isConnected || $0 == .interrupted }.map(\.identity))
     }
     
+    /// Below the last chat. Nil while no app is certainly connected and one isn't known.
+    var listEnd: WitlyInboxListEnd? {
+        if !connectedApps.isEmpty {
+            .newChat
+        } else {
+            apps { $0 == .unknown || $0 == .checking }.isEmpty ? .connectApp : nil
+        }
+    }
+    
     /// - Parameter appsWithChats: once an account is gone completely, the server says the same as before a first sign-in. With
     ///   chats of the app on the phone, it was signed in before.
     func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyStoppedApps? {
@@ -48,6 +57,13 @@ struct WitlyAppsReport: Equatable {
     fileprivate func apps(_ isIncluded: (WitlyPlatformStatus) -> Bool) -> [WitlyPlatform] {
         WitlyPlatform.allCases.filter { isIncluded(statuses[$0] ?? .unknown) }
     }
+}
+
+/// What stands below the last chat.
+enum WitlyInboxListEnd {
+    /// How to start a new chat, which takes an app.
+    case newChat
+    case connectApp
 }
 
 /// What a button about the user's apps does.

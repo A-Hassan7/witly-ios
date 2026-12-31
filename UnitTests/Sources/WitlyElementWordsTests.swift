@@ -131,6 +131,21 @@ struct WitlyElementWordsTests {
         #expect(UntranslatedL10n.screenWitlyDeclineAndBlockMessage == "Are you sure you want to decline the invite to join this chat? You won’t see messages or invitations from this person.")
     }
     
+    /// The page before a log-out from the only device, approved word for word.
+    @Test
+    func thePageOfTheOnlyDeviceIsOurs() {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        #expect(L10n.screenSignoutSaveRecoveryKeyTitle == "Do you have your recovery code?")
+        #expect(L10n.screenSignoutSaveRecoveryKeySubtitle == "This is your only device. You’ll need the code to open your old messages when you sign in again.")
+        #expect(UntranslatedL10n.screenWitlyAccountLogoutTitle == "Log out")
+        #expect(L10n.screenSignoutSaveRecoveryKeyActionCheck == "Check my recovery code")
+        #expect(L10n.screenSignoutSaveRecoveryKeyActionGenerate == "Get a new code")
+        // What other pages say when a device is removed stays as it was.
+        #expect(L10n.screenSignoutSaveRecoveryKeyActionContinue == "Continue to remove this device")
+        #expect(L10n.screenSignoutOtherVerifiedDeviceDialogTitle == "Remove this device from your account?")
+    }
+    
     // MARK: What iOS asks
     
     /// Approved by the owner, word for word, and in English in every language until they are translated.

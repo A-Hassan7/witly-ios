@@ -136,6 +136,8 @@ nonisolated enum WitlyTokens {
         static let instagram = LinearGradient(colors: [Color(witlyHex: 0xF58529), Color(witlyHex: 0xDD2A7B), Color(witlyHex: 0x8134AF)],
                                               startPoint: .bottomLeading, endPoint: .topTrailing)
         static let slack = Color(witlyHex: 0x4A154B)
+        /// Of an app that isn't connected.
+        static let grey = Color(witlyHex: 0x888A92)
     }
     
     /// Apple's text styles closest to the drawing's sizes, through Compound, so that text grows with the phone's setting.

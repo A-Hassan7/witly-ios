@@ -119,6 +119,21 @@ struct WitlyAppsReportTests {
     
     // MARK: - With chats
     
+    /// How to start a new chat, or, only when that is certain, that an app has to be connected for it.
+    @Test
+    func belowTheLastChat() {
+        for status in [WitlyPlatformStatus.connected, .connectedImportingHistory, .interrupted] {
+            #expect(report([.whatsapp: status]).listEnd == .newChat, "\(status)")
+            #expect(report([.whatsapp: status, .slack: .unknown]).listEnd == .newChat, "\(status)")
+        }
+        for status in [WitlyPlatformStatus.notConfigured, .readyToLink, .settingUp, .removing, .needsAttention, .disconnected] {
+            #expect(report([.whatsapp: status]).listEnd == .connectApp, "\(status)")
+        }
+        #expect(report([.whatsapp: .unknown]).listEnd == nil)
+        #expect(report([.whatsapp: .checking, .slack: .disconnected]).listEnd == nil)
+        #expect(WitlyAppsReport().listEnd == nil)
+    }
+    
     @Test
     func severalStoppedAppsAreOneNotice() throws {
         let one = try #require(report([.slack: .disconnected, .whatsapp: .connected]).stoppedApps())

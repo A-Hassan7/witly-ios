@@ -349,6 +349,17 @@ class WitlyMadeUpInboxFirstScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+/// No app is connected, but there is a chat.
+final class WitlyMadeUpInboxNoAppsScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_no_apps"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        Array(WitlyMadeUp.chats.prefix(1))
+    }
+}
+
 final class WitlyMadeUpInboxStoppedScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_stopped"
