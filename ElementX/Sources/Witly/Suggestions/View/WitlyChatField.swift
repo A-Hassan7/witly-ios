@@ -225,9 +225,9 @@ struct WitlyFieldMascotButton: View {
         WitlyMascotView(state, size: isInRow ? 34 : 28, isAnimated: state != .idea || card.movesForIdea)
             .frame(width: size, height: size)
             .contentShape(.rect)
-            .gesture(LongPressGesture(minimumDuration: WitlyChatSwipe.holdTime / Duration.seconds(1), maximumDistance: WitlyFinger.slack)
-                .onEnded { _ in held() }
-                .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
+            .gesture(TapGesture().onEnded(finger.pressing(viewModel.fieldMascotTapped)))
+            // The finger that goes on to a row also times the hold, as for ⋯, and not a gesture beside it.
+            .background { WitlyHoldArea(finger: finger, hasFeedback: false, onHold: held) }
             .background { WitlyFingerMoveWatch(finger: finger) }
             .sensoryFeedback(.impact(weight: .light), trigger: holds)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { card.mascotX = $0 }
@@ -255,7 +255,7 @@ struct WitlyFieldMascotButton: View {
     private func held() {
         holds += 1
         viewModel.fieldMascotHeld()
-        if card.isMenuShown, finger.holds() {
+        if card.isMenuShown {
             finger.follow(card.menuSlide)
         }
     }
