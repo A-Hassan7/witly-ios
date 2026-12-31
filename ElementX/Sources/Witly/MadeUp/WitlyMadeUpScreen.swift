@@ -106,4 +106,20 @@ private final class WitlyMadeUpCoordinator: CoordinatorProtocol {
         view
     }
 }
+
+/// A sheet by itself, which a button in it closes, so that a test sees when one was pressed.
+struct WitlyMadeUpSheet<Content: View>: View {
+    var background = WitlyTokens.paper
+    /// Gets what closes it.
+    @ViewBuilder let content: (@escaping () -> Void) -> Content
+    
+    @State private var isOpen = true
+    
+    var body: some View {
+        background.ignoresSafeArea()
+            .sheet(isPresented: $isOpen) {
+                content { isOpen = false }
+            }
+    }
+}
 #endif

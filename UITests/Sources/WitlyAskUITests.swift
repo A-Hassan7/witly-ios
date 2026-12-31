@@ -116,6 +116,8 @@ final class WitlyAskUITests: XCTestCase {
         let sources = app.buttons["Sources"].firstMatch
         XCTAssertTrue(sources.waitForExistence(timeout: 20))
         checkSlowScroll(app, from: sources, isAtEnd: true)
+        // A finger that rests first. A tap gesture around the buttons stops nothing then.
+        checkSlowScroll(app, from: sources, isAtEnd: true, afterResting: 1.2)
         sources.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch.waitForExistence(timeout: 10),
                       "A tap still opens them")
@@ -149,6 +151,25 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Sources"].firstMatch.exists, "Holding doesn't open the question")
     }
     
+    /// Also for a film: the hint comes back while the field goes down with the keyboard, and has to be in it all the way. VoiceOver has
+    /// the hint as the name of the field, so nothing here can say where it stands: look at the film for that.
+    func testTheHintComesBackAfterSending() {
+        for _ in 0..<3 {
+            let app = launch("ask")
+            XCTAssertTrue(app.buttons["Send question"].firstMatch.waitForExistence(timeout: 20))
+            let field = app.textViews["Message Witly"].exists ? app.textViews["Message Witly"] : app.textFields["Message Witly"]
+            field.tapWhenThere()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            field.typeText("What did I miss?")
+            Thread.sleep(forTimeInterval: 1)
+            app.buttons["Send question"].firstMatch.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            let next = app.textViews["Ask a follow-up"].exists ? app.textViews["Ask a follow-up"] : app.textFields["Ask a follow-up"]
+            XCTAssertTrue(next.exists)
+        }
+    }
+    
     // MARK: - Helpers
     
     private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
@@ -170,7 +191,7 @@ final class WitlyAskUITests: XCTestCase {
     }
     
     /// Moves the finger slowly, in one and a half seconds. Either button shows something over the page when it is pressed.
-    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool) {
+    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool, afterResting rest: TimeInterval = 0.05) {
         for distance in [34, 60] as [CGFloat] {
             // Quickly, which presses nothing. The other way it would close the sheet.
             for _ in 0..<4 where isAtEnd {
@@ -184,10 +205,10 @@ final class WitlyAskUITests: XCTestCase {
             }
             let before = button.frame.minY
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
+            start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
                         withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
             Thread.sleep(forTimeInterval: 1.5)
-            attach(app, "Slow-Scroll-\(Int(distance))")
+            attach(app, "Slow-Scroll-\(rest)-\(Int(distance))")
             guard button.exists, button.isHittable else {
                 XCTFail("Scrolling by \(Int(distance)) points pressed \(button)")
                 return

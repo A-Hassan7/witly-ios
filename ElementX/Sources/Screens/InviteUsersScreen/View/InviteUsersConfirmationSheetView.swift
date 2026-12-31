@@ -34,12 +34,12 @@ struct InviteUsersConfirmationSheetView: View {
             }
         } bottomContent: {
             HStack(spacing: 32) {
-                Button(L10n.actionRemove, role: .cancel) {
+                WitlySteadyButton(L10n.actionRemove, role: .cancel) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .removeUnknownUsers)
                 }
                 .buttonStyle(.compound(.secondary))
                 
-                Button(L10n.actionInvite) {
+                WitlySteadyButton(L10n.actionInvite) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .confirmUnknownUsers)
                 }
                 .buttonStyle(.compound(.primary))

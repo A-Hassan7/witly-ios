@@ -131,7 +131,7 @@ struct WitlyEmptyInboxPageView: View {
         let pageButtons = page.buttons(canReport: canReport)
         WitlyInboxMessage(title: page.title, message: page.message) {
             if page == .connectFirst {
-                welcome
+                WitlyAppsAroundMascot(state: page.mascot, size: 96)
             } else {
                 WitlyMascotView(page.mascot, size: 98, isAnimated: true)
             }
@@ -151,26 +151,6 @@ struct WitlyEmptyInboxPageView: View {
                 WitlyTextButton(title: button.title) { onAction(button.action) }
             }
         }
-    }
-    
-    /// The three apps around the mascot, each a little turned.
-    private var welcome: some View {
-        ZStack {
-            logo(.whatsapp, angle: -12, x: 20, y: 44)
-            WitlyMascotView(page.mascot, size: 96, isAnimated: true)
-                .position(x: 98, y: 75)
-            logo(.instagram, angle: 11, x: 176, y: 28)
-            logo(.slack, angle: -7, x: 160, y: 130)
-        }
-        .frame(width: 196, height: 150)
-        .accessibilityHidden(true)
-    }
-    
-    private func logo(_ app: WitlyPlatformIdentity, angle: Double, x: CGFloat, y: CGFloat) -> some View {
-        WitlyAppLogo(platform: app, size: 40)
-            .rotationEffect(.degrees(angle))
-            .shadow(color: .black.opacity(0.07), radius: 6, y: 4)
-            .position(x: x, y: y)
     }
 }
 

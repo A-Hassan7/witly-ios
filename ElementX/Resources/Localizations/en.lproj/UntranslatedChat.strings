@@ -19,8 +19,8 @@
 "screen_witly_chat_replaced_list_description" = "This chat has been replaced";
 "screen_witly_chat_reported" = "Chat reported";
 "screen_witly_chat_reported_and_left" = "Chat reported and left";
-"screen_witly_chat_report_title" = "Report this chat?";
-"screen_witly_chat_report_message_title" = "Report this message?";
+"screen_witly_chat_report_title" = "Report";
+"screen_witly_chat_report_message_title" = "Report";
 "screen_witly_chat_report_send" = "Send report";
 /* The app that the chat is from. Localazy: change %x$@ -> %x$s */
 "screen_witly_chat_report_foot" = "The report goes to your own private server. It won’t reach Witly support or %1$@. It might not get read.";

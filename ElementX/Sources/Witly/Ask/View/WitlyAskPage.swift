@@ -195,8 +195,7 @@ struct WitlyAskPage: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.top, 12)
                 .padding(.bottom, Self.roomAtEnd)
-                // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                .simultaneousGesture(TapGesture())
+                .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
             .scrollBounceBehavior(.basedOnSize)
@@ -531,6 +530,9 @@ private struct WitlyAskField: View {
                     field.stroke(accent.text, lineWidth: 2)
                 }
             }
+            // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,
+            // below the field.
+            .geometryGroup()
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .medium))
