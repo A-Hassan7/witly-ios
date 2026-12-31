@@ -202,6 +202,52 @@ final class WitlyRecoveryCodeKeptTests {
         #expect(await reveal.codeToShow()?.rawValue == "changed-elsewhere")
     }
     
+    /// The page is open meanwhile. The SDK says that recovery is on before the new code is saved.
+    @Test(arguments: ["first-code", nil])
+    func aNewCodeIsOfferedAtOnce(before: String?) async throws {
+        if let before {
+            try codes.saveCode(.init(rawValue: before), for: account)
+        }
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled)
+        let reveal = makeReveal(recoveryState: recoveryState)
+        #expect(reveal.isOffered == (before != nil))
+        
+        recoveryState.send(.settingUp)
+        #expect(!reveal.isOffered)
+        currentKey = "changed-code"
+        recoveryState.send(.enabled)
+        try await waitUntil { !reveal.isOffered }
+        
+        try codes.replaceCode(with: .init(rawValue: "changed-code"), for: account)
+        recoveryState.send(.enabled)
+        try await waitUntil { reveal.isOffered }
+        #expect(await reveal.codeToShow()?.rawValue == "changed-code")
+    }
+    
+    /// Asking about the old code can take longer than asking about the new one.
+    @Test
+    func aLateAnswerAboutTheOldCodeDoesNotHideTheNewOne() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        currentKey = "changed-code"
+        let (answers, answer) = AsyncStream.makeStream(of: Void.self)
+        var isAsked = false
+        let slow = WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged) { _ in false } check: { [unowned self] code in
+            guard code.rawValue != currentKey else { return .works }
+            isAsked = true
+            for await _ in answers { break }
+            return .outdated
+        }
+        let reveal = makeReveal(savedCode: slow)
+        
+        let old = Task { await reveal.refresh() }
+        try await waitUntil { isAsked }
+        try codes.replaceCode(with: .init(rawValue: "changed-code"), for: account)
+        await reveal.refresh()
+        answer.yield()
+        await old.value
+        #expect(reveal.isOffered)
+    }
+    
     @Test
     func offlineTheRowStaysButShowsNoCode() async throws {
         try codes.saveCode(.init(rawValue: "first-code"), for: account)
@@ -348,10 +394,16 @@ final class WitlyRecoveryCodeKeptTests {
     
     private func makeReveal(verification: SessionVerificationState = .verified,
                             recovery: SecureBackupRecoveryState = .enabled,
-                            backup: SecureBackupKeyBackupState = .enabled) -> WitlyRecoveryCodeReveal {
+                            backup: SecureBackupKeyBackupState = .enabled,
+                            recoveryState: CurrentValueSubject<SecureBackupRecoveryState, Never>? = nil,
+                            savedCode: WitlySavedRecoveryCode? = nil) -> WitlyRecoveryCodeReveal {
         let client = ClientProxyMock(.init())
         client.verificationStatePublisher = CurrentValueSubject<SessionVerificationState, Never>(verification).asCurrentValuePublisher()
-        client.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: backup))
-        return WitlyRecoveryCodeReveal(client: client, savedCode: savedCode())
+        let controller = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: backup))
+        if let recoveryState {
+            controller.recoveryState = recoveryState.asCurrentValuePublisher()
+        }
+        client.secureBackupController = controller
+        return WitlyRecoveryCodeReveal(client: client, savedCode: savedCode ?? self.savedCode())
     }
 }
