@@ -67,7 +67,7 @@ nonisolated extension WitlyCreationRequest {
 }
 
 /// The quiet line under an answer that has no messages or websites to show.
-nonisolated enum WitlyAskNote: Equatable, Sendable {
+nonisolated enum WitlyAskOrigin: Equatable, Sendable {
     case fromHelp
     case notFromChats
     
@@ -112,7 +112,7 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     
     /// General knowledge and advice have no message to point to, so say the user's chats aren't behind it.
     /// Not when something was looked for in them and not found (`found` is false): the text says that itself.
-    var note: WitlyAskNote? {
+    var note: WitlyAskOrigin? {
         guard !isFromHelp else { return .fromHelp }
         guard sources.isEmpty, !isFromWeb, found, create == nil, !hasNothingToCheck else { return nil }
         return .notFromChats

@@ -47,7 +47,7 @@ struct WitlyAskTests {
         #expect(try answer(#"{"text":"In Witly, open Settings.","help":{"sections":["whatsapp.connect"],"contact":null}}"#).note == .fromHelp)
         #expect(try answer(#"{"text":"I don't have an answer to that about Witly.","help":{"sections":[],"contact":null}}"#).note == .fromHelp)
         #expect(try answer(#"{"text":"In Witly, open Settings.","help":null}"#).note == .notFromChats)
-        #expect(WitlyAskNote.fromHelp.text == "From Witly’s help")
+        #expect(WitlyAskOrigin.fromHelp.text == "From Witly’s help")
     }
     
     @Test
@@ -533,7 +533,7 @@ struct WitlyAskTests {
     }
     
     /// Of the answers only.
-    private func notes(in entries: [WitlyAskConversation.Entry]) -> [WitlyAskNote?] {
+    private func notes(in entries: [WitlyAskConversation.Entry]) -> [WitlyAskOrigin?] {
         entries.compactMap { entry in
             guard case let .answer(answer) = entry.content else { return nil }
             return .some(answer.note)
