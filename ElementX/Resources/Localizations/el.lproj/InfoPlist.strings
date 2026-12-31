@@ -1,5 +1,6 @@
-"NSCameraUsageDescription" = "Για να τραβήξεις φωτογραφίες ή βίντεο και να τα στείλεις ως μήνυμα, το Element X χρειάζεται πρόσβαση στην κάμερα.";
+"NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "Το Face ID χρησιμοποιείται για την προστασία της πρόσβασης στον λογαριασμό σας.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Για να μοιραστεί την τρέχουσα τοποθεσία σας, το Element X χρειάζεται πρόσβαση στην τοποθεσία όταν η εφαρμογή βρίσκεται στο παρασκήνιο.";
 "NSLocationWhenInUseUsageDescription" = "Αυτό σας επιτρέπει να στέλνετε την τρέχουσα τοποθεσία σας ή κοντινά μέρη σε συνομιλίες.";
-"NSMicrophoneUsageDescription" = "Για να καταγράψεις και να στείλεις μηνύματα με ήχο, το Element X πρέπει να έχει πρόσβαση στο μικρόφωνο.";
+"NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
+"NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

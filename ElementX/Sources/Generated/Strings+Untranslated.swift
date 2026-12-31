@@ -222,6 +222,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
     /// This chat is a continuation of another chat
     internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_continuation_message") }
+    /// Crop
+    internal static var screenWitlyChatCrop: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_crop") }
+    /// They can’t ask to join again.
+    internal static var screenWitlyChatDeclineBanMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_decline_ban_message") }
+    /// Decline and ban %1$@?
+    internal static func screenWitlyChatDeclineBanTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_decline_ban_title", String(describing: p1))
+    }
+    /// Decline and ban this person?
+    internal static var screenWitlyChatDeclineBanTitleNoName: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_decline_ban_title_no_name") }
+    /// They can ask to join again.
+    internal static var screenWitlyChatDeclineMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_decline_message") }
+    /// Decline %1$@?
+    internal static func screenWitlyChatDeclineTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_decline_title", String(describing: p1))
+    }
+    /// Decline this request?
+    internal static var screenWitlyChatDeclineTitleNoName: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_decline_title_no_name") }
     /// Flirting
     internal static var screenWitlyChatFlirting: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting") }
     /// Choose a chat
@@ -262,8 +280,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatInfoMuteError: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_mute_error") }
     /// Mute and favourite only change Witly.
     internal static var screenWitlyChatInfoOnlyWitly: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_only_witly") }
-    /// Mute and favorite only change Witly.
-    internal static var screenWitlyChatInfoOnlyWitlyUs: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_only_witly_us") }
     /// Plural format key: "%#@COUNT@"
     internal static func screenWitlyChatInfoPeople(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_people", p1)
@@ -276,7 +292,7 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Report chat
     internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_report_action") }
-    /// Goes to your private server. No one may read it.
+    /// Goes to your private server. It might not get read.
     internal static var screenWitlyChatInfoReportNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_report_note") }
     /// Roles and permissions
     internal static var screenWitlyChatInfoRoles: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_roles") }
@@ -288,8 +304,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatInfoTopicPlaceholder: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_topic_placeholder") }
     /// Unfavourite
     internal static var screenWitlyChatInfoUnfavourite: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_unfavourite") }
-    /// Unfavorite
-    internal static var screenWitlyChatInfoUnfavouriteUs: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_unfavourite_us") }
     /// Failed unmuting this chat, please try again.
     internal static var screenWitlyChatInfoUnmuteError: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_unmute_error") }
     /// Unable to update chat
@@ -378,10 +392,22 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReplacedListDescription: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_replaced_list_description") }
     /// This chat has been replaced and is no longer active
     internal static var screenWitlyChatReplacedMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_replaced_message") }
+    /// The report goes to your own private server. It won’t reach Witly support or %1$@. It might not get read.
+    internal static func screenWitlyChatReportFoot(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_foot", String(describing: p1))
+    }
+    /// The report goes to your own private server. It won’t reach Witly support. It might not get read.
+    internal static var screenWitlyChatReportFootNoApp: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_foot_no_app") }
     /// Your report was submitted successfully, but we couldn't leave the chat. Please try again.
     internal static var screenWitlyChatReportLeaveFailedMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_leave_failed_message") }
     /// Unable to leave chat
     internal static var screenWitlyChatReportLeaveFailedTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_leave_failed_title") }
+    /// Report this message?
+    internal static var screenWitlyChatReportMessageTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_message_title") }
+    /// Send report
+    internal static var screenWitlyChatReportSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_send") }
+    /// Report this chat?
+    internal static var screenWitlyChatReportTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_title") }
     /// Chat reported
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }
     /// Chat reported and left
@@ -512,7 +538,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessageReactMore: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_react_more") }
     /// Report message
     internal static var screenWitlyMessageReport: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_report") }
-    /// Only receipts received from %1$@ appear here.
+    /// You’ll only see read receipts that %1$@ passes on.
     internal static func screenWitlyMessageSeenFoot(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_seen_foot", String(describing: p1))
     }
@@ -590,6 +616,295 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySuggestionsTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_title") }
     /// Undo
     internal static var screenWitlySuggestionsUndo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_undo") }
+    /// Minimise message text field
+    internal static var a11yCollapseMessageTextField: String { return UntranslatedL10n.tr("UntranslatedElement", "a11y_collapse_message_text_field") }
+    /// Minimise
+    internal static var actionMinimize: String { return UntranslatedL10n.tr("UntranslatedElement", "action_minimize") }
+    /// Report chat
+    internal static var actionReportRoom: String { return UntranslatedL10n.tr("UntranslatedElement", "action_report_room") }
+    /// Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.
+    internal static var bannerSetUpRecoveryContent: String { return UntranslatedL10n.tr("UntranslatedElement", "banner_set_up_recovery_content") }
+    /// Create recovery code
+    internal static var bannerSetUpRecoverySubmit: String { return UntranslatedL10n.tr("UntranslatedElement", "banner_set_up_recovery_submit") }
+    /// Creating chat…
+    internal static var commonCreatingRoom: String { return UntranslatedL10n.tr("UntranslatedElement", "common_creating_room") }
+    /// Left chat
+    internal static var commonCurrentUserLeftRoom: String { return UntranslatedL10n.tr("UntranslatedElement", "common_current_user_left_room") }
+    /// Favourite
+    internal static var commonFavourite: String { return UntranslatedL10n.tr("UntranslatedElement", "common_favourite") }
+    /// Favourited
+    internal static var commonFavourited: String { return UntranslatedL10n.tr("UntranslatedElement", "common_favourited") }
+    /// Leaving chat
+    internal static var commonLeavingRoom: String { return UntranslatedL10n.tr("UntranslatedElement", "common_leaving_room") }
+    /// Chat without a name
+    internal static var commonNoRoomName: String { return UntranslatedL10n.tr("UntranslatedElement", "common_no_room_name") }
+    /// Recovery code
+    internal static var commonRecoveryKey: String { return UntranslatedL10n.tr("UntranslatedElement", "common_recovery_key") }
+    /// Confirm your recovery code to maintain access to your key storage and message history.
+    internal static var confirmRecoveryKeyBannerMessage: String { return UntranslatedL10n.tr("UntranslatedElement", "confirm_recovery_key_banner_message") }
+    /// Enter your recovery code
+    internal static var confirmRecoveryKeyBannerPrimaryButtonTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "confirm_recovery_key_banner_primary_button_title") }
+    /// Forgot your recovery code?
+    internal static var confirmRecoveryKeyBannerSecondaryButtonTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "confirm_recovery_key_banner_secondary_button_title") }
+    /// The chat no longer exists or the invite is no longer valid.
+    internal static var errorInvalidInvite: String { return UntranslatedL10n.tr("UntranslatedElement", "error_invalid_invite") }
+    /// You're the only owner of this chat. You need to transfer ownership to someone else before you leave the chat.
+    internal static var leaveRoomAlertSelectNewOwnerSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "leave_room_alert_select_new_owner_subtitle") }
+    /// Invited you to join the chat
+    internal static var notificationRoomInviteBody: String { return UntranslatedL10n.tr("UntranslatedElement", "notification_room_invite_body") }
+    /// Hide avatars in chat invite requests
+    internal static var screenAdvancedSettingsHideInviteAvatarsToggleTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_advanced_settings_hide_invite_avatars_toggle_title") }
+    /// Optimise media quality
+    internal static var screenAdvancedSettingsMediaCompressionTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_advanced_settings_media_compression_title") }
+    /// Automatically optimise images for faster uploads and smaller file sizes.
+    internal static var screenAdvancedSettingsOptimiseImageUploadQualityDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_advanced_settings_optimise_image_upload_quality_description") }
+    /// Optimise image upload quality
+    internal static var screenAdvancedSettingsOptimiseImageUploadQualityTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_advanced_settings_optimise_image_upload_quality_title") }
+    /// Show in private chats
+    internal static var screenAdvancedSettingsShowMediaTimelinePrivateRooms: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_advanced_settings_show_media_timeline_private_rooms") }
+    /// Change recovery code
+    internal static var screenChatBackupRecoveryActionChange: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_chat_backup_recovery_action_change") }
+    /// Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.
+    internal static var screenChatBackupRecoveryActionChangeDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_chat_backup_recovery_action_change_description") }
+    /// Enter recovery code
+    internal static var screenChatBackupRecoveryActionConfirm: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_chat_backup_recovery_action_confirm") }
+    /// Create recovery code
+    internal static var screenChatBackupRecoveryActionSetup: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_chat_backup_recovery_action_setup") }
+    /// Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.
+    internal static var screenChatBackupRecoveryActionSetupDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_chat_backup_recovery_action_setup_description") }
+    /// Follow the instructions to create a new recovery code
+    internal static var screenCreateNewRecoveryKeyListItem4: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_create_new_recovery_key_list_item_4") }
+    /// Save your new recovery code in a password manager or encrypted note
+    internal static var screenCreateNewRecoveryKeyListItem5: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_create_new_recovery_key_list_item_5") }
+    /// The recovery code you entered doesn't match
+    internal static var screenCustomRecoveryKeyConfirmErrorMismatch: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_confirm_error_mismatch") }
+    /// Enter your recovery code again.
+    internal static var screenCustomRecoveryKeyConfirmSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_confirm_subtitle") }
+    /// Confirm your recovery code
+    internal static var screenCustomRecoveryKeyConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_confirm_title") }
+    /// Choose a recovery code that you can memorize.
+    internal static var screenCustomRecoveryKeyInputSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_input_subtitle") }
+    /// Enter a recovery code
+    internal static var screenCustomRecoveryKeyInputTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_input_title") }
+    /// Loading recovery code requirements
+    internal static var screenCustomRecoveryKeyLoadingA11y: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_loading_a11y") }
+    /// To change your recovery code, go to Settings → Encryption → Backup
+    internal static var screenCustomRecoveryKeySuccessNotice: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_success_notice") }
+    /// You can use your recovery code to confirm new devices or restore your encrypted chats if you lose access to all your devices.
+    internal static var screenCustomRecoveryKeySuccessSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_success_subtitle") }
+    /// Only reset your digital identity if you don't have access to another verified device and you don't have your recovery code.
+    internal static var screenEncryptionResetFooter: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_footer") }
+    /// You don’t have access to any other verified devices or a recovery code, so you’ll need to reset your digital identity to continue using the app.
+    internal static var screenEncryptionResetNoOptionsSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_no_options_subtitle") }
+    /// If you don’t have access to any other verified devices and you don’t have your recovery code, then you’ll need to reset your digital identity to continue using the app.
+    internal static var screenEncryptionResetSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_subtitle") }
+    /// Use recovery code
+    internal static var screenIdentityConfirmationUseRecoveryKey: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_identity_confirmation_use_recovery_key") }
+    /// You currently don’t have any chats with these contacts. Confirm inviting them to this chat before continuing.
+    internal static var screenInviteUsersConfirmDialogSubtitleMultipleUsers: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_invite_users_confirm_dialog_subtitle_multiple_users") }
+    /// You currently don’t have any chats with this contact. Confirm inviting them to this chat before continuing.
+    internal static var screenInviteUsersConfirmDialogSubtitleOneUser: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_invite_users_confirm_dialog_subtitle_one_user") }
+    /// Invite new contacts to this chat?
+    internal static var screenInviteUsersConfirmDialogTitleMutipleUsers: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_invite_users_confirm_dialog_title_mutiple_users") }
+    /// Invite new contact to this chat?
+    internal static var screenInviteUsersConfirmDialogTitleOneUser: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_invite_users_confirm_dialog_title_one_user") }
+    /// Are you sure that you want to cancel your request to join this chat?
+    internal static var screenJoinRoomCancelKnockAlertDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_join_room_cancel_knock_alert_description") }
+    /// Are you sure you want to decline the invite to join this chat? This will also prevent %1$@ from contacting you or inviting you to chats.
+    internal static func screenJoinRoomDeclineAndBlockAlertMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "screen_join_room_decline_and_block_alert_message", String(describing: p1))
+    }
+    /// You will receive an invite to join the chat if your request is accepted.
+    internal static var screenJoinRoomKnockSentDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_join_room_knock_sent_description") }
+    /// We could not display the chat preview. This may be due to network or server issues.
+    internal static var screenJoinRoomLoadingAlertMessage: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_join_room_loading_alert_message") }
+    /// When somebody will ask to join the chat, you’ll be able to see their request here.
+    internal static var screenKnockRequestsListEmptyStateDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_knock_requests_list_empty_state_description") }
+    /// Users can request access to a chat that is not open for anyone to join. Stable on mobile, web implementation exists but is experimental.
+    internal static var screenLabsEnableKnockingDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_labs_enable_knocking_description") }
+    /// Try out our latest ideas in development. These features are not finalised; they may be unstable, may change.
+    internal static var screenLabsHeaderDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_labs_header_description") }
+    /// Matrix is an open network for secure, decentralised communication.
+    internal static var screenLoginSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_login_subtitle") }
+    /// This file will be removed from the chat, and nobody in it can open it any more.
+    internal static var screenMediaBrowserDeleteConfirmationSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_browser_delete_confirmation_subtitle") }
+    /// Documents, audio files, and voice messages uploaded to this chat will be shown here.
+    internal static var screenMediaBrowserFilesEmptyStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_browser_files_empty_state_subtitle") }
+    /// Images and videos uploaded to this chat will be shown here.
+    internal static var screenMediaBrowserMediaEmptyStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_browser_media_empty_state_subtitle") }
+    /// Optimise image quality
+    internal static var screenMediaUploadPreviewOptimizeImageQualityTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_upload_preview_optimize_image_quality_title") }
+    /// Show all activity in the chat list
+    internal static var screenNotificationSettingsShowAllActivityTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_notification_settings_show_all_activity_title") }
+    /// Get a new recovery code if you've lost your existing one. After changing your recovery code, your old one will no longer work.
+    internal static var screenRecoveryKeyChangeDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_change_description") }
+    /// Generate a new recovery code
+    internal static var screenRecoveryKeyChangeGenerateKey: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_change_generate_key") }
+    /// Recovery code changed
+    internal static var screenRecoveryKeyChangeSuccess: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_change_success") }
+    /// Change recovery code?
+    internal static var screenRecoveryKeyChangeTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_change_title") }
+    /// Enter recovery code
+    internal static var screenRecoveryKeyCheckKeyTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_check_key_title") }
+    /// Enter the recovery code you’ve saved to make sure that it’s correct and active.
+    internal static var screenRecoveryKeyCheckSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_check_subtitle") }
+    /// Your recovery code is active
+    internal static var screenRecoveryKeyCheckSuccessTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_check_success_title") }
+    /// Check your recovery code
+    internal static var screenRecoveryKeyCheckTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_check_title") }
+    /// Incorrect recovery code
+    internal static var screenRecoveryKeyConfirmErrorTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_confirm_error_title") }
+    /// Lost your recovery code?
+    internal static var screenRecoveryKeyConfirmLostRecoveryKey: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_confirm_lost_recovery_key") }
+    /// Recovery code confirmed
+    internal static var screenRecoveryKeyConfirmSuccess: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_confirm_success") }
+    /// Enter your recovery code
+    internal static var screenRecoveryKeyConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_confirm_title") }
+    /// Copied recovery code
+    internal static var screenRecoveryKeyCopiedToClipboard: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_copied_to_clipboard") }
+    /// Save recovery code
+    internal static var screenRecoveryKeySaveAction: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_action") }
+    /// Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe.
+    internal static var screenRecoveryKeySaveDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_description") }
+    /// Tap to copy recovery code
+    internal static var screenRecoveryKeySaveKeyDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_key_description") }
+    /// Save your recovery code somewhere safe
+    internal static var screenRecoveryKeySaveTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_title") }
+    /// You will not be able to access your new recovery code after this step.
+    internal static var screenRecoveryKeySetupConfirmationDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_confirmation_description") }
+    /// Have you saved your recovery code?
+    internal static var screenRecoveryKeySetupConfirmationTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_confirmation_title") }
+    /// Your key storage is protected by a recovery code. If you need a new recovery code after setup, you can recreate it by selecting ‘Change recovery code’.
+    internal static var screenRecoveryKeySetupDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_description") }
+    /// Generate your recovery code
+    internal static var screenRecoveryKeySetupGenerateKey: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_generate_key") }
+    /// Create recovery code
+    internal static var screenRecoveryKeySetupTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_title") }
+    /// Your new recovery code is now active
+    internal static var screenRecoveryKeySuccessTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_success_title") }
+    /// You can’t undo this. If you’re the last admin, nobody in the chat can make you one again.
+    internal static var screenRoomChangeRoleConfirmDemoteSelfDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_change_role_confirm_demote_self_description") }
+    /// Plural format key: "%#@COUNT@"
+    internal static func screenRoomMultipleKnockRequestsTitle(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "screen_room_multiple_knock_requests_title", p1)
+    }
+    /// Doesn’t work in this chat. You won’t get alerts.
+    internal static var screenRoomNotificationSettingsMentionsOnlyDisclaimer: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_notification_settings_mentions_only_disclaimer") }
+    /// In this chat, notify me for
+    internal static var screenRoomNotificationSettingsRoomCustomSettingsTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_notification_settings_room_custom_settings_title") }
+    /// The chat list associated with this account cannot be loaded.
+    internal static var screenRoomSelectErrorCannotLoadRooms: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_select_error_cannot_load_rooms") }
+    /// %1$@ wants to join this chat
+    internal static func screenRoomSingleKnockRequestTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "screen_room_single_knock_request_title", String(describing: p1))
+    }
+    /// Plural format key: "%#@COUNT@"
+    internal static func screenRoomTimelineStateChanges(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "screen_room_timeline_state_changes", p1)
+    }
+    /// Favourites
+    internal static var screenRoomlistFilterFavourites: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_roomlist_filter_favourites") }
+    /// You can add a chat to your favourites in the chat settings.
+    /// For now, you can deselect filters in order to see your other chats
+    internal static var screenRoomlistFilterFavouritesEmptyStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_roomlist_filter_favourites_empty_state_subtitle") }
+    /// You don’t have favourite chats yet
+    internal static var screenRoomlistFilterFavouritesEmptyStateTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_roomlist_filter_favourites_empty_state_title") }
+    /// You’re not in any chat yet
+    internal static var screenRoomlistFilterRoomsEmptyStateTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_roomlist_filter_rooms_empty_state_title") }
+    /// Anyone in authorised spaces can join, but everyone else must request access.
+    internal static var screenSecurityAndPrivacyAskToJoinMultipleSpacesMembersOptionDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_security_and_privacy_ask_to_join_multiple_spaces_members_option_description") }
+    /// Anyone in authorised spaces can join.
+    internal static var screenSecurityAndPrivacyRoomAccessSpaceMembersOptionMultipleParentsDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_security_and_privacy_room_access_space_members_option_multiple_parents_description") }
+    /// None of your accounts have joined this chat yet, choose which one to use.
+    internal static var screenSelectAccountPermalinkRoomSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_select_account_permalink_room_subtitle") }
+    /// Matrix is an open network for secure, decentralised communication.
+    internal static var screenServerConfirmationMessageLoginMatrixDotOrg: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_server_confirmation_message_login_matrix_dot_org") }
+    /// Enter recovery code
+    internal static var screenSessionVerificationEnterRecoveryKey: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_session_verification_enter_recovery_key") }
+    /// After you stop sharing, people in this chat can still see where you were while you shared.
+    internal static var screenShareLocationLiveLocationDisclaimerTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_share_location_live_location_disclaimer_title") }
+    /// You can’t share your live location in this chat.
+    internal static var screenShareLocationLiveLocationMissingPermissions: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_share_location_live_location_missing_permissions") }
+    /// This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.
+    internal static var screenSignoutKeyBackupDisabledSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_key_backup_disabled_subtitle") }
+    /// Make sure you always have access to another verified device or your recovery code to avoid losing your encrypted chat history.
+    internal static var screenSignoutOtherVerifiedDeviceDialogContent: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_other_verified_device_dialog_content") }
+    /// You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.
+    internal static var screenSignoutRecoveryDisabledSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_recovery_disabled_subtitle") }
+    /// Check your recovery code
+    internal static var screenSignoutSaveRecoveryKeyActionCheck: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_action_check") }
+    /// Create new recovery code
+    internal static var screenSignoutSaveRecoveryKeyActionGenerate: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_action_generate") }
+    /// This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.
+    internal static var screenSignoutSaveRecoveryKeySubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_subtitle") }
+    /// Make sure you have access to your recovery code before removing this device
+    internal static var screenSignoutSaveRecoveryKeyTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_signout_save_recovery_key_title") }
+    /// %1$@ changed the chat picture
+    internal static func stateEventRoomAvatarChanged(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_avatar_changed", String(describing: p1))
+    }
+    /// You changed the chat picture
+    internal static var stateEventRoomAvatarChangedByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_avatar_changed_by_you") }
+    /// %1$@ removed the chat picture
+    internal static func stateEventRoomAvatarRemoved(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_avatar_removed", String(describing: p1))
+    }
+    /// You removed the chat picture
+    internal static var stateEventRoomAvatarRemovedByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_avatar_removed_by_you") }
+    /// %1$@ created the chat
+    internal static func stateEventRoomCreated(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_created", String(describing: p1))
+    }
+    /// You created the chat
+    internal static var stateEventRoomCreatedByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_created_by_you") }
+    /// %1$@ joined the chat
+    internal static func stateEventRoomJoin(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_join", String(describing: p1))
+    }
+    /// You joined the chat
+    internal static var stateEventRoomJoinByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_join_by_you") }
+    /// %1$@ left the chat
+    internal static func stateEventRoomLeave(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_leave", String(describing: p1))
+    }
+    /// You left the chat
+    internal static var stateEventRoomLeaveByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_leave_by_you") }
+    /// %1$@ changed the chat name to: %2$@
+    internal static func stateEventRoomNameChanged(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_name_changed", String(describing: p1), String(describing: p2))
+    }
+    /// You changed the chat name to: %1$@
+    internal static func stateEventRoomNameChangedByYou(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_name_changed_by_you", String(describing: p1))
+    }
+    /// %1$@ removed the chat name
+    internal static func stateEventRoomNameRemoved(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_name_removed", String(describing: p1))
+    }
+    /// You removed the chat name
+    internal static var stateEventRoomNameRemovedByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_name_removed_by_you") }
+    /// %1$@ sent an invitation to %2$@ to join the chat
+    internal static func stateEventRoomThirdPartyInvite(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_third_party_invite", String(describing: p1), String(describing: p2))
+    }
+    /// You sent an invitation to %1$@ to join the chat
+    internal static func stateEventRoomThirdPartyInviteByYou(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_third_party_invite_by_you", String(describing: p1))
+    }
+    /// %1$@ revoked the invitation for %2$@ to join the chat
+    internal static func stateEventRoomThirdPartyRevokedInvite(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_third_party_revoked_invite", String(describing: p1), String(describing: p2))
+    }
+    /// You revoked the invitation for %1$@ to join the chat
+    internal static func stateEventRoomThirdPartyRevokedInviteByYou(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_third_party_revoked_invite_by_you", String(describing: p1))
+    }
+    /// %1$@ removed the chat topic
+    internal static func stateEventRoomTopicRemoved(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_topic_removed", String(describing: p1))
+    }
+    /// You removed the chat topic
+    internal static var stateEventRoomTopicRemovedByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_topic_removed_by_you") }
     /// That didn’t work. Try again.
     internal static var screenWitlyInboxActionFailed: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_action_failed") }
     /// Go outside 🌤️
@@ -652,7 +967,7 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Setup didn’t finish
     internal static var screenWitlyInboxEmptySetupTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_setup_title") }
-    /// We can’t confirm whether messages are arriving.
+    /// We can’t tell if new messages are coming in right now.
     internal static var screenWitlyInboxEmptyUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_unknown_message") }
     /// Couldn’t check your apps
     internal static var screenWitlyInboxEmptyUnknownTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_unknown_title") }
@@ -684,7 +999,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxNoMatchTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_match_title") }
     /// No signal
     internal static var screenWitlyInboxNoSignal: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_signal") }
-    /// The problem is on our side. New messages may be missing.
+    /// This one’s on us. Some new messages may be missing.
     internal static var screenWitlyInboxNotWorkingMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_not_working_message") }
     /// %1$d apps aren’t working right now
     internal static func screenWitlyInboxNotWorkingSeveralTitle(_ p1: Int) -> String {
@@ -712,7 +1027,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxReconnecting(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_reconnecting", String(describing: p1))
     }
-    /// Goes to your private server. No one may read it.
+    /// Goes to your private server. It might not get read.
     internal static var screenWitlyInboxReportNote: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_report_note") }
     /// %1$@ setup didn't finish
     internal static func screenWitlyInboxSetupUnfinished(_ p1: Any) -> String {
@@ -1456,7 +1771,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetMakeKind(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_make_kind", String(describing: p1))
     }
-    /// Your order may have gone through. Trying again won’t make it twice.
+    /// Your request may have gone through. Trying again won’t make it twice.
     internal static var screenWitlyCreateSheetNoAnswerMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_answer_message") }
     /// Reply ideas and Ask Witly share the same balance.
     internal static var screenWitlyCreateSheetNoCreditsMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_credits_message") }
@@ -1858,7 +2173,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionWarningApps: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_apps") }
     /// Your Witly chats and settings go.
     internal static var screenWitlyAccountDeletionWarningChats: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_chats") }
-    /// Images and videos you made go, except those you saved or sent.
+    /// Pictures and videos you made are deleted too, except any you saved or sent.
     internal static var screenWitlyAccountDeletionWarningCreations: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_creations") }
     /// Your AI credits go.
     internal static var screenWitlyAccountDeletionWarningCredits: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_credits") }
@@ -1878,7 +2193,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountIdentitySectionTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_identity_section_title") }
     /// Your sign-in details aren’t available right now.
     internal static var screenWitlyAccountIdentityUnavailable: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_identity_unavailable") }
-    /// Your apps stay connected. We’ll check recovery before you leave.
+    /// Your apps stay connected. We’ll check your recovery code before you go.
     internal static var screenWitlyAccountLogOutFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_log_out_foot") }
     /// Your apps stay connected while you’re logged out.
     internal static var screenWitlyAccountLogoutFooter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_logout_footer") }
@@ -2096,8 +2411,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPreferencesAppearanceThemeViolet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_preferences_appearance_theme_violet") }
     /// Purple accents
     internal static var screenWitlyPreferencesAppearanceThemeVioletAccents: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_preferences_appearance_theme_violet_accents") }
-    /// About analytics
-    internal static var screenWitlyPrivacyAboutAnalytics: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_about_analytics") }
     /// Anonymous usage helps us find faults.
     internal static var screenWitlyPrivacyAnalyticsNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_analytics_note") }
     /// With your questions, share where you are to about a kilometre for local results. Witly doesn’t save it.
@@ -2138,13 +2451,11 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySavedCodeRetry: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_retry") }
     /// Encrypted backup
     internal static var screenWitlySecurityBackup: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup") }
-    /// Without a backup, a new phone can’t open your old messages.
+    /// With a backup and your recovery code, you can open your old messages on a new phone.
     internal static var screenWitlySecurityBackupFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_foot") }
-    /// Learn about backups
-    internal static var screenWitlySecurityBackupLearn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_learn") }
     /// Back up my chats
     internal static var screenWitlySecurityBackupToggle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_toggle") }
-    /// Anyone with your code can open your encrypted chats. Write it down somewhere safe.
+    /// Write it down and keep it somewhere safe. Anyone who has it can open your encrypted chats.
     internal static var screenWitlySecurityCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_code_message") }
     /// Code not on this phone
     internal static var screenWitlySecurityCodeNotHere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_code_not_here") }
@@ -2178,9 +2489,9 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityNewCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_new_code") }
     /// A new code replaces the old one.
     internal static var screenWitlySecurityNewCodeFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_new_code_foot") }
-    /// Witly hasn’t confirmed that your code is saved. Get a new one, so you don’t lose your chats if you lose this phone.
+    /// We’re not sure your recovery code saved properly. Get a new one, so losing your phone doesn’t mean losing your chats.
     internal static var screenWitlySecurityNotConfirmedChange: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_not_confirmed_change") }
-    /// Witly hasn’t confirmed that your code is saved. Enter it, so you don’t lose your chats if you lose this phone.
+    /// We’re not sure your recovery code saved properly. Enter it to check, so losing your phone doesn’t mean losing your chats.
     internal static var screenWitlySecurityNotConfirmedEnter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_not_confirmed_enter") }
     /// Save your recovery code
     internal static var screenWitlySecuritySaveCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_save_code") }
@@ -2198,7 +2509,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsAlertsBlockedIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_blocked_ipad") }
     /// Your iPhone is blocking Witly alerts.
     internal static var screenWitlySettingsAlertsBlockedIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_blocked_iphone") }
-    /// Continuing sets your chats back to all messages on every device. Chats with a setting of their own stay as they are.
+    /// If you continue, your chats go back to notifying you about all messages, on every device. Chats with their own setting won’t change.
     internal static var screenWitlySettingsAlertsDifferentMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_message") }
     /// Your notifications don’t match
     internal static var screenWitlySettingsAlertsDifferentTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_title") }
@@ -2312,7 +2623,7 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Check recovery code
     internal static var screenWitlySettingsNeedsCheckCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_check_code") }
-    /// Witly hasn’t confirmed that it’s saved.
+    /// We’re not sure it saved properly.
     internal static var screenWitlySettingsNeedsCheckCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_check_code_note") }
     /// Save recovery code
     internal static var screenWitlySettingsNeedsCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_code") }

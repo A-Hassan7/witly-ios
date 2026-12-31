@@ -11,6 +11,7 @@ import SwiftUI
 
 struct ReportRoomScreenCoordinatorParameters {
     let roomProxy: JoinedRoomProxyProtocol
+    let clientProxy: ClientProxyProtocol // WITLY SEAM (report words)
     let userIndicatorController: UserIndicatorControllerProtocol
 }
 
@@ -20,6 +21,7 @@ enum ReportRoomScreenCoordinatorAction {
 
 final class ReportRoomScreenCoordinator: CoordinatorProtocol {
     private let viewModel: ReportRoomScreenViewModelProtocol
+    private let witlyFoot: String // WITLY SEAM (report words)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -29,6 +31,7 @@ final class ReportRoomScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: ReportRoomScreenCoordinatorParameters) {
+        witlyFoot = WitlyReportWords.foot(roomID: parameters.roomProxy.id, clientProxy: parameters.clientProxy)
         viewModel = ReportRoomScreenViewModel(roomProxy: parameters.roomProxy,
                                               userIndicatorController: parameters.userIndicatorController)
     }
@@ -45,6 +48,6 @@ final class ReportRoomScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(ReportRoomScreen(context: viewModel.context))
+        AnyView(ReportRoomScreen(context: viewModel.context, witlyFoot: witlyFoot))
     }
 }

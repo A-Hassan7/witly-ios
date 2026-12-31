@@ -1,0 +1,154 @@
+/*
+ Element's own English texts, in Witly's words. The keys are Element's and must exist in Localizable.strings; `L10n` looks here first
+ for a phone in English. Other languages keep their translation. See PATCHES.md, "Element's words", and `WitlyElementWordsTests`.
+*/
+
+/* Logging out without a recovery code. */
+"screen_signout_recovery_disabled_subtitle" = "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.";
+
+/* "recovery code" for "recovery key". Nothing else changes in these. */
+"banner_set_up_recovery_content" = "Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.";
+"banner_set_up_recovery_submit" = "Create recovery code";
+"common_recovery_key" = "Recovery code";
+"confirm_recovery_key_banner_message" = "Confirm your recovery code to maintain access to your key storage and message history.";
+"confirm_recovery_key_banner_primary_button_title" = "Enter your recovery code";
+"confirm_recovery_key_banner_secondary_button_title" = "Forgot your recovery code?";
+"screen_chat_backup_recovery_action_change" = "Change recovery code";
+"screen_chat_backup_recovery_action_change_description" = "Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.";
+"screen_chat_backup_recovery_action_confirm" = "Enter recovery code";
+"screen_chat_backup_recovery_action_setup" = "Create recovery code";
+"screen_chat_backup_recovery_action_setup_description" = "Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.";
+"screen_create_new_recovery_key_list_item_4" = "Follow the instructions to create a new recovery code";
+"screen_create_new_recovery_key_list_item_5" = "Save your new recovery code in a password manager or encrypted note";
+"screen_custom_recovery_key_confirm_error_mismatch" = "The recovery code you entered doesn't match";
+"screen_custom_recovery_key_confirm_subtitle" = "Enter your recovery code again.";
+"screen_custom_recovery_key_confirm_title" = "Confirm your recovery code";
+"screen_custom_recovery_key_input_subtitle" = "Choose a recovery code that you can memorize.";
+"screen_custom_recovery_key_input_title" = "Enter a recovery code";
+"screen_custom_recovery_key_loading_a11y" = "Loading recovery code requirements";
+"screen_custom_recovery_key_success_notice" = "To change your recovery code, go to Settings → Encryption → Backup";
+"screen_custom_recovery_key_success_subtitle" = "You can use your recovery code to confirm new devices or restore your encrypted chats if you lose access to all your devices.";
+"screen_encryption_reset_footer" = "Only reset your digital identity if you don't have access to another verified device and you don't have your recovery code.";
+"screen_encryption_reset_no_options_subtitle" = "You don’t have access to any other verified devices or a recovery code, so you’ll need to reset your digital identity to continue using the app.";
+"screen_encryption_reset_subtitle" = "If you don’t have access to any other verified devices and you don’t have your recovery code, then you’ll need to reset your digital identity to continue using the app.";
+"screen_identity_confirmation_use_recovery_key" = "Use recovery code";
+"screen_recovery_key_change_description" = "Get a new recovery code if you've lost your existing one. After changing your recovery code, your old one will no longer work.";
+"screen_recovery_key_change_generate_key" = "Generate a new recovery code";
+"screen_recovery_key_change_success" = "Recovery code changed";
+"screen_recovery_key_change_title" = "Change recovery code?";
+"screen_recovery_key_check_key_title" = "Enter recovery code";
+"screen_recovery_key_check_subtitle" = "Enter the recovery code you’ve saved to make sure that it’s correct and active.";
+"screen_recovery_key_check_success_title" = "Your recovery code is active";
+"screen_recovery_key_check_title" = "Check your recovery code";
+"screen_recovery_key_confirm_error_title" = "Incorrect recovery code";
+"screen_recovery_key_confirm_lost_recovery_key" = "Lost your recovery code?";
+"screen_recovery_key_confirm_success" = "Recovery code confirmed";
+"screen_recovery_key_confirm_title" = "Enter your recovery code";
+"screen_recovery_key_copied_to_clipboard" = "Copied recovery code";
+"screen_recovery_key_save_action" = "Save recovery code";
+"screen_recovery_key_save_description" = "Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe.";
+"screen_recovery_key_save_key_description" = "Tap to copy recovery code";
+"screen_recovery_key_save_title" = "Save your recovery code somewhere safe";
+"screen_recovery_key_setup_confirmation_description" = "You will not be able to access your new recovery code after this step.";
+"screen_recovery_key_setup_confirmation_title" = "Have you saved your recovery code?";
+"screen_recovery_key_setup_description" = "Your key storage is protected by a recovery code. If you need a new recovery code after setup, you can recreate it by selecting ‘Change recovery code’.";
+"screen_recovery_key_setup_generate_key" = "Generate your recovery code";
+"screen_recovery_key_setup_title" = "Create recovery code";
+"screen_recovery_key_success_title" = "Your new recovery code is now active";
+"screen_session_verification_enter_recovery_key" = "Enter recovery code";
+"screen_signout_key_backup_disabled_subtitle" = "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.";
+"screen_signout_other_verified_device_dialog_content" = "Make sure you always have access to another verified device or your recovery code to avoid losing your encrypted chat history.";
+"screen_signout_save_recovery_key_action_check" = "Check your recovery code";
+"screen_signout_save_recovery_key_action_generate" = "Create new recovery code";
+"screen_signout_save_recovery_key_subtitle" = "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.";
+"screen_signout_save_recovery_key_title" = "Make sure you have access to your recovery code before removing this device";
+
+/* Sentences of our own where Element says "room". */
+"common_no_room_name" = "Chat without a name";
+"screen_media_browser_delete_confirmation_subtitle" = "This file will be removed from the chat, and nobody in it can open it any more.";
+"screen_room_change_role_confirm_demote_self_description" = "You can’t undo this. If you’re the last admin, nobody in the chat can make you one again.";
+"screen_room_notification_settings_mentions_only_disclaimer" = "Doesn’t work in this chat. You won’t get alerts.";
+"screen_share_location_live_location_disclaimer_title" = "After you stop sharing, people in this chat can still see where you were while you shared.";
+"screen_share_location_live_location_missing_permissions" = "You can’t share your live location in this chat.";
+
+/* "chat" for "room", and "chat picture" for "room avatar". Nothing else changes in these. */
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_avatar_changed" = "%1$@ changed the chat picture";
+"state_event_room_avatar_changed_by_you" = "You changed the chat picture";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_avatar_removed" = "%1$@ removed the chat picture";
+"state_event_room_avatar_removed_by_you" = "You removed the chat picture";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_created" = "%1$@ created the chat";
+"state_event_room_created_by_you" = "You created the chat";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_join" = "%1$@ joined the chat";
+"state_event_room_join_by_you" = "You joined the chat";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_leave" = "%1$@ left the chat";
+"state_event_room_leave_by_you" = "You left the chat";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_name_changed" = "%1$@ changed the chat name to: %2$@";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_name_changed_by_you" = "You changed the chat name to: %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_name_removed" = "%1$@ removed the chat name";
+"state_event_room_name_removed_by_you" = "You removed the chat name";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_third_party_invite" = "%1$@ sent an invitation to %2$@ to join the chat";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_third_party_invite_by_you" = "You sent an invitation to %1$@ to join the chat";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_third_party_revoked_invite" = "%1$@ revoked the invitation for %2$@ to join the chat";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_third_party_revoked_invite_by_you" = "You revoked the invitation for %1$@ to join the chat";
+/* Localazy: change %x$@ -> %x$s */
+"state_event_room_topic_removed" = "%1$@ removed the chat topic";
+"state_event_room_topic_removed_by_you" = "You removed the chat topic";
+/* Localazy: change %x$@ -> %x$s */
+"screen_room_single_knock_request_title" = "%1$@ wants to join this chat";
+"screen_room_notification_settings_room_custom_settings_title" = "In this chat, notify me for";
+"action_report_room" = "Report chat";
+"common_creating_room" = "Creating chat…";
+"common_current_user_left_room" = "Left chat";
+"common_leaving_room" = "Leaving chat";
+"leave_room_alert_select_new_owner_subtitle" = "You're the only owner of this chat. You need to transfer ownership to someone else before you leave the chat.";
+"notification_room_invite_body" = "Invited you to join the chat";
+"error_invalid_invite" = "The chat no longer exists or the invite is no longer valid.";
+"screen_invite_users_confirm_dialog_subtitle_multiple_users" = "You currently don’t have any chats with these contacts. Confirm inviting them to this chat before continuing.";
+"screen_invite_users_confirm_dialog_subtitle_one_user" = "You currently don’t have any chats with this contact. Confirm inviting them to this chat before continuing.";
+"screen_invite_users_confirm_dialog_title_mutiple_users" = "Invite new contacts to this chat?";
+"screen_invite_users_confirm_dialog_title_one_user" = "Invite new contact to this chat?";
+"screen_join_room_cancel_knock_alert_description" = "Are you sure that you want to cancel your request to join this chat?";
+/* Localazy: change %x$@ -> %x$s */
+"screen_join_room_decline_and_block_alert_message" = "Are you sure you want to decline the invite to join this chat? This will also prevent %1$@ from contacting you or inviting you to chats.";
+"screen_join_room_knock_sent_description" = "You will receive an invite to join the chat if your request is accepted.";
+"screen_join_room_loading_alert_message" = "We could not display the chat preview. This may be due to network or server issues.";
+"screen_knock_requests_list_empty_state_description" = "When somebody will ask to join the chat, you’ll be able to see their request here.";
+"screen_advanced_settings_hide_invite_avatars_toggle_title" = "Hide avatars in chat invite requests";
+"screen_advanced_settings_show_media_timeline_private_rooms" = "Show in private chats";
+"screen_labs_enable_knocking_description" = "Users can request access to a chat that is not open for anyone to join. Stable on mobile, web implementation exists but is experimental.";
+"screen_media_browser_files_empty_state_subtitle" = "Documents, audio files, and voice messages uploaded to this chat will be shown here.";
+"screen_media_browser_media_empty_state_subtitle" = "Images and videos uploaded to this chat will be shown here.";
+"screen_notification_settings_show_all_activity_title" = "Show all activity in the chat list";
+"screen_room_select_error_cannot_load_rooms" = "The chat list associated with this account cannot be loaded.";
+"screen_roomlist_filter_rooms_empty_state_title" = "You’re not in any chat yet";
+"screen_select_account_permalink_room_subtitle" = "None of your accounts have joined this chat yet, choose which one to use.";
+
+/* British spelling also on phones set to American English: the text of Element's en.lproj. */
+"a11y_collapse_message_text_field" = "Minimise message text field";
+"action_minimize" = "Minimise";
+"common_favourite" = "Favourite";
+"common_favourited" = "Favourited";
+"screen_advanced_settings_media_compression_title" = "Optimise media quality";
+"screen_advanced_settings_optimise_image_upload_quality_description" = "Automatically optimise images for faster uploads and smaller file sizes.";
+"screen_advanced_settings_optimise_image_upload_quality_title" = "Optimise image upload quality";
+"screen_labs_header_description" = "Try out our latest ideas in development. These features are not finalised; they may be unstable, may change.";
+"screen_login_subtitle" = "Matrix is an open network for secure, decentralised communication.";
+"screen_media_upload_preview_optimize_image_quality_title" = "Optimise image quality";
+"screen_roomlist_filter_favourites" = "Favourites";
+"screen_roomlist_filter_favourites_empty_state_subtitle" = "You can add a chat to your favourites in the chat settings.\nFor now, you can deselect filters in order to see your other chats";
+"screen_roomlist_filter_favourites_empty_state_title" = "You don’t have favourite chats yet";
+"screen_security_and_privacy_ask_to_join_multiple_spaces_members_option_description" = "Anyone in authorised spaces can join, but everyone else must request access.";
+"screen_security_and_privacy_room_access_space_members_option_multiple_parents_description" = "Anyone in authorised spaces can join.";
+"screen_server_confirmation_message_login_matrix_dot_org" = "Matrix is an open network for secure, decentralised communication.";

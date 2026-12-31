@@ -27,7 +27,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private let navigationTabCoordinator: NavigationTabCoordinator<Tab>
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let diagnosticsURL: URL?
-    private let canReport: Bool
+    private let makeReport: ((NavigationStackCoordinator) -> BugReportFlowCoordinator)?
     private let askTab: WitlyAskTab?
     private let openRoute: (AppRoute) -> Void
     private let showCredits: () -> Void
@@ -36,15 +36,16 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private weak var sheetCoordinator: CoordinatorProtocol?
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
     private var platformsFlowCoordinator: WitlyPlatformsFlowCoordinator?
+    private var reportFlowCoordinator: BugReportFlowCoordinator?
     private var cancellables = Set<AnyCancellable>()
     
-    /// - Parameter canReport: whether Witly can take reports.
+    /// - Parameter makeReport: "Report a problem" on a stack, nil where Witly can't take reports.
     init(assistant: WitlyAssistant,
          userSession: UserSessionProtocol,
          navigationTabCoordinator: NavigationTabCoordinator<Tab>,
          userIndicatorController: UserIndicatorControllerProtocol,
          diagnosticsURL: URL?,
-         canReport: Bool,
+         makeReport: ((NavigationStackCoordinator) -> BugReportFlowCoordinator)?,
          askTab: WitlyAskTab? = nil,
          openRoute: @escaping (AppRoute) -> Void,
          showCredits: @escaping () -> Void,
@@ -54,7 +55,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         self.navigationTabCoordinator = navigationTabCoordinator
         self.userIndicatorController = userIndicatorController
         self.diagnosticsURL = diagnosticsURL
-        self.canReport = canReport
+        self.makeReport = makeReport
         self.askTab = askTab
         self.openRoute = openRoute
         self.showCredits = showCredits
@@ -176,7 +177,12 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
                                                             matrixDeviceID: userSession.clientProxy.deviceID,
                                                             diagnostics: .live(dsn: diagnosticsURL?.absoluteString))
         flowCoordinator.userIndicatorController = userIndicatorController
-        flowCoordinator.reportsInSettings = canReport
+        if let makeReport {
+            flowCoordinator.onReport = { [weak self, weak stackCoordinator] in
+                guard let self, let stackCoordinator else { return }
+                present(makeReport(stackCoordinator))
+            }
+        }
         platformsFlowCoordinator = flowCoordinator
         sheetCoordinator = stackCoordinator
         flowCoordinator.startAsRoot(opening: step) { [weak self] in
@@ -186,6 +192,18 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             guard let self, platformsFlowCoordinator === flowCoordinator else { return }
             platformsFlowCoordinator = nil
         }
+    }
+    
+    /// The page needs its coordinator to close after sending.
+    private func present(_ report: BugReportFlowCoordinator) {
+        report.actionsPublisher
+            .sink { [weak self, weak report] action in
+                guard let self, action == .complete, reportFlowCoordinator === report else { return }
+                reportFlowCoordinator = nil
+            }
+            .store(in: &cancellables)
+        reportFlowCoordinator = report
+        report.start()
     }
     
     private func afterDismissingPanel(_ action: @escaping (WitlyAssistantNavigator) -> Void) {

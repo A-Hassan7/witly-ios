@@ -1,5 +1,6 @@
-"NSCameraUsageDescription" = "Per catturare foto o video e inviarli come messaggio, Element X deve accedere alla fotocamera.";
+"NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "Face ID viene utilizzato per proteggere l'accesso al tuo account.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Per condividere la tua posizione in tempo reale nelle conversazioni, è necessario l'accesso alla posizione quando l'app è in background.";
 "NSLocationWhenInUseUsageDescription" = "Questo ti permette di inviare la tua posizione attuale o i luoghi vicini nelle conversazioni.";
-"NSMicrophoneUsageDescription" = "Per registrare e inviare messaggi audio, Element X deve accedere al microfono.";
+"NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
+"NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

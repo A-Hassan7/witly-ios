@@ -30,7 +30,7 @@ struct WitlyAppsReportTests {
              mascot: .think, button: nil),
         Line(status: .connected, title: "No chats yet", message: "They’ll appear here as they arrive.", mascot: .rest,
              button: .init(title: "Connect another app", action: .connect, isQuiet: true)),
-        Line(status: .unknown, title: "Couldn’t check your apps", message: "We can’t confirm whether messages are arriving.", mascot: .off,
+        Line(status: .unknown, title: "Couldn’t check your apps", message: "We can’t tell if new messages are coming in right now.", mascot: .off,
              button: .init(title: "Try again", action: .tryAgain)),
         Line(status: .notConfigured, title: "Bring your chats here", message: "Connect WhatsApp, Instagram or Slack to get started.", mascot: .idea,
              button: .init(title: "Connect an app", action: .connect))
@@ -171,7 +171,7 @@ struct WitlyAppsReportTests {
         report.failed = [.whatsapp]
         let one = try #require(report.appsNotWorking)
         #expect(one.title == "WhatsApp isn’t working right now")
-        #expect(one.message == "The problem is on our side. New messages may be missing.")
+        #expect(one.message == "This one’s on us. Some new messages may be missing.")
         #expect(report.stoppedApps() == nil)
         #expect(report.isAboutToChange)
         

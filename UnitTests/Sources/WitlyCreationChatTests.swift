@@ -136,7 +136,7 @@ struct WitlyCreationChatTests {
                                                 navigationTabCoordinator: NavigationTabCoordinator<Int>(),
                                                 userIndicatorController: UserIndicatorControllerMock(),
                                                 diagnosticsURL: nil,
-                                                canReport: true,
+                                                makeReport: nil,
                                                 openRoute: { routes.append($0) },
                                                 showCredits: { },
                                                 forceLogout: { })
@@ -162,7 +162,7 @@ struct WitlyCreationChatTests {
                                                 navigationTabCoordinator: tabs,
                                                 userIndicatorController: UserIndicatorControllerMock(),
                                                 diagnosticsURL: nil,
-                                                canReport: true,
+                                                makeReport: nil,
                                                 openRoute: { routes.append($0) },
                                                 showCredits: { },
                                                 forceLogout: { })

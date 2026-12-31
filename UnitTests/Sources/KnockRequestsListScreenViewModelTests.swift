@@ -124,6 +124,25 @@ struct KnockRequestsListScreenViewModelTests {
         try await deferred.fulfill()
     }
     
+    @Test("WITLY SEAM (groups): the questions name the person, and never by ID", arguments: [("Ines", "Decline Ines?", "Decline and ban Ines?"),
+                                                                                             (nil, "Decline this request?", "Decline and ban this person?")])
+    func declineQuestions(name: String?, decline: String, ban: String) throws {
+        let request = KnockRequestProxyMock(.init(eventID: "1", userID: "@whatsapp_lid-1:matrix.org", displayName: name))
+        let viewModel = KnockRequestsListScreenViewModel(roomProxy: JoinedRoomProxyMock(.init(knockRequestsState: .loaded([request]), joinRule: .knock)),
+                                                         mediaProvider: MediaProviderMock(),
+                                                         userIndicatorController: UserIndicatorControllerMock())
+        
+        viewModel.context.send(viewAction: .declineRequest(eventID: "1"))
+        var alert = try #require(viewModel.context.alertInfo)
+        #expect([alert.title, alert.message, alert.primaryButton.title] == [decline, "They can ask to join again.", "Decline"])
+        #expect(alert.secondaryButton?.title == "Cancel")
+        
+        viewModel.context.send(viewAction: .ban(eventID: "1"))
+        alert = try #require(viewModel.context.alertInfo)
+        #expect([alert.title, alert.message, alert.primaryButton.title] == [ban, "They can’t ask to join again.", "Decline and ban"])
+        #expect(alert.secondaryButton?.title == "Cancel")
+    }
+    
     @Test
     func acceptAll() async throws {
         let roomProxyMock = JoinedRoomProxyMock(.init(knockRequestsState: .loaded([KnockRequestProxyMock(.init(eventID: "1", userID: "@alice:matrix.org")),

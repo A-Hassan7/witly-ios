@@ -76,7 +76,7 @@
 "screen_witly_account_deletion_warning_accounts" = "Your WhatsApp, Instagram and Slack accounts stay as they are.";
 "screen_witly_account_deletion_warning_apps" = "Your connected apps are removed from Witly.";
 "screen_witly_account_deletion_warning_chats" = "Your Witly chats and settings go.";
-"screen_witly_account_deletion_warning_creations" = "Images and videos you made go, except those you saved or sent.";
+"screen_witly_account_deletion_warning_creations" = "Pictures and videos you made are deleted too, except any you saved or sent.";
 "screen_witly_account_deletion_warning_credits" = "Your AI credits go.";
 "screen_witly_account_deletion_warning_knows" = "What Witly knows about you goes, and so do your questions to Ask Witly.";
 "screen_witly_account_logout_footer" = "Your apps stay connected while you’re logged out.";
@@ -205,7 +205,7 @@
 "screen_witly_settings_needs_enter_code" = "Enter recovery code";
 "screen_witly_settings_needs_enter_code_note" = "Open your old chats on this phone.";
 "screen_witly_settings_needs_check_code" = "Check recovery code";
-"screen_witly_settings_needs_check_code_note" = "Witly hasn’t confirmed that it’s saved.";
+"screen_witly_settings_needs_check_code_note" = "We’re not sure it saved properly.";
 "screen_witly_settings_find_try" = "Try a word";
 "screen_witly_settings_find_word_mute" = "Mute";
 "screen_witly_settings_find_word_dark" = "Dark";
@@ -255,7 +255,7 @@
 "screen_witly_settings_alerts_mentions" = "Mentions and replies";
 "screen_witly_settings_alerts_muted" = "Muted";
 "screen_witly_settings_alerts_different_title" = "Your notifications don’t match";
-"screen_witly_settings_alerts_different_message" = "Continuing sets your chats back to all messages on every device. Chats with a setting of their own stay as they are.";
+"screen_witly_settings_alerts_different_message" = "If you continue, your chats go back to notifying you about all messages, on every device. Chats with their own setting won’t change.";
 "screen_witly_settings_alerts_tell_me" = "Tell me about";
 "screen_witly_settings_alerts_all_chats_foot" = "Applies on all your devices. Chats with their own rule keep it.";
 "screen_witly_settings_alerts_encrypted_foot" = "Some encrypted chats can’t send alerts just for mentions and replies.";
@@ -269,7 +269,6 @@
 "screen_witly_settings_sound_fade" = "Fade";
 "screen_witly_privacy_area_foot" = "With your questions, share where you are to about a kilometre for local results. Witly doesn’t save it.";
 "screen_witly_privacy_analytics_note" = "Anonymous usage helps us find faults.";
-"screen_witly_privacy_about_analytics" = "About analytics";
 "screen_witly_settings_terms" = "Terms";
 "screen_witly_settings_version" = "Version";
 "screen_witly_settings_testing_title" = "Testing version";
@@ -322,27 +321,26 @@
 "screen_witly_security_save_code" = "Save your recovery code";
 "screen_witly_security_message" = "Use it to open old messages on a new phone. Keep it somewhere safe.";
 /* Under "Code not confirmed", where a new code can be made. */
-"screen_witly_security_not_confirmed_change" = "Witly hasn’t confirmed that your code is saved. Get a new one, so you don’t lose your chats if you lose this phone.";
+"screen_witly_security_not_confirmed_change" = "We’re not sure your recovery code saved properly. Get a new one, so losing your phone doesn’t mean losing your chats.";
 /* Under "Code not confirmed", where only the code that there is can be entered. */
-"screen_witly_security_not_confirmed_enter" = "Witly hasn’t confirmed that your code is saved. Enter it, so you don’t lose your chats if you lose this phone.";
+"screen_witly_security_not_confirmed_enter" = "We’re not sure your recovery code saved properly. Enter it to check, so losing your phone doesn’t mean losing your chats.";
 "screen_witly_security_get_code" = "Get my code";
 "screen_witly_security_have_code" = "I already have a code";
 "screen_witly_security_show_code" = "Show my code";
 "screen_witly_security_new_code" = "Get a new code";
 "screen_witly_security_new_code_foot" = "A new code replaces the old one.";
-"screen_witly_security_code_message" = "Anyone with your code can open your encrypted chats. Write it down somewhere safe.";
+"screen_witly_security_code_message" = "Write it down and keep it somewhere safe. Anyone who has it can open your encrypted chats.";
 "screen_witly_security_hide_code" = "Hide code";
 "screen_witly_security_hide_code_foot" = "Hides after 30 seconds.";
 "screen_witly_security_backup" = "Encrypted backup";
 "screen_witly_security_backup_toggle" = "Back up my chats";
-"screen_witly_security_backup_learn" = "Learn about backups";
-"screen_witly_security_backup_foot" = "Without a backup, a new phone can’t open your old messages.";
+"screen_witly_security_backup_foot" = "With a backup and your recovery code, you can open your old messages on a new phone.";
 "screen_witly_settings_unblock_note" = "Only in Witly";
 "screen_witly_settings_blocked_unknown" = "Unknown person";
 "screen_witly_settings_blocked_nobody" = "Nobody blocked";
 "screen_witly_settings_blocked_nobody_message" = "To block someone, open a chat and tap their name.";
 "screen_witly_account_sign_in_title" = "Sign-in details";
 "screen_witly_account_sign_in_foot" = "These details can’t be changed in Witly.";
-"screen_witly_account_log_out_foot" = "Your apps stay connected. We’ll check recovery before you leave.";
+"screen_witly_account_log_out_foot" = "Your apps stay connected. We’ll check your recovery code before you go.";
 "screen_witly_devices_only_here" = "You’re only signed in here.";
 "screen_witly_devices_ai_foot" = "Witly’s AI can also read your chats to suggest replies and answer questions. Turn it off for a chat in What Witly knows.";
