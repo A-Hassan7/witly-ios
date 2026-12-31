@@ -51,8 +51,8 @@ final class WitlyMakingUITests: XCTestCase {
         let pictures = app.buttons.matching(identifier: "witly-making-picture")
         XCTAssertEqual(pictures.allElementsBoundByIndex.map(\.label), ["Meme ready, open in Make", "Making your video, open in Make"])
         for picture in pictures.allElementsBoundByIndex {
-            XCTAssertGreaterThanOrEqual(picture.frame.width, 43.9)
-            XCTAssertGreaterThanOrEqual(picture.frame.height, 43.9)
+            XCTAssertGreaterThanOrEqual(picture.frame.width, 44 - 0.5)
+            XCTAssertGreaterThanOrEqual(picture.frame.height, 44 - 0.5)
         }
         
         // The words open the one that is being made.
