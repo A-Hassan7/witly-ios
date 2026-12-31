@@ -83,6 +83,7 @@ struct WitlyHeldChatMenu: View {
                 WitlyBoardRow(icon: .compound(icon(of: action)),
                               title: action.title,
                               note: action == .report ? UntranslatedL10n.screenWitlyInboxReportNote : nil,
+                              isDanger: action.isDanger,
                               leads: action == .showInfo) { onAction(action) }
             }
         }
@@ -121,6 +122,7 @@ struct WitlyHeldChatMenu: View {
         case .mute(false): \.notifications
         case .showInfo: \.info
         case .report: \.chatProblem
+        case .remove: \.leave
         }
     }
 }

@@ -491,9 +491,8 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     /// A second line of a button is read out after its title, and an icon can be before it.
     private func button(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        let exact = app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
-        guard !exact.exists else { return exact }
-        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label ENDSWITH %@", title + ", ", ", " + title)).firstMatch
+        // One search, as it runs again while a test waits. The button may not be there yet.
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@ OR label ENDSWITH %@", title, title + ", ", ", " + title)).firstMatch
     }
     
     private func open(_ sheet: Sheet, size: Size) -> XCUIApplication {

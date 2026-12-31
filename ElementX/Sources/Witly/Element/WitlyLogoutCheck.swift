@@ -191,12 +191,12 @@ final class WitlyLogoutRun {
 extension AlertInfo {
     /// The question before a logout. Messages that were never sent stand below the warning, or in place of the usual words.
     /// - Parameter unsent: From `WitlyLogoutCheck.unsentMessages(_:)`.
-    /// - Parameter other: The button beside "Log out". Cancel, unless something else helps.
+    /// - Parameter instead: A button above "Log out" for what helps instead. Cancel is always there.
     static func witlyLogOut(id: T,
                             title: String = UntranslatedL10n.screenWitlyLogoutConfirmTitle,
                             warning: String = "",
                             unsent: String?,
-                            other: AlertButton = .init(title: L10n.actionCancel, role: .cancel, action: nil),
+                            instead: AlertButton? = nil,
                             logOut: @escaping () -> Void) -> Self {
         let sentences = [warning, unsent ?? ""].filter { !$0.isEmpty }
         return .init(id: id,
@@ -204,6 +204,7 @@ extension AlertInfo {
                      message: sentences.isEmpty ? UntranslatedL10n.screenWitlyLogoutConfirmMessage : sentences.joined(separator: "\n\n"),
                      primaryButton: .init(title: unsent == nil ? UntranslatedL10n.screenWitlyAccountLogoutTitle : UntranslatedL10n.screenWitlyLogoutAnyway,
                                           role: .destructive, action: logOut),
-                     secondaryButton: other)
+                     secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil),
+                     verticalButtons: instead.map { [$0] })
     }
 }

@@ -44,6 +44,29 @@ final class WitlyChatMediaUITests: XCTestCase {
         checkSideways("chatFiles", from: "Friday set list.pdf", by: 80)
     }
     
+    // MARK: - File info
+    
+    /// The name alone, else the number, else "Unknown person".
+    func testFileInfo() {
+        for (sender, name) in [("name", "Sally Sanderson"), ("number", "+44 7700 900123"), ("unknown", "Unknown person")] {
+            let app = open("iconNames", settings: ["WITLY_ICON": "photo", "WITLY_SENDER": sender])
+            XCTAssertTrue(infoButton(in: app).waitForExistence(timeout: 20))
+            // The bar above the photo.
+            attach(app, "Photo-Bar-\(sender)")
+            XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 5), name)
+            infoButton(in: app).tap()
+            XCTAssertTrue(detailsBar(in: app).waitForExistence(timeout: 10))
+            // Until the sheet stands.
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "File-Info-\(sender)")
+            for words in ["Sent by", name, "Sent on"] {
+                XCTAssertTrue(app.staticTexts[words].firstMatch.exists, words)
+            }
+            XCTAssertTrue(app.buttons["Show in chat"].firstMatch.exists)
+            XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '@'")).firstMatch.exists)
+        }
+    }
+    
     // MARK: - A voice message
     
     /// The parts of Element's player. VoiceOver has it as one, so they are found by their place.
@@ -229,10 +252,10 @@ final class WitlyChatMediaUITests: XCTestCase {
         return item
     }
     
-    private func open(_ screen: String) -> XCUIApplication {
+    private func open(_ screen: String, settings: [String: String] = [:]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
+        app.launchEnvironment = settings.merging(["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
         return app
