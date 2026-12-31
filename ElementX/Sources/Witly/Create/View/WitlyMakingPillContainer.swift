@@ -14,6 +14,8 @@ struct WitlyMakingPillContainer: View {
         case making(WitlyCreation.ID)
         /// Everything that was made for this chat.
         case all
+        /// Everything, for whatever chat, as the pill counts it.
+        case everything
         case make(WitlyCreationDraft)
         /// "Try again", filled in.
         case again(WitlyMakeForm, from: WitlyCreation.ID)
@@ -23,6 +25,7 @@ struct WitlyMakingPillContainer: View {
             case .creation(let id): id
             case .making(let id): "making-\(id)"
             case .all: "all"
+            case .everything: "everything"
             case .make(let draft): draft.id.uuidString
             case .again(_, let id): "again-\(id)"
             }
@@ -78,7 +81,8 @@ struct WitlyMakingPillContainer: View {
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
-                WitlyMakingPill(content: content, status: assistant.making, store: store, onOpen: open, onTryAgain: tryAgain)
+                WitlyMakingPill(content: content, status: assistant.making, store: store, onOpen: open, onOpenAll: { sheet = .everything },
+                                onTryAgain: tryAgain)
                     .padding(.vertical, Self.paddingVertical)
                     .padding(.horizontal, 12)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -6).combined(with: .opacity),
@@ -154,6 +158,8 @@ struct WitlyMakingPillContainer: View {
             makingPage(id)
         case .all:
             WitlyYourCreationsScreen(assistant: assistant, roomID: chat?.roomID, openedID: nil) { self.sheet = nil }
+        case .everything:
+            WitlyYourCreationsScreen(assistant: assistant, roomID: nil, openedID: nil) { self.sheet = nil }
         case .make(let draft):
             WitlyCreateScreen(assistant: assistant, recipientName: place.name, isInChat: true, onMade: { _ in }, draft: draft)
         case .again(let form, let id):

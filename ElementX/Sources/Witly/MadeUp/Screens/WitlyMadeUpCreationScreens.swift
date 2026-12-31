@@ -10,7 +10,7 @@ extension WitlyMadeUp {
     /// As if these had been asked for on this phone, so that the pill shows them.
     static var creationMemory: WitlyCreationMemory {
         let memory = WitlyCreationMemory()
-        for creation in [readyMeme, readyPicture, runningPicture, runningVideo, failedPicture] {
+        for creation in [readyMeme, readyPicture, tallPicture, runningPicture, runningVideo, failedPicture] {
             memory.asked(for: creation.id)
         }
         return memory
@@ -243,6 +243,28 @@ final class WitlyMadeUpMakingTwoReadyScreen: WitlyMadeUpCreationReadyScreen {
     
     override var creations: [WitlyCreation] {
         [WitlyMadeUp.readyPicture, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// Three are ready, and none was opened.
+final class WitlyMadeUpMakingThreeReadyScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-three-ready"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.readyPicture, WitlyMadeUp.tallPicture, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// Two are ready, and one is still being made.
+final class WitlyMadeUpMakingThreeScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-three"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.readyPicture, WitlyMadeUp.readyMeme, WitlyMadeUp.runningVideo]
     }
 }
 

@@ -2117,6 +2117,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyMakingOpen(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_open", String(describing: p1))
     }
+    /// %1$@, open Your creations
+    internal static func screenWitlyMakingOpenAll(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_open_all", String(describing: p1))
+    }
     /// Making your %1$@
     internal static func screenWitlyMakingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_title", String(describing: p1))

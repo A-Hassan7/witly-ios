@@ -188,6 +188,8 @@
 "screen_witly_making_title" = "Making your %1$@";
 /* For VoiceOver, such as "Picture ready, open in Make". Localazy: change %x$@ -> %x$s */
 "screen_witly_making_open" = "%1$@, open in Make";
+// VoiceOver, for the words of the pill about three or more: "3 ready, open Your creations".
+"screen_witly_making_open_all" = "%1$@, open Your creations";
 /* For VoiceOver. On the screen it is "Nothing was made · Try again". */
 "screen_witly_making_failed_label" = "Nothing was made, try again in Make";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */

@@ -197,6 +197,50 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(self.pill(app, says: "Making your video").exists)
     }
     
+    func testThreeWait() {
+        let app = open("making-three-ready")
+        let words = app.buttons["3 ready, open Your creations"]
+        XCTAssertTrue(words.waitForExistence(timeout: 20))
+        let pictures = app.buttons.matching(identifier: "witly-making-picture")
+        XCTAssertEqual(pictures.count, 2)
+        // Longer than words stay otherwise.
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertTrue(words.exists)
+        attach(app, "Three-Ready")
+        
+        words.tap()
+        XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Just made"].exists)
+        attach(app, "Three-Your-Creations")
+        app.navigationBars["Your creations"].buttons.firstMatch.tap()
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "Nothing was opened yet.")
+        
+        // One goes, and the chat is back without the next one.
+        pictures.element(boundBy: 0).tap()
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(send.exists)
+        XCTAssertFalse(words.exists)
+        XCTAssertEqual(pictures.count, 2)
+        attach(app, "Three-One-Opened")
+    }
+    
+    func testThreeWithOneBeingMade() {
+        let app = open("making-three")
+        let words = app.buttons["2 ready · 1 making, open Your creations"]
+        XCTAssertTrue(words.waitForExistence(timeout: 20))
+        let pictures = app.buttons.matching(identifier: "witly-making-picture")
+        XCTAssertEqual(pictures.count, 2)
+        XCTAssertEqual(pictures.element(boundBy: 0).label, "Making your video, open in Make")
+        attach(app, "Three-One-Being-Made")
+        swipe(words, by: -60)
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(pictures.count, 0)
+    }
+    
     func testTwoAtOnce() {
         _ = pill(open("creationsMaking"), says: "Making 2")
     }

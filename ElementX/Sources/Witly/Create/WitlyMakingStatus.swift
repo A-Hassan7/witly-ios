@@ -15,14 +15,15 @@ import SwiftUI
 final class WitlyMakingStatus {
     /// How long it says in words that something is ready. Then only its picture stays.
     static let wordsStay = Duration.seconds(3)
-    /// The newest ones. The server makes no more at once.
+    /// So many show. The server makes no more at once, and of more that wait the words say how many.
     static let limit = 2
     
     enum Content: Equatable {
         /// Goes before the others, so that it isn't missed.
         case failed(WitlyCreation)
-        /// The words, and what they open. In the order in which they were asked for, whatever is ready first.
-        case words([WitlyCreation], title: String, opens: WitlyCreation)
+        /// The words, and what they open: nil for "Your creations", as more wait than show. One or two are in the order in which they were
+        /// asked for, whatever is ready first.
+        case words([WitlyCreation], title: String, opens: WitlyCreation?)
         /// Ready for a while.
         case pictures([WitlyCreation])
         
@@ -76,11 +77,12 @@ final class WitlyMakingStatus {
     
     /// Nil if there is nothing to say.
     var content: Content? {
-        let shown = Array(waiting.suffix(Self.limit))
+        let shown = waiting
         guard !shown.isEmpty else { return nil }
         if let failed = shown.first(where: isFailed) {
             return .failed(failed)
         }
+        guard shown.count <= Self.limit else { return several(shown) }
         let making = shown.filter { !isReady($0) }
         let new = shown.first { $0.id == newID }
         guard let subject = making.first ?? new else { return .pictures(shown) }
@@ -99,7 +101,7 @@ final class WitlyMakingStatus {
     /// "Already made" or "Couldn’t stop it", and what it is about. Nil once the pill doesn't show that one any more, or once one that
     /// couldn't be stopped is over.
     var notStopped: (notice: WitlyMakeForm.Notice, creation: WitlyCreation)? {
-        guard let lastNotStopped, let creation = content?.creations.first(where: { $0.id == lastNotStopped.id }),
+        guard let lastNotStopped, let creation = waiting.first(where: { $0.id == lastNotStopped.id }), !isBehindFailed,
               lastNotStopped.notice != .notCancelled || creation.isInProgress else { return nil }
         return (lastNotStopped.notice, creation)
     }
@@ -188,8 +190,31 @@ final class WitlyMakingStatus {
         return store.waiting.reversed()
     }
     
+    /// More than can show: what is being made, then what was finished last. The words stay, as only they say that there are more.
+    private func several(_ all: [WitlyCreation]) -> Content {
+        let making = all.filter { !isReady($0) }
+        let ready = all.reversed().filter(isReady).sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
+        let title = if making.isEmpty {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralReady(ready.count)
+        } else if ready.isEmpty {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralMaking(making.count)
+        } else {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralBoth(ready.count, making.count)
+        }
+        return .words(Array((making + ready).prefix(Self.limit)), title: title, opens: nil)
+    }
+    
     private func isFailed(_ creation: WitlyCreation) -> Bool {
         creation.problem != nil
+    }
+    
+    /// The pill says that another one wasn't made, and nothing of the rest.
+    private var isBehindFailed: Bool {
+        if case .failed = content {
+            true
+        } else {
+            false
+        }
     }
     
     private func gotReady(_ creation: WitlyCreation) {
