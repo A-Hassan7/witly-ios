@@ -172,6 +172,8 @@ struct WitlyInstagramLoginTests {
         ("FI.MAU.META_ACCOUNT_SUSPENDED", .accountSuspended),
         ("FI.MAU.META_AFAD_STOPPED", .expired),
         ("M_NOT_FOUND", .expired),
+        ("M_BAD_STATE", .expired),
+        ("FI.MAU.BRIDGE.LOGIN_TIMED_OUT", .expired),
         ("FI.MAU.META_CAA_FAILED", .stepFailed),
         ("FI.MAU.META_WEB_CHECKPOINT_FAILED", .stepFailed)
     ])

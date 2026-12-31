@@ -20,7 +20,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case invalidStep
     }
     
-    private let api: AGChatAPIClient
+    private let whatsAppLogin: any WitlyBridgeLoginAPI
     private let prepareBridge: @Sendable () async throws -> Void
     private let prepareInstagramBridge: @Sendable () async throws -> Void
     private let prepareSlackBridge: @Sendable () async throws -> Void
@@ -30,6 +30,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private let isSlackLoginEnabled: Bool
     private let now: @Sendable () -> Date
     private let slackCooldown: Duration
+    private let loginWaitTiming: WitlyLoginWaiter.Timing
     private let diagnostics: WitlyDiagnosticsReporter
     private let recentConnections: WitlyRecentConnections
     
@@ -44,6 +45,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private var generation = 0
     private var workTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
+    private var loginWaiter: WitlyLoginWaiter?
+    private var isInBackground = false
     
     private let actionsSubject: PassthroughSubject<WitlyOnboardingConnectViewModelAction, Never> =
         .init()
@@ -53,25 +56,27 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     
     /// `prepareBridge`/`prepareInstagramBridge`/`prepareSlackBridge` replace the real bridge deploy/poll
     /// step; `nil` uses the production controller (for Slack: one `POST`, then status reads, never a
-    /// delete). `instagramLogin` and `slackLogin` are injectable for the same reason.
+    /// delete). `whatsAppLogin`, `instagramLogin` and `slackLogin` are injectable for the same reason.
     init(witlySession: WitlySession,
          matrixDeviceID: String? = nil,
          prepareBridge: (@Sendable () async throws -> Void)? = nil,
          prepareInstagramBridge: (@Sendable () async throws -> Void)? = nil,
          prepareSlackBridge: (@Sendable () async throws -> Void)? = nil,
+         whatsAppLogin: (any WitlyBridgeLoginAPI)? = nil,
          instagramLogin: WitlyInstagramLogin? = nil,
          slackLogin: WitlySlackLogin? = nil,
          slackAccountID: (@Sendable () async -> String?)? = nil,
          isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
          now: @escaping @Sendable () -> Date = { Date() },
          slackCooldown: Duration = .seconds(30),
+         loginWaitTiming: WitlyLoginWaiter.Timing = .init(),
          diagnostics: WitlyDiagnosticsReporter = .unavailable,
          initialPlatform: WitlyConnectPlatform? = nil,
          recentConnections: WitlyRecentConnections = .init()) {
         self.recentConnections = recentConnections
         let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
         let connectController = WitlyBridgeConnectController(api: api)
-        self.api = api
+        self.whatsAppLogin = whatsAppLogin ?? api
         self.prepareBridge =
             prepareBridge ?? {
                 _ = try await connectController.ensureBridgeReady(service: .whatsapp)
@@ -90,6 +95,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         self.isSlackLoginEnabled = isSlackLoginEnabled
         self.now = now
         self.slackCooldown = slackCooldown
+        self.loginWaitTiming = loginWaitTiming
         self.diagnostics = diagnostics
         super.init(initialViewState: .init(isSlackOffered: isSlackLoginEnabled, bindings: .init()))
         
@@ -104,17 +110,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
+    /// Leaving the page ends the waiting; the login itself lives on in the bridge until it runs out.
+    isolated deinit {
+        pairingTask?.cancel()
+    }
+    
     override func process(viewAction: WitlyOnboardingConnectViewAction) {
-        switch viewAction {
-        case .shareDiagnostics:
-            shareDiagnostics()
-            return
-        case .dismissDiagnostics:
-            clearDiagnostics()
-            return
-        default:
-            break
-        }
+        guard !processWithinAttempt(viewAction) else { return }
         
         // Any new attempt or navigation drops a pending diagnostics draft.
         clearDiagnostics()
@@ -198,12 +200,32 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             clearSlackSecrets(keepEmail: false)
         case .slackSceneInvalidated:
             invalidateSlackAttempt()
-        case .shareDiagnostics, .dismissDiagnostics:
+        case .shareDiagnostics, .dismissDiagnostics, .enteredBackground, .becameActive:
             break
         }
     }
     
     // MARK: - Private
+    
+    /// The actions that leave the attempt, and a pending diagnostics draft, as they are.
+    private func processWithinAttempt(_ viewAction: WitlyOnboardingConnectViewAction) -> Bool {
+        switch viewAction {
+        case .shareDiagnostics:
+            shareDiagnostics()
+        case .dismissDiagnostics:
+            clearDiagnostics()
+        case .enteredBackground:
+            isInBackground = true
+        case .becameActive:
+            if isInBackground {
+                isInBackground = false
+                loginWaiter?.askAgainNow()
+            }
+        default:
+            return false
+        }
+        return true
+    }
     
     private func endStep(_ action: WitlyOnboardingConnectViewModelAction) {
         beginAttempt()
@@ -216,6 +238,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private func beginAttempt() -> Int {
         workTask?.cancel()
         pairingTask?.cancel()
+        loginWaiter = nil
         generation += 1
         return generation
     }
@@ -316,21 +339,19 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
         
         do {
-            var step = try await api.startBridgeLogin(service: .whatsapp, flowId: whatsAppFlowID)
+            var step = try await whatsAppLogin.startBridgeLogin(service: .whatsapp, flowId: whatsAppFlowID)
             guard isCurrent(generation) else { return }
             loginId = step.loginId
             
             if step.type == "user_input", let id = loginId {
-                step = try await api.submitBridgeLoginStep(service: .whatsapp, loginId: id, stepId: step.stepId,
-                                                           stepType: step.type, data: ["phone_number": phone])
+                step = try await whatsAppLogin.submitBridgeLoginStep(service: .whatsapp, loginId: id, stepId: step.stepId,
+                                                                     stepType: step.type, data: ["phone_number": phone])
                 guard isCurrent(generation) else { return }
                 loginId = step.loginId ?? loginId
             }
             
             try apply(step)
-            if state.phase == .pairing {
-                startPairingPoll(generation: generation)
-            }
+            waitForPairing(generation: generation, startedAt: Date())
         } catch {
             guard isCurrent(generation) else { return }
             WitlyLog.error("Failed starting WhatsApp login")
@@ -339,31 +360,52 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
-    private func startPairingPoll(generation: Int) {
+    /// Waits for `display_and_wait` until the bridge reports `complete`. Interim `display_and_wait` answers
+    /// (e.g. a refreshed code) just update the code and wait again. A request that breaks off meanwhile is
+    /// `WitlyLoginWaiter`'s to repeat.
+    private func waitForPairing(generation: Int, startedAt: Date) {
+        guard state.phase == .pairing, let loginId, let stepId = currentStep?.stepId else { return }
+        let login = whatsAppLogin
+        let waiter = currentLoginWaiter()
         pairingTask?.cancel()
-        pairingTask = Task { await pollPairing(generation: generation) }
-    }
-    
-    /// Long-polls `display_and_wait` until the bridge reports `complete`. A single loop per attempt:
-    /// interim `display_and_wait` responses (e.g. a refreshed code) just update the code and keep polling.
-    private func pollPairing(generation: Int) async {
-        let startedAt = Date()
-        
-        while isCurrent(generation), state.phase == .pairing, let loginId,
-              let stepId = currentStep?.stepId {
+        pairingTask = Task { [weak self] in
+            let result: Result<LoginStep?, Error>
             do {
-                let step = try await api.submitBridgeLoginStep(service: .whatsapp, loginId: loginId,
-                                                               stepId: stepId, stepType: "display_and_wait", data: [:])
-                guard isCurrent(generation) else { return }
-                try apply(step)
+                result = try await .success(waiter.answer {
+                    try await login.submitBridgeLoginStep(service: .whatsapp, loginId: loginId,
+                                                          stepId: stepId, stepType: "display_and_wait", data: [:])
+                } status: {
+                    try await login.bridgeStatus(service: .whatsapp)
+                })
             } catch {
-                guard isCurrent(generation) else { return }
+                result = .failure(error)
+            }
+            guard let self, isCurrent(generation) else { return }
+            
+            do {
+                if let step = try result.get() {
+                    try apply(step)
+                    waitForPairing(generation: generation, startedAt: startedAt)
+                } else {
+                    showConnected()
+                }
+            } catch {
                 WitlyLog.error("Lost the WhatsApp pairing long-poll")
                 state.errorMessage = "We didn't hear back from WhatsApp in time. Please try again."
                 reportFailure(error, stage: .bridgePairing, startedAt: startedAt)
-                return
             }
         }
+    }
+    
+    /// One for all waits of an attempt, so that its pauses and limits go on when the bridge answers with a step
+    /// to wait for again. `beginAttempt()` drops it.
+    private func currentLoginWaiter() -> WitlyLoginWaiter {
+        if let loginWaiter {
+            return loginWaiter
+        }
+        let waiter = WitlyLoginWaiter(timing: loginWaitTiming, now: now)
+        loginWaiter = waiter
+        return waiter
     }
     
     private func apply(_ step: LoginStep) throws {
@@ -766,15 +808,31 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
-    /// Long-polls while Instagram waits for the user to approve the login elsewhere.
-    private func pollInstagramApproval(_ wait: WitlyLoginWait, generation: Int) async {
-        do {
-            let progress = try await instagramLogin.wait(wait)
-            guard isCurrent(generation) else { return }
-            handleInstagram(progress, generation: generation)
-        } catch {
-            guard isCurrent(generation) else { return }
-            handleInstagramFailure(error)
+    /// Waits while Instagram waits for the user to approve the login elsewhere, mostly in its own app. That
+    /// takes Witly out of the foreground, which breaks the request off: `WitlyLoginWaiter` repeats it.
+    private func waitForInstagramApproval(_ wait: WitlyLoginWait, generation: Int) {
+        let login = instagramLogin
+        let waiter = currentLoginWaiter()
+        pairingTask?.cancel()
+        pairingTask = Task { [weak self] in
+            let result: Result<WitlyLoginProgress?, Error>
+            do {
+                result = try await .success(waiter.answer {
+                    try await login.wait(wait)
+                } status: {
+                    try await login.status()
+                })
+            } catch {
+                result = .failure(error)
+            }
+            guard let self, isCurrent(generation) else { return }
+            
+            switch result {
+            case .success(let progress):
+                handleInstagram(progress ?? .complete, generation: generation)
+            case .failure(let error):
+                handleInstagramFailure(error)
+            }
         }
     }
     
@@ -792,8 +850,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .wait(let wait):
             state.bindings.instagramPassword = ""
             state.phase = .instagramWaiting(wait)
-            pairingTask?.cancel()
-            pairingTask = Task { await pollInstagramApproval(wait, generation: generation) }
+            waitForInstagramApproval(wait, generation: generation)
         case .complete:
             clearInstagramSecrets()
             showConnected()
