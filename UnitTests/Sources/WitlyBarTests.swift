@@ -1369,9 +1369,7 @@ extension WitlyBarTests {
         try await waitUntil { search.isShown }
         try await Task.sleep(for: .milliseconds(milliseconds))
         
-        // As the page does it.
-        let coordinator = try app.searchCoordinator()
-        search.open { coordinator.onOpen("1") }
+        try app.searchCoordinator().open("1") { }
         
         try await waitUntil { app.searchStack?.stackCoordinators.last is RoomScreenCoordinator }
         try await waitUntil { window.rootViewController.map(pageCount) == 2 }
@@ -1381,7 +1379,7 @@ extension WitlyBarTests {
         #expect(search.isShown)
     }
     
-    /// The tap came too late.
+    /// Such as for a notification in the same moment as the tap.
     @available(iOS 26, *) // There is no such tab before.
     @Test
     func aChatDoesNotOpenOnceTheSearchWasLeft() async throws {
@@ -1392,13 +1390,15 @@ extension WitlyBarTests {
         let search = try app.search()
         try await waitUntil { search.isShown }
         app.tabs.selectedTab = .chats
-        try await waitUntil { !search.isShown }
+        // The search ends a moment after its tab was left.
+        #expect(search.isLeft)
         
         var hasOpened = false
-        search.open { hasOpened = true }
+        try app.searchCoordinator().open("1") { hasOpened = true }
         
         try await Task.sleep(for: .seconds(1))
         #expect(!hasOpened)
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
     }
     
     /// How many pages lie on top of each other on the screen, whatever the app thinks is open.
