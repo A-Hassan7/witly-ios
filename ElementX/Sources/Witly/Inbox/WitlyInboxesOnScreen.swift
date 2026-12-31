@@ -4,10 +4,11 @@
 //
 
 import Combine
+import QuickLook
 import SwiftUI
 
 /// Knows whether an inbox can really be seen, so that either its "No signal" or Element's "Offline" shows, never neither. A second
-/// one does the same for the names of open chats (`WitlyChatPlace`).
+/// one does the same for the names of open chats.
 ///
 /// `onAppear` and `onDisappear` don't tell: on its side, a large phone may hide the list next to a chat, and SwiftUI still
 /// counts the inbox in it as shown.
@@ -30,7 +31,8 @@ final class WitlyInboxesOnScreen {
     
     private let pause: Duration
     private var inboxes: [UUID: Inbox] = [:]
-    /// Only runs without a connection. Nothing tells when a column is hidden or comes back.
+    /// Only runs without a connection. Nothing tells when a column is hidden or comes back. With one, every inbox counts as seen: if it
+    /// went by the last look, Element's message could show for a moment when the connection goes again.
     private var looking: Task<Void, Never>?
     
     /// - Parameter pause: between two looks, and how long an inbox that has just appeared counts as seen. It may still be moving in.
@@ -52,7 +54,7 @@ final class WitlyInboxesOnScreen {
     
     private func look() {
         inboxes = inboxes.filter { $0.value.place != nil }
-        let isShownNow = inboxes.values.contains { $0.appeared.duration(to: .now) < pause || $0.place?.isSeen == true }
+        let isShownNow = inboxes.values.contains { !isOffline || $0.appeared.duration(to: .now) < pause || $0.place?.isSeen == true }
         if isShownNow != isShown.value {
             isShown.send(isShownNow)
         }
@@ -72,13 +74,21 @@ final class WitlyInboxesOnScreen {
     }
 }
 
-/// Where an inbox is in the window.
-class WitlyInboxPlace {
+/// Where an inbox, or the name of an open chat, is in the window.
+final class WitlyInboxPlace {
     weak var view: UIView?
+    private let noticesPages: Bool
+    private let isUnderCall: @MainActor () -> Bool
     
-    /// Whether at least half of its width is on the screen.
+    /// - Parameter noticesPages: whether a sheet or a page over it counts. The inbox knows that itself.
+    init(noticesPages: Bool = false, isUnderCall: @escaping @MainActor () -> Bool = { WitlyNoSignal.isUnderCall() }) {
+        self.noticesPages = noticesPages
+        self.isUnderCall = isUnderCall
+    }
+    
+    /// Whether at least half of its width is on the screen, and nothing lies over it.
     var isSeen: Bool {
-        guard let view, let window = view.window else { return false }
+        guard let view, let window = view.window, !isUnderCall(), !noticesPages || !isUnderPage else { return false }
         var seen = view.convert(view.bounds, to: window)
         let width = seen.width
         var next: UIView? = view
@@ -92,6 +102,29 @@ class WitlyInboxPlace {
             next = current.superview
         }
         return !seen.isEmpty && seen.width >= width / 2
+    }
+    
+    /// A sheet of half the height leaves the name of a chat free.
+    private var isUnderPage: Bool {
+        guard let view, let window = view.window, let root = window.rootViewController else { return false }
+        let frame = view.convert(view.bounds, to: window)
+        return Self.pages(over: root).contains { page in
+            // Not a menu or a question, which are presented too.
+            let isPage = page.presentationController is UISheetPresentationController || page is QLPreviewController
+                || [.fullScreen, .overFullScreen].contains(page.modalPresentationStyle)
+            guard isPage, !page.isBeingDismissed, let pageView = page.viewIfLoaded, pageView.window === window else { return false }
+            return pageView.convert(pageView.bounds, to: window).contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+    }
+    
+    /// Whichever controller presents them: a photo is opened from one deep inside the chat.
+    private static func pages(over controller: UIViewController) -> [UIViewController] {
+        var found = controller.children.flatMap { pages(over: $0) }
+        if let page = controller.presentedViewController, page.presentingViewController === controller {
+            found.append(page)
+            found += pages(over: page)
+        }
+        return found
     }
 }
 

@@ -311,8 +311,11 @@ enum WitlyNoSignal {
         .eraseToAnyPublisher()
     /// Whether a sheet or a page lies over Chats, which then can't say it. SwiftUI sees a change if this is read in a `body`.
     private(set) static var areChatsCovered: () -> Bool = { false }
+    /// Whether a call fills the screen. It is drawn over the app and not presented, so nothing else notices it.
+    private(set) static var isUnderCall: () -> Bool = { false }
     
-    static func watchPages<Tag>(over tabs: NavigationTabCoordinator<Tag>, and chats: NavigationSplitCoordinator?) {
+    static func watchPages<Tag>(over tabs: NavigationTabCoordinator<Tag>, and chats: NavigationSplitCoordinator?, under root: NavigationRootCoordinator? = nil) {
+        isUnderCall = { [weak root] in root?.isOverlayFullScreen == true }
         areChatsCovered = { [weak tabs, weak chats] in
             tabs?.sheetCoordinator != nil || tabs?.fullScreenCoverCoordinator != nil
                 || chats?.sheetCoordinator != nil || chats?.fullScreenCoverCoordinator != nil

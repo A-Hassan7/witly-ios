@@ -49,6 +49,21 @@ final class WitlyChatSignalUITests: XCTestCase {
         checkSheet("chat_unreachable", spoken: "WhatsApp, Server unreachable", message: "Server unreachable")
     }
     
+    /// A file opens in the same page as a photo, over everything.
+    func testAPhotoOrFileInFullWithoutAConnection() {
+        let app = open("chat_offline", chat: "files")
+        let title = findTitle(in: app)
+        XCTAssertTrue(becomesTrue(within: 15) { title.label.hasSuffix("WhatsApp, No signal") }, title.label)
+        let message = app.staticTexts["Offline"].firstMatch
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Tickets.pdf")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 10))
+        file.tap()
+        XCTAssertTrue(app.buttons["Info"].waitForExistence(timeout: 10))
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        attach(app, "Signal-File")
+    }
+    
     // MARK: - The server doesn't answer
     
     /// The chat has a pinned message, which nothing may lie over either.
@@ -142,7 +157,7 @@ final class WitlyChatSignalUITests: XCTestCase {
         return title
     }
     
-    private func open(_ screen: String, hasNewLook: Bool = true, isDark: Bool = false, textSize: String = "L", later: TimeInterval? = nil) -> XCUIApplication {
+    private func open(_ screen: String, hasNewLook: Bool = true, isDark: Bool = false, textSize: String = "L", chat: String? = nil, later: TimeInterval? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_DARK": isDark ? "1" : "0"]
@@ -150,6 +165,9 @@ final class WitlyChatSignalUITests: XCTestCase {
             for name in ["WITLY_LOOK", "WITLY_IDEA_CARD", "WITLY_INBOX", "WITLY_BAR"] {
                 app.launchEnvironment[name] = "1"
             }
+        }
+        if let chat {
+            app.launchEnvironment["WITLY_CHAT"] = chat
         }
         if let later {
             app.launchEnvironment["WITLY_LATER"] = "\(later)"

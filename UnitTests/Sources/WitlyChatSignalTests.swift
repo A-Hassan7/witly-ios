@@ -5,6 +5,7 @@
 
 import Combine
 @testable import ElementX
+import QuickLook
 import SwiftUI
 import Testing
 
@@ -97,6 +98,16 @@ struct WitlyChatSignalTests {
         #expect(chat.history == [.noSignal, nil])
     }
     
+    @Test("Catching up at any other time shows as soon as the SDK says it, which is after a second")
+    func syncWithoutAnOutage() async throws {
+        let chat = Followed(pause: .seconds(60))
+        chat.loading.send(.loading)
+        try await waitUntil { chat.connection.shown == .syncing }
+        chat.loading.send(.notLoading)
+        try await waitUntil { chat.connection.shown == nil }
+        #expect(chat.history == [nil, .syncing, nil])
+    }
+    
     @Test("A server that stops answering shows at once")
     func serverStops() async throws {
         let chat = Followed(pause: .seconds(60))
@@ -147,7 +158,7 @@ struct WitlyChatSignalTests {
     func openChat() async throws {
         let places = WitlyInboxesOnScreen(pause: .milliseconds(20))
         places.isOffline = true
-        let bar = try Bar(place: .init(), places: places)
+        let bar = try Bar(place: chatPlace(), places: places)
         #expect(places.isShown.value)
         try await settle()
         #expect(places.isShown.value)
@@ -188,18 +199,79 @@ struct WitlyChatSignalTests {
         #expect(chat.announced.isEmpty)
     }
     
+    @Test("After trouble that ended under a sheet, Element's message doesn't show for a moment when the next one starts")
+    func troubleEndsUnderASheet() async throws {
+        let chat = Followed(server: .unreachable)
+        let bar = try Bar(place: chat.connection.place, places: chat.places)
+        let sheet = UIViewController()
+        sheet.modalPresentationStyle = .overFullScreen
+        bar.root.present(sheet, animated: false)
+        try await waitUntil { !chat.places.isShown.value }
+        chat.server.send(.reachable)
+        try await waitUntil { chat.places.isShown.value }
+        sheet.dismiss(animated: false)
+        try await waitUntil { chat.connection.place.isSeen }
+        
+        var said: [Bool] = []
+        let cancellable = chat.places.isShown.sink { said.append($0) }
+        chat.server.send(.unreachable)
+        try await waitUntil { chat.connection.shown == .serverUnreachable }
+        try await settle()
+        #expect(said == [true])
+        withExtendedLifetime(cancellable) { }
+    }
+    
+    @Test("A photo that is open in full lies over the name, although something deep inside the chat presents it")
+    func photoOverTheName() async throws {
+        let chat = Followed(network: .unreachable)
+        let bar = try Bar(place: chat.connection.place, places: chat.places)
+        let presenter = UIViewController()
+        presenter.definesPresentationContext = true
+        bar.root.addChild(presenter)
+        presenter.view.frame = bar.root.view.bounds
+        bar.root.view.insertSubview(presenter.view, at: 0)
+        presenter.didMove(toParent: bar.root)
+        let photo = QLPreviewController()
+        presenter.present(photo, animated: false)
+        try await waitUntil { !chat.places.isShown.value }
+        
+        photo.dismiss(animated: false)
+        try await waitUntil { chat.places.isShown.value }
+    }
+    
+    /// Without any waiting, as other tests start apps too, and the last one that starts says whether there is a call.
+    @Test("A call that fills the screen lies over Chats and the open chat, and a small one doesn't")
+    func callOverTheApp() throws {
+        let root = NavigationRootCoordinator()
+        let tabs = NavigationTabCoordinator<Int>()
+        let bar = try Bar(place: .init(noticesPages: true))
+        WitlyNoSignal.watchPages(over: tabs, and: nil, under: root)
+        #expect(bar.view.place.isSeen)
+        
+        root.setOverlayCoordinator(Call(), presentationMode: .fullScreen)
+        #expect(!bar.view.place.isSeen)
+        root.setOverlayPresentationMode(.minimized)
+        #expect(bar.view.place.isSeen)
+        root.setOverlayPresentationMode(.fullScreen)
+        #expect(!bar.view.place.isSeen)
+        root.setOverlayCoordinator(nil)
+        #expect(bar.view.place.isSeen)
+    }
+    
     @Test("On an iPad another chat can take over the bar, and the old one then counts as gone")
     func anotherChatInTheSameBar() throws {
-        let old = WitlyChatPlace()
+        let old = chatPlace()
         let bar = try Bar(place: old)
         #expect(old.isSeen)
-        let new = WitlyChatPlace()
+        let new = chatPlace()
         bar.view.place = new
         #expect(!old.isSeen)
         #expect(new.isSeen)
     }
     
     // MARK: - Helpers
+    
+    private final class Call: CoordinatorProtocol { }
     
     private func line(_ trouble: WitlyConnectionTrouble?, platform: WitlyPlatformIdentity = .whatsapp) -> WitlyChatLine {
         .init(platform: platform, trouble: trouble)
@@ -231,7 +303,7 @@ struct WitlyChatSignalTests {
             self.loading = .init(loading)
             let spoken = Spoken()
             self.spoken = spoken
-            connection = WitlyChatConnection(places: places, pause: pause) { spoken.texts.append($0) }
+            connection = WitlyChatConnection(place: chatPlace(), places: places, pause: pause) { spoken.texts.append($0) }
             let clientProxy = ClientProxyMock(.init())
             clientProxy.homeserverReachabilityPublisher = self.server.asCurrentValuePublisher()
             clientProxy.loadingStatePublisher = self.loading.asCurrentValuePublisher()
@@ -246,7 +318,7 @@ struct WitlyChatSignalTests {
         let root = UIViewController()
         let view: WitlyChatPlaceView.PlaceView
         
-        init(place: WitlyChatPlace, places: WitlyInboxesOnScreen = .init()) throws {
+        init(place: WitlyInboxPlace, places: WitlyInboxesOnScreen = .init()) throws {
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             window = UIWindow(windowScene: scene)
             view = .init(place: place, places: places)
@@ -270,4 +342,9 @@ struct WitlyChatSignalTests {
         }
         #expect(condition())
     }
+}
+
+/// Knows nothing of the calls in other tests, which run at the same time.
+private func chatPlace() -> WitlyInboxPlace {
+    .init(noticesPages: true) { false }
 }
