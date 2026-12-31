@@ -75,6 +75,7 @@ final class WitlyIdeaCard {
                 isThinking = false
                 goDown()
             }
+            onChange?()
         }
     }
     
@@ -93,6 +94,7 @@ final class WitlyIdeaCard {
             if row != .hint {
                 isRowHintFocused = false
             }
+            changed(from: oldValue, to: row)
         }
     }
     
@@ -105,7 +107,10 @@ final class WitlyIdeaCard {
     
     /// Whether the card, its moods and the stickers stand there, and the messages make room for them. All of that starts together, a moment
     /// after the card was opened: the mascot moves first.
-    private(set) var isUp = false
+    private(set) var isUp = false {
+        didSet { changed(from: oldValue, to: isUp) }
+    }
+    
     /// Whether the card goes without shrinking into the mascot, as its words are in the field now.
     @ObservationIgnored private(set) var goesAtOnce = false
     /// From the moment an idea is chosen until the keyboard is there. Without it the messages would drop into the place of the card, and
@@ -113,30 +118,57 @@ final class WitlyIdeaCard {
     private(set) var keptRoom: KeptRoom?
     /// The same as it is now. Set by `witlyKeepsRoom(_:)`.
     @ObservationIgnored var heightBelowChat: CGFloat = 0
-    private(set) var note: Note?
+    private(set) var note: Note? {
+        didSet { changed(from: oldValue, to: note) }
+    }
+    
     /// One that came while there was no room for it, for VoiceOver to say at once.
-    private(set) var noteToSay: Note?
-    private(set) var isFieldFree = true
-    private(set) var isFieldFocused = false
+    private(set) var noteToSay: Note? {
+        didSet { changed(from: oldValue, to: noteToSay) }
+    }
+    
+    private(set) var isFieldFree = true {
+        didSet { changed(from: oldValue, to: isFieldFree) }
+    }
+    
+    private(set) var isFieldFocused = false {
+        didSet { changed(from: oldValue, to: isFieldFocused) }
+    }
+    
     /// Whether the row under the card has "Make". Only with the Make sheet: today's tool has no field for the words of a meme.
-    var offersMaking = WitlyRedesign.showsMakeSheet
+    var offersMaking = WitlyRedesign.showsMakeSheet {
+        didSet { changed(from: oldValue, to: offersMaking) }
+    }
+    
     /// Whether ideas for pictures peek out beside the card. The row has their place now, so there they show only on made-up data. The server is
     /// still asked for them, for the Make sheet.
-    var showsStickers = WitlyIdeaCard.newCardsShowStickers
+    var showsStickers = WitlyIdeaCard.newCardsShowStickers {
+        didSet { changed(from: oldValue, to: showsStickers) }
+    }
+    
     /// Changed only by the made-up app with stickers, which can't reach the card of its chat.
     static var newCardsShowStickers = false
     /// A warning about someone's identity shows above the message field. A joke next to it would make it look like one. Set by
     /// `WitlyIdeaStickersContainer`.
-    var hasWarning = false
+    var hasWarning = false {
+        didSet { changed(from: oldValue, to: hasWarning) }
+    }
+    
     /// Not in a chat that is only for reading or was replaced. No round starts there, as it costs credits and an idea has nowhere
     /// to go. Set by `witlyMessageField(_:hasField:isShown:)` too, as it can change.
     var hasField = true {
-        didSet { closeMenuWithoutField() }
+        didSet {
+            closeMenuWithoutField()
+            changed(from: oldValue, to: hasField)
+        }
     }
     
     /// Not while messages are selected. Set by `witlyMessageField(_:hasField:isShown:)`.
     var isFieldShown = true {
-        didSet { closeMenuWithoutField() }
+        didSet {
+            closeMenuWithoutField()
+            changed(from: oldValue, to: isFieldShown)
+        }
     }
     
     /// Other things between the chat and the message field.
@@ -155,22 +187,33 @@ final class WitlyIdeaCard {
     /// `witlyRoomForCard(_:)`. It doesn't change with what stands in it, even where that doesn't fit.
     var roomHeight: CGFloat? {
         willSet { waitWithoutRoom() }
+        didSet { changed(from: oldValue, to: roomHeight) }
     }
     
     /// Of the message field. Set by `witlyMessageField(_:hasField:isShown:)`. On an iPhone on its side with large text the field
     /// takes what the card leaves, two lines or one. That can't go back and forth: a lower field only allows a higher card, which
     /// leaves the field no more. But the field may stay at one line until the card closes. It doesn't change while the field is gone for a hint.
-    var fieldHeight: CGFloat = 0
+    var fieldHeight: CGFloat = 0 {
+        didSet { changed(from: oldValue, to: fieldHeight) }
+    }
+    
     /// Of the whole screen, whatever the keyboard covers. Set by `witlyRoomForCard(_:)`.
-    var phoneHeight: CGFloat?
+    var phoneHeight: CGFloat? {
+        didSet { changed(from: oldValue, to: phoneHeight) }
+    }
+    
     /// One of the five accessibility text sizes. Set by `WitlyIdeaCardArea`.
-    var hasLargestText = false
+    var hasLargestText = false {
+        didSet { changed(from: oldValue, to: hasLargestText) }
+    }
+    
     /// Set by `witlyRowAboveCard(_:_:)`.
     var rowHeights: [Neighbour: CGFloat] = [:] {
         didSet {
             if let note, let height = rowHeights[.note], height > 0, height != oldValue[.note] {
                 knownNoteHeights[note] = height
             }
+            changed(from: oldValue, to: rowHeights)
         }
     }
     
@@ -178,14 +221,25 @@ final class WitlyIdeaCard {
     /// show for that long.
     @ObservationIgnored private var knownNoteHeights: [Note: CGFloat] = [:]
     /// Of a card with one whole line of any idea of the round. Set by `WitlyIdeaCardArea`, as it depends on the text size.
-    var leastHeight: CGFloat = 48
+    var leastHeight: CGFloat = 48 {
+        didSet { changed(from: oldValue, to: leastHeight) }
+    }
+    
     /// Of a card with two whole lines of the idea that is on it, or with all of a shorter one. Beside a note it doesn't show with less, as one
     /// word of a longer idea says nothing. Set by `WitlyIdeaCardArea` as well, and nil until it is measured.
-    var leastHeightBesideNote: CGFloat?
+    var leastHeightBesideNote: CGFloat? {
+        didSet { changed(from: oldValue, to: leastHeightBesideNote) }
+    }
+    
     /// Of each note with one whole line and its button. Set by `WitlyIdeaCardArea` too.
-    var leastNoteHeights: [Note: CGFloat] = [:]
+    var leastNoteHeights: [Note: CGFloat] = [:] {
+        didSet { changed(from: oldValue, to: leastNoteHeights) }
+    }
+    
     /// An iPhone on its side, where the keyboard leaves no room for anything but the message field. Set by `WitlyIdeaCardArea` too.
-    var isOnSide = false
+    var isOnSide = false {
+        didSet { changed(from: oldValue, to: isOnSide) }
+    }
     
     /// A long idea gets at most 60% of the room above the field and about a sixth of the screen, so that some of the chat stays in sight. On
     /// an iPhone on its side that is too little for a few words of large text, so there it may go up to the top bar. The largest text sizes
@@ -321,22 +375,34 @@ final class WitlyIdeaCard {
     }
     
     /// Whether to show the hint. Element's formatting editor has one of its own.
-    private(set) var needsHint = true
+    private(set) var needsHint = true {
+        didSet { changed(from: oldValue, to: needsHint) }
+    }
+    
     var hasReplacedDraft: Bool {
         replacedDraft != nil
     }
     
     /// The user hasn't seen the idea yet. The card stays away until they tap the mascot, which has the face for it meanwhile.
-    private(set) var isWaiting = false
+    private(set) var isWaiting = false {
+        didSet { changed(from: oldValue, to: isWaiting) }
+    }
     
     /// The user has sent something after using an idea of this round, so the card has no more to offer: the others are for a message that is answered.
     /// "Get an idea" in the menu of the mascot makes a new round.
-    private(set) var isDone = false
+    private(set) var isDone = false {
+        didSet { changed(from: oldValue, to: isDone) }
+    }
     
     /// "AI credits are running low", for a moment.
-    private(set) var saysCreditsAreLow = false
+    private(set) var saysCreditsAreLow = false {
+        didSet { changed(from: oldValue, to: saysCreditsAreLow) }
+    }
+    
     /// Of that line, with the space around it. Set by `WitlyIdeaCardArea`, before it shows.
-    var lowCreditsHeight: CGFloat = 66
+    var lowCreditsHeight: CGFloat = 66 {
+        didSet { changed(from: oldValue, to: lowCreditsHeight) }
+    }
     
     /// Whether it has its place above the card now.
     var isLowCreditsLineThere: Bool {
@@ -354,7 +420,10 @@ final class WitlyIdeaCard {
     }
     
     /// Whether the menu of the mascot is there, in place of the card. An idea that comes meanwhile waits.
-    private(set) var isMenuShown = false
+    private(set) var isMenuShown = false {
+        didSet { changed(from: oldValue, to: isMenuShown) }
+    }
+    
     let menuSlide = WitlyMenuSlide()
     /// The middle of the mascot on the screen, for the tip of its menu.
     var mascotX: CGFloat?
@@ -364,6 +433,8 @@ final class WitlyIdeaCard {
     
     /// The card comes up, by itself or after a tap.
     @ObservationIgnored var onOpen: (() -> Void)?
+    /// Something that the views of the card go by has changed, and has its new value already.
+    @ObservationIgnored var onChange: (() -> Void)?
     /// An idea was put into the field, or taken back with Undo.
     @ObservationIgnored var onUse: ((Bool) -> Void)?
     
@@ -375,7 +446,9 @@ final class WitlyIdeaCard {
     /// How the mascot in the field moves.
     @ObservationIgnored let lively = WitlyLivelyDirector()
     /// Whether there is anything in the field, also a space.
-    private(set) var hasDraft = false
+    private(set) var hasDraft = false {
+        didSet { changed(from: oldValue, to: hasDraft) }
+    }
     
     /// The words left the field a moment ago.
     var hasJustSent: Bool {
@@ -384,7 +457,10 @@ final class WitlyIdeaCard {
     
     @ObservationIgnored private var emptiedAt: ContinuousClock.Instant?
     /// For as long as it can be brought back.
-    private var replacedDraft: Draft?
+    private var replacedDraft: Draft? {
+        didSet { changed(from: oldValue != nil, to: replacedDraft != nil) }
+    }
+    
     @ObservationIgnored private var replacedDraftTask: Task<Void, Never>?
     /// The idea that is in the field now, as the field has it.
     @ObservationIgnored private var insertedText: String?
@@ -524,6 +600,14 @@ final class WitlyIdeaCard {
         onOpen?()
         isOpen = true
         isThinking = true
+    }
+    
+    /// Observation tells a view only once, and before the value is there. When one change moves and another in the same turn doesn't, the view
+    /// can be drawn in between with the old value, and nothing would tell it again.
+    private func changed<Value: Equatable>(from oldValue: Value, to value: Value) {
+        if value != oldValue {
+            onChange?()
+        }
     }
     
     func show(_ row: Row) {

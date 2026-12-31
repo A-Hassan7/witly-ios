@@ -18,8 +18,7 @@ struct WitlyDubRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
-    /// What is in it, from whoever draws the card, so that the two can't show different states. The card alone is always the same object,
-    /// and SwiftUI may leave out a row whose values haven't changed.
+    /// What is in it, from whoever draws the card, so that the two can't show different states.
     let row: WitlyIdeaCard.Row
     let isNarrow: Bool
     
