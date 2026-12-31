@@ -24,6 +24,7 @@ struct WitlyChatPinsScreen: View {
                 }
             } else {
                 TimelineView(timelineContext: timelineContext)
+                    .background { WitlyChatWallpaper() }
                     .safeAreaInset(edge: .top, spacing: 0) {
                         WitlyBoardHeading(title: UntranslatedL10n.screenWitlyChatPinsMessage)
                             .frame(maxWidth: .infinity, alignment: .leading)

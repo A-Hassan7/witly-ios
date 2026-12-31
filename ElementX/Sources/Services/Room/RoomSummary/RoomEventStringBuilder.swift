@@ -21,6 +21,11 @@ nonisolated struct RoomEventStringBuilder {
     }
     
     func buildAttributedString(for content: TimelineItemContent, sender: TimelineItemSender, isOutgoing: Bool) -> AttributedString? {
+        // WITLY SEAM (hidden rows)
+        if WitlyTimelineRules(ownUserID: stateEventStringBuilder.userID).hides(content, from: sender.id) {
+            return nil
+        }
+        
         let displayName = sender.disambiguatedDisplayName ?? sender.id
         
         switch content {
