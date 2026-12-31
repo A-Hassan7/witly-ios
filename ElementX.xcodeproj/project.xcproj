@@ -4090,6 +4090,7 @@
                   "kind": "group",
                   "path": "Redesign",
                   "children": [
+                    { "path": "WitlyDevOnly.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyDevSwitches.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRedesign.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTab.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5064,6 +5065,7 @@
             { "path": "WitlyCreationPriceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyDevicesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyDevOnlyTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyDevSwitchesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyElementWordsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyEmptyInboxTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

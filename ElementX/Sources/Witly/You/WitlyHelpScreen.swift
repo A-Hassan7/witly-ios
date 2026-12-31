@@ -10,10 +10,12 @@ import SwiftUI
 struct WitlyHelpScreen: View {
     let appSettings: AppSettings
     let canReport: Bool
+    /// Whether seven taps on the version show Developer options.
+    var hasDeveloperOptions = WitlyDevOnly.showsDeveloperOptions
     var version = "\(InfoPlistReader.main.bundleShortVersionString) (\(InfoPlistReader.main.bundleVersion))"
     let onOpen: (WitlySetting) -> Void
     
-    @State private var hasDeveloperOptions = false
+    @State private var showsDeveloperOptions = false
     @State private var isTestingNotePresented = false
     
     var body: some View {
@@ -28,13 +30,13 @@ struct WitlyHelpScreen: View {
             }
             WitlyBoardGroup {
                 WitlyBoardRow(icon: .compound(\.info), title: UntranslatedL10n.screenWitlySettingsVersion, value: version)
-                    .onTapGesture(count: 7) { appSettings.developerOptionsEnabled.toggle() }
-                if hasDeveloperOptions {
+                    .witlyDeveloperOptionsTaps(isOn: hasDeveloperOptions) { appSettings.developerOptionsEnabled.toggle() }
+                if hasDeveloperOptions, showsDeveloperOptions {
                     row(.developerOptions)
                 }
             }
         }
-        .onReceive(appSettings.developerOptionsEnabledPublisher) { hasDeveloperOptions = $0 }
+        .onReceive(appSettings.developerOptionsEnabledPublisher) { showsDeveloperOptions = $0 }
         .sheet(isPresented: $isTestingNotePresented) { WitlyTestingNote() }
     }
     
