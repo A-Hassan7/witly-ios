@@ -64,6 +64,22 @@ struct WitlyDevOnlyTests {
         #expect(!WitlyDevOnly.showsCalls)
     }
     
+    @Test("No chat in a list has the sign of a call, and nothing else about it changes", arguments: [CallIntent.audio, .video])
+    func list(intent: CallIntent) throws {
+        let chat = Self.chatWithCall(intent)
+        #expect(HomeScreenRoom(summary: chat).badges.callBadgeType == (intent == .audio ? .voice : .video))
+        
+        let witlyDev = try #require([chat].witlyCustomerRooms(showsCalls: true).first)
+        #expect(Self.fields(witlyDev) == Self.fields(chat))
+        
+        let normalApp = try #require([chat].witlyCustomerRooms.first)
+        #expect(HomeScreenRoom(summary: normalApp).badges.callBadgeType == .none)
+        var expected = Self.fields(chat)
+        expected["hasOngoingCall"] = "false"
+        expected["activeCallIntent"] = "nil"
+        #expect(Self.fields(normalApp) == expected)
+    }
+    
     // MARK: - Developer options
     
     @Test("Also not for somebody who had them before the update")
@@ -90,6 +106,41 @@ struct WitlyDevOnlyTests {
         
         parameters.hasDeveloperOptions = true
         #expect(!WitlyBoardCoordinator(parameters: parameters).hiddenSettings.contains(.developerOptions))
+    }
+    
+    // MARK: - Private
+    
+    /// Nothing in it is what a summary has by default, so that a field which gets lost shows.
+    private static func chatWithCall(_ intent: CallIntent) -> RoomSummary {
+        RoomSummary(room: RoomSDKMock(.init()),
+                    id: "!call:example.com",
+                    joinRequestType: .knock,
+                    isJoined: true,
+                    name: "Family",
+                    isDirect: true,
+                    isSpace: true,
+                    avatarURL: "mxc://example.com/picture",
+                    heroes: [.init(userID: "@ines:example.com", displayName: "Ines")],
+                    activeMembersCount: 2,
+                    lastMessage: AttributedString("Hello"),
+                    lastMessageDate: .mock,
+                    lastMessageState: .failed,
+                    unreadMessagesCount: 3,
+                    unreadMentionsCount: 4,
+                    unreadNotificationsCount: 5,
+                    notificationMode: .mute,
+                    canonicalAlias: "#family:example.com",
+                    alternativeAliases: ["#home:example.com"],
+                    hasOngoingCall: true,
+                    activeCallIntent: intent,
+                    isMarkedUnread: true,
+                    isFavourite: true,
+                    isTombstoned: true,
+                    platform: .whatsapp)
+    }
+    
+    private static func fields(_ summary: RoomSummary) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: Mirror(reflecting: summary).children.map { ($0.label ?? "", String(describing: $0.value)) })
     }
 }
 #endif

@@ -64,13 +64,13 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Lets you take photos and videos, join video calls and scan QR codes.</string>
+	<string>Lets you take photos and videos to send, and pictures for your profile and groups.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Lets you unlock Witly, open What Witly knows and show your recovery code.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lets Ask Witly use your rough area for local answers, if you turn that on.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Lets you record voice messages, film videos with sound and join calls.</string>
+	<string>Lets you record voice messages and film videos with sound.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>This lets you save images and videos to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -90,7 +90,6 @@
 		<string>audio</string>
 		<string>fetch</string>
 		<string>processing</string>
-		<string>voip</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

@@ -102,19 +102,19 @@ targets:
           INSendMessageIntent,
           INStartCallIntent,
         ]
-        NSCameraUsageDescription: Lets you take photos and videos, join video calls and scan QR codes.
-        NSMicrophoneUsageDescription: Lets you record voice messages, film videos with sound and join calls.
+        # These two count in every language, and Witly Dev has its own (Components/Variants/WitlyDev/witly-dev.yml).
+        NSCameraUsageDescription: Lets you take photos and videos to send, and pictures for your profile and groups.
+        NSMicrophoneUsageDescription: Lets you record voice messages and film videos with sound.
         NSPhotoLibraryAddUsageDescription: This lets you save images and videos to your photo library.
         # Only asked for when the new + menu opens (WitlyPlusMenu.swift).
         NSPhotoLibraryUsageDescription: See your recent photos when you tap + in a chat. Only the ones you pick get sent.
         NSLocationWhenInUseUsageDescription: Lets Ask Witly use your rough area for local answers, if you turn that on.
         NSFaceIDUsageDescription: Lets you unlock Witly, open What Witly knows and show your recovery code.
-        # No "location", see WitlyLocationSharing.
+        # No "location", see WitlyLocationSharing. No "voip": only Witly Dev has calls, and adds it.
         UIBackgroundModes: [
           audio,
           fetch,
-          processing,
-          voip
+          processing
         ]
         BGTaskSchedulerPermittedIdentifiers: [
           io.element.elementx.background.refresh,
@@ -300,6 +300,8 @@ targets:
     - path: ../../Components/Secrets/Secrets.swift
     - path: ../Resources
     - path: ../SupportingFiles
+      excludes:
+        - Info.plist # Named under `info`. Witly Dev has another one, and this one would be a resource there.
     - path: ../../Tools/Scripts/Templates/SimpleScreenExample/ElementX
     - path: ../../Components/DevelopmentAssets/Media
     
