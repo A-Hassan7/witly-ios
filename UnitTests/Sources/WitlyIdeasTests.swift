@@ -1175,6 +1175,28 @@ extension WitlyIdeasTests {
         #expect(!viewModel.isPopularPresented)
     }
     
+    @Test("Without an answer at the start, opening the menu of the held mascot asks again what can be made, and only until it is known")
+    func makeSomethingAfterStartingOffline() async throws {
+        let server = MakingServer()
+        await server.loseLists()
+        let assistant = makeAssistant(creationService: server)
+        await assistant.refresh()
+        let viewModel = makeViewModel(assistant: assistant, ideaCard: .init(composer: composer.context))
+        #expect(viewModel.mascotCardRows == [.chat, .ask])
+        
+        await server.loseLists(false)
+        viewModel.openMascotCard()
+        try await waitUntil { viewModel.mascotCardRows == [.make, .chat, .ask] }
+        #expect(viewModel.ideaCard?.isMenuShown == true, "It joins the open menu")
+        #expect(await server.listCount == 2)
+        
+        viewModel.ideaCard?.closeMenu()
+        viewModel.openMascotCard()
+        #expect(viewModel.ideaCard?.isMenuShown == true)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await server.listCount == 2, "It is known")
+    }
+    
     // MARK: - Helpers
     
     private actor Counted {
@@ -1226,9 +1248,10 @@ extension WitlyIdeasTests {
         return viewModel
     }
     
-    private func makeAssistant(kinds: [WitlyMakeKind]? = nil, counts: WitlyIdeaCounts = .init(), popular: WitlyPopular = .init()) -> WitlyAssistant {
+    private func makeAssistant(kinds: [WitlyMakeKind]? = nil, counts: WitlyIdeaCounts = .init(), popular: WitlyPopular = .init(),
+                               creationService: WitlyCreationServiceProtocol? = nil) -> WitlyAssistant {
         WitlyAssistant(askService: WitlyPreviewAskService(),
-                       creationService: WitlyPreviewCreationService(creations: [], makeKinds: kinds),
+                       creationService: creationService ?? WitlyPreviewCreationService(creations: [], makeKinds: kinds),
                        historyService: WitlyPreviewAskHistoryService(),
                        loadCredits: { throw CancellationError() },
                        sources: WitlyPreviewSourceLoader(),

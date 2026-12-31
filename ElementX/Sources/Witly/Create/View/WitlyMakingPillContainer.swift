@@ -79,11 +79,7 @@ struct WitlyMakingPillContainer: View {
         .onReceive(assistant.actions) { _ in sheet = nil }
         .onAppear { isOnScreen = true }
         .onDisappear { isOnScreen = false }
-        .task {
-            if !store.hasLoaded {
-                await store.refresh()
-            }
-        }
+        .task { await store.loadIfNeeded() }
     }
     
     // MARK: - Private
