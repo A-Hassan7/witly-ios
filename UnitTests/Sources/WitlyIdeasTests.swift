@@ -1653,6 +1653,31 @@ extension WitlyIdeasTests {
         #expect(viewModel.state.ideas.isEmpty)
     }
     
+    @Test("But not once there is a newer message: the user's own, or anybody's while they reply to one", arguments: [true, false])
+    func askedIdeaGoesWithNewRepliesAfterAMessage(isOwn: Bool) async throws {
+        let old = message("$1", at: 50)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.offersMaking = true
+        let viewModel = makeViewModel(timelineController: timeline, ideaCard: card)
+        if isOwn {
+            viewModel.generate()
+        } else {
+            viewModel.suggestReply(toEventID: "$1")
+        }
+        try await waitUntil { viewModel.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
+        IdeasURLProtocol.server.askedIdeas = [Self.meme("i1")]
+        viewModel.make(.meme)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(viewModel.state.ideas.map(\.id) == ["i1"])
+        
+        update(timeline, [old, message("$2", at: 100, isOutgoing: isOwn)])
+        #expect(viewModel.state.ideas.map(\.id) == ["i1"], "It stays with its replies")
+        viewModel.generate()
+        #expect(viewModel.state.ideas.isEmpty)
+        viewModel.stop()
+    }
+    
     /// The replies are there, and Witly still looks beside them.
     private func roundWithLookOnItsWay(_ ideas: [String], _ assistant: WitlyAssistant = .inert()) async throws -> WitlyRoomSuggestionsViewModel {
         IdeasURLProtocol.server.ideas = ideas

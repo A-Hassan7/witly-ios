@@ -23,6 +23,8 @@ class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
         /// New replies in all moods are being made, and never come.
         case again
         case make
+        /// The same with the prices and the credits there already, as in the app some time after its start.
+        case makeLoaded
         case hint
         /// The user put it away again.
         case away
@@ -156,6 +158,16 @@ class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
     /// With the popular memes and GIFs, for the third picture on the Make sheet.
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(WitlyMadeUp.popularAnswers) { $1 }
+    }
+}
+
+final class WitlyMadeUpDubMakeLoadedScreen: WitlyMadeUpDubMakeScreen {
+    override class var name: String {
+        "dubMakeLoaded"
+    }
+    
+    override var shown: Case {
+        .makeLoaded
     }
 }
 
@@ -347,6 +359,9 @@ private struct WitlyMadeUpDubView: View {
                 suggestions.moodTapped(mood)
             }
         case .make:
+            await open(.make)
+        case .makeLoaded:
+            await suggestions.assistant.refresh()
             await open(.make)
         case .hint:
             await open(.hint)

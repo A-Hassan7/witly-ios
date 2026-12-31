@@ -21,6 +21,11 @@ nonisolated struct WitlyMakeRoom: Equatable, Sendable {
         width < 351
     }
     
+    /// All of a page scrolls then, with its title and what is below the form.
+    static func scrollsWhole(_ dynamicTypeSize: DynamicTypeSize, _ verticalSizeClass: UserInterfaceSizeClass?) -> Bool {
+        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+    }
+    
     @MainActor static var current: WitlyMakeRoom {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
@@ -52,7 +57,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     private var scrollsWhole: Bool {
-        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+        WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
     }
     
     /// The keyboard takes the place of the home indicator, so then iOS adds nothing.
