@@ -934,7 +934,8 @@ struct WitlyBarTests {
         try await app.openFoundChat("1")
         
         app.flow.clearRoute(animated: true)
-        #expect(!search.isShown)
+        // The page behind the chat can still appear for a moment.
+        try await waitUntil { !search.isShown }
         if milliseconds > 0 {
             try await Task.sleep(for: .milliseconds(milliseconds))
         }
