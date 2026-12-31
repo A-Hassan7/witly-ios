@@ -453,7 +453,7 @@ final class WitlySlowDragUITests: XCTestCase {
     /// It is 44 high, and a finger that goes up by more than 32 puts it away.
     private func checkPill(_ screen: String, says title: String) {
         var pill = Sheet(screen: screen, title: title, environment: ["WITLY_CREATIONS": "1", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1"],
-                         distances: [18, -18])
+                         distances: [20, -20])
         checkSlowDrag(pill, from: title)
         // The narrowest of them is as wide as it is high.
         pill.isSideways = true
