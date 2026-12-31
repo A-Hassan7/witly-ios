@@ -87,14 +87,15 @@ struct WitlyBoardScreen: View {
                 Spacer(minLength: 0)
                 findButton()
             }
-            .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
+            .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
             VStack(alignment: .leading, spacing: 6) {
                 title
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
+                    .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
                 findButton(isWide: true)
             }
         }
+        // Part of the margin above.
         .padding(.horizontal, 2)
     }
     
