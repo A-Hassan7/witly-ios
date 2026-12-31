@@ -61,21 +61,55 @@ struct WitlyLocationSharingTests {
         }
     }
     
+    /// As after an update from a version that offered it. The first chat's server is slow, and a position arrives meanwhile.
     @Test
-    func aShareFromBeforeIsStoppedAndNothingRunsInTheBackground() async {
+    func sharesFromBeforeAreAllStoppedWithoutAPosition() async throws {
+        let userSettings = UserSettings.mock()
+        let clientProxy = ClientProxyMock(.init())
+        var rooms: [String: JoinedRoomProxyMock] = [:]
+        for roomID in ["!one:example.com", "!two:example.com", "!three:example.com"] {
+            let room = JoinedRoomProxyMock(.init(id: roomID))
+            room.sendLiveLocationGeoURIReturnValue = .success(())
+            rooms[roomID] = room
+            userSettings.account.liveLocationSharingSessionsByRoomID[roomID] = .init(eventID: "$\(roomID)", expirationDate: .now.addingTimeInterval(3600))
+        }
+        clientProxy.roomForIdentifierClosure = { [rooms] roomID in rooms[roomID].map { .joined($0) } }
+        
         let locationManager = CLLocationManagerMock(.init(authorizationStatus: .authorizedAlways, accuracyAuthorization: .fullAccuracy))
         let manager = LiveLocationManager(appSettings: AppSettings.volatile(), locationManager: locationManager)
         #expect(!locationManager.allowsBackgroundLocationUpdates)
+        for room in rooms.values {
+            room.stopLiveLocationShareClosure = {
+                manager.locationManager(CLLocationManager(), didUpdateLocations: [CLLocation(latitude: 51.5, longitude: -0.1)])
+                try? await Task.sleep(for: .milliseconds(50))
+                return .success(())
+            }
+        }
         
+        let service = LiveLocationService(clientProxy: clientProxy, userSettings: userSettings)
+        #expect(service.isSharingPublisher.value)
+        let stopped = deferFulfillment(service.isSharingPublisher) { !$0 }
+        manager.add(service)
+        try await stopped.fulfill()
+        // The last chat is forgotten before its server is told.
+        try await Task.sleep(for: .milliseconds(200))
+        
+        for (roomID, room) in rooms {
+            #expect(room.stopLiveLocationShareCallsCount == 1, "\(roomID)")
+            #expect(!room.sendLiveLocationGeoURICalled, "\(roomID)")
+        }
+        #expect(userSettings.account.liveLocationSharingSessionsByRoomID.isEmpty)
+        #expect(!locationManager.startUpdatingLocationCalled)
+    }
+    
+    @Test
+    func alwaysIsNeverAskedFor() {
+        let locationManager = CLLocationManagerMock(.init(authorizationStatus: .authorizedWhenInUse, accuracyAuthorization: .fullAccuracy))
+        let manager = LiveLocationManager(appSettings: AppSettings.volatile(), locationManager: locationManager)
         let actions = PassthroughSubject<LiveLocationServiceAction, Never>()
         let service = LiveLocationServiceMock(.init(userID: "@priya:example.com"))
-        service.isSharingPublisher = CurrentValueSubject<Bool, Never>(false).asCurrentValuePublisher()
         service.actionsPublisher = actions.eraseToAnyPublisher()
-        
-        await waitForConfirmation { confirm in
-            service.stopAllLiveLocationsClosure = { confirm() }
-            manager.add(service)
-        }
+        manager.add(service)
         
         actions.send(.requestAlwaysAuthorization)
         #expect(!locationManager.requestAlwaysAuthorizationCalled)

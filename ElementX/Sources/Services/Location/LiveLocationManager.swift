@@ -23,7 +23,8 @@ final class LiveLocationManager: NSObject, LiveLocationManagerProtocol, CLLocati
     private var lastLocation: CLLocationCoordinate2D?
     
     private var isAnyAccountSharing: Bool {
-        services.values.contains { $0.isSharingPublisher.value }
+        // WITLY SEAM (no-location): a share left from an earlier version is only stopped.
+        witlyIsOffered && services.values.contains { $0.isSharingPublisher.value }
     }
     
     /// WITLY SEAM (no-location)
@@ -110,7 +111,7 @@ final class LiveLocationManager: NSObject, LiveLocationManagerProtocol, CLLocati
     }
     
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let coordinate = locations.last?.coordinate else { return }
+        guard witlyIsOffered, let coordinate = locations.last?.coordinate else { return }
         
         MXLog.verbose("Received location update via delegate, sending to rooms")
         lastLocation = coordinate

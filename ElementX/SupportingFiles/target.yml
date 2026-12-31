@@ -107,7 +107,7 @@ targets:
         NSPhotoLibraryAddUsageDescription: This lets you save images and videos to your photo library.
         # Only asked for when the new + menu opens (WitlyPlusMenu.swift).
         NSPhotoLibraryUsageDescription: See your recent photos when you tap + in a chat. Only the ones you pick get sent.
-        NSLocationWhenInUseUsageDescription: Grant location access so that $(APP_DISPLAY_NAME) can share your location, or find results near you if you turn that on.
+        NSLocationWhenInUseUsageDescription: Lets Ask Witly use your rough area for local answers, if you turn that on.
         NSFaceIDUsageDescription: Face ID is used to access your app.
         # No "location", see WitlyLocationSharing.
         UIBackgroundModes: [

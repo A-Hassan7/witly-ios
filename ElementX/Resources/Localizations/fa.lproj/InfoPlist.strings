@@ -1,5 +1,5 @@
 "NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "از Face ID برای دسترسی به حسابتان استفاده می‌شود.";
-"NSLocationWhenInUseUsageDescription" = "این به شما امکان می‌دهد مکان فعلی یا مکان‌های نزدیک خود را در چت‌ها ارسال کنید.";
+"NSLocationWhenInUseUsageDescription" = "Lets Ask Witly use your rough area for local answers, if you turn that on.";
 "NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
 "NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

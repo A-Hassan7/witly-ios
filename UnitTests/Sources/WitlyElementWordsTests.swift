@@ -106,7 +106,8 @@ struct WitlyElementWordsTests {
     /// Approved by the owner, word for word, and in English in every language until they are translated.
     @Test(arguments: [("NSPhotoLibraryUsageDescription", "See your recent photos when you tap + in a chat. Only the ones you pick get sent."),
                       ("NSMicrophoneUsageDescription", "Lets you record voice messages, film videos with sound and join calls."),
-                      ("NSCameraUsageDescription", "Lets you take photos and videos, join video calls and scan QR codes.")])
+                      ("NSCameraUsageDescription", "Lets you take photos and videos, join video calls and scan QR codes."),
+                      ("NSLocationWhenInUseUsageDescription", "Lets Ask Witly use your rough area for local answers, if you turn that on.")])
     func thePermissionQuestionsAreOurs(key: String, text: String) {
         #expect(Bundle.app.infoDictionary?[key] as? String == text)
         for language in Bundle.app.localizations {
