@@ -113,7 +113,8 @@ struct WitlyAskPage: View {
     var isNoticeAnimated: Bool {
         guard !conversation.isAnswering else { return false }
         return switch conversation.entries.last?.content {
-        case .problem(let error): error == .outOfCredits
+        case .problem(.outOfCredits), .problem(.helpLimit): true
+        case .problem: false
         default: true
         }
     }
@@ -406,6 +407,13 @@ struct WitlyAskPage: View {
         }
     }
     
+    var usedUpWords: WitlyAskUsedUpWords {
+        .init(title: UntranslatedL10n.screenWitlyAskNoCreditsTitle,
+              message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyAskNoCreditsMessageDate($0) }
+                  ?? UntranslatedL10n.screenWitlyAskNoCreditsMessage,
+              credits: assistant.credits)
+    }
+    
     /// What stays until it is over, below the latest answer.
     @ViewBuilder
     private var notices: some View {
@@ -414,10 +422,12 @@ struct WitlyAskPage: View {
                             actionTitle: L10n.actionTryAgain, action: conversation.send)
                 .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { hasNoticeHeight = $0 }
         } else if assistant.credits.isUsedUp {
-            WitlyQuietState(.doze, title: UntranslatedL10n.screenWitlyAskNoCreditsTitle,
-                            message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyAskNoCreditsMessageDate($0) }
-                                ?? UntranslatedL10n.screenWitlyAskNoCreditsMessage,
-                            isAnimated: isNoticeAnimated, actionTitle: UntranslatedL10n.screenWitlyCreditsAction) { assistant.actions.send(.showCredits) }
+            let words = usedUpWords
+            let isAnimated = isNoticeAnimated
+            SwiftUI.TimelineView(.everyMinute) { time in
+                WitlyQuietState(.doze, title: words.at(time.date).title, message: words.at(time.date).message,
+                                isAnimated: isAnimated, actionTitle: UntranslatedL10n.screenWitlyCreditsAction) { assistant.actions.send(.showCredits) }
+            }
         } else if assistant.credits.isNearlyUsedUp, !conversation.isAnswering {
             WitlyAskNote(title: UntranslatedL10n.screenWitlyCreditsNearlyUsedUpTitle,
                          message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsNearlyUsedUpMessage($0) })
@@ -488,7 +498,7 @@ struct WitlyAskPage: View {
         case .offline:
             WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, isAnimated: isAnimated,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
-        case .outOfCredits, .ended:
+        case .outOfCredits, .helpLimit, .ended:
             // Shown below, for as long as it is so.
             EmptyView()
         }

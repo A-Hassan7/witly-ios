@@ -607,9 +607,18 @@ final class WitlyAskConversation {
             isUnavailable = true
         }
         Task { [credits] in
-            if error == .outOfCredits {
+            switch error {
+            case .helpLimit(let limit):
+                credits.requestWasRefused(helpLimit: limit)
+                AccessibilityNotification.Announcement("\(limit.title). \(limit.message(at: .now))").post()
+            case .outOfCredits:
+                // The server would have said that today's free questions are used up.
+                credits.helpWasPossible()
                 credits.requestWasRefused()
-            } else {
+            case nil:
+                credits.helpWasPossible()
+                await credits.refresh()
+            default:
                 await credits.refresh()
             }
         }

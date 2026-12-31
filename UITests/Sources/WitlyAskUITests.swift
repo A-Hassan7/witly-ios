@@ -120,6 +120,24 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(credits.exists, "You is at its first page")
     }
     
+    /// Someone without credits asks one more free question about Witly than there are in a day.
+    func testAfterTheLastFreeQuestionTheCardSaysWhenThereAreMore() {
+        let app = launch("askTabHelpLimit")
+        let hint = text("You can still ask how Witly works.", in: app)
+        XCTAssertTrue(hint.waitForExistence(timeout: 20), "Nobody would know that help is free")
+        attach(app, "Free-Help-Hint")
+        
+        ask(in: app)
+        XCTAssertTrue(text("That’s today’s 30 free help questions", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(text("You’ll get 30 more", in: app).exists)
+        XCTAssertFalse(text("Out of AI credits", in: app).exists, "The day the credits come back is weeks away")
+        XCTAssertFalse(hint.exists)
+        attach(app, "Free-Help-Used-Up")
+        
+        app.buttons["See credits"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5))
+    }
+    
     func testATapOnYouLeavesTheCreditsForYou() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only an iPad has the bar on this page")
         let app = launch("askTabNoCredits")

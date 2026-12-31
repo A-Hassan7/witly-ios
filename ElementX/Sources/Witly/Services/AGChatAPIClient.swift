@@ -38,6 +38,8 @@ nonisolated struct AGChatAPIError: Error, Sendable {
     var code: String?
     /// The price to agree to first, with the code `price_first`.
     var price: WitlyCreationPrice?
+    /// Today's free questions about Witly are used up (`detail.daily_limit`).
+    var helpLimit: WitlyHelpLimit?
 }
 
 // MARK: - Installation sessions (P0: per-device Matrix sessions)
@@ -158,12 +160,15 @@ nonisolated struct WitlyCreditsResponse: Sendable, Codable, Equatable {
     /// When the allowance was last refilled, and how often it is: "month" or "day".
     var lastResetAt: Date?
     var resetPeriod: String?
+    /// Whether this server answers questions about Witly itself, for free. An older one doesn't say.
+    var helpAnswers: Bool?
     
     enum CodingKeys: String, CodingKey {
         case tokensRemaining = "tokens_remaining"
         case tokensAllocated = "tokens_allocated"
         case lastResetAt = "last_reset_at"
         case resetPeriod = "reset_period"
+        case helpAnswers = "help_answers"
     }
 }
 
@@ -661,7 +666,8 @@ nonisolated struct AGChatAPIClient: Sendable {
             WitlyLog.warning(path.contains("/login")
                 ? "← \(http.statusCode) \(method) \(loggedPath)"
                 : "← \(http.statusCode) \(method) \(loggedPath): \(detail)")
-            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data), price: extractPrice(data))
+            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data), price: extractPrice(data),
+                                 helpLimit: extractHelpLimit(data))
         }
         
         return (data, http.statusCode)
@@ -706,6 +712,17 @@ nonisolated struct AGChatAPIClient: Sendable {
             let detail: WitlyCreationPrice
         }
         return try? JSONDecoder().decode(Refusal.self, from: data).detail
+    }
+    
+    private func extractHelpLimit(_ data: Data) -> WitlyHelpLimit? {
+        struct Refusal: Decodable {
+            struct Detail: Decodable {
+                let daily_limit: WitlyHelpLimit
+            }
+            
+            let detail: Detail
+        }
+        return try? Self.jsonDecoder.decode(Refusal.self, from: data).detail.daily_limit
     }
     
     private func extractDetail(_ data: Data, fallback: String) -> String {

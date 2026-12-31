@@ -251,6 +251,17 @@ final class WitlyMadeUpAskNoCreditsScreen: WitlyMadeUpAskScreen {
     }
 }
 
+/// The same after the last free question about Witly today.
+final class WitlyMadeUpAskHelpLimitScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-help-limit"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .helpLimit
+    }
+}
+
 /// A second question without a connection, below an answer that fills the screen.
 final class WitlyMadeUpAskOfflineLaterScreen: WitlyMadeUpAskScreen {
     override class var name: String {
@@ -339,7 +350,7 @@ final class WitlyMadeUpAskDraftReplacedScreen: WitlyMadeUpAskScreen {
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
         case empty, recent, menu, chat, thinking, answer, list, web, sources, general, greeting, message, help, area, make, makeTyping, past, noPast, busy, failed
-        case notReady, offline, offlineLater, noCredits, draftReplaced, ended
+        case notReady, offline, offlineLater, noCredits, helpLimit, draftReplaced, ended
         case answerEnd, areaEnd, pastEnd, failedEnd, endedEnd
         
         var showsEnd: Bool {
@@ -382,6 +393,7 @@ private struct WitlyMadeUpAskView: View {
         case .offline: WitlyMadeUp.askAssistant(error: .offline)
         case .offlineLater: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.longAnswer)], followUpError: .offline)
         case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
+        case .helpLimit: WitlyMadeUp.askAssistant(error: .helpLimit(WitlyMadeUp.helpLimit), credits: 0)
         }
         let question: String? = switch state {
         case .empty, .recent, .menu, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping, .draftReplaced, .ended, .endedEnd: nil
@@ -389,6 +401,7 @@ private struct WitlyMadeUpAskView: View {
         case .greeting: "Hi"
         case .message: "Help me say no politely"
         case .help: "Who runs Witly?"
+        case .helpLimit: "How do I delete my account?"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"
         case .make: Self.makeQuestion

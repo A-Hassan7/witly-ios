@@ -216,7 +216,7 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
         let error = error as? AGChatAPIError
         guard error?.isConversationEnded != true else { return .ended }
         return switch error?.status {
-        case 402: .outOfCredits
+        case 402: error?.helpLimit.map(WitlyAskError.helpLimit) ?? .outOfCredits
         case 429: .busy
         case 503: .unavailable
         default: .failed
