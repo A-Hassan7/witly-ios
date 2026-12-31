@@ -36,7 +36,10 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     /// a platform's latest event describes an older server state and must not overwrite that platform.
     private var eventClock = 0
     private var lastEvent: [WitlyPlatform: Int] = [:]
-    /// Platforms seen connected on this screen: lets a later LOGGED_OUT read as "Disconnected".
+    /// What is known from the server's last answer about each app, before its chats on the phone count.
+    private var answers: [WitlyPlatform: WitlyPlatformStatus] = [:]
+    private var appsWithChats: Set<WitlyPlatformIdentity> = []
+    /// Platforms seen connected on this screen: their setup is never started again.
     private var previouslyConnected: Set<WitlyPlatform> = []
     /// Bumped whenever an app's page opens, closes or asks for its accounts, so a late answer is never shown.
     private var detailGeneration = 0
@@ -50,7 +53,9 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         actionsSubject.eraseToAnyPublisher()
     }
     
+    /// - Parameter appsWithChats: `witlyAppsWithChats` of the client.
     init(service: any WitlyPlatformsService,
+         appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never> = Just([]).eraseToAnyPublisher(),
          isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
          initialState: WitlyPlatformsViewState = .init(),
          recentConnections: WitlyRecentConnections = .init()) {
@@ -59,6 +64,10 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         var initialState = initialState
         initialState.connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
         super.init(initialViewState: initialState)
+        
+        appsWithChats
+            .sink { [weak self] in self?.update(appsWithChats: $0) }
+            .store(in: &cancellables)
     }
     
     override func process(viewAction: WitlyPlatformsViewAction) {
@@ -247,14 +256,27 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         lastEvent[platform] = eventClock
     }
     
+    /// They may come after the server's answer, or go. Never touches a row that waits for a new answer.
+    private func update(appsWithChats: Set<WitlyPlatformIdentity>) {
+        self.appsWithChats = appsWithChats
+        for index in state.rows.indices {
+            let row = state.rows[index]
+            // Someone may have signed in since that answer.
+            guard let answer = answers[row.platform].map({ recentConnections.apply(to: $0, of: row.platform) }),
+                  row.removal != .removing, row.status == .readyToLink || row.status == .disconnected,
+                  WitlyAppsReport.status(answer, of: row.platform, appsWithChats: appsWithChats) != row.status else { continue }
+            apply(answer, toRowAt: index)
+        }
+    }
+    
     private func apply(_ fetchedStatus: WitlyPlatformStatus, toRowAt index: Int) {
         let platform = state.rows[index].platform
-        var status = fetchedStatus
+        answers[platform] = fetchedStatus
+        // Decided in the same place as for Chats, You and Flirting.
+        let status = WitlyAppsReport.status(fetchedStatus, of: platform, appsWithChats: appsWithChats)
         switch status {
         case .connected, .connectedImportingHistory, .interrupted:
             previouslyConnected.insert(platform)
-        case .readyToLink where previouslyConnected.contains(platform):
-            status = .disconnected
         case .notConfigured:
             previouslyConnected.remove(platform)
             if closesDetailOnceGone {

@@ -133,7 +133,7 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         
         switch (row.remote, row.login) {
         // The bridge reports LOGGED_OUT both before a first login and after a remote logout, so
-        // (.loggedOut, .loggedOut) can't prove a previous link; the view model adds that from what it saw.
+        // (.loggedOut, .loggedOut) can't prove a previous link; `WitlyAppsReport.status` adds that from the chats on the phone.
         case (.notProvisioned, .loggedOut), (.notProvisioned, .loggingIn),
              (.loggedOut, .loggedOut), (.loggedOut, .loggingIn):
             self = .readyToLink
@@ -160,7 +160,7 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         }
     }
     
-    /// Known to have nobody logged in. A stopped app still has its account, and `unknown` says nothing either way.
+    /// Known to have nobody logged in. A stopped app may still have its account, so its page asks, and `unknown` says nothing either way.
     var hasNoAccount: Bool {
         self == .notConfigured || self == .readyToLink
     }

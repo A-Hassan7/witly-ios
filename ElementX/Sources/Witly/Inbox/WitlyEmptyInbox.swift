@@ -99,7 +99,7 @@ struct WitlyEmptyInboxState: Hashable {
 final class WitlyEmptyInbox {
     /// Nil until the first answer is in, so that nobody with an app is asked to connect their first one.
     private(set) var state: WitlyEmptyInboxState?
-    /// The same answer for the inbox of the redesign.
+    /// The same answer for the inbox of the redesign and Flirting.
     private(set) var report: WitlyAppsReport?
     private(set) var isRetrying = false
     
@@ -114,12 +114,14 @@ final class WitlyEmptyInbox {
     
     init(service: any WitlyPlatformsService,
          state: WitlyEmptyInboxState? = nil,
+         report: WitlyAppsReport? = nil,
          isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
          recentConnections: WitlyRecentConnections = .shared,
          interval: Duration = .seconds(10),
          calmInterval: Duration = .seconds(60)) {
         self.service = service
         self.state = state
+        self.report = report
         connectable = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
         self.recentConnections = recentConnections
         self.interval = interval

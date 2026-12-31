@@ -6,7 +6,7 @@
 import Combine
 import Foundation
 
-/// What `GET /bridges` said last about every app, for the inbox of the redesign. All that it says about them is chosen here.
+/// What `GET /bridges` said last about every app, for the inbox of the redesign and Flirting. All that the inbox says about them is chosen here.
 struct WitlyAppsReport: Equatable {
     /// An app without a status counts as unknown.
     var statuses: [WitlyPlatform: WitlyPlatformStatus] = [:]
@@ -38,15 +38,19 @@ struct WitlyAppsReport: Equatable {
         return isWithoutApps ? .connectApp : nil
     }
     
-    /// What the server says, for Chats and You alike, so that one can't call an app stopped and the other not. Once an account is
-    /// gone completely, the server says the same as before a first sign-in. With chats of the app on the phone, it was signed in
-    /// before, so it stopped. An app that was removed in Witly has no bridge any more, and never counts as stopped.
+    /// What the server says about an app, for Chats, You, Connected apps and Flirting alike, so that one can't call it stopped and
+    /// another not. Once an account is gone completely, the server says the same as before a first sign-in. With chats of the app
+    /// on the phone, it was signed in before, so it stopped. An app that was removed in Witly has no bridge any more, and never
+    /// counts as stopped.
     /// - Parameter appsWithChats: from `ClientProxyProtocol.witlyAppsWithChats`.
+    static func status(_ status: WitlyPlatformStatus, of app: WitlyPlatform, appsWithChats: Set<WitlyPlatformIdentity>) -> WitlyPlatformStatus {
+        status == .readyToLink && appsWithChats.contains(app.identity) ? .disconnected : status
+    }
+    
+    /// The same for all of them.
     static func statuses(_ statuses: [WitlyPlatform: WitlyPlatformStatus],
                          appsWithChats: Set<WitlyPlatformIdentity>) -> [WitlyPlatform: WitlyPlatformStatus] {
-        Dictionary(uniqueKeysWithValues: statuses.map { app, status in
-            (app, status == .readyToLink && appsWithChats.contains(app.identity) ? .disconnected : status)
-        })
+        Dictionary(uniqueKeysWithValues: statuses.map { ($0, status($1, of: $0, appsWithChats: appsWithChats)) })
     }
     
     func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyStoppedApps? {

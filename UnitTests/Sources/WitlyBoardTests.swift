@@ -137,22 +137,33 @@ struct WitlyBoardTests {
         #expect(model.appsText == "WhatsApp stopped")
     }
     
-    /// Whatever the server says, with chats and without.
+    /// Whatever the server says, with chats and without. All of them ask `WitlyAppsReport.status(_:of:appsWithChats:)`.
     @Test(arguments: WitlyMadeUp.Bridge.allCases, [true, false])
-    func chatsAndYouNameTheSameStoppedApps(bridge: WitlyMadeUp.Bridge, hasChats: Bool) async {
+    func everyPlaceNamesTheSameStoppedApps(bridge: WitlyMadeUp.Bridge, hasChats: Bool) async {
         let clientProxy = hasChats ? WitlyMadeUp.clientProxy : ClientProxyMock(.init(deviceID: "PHONE"))
-        let platforms = FakePlatforms([.whatsapp: bridge, .slack: .stopped])
-        let model = makeModel(platforms: platforms, clientProxy: clientProxy)
-        await model.refresh()
-        let inbox = WitlyEmptyInbox(service: platforms)
-        await inbox.load()
-        var appsWithChats: Set<WitlyPlatformIdentity> = []
-        let subscription = clientProxy.witlyAppsWithChats.sink { appsWithChats = $0 }
-        defer { subscription.cancel() }
+        let isStopped = [.stopped, .stoppedSigningIn].contains(bridge) || bridge == .signedOut && hasChats
         
-        let stopped = inbox.report?.stoppedApps(appsWithChats: appsWithChats)?.apps
-        #expect(stopped?.contains(.slack) == true)
-        #expect(stopped == WitlyPlatform.allCases.filter { model.needs.contains(.reconnect($0)) })
+        let stopped = await stoppedApps(.init([.whatsapp: bridge, .slack: .stopped]), clientProxy: clientProxy)
+        for place in Place.allCases {
+            #expect(stopped[place] == (isStopped ? [.whatsapp, .slack] : [.slack]), "\(place)")
+        }
+    }
+    
+    /// WhatsApp was set up again without signing in, beside chats that stayed. The same chats are there after the removal.
+    @Test(arguments: [BridgeRemovalOutcome.completed, .queued])
+    func afterRemoveNothingSaysStopped(outcome: BridgeRemovalOutcome) async {
+        let platforms = FakePlatforms([.whatsapp: .signedOut], removal: outcome)
+        let clientProxy = WitlyMadeUp.clientProxy
+        let connectedApps = WitlyPlatformsViewModel(service: platforms, appsWithChats: clientProxy.witlyAppsWithChats)
+        let before = await stoppedApps(platforms, clientProxy: clientProxy, connectedApps: connectedApps)
+        #expect(Place.allCases.allSatisfy { before[$0] == [.whatsapp] })
+        
+        await connectedApps.remove(.whatsapp)
+        #expect(connectedApps.state.rows.first { $0.platform == .whatsapp }?.removal == .removed)
+        #expect(connectedApps.state.rows.allSatisfy { $0.status == .notConfigured })
+        
+        let after = await stoppedApps(platforms, clientProxy: clientProxy, connectedApps: connectedApps)
+        #expect(Place.allCases.allSatisfy { after[$0] == [] })
     }
     
     // MARK: - Nothing is claimed that isn't known
@@ -621,6 +632,40 @@ struct WitlyBoardTests {
     
     // MARK: - Helpers
     
+    private nonisolated enum Place: CaseIterable {
+        case chats, you, connectedApps, flirting
+    }
+    
+    /// Which apps each place says have stopped, once it asked the server.
+    /// - Parameter connectedApps: a page that is open already.
+    private func stoppedApps(_ platforms: FakePlatforms, clientProxy: ClientProxyMock,
+                             connectedApps: WitlyPlatformsViewModel? = nil) async -> [Place: [WitlyPlatform]] {
+        let inbox = WitlyEmptyInbox(service: platforms, recentConnections: .init())
+        await inbox.load()
+        var appsWithChats: Set<WitlyPlatformIdentity> = []
+        let subscription = clientProxy.witlyAppsWithChats.sink { appsWithChats = $0 }
+        defer { subscription.cancel() }
+        
+        let board = makeModel(platforms: platforms, clientProxy: clientProxy)
+        await board.refresh()
+        
+        let connectedApps = connectedApps ?? WitlyPlatformsViewModel(service: platforms, appsWithChats: clientProxy.witlyAppsWithChats)
+        await connectedApps.refresh()
+        
+        let flirting = WitlyFlirtingModel(chats: { [] }, apps: .init(service: platforms, recentConnections: .init()),
+                                          appsWithChats: clientProxy.witlyAppsWithChats)
+        await flirting.loadApps()
+        var stoppedOnFlirting: [WitlyPlatform] = []
+        if case .stopped(let stopped) = flirting.empty {
+            stoppedOnFlirting = stopped.apps
+        }
+        
+        return [.chats: inbox.report?.stoppedApps(appsWithChats: appsWithChats)?.apps ?? [],
+                .you: WitlyPlatform.allCases.filter { board.needs.contains(.reconnect($0)) },
+                .connectedApps: connectedApps.state.rows.filter { $0.status == .disconnected }.map(\.platform),
+                .flirting: stoppedOnFlirting]
+    }
+    
     private func makeModel(platforms: FakePlatforms = .init([.whatsapp: .connected, .instagram: .connected, .slack: .connected]),
                            credits: Result<WitlyCreditsState, Error> = .success(.available(remaining: 1_981_816, allocated: 2_000_000, resetDate: nil)),
                            devices: Result<[WitlyDevice], Error> = .success([.init(id: "1", name: "iPhone", lastActiveAt: nil, isThisDevice: true),
@@ -644,9 +689,11 @@ struct WitlyBoardTests {
     }
 }
 
-/// Without an answer it can't be reached.
+/// Without an answer it can't be reached. Once an app was removed, no app is set up any more.
 private nonisolated struct FakePlatforms: WitlyPlatformsService {
     private let answers: [String?]
+    private let removal: BridgeRemovalOutcome?
+    private let isRemoved = OSAllocatedUnfairLock(initialState: false)
     private let count = OSAllocatedUnfairLock(initialState: 0)
     
     var askCount: Int {
@@ -654,14 +701,15 @@ private nonisolated struct FakePlatforms: WitlyPlatformsService {
     }
     
     @MainActor
-    init(_ bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?) {
-        self.init(inTurn: [bridges])
+    init(_ bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?, removal: BridgeRemovalOutcome? = nil) {
+        self.init(inTurn: [bridges], removal: removal)
     }
     
     /// Answers in this order, and then with the last one again.
     @MainActor
-    init(inTurn answers: [KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?]) {
+    init(inTurn answers: [KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?], removal: BridgeRemovalOutcome? = nil) {
         self.answers = answers.map { $0.map(WitlyMadeUp.bridgesAnswer) }
+        self.removal = removal
     }
     
     func bridgeList() async throws -> WitlyBridgeList {
@@ -669,12 +717,14 @@ private nonisolated struct FakePlatforms: WitlyPlatformsService {
             count += 1
             return count - 1
         }
-        guard let answer = answers[min(index, answers.count - 1)] else { throw URLError(.timedOut) }
+        guard let answer = isRemoved.withLock { $0 } ? "[]" : answers[min(index, answers.count - 1)] else { throw URLError(.timedOut) }
         return try JSONDecoder().decode(WitlyBridgeList.self, from: Data(answer.utf8))
     }
     
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
-        throw CancellationError()
+        guard let removal else { throw CancellationError() }
+        isRemoved.withLock { $0 = true }
+        return removal
     }
     
     func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
