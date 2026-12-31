@@ -34,12 +34,18 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 10))
         attach(app, "\(screen)-Top")
         
-        // Slowly and short, and never from the buttons, so that every line comes by.
+        // Slowly and short, and never from the buttons, so that every line comes by. The sentence with the count is up to seven lines
+        // high, so there are only a few points where all of it can be read: close to them it goes in small steps.
         var wasReadable = false
-        for _ in 0..<14 {
-            wasReadable = wasReadable || (line.frame.minY > 0 && line.frame.maxY <= confirm.frame.minY)
+        var way = 14 * 0.2
+        while way > 0 {
+            let (sentence, end) = (line.frame, confirm.frame.minY)
+            wasReadable = wasReadable || (sentence.minY > 0 && sentence.maxY <= end)
+            let isClose = !wasReadable && sentence.maxY - end < app.frame.height * 0.25
+            let step = isClose ? 0.05 : 0.2
             app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3)))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5 - step)))
+            way -= step
         }
         attach(app, "\(screen)-End")
         XCTAssertTrue(wasReadable)
