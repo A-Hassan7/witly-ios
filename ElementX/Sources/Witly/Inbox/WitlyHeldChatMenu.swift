@@ -112,9 +112,8 @@ struct WitlyHeldChatMenu: View {
         Button(action: onClose) { Color.clear.contentShape(.rect) }
             .buttonStyle(.plain)
             .ignoresSafeArea()
-            .accessibilityLabel(L10n.actionClose)
-            // After the menu.
-            .accessibilitySortPriority(-1)
+            // It is as large as the screen, and must not lie over the rows for VoiceOver. The chat has "Close" as an action.
+            .accessibilityHidden(true)
     }
     
     /// Only to be seen. VoiceOver says which chat the menu is for.
@@ -126,6 +125,7 @@ struct WitlyHeldChatMenu: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(held.room.name)
             .accessibilityAddTraits(.isHeader)
+            .accessibilityAction(named: L10n.actionClose, onClose)
             .accessibilityIdentifier(WitlyInboxA11yIdentifiers.heldRow)
     }
     
