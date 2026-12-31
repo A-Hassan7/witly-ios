@@ -31,6 +31,14 @@ final class WitlyInboxesOnScreen {
     
     private let pause: Duration
     private var inboxes: [UUID: Inbox] = [:]
+    /// Also those whose view is gone from the window, as something lies over them.
+    private let known = NSHashTable<WitlyInboxPlace>.weakObjects()
+    
+    /// What lies over an open chat. Nil while its name can be seen, and while no chat is open.
+    var coverOverChat: UIView? {
+        known.allObjects.lazy.compactMap(\.cover).first
+    }
+    
     /// Only runs without a connection. Nothing tells when a column is hidden or comes back. With one, every inbox counts as seen: if it
     /// went by the last look, Element's message could show for a moment when the connection goes again.
     private var looking: Task<Void, Never>?
@@ -42,6 +50,7 @@ final class WitlyInboxesOnScreen {
     
     /// Nothing covers this inbox, as far as it knows.
     func add(_ id: UUID, at place: WitlyInboxPlace) {
+        known.add(place)
         inboxes[id] = .init(place: place, appeared: inboxes[id]?.appeared ?? .now)
         look()
     }
@@ -130,12 +139,33 @@ final class WitlyInboxPlace {
         guard let view, let window = view.window, let root = window.rootViewController else { return false }
         let frame = view.convert(view.bounds, to: window)
         return Self.pages(over: root).contains { page in
-            // Not a menu or a question, which are presented too.
-            let isPage = page.presentationController is UISheetPresentationController || page is QLPreviewController
-                || [.fullScreen, .overFullScreen].contains(page.modalPresentationStyle)
-            guard isPage, !page.isBeingDismissed, let pageView = page.viewIfLoaded, pageView.window === window else { return false }
+            guard Self.isPage(page), let pageView = page.viewIfLoaded, pageView.window === window else { return false }
             return pageView.convert(pageView.bounds, to: window).contains(CGPoint(x: frame.midX, y: frame.midY))
         }
+    }
+    
+    /// Not a menu or a question, which are presented too.
+    private static func isPage(_ controller: UIViewController) -> Bool {
+        let isPage = controller.presentationController is UISheetPresentationController || controller is QLPreviewController
+            || [.fullScreen, .overFullScreen].contains(controller.modalPresentationStyle)
+        return isPage && !controller.isBeingDismissed
+    }
+    
+    /// The sheet or page in front of an open chat: the last one that was presented, or else the pages of the chat's own stack.
+    var cover: UIView? {
+        guard noticesPages, !isSeen, let page else { return nil }
+        var stack: UIView?
+        guard var root = sequence(first: page as UIResponder, next: \.next).lazy.compactMap({ $0 as? UIViewController }).first else { return nil }
+        while let parent = root.parent {
+            if let pages = parent as? UINavigationController, pages.viewControllers.contains(root), pages.viewControllers.last !== root {
+                stack = pages.viewIfLoaded
+            }
+            root = parent
+        }
+        // The chat can also be in a tab that isn't in front. A page over everything takes the root itself out of the window.
+        guard (stack ?? page).window != nil || root.viewIfLoaded?.window == nil else { return nil }
+        let front = Self.pages(over: root).last { Self.isPage($0) && $0.viewIfLoaded?.window != nil }
+        return front?.viewIfLoaded ?? stack
     }
     
     /// Whichever controller presents them: a photo is opened from one deep inside the chat.

@@ -485,7 +485,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 case (.unreachable, _):
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
-                                                                                 title: L10n.commonOffline,
+                                                                                 title: WitlyConnectionNotice.offlineTitle(), // WITLY SEAM (chat-signal)
                                                                                  persistent: true))
                 case (.reachable, .unreachable) where !witlyIsDeletingAccount && witlySaid == .everything: // WITLY SEAM (chat-signal)
                     witlyDeletedAccountWatcher.homeserverBecameUnreachable()

@@ -95,15 +95,19 @@ final class WitlyChatConnection: ObservableObject {
         let server = clientProxy.homeserverReachabilityPublisher
         let loading = clientProxy.loadingStatePublisher
         // At once, so that the app's name doesn't show first.
-        changed(to: .init(network: network.value, server: server.value, loading: loading.value))
+        changed(to: .init(network: network.value, server: server.value, loading: loading.value), isSuspended: server.value == .suspended)
         following = network.combineLatest(server, loading)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] network, server, loading in
-                self?.changed(to: .init(network: network, server: server, loading: loading))
+                self?.changed(to: .init(network: network, server: server, loading: loading), isSuspended: server == .suspended)
             }
     }
     
-    private func changed(to new: WitlyConnectionTrouble?) {
+    /// - Parameter isSuspended: the app doesn't ask the server any more, as it is in the background. Nobody knows then whether it answers.
+    private func changed(to new: WitlyConnectionTrouble?, isSuspended: Bool) {
+        if new == nil, isSuspended {
+            hasSaidOutage = false
+        }
         // A sheet can cover the name in every trouble, and Element's message has to show then.
         places.isOffline = new != nil
         guard new != latest else { return }

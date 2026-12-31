@@ -34,7 +34,7 @@ final class WitlyChatSignalUITests: XCTestCase {
     
     /// Chat info doesn't say it itself, so Element's message has to.
     func testAPageOverTheChatWithoutAConnection() {
-        checkChatInfo("chat_offline", spoken: "WhatsApp, No signal", message: "Offline")
+        checkChatInfo("chat_offline", spoken: "WhatsApp, No signal", message: "No signal")
     }
     
     func testAPageOverTheChatWhileTheServerDoesNotAnswer() {
@@ -42,7 +42,7 @@ final class WitlyChatSignalUITests: XCTestCase {
     }
     
     func testASheetOverTheNameWithoutAConnection() {
-        checkSheet("chat_offline", spoken: "WhatsApp, No signal", message: "Offline")
+        checkSheet("chat_offline", spoken: "WhatsApp, No signal", message: "No signal")
     }
     
     func testASheetOverTheNameWhileTheServerDoesNotAnswer() {
@@ -54,14 +54,15 @@ final class WitlyChatSignalUITests: XCTestCase {
         let app = open("chat_offline", chat: "files")
         let title = findTitle(in: app)
         XCTAssertTrue(becomesTrue(within: 15) { title.label.hasSuffix("WhatsApp, No signal") }, title.label)
-        let message = app.staticTexts["Offline"].firstMatch
+        let message = app.staticTexts["No signal"].firstMatch
         XCTAssertTrue(message.waitForNonExistence(timeout: 5))
         // Element calls every file "File", without its name. This is the user's own, which stands at the right.
         let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Sam, File")).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 10))
         file.coordinate(withNormalizedOffset: .init(dx: 1, dy: 0.5)).withOffset(.init(dx: -90, dy: 0)).tap()
-        XCTAssertTrue(app.buttons["Info"].waitForExistence(timeout: 10))
-        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        let info = app.buttons["Info"]
+        XCTAssertTrue(info.waitForExistence(timeout: 10))
+        checkIsBelow(info, message, in: app)
         attach(app, "Signal-File")
     }
     
@@ -127,7 +128,7 @@ final class WitlyChatSignalUITests: XCTestCase {
         let message = app.staticTexts[message].firstMatch
         XCTAssertTrue(message.waitForNonExistence(timeout: 5))
         title.tap()
-        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        checkIsBelow(app.navigationBars.firstMatch, message, in: app)
         attach(app, "Signal-\(screen)-ChatInfo")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(message.waitForNonExistence(timeout: 10))
@@ -145,10 +146,20 @@ final class WitlyChatSignalUITests: XCTestCase {
         let ask = app.buttons["Ask about this chat"].firstMatch
         XCTAssertTrue(ask.waitForExistence(timeout: 5))
         ask.tap()
-        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        // The buttons beside the title, which are as high as the sheet's own bar.
+        checkIsBelow(app.buttons["New question"].firstMatch, message, in: app)
         attach(app, "Signal-\(screen)-Sheet")
         app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(message.waitForNonExistence(timeout: 10))
+    }
+    
+    /// The message covers no title, name or date, and stands in the middle.
+    private func checkIsBelow(_ bar: XCUIElement, _ message: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        XCTAssertTrue(becomesTrue { message.frame.minY >= bar.frame.maxY }, "\(message.frame) is over \(bar.frame)")
+        XCTAssertLessThan(message.frame.minY, bar.frame.maxY + 60)
+        XCTAssertEqual(message.frame.midX, app.frame.midX, accuracy: 2)
     }
     
     /// The name with what stands under it, as VoiceOver reads it.

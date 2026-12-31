@@ -154,6 +154,35 @@ struct WitlyChatSignalTests {
         withExtendedLifetime(bar) { }
     }
     
+    @Test("In the background nobody asks the server any more, which isn't told as being back online, then or later")
+    func intoTheBackground() async throws {
+        let chat = Followed()
+        let bar = try Bar(place: chat.connection.place)
+        chat.server.send(.unreachable)
+        try await waitUntil { chat.announced == ["Server unreachable"] }
+        chat.server.send(.suspended)
+        try await waitUntil { chat.connection.shown == nil }
+        chat.server.send(.reachable)
+        try await settle()
+        #expect(chat.announced == ["Server unreachable"])
+        withExtendedLifetime(bar) { }
+    }
+    
+    @Test("Without a signal the way through the background changes nothing, and its end is told")
+    func throughTheBackgroundWithoutASignal() async throws {
+        let chat = Followed()
+        let bar = try Bar(place: chat.connection.place)
+        chat.network.send(.unreachable)
+        try await waitUntil { chat.announced == ["No signal"] }
+        chat.server.send(.suspended)
+        try await settle()
+        chat.server.send(.reachable)
+        try await settle()
+        chat.network.send(.reachable)
+        try await waitUntil { chat.announced == ["No signal", "Back online"] }
+        withExtendedLifetime(bar) { }
+    }
+    
     @Test("A chat whose name can't be seen says nothing, as Element's message is announced then")
     func silentOutOfSight() async throws {
         let chat = Followed()
