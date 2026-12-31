@@ -44,6 +44,8 @@ struct RoomTimelineItemView: View {
             GalleryRoomTimelineView(timelineItem: item)
         case .emote(let item):
             EmoteRoomTimelineView(timelineItem: item)
+        case .notice(let item) where item.content.witlyNotice != nil: // WITLY SEAM (bridge notices)
+            WitlyNoticeTimelineView(timelineItem: item)
         case .notice(let item):
             NoticeRoomTimelineView(timelineItem: item)
         case .redacted(let item):

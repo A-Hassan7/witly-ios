@@ -94,7 +94,12 @@ private struct WitlyChatSwitchModifier: ViewModifier {
                     WitlyKnowsForgetScreen(model: check, lock: lock)
                 }
             }
-            .alert(title, isPresented: .init { chatSwitch?.problem != nil } set: { _ in chatSwitch?.problem = nil }) {
+            // It waits while the lock is closed, as it would be over the cover and could switch Witly on from there.
+            .alert(title, isPresented: .init { chatSwitch?.problem != nil && lock?.isCovered != true } set: { isShown in
+                if !isShown, lock?.isCovered != true {
+                    chatSwitch?.problem = nil
+                }
+            }) {
                 Button(L10n.actionTryAgain) {
                     Task { await chatSwitch?.turnOn() }
                 }

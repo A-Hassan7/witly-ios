@@ -23,9 +23,13 @@ final class WitlyAskTabCoordinator: CoordinatorProtocol {
         var id = UUID()
         /// Whether the page shows another one, such as the past questions. The bar goes then.
         var hasPushedPage = false
+        /// The tab with the search that the page was opened from, for `WitlyTabs`.
+        var searchTab: UserSessionFlowCoordinator.HomeTab?
     }
     
     let visit = Visit()
+    /// Back to the search that the page was opened from. Nil if there is none.
+    var backToSearch: () -> (() -> Void)? = { nil }
     private let assistant: WitlyAssistant
     private let mediaProvider: MediaProviderProtocol?
     
@@ -41,7 +45,7 @@ final class WitlyAskTabCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyAskTabView(visit: visit, assistant: assistant, mediaProvider: mediaProvider))
+        AnyView(WitlyAskTabView(visit: visit, assistant: assistant, mediaProvider: mediaProvider, backToSearch: backToSearch))
     }
 }
 
@@ -49,14 +53,15 @@ private struct WitlyAskTabView: View {
     let visit: WitlyAskTabCoordinator.Visit
     let assistant: WitlyAssistant
     let mediaProvider: MediaProviderProtocol?
+    let backToSearch: () -> (() -> Void)?
     
     var body: some View {
         // Not a group: a navigation stack with an `id` of its own can crash on iOS 26, see `ElementNavigationStack`.
         VStack(spacing: 0) {
             if WitlyRedesign.showsAskPage {
                 ElementNavigationStack {
-                    WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider,
-                                 onPushedPage: { visit.hasPushedPage = $0 })
+                    WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant,
+                                 onBackToSearch: backToSearch(), onPushedPage: { visit.hasPushedPage = $0 })
                 }
             } else {
                 WitlyAskScreen(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider)

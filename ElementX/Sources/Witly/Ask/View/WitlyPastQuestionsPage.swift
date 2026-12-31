@@ -22,7 +22,6 @@ struct WitlyPastQuestionsPage: View {
     }
     
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     @State var list: WitlyAskHistoryList
     /// A question that the user chose is in the conversation now. Without this the page only closes, as the conversation is behind it.
@@ -42,11 +41,9 @@ struct WitlyPastQuestionsPage: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 12)
-            // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-            .simultaneousGesture(TapGesture())
+            .witlySteadyButtons()
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
-        .scrollBounceBehavior(.basedOnSize)
         .background(WitlyTokens.paper.ignoresSafeArea())
         .navigationTitle(UntranslatedL10n.screenWitlyAskPastTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -82,7 +79,7 @@ struct WitlyPastQuestionsPage: View {
                         Task { await list.load() }
                     }
                 } else {
-                    WitlyQuietState(.rest, title: UntranslatedL10n.screenWitlyAskHistoryEmptyTitle,
+                    WitlyQuietState(.rest, title: UntranslatedL10n.screenWitlyAskPastEmptyTitle,
                                     message: UntranslatedL10n.screenWitlyAskPastEmptyMessage)
                 }
             }
@@ -99,21 +96,15 @@ struct WitlyPastQuestionsPage: View {
                     .padding(.horizontal, 12)
                     .accessibilityAddTraits(.isHeader)
             }
-            LazyVStack(spacing: 0) {
-                ForEach(list.conversations) { conversation in
-                    if conversation.id != list.conversations.first?.id {
-                        WitlyTokens.edge.frame(height: 1)
-                    }
-                    row(conversation)
-                }
+            LazyVStack(spacing: 9) {
+                ForEach(list.conversations) { row($0) }
             }
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
         }
     }
     
     private func row(_ conversation: WitlyAskPastConversation) -> some View {
-        HStack(spacing: 8) {
-            Button {
+        HStack(spacing: 4) {
+            WitlyAskPastRow(conversation: conversation, roomName: list.roomName(for: conversation), isOpening: list.openingID == conversation.id) {
                 Task {
                     guard await list.open(conversation) else { return }
                     if let onOpened {
@@ -122,58 +113,25 @@ struct WitlyPastQuestionsPage: View {
                         dismiss()
                     }
                 }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(conversation.title.isEmpty ? L10n.commonImage : conversation.title)
-                        .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(WitlyTokens.ink)
-                    details(of: conversation)
-                        .font(WitlyTokens.Fonts.note)
-                        .foregroundStyle(WitlyTokens.muted)
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .contextMenu {
                 Button(L10n.actionDelete, systemImage: "trash", role: .destructive) { confirm(.one(conversation)) }
             }
-            if list.openingID == conversation.id {
-                ProgressView()
+            WitlySteadyButton { confirm(.one(conversation)) } label: {
+                CompoundIcon(\.delete)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .foregroundStyle(WitlyTokens.danger)
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-            } else {
-                Button { confirm(.one(conversation)) } label: {
-                    CompoundIcon(\.delete)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(WitlyTokens.danger)
-                        .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(UntranslatedL10n.screenWitlyAskPastDelete)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(UntranslatedL10n.screenWitlyAskPastDelete)
         }
-        .padding(.vertical, 4)
-        .padding(.leading, 14)
-        .padding(.trailing, 10)
         .disabled(list.openingID != nil)
         .task {
             if conversation.id == list.conversations.last?.id {
                 await list.loadMore()
             }
-        }
-    }
-    
-    /// Its chat and day, which is how people find an old question. Large words get lines of their own, so that none ends in a dot.
-    @ViewBuilder
-    private func details(of conversation: WitlyAskPastConversation) -> some View {
-        let parts = [list.roomName(for: conversation), WitlyAskDate.day(of: conversation.updatedAt)].compactMap(\.self)
-        if dynamicTypeSize.isAccessibilitySize {
-            ForEach(parts, id: \.self) { Text($0) }
-        } else {
-            Text(parts.joined(separator: " · "))
         }
     }
     

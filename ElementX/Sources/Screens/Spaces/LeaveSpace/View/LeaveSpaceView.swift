@@ -32,7 +32,7 @@ struct LeaveSpaceView: View {
             buttons
                 .readHeight($buttonsHeight)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
         .padding(.top, topPadding) // For the drag indicator
         .presentationDetents([.height(scrollViewHeight + buttonsHeight + topPadding)])
         .presentationDragIndicator(.visible)

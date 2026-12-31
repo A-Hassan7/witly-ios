@@ -159,7 +159,7 @@ struct WitlyKnowsWhyTests {
     
     @Test
     func theMessageStaysWhenTheLockClosesAndThePageAsksOnTheWayBack() async throws {
-        for (result, stays) in [(AppLockDeviceOwnerResult.verified, true), (.cancelled, false)] {
+        for (result, opens) in [(AppLockDeviceOwnerResult.verified, true), (.cancelled, false)] {
             let shown = makeShown(result)
             shown.leaveForMessage()
             shown.knows.lock.windowEnteredBackground()
@@ -169,8 +169,10 @@ struct WitlyKnowsWhyTests {
             shown.stack.pop(animated: false)
             await shown.pageAppears()
             try await waitUntil { shown.lock.verifyDeviceOwnerReasonCallsCount == 1 }
-            try await waitUntil { shown.stack.stackCoordinators.count == (stays ? 1 : 0) }
-            #expect(shown.knows.lock.isOpen == stays)
+            // Cancelled it is covered, with "Unlock".
+            try await waitUntil { shown.knows.lock.isOpen == opens && shown.knows.lock.canAskAgain == !opens }
+            #expect(shown.stack.stackCoordinators.last === shown.page)
+            #expect(shown.knows.lock.isCovered == !opens)
         }
     }
     

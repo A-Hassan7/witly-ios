@@ -11,4 +11,6 @@ import UIKit
 nonisolated struct NoticeRoomTimelineItemContent: Hashable {
     let body: String
     var formattedBody: AttributedString?
+    /// WITLY SEAM (bridge notices): with it, `body` is only what a person wrote, and can be empty.
+    var witlyNotice: WitlyNotice?
 }

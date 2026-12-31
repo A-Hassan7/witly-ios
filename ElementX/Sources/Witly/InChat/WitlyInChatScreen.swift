@@ -126,6 +126,8 @@ struct WitlyInChatScreen: View {
 /// Keep them stable, QA uses them.
 enum WitlyInChatA11yIdentifiers {
     static let menu = "witly-chat-menu"
+    /// What it opens.
+    static let menuCard = "witly-chat-menu-card"
     static let ideas = "witly-in_chat-ideas"
     static let ask = "witly-in_chat-ask"
     static let knows = "witly-in_chat-knows"

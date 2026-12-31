@@ -32,6 +32,14 @@ struct WitlyIdeaStickersContainer: View {
         // With the idea card they are beside it, see `WitlyIdeaPeek`.
         let ideas = viewModel.isOff || viewModel.ideaCard != nil ? [] : viewModel.state.ideas
         GeometryReader { geometry in
+            if let edge, let card = viewModel.ideaCard, card.isMenuShown {
+                // A tap on the chat closes the menu of the mascot, which starts at the edge.
+                Color.clear
+                    .contentShape(.rect)
+                    .frame(height: max(0, geometry[edge].y))
+                    .onTapGesture(perform: card.closeMenu)
+                    .accessibilityHidden(true)
+            }
             if let edge {
                 let freeWidth = freeWidth(in: geometry.frame(in: .global))
                 let peek = peek(for: ideas.count, freeWidth: freeWidth)
@@ -54,6 +62,8 @@ struct WitlyIdeaStickersContainer: View {
             }
         }
         .overlay(alignment: .top) { WitlyTopNotices(viewModel: viewModel) }
+        .overlay { WitlyChatMenu(viewModel: viewModel) }
+        .onDisappear(perform: viewModel.closeMenus)
         .onChange(of: hasWarning, initial: true) { viewModel.ideaCard?.hasWarning = hasWarning }
         .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
             viewModel.ideaCard?.isChatAtBottom = isAtBottom
@@ -95,33 +105,24 @@ struct WitlyIdeaStickersContainer: View {
     }
 }
 
-/// The short notices of the idea card, at the top of the chat, so that they aren't in the way of the newest message. They are drawn over
+/// What there is to say about an idea that has gone, at the top of the chat, so that it isn't in the way of the newest message. It is drawn over
 /// the card, which reaches up to there on an iPhone on its side with large text.
 struct WitlyTopNotices: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     
     var body: some View {
-        let saysUsesCredits = viewModel.ideaCard?.saysUsesCredits == true
         VStack(spacing: 0) {
             if viewModel.saysIdeaIsGone {
-                notice(WitlyIdeaGoneNotice())
-            }
-            if saysUsesCredits {
-                notice(WitlyUsesCreditsNotice())
+                WitlyIdeaGoneNotice()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+                    .transition(.opacity)
+                    // It stands over the chat and the card, which can still be used there.
+                    .allowsHitTesting(false)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: saysUsesCredits)
-        // They stand over the chat and the card, which can still be used there.
-        .allowsHitTesting(false)
-    }
-    
-    private func notice(_ notice: some View) -> some View {
-        notice
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 8)
-            .transition(.opacity)
     }
 }
 

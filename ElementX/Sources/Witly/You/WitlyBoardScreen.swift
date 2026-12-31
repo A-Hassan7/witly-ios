@@ -26,6 +26,8 @@ struct WitlyBoardScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let model: WitlyBoardModel
+    /// For the pill about what is being made.
+    var assistant: WitlyAssistant?
     let onOpen: (WitlySetting) -> Void
     let onOpenNeed: (WitlyBoardModel.Need) -> Void
     let onFind: () -> Void
@@ -36,7 +38,12 @@ struct WitlyBoardScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                top
+                VStack(spacing: 0) {
+                    top
+                    if let assistant, WitlyRedesign.showsCreations {
+                        WitlyMakingPillContainer(assistant: assistant)
+                    }
+                }
                 if !model.needs.isEmpty {
                     needsButton
                 }
@@ -373,9 +380,8 @@ struct WitlyBoardNeedsSheet: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background { WitlyTokens.paper.ignoresSafeArea() }
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
     }
 }

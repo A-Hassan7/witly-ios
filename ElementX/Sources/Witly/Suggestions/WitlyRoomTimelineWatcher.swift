@@ -53,6 +53,9 @@ final class WitlyRoomTimelineWatcher {
     var onNewInboundMessage: (() -> Void)?
     /// Fires when a message of the user becomes the last one.
     var onNewOwnMessage: (() -> Void)?
+    /// Fires when the user's message is the last one, and one from someone else before it never was: both came at once, as when the
+    /// user answered on another device. Again with each update until Witly had its turn.
+    var onMissedMessage: (() -> Void)?
     
     init(roomID: String, timelineController: TimelineControllerProtocol, answered: WitlyAnsweredMessages,
          debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
@@ -75,6 +78,44 @@ final class WitlyRoomTimelineWatcher {
         newestMessage != nil
     }
     
+    /// What there was in the chat, to tell later whether something was added. A message that the server hasn't confirmed has the phone's
+    /// time and gets another one, so those are only counted.
+    struct Moment {
+        /// Of the newest confirmed message, from anybody.
+        let date: Date
+        let unconfirmedCount: Int
+    }
+    
+    var moment: Moment {
+        let messages = messages
+        return .init(date: messages.filter { $0.id.eventID != nil }.map(\.timestamp).max() ?? .distantPast,
+                     unconfirmedCount: messages.count { $0.id.eventID == nil })
+    }
+    
+    func hasNewMessages(since moment: Moment) -> Bool {
+        messages.count { $0.id.eventID == nil || $0.timestamp > moment.date } > moment.unconfirmedCount
+    }
+    
+    /// A message that Witly didn't have its turn with yet, also one that has not come in as an update.
+    var hasUnansweredMessage: Bool {
+        newestInboundDate > latestInboundDate
+    }
+    
+    /// Whether the timeline has the end of the chat, so that a new message would be in it.
+    var isLive: Bool {
+        timelineController.timelineKind == .live
+    }
+    
+    /// Of the user's messages. `distantPast` without any.
+    var newestOwnDate: Date {
+        timelineController.timelineItems.lazy
+            .filter { !($0 is StateRoomTimelineItem) }
+            .compactMap { $0 as? EventBasedTimelineItemProtocol }
+            .filter(\.isOutgoing)
+            .map(\.timestamp)
+            .reduce(latestOwn?.date ?? .distantPast, max)
+    }
+    
     /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet, and
     /// the server refuses a request without any.
     func whenLoaded(_ action: @escaping () -> Void) {
@@ -92,12 +133,7 @@ final class WitlyRoomTimelineWatcher {
     /// one that is there already but has not come in as an update yet.
     func answeredNewestMessage() {
         cancelPendingGeneration()
-        latestInboundDate = timelineController.timelineItems.lazy
-            .filter { !($0 is StateRoomTimelineItem) }
-            .compactMap { $0 as? EventBasedTimelineItemProtocol }
-            .filter { !$0.isOutgoing }
-            .map(\.timestamp)
-            .reduce(latestInboundDate, max)
+        latestInboundDate = newestInboundDate
         answered.answered(latestInboundDate, in: roomID)
     }
     
@@ -112,7 +148,8 @@ final class WitlyRoomTimelineWatcher {
             out.append(WitlyContextMessage(senderID: message.sender.id,
                                            isOwn: message.isOutgoing,
                                            body: message.body,
-                                           senderDisplayName: message.sender.displayName,
+                                           // Not "Unknown person", which would be one name for several.
+                                           senderDisplayName: WitlyPersonName.known(message.sender.displayName, of: message.sender.id),
                                            timestamp: Int(message.timestamp.timeIntervalSince1970 * 1000)))
             if out.count >= limit {
                 break
@@ -156,6 +193,9 @@ final class WitlyRoomTimelineWatcher {
                 latestOwn = (newest.id.uniqueID, newest.timestamp)
                 onNewOwnMessage?()
             }
+            if hasUnansweredMessage {
+                onMissedMessage?()
+            }
             guard debounceTask != nil else { return }
             // The user replied before Witly fired — the pending suggestion round is moot.
             WitlyLog.info("suggestions: own message sent — cancelling any pending generation")
@@ -168,12 +208,25 @@ final class WitlyRoomTimelineWatcher {
         }
     }
     
+    private var messages: [EventBasedTimelineItemProtocol] {
+        timelineController.timelineItems.compactMap { $0 is StateRoomTimelineItem ? nil : $0 as? EventBasedTimelineItemProtocol }
+    }
+    
     /// Something that can be answered: not who joined, and nothing that can't be read (yet).
     private var newestMessage: EventBasedTimelineItemProtocol? {
         timelineController.timelineItems.reversed().lazy
             .filter { !($0 is StateRoomTimelineItem || $0 is EncryptedRoomTimelineItem || $0 is RedactedRoomTimelineItem || $0 is UnsupportedRoomTimelineItem) }
             .compactMap { $0 as? EventBasedTimelineItemProtocol }
             .first { !$0.body.isEmpty }
+    }
+    
+    private var newestInboundDate: Date {
+        timelineController.timelineItems.lazy
+            .filter { !($0 is StateRoomTimelineItem) }
+            .compactMap { $0 as? EventBasedTimelineItemProtocol }
+            .filter { !$0.isOutgoing }
+            .map(\.timestamp)
+            .reduce(latestInboundDate, max)
     }
     
     private func finishLoading() {

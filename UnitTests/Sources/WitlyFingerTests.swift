@@ -22,6 +22,55 @@ struct WitlyFingerTests {
         #expect(finger.isScrolling(at: now) == isScrolling)
     }
     
+    @Test("Only a finger that goes down pulls, and a page hears where it started",
+          arguments: [(10, false), (11, true), (-60, false), (150, true)] as [(CGFloat, Bool)])
+    func pulls(by distance: CGFloat, isPull: Bool) {
+        var starts = [CGFloat]()
+        finger.onPull = { starts.append($0) }
+        finger.touched(at: 400)
+        finger.moved(to: 400 + distance, x: 60)
+        #expect(starts == (isPull ? [400] : []))
+    }
+    
+    @Test("A page hears when the finger has lifted")
+    func lifts() {
+        var isDownAtLift: Bool?
+        finger.onLift = { [finger] in isDownAtLift = finger.isDown }
+        #expect(!finger.isDown)
+        finger.touched(at: 400)
+        #expect(finger.isDown)
+        #expect(isDownAtLift == nil)
+        finger.lifted(at: now)
+        #expect(isDownAtLift == false)
+    }
+    
+    @Test("A page in a sheet hears of a tap beside it, and of nothing else",
+          arguments: [(true, 0, true), (true, 40, false), (false, 0, false)] as [(Bool, CGFloat, Bool)])
+    func tapsBeside(isBeside: Bool, distance: CGFloat, isHeard: Bool) {
+        var taps = 0
+        finger.onTapBeside = { taps += 1 }
+        finger.touched(at: 400, isBeside: isBeside)
+        finger.moved(to: 400 + distance)
+        #expect(taps == 0)
+        finger.lifted(at: now)
+        #expect(taps == (isHeard ? 1 : 0))
+        
+        // The next one is on the page.
+        finger.touched(at: 400)
+        finger.lifted(at: now)
+        #expect(taps == (isHeard ? 1 : 0))
+    }
+    
+    @Test("A finger counts for 0.3 seconds after it has lifted, and not before the first touch")
+    func isDownOrJustLifted() {
+        #expect(!finger.isDownOrJustLifted(at: now))
+        finger.touched(at: 400)
+        #expect(finger.isDownOrJustLifted(at: now + .seconds(60)))
+        finger.lifted(at: now)
+        #expect(finger.isDownOrJustLifted(at: now + .milliseconds(299)))
+        #expect(!finger.isDownOrJustLifted(at: now + .milliseconds(300)))
+    }
+    
     @Test("Many small steps count together")
     func movedSlowly() {
         finger.touched(at: 400)

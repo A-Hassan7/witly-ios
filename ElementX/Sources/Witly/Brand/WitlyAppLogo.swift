@@ -51,13 +51,15 @@ extension View {
     /// - Parameters:
     ///   - size: of the logo.
     ///   - background: what the picture stands on.
-    func witlyAppLogo(of platform: WitlyPlatformIdentity, size: CGFloat = 20, on background: Color) -> some View {
+    ///   - offset: how far the logo, with the ring around it, goes beyond the corner of the picture.
+    func witlyAppLogo(of platform: WitlyPlatformIdentity, size: CGFloat = 20, on background: Color,
+                      offset: CGSize = .init(width: 3, height: 2)) -> some View {
         overlay(alignment: .bottomTrailing) {
             if platform != .unknown {
                 WitlyAppLogo(platform: platform, size: size)
                     .padding(2)
                     .background(background, in: .circle)
-                    .offset(x: 3, y: 2)
+                    .offset(offset)
             }
         }
     }

@@ -88,7 +88,8 @@ final class WitlyKnowsFlowCoordinator {
             .store(in: &cancellables)
     }
     
-    /// Pushes a screen. It is covered, and loads nothing, until the user has proved it's them. Otherwise it goes again.
+    /// Pushes a screen. It is covered, and loads nothing, until the user has proved it's them. If they cancel the iPhone's question
+    /// it stays covered, with a button that asks again. If they cancel the PIN it goes again.
     func open(_ destination: WitlyKnowsDestination) {
         guard !isOpening else { return }
         let previous = navigationStackCoordinator.stackCoordinators.last ?? navigationStackCoordinator.rootCoordinator
@@ -100,10 +101,11 @@ final class WitlyKnowsFlowCoordinator {
             self?.close = nil
         }
         guard !lock.isOpen else { return }
+        lock.startOver()
         isOpening = true
         Task {
             defer { isOpening = false }
-            if await !unlock() {
+            if await !canStay() {
                 close?()
             }
         }
@@ -114,8 +116,9 @@ final class WitlyKnowsFlowCoordinator {
         close = onClose
         navigationStackCoordinator.setRootCoordinator(coordinator(for: destination, onClose: onClose))
         guard !lock.isOpen else { return }
+        lock.startOver()
         Task {
-            if await !unlock() {
+            if await !canStay() {
                 onClose()
             }
         }
@@ -214,11 +217,12 @@ final class WitlyKnowsFlowCoordinator {
             return
         }
         guard !lock.isOpen, !isOpening else { return }
+        lock.startOver()
         isOpening = true
         // Not a part of this task, as the check can take the page off the screen for a moment.
         Task {
             defer { isOpening = false }
-            if await !unlock() {
+            if await !canStay() {
                 close?()
             }
         }
@@ -226,10 +230,10 @@ final class WitlyKnowsFlowCoordinator {
     
     // MARK: The lock
     
-    private func unlock() async -> Bool {
+    /// Asks the user to prove it's them. Whether the screen can stay: open, or covered with "Unlock".
+    private func canStay() async -> Bool {
         switch await lock.check() {
-        case .passed: true
-        case .refused: false
+        case .passed, .refused: true
         case .needsPIN: await enterPIN()
         case .needsSetup: await setPIN()
         }

@@ -5,42 +5,67 @@
 
 import SwiftUI
 
-/// What stands between the chat and the message field: the idea card, or what there is to say in its place. Usually nothing.
+/// What stands between the chat and the message field: the idea card with its row, or what there is to say in its place. Usually nothing.
 struct WitlyIdeaCardArea: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric private var emojiSize = WitlyIdeaCardView.emojiSize
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and every swipe.
     @State private var touches = 0
+    @State private var width: CGFloat?
+    /// Any touch in the chat ends the hint that the reply can be swiped. The buttons here ask it whether the finger moved.
+    @State private var finger = WitlyFinger()
     
     var body: some View {
+        let isNoteAbove = card.note == .outOfCredits
         VStack(spacing: 0) {
+            if saysCreditsAreLow {
+                WitlyLowCreditsLine(onOpenCredits: viewModel.openCredits)
+                    .offset(y: WitlyIdeaCard.spaceBelow)
+                    .transition(.opacity)
+            }
+            if isNoteAbove {
+                noteRow
+                    // Its own space below isn't needed then. Its height stays the same, or whether the card fits would depend on the card.
+                    .offset(y: viewModel.isCardUp ? WitlyIdeaCard.spaceBelow : 0)
+            }
+            
             cardAndMoods
                 // Not around the line too, which would cover them.
                 .modifier(WitlyIdeaPeek(viewModel: viewModel))
             
             // Also under the card, when one more idea was asked for and there is none.
-            Group {
-                if let note = card.note, card.canTakeIdea, card.hasRoomForNote, !viewModel.isOff {
-                    WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
-                                  onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
-                }
+            if !isNoteAbove {
+                noteRow
             }
-            .witlyRowAboveCard(.note, card)
         }
         .background { ruler }
+        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
+        // Most buttons here cost credits or lead away, and a finger that slowly moves over one must not press it.
+        .environment(\.witlyFinger, finger)
+        .onAppear { finger.onTouch = { [weak viewModel = viewModel] in viewModel?.swipeHint.cancel() } }
+        .onDisappear { viewModel.swipeHint.cancel() }
+        .onChange(of: ideaToSwipe, initial: true) { offerSwipeHint() }
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
         .onChange(of: leastNoteHeights, initial: true) { card.leastNoteHeights = leastNoteHeights }
         .onChange(of: isOnSide, initial: true) { card.isOnSide = isOnSide }
+        .onChange(of: dynamicTypeSize.isAccessibilitySize, initial: true) { card.hasLargestText = dynamicTypeSize.isAccessibilitySize }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: card.noteToSay) {
             if let note = card.noteToSay {
                 AccessibilityNotification.Announcement(WitlyIdeaNote.text(note)).post()
+            }
+        }
+        .onChange(of: saysCreditsAreLow, initial: true) {
+            if saysCreditsAreLow {
+                AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasCreditsLow).post()
             }
         }
         .onChange(of: viewModel.isCardUp, initial: true) {
@@ -48,6 +73,20 @@ struct WitlyIdeaCardArea: View {
                 viewModel.cardIsThere()
             }
         }
+    }
+    
+    private var saysCreditsAreLow: Bool {
+        viewModel.isCardUp && card.isLowCreditsLineThere
+    }
+    
+    private var noteRow: some View {
+        Group {
+            if let note = card.note, card.canTakeIdea, !card.isMenuShown, card.hasRoomForNote, !viewModel.isOff {
+                WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
+                              onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
+            }
+        }
+        .witlyRowAboveCard(.note, card)
     }
     
     private var cardAndMoods: some View {
@@ -66,49 +105,85 @@ struct WitlyIdeaCardArea: View {
                 // Only here, as the notice comes at the moment in which the card goes without a movement.
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
             
-            if viewModel.isCardUp, let idea = viewModel.idea {
-                let round = viewModel.state
-                let cards = round.cards
-                let hasMoods = round.moods.count > 1 && card.hasRoomForMoods(isOnSide: isOnSide)
-                WitlyIdeaCardView(text: idea.text,
-                                  maxHeight: hasMoods ? card.maxHeightAboveMoods(isOnSide: isOnSide) : card.maxHeight(isOnSide: isOnSide),
-                                  place: .init(id: idea.id, number: (cards.firstIndex(of: idea) ?? 0) + 1, count: cards.count,
-                                               isAfterLast: round.deck.movesForward)) {
-                    touches += 1
-                    viewModel.insertSuggestion(idea)
-                } onPutAway: {
-                    touches += 1
-                    card.putAway()
-                } onStep: { direction in
-                    touches += 1
-                    viewModel.stepIdea(by: direction)
-                }
-                .padding(.top, WitlyIdeaCard.spaceAbove)
-                .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                .padding(.bottom, WitlyIdeaCard.spaceBelow)
-                .transition(transition(hasMoods: hasMoods))
-                
-                if hasMoods {
-                    WitlyMoodRow(moods: round.moods, chosen: idea.mood?.id, endedMoods: round.deck.endedMoods,
-                                 moodInProgress: viewModel.moodInProgress, onTap: viewModel.moodTapped)
-                        .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                        .padding(.bottom, WitlyMoodRow.spaceBelow)
-                        // Hardly to be seen at first, while the card passes behind it and the messages aren't out of its place yet.
-                        .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(WitlyTokens.Motion.moodsCome),
-                                                                           removal: .opacity))
-                }
+            let hasRow = viewModel.isRowUp(isOnSide: isOnSide)
+            if viewModel.isCardUp {
+                let idea = viewModel.idea
+                WitlyIdeaCardView(text: idea?.text ?? "",
+                                  isThinking: viewModel.isCardThinking,
+                                  isNarrow: isNarrow,
+                                  maxHeight: hasRow ? card.maxHeightAboveMoods(isOnSide: isOnSide) : card.maxHeight(isOnSide: isOnSide),
+                                  place: idea.map(place),
+                                  onHint: hasRow && card.row == .moods ? { card.show(.hint) } : nil,
+                                  onUse: {
+                                      guard let idea else { return }
+                                      touches += 1
+                                      viewModel.insertSuggestion(idea)
+                                  },
+                                  onPutAway: {
+                                      touches += 1
+                                      card.putAway()
+                                  },
+                                  onStep: { direction in
+                                      touches += 1
+                                      viewModel.stepIdea(by: direction)
+                                  },
+                                  swipeHint: viewModel.swipeHint.phase,
+                                  nextEmoji: viewModel.nextIdea?.mood?.emoji,
+                                  onSwiped: viewModel.swipeHint.swiped)
+                    .padding(.top, WitlyIdeaCard.spaceAbove)
+                    .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                    .padding(.bottom, WitlyIdeaCard.spaceBelow)
+                    .transition(transition(hasRow: hasRow))
+            }
+            
+            if hasRow {
+                WitlyDubRow(viewModel: viewModel, card: card, isNarrow: isNarrow)
+                    .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                    .padding(.top, viewModel.isCardUp ? 0 : WitlyIdeaCard.spaceBelow)
+                    .padding(.bottom, WitlyDubRow.spaceBelow)
+                    // Hardly to be seen at first, while the card passes behind it and the messages aren't out of its place yet.
+                    .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(WitlyTokens.Motion.moodsCome),
+                                                                       removal: .opacity))
             }
         }
         .frame(maxWidth: .infinity)
+        // "Hint" comes and goes with the moods, and the card makes room for it.
+        .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: card.row)
+    }
+    
+    /// Nil while nothing should say that it can be swiped. Each reply starts the wait anew.
+    private var ideaToSwipe: WitlySuggestion.ID? {
+        scenePhase == .active ? viewModel.ideaToSwipe : nil
+    }
+    
+    private func offerSwipeHint() {
+        guard let id = ideaToSwipe else { return viewModel.swipeHint.cancel() }
+        viewModel.swipeHint.offer(isStill: reduceMotion) { [weak viewModel = viewModel] in
+            guard let viewModel else { return false }
+            return viewModel.ideaToSwipe == id && viewModel.ideaCard?.isChatAtBottom == true && !viewModel.assistant.isPanelPresented
+        }
+    }
+    
+    private func place(of idea: WitlySuggestion) -> WitlyIdeaCardView.Place {
+        let round = viewModel.state
+        return .init(id: idea.id, number: (round.cards.firstIndex(of: idea) ?? 0) + 1, count: round.cards.count, isAfterLast: round.deck.movesForward)
+    }
+    
+    private var isNarrow: Bool {
+        width.map { $0 <= 355 } ?? false
     }
     
     /// Always there with an idea, so that its height is known before a note comes.
     @ViewBuilder
     private var ruler: some View {
         if let idea = viewModel.idea {
-            WitlyIdeaCardLayout(maxHeight: nil) { WitlyIdeaWords(text: idea.text, lineLimit: 2) }
+            WitlyIdeaCardLayout(maxHeight: nil) { WitlyIdeaWords(text: idea.text, lineLimit: 2, isNarrow: isNarrow) }
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.leastHeightBesideNote = ceil($0) }
+                .hidden()
+            WitlyLowCreditsLine { }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.lowCreditsHeight = ceil($0) }
                 .hidden()
         }
     }
@@ -131,13 +206,13 @@ struct WitlyIdeaCardArea: View {
     
     /// Undo would change a field that is used for something else.
     private var hasNotice: Bool {
-        card.hasReplacedDraft && card.canTakeIdea
+        card.hasReplacedDraft && card.canTakeIdea && !card.isMenuShown
     }
     
-    private func transition(hasMoods: Bool) -> AnyTransition {
+    private func transition(hasRow: Bool) -> AnyTransition {
         reduceMotion ? .identity : .init(WitlyIdeaCardTransition(card: card, isRightToLeft: layoutDirection == .rightToLeft,
                                                                  fieldHeight: hasButtonRow ? card.fieldHeight : nil,
-                                                                 moodsHeight: hasMoods ? WitlyMoodRow.height + WitlyMoodRow.spaceBelow : 0))
+                                                                 moodsHeight: hasRow ? WitlyDubRow.height + WitlyDubRow.spaceBelow : 0))
     }
 }
 
@@ -151,6 +226,8 @@ extension View {
         if let card {
             frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.roomHeight = $0 }
+                // With the bars and the keyboard.
+                .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { card.phoneHeight = $0 }
         } else {
             self
         }
@@ -169,7 +246,7 @@ extension View {
     
     /// Leaves the idea card less room by the height of this row, which may be empty. In a chat without the card nothing changes.
     @ViewBuilder
-    func witlyRowAboveCard(_ row: WitlyIdeaCard.Row, _ card: WitlyIdeaCard?) -> some View {
+    func witlyRowAboveCard(_ row: WitlyIdeaCard.Neighbour, _ card: WitlyIdeaCard?) -> some View {
         if let card {
             // The stack is there without a row in it too, and then has no height.
             VStack(spacing: 0) { self }
@@ -208,7 +285,7 @@ struct WitlyKeptRoomLayout: Layout {
     }
 }
 
-/// One quiet line for somebody who asked for an idea and gets none.
+/// One quiet line for somebody who asked for an idea and gets none. That the credits are used up looks like the row under the card instead.
 struct WitlyIdeaNote: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -230,6 +307,19 @@ struct WitlyIdeaNote: View {
     }
     
     var body: some View {
+        Group {
+            if note == .outOfCredits {
+                WitlyCreditsLine(title: Self.text(note), message: UntranslatedL10n.screenWitlyCreateSheetNoCreditsMessage,
+                                 maxHeight: maxHeight, onOpenCredits: onOpenCredits)
+            } else {
+                quietLine
+            }
+        }
+        .dynamicTypeSize(textSize)
+        .onAppear { AccessibilityNotification.Announcement(Self.text(note)).post() }
+    }
+    
+    private var quietLine: some View {
         WitlyAtMostHigh(maxHeight: maxHeight) {
             ViewThatFits(in: .vertical) {
                 VStack(spacing: 0) {
@@ -246,38 +336,28 @@ struct WitlyIdeaNote: View {
             .padding(.top, Self.spaceAbove)
             .padding(.bottom, Self.hasButton(note) ? 0 : Self.spaceBelow)
         }
-        .dynamicTypeSize(textSize)
         // Part of the message field, and not of the chat as the card is.
         .background(WitlyTokens.Chat.paper)
-        .onAppear { AccessibilityNotification.Announcement(Self.text(note)).post() }
     }
     
     private var words: some View {
-        VStack(spacing: 0) {
-            Text(Self.text(note))
-                .foregroundStyle(note == .outOfCredits ? WitlyTokens.ink : WitlyTokens.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            if note == .outOfCredits {
-                Text(UntranslatedL10n.screenWitlyCreateSheetNoCreditsMessage)
-                    .foregroundStyle(WitlyTokens.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .font(WitlyTokens.Fonts.note)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+        Text(Self.text(note))
+            .foregroundStyle(WitlyTokens.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .font(WitlyTokens.Fonts.note)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
     }
     
     private var button: some View {
         Group {
             switch note {
-            case .nothing, .moodGone:
+            // The credits have a button of their own.
+            case .nothing, .moodGone, .outOfCredits:
                 EmptyView()
             case .failed:
                 WitlyTextButton(title: L10n.actionTryAgain, isSmall: true, action: onTryAgain)
-            case .outOfCredits:
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreditsAction, isSmall: true, action: onOpenCredits)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -296,6 +376,9 @@ struct WitlyIdeaNote: View {
     /// With one whole line of the text, and the button.
     static func leastHeight(for note: WitlyIdeaCard.Note, dynamicTypeSize: DynamicTypeSize, isOnSide: Bool) -> CGFloat {
         let line = ceil(lineHeight(textSize(dynamicTypeSize, isOnSide: isOnSide)))
+        if note == .outOfCredits {
+            return WitlyCreditsLine.spaceAround + 2 * WitlyCreditsLine.padding + line + max(WitlyTokens.tapSize, line)
+        }
         return spaceAbove + line + (hasButton(note) ? max(WitlyTokens.tapSize, line) : spaceBelow)
     }
     
@@ -305,11 +388,11 @@ struct WitlyIdeaNote: View {
     }
     
     private static func hasButton(_ note: WitlyIdeaCard.Note) -> Bool {
-        note == .failed || note == .outOfCredits
+        note == .failed
     }
     
     /// From one line of `WitlyTokens.Fonts.note` to the next.
-    private static func lineHeight(_ size: DynamicTypeSize) -> CGFloat {
+    static func lineHeight(_ size: DynamicTypeSize) -> CGFloat {
         UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: .init(preferredContentSizeCategory: .init(size))).witlyTextLine
     }
 }
@@ -355,21 +438,83 @@ struct WitlyDraftReplacedNotice: View {
     }
 }
 
-/// After every tap that costs credits. `WitlyTopNotices` has it.
-struct WitlyUsesCreditsNotice: View {
+/// That the AI credits run low, right above the idea card, or that they are used up: there as well, or in the place of the card without one.
+struct WitlyCreditsLine: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let title: String
+    var message: String?
+    /// Of all of it. The text scrolls when it is higher, and the button stays under it. Nil for as high as it needs.
+    var maxHeight: CGFloat?
+    let onOpenCredits: () -> Void
+    
+    /// Around it, also beside a card, so that its height never depends on that.
+    static let spaceAround = WitlyIdeaCard.spaceAbove + WitlyIdeaCard.spaceBelow
+    /// Above and below what is in it.
+    static let padding: CGFloat = 2
+    
     var body: some View {
-        Text(UntranslatedL10n.screenWitlyIdeasNew)
-            .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(WitlyTokens.paper)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 13)
-            .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            // It stands over the chat, which can still be scrolled there.
-            .allowsHitTesting(false)
-            .onAppear { AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasNew).post() }
+        WitlyAtMostHigh(maxHeight: maxHeight) {
+            ViewThatFits(in: .vertical) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 0) {
+                        words
+                        button
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        words.padding(.vertical, 6)
+                        button
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    WitlyWholeLinesHigh(line: WitlyIdeaNote.lineHeight(dynamicTypeSize)) {
+                        WitlyWholeLinesScrollView(line: WitlyIdeaNote.lineHeight(dynamicTypeSize)) { words }
+                    }
+                    button
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Self.padding)
+            .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 25)))
+            .padding(.horizontal, WitlyTokens.Space.chatEdge)
+            .padding(.top, WitlyIdeaCard.spaceAbove)
+            .padding(.bottom, WitlyIdeaCard.spaceBelow)
+        }
+    }
+    
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note.weight(.semibold) : WitlyTokens.Fonts.heading)
+                .foregroundStyle(WitlyTokens.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityShowsLargeContentViewer { Text(title) }
+    }
+    
+    private var button: some View {
+        WitlyTextButton(title: UntranslatedL10n.screenWitlyCreditsAction, isSmall: true, action: onOpenCredits)
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+    }
+}
+
+/// The user's credits run low. It is there for a moment, so its text grows no further than leaves the card and the row their place.
+private struct WitlyLowCreditsLine: View {
+    let onOpenCredits: () -> Void
+    
+    var body: some View {
+        WitlyCreditsLine(title: UntranslatedL10n.screenWitlyIdeasCreditsLow, onOpenCredits: onOpenCredits)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -387,10 +532,9 @@ struct WitlyIdeaCardArea_Previews: PreviewProvider, TestablePreview {
             .padding()
             .previewLayout(.sizeThatFits)
             .previewDisplayName("One of several")
-        WitlyUsesCreditsNotice()
-            .padding()
+        WitlyLowCreditsLine { }
             .previewLayout(.sizeThatFits)
-            .previewDisplayName("Uses credits")
+            .previewDisplayName("Credits are low")
         note(.nothing)
             .previewDisplayName("Nothing")
         note(.moodGone)

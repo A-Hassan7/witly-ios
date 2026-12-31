@@ -38,7 +38,8 @@ struct WitlyWallpaper: View {
         return rest > 0 ? rest - tileSize.width : rest
     }
     
-    private static let tileSize = CGSize(width: 132, height: 124)
+    /// After this its drawings repeat.
+    static let tileSize = CGSize(width: 132, height: 124)
     
     /// A winking ";)", a wave, a face, a speech bubble, and a cross with a semicolon.
     private static let tile: Path = {

@@ -15,15 +15,19 @@ import UIKit.UIGestureRecognizerSubclass
         var waiting: WitlyWaitingRequests?
         /// "No signal" needs a place too.
         var isOffline = false
+        /// The pill about what is being made.
+        var hasMaking = false
     }
     
     private(set) var content = Content()
+    /// How far the list is scrolled, for `WitlyInboxBar`. Only as far as its shape can change, so that nothing is drawn again further down.
+    private(set) var scrolled: CGFloat = 0
     
     @ObservationIgnored weak var scrollView: UIScrollView?
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored var titleHeight: CGFloat = 0
-    /// Of the top, with what is around it.
-    @ObservationIgnored private(set) var height: CGFloat = 0
+    /// Of the top, with what is around it. `WitlyInboxBar` follows it too.
+    private(set) var height: CGFloat = 0
     @ObservationIgnored var isTouched = false {
         didSet {
             if isTouched != oldValue {
@@ -74,6 +78,10 @@ import UIKit.UIGestureRecognizerSubclass
     
     /// The list moved, by a finger or by itself.
     func listMoved() {
+        let new = min(Self.furthestScrolled, max(0, offset ?? 0))
+        if new != scrolled {
+            scrolled = new
+        }
         if waiting != nil {
             wait()
         }
@@ -81,7 +89,9 @@ import UIKit.UIGestureRecognizerSubclass
     
     /// SwiftUI has laid out the top again.
     func heightChanged(to new: CGFloat) {
-        height = new
+        if new != height {
+            height = new
+        }
         guard let kept, let scrollView, new != kept.height else { return }
         self.kept = nil
         // Not for what changes later, such as the text size.
@@ -90,7 +100,19 @@ import UIKit.UIGestureRecognizerSubclass
         scrollView.setContentOffset(.init(x: scrollView.contentOffset.x, y: kept.offset + new - kept.height), animated: false)
     }
     
+    /// Back to the big title.
+    func goToTop(isAnimated: Bool) {
+        guard let scrollView else { return }
+        scrollView.setContentOffset(.init(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top), animated: isAnimated && !reduceMotion)
+    }
+    
     // MARK: - Private
+    
+    private static let furthestScrolled: CGFloat = 600
+    
+    private var offset: CGFloat? {
+        scrollView.map { $0.contentOffset.y + $0.adjustedContentInset.top }
+    }
     
     private var isResting: Bool {
         guard !isTouched else { return false }
@@ -136,8 +158,7 @@ import UIKit.UIGestureRecognizerSubclass
     
     /// Not at the top. If a line goes and less than that is scrolled, the chats have to follow it: a list can't end below its top.
     private var keepsChatsInView: Bool {
-        guard let scrollView else { return false }
-        let offset = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        guard let offset else { return false }
         let line = height - titleHeight - WitlyInboxTop.paddingTop - WitlyInboxTop.paddingBottom
         return offset > 0.5 && offset >= line
     }

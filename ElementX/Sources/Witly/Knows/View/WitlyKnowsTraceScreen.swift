@@ -189,7 +189,7 @@ struct WitlyKnowsTraceScreen: View {
                 form
             }
         }
-        .navigationTitle(UntranslatedL10n.screenWitlyKnowsWhyTheseReplies)
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsWhyTheseReplies, isFirstPage: onClose != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let onClose {
@@ -198,7 +198,6 @@ struct WitlyKnowsTraceScreen: View {
                 }
             }
         }
-        .witlyKnowsPrivacy(lock)
         // Today's page has all of it as today, also the parts it shares with the other pages.
         .environment(\.witlyShowsNewKnows, showsWhyPage)
         // Also runs when coming back from a page, once something was saved there, and once the lock opens.

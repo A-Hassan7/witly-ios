@@ -6,27 +6,25 @@
 import Foundation
 
 extension WitlyRedesign {
-    /// "Ready" in the chat, the finished creation, "Your creations" in the new look, and counting. Whatever starts a new creation
+    /// The pill about what is being made, the finished creation, "Your creations" in the new look, and counting. Whatever starts a new creation
     /// from there needs `showsMakeSheet` too, which has a condition of its own: see there.
     static let showsCreations = isOn("WITLY_CREATIONS")
 }
 
-/// A creation in its chat, and what the user does with it.
+/// What the pill still has to say, and what the user does with a creation.
 extension WitlyCreationStore {
-    /// What to show above the message field of a chat: one that was asked for on this phone for that chat, being made, done or
-    /// failed, until the user sends it or puts it away. After a restart too.
-    ///
-    /// Of several, the one that got ready last, so that it isn't hidden by one that is still being made or that failed. Only
-    /// one that was ordered after that comes before it: the user has just asked for it, and has to know when it failed.
-    func delivery(in roomID: String) -> WitlyCreation? {
-        let waiting = creations.filter { creation in
-            memory.isAwaited(creation.id) && self.roomID(of: creation) == roomID
+    /// Asked for on this phone, and neither opened, sent nor put away. After a restart too. Newest first.
+    var waiting: [WitlyCreation] {
+        creations.filter { creation in
+            memory.isAwaited(creation.id)
                 // Not one that is gone, or that was cancelled on another phone.
                 && creation.problem != .expired && creation.reason != "cancelled" && creation.result.map { $0.expiresAt > .now } != false
         }
-        let readyDate = { (creation: WitlyCreation) in creation.finishedAt ?? creation.createdAt }
-        guard let ready = waiting.filter({ $0.status == .done }).max(by: { readyDate($0) < readyDate($1) }) else { return waiting.first }
-        return waiting.first { $0.status != .done && $0.createdAt > readyDate(ready) } ?? ready
+    }
+    
+    /// The pill doesn't show these any more. What is being made goes on, and is in "Your creations". One that is asked for later shows again.
+    func putAway(_ creations: [WitlyCreation]) {
+        creations.forEach { memory.putAway($0.id) }
     }
     
     /// What was made for this chat only, or everything.
@@ -72,9 +70,9 @@ extension WitlyCreationStore {
         count(rating == .good ? .good : .notFunny, of: creation)
     }
     
-    /// Also those that got ready while the app was closed. One that another phone asked for is counted there.
+    /// Also those that got ready while the app was closed, or after they were put away. One that another phone asked for is counted there.
     func countMade() {
-        for creation in creations where creation.status == .done && memory.isAwaited(creation.id) {
+        for creation in creations where creation.status == .done && memory.isOwn(creation.id) {
             count(.made, of: creation)
         }
     }

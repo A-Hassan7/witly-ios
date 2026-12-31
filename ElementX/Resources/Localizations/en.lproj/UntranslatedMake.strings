@@ -162,11 +162,11 @@
 "screen_witly_create_sheet_unavailable_message" = "Pictures and videos can’t be made at the moment. Try again later.";
 "screen_witly_create_sheet_no_signal" = "No signal";
 "screen_witly_create_sheet_no_answer_message" = "Your request may have gone through. Trying again won’t make it twice.";
-"screen_witly_create_sheet_not_cancelled_title" = "Couldn’t cancel";
+"screen_witly_create_sheet_not_cancelled_title" = "Couldn’t stop it";
 /* "Your creations" is a link in these, so it has to be written like screen_witly_creations_title. */
 "screen_witly_create_sheet_not_cancelled_message" = "It may still be made and use AI credits. Look in Your creations.";
-"screen_witly_create_sheet_already_made_message" = "It finished before you could cancel. It’s in Your creations.";
-"screen_witly_create_sheet_already_made_message_charged" = "It finished before you could cancel, and it used AI credits. It’s in Your creations.";
+"screen_witly_create_sheet_already_made_message" = "It finished before you could stop it. It’s in Your creations.";
+"screen_witly_create_sheet_already_made_message_charged" = "It finished before you could stop it, and it used AI credits. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_title" = "Already made";
 /* A short notice in the chat, after the sheet of an idea closed by itself. */
 "screen_witly_create_sheet_idea_gone" = "That idea is gone.";
@@ -177,10 +177,19 @@
 "screen_witly_creations_card_preview" = "Tap to preview";
 /* Under "Nothing was made". */
 "screen_witly_creations_card_edit" = "Tap to edit your description.";
-"screen_witly_creations_card_dismiss" = "Dismiss preview";
 /* A kind in small letters, such as "Making your meme…". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_card_making" = "Making your %1$@…";
+/* Several at once: how many are ready, and how many are still being made. */
+"screen_witly_creations_card_several_making" = "Making %1$d";
+"screen_witly_creations_card_several_ready" = "%1$d ready";
+"screen_witly_creations_card_several_both" = "%1$d ready · %2$d making";
 "screen_witly_creations_card_keep_chatting" = "You can keep chatting.";
+/* In the pill under the title. A kind in small letters, such as "Making your picture". Localazy: change %x$@ -> %x$s */
+"screen_witly_making_title" = "Making your %1$@";
+/* For VoiceOver, such as "Picture ready, open in Make". Localazy: change %x$@ -> %x$s */
+"screen_witly_making_open" = "%1$@, open in Make";
+/* For VoiceOver. On the screen it is "Nothing was made · Try again". */
+"screen_witly_making_failed_label" = "Nothing was made, try again in Make";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_used" = "Used %1$@ credits";
 /* The credits that are left. Localazy: change %x$@ -> %x$s */
@@ -213,9 +222,11 @@
 "screen_witly_creations_making_title" = "Making your %1$@";
 "screen_witly_creations_making_picture_hint" = "Usually under a minute. You can come back later.";
 "screen_witly_creations_making_video_hint" = "Usually about 3 minutes. You can come back later.";
-"screen_witly_creations_cancel" = "Cancel creation";
-"screen_witly_creations_cancel_title" = "Cancel creation?";
-"screen_witly_creations_cancel_message" = "This attempt still counts towards the daily limit.";
+"screen_witly_creations_stop" = "Stop making";
+/* A kind in small letters, such as "Stop making this picture?". Its buttons are "Stop" and "Keep going". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_stop_title" = "Stop making this %1$@?";
+"screen_witly_creations_stop_keep" = "Keep going";
+"screen_witly_creations_stop_message" = "This attempt still counts towards the daily limit.";
 "screen_witly_creations_edit" = "Edit description";
 "screen_witly_popular_title" = "Popular";
 "screen_witly_popular_memes" = "Memes";

@@ -35,9 +35,9 @@ struct WitlyTurnOffSheet: View {
                 .witlySteadyButtons()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
         }
-        .modifier(Privacy(lock: lock))
+        .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
         // The cover of the lock needs the room.
-        .presentationDetents([lock?.isOpen == false ? .large : .height(textHeight + buttonsHeight)])
+        .witlySheetHeight(lock?.isOpen == false ? nil : textHeight + buttonsHeight)
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(28)
         .presentationBackground(WitlyTokens.input)
@@ -134,10 +134,11 @@ struct WitlyTurnOffSheet: View {
     
     private struct Privacy: ViewModifier {
         let lock: WitlyKnowsLock?
+        let onClose: (() -> Void)?
         
         func body(content: Content) -> some View {
             if let lock {
-                content.witlyKnowsPrivacy(lock)
+                content.witlyKnowsPrivacy(lock, onClose: onClose)
             } else {
                 content
             }

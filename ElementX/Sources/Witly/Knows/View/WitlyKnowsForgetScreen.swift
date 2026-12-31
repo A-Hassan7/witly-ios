@@ -7,11 +7,15 @@ import Compound
 import SwiftUI
 
 extension View {
-    /// The check before a Forget from a screen of this page, and "Forgotten." after it.
-    func witlyKnowsForget(_ forgetting: Binding<WitlyKnowsForgetModel?>, model: WitlyKnowsCardModel, lock: WitlyKnowsLock) -> some View {
+    /// The check before a Forget from a screen of this page. It is a sheet with a cover of its own, so it goes after `witlyKnowsPrivacy`.
+    func witlyKnowsForget(_ forgetting: Binding<WitlyKnowsForgetModel?>, lock: WitlyKnowsLock) -> some View {
+        sheet(item: forgetting) { WitlyKnowsForgetScreen(model: $0, lock: lock) }
+    }
+    
+    /// "Forgotten." and the like at the bottom of this page. It goes before `witlyKnowsPrivacy`, to be covered.
+    func witlyKnowsMessages(of model: WitlyKnowsCardModel) -> some View {
         overlay(alignment: .bottom) { WitlyKnowsMessageBar(model: model) }
             .animation(.default, value: model.message)
-            .sheet(item: forgetting) { WitlyKnowsForgetScreen(model: $0, lock: lock) }
     }
 }
 
@@ -102,9 +106,9 @@ struct WitlyKnowsForgetScreen: View {
                 .overlay(alignment: .top) { fade }
         }
         .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
+        .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(model.isForgetting)
-        .modifier(Privacy(lock: lock))
         .task(id: lock?.isOpen) {
             guard lock?.isOpen != false else { return }
             await model.check()
@@ -250,10 +254,11 @@ struct WitlyKnowsForgetScreen: View {
     
     private struct Privacy: ViewModifier {
         let lock: WitlyKnowsLock?
+        let onClose: (() -> Void)?
         
         func body(content: Content) -> some View {
             if let lock {
-                content.witlyKnowsPrivacy(lock)
+                content.witlyKnowsPrivacy(lock, onClose: onClose)
             } else {
                 content
             }

@@ -62,12 +62,11 @@ struct WitlyMakeSheet: View {
                         .witlySteadyButtons()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
                 }
-                .scrollBounceBehavior(.basedOnSize)
                 .witlyScrollsBelowGrabber()
             }
         }
         .background(WitlyTokens.paper)
-        .presentationDetents([showsOptions ? .large : .height(height)])
+        .witlySheetHeight(showsOptions ? nil : height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
@@ -301,36 +300,18 @@ private struct WitlyMakeCompactView: View {
     
     private func promptBox(_ box: WitlyMakeKind.Box) -> some View {
         VStack(alignment: .trailing, spacing: 5) {
-            HStack(alignment: .top, spacing: 10) {
-                // It repeats the chosen kind, so large text gets its room.
-                if !dynamicTypeSize.isAccessibilitySize {
-                    VStack(spacing: 6) {
-                        WitlyMakeSymbol(image: kind.image).font(.system(size: 24))
-                        Text(kind.name)
-                            .font(WitlyTokens.Fonts.note)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(WitlyTokens.muted)
-                    .padding(.horizontal, 4)
-                    .frame(width: 68)
-                    .frame(minHeight: 76)
-                    .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.smallPicture))
-                    .accessibilityHidden(true)
-                }
-                TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateSheetPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
-                    .font(WitlyTokens.Fonts.body)
-                    .foregroundStyle(WitlyTokens.ink)
-                    .witlyMakeLines(3, upTo: 6)
-                    .focused($focus, equals: .prompt)
-                    .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateDescription)
-                    .padding(3)
-                    .frame(maxWidth: .infinity, minHeight: 76, alignment: .topLeading)
-                    .contentShape(.rect)
-                    .onTapGesture { focus = .prompt }
-            }
-            .padding(10)
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: 19))
+            TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateSheetPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(WitlyTokens.ink)
+                .witlyMakeLines(3, upTo: 6)
+                .focused($focus, equals: .prompt)
+                .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateDescription)
+                .padding(3)
+                .frame(maxWidth: .infinity, minHeight: 76, alignment: .topLeading)
+                .contentShape(.rect)
+                .onTapGesture { focus = .prompt }
+                .padding(10)
+                .background(WitlyTokens.soft, in: .rect(cornerRadius: 19))
             WitlyMakeCounter(text: form.counter(for: box))
         }
         .padding(.top, 10)
