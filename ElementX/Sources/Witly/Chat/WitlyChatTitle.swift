@@ -5,8 +5,10 @@
 
 import SwiftUI
 
-/// Who a chat is with and in which app, in its top bar.
+/// Who a chat is with and in which app, in its top bar. The app's logo is on the picture.
 struct WitlyChatTitle: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let name: String
     let avatar: RoomAvatar
@@ -14,16 +16,40 @@ struct WitlyChatTitle: View {
     let mediaProvider: MediaProviderProtocol?
     
     var body: some View {
-        HStack(spacing: 10) {
+        // The logo takes 10 of the space beside the picture. A long name gets a little of the rest, and then a second line.
+        ViewThatFits(in: .horizontal) {
+            row(spacing: 20)
+            row(spacing: 17)
+            row(spacing: 17, wrapsName: Self.hasRoomForTwoLines && verticalSizeClass != .compact)
+        }
+        .accessibilityShowsLargeContentViewer {
+            Text(viewModel.platform.displayName.map { "\(name)\n\($0)" } ?? name)
+        }
+        // One stop for VoiceOver, with the name and the app.
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11yIdentifiers.roomScreen.name)
+    }
+    
+    /// Apple's bar doesn't grow. From iOS 26 it is 54 high, which is enough for a name of two lines and the app, and before only 44.
+    static var hasRoomForTwoLines: Bool {
+        if #available(iOS 26.0, *) { true } else { false }
+    }
+    
+    private func row(spacing: CGFloat, wrapsName: Bool = false) -> some View {
+        HStack(spacing: spacing) {
             RoomAvatarImage(avatar: avatar, avatarSize: .custom(40), mediaProvider: mediaProvider)
+                .witlyAppLogo(of: viewModel.platform, size: 18, on: WitlyTokens.paper, offset: .init(width: 10, height: 4))
+                .dynamicTypeSize(.large)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier(A11yIdentifiers.roomScreen.avatar)
             
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: wrapsName ? 0 : 1) {
                 HStack(spacing: 4) {
                     Text(name)
-                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .font(wrapsName ? WitlyTokens.Fonts.bodyStrong.leading(.tight) : WitlyTokens.Fonts.bodyStrong)
                         .foregroundStyle(WitlyTokens.ink)
+                        .lineLimit(wrapsName ? 2 : 1)
+                        .multilineTextAlignment(.leading)
                     if let statusEmoji = details.statusEmoji {
                         Text(String(statusEmoji))
                             .font(WitlyTokens.Fonts.body)
@@ -34,24 +60,17 @@ struct WitlyChatTitle: View {
                     }
                 }
                 if let app = viewModel.platform.displayName {
-                    HStack(spacing: 5) {
-                        WitlyAppLogo(platform: viewModel.platform, size: 17)
-                        Text(app)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                    }
+                    Text(app)
+                        .font(wrapsName ? WitlyTokens.Fonts.note.leading(.tight) : WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                        .lineLimit(1)
                 }
             }
-            .lineLimit(1)
+            // The bar measures a name on one line, and would cut the second one off.
+            .fixedSize(horizontal: false, vertical: wrapsName)
+            // The name is 19 at most. Holding it shows it large.
+            .dynamicTypeSize(DynamicTypeSize.large...(wrapsName || verticalSizeClass == .compact ? .large : .xLarge))
         }
-        // The bar doesn't grow with the text, so holding it shows the text large.
-        .dynamicTypeSize(.large)
-        .accessibilityShowsLargeContentViewer {
-            Text(viewModel.platform.displayName.map { "\(name)\n\($0)" } ?? name)
-        }
-        // One stop for VoiceOver, with the name and the app.
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(A11yIdentifiers.roomScreen.name)
     }
 }
 
