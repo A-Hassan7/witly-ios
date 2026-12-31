@@ -98,6 +98,26 @@ final class WitlyLogoutCheck {
     }
 }
 
+/// What the user has sent and the SDK hasn't put in a send queue yet, in all chats of a session.
+///
+/// Usually that takes no time. But the SDK holds a chat's queue while it deletes a message that was removed during its sending.
+/// When the connection hangs then, the next message waits outside of the queue, and nothing in the queue tells of it.
+@MainActor
+final class WitlySendsInProgress {
+    private(set) var count = 0
+    /// Tells whether one has reached its queue since the last look.
+    private(set) var finishedCount = 0
+    
+    func start() {
+        count += 1
+    }
+    
+    func finish() {
+        count -= 1
+        finishedCount += 1
+    }
+}
+
 extension AlertInfo {
     /// The question before a logout. Messages that were never sent stand below the warning, or in place of the usual words.
     /// - Parameter unsent: From `WitlyLogoutCheck.unsentMessages(_:)`.
