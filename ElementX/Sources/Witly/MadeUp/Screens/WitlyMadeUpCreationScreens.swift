@@ -378,6 +378,41 @@ final class WitlyMadeUpCreationPageScreen: WitlyMadeUpCreationsScreen {
     }
 }
 
+/// The same page in a sheet, as Ask Witly opens it. Send closes it, and sends nothing.
+final class WitlyMadeUpCreationPageSheetScreen: WitlyMadeUpCreationsScreen {
+    override class var name: String {
+        "creation-page-sheet"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpCreationPageSheetView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+    }
+}
+
+private struct WitlyMadeUpCreationPageSheetView: View {
+    let assistant: WitlyAssistant
+    
+    @State private var isPresented = false
+    
+    var body: some View {
+        WitlyTokens.paper
+            .ignoresSafeArea()
+            .task {
+                await assistant.refresh()
+                isPresented = true
+            }
+            // As `WitlyInlineCreation` does.
+            .onReceive(assistant.actions) { _ in isPresented = false }
+            .sheet(isPresented: $isPresented) {
+                ElementNavigationStack {
+                    WitlyCreationPage(id: WitlyMadeUp.readyMeme.id, assistant: assistant,
+                                      place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name),
+                                      onClose: { isPresented = false }, onCreations: { }, onOpenTool: { _ in isPresented = false })
+                }
+            }
+    }
+}
+
 /// Opened in a chat with a name that doesn't fit the button.
 final class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
     override class var name: String {

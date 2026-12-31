@@ -48,6 +48,7 @@ struct WitlyCreationPage: View {
                 .witlyChoosesChat(for: handler, assistant: assistant)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.vertical, 12)
+                .witlySteadyButtons()
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(WitlyTokens.paper)
@@ -145,7 +146,7 @@ struct WitlyCreationPage: View {
     }
     
     private func quickButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             VStack(spacing: 7) {
                 Image(systemName: icon)
                     .font(.system(size: quickIconSize))
@@ -187,7 +188,7 @@ struct WitlyCreationPage: View {
     }
     
     private func row(_ title: String, note: String? = nil, icon: String, isDanger: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             WitlyBoardRowLayout {
                 WitlyBoardRowText(title: title, note: note, isDanger: isDanger)
             } icon: {

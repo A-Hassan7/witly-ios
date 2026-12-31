@@ -81,7 +81,7 @@ struct WitlyCreationCard: View {
             }
             .accessibilityElement(children: .combine)
         } else {
-            Button(action: onOpen) {
+            WitlySteadyButton(action: onOpen) {
                 if let problem = creation.problem {
                     line(problem.newTexts.title, canEditDescription(after: problem) ? UntranslatedL10n.screenWitlyCreationsCardEdit : nil) {
                         WitlyMascotView(.none, size: 36)
@@ -122,7 +122,7 @@ struct WitlyCreationCard: View {
     }
     
     private var sendButton: some View {
-        Button(action: onSend) {
+        WitlySteadyButton(action: onSend) {
             HStack(spacing: 6) {
                 if isBusy {
                     ProgressView().tint(accent.onFill)
@@ -155,7 +155,7 @@ struct WitlyCreationCard: View {
     }
     
     private func cross(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(WitlyTokens.muted)

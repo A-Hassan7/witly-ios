@@ -7,8 +7,9 @@ import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
 /// Whether the finger scrolls or pulls instead of pressing. For a button in a sheet, which SwiftUI also presses when a scroll ends
-/// over it (Apple's FB18927179): give it `pressing` as its action, and the action itself as its `accessibilityAction`, for VoiceOver and
-/// others that need no finger. `WitlyFingerMoveWatch` has to be in the background of the page.
+/// over it (Apple's FB18927179). `witlySteadyButtons()` and `WitlySteadyButton` do all of this. By hand: give the button `pressing` as its
+/// action, and the action itself as its `accessibilityAction`, for VoiceOver and others that need no finger. `WitlyFingerMoveWatch` has to
+/// be in the background of the page.
 final class WitlyFinger {
     /// About where a list starts to scroll.
     static let slack: CGFloat = 10
