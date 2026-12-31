@@ -19,7 +19,7 @@ final class WitlyFieldNamesUITests: XCTestCase {
     }
     
     func testGroupDetails() {
-        assertFields(["Name", "Topic"], on: "groupDetails", isBelowItsName: true)
+        assertFields(["Name", "Description"], on: "groupDetails", isBelowItsName: true)
     }
     
     func testYourRules() {
