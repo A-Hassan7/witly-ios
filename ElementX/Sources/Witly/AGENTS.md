@@ -350,6 +350,9 @@ does the sticker of a popular idea. The last two are only there with the idea ca
 - **It searches after a tap on Search or the return key, not at every letter:** KLIPY answers only so many requests an hour. Clearing the field
   brings back what is popular. `WitlyPopularSearch` drops the answer to an older search, however late it comes.
 - **What goes wrong while more is loading** stands below the results, which stay.
+- **KLIPY's mark is always there:** below the list, which scrolls by itself. With large text or on its side everything scrolls but "Cancel", and the mark
+  is right under the tabs, as the end of the list moves on while more loads.
+- **It opens low** and goes up to its full height when the cursor is in the field.
 - **What is sent is what the preview shows** (`WitlyKlipyItem.fileToSend`): a GIF as a GIF file, never as an MP4, which Instagram's bridge refuses.
   The largest up to 5 MB, else the smallest below 20 MB, else a still. It goes through Element's media preview like a creation, and only when the
   user has sent it there KLIPY hears "shared". For that the file is in the temporary folder: one older than an hour goes with the

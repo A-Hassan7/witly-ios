@@ -60,7 +60,9 @@ final class WitlyPopularUITests: XCTestCase {
         let onlyPopular = app.buttons["Preview Nailed it"].firstMatch
         XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
         let field = app.textFields["witly-popular-field"]
+        let top = field.frame.minY
         field.tap()
+        assertBecomesTrue { field.frame.minY < top }
         field.typeText("karaoke")
         assertBecomesTrue { app.buttons["Clear"].exists }
         XCTAssertTrue(onlyPopular.exists)
@@ -91,7 +93,7 @@ final class WitlyPopularUITests: XCTestCase {
     
     func testWhatItSaysWithoutResults() {
         for (screen, title) in [("popular-searching", "Searching…"), ("popular-nothing", "Nothing found"), ("popular-limit", "Limit reached"),
-                                ("popular-failed", "That didn’t work. Try again."), ("popular-offline", "No signal")] {
+                                ("popular-failed", "That didn’t work."), ("popular-offline", "No signal")] {
             let app = open(screen)
             XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
             XCTAssertTrue(app.staticTexts["Powered by KLIPY"].exists)
@@ -106,6 +108,8 @@ final class WitlyPopularUITests: XCTestCase {
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         attach(app, "Popular-Largest-Text")
+        XCTAssertLessThanOrEqual(app.staticTexts["Powered by KLIPY"].frame.maxY, item.frame.minY, "Above the results, which go on and on")
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
         // On a small phone it is below the edge.
         if !item.isHittable {
             app.swipeUp()

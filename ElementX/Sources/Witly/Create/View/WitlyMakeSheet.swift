@@ -462,6 +462,7 @@ private struct WitlyMakePopularLink: View {
             HStack(spacing: 10) {
                 WitlyMakeSymbol(image: Image(systemName: "face.smiling"))
                 Text(UntranslatedL10n.screenWitlyCreateSheetPopular)
+                    .multilineTextAlignment(.leading)
                 Image(systemName: "chevron.right").imageScale(.small)
             }
             .font(WitlyTokens.Fonts.preview)

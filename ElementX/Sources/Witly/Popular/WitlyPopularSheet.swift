@@ -9,6 +9,8 @@ import SwiftUI
 /// "Popular": memes and GIFs from KLIPY, with a search. A tap shows one before it is sent, and a hold reports it. All in one sheet, so
 /// that the way back leads to the same place among the results.
 struct WitlyPopularSheet: View {
+    private static let lowDetent = PresentationDetent.fraction(0.72)
+    
     private struct Opened: Equatable {
         let item: WitlyKlipyItem
         /// The search that found it.
@@ -27,6 +29,7 @@ struct WitlyPopularSheet: View {
     @State private var opened: Opened?
     /// What came of a report.
     @State private var notice: String?
+    @State private var detent = Self.lowDetent
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -43,7 +46,7 @@ struct WitlyPopularSheet: View {
     var body: some View {
         ZStack(alignment: .top) {
             WitlyPopularResults(popular: assistant.popular, search: search, isCovered: opened != nil, scrollsAll: scrollsAll,
-                                onOpen: { open($0) }, onReport: { open($0, isReport: true) }, onCancel: { dismiss() })
+                                onOpen: { open($0) }, onReport: { open($0, isReport: true) }, onSearching: { detent = .large }, onCancel: { dismiss() })
                 // Kept, so that it is still where the user left it.
                 .opacity(opened == nil ? 1 : 0)
                 .allowsHitTesting(opened == nil)
@@ -61,7 +64,7 @@ struct WitlyPopularSheet: View {
             }
         }
         .background(WitlyTokens.paper)
-        .presentationDetents(scrollsAll ? [.large] : [.fraction(0.72), .large])
+        .presentationDetents(scrollsAll ? [.large] : [Self.lowDetent, .large], selection: .init { scrollsAll ? .large : detent } set: { detent = $0 })
         .presentationContentInteraction(.scrolls)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
@@ -130,6 +133,8 @@ private struct WitlyPopularResults: View {
     let scrollsAll: Bool
     let onOpen: (WitlyKlipyItem) -> Void
     let onReport: (WitlyKlipyItem) -> Void
+    /// The cursor is in the field, and the keyboard takes its room.
+    let onSearching: () -> Void
     let onCancel: () -> Void
     
     @State private var position = ScrollPosition(edge: .top)
@@ -141,17 +146,24 @@ private struct WitlyPopularResults: View {
     var body: some View {
         Group {
             if scrollsAll {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        header
-                        results
-                        foot
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            header
+                            // The end of the results moves on while they are scrolled.
+                            WitlyPopularMark()
+                                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                                .padding(.bottom, 12)
+                            results
+                        }
+                        .padding(.top, 26 - WitlyGrabberStrip.height)
+                        .simultaneousGesture(TapGesture())
                     }
-                    .padding(.top, 26 - WitlyGrabberStrip.height)
-                    .simultaneousGesture(TapGesture())
+                    .scrollPosition($position)
+                    .witlyFadesWhereCut(height: 48)
+                    .witlyScrollsBelowGrabber()
+                    cancelButton
                 }
-                .scrollPosition($position)
-                .witlyScrollsBelowGrabber()
             } else {
                 VStack(spacing: 0) {
                     header
@@ -161,14 +173,22 @@ private struct WitlyPopularResults: View {
                         results.simultaneousGesture(TapGesture())
                     }
                     .scrollPosition($position)
-                    .witlyFadesWhereCut(height: 48)
-                    foot
+                    .witlyFadesWhereCut(height: 48, alsoAtTop: true)
+                    WitlyPopularMark()
+                        .padding(.top, 9)
+                        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                    cancelButton
                 }
             }
         }
         .background { WitlyFingerMoveWatch(finger: finger) }
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: search.words) { search.wordsChanged() }
+        .onChange(of: isSearching) {
+            if isSearching {
+                onSearching()
+            }
+        }
         .onChange(of: "\(search.kind) \(search.searchedWords)") { position.scrollTo(edge: .top) }
         .onChange(of: status) { _, status in
             if let status, !isCovered {
@@ -308,21 +328,17 @@ private struct WitlyPopularResults: View {
                     .foregroundStyle(WitlyTokens.muted)
                     .padding(.vertical, 12)
             case .failed(let error):
-                WitlyPopularNote(error: error, onTryAgain: { search.tryAgain() })
+                WitlyPopularNote(error: error, hasButton: true, onTryAgain: { search.tryAgain() })
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
     }
     
-    private var foot: some View {
-        VStack(spacing: 0) {
-            WitlyPopularMark()
-                .padding(.top, 9)
-            WitlyTextButton(title: L10n.actionCancel, action: onCancel)
-        }
-        .padding(.horizontal, WitlyTokens.Space.screenEdge)
-        .padding(.bottom, 6)
+    private var cancelButton: some View {
+        WitlyTextButton(title: L10n.actionCancel, action: onCancel)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.bottom, 6)
     }
     
     /// What VoiceOver says by itself.
@@ -331,7 +347,7 @@ private struct WitlyPopularResults: View {
         case .searching: UntranslatedL10n.screenWitlyPopularSearching
         case .ready: search.feed.items.isEmpty ? UntranslatedL10n.screenWitlyPopularNoneTitle : nil
         case .loadingMore: UntranslatedL10n.screenWitlyPopularLoadingMore
-        case .failed(let error): WitlyPopularNote.texts(of: error).title
+        case .failed(let error): WitlyPopularNote.texts(of: error, hasButton: true).title
         }
     }
     
@@ -453,7 +469,7 @@ private struct WitlyPopularItemPage: View {
                 WitlyPopularMark()
                     .padding(.top, 9)
                 if let problem {
-                    WitlyPopularNote(error: problem)
+                    WitlyPopularNote(error: problem, hasButton: !isLoaded)
                 }
                 button
                     .padding(.top, 14)
@@ -553,17 +569,19 @@ private struct WitlyPopularNote: View {
         self.message = message
     }
     
-    /// - Parameter onTryAgain: is offered only where it can help at once.
-    init(error: WitlyKlipyError, onTryAgain: (() -> Void)? = nil) {
-        (title, message) = Self.texts(of: error)
+    /// - Parameters:
+    ///   - hasButton: whether there is a "Try again" for it, here or below. Then the words don't say it too.
+    ///   - onTryAgain: is offered only where it can help at once.
+    init(error: WitlyKlipyError, hasButton: Bool, onTryAgain: (() -> Void)? = nil) {
+        (title, message) = Self.texts(of: error, hasButton: hasButton)
         self.onTryAgain = error.canTryAgain ? onTryAgain : nil
     }
     
-    static func texts(of error: WitlyKlipyError) -> (title: String, message: String?) {
+    static func texts(of error: WitlyKlipyError, hasButton: Bool) -> (title: String, message: String?) {
         switch error {
         case .limitReached: (UntranslatedL10n.screenWitlyPopularLimitTitle, UntranslatedL10n.screenWitlyPopularLimitMessage)
         case .noConnection: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)
-        case .failed: (UntranslatedL10n.screenWitlyInboxActionFailed, nil)
+        case .failed: (hasButton ? UntranslatedL10n.screenWitlyPopularFailed : UntranslatedL10n.screenWitlyInboxActionFailed, nil)
         case .unavailable: (L10n.commonSomethingWentWrong, nil)
         }
     }
