@@ -135,6 +135,7 @@ struct WitlyMakeHead<Title: View>: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(closeTitle)
+                .accessibilityIdentifier("witly-make-close")
             }
         }
         .frame(minHeight: 48)
