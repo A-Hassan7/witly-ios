@@ -146,7 +146,7 @@ final class WitlySlowDragUITests: XCTestCase {
     func testMake() {
         let app = open(.init(screen: "make", title: "Make a meme"))
         let make = app.buttons["witly-make-order"].firstMatch
-        let answer = app.descendants(matching: .any)["witly-make-problem"].firstMatch
+        let answer = app.descendants(matching: .any)["witly-make-news"].firstMatch
         for distance in [20, -20, 40, -40] as [CGFloat] {
             XCTAssertTrue(make.isHittable)
             let start = make.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))

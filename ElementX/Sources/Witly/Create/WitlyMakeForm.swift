@@ -59,7 +59,7 @@ final class WitlyMakeForm {
         case prompt, lettering, consent
     }
     
-    /// What a card says.
+    /// What the line above the price says, or the card after Cancel.
     enum Notice: Equatable {
         case problem(WitlyCreationProblem)
         /// The sheet couldn't load, or nothing was sent for want of a connection.
@@ -346,12 +346,15 @@ final class WitlyMakeForm {
         isUnsettled || cancelNotice != nil
     }
     
-    /// The one quiet line: what is missing, but only once Make was tapped, what is too long, or what changed.
+    /// The quiet line below the note: what is missing, but only once Make was tapped, or what is too long.
     var quietLine: String? {
-        guard !isStarting else { return nil }
-        if let missing, hasTried || missing.isTooLong {
-            return missing.line
-        }
+        guard !isStarting, let missing, hasTried || missing.isTooLong else { return nil }
+        return missing.line
+    }
+    
+    /// What changed when the user tapped Make, for the line above the price. What is missing comes first.
+    var changeLine: String? {
+        guard !isStarting, quietLine == nil else { return nil }
         return isGoneIdeaNew ? UntranslatedL10n.screenWitlyCreateSheetIdeaGone : changedPriceLine
     }
     
@@ -396,7 +399,7 @@ final class WitlyMakeForm {
     
     // MARK: - Photos
     
-    /// Reads the chosen photos one after the other and puts them in. Until the last one is there, or has failed and the card says so,
+    /// Reads the chosen photos one after the other and puts them in. Until the last one is there, or has failed and that is said,
     /// nothing can be made. For a kind that takes a single photo the new one takes the place of the one that is there.
     /// - Parameter loads: nil is a photo that can't be read.
     /// - Returns: what was put in. Cancelled, it puts nothing more in and says nothing.

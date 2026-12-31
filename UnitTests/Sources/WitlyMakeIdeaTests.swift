@@ -150,7 +150,7 @@ struct WitlyMakeIdeaTests {
         #expect(await form.make() == nil)
         #expect(form.isIdeaGone)
         #expect(form.notice == nil)
-        #expect(form.quietLine == nil)
+        #expect(form.changeLine == nil)
         #expect(!form.canMake)
         #expect(!form.isUnsettled)
         #expect(store.makeKinds?.count == 3)
@@ -166,11 +166,17 @@ struct WitlyMakeIdeaTests {
         #expect(!form.isIdeaGone, "The sheet stays")
         #expect(form.goneIdeas == ["i1"])
         #expect(form.content.prompt.isEmpty && form.content.lettering.isEmpty, "What its words rest on can have been forgotten")
-        #expect(form.quietLine == UntranslatedL10n.screenWitlyCreateSheetIdeaGone)
+        #expect(form.changeLine == UntranslatedL10n.screenWitlyCreateSheetIdeaGone)
         #expect(!form.isUnsettled)
+        
+        // What is missing comes first.
+        #expect(form.explainGap() == .prompt)
+        #expect(form.quietLine != nil)
+        #expect(form.changeLine == nil)
         
         form.choose(.snail)
         #expect(form.quietLine == nil)
+        #expect(form.changeLine == nil)
         #expect(await form.make() != nil)
         #expect(await service.orders.map(\.prompt) == ["A snail racing down an empty motorway."])
     }
@@ -198,7 +204,7 @@ struct WitlyMakeIdeaTests {
         let form = await form(.video)
         #expect(await form.make() == nil)
         #expect(form.price == .init(credits: 17500, seconds: 5))
-        #expect(form.quietLine == "The price changed to \(17500.formatted()) credits. Nothing was used.")
+        #expect(form.changeLine == "The price changed to \(17500.formatted()) credits. Nothing was used.")
         #expect(form.canMake)
         #expect(await service.created.isEmpty)
         #expect(await service.ideaOrders.count == 1)
@@ -218,7 +224,7 @@ struct WitlyMakeIdeaTests {
         
         #expect(form.canMake, "The button doesn't change")
         #expect(await form.make() == nil)
-        #expect(form.quietLine == "The price changed to \(17500.formatted()) credits. Nothing was used.")
+        #expect(form.changeLine == "The price changed to \(17500.formatted()) credits. Nothing was used.")
         #expect(await service.ideaOrders.map(\.credits) == [15000])
         #expect(await service.created.isEmpty)
     }
@@ -228,7 +234,7 @@ struct WitlyMakeIdeaTests {
         let quick = await form(.video, priceReadingTime: .seconds(60))
         #expect(!quick.canOrder(whilePriceIsCut: true))
         #expect(quick.canMake, "The button doesn't change")
-        #expect(quick.quietLine == nil, "Nothing is said either")
+        #expect(quick.changeLine == nil, "Nothing is said either")
         #expect(quick.canOrder(whilePriceIsCut: false), "The keyboard is gone")
         #expect(await quick.make() == nil)
         #expect(await service.ideaOrders.isEmpty)

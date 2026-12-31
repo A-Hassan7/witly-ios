@@ -15,6 +15,7 @@ struct WitlyMakeFoot: View {
     let onMake: () -> Void
     let onFindOut: () -> Void
     let onBill: () -> Void
+    let onCredits: () -> Void
     let onCreations: () -> Void
     let onPhotoUse: () -> Void
     
@@ -33,7 +34,9 @@ struct WitlyMakeFoot: View {
     var body: some View {
         VStack(spacing: 0) {
             if let notice = form.notice, WitlyMakeNews.says(notice) {
-                WitlyMakeNews(notice: notice, onCreations: onCreations)
+                WitlyMakeNews(notice: notice, kind: kind.id, onCredits: onCredits, onCreations: onCreations)
+            } else if let line = form.changeLine {
+                WitlyMakeNewsText(title: line)
             }
             WitlyMakePrice(form: form, onTap: onBill)
             WitlyMainButton(title: triesAgain ? L10n.actionTryAgain : UntranslatedL10n.screenWitlyCreateSheetMake,
@@ -60,41 +63,36 @@ struct WitlyMakeFoot: View {
     }
 }
 
-/// What fits on a line above the price: that two are being made, or that there is no connection. All else has a card in the form.
+/// What stands above the price: why the server or a photo said no, that two are being made, or that there is no connection. Only what
+/// came of Cancel has a card in the form.
 struct WitlyMakeNews: View {
     let notice: WitlyMakeForm.Notice
-    let onCreations: () -> Void
+    var kind = WitlyCreationKind.image
+    /// Nil on a page that only says what is wrong.
+    var onCredits: (() -> Void)?
+    var onCreations: (() -> Void)?
     
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     static func says(_ notice: WitlyMakeForm.Notice) -> Bool {
         switch notice {
-        case .problem(.busy), .noSignal, .noAnswer: true
-        default: false
+        case .problem, .noSignal, .noAnswer: true
+        case .notCancelled, .alreadyMade: false
         }
     }
     
     var body: some View {
-        let texts = WitlyMakeNotice.texts(of: notice)
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        let texts = WitlyMakeNotice.texts(of: notice, kind: kind)
+        // "View" is all that two being made need.
+        let message = notice == .problem(.busy) ? nil : texts.message
+        let isBeside = message == nil && !dynamicTypeSize.isAccessibilitySize
+        let layout = isBeside ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
-            VStack(spacing: 2) {
-                Text(texts.title)
-                    .font(WitlyTokens.Fonts.preview.weight(.medium))
-                    .foregroundStyle(WitlyTokens.ink)
-                if notice == .noAnswer, let message = texts.message {
-                    Text(message)
-                        .font(WitlyTokens.Fonts.note)
-                        .foregroundStyle(WitlyTokens.Make.quiet)
-                }
-            }
-            .multilineTextAlignment(.center)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("witly-make-news")
-            if notice == .problem(.busy) {
-                WitlySteadyButton(action: onCreations) {
-                    Text(L10n.actionView)
+            WitlyMakeNewsText(title: texts.title, message: message)
+            if let action {
+                WitlySteadyButton(action: action.perform) {
+                    Text(action.title)
                         .font(WitlyTokens.Fonts.heading)
                         .foregroundStyle(accent.text)
                         .padding(.horizontal, 6)
@@ -104,7 +102,40 @@ struct WitlyMakeNews: View {
                 .buttonStyle(.plain)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
+        .frame(maxWidth: .infinity)
+    }
+    
+    private var action: WitlyMakeNotice.Action? {
+        switch notice {
+        case .problem(.busy): onCreations.map { .init(title: L10n.actionView, perform: $0) }
+        case .problem(.outOfCredits): onCredits.map { .init(title: UntranslatedL10n.screenWitlyCreditsAction, perform: $0) }
+        default: nil
+        }
+    }
+}
+
+/// It comes into view by itself where all of the sheet scrolls.
+struct WitlyMakeNewsText: View {
+    let title: String
+    var message: String?
+    
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .font(WitlyTokens.Fonts.preview.weight(.medium))
+                .foregroundStyle(WitlyTokens.ink)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.Make.quiet)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: WitlyTokens.tapSize)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("witly-make-news")
+        .modifier(WitlyMakeComesIntoView(value: [title, message]))
     }
 }
 

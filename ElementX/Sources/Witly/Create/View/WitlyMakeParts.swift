@@ -126,34 +126,17 @@ struct WitlyMakeNotice: View {
     }
 }
 
-/// The card of the form, with what helps. It comes into view by itself, as large text can push it out. What fits on a line stands above
-/// the price instead: see `WitlyMakeNews`.
+/// The card of the form, for what came of Cancel. It comes into view by itself, as large text can push it out. All else stands above
+/// the price: see `WitlyMakeNews`.
 struct WitlyMakeFormNotice: View {
     let form: WitlyMakeForm
     let kind: WitlyMakeKind
-    /// Nil on a page that only says what is wrong.
-    let onCredits: (() -> Void)?
-    let onCreations: (() -> Void)?
+    let onCreations: () -> Void
     
     var body: some View {
         if let notice = form.notice, !WitlyMakeNews.says(notice) {
-            WitlyMakeNotice(notice: notice, kind: kind.id, action: action(for: notice), onCreations: linksToCreations(notice) ? onCreations : nil,
-                            background: WitlyTokens.Make.note)
+            WitlyMakeNotice(notice: notice, kind: kind.id, onCreations: onCreations, background: WitlyTokens.Make.note)
                 .modifier(WitlyMakeComesIntoView(value: notice))
-        }
-    }
-    
-    private func linksToCreations(_ notice: WitlyMakeForm.Notice) -> Bool {
-        switch notice {
-        case .notCancelled, .alreadyMade: true
-        default: false
-        }
-    }
-    
-    private func action(for notice: WitlyMakeForm.Notice) -> WitlyMakeNotice.Action? {
-        switch notice {
-        case .problem(.outOfCredits): onCredits.map { .init(title: UntranslatedL10n.screenWitlyCreditsAction, perform: $0) }
-        default: nil
         }
     }
 }

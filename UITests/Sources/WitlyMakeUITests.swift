@@ -39,7 +39,7 @@ final class WitlyMakeUITests: XCTestCase {
         attach(app, "Make-Filled-In")
         
         // The made-up server says no to every order.
-        let answer = app.descendants(matching: .any)["witly-make-problem"].firstMatch
+        let answer = app.descendants(matching: .any)["witly-make-news"].firstMatch
         XCTAssertFalse(answer.exists, "Nothing was ordered yet.")
         make.tap()
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
@@ -74,7 +74,7 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertEqual(app.textFields["witly-make-lettering"].firstMatch.value as? String, "Absolutely not")
         XCTAssertTrue(cat.isSelected)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
-        XCTAssertFalse(app.descendants(matching: .any)["witly-make-problem"].firstMatch.waitForExistence(timeout: 2), "Only Make orders.")
+        XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.waitForExistence(timeout: 2), "Only Make orders.")
         attach(app, "Make-Idea-Chosen")
     }
     
@@ -149,6 +149,19 @@ final class WitlyMakeUITests: XCTestCase {
         attach(app, "Make-Busy")
         app.buttons["View"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Your creations"].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    /// The reason stands there too, not only that it's over for today.
+    func testARefusalStandsAboveThePrice() {
+        let app = open("make-limit", textSize: usual)
+        let news = app.descendants(matching: .any)["witly-make-news"].firstMatch
+        let price = app.buttons["witly-make-price"].firstMatch
+        XCTAssertTrue(news.waitForExistence(timeout: 10))
+        XCTAssertTrue(news.label.hasPrefix("That’s all for today"), news.label)
+        XCTAssertGreaterThan(news.label.count, "That’s all for today".count + 5)
+        assertBecomesTrue { news.frame.maxY <= price.frame.minY + 0.5 && price.frame.minY - news.frame.maxY < 20 }
+        XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
+        attach(app, "Make-Limit")
     }
     
     /// The photo goes first, so nothing was ordered. It isn't the locked sheet of an order that may have gone through.

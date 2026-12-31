@@ -380,7 +380,7 @@ final class WitlyMadeUpMakeTypingScreen: WitlyMadeUpMakeScreen {
     }
 }
 
-/// A card with a text of today's app.
+/// A refusal with a text of today's app, above the price.
 final class WitlyMadeUpMakeLimitScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-limit"

@@ -344,7 +344,7 @@ struct WitlyMakeFormTests {
         let content = form.content
         
         #expect(await form.make() == nil)
-        #expect(form.quietLine == "The price changed to \(17500.formatted()) credits. Nothing was used.")
+        #expect(form.changeLine == "The price changed to \(17500.formatted()) credits. Nothing was used.")
         #expect(form.price == .init(credits: 17500, seconds: 5))
         #expect(form.problem == nil)
         #expect(form.canMake)
@@ -399,7 +399,7 @@ struct WitlyMakeFormTests {
         let form = await form(.init(scope: .inbox, kind: .video, prompt: "Wave"), credits: 16000, service: service)
         #expect(await form.make() == nil)
         #expect(form.balance == .short(by: 1500))
-        #expect(form.quietLine == nil)
+        #expect(form.changeLine == nil)
         #expect(!form.canMake)
     }
     
@@ -802,6 +802,17 @@ struct WitlyMakeFormTests {
         #expect(await service.deleted == ["1"])
     }
     
+    @Test
+    func onlyWhatCameOfCancelHasACard() {
+        for problem in [.refused(.other), .photoUnreadable, .dailyLimit, .outOfCredits, .unavailable, .notNow, .failed, .busy] as [WitlyCreationProblem] {
+            #expect(WitlyMakeNews.says(.problem(problem)))
+        }
+        #expect(WitlyMakeNews.says(.noSignal))
+        #expect(WitlyMakeNews.says(.noAnswer))
+        #expect(!WitlyMakeNews.says(.notCancelled))
+        #expect(!WitlyMakeNews.says(.alreadyMade(isCharged: true)))
+    }
+    
     /// Otherwise the text that opens it has no link.
     @Test(arguments: [.notCancelled, .alreadyMade(isCharged: true), .alreadyMade(isCharged: false)] as [WitlyMakeForm.Notice])
     func theCardsAfterCancelNameYourCreations(notice: WitlyMakeForm.Notice) {
@@ -1134,7 +1145,12 @@ extension WitlyMakeFormTests {
         let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
         #expect(form.canMake)
         let (arrivals, arrival) = AsyncStream.makeStream(of: Data.self)
-        let reading = form.readPhotos([{ await arrivals.first { _ in true } }])
+        let reading = form.readPhotos([{
+            for await data in arrivals {
+                return data
+            }
+            return nil
+        }])
         // From the moment it is chosen.
         #expect(form.isReadingPhoto)
         #expect(!form.canTry)

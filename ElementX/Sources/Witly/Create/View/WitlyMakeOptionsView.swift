@@ -89,13 +89,15 @@ struct WitlyMakeOptionsView: View {
                 if form.usedPhotos.count == 1, let photo = form.usedPhotos.first {
                     WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateRemovePhoto) { form.removePhoto(photo) }
                 }
-                WitlyMakeFormNotice(form: form, kind: kind, onCredits: nil, onCreations: nil)
-                    .padding(.top, 8)
                 shape
                 length
             }
             .padding(.bottom, 16)
         } foot: {
+            // Such as a photo that can't be read. There is no price here to stand above.
+            if case .problem(let problem) = form.notice, problem != .busy {
+                WitlyMakeNews(notice: .problem(problem), kind: kind.id)
+            }
             WitlyMainButton(title: L10n.actionDone, action: onBack)
         }
         .task { await photos.load() }

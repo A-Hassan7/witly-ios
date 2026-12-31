@@ -126,6 +126,7 @@ struct WitlyMakeSheet: View {
             new.subtracting(old).forEach(onIdeaOver)
         }
         .onChange(of: form.quietLine) { _, line in announce(line) }
+        .onChange(of: form.changeLine) { _, line in announce(line) }
         .onChange(of: form.notice) { _, notice in
             if let notice {
                 let texts = WitlyMakeNotice.texts(of: notice, kind: form.kind?.id ?? .image)
@@ -183,12 +184,13 @@ struct WitlyMakeSheet: View {
                         .accessibilityIdentifier("witly-make-line")
                         .modifier(WitlyMakeComesIntoView(value: line))
                 }
-                WitlyMakeFormNotice(form: form, kind: kind, onCredits: showCredits, onCreations: { showsCreations = true })
+                WitlyMakeFormNotice(form: form, kind: kind, onCreations: { showsCreations = true })
                     .padding(.top, form.notice.map { !WitlyMakeNews.says($0) } == true ? 12 : 0)
             }
         } foot: {
             WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
-                          onBill: { show(.bill) }, onCreations: { showsCreations = true }, onPhotoUse: { showsPhotoUse = true })
+                          onBill: { show(.bill) }, onCredits: showCredits, onCreations: { showsCreations = true },
+                          onPhotoUse: { showsPhotoUse = true })
         }
         .overlay {
             if isKindMenuOpen {
