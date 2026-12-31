@@ -412,11 +412,12 @@ struct WitlyAskPageTests {
     func anAnswerFromTheWebSaysToCheckIt() {
         let website = WitlyAskWebSource(number: 1, title: "A page", url: "https://example.com", site: "example.com")
         let source = WitlyAskSource(number: 1, roomID: "!a:b", eventID: "$1")
-        #expect(WitlyAskAnswer(text: "Yes.", webSources: [website]).showsOutsideNote)
-        #expect(WitlyAskAnswer(text: "Yes.", sources: [source], webSources: [website]).showsOutsideNote)
-        #expect(WitlyAskAnswer(text: "Yes.").showsOutsideNote)
-        #expect(!WitlyAskAnswer(text: "Yes.", sources: [source]).showsOutsideNote)
-        #expect(!WitlyAskAnswer(text: "It isn’t in your chats.", found: false).showsOutsideNote)
+        let onlyOutside = "Not from your chats. Check anything important."
+        #expect(WitlyAskAnswer(text: "Yes.", webSources: [website]).outsideNote == onlyOutside)
+        #expect(WitlyAskAnswer(text: "Yes.", sources: [source], webSources: [website]).outsideNote == "Not all of this is from your chats. Check anything important.")
+        #expect(WitlyAskAnswer(text: "Yes.").outsideNote == onlyOutside)
+        #expect(WitlyAskAnswer(text: "Yes.", sources: [source]).outsideNote == nil)
+        #expect(WitlyAskAnswer(text: "It isn’t in your chats.", found: false).outsideNote == nil)
     }
     
     // MARK: - Scrolling to "No signal"

@@ -149,8 +149,8 @@ struct WitlyAskReply: View {
                     VStack(alignment: .leading, spacing: 0) { tools }
                 }
                 .padding(.top, 2)
-                if answer.showsOutsideNote {
-                    Text(UntranslatedL10n.screenWitlyAskNotFromChats)
+                if let note = answer.outsideNote {
+                    Text(note)
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }

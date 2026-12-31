@@ -97,9 +97,15 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
         sources.isEmpty && !isFromWeb && found && create == nil
     }
     
-    /// The same line on the new page, which also has it under an answer that used the web, whatever else that used.
-    var showsOutsideNote: Bool {
-        showsNotFromChatsNote || isFromWeb
+    /// The line on the new page. It has one under an answer that used the web too, and tells whether messages are behind that as well.
+    var outsideNote: String? {
+        if isFromWeb, !sources.isEmpty {
+            UntranslatedL10n.screenWitlyAskNotAllFromChats
+        } else if isFromWeb || showsNotFromChatsNote {
+            UntranslatedL10n.screenWitlyAskNotFromChats
+        } else {
+            nil
+        }
     }
     
     /// Whether the text has numbers that point to its sources.

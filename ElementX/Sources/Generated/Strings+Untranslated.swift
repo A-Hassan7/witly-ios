@@ -116,6 +116,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Out of AI credits
     internal static var screenWitlyAskNoCreditsTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_no_credits_title") }
+    /// Not all of this is from your chats. Check anything important.
+    internal static var screenWitlyAskNotAllFromChats: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_not_all_from_chats") }
     /// Not from your chats. Check anything important.
     internal static var screenWitlyAskNotFromChats: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_not_from_chats") }
     /// No signal
