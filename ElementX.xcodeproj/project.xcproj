@@ -3880,6 +3880,7 @@
                     { "path": "WitlyInboxTopPace.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyListEnd.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPageMotion.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyPhoneWait.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
@@ -5221,6 +5222,7 @@
             { "path": "WitlyOwnKeysTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPageSignalTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPersonNameTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyPhoneWaitTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPlatformIdentityTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPlatformIndexTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPlatformsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5423,6 +5425,7 @@
             { "path": "WitlyOnboardingDiagnosticsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyOnboardingLookUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyPageSignalUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyPhoneWaitUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyPopularUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyQuestionsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySendAtOnceUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

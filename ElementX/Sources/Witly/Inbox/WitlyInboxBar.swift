@@ -16,7 +16,8 @@ struct WitlyInboxBar<Top: View, Pill: View, Field: View, Filters: View>: View {
     let waiting: WitlyWaitingRequests?
     /// The pages without chats and a search have none.
     let hasFilters: Bool
-    /// The height of the pill about what is being made, under the title. 0 without one.
+    /// The height of what stands under the title and scrolls away with the list: the line about the phone, and the pill about what is
+    /// being made. 0 without both.
     let making: CGFloat
     /// The height of the search field between the title and the filters, with the space below it. 0 without one.
     let gap: CGFloat

@@ -52,6 +52,7 @@
 "screen_witly_inbox_empty_reconnecting_message" = "New messages will arrive once it’s back.";
 "screen_witly_inbox_empty_bringing_in_title" = "Bringing in your chats";
 "screen_witly_inbox_empty_bringing_in_message" = "They’ll appear as they arrive. This takes a few minutes.";
+"screen_witly_inbox_waiting_for_phone" = "Waiting for WhatsApp. Opening it on your phone may help.";
 "screen_witly_inbox_empty_none_title" = "No chats yet";
 "screen_witly_inbox_empty_none_message" = "They’ll appear here as they arrive.";
 "screen_witly_inbox_empty_unknown_title" = "Couldn’t check your apps";

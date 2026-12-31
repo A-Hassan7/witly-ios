@@ -27,6 +27,7 @@ enum WitlyInboxA11yIdentifiers {
     static let requestsSign = "witly-inbox-requests_sign"
     static let requestsOnly = "witly-inbox-requests_only"
     static let noSignal = "witly-inbox-no_signal"
+    static let phoneWait = "witly-inbox-phone_wait"
     static let stopped = "witly-inbox-stopped"
     static let notWorking = "witly-inbox-not_working"
     static let appsAction = "witly-inbox-apps_action"
@@ -68,6 +69,7 @@ struct WitlyInboxScreen: View {
     @ObservedObject var requests: WitlyRequests
     var emptyInbox = WitlyEmptyInbox.inert()
     let chatActions: WitlyChatActions
+    let phoneWait: WitlyPhoneWait
     /// For the pill about what is being made.
     var assistant: WitlyAssistant?
     /// Whether the iPhone has no connection.
@@ -98,6 +100,8 @@ struct WitlyInboxScreen: View {
     @State private var topPace = WitlyInboxTopPace()
     /// Of the pill about what is being made, as it was measured.
     @State private var pillHeight: CGFloat = 0
+    /// Of the line about the phone, measured before it shows.
+    @State private var phoneLineHeight: CGFloat = 0
     /// Of the search field at the top, with the space below it.
     @State private var searchFieldHeight: CGFloat = 60
     @State private var isOnScreen = false
@@ -166,6 +170,44 @@ struct WitlyInboxScreen: View {
     
     private var isLoading: Bool {
         [.awaitingCachedRooms, .skeletons].contains(context.viewState.roomListMode)
+    }
+    
+    /// Not if WhatsApp is certainly not signed in any more: what the bridge wrote can outlive it.
+    private var isWaitingForPhone: Bool {
+        phoneWait.isWaiting && emptyInbox.report?.canBringIn(.whatsapp) != false
+    }
+    
+    /// Nil while there are chats, or nothing is known about the apps.
+    private var emptyPage: WitlyEmptyInboxPage? {
+        guard context.viewState.roomListMode == .empty else { return nil }
+        return emptyInbox.report.map { .init($0, isWaitingForPhone: isWaitingForPhone) }
+    }
+    
+    /// Why the list has no rows. Nil also while that isn't known yet.
+    private var noMatch: WitlyInboxNoMatch? {
+        guard context.viewState.roomListMode == .rooms, !isSearching, rows.isEmpty,
+              !WitlyInboxNoMatch.isLoading(context.witlySelection, news: news, requests: requests.count) else { return nil }
+        let app = context.witlySelection.app
+        return .reason(context.witlySelection,
+                       isAnswered: answeredRequest == request,
+                       indexStatus: context.viewState.platformIndexStatus,
+                       news: news,
+                       requests: requests.count,
+                       appStatus: app == .whatsapp && isWaitingForPhone ? .connectedImportingHistory : app.flatMap { emptyInbox.report?.status(of: $0) })
+    }
+    
+    /// With only WhatsApp chosen and none of its chats there, the list itself says that they are being brought in.
+    private var saysPhoneWaitInList: Bool {
+        isWaitingForPhone && context.witlySelection.app == .whatsapp && noMatch == .bringingInChatsOfApp
+    }
+    
+    /// Under the title. What is wrong with the connection goes first, also before the list may move.
+    private var showsPhoneLine: Bool {
+        topPace.content.isWaitingForPhone && phoneWait.trouble == nil && !isOffline && !isSearchOpen
+    }
+    
+    private var saysPhoneWait: Bool {
+        !isCovered && (showsPhoneLine || saysPhoneWaitInList || emptyPage == .bringingIn && isWaitingForPhone)
     }
     
     private var apps: [WitlyInboxApp] {
@@ -348,6 +390,15 @@ struct WitlyInboxScreen: View {
         } filters: {
             filterBar
         }
+        .background {
+            // Its height is known before the list moves for it.
+            if phoneWait.isWaiting {
+                WitlyPhoneWaitLine()
+                    .witlyKeepsPlace()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { phoneLineHeight = $0 }
+            }
+        }
+        .modifier(WitlyPhoneWaitUpdates(phoneWait: phoneWait, inboxID: inboxID, isSaid: saysPhoneWait))
     }
     
     private func shownTop(shrunk: CGFloat, onTitleFrame: @escaping (CGRect) -> Void) -> some View {
@@ -362,17 +413,27 @@ struct WitlyInboxScreen: View {
                       onShowRequests: onShowRequests)
     }
     
-    /// The room that the pill has under the title. It comes and goes with `topPace.content`, so that the list slides with it.
+    /// The room that the line about the phone and the pill have under the title. It comes and goes with `topPace.content`, so that the
+    /// list slides with it.
     private var makingHeight: CGFloat {
-        guard assistant != nil, WitlyRedesign.showsCreations, topPace.content.hasMaking else { return 0 }
-        return max(WitlyMakingPillContainer.height, pillHeight)
+        let line = topPace.content.isWaitingForPhone ? phoneLineHeight : 0
+        guard assistant != nil, WitlyRedesign.showsCreations, topPace.content.hasMaking else { return line }
+        return line + max(WitlyMakingPillContainer.height, pillHeight)
     }
     
-    @ViewBuilder
     private var pill: some View {
-        if let assistant, WitlyRedesign.showsCreations {
-            WitlyMakingPillContainer(assistant: assistant, hasRoom: topPace.content.hasMaking)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pillHeight = $0 }
+        VStack(spacing: 0) {
+            if topPace.content.isWaitingForPhone {
+                if showsPhoneLine {
+                    WitlyPhoneWaitLine()
+                } else {
+                    WitlyPhoneWaitLine().witlyKeepsPlace()
+                }
+            }
+            if let assistant, WitlyRedesign.showsCreations {
+                WitlyMakingPillContainer(assistant: assistant, hasRoom: topPace.content.hasMaking)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pillHeight = $0 }
+            }
         }
     }
     
@@ -413,7 +474,13 @@ struct WitlyInboxScreen: View {
         // Also on the pages without any chat, which don't have the row of filters with the other way to Requests.
         let hasButton = !isLoading && !isSearching
         return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil,
-                     isOffline: isOffline, hasMaking: assistant?.making.content != nil)
+                     isOffline: isOffline, hasMaking: assistant?.making.content != nil, isWaitingForPhone: wantsPhoneLine)
+    }
+    
+    /// Only one line at a time: what is wrong with the connection goes first.
+    private var wantsPhoneLine: Bool {
+        guard isWaitingForPhone, context.viewState.roomListMode == .rooms else { return false }
+        return !isSearching && !isSearchOpen && !isOffline && phoneWait.trouble == nil && !saysPhoneWaitInList
     }
     
     @ViewBuilder
@@ -464,8 +531,9 @@ struct WitlyInboxScreen: View {
                 // The saved chats are here in a moment, so nothing flashes up before them.
                 .opacity(context.viewState.roomListMode == .awaitingCachedRooms ? 0 : 1)
         case .empty:
-            if let report = emptyInbox.report {
-                WitlyEmptyInboxPageView(page: .init(report), isRetrying: emptyInbox.isRetrying, canReport: onReportProblem != nil, onAction: act)
+            if let emptyPage {
+                WitlyEmptyInboxPageView(page: emptyPage, isWaitingForPhone: isWaitingForPhone, isRetrying: emptyInbox.isRetrying,
+                                        canReport: onReportProblem != nil, onAction: act)
                     .frame(maxWidth: .infinity, minHeight: height)
             } else {
                 WitlyInboxPlaceholders()
@@ -493,13 +561,9 @@ struct WitlyInboxScreen: View {
                 listEnd
             } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news, requests: requests.count) {
                 WitlyInboxPlaceholders()
-            } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
-                                                            isAnswered: answeredRequest == request,
-                                                            indexStatus: context.viewState.platformIndexStatus,
-                                                            news: news,
-                                                            requests: requests.count,
-                                                            appStatus: context.witlySelection.app.flatMap { emptyInbox.report?.status(of: $0) }) {
-                WitlyInboxNoMatchView(reason: reason, onShowAll: { context.witlySelection = .init() }, onShowRequests: onShowRequests)
+            } else if let noMatch {
+                WitlyInboxNoMatchView(reason: noMatch, isWaitingForPhone: saysPhoneWaitInList,
+                                      onShowAll: { context.witlySelection = .init() }, onShowRequests: onShowRequests)
             }
         }
     }

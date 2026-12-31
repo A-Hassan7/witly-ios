@@ -55,6 +55,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     let witlyRequests: WitlyRequests // WITLY SEAM (requests)
     private let witlyIsOffline: AnyPublisher<Bool, Never> // WITLY SEAM (no-signal)
     private let witlyChatActions: WitlyChatActions // WITLY SEAM (inbox-screen)
+    private let witlyPhoneWait: WitlyPhoneWait // WITLY SEAM (inbox-screen)
     private let witlyAssistant: WitlyAssistant // WITLY SEAM (assistant)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
@@ -73,6 +74,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
         witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
         witlyIsOffline = parameters.witlyNetwork.map { $0 == .unreachable }.removeDuplicates().receive(on: DispatchQueue.main).eraseToAnyPublisher() // WITLY SEAM (no-signal)
         witlyChatActions = WitlyChatActions(clientProxy: parameters.userSession.clientProxy) // WITLY SEAM (inbox-screen)
+        witlyPhoneWait = WitlyPhoneWait(clientProxy: parameters.userSession.clientProxy, network: parameters.witlyNetwork) // WITLY SEAM (inbox-screen)
         witlyAssistant = parameters.witlyAssistant // WITLY SEAM (assistant)
         viewModel = HomeScreenViewModel(userSession: parameters.userSession,
                                         availableSessionsPublisher: parameters.availableSessionsPublisher,
@@ -135,6 +137,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                             requests: witlyRequests,
                                             emptyInbox: witlyEmptyInbox,
                                             chatActions: witlyChatActions,
+                                            phoneWait: witlyPhoneWait,
                                             assistant: witlyAssistant,
                                             isOfflineUpdates: witlyIsOffline,
                                             onShowRequests: { [weak self] in self?.showWitlyRequests() },
