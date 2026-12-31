@@ -133,10 +133,13 @@ final class WitlyCreationHandler {
     }
     
     /// Deletes it for good.
+    /// - Parameter onDeleted: not called once the page was closed, as for `cancel`.
     func delete(_ creation: WitlyCreation, onDeleted: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             if await assistant.creations.delete(id: creation.id) {
-                onDeleted()
+                if self?.isShown == true {
+                    onDeleted()
+                }
             } else {
                 self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
             }

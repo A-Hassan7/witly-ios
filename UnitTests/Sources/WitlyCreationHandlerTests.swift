@@ -142,6 +142,20 @@ struct WitlyCreationHandlerTests {
         #expect(isClosed == isShown)
     }
     
+    @Test("The same for Delete", arguments: [true, false])
+    func deletingClosesOnlyItsOwnPage(isShown: Bool) async throws {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)]))
+        await assistant.creations.refresh()
+        let creation = try #require(assistant.creations.creations.first)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        var isClosed = false
+        handler.delete(creation) { isClosed = true }
+        handler.isShown = isShown
+        try await waitUntil { !handler.isBusy }
+        #expect(assistant.creations.creation(id: creation.id) == nil, "It is deleted either way.")
+        #expect(isClosed == isShown)
+    }
+    
     @Test("Every page knows at once, and is told only once")
     func aLateCancelTellsThatItIsReady() async throws {
         let server = MakingServer()
