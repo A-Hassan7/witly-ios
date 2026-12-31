@@ -137,7 +137,7 @@ struct WitlyForwardScreen: View {
     
     @ViewBuilder
     private func roomPicture(_ room: MessageForwardingRoom) -> some View {
-        if !room.avatar.hasURL, !WitlyPersonPicture.hasLetter(room.title) {
+        if !room.avatar.hasURL, !WitlyPersonPicture.hasLetter(room.title, of: Self.contentID(of: room)) {
             WitlyPersonPicture(name: room.title, userID: Self.contentID(of: room), avatarURL: nil, size: picture.size, mediaProvider: context.mediaProvider)
         } else {
             RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(picture.size), mediaProvider: context.mediaProvider)

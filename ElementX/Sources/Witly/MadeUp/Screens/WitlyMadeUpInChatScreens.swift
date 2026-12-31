@@ -6,7 +6,7 @@
 #if DEBUG
 import SwiftUI
 
-/// "Witly in this chat", with Flirting off. With `WITLY_CHAT=reading` and `WITLY_IDEA_CARD=1` for a chat that is only for reading.
+/// "Witly in this chat" as it is in the app, without Flirting. With `WITLY_CHAT=reading` and `WITLY_IDEA_CARD=1` for a chat that is only for reading.
 class WitlyMadeUpInChatScreen: WitlyMadeUpScreen {
     fileprivate let coordinator = NavigationStackCoordinator()
     private var flow: WitlyInChatFlowCoordinator?
@@ -16,8 +16,13 @@ class WitlyMadeUpInChatScreen: WitlyMadeUpScreen {
         "in-chat"
     }
     
+    /// "Flirting" in Developer options.
+    fileprivate var showsFlirting: Bool {
+        false
+    }
+    
     fileprivate var assistant: WitlyAssistant {
-        WitlyMadeUp.assistant()
+        WitlyMadeUp.assistant(showsFlirting: showsFlirting)
     }
     
     fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
@@ -38,8 +43,19 @@ class WitlyMadeUpInChatScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The same while Developer options show Flirting, which is off in the chat.
+class WitlyMadeUpInChatFlirtingOffScreen: WitlyMadeUpInChatScreen {
+    override class var name: String {
+        "in-chat-flirting-off"
+    }
+    
+    override fileprivate var showsFlirting: Bool {
+        true
+    }
+}
+
 /// The same with Flirting on.
-final class WitlyMadeUpInChatFlirtingOnScreen: WitlyMadeUpInChatScreen {
+final class WitlyMadeUpInChatFlirtingOnScreen: WitlyMadeUpInChatFlirtingOffScreen {
     override class var name: String {
         "in-chat-flirting"
     }
@@ -62,7 +78,7 @@ final class WitlyMadeUpInChatOffScreen: WitlyMadeUpInChatScreen {
 }
 
 /// The same with a server that lists no switches.
-final class WitlyMadeUpInChatNoSwitchesScreen: WitlyMadeUpInChatScreen {
+final class WitlyMadeUpInChatNoSwitchesScreen: WitlyMadeUpInChatFlirtingOffScreen {
     override class var name: String {
         "in-chat-no-switches"
     }
@@ -73,7 +89,7 @@ final class WitlyMadeUpInChatNoSwitchesScreen: WitlyMadeUpInChatScreen {
 }
 
 /// "Flirting", with one chat where it is on.
-final class WitlyMadeUpFlirtingScreen: WitlyMadeUpInChatScreen {
+final class WitlyMadeUpFlirtingScreen: WitlyMadeUpInChatFlirtingOffScreen {
     override class var name: String {
         "flirting"
     }
@@ -85,7 +101,7 @@ final class WitlyMadeUpFlirtingScreen: WitlyMadeUpInChatScreen {
 }
 
 /// "Flirting" with an app that has no chats yet.
-class WitlyMadeUpFlirtingNoChatsScreen: WitlyMadeUpInChatScreen {
+class WitlyMadeUpFlirtingNoChatsScreen: WitlyMadeUpInChatFlirtingOffScreen {
     override class var name: String {
         "flirting-no-chats"
     }

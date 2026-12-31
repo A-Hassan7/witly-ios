@@ -26,6 +26,8 @@ enum UserSessionFlowCoordinatorAction {
     case witlySignOut(WitlyLogoutIntent)
     /// WITLY SEAM (assistant): the root flow has the chat picker. Element's own shares start there.
     case witlyShareWithoutRoom(ShareExtensionPayload)
+    /// WITLY SEAM (onboarding): the first pages are due, and the share sheet is over the tabs that present them.
+    case witlyCoverNeedsRoom
     /// WITLY SEAM (onboarding): what `witlyIsCovered` is about has closed.
     case witlyCoverClosed
 }
@@ -71,6 +73,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let witlyUnfinishedRecovery: WitlyUnfinishedRecovery?
     // WITLY SEAM (first-device): sets recovery up once the account's first device is verified.
     private let witlyRecoverySetup: WitlyRecoverySetup?
+    // WITLY SEAM (left-out-devices): accepts the Witly AI device and sends messages that waited because of the user's own devices.
+    private let witlyAIDeviceKeeper: WitlyAIDeviceKeeper?
     
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
@@ -100,6 +104,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             _ = witlyTabs?.showFoundChat(roomID)
         }
         if navigationTabCoordinator.selectedTab == .search, witlyTabs?.foundChat?.handleOwn(route, animated: true) == true {
+            if case .event(_, let roomID, _) = route {
+                flowParameters.witlyAssistant.openedSourceInOpenChat(roomID)
+            }
+            return
+        }
+        if case .event(let eventID, let roomID, _) = route, witlyShowInOpenChat(eventID: eventID, roomID: roomID) {
             return
         }
         handleAppRoute(route, animated: true)
@@ -112,12 +122,16 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (onboarding): the first pages after a sign-in, or a deletion that is under way, are over the chats.
     var witlyIsCovered: Bool {
+        guard !witlyIsMakingRoom else { return true }
         // With the bar, a deletion that isn't sent yet makes room for a route, see `clearPresentedSheets`.
         if witlyTabs != nil, witlyDeletionCoordinator != nil {
             return witlyStaysOnDeletion
         }
         return navigationTabCoordinator.fullScreenCoverCoordinator != nil
     }
+    
+    /// WITLY SEAM (onboarding): the share sheet is closing, and the first pages come next.
+    private var witlyIsMakingRoom = false
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -158,6 +172,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self.witlyAcceptedDeletion = witlyAcceptedDeletion ?? .init(userID: flowParameters.userSession.clientProxy.userID)
         witlyRecoverySetup = WitlyRecoverySetup(userSession: flowParameters.userSession) // WITLY SEAM (first-device)
         witlyUnfinishedRecovery = WitlyUnfinishedRecovery(userSession: flowParameters.userSession, setup: witlyRecoverySetup) // WITLY SEAM (saved-code)
+        witlyAIDeviceKeeper = WitlyAIDeviceKeeper(userSession: flowParameters.userSession) // WITLY SEAM (left-out-devices)
         presenceService = PresenceService(clientProxy: flowParameters.userSession.clientProxy,
                                           userSettings: flowParameters.userSession.userSettings)
         
@@ -318,6 +333,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         case .settingsScreen:
             navigationTabCoordinator.setSheetCoordinator(nil, animated: animated)
         }
+    }
+    
+    /// WITLY SEAM (assistant): a message behind an answer, in the chat that is open in Chats. Only with the bottom bar.
+    /// - Returns: false if that is another chat, or none.
+    private func witlyShowInOpenChat(eventID: String, roomID: String) -> Bool {
+        guard witlyTabs != nil, !witlyStaysOnDeletion, chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID) else { return false }
+        flowParameters.witlyAssistant.openedSourceInOpenChat(roomID)
+        clearPresentedSheets(animated: true)
+        chatsTabFlowCoordinator.witlyShowInOpenChat(eventID: eventID, roomID: roomID, animated: true)
+        navigationTabCoordinator.selectedTab = .chats
+        return true
     }
     
     /// WITLY SEAM (assistant): closes what is open over the tabs, as a chat does that opens. The chat picker is a sheet of the
@@ -529,9 +555,34 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard !witlyStaysOnDeletion else { return } // WITLY SEAM (account-deletion)
         
         if onboardingFlowCoordinator.shouldStart {
+            guard !witlyMakeRoomForOnboarding() else { return } // WITLY SEAM (onboarding)
             clearRoute(animated: false)
             onboardingFlowCoordinator.start()
         }
+    }
+    
+    /// WITLY SEAM (onboarding): the app can learn that this device is unconfirmed after a share has opened Element's share
+    /// sheet, which can send. It closes, and the first pages open once it is gone, as iOS shows one of the two at a time.
+    /// - Returns: Whether they have to wait for that.
+    private func witlyMakeRoomForOnboarding() -> Bool {
+        guard !witlyIsMakingRoom else { return true }
+        guard navigationRootCoordinator.sheetCoordinator != nil else { return false }
+        
+        actionsSubject.send(.witlyCoverNeedsRoom)
+        // Any other sheet, such as a verification, stays.
+        guard navigationRootCoordinator.sheetCoordinator == nil else { return false }
+        
+        witlyIsMakingRoom = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self else { return }
+            witlyIsMakingRoom = false
+            attemptStartingOnboarding()
+            if !witlyIsCovered {
+                actionsSubject.send(.witlyCoverClosed) // They aren't due any more.
+            }
+        }
+        return true
     }
     
     // MARK: - Account deletion (WITLY SEAM)

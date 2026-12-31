@@ -121,8 +121,8 @@ Xcode scheme + simulator not linked. Switch scheme → switch simulator too.
 
 ### Dependencies
 
-- **matrix-rust-sdk** source: [`matrix-org/matrix-rust-sdk`](https://github.com/matrix-org/matrix-rust-sdk).
-- Binary builds (xcframework + Swift bindings): [`element-hq/matrix-rust-components-swift`](https://github.com/element-hq/matrix-rust-components-swift), imported via `project.yml`.
+- **matrix-rust-sdk** source: our fork [`A-Hassan7/matrix-rust-sdk`](https://github.com/A-Hassan7/matrix-rust-sdk) = [`matrix-org/matrix-rust-sdk`](https://github.com/matrix-org/matrix-rust-sdk) + one commit. Why, how to update: `PATCHES.md`, "The Matrix Rust SDK".
+- Binary builds (xcframework + Swift bindings): [`A-Hassan7/matrix-rust-components-swift`](https://github.com/A-Hassan7/matrix-rust-components-swift), not Element's, imported via `project.yml`.
 - SDK hash for build: cross-reference components version in `project.yml` with its tag in components repo. Hash in commit message.
 
 ---

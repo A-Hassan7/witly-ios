@@ -112,7 +112,23 @@ struct WitlyYouSafetyPagesTests {
         #expect(summary(.connected).canRemove)
         #expect(!summary(.connected).canReport)
         #expect(summary(.connected, removal: .failed).canRemove)
-        for status in [WitlyPlatformStatus.disconnected, .notConfigured, .needsAttention] {
+        #expect(summary(.disconnected).canRemove)
+        #expect(summary(.disconnected).canReport)
+        // It couldn't be removed, but everything else that a stopped app has is still there.
+        let notRemoved = summary(.disconnected, removal: .failed)
+        #expect(notRemoved.canRemove)
+        #expect(notRemoved.canReport)
+        #expect(notRemoved.action == .reconnect)
+        #expect(notRemoved.opens)
+        #expect(notRemoved.title == "Couldn’t remove WhatsApp")
+        #expect(notRemoved.message == "Please try again.")
+        // Nothing is known about it then, such as offline.
+        let unknown = summary(.unknown, removal: .failed)
+        #expect(unknown.title == "Couldn’t remove WhatsApp")
+        #expect(unknown.message == "We can’t check this right now.")
+        #expect(unknown.action == .refresh)
+        #expect(unknown.canReport)
+        for status in [WitlyPlatformStatus.notConfigured, .readyToLink, .needsAttention] {
             #expect(summary(status).canReport)
             #expect(!summary(status).canRemove)
         }
@@ -195,6 +211,11 @@ struct WitlyYouSafetyPagesTests {
                       // WhatsApp hides the number: this is no number, and never shown.
                       ("@whatsapp_lid-1002:made.up", nil, nil),
                       ("@instagram_17841400000:made.up", nil, nil),
+                      // What a bridge calls somebody without a name. On Matrix it is a name.
+                      ("@instagram_17841400000:made.up", "Unknown user", nil),
+                      ("@messenger_1001:made.up", " Unknown user ", nil),
+                      ("@robin:made.up", "Unknown user", "Unknown user"),
+                      ("@instagram_1001:made.up", "Unknown user 2", "Unknown user 2"),
                       ("@slack_t1-u2:made.up", "@slack_t1-u2:made.up", nil)] as [(String, String?, String?)])
     func aBlockedPersonHasANameOrANumberButNeverAnID(id: String, name: String?, shown: String?) {
         #expect(WitlyBlockedPeopleScreen.name(of: .init(userID: id, displayName: name)) == shown)

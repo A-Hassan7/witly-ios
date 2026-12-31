@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// The whole app on the invented chats, in the bottom bar with `WITLY_BAR=1`. A subclass opens it on one of its screens.
@@ -56,7 +57,8 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         }
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
-        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration)
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
+                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id)))
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
@@ -91,6 +93,36 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
     }
 }
 
+/// With an invitation that waits. Requests need a real homeserver.
+class WitlyMadeUpAppRequestsScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "app_requests"
+    }
+    
+    /// Whether it comes only after some seconds, such as while a chat is open.
+    var comesLater: Bool {
+        false
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        let chats = WitlyMadeUp.chats.map(\.summary)
+        let all = [WitlyMadeUp.invitation(to: "Park run", from: WitlyMadeUp.nina)] + chats
+        clientProxy.staticRoomSummaryProvider = comesLater ? WitlyMadeUp.roomList(chats, later: all) : WitlyMadeUp.roomList(all)
+        return clientProxy
+    }
+}
+
+final class WitlyMadeUpAppRequestsComeScreen: WitlyMadeUpAppRequestsScreen {
+    override class var name: String {
+        "app_requests_come"
+    }
+    
+    override var comesLater: Bool {
+        true
+    }
+}
+
 final class WitlyMadeUpAppOfflineScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "app_offline"
@@ -106,7 +138,8 @@ final class WitlyMadeUpAppOfflineScreen: WitlyMadeUpAppScreen {
 extension WitlyMadeUp {
     /// The app's own, signed in with the made-up account. Only what would leave the app is replaced: the check that it's the
     /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
-    static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero) -> WitlyAssistant {
+    static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero,
+                          showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()) -> WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
@@ -123,8 +156,24 @@ extension WitlyMadeUp {
                               loadCredits: { try await apiClient.getCredits() },
                               sources: sources,
                               knows: knows,
+                              styleControls: .init(showsFlirting: showsFlirting),
                               thumbnails: WitlyPreviewThumbnailLoader(),
                               creationMemory: creationMemory)
+    }
+    
+    /// Enough for the list of past questions to scroll with the largest text.
+    private static let olderQuestions = [(text: "Which film did we pick for movie night?", answer: "The one about the lighthouse."),
+                                         (text: "Who offered to bring the speakers?", answer: "Jonah, if someone picks him up."),
+                                         (text: "What time does the market open on Sunday?", answer: "At nine, and it’s busy from ten."),
+                                         (text: "Did anyone find my blue scarf?", answer: "Yes, it’s at Priya’s.")]
+    
+    private static var pastQuestionRows: [[String: String]] {
+        let older = olderQuestions.enumerated().map { index, question in
+            ["id": "ask-older-\(index)", "title": question.text, "updated_at": Date.now.addingTimeInterval(-86400 * Double(index + 3)).formatted(.iso8601)]
+        }
+        return [["id": "ask-karaoke", "title": "What did Priya say about karaoke?", "updated_at": Date.now.addingTimeInterval(-1800).formatted(.iso8601)],
+                ["id": "ask-mum", "title": "When does Mum expect me?", "room_id": "!mum:example.com",
+                 "updated_at": Date.now.addingTimeInterval(-86400).formatted(.iso8601)]] + older
     }
     
     /// What `WitlyMadeUpServer` answers in the whole app, besides `answers`.
@@ -137,11 +186,7 @@ extension WitlyMadeUp {
             
             "POST /ask": #"{"stream_key": "made-up", "request_id": "ask-new"}"#,
             "GET /ai/stream/made-up": .init("event: answer\ndata: \(askAnswer)\n\n"),
-            "GET /ask/conversations": .init(json(["conversations": [
-                ["id": "ask-karaoke", "title": "What did Priya say about karaoke?", "updated_at": Date.now.addingTimeInterval(-1800).formatted(.iso8601)],
-                ["id": "ask-mum", "title": "When does Mum expect me?", "room_id": "!mum:example.com",
-                 "updated_at": Date.now.addingTimeInterval(-86400).formatted(.iso8601)]
-            ]])),
+            "GET /ask/conversations": .init(json(["conversations": pastQuestionRows])),
             "GET /ask/conversations/ask-karaoke": .init("""
             {"entries": [{"type": "question", "text": "What did Priya say about karaoke?"},
                          {"type": "answer", "text": "It's on Friday [1], and Jonah has told everyone he's doing Bohemian Rhapsody [2].", "found": true,
@@ -160,6 +205,10 @@ extension WitlyMadeUp {
             "GET /context/summary": .init(summaryAnswer),
             "POST /context/describe": #"{"text": "A close friend. You tease each other a lot, mostly about Jonah."}"#
         ]
+        for (index, question) in olderQuestions.enumerated() {
+            let entries: [[String: Any]] = [["type": "question", "text": question.text], ["type": "answer", "text": question.answer, "found": true, "sources": []]]
+            all["GET /ask/conversations/ask-older-\(index)"] = .init(json(["entries": entries]))
+        }
         for creation in creations + WitlyCreationKind.allCases.map(newCreation) {
             all["GET /create/\(creation.id)"] = .init(json(object(creation)))
         }

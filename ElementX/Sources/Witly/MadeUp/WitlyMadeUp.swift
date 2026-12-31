@@ -13,9 +13,12 @@ import Foundation
 nonisolated enum WitlyMadeUp {
     struct Person: Identifiable, Hashable {
         let name: String
+        let id: String
         
-        var id: String {
-            "@\(name.lowercased()):example.com"
+        /// - Parameter id: for somebody whose app matters. Else it comes from the name.
+        init(name: String, id: String? = nil) {
+            self.name = name
+            self.id = id ?? "@\(name.lowercased()):example.com"
         }
     }
     

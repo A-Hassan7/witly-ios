@@ -64,7 +64,7 @@ struct WitlyBackToAnswerContainer: View {
     
     var body: some View {
         if viewModel.assistant.openedSource?.roomID == viewModel.roomID {
-            WitlyBackToAnswerButton(action: viewModel.backToAnswer)
+            WitlyBackToAnswerButton { viewModel.backToAnswer() }
                 .padding(.top, 10)
                 .transition(.move(edge: .top).combined(with: .opacity))
         }

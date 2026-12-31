@@ -43,6 +43,8 @@ final class WitlyAssistant {
     struct OpenedSource: Equatable {
         let scope: WitlyAskScope
         let roomID: String
+        /// Whether the chat was open already and went to the message itself, so that no other screen of it follows.
+        var isInOpenChat = false
     }
     
     /// The source that was opened last, for the way back from the chat it is in.
@@ -111,7 +113,8 @@ final class WitlyAssistant {
                   loadCredits: { try await apiClient.getCredits() },
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings),
                   knows: WitlyKnows(userSession: userSession, appLockService: appLockService),
-                  styleControls: WitlyStyleControlsStore(clientProxy: clientProxy),
+                  styleControls: WitlyStyleControlsStore(clientProxy: clientProxy,
+                                                         showsFlirting: userSession.userSettings.app.witlyFlirtingEnabledPublisher),
                   area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()),
                   answeredMessages: WitlyAnsweredMessages(userID: clientProxy.userID, defaults: .standard),
                   creationMemory: WitlyRedesign.showsCreations ? .init(userID: clientProxy.userID, defaults: .standard) : .init(),
@@ -244,6 +247,12 @@ final class WitlyAssistant {
                 actions.send(.showKnows(destination))
             }
         }
+    }
+    
+    /// The chat was open already, and the same screen of it shows the message.
+    func openedSourceInOpenChat(_ roomID: String) {
+        guard openedSource?.roomID == roomID else { return }
+        openedSource?.isInOpenChat = true
     }
     
     /// The user went back to the answer, or left the chat the source is in.

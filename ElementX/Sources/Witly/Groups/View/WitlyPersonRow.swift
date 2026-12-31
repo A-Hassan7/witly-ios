@@ -65,16 +65,44 @@ struct WitlyPersonPicture: View {
     var onTap: ((URL) -> Void)?
     
     var body: some View {
-        if avatarURL == nil, !Self.hasLetter(name) {
+        if avatarURL == nil, !Self.hasLetter(name, of: userID) {
             WitlyPersonSign(userID: userID, size: size)
         } else {
             LoadableAvatarImage(url: avatarURL, name: name, contentID: userID, avatarSize: .custom(size), mediaProvider: mediaProvider, onTap: onTap)
         }
     }
     
-    /// Not for a phone number or "Unknown person", where a letter would say nothing.
-    static func hasLetter(_ name: String) -> Bool {
-        !name.hasPrefix("+") && name != UntranslatedL10n.screenWitlySettingsBlockedUnknown
+    /// Not for a phone number or somebody unknown, where a letter would say nothing.
+    static func hasLetter(_ name: String, of userID: String) -> Bool {
+        !name.hasPrefix("+") && name != UntranslatedL10n.screenWitlySettingsBlockedUnknown && WitlyBridgeIdentity.knownName(name, of: userID) != nil
+    }
+}
+
+/// The sign for a person where Element's pictures would show the "U" of a bridge's "Unknown user". It fills the picture.
+struct WitlyNamelessPicture: View {
+    /// Of the person, for the colour.
+    let contentID: String
+    
+    /// Only in the new look. Today's app keeps the letter.
+    /// - Parameter contentID: of the person, also for the chat with them. The ID of a chat doesn't say which app it is from, so its letter stays.
+    static func stands(for name: String?, of contentID: String, showsLook: Bool = WitlyRedesign.showsLook) -> Bool {
+        showsLook && name != nil && WitlyBridgeIdentity.knownName(name, of: contentID) == nil
+    }
+    
+    var body: some View {
+        let color = Color.compound.decorativeColor(for: contentID)
+        GeometryReader { geometry in
+            Image.compound.userProfileSolid
+                .resizable()
+                .scaledToFit()
+                .frame(width: geometry.size.width * 0.6)
+                // Else VoiceOver reads the name of the file, where a page doesn't hide the picture or name it.
+                .accessibilityLabel(L10n.a11yAvatar)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(color.text)
+        .background(color.background)
+        .aspectRatio(1, contentMode: .fill)
     }
 }
 

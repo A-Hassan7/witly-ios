@@ -19,11 +19,13 @@ struct WitlyBoardCoordinatorParameters {
     let assistant: WitlyAssistant
     let isBugReportServiceEnabled: Bool
     let userIndicatorController: UserIndicatorControllerProtocol
+    var showsWitlyInChat = WitlyRedesign.showsWitlyInChat
     var notificationCenter: UserNotificationCenterProtocol = UNUserNotificationCenter.current()
     var platformsService: WitlyPlatformsService = AGChatAPIClient(session: WitlySession())
     var devicesService: WitlyDevicesService = AGChatAPIClient(session: WitlySession())
     var accountService: WitlyAccountServiceProtocol = WitlyAccountService(session: WitlySession())
     var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
+    var showsAskPage = WitlyRedesign.showsAskPage
     var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode(clientProxy: $0)?.copy() ?? .unknown }
 }
 
@@ -44,7 +46,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    /// Those that this build doesn't have.
+    /// Those that this build doesn't have, or that Developer options hide.
     var hiddenSettings: Set<WitlySetting> {
         var hidden = Set<WitlySetting>()
         if !parameters.isBugReportServiceEnabled {
@@ -53,7 +55,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         if !parameters.userSession.userSettings.app.developerOptionsEnabled {
             hidden.insert(.developerOptions)
         }
-        if !WitlyRedesign.showsWitlyInChat {
+        if !parameters.showsWitlyInChat || !parameters.assistant.styleControls.showsFlirting {
             hidden.insert(.flirting)
         }
         return hidden
@@ -128,14 +130,41 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         AnyView(WitlyYourDevicesScreen(context: context) { [weak self] in self?.open(.knows) })
     }
     
+    /// From the AI credits, in place of today's sheet.
+    func openPastQuestions() {
+        // A second quick tap.
+        guard !isInFront(.pastQuestions) else { return }
+        let assistant = parameters.assistant
+        push(.pastQuestions, WitlyPastQuestionsPage(list: .init(conversation: assistant.conversation(for: .inbox), assistant: assistant)) { [weak self] in
+            self?.showPastQuestion()
+        })
+    }
+    
+    /// The one that the user chose is in the conversation of the tab Ask Witly.
+    func showPastQuestion() {
+        // They may have gone back while it was loading.
+        guard isInFront(.pastQuestions) else { return }
+        parameters.navigationStackCoordinator.pop(animated: false)
+        parameters.assistant.actions.send(.showConversation(.inbox))
+    }
+    
     // MARK: - Private
     
+    private func isInFront(_ page: WitlyBoardPageCoordinator.Page) -> Bool {
+        (parameters.navigationStackCoordinator.stackCoordinators.last as? WitlyBoardPageCoordinator)?.page == page
+    }
+    
     private func find() {
-        push(.find, WitlyFindSettingScreen(hidden: hiddenSettings) { [weak self] in self?.open($0) })
+        push(.find, WitlyFindSettingScreen(styleControls: parameters.assistant.styleControls) { [weak self] in
+            self?.hiddenSettings ?? []
+        } onOpen: { [weak self] in
+            self?.open($0)
+        })
     }
     
     private func openCredits() {
-        push(.credits, WitlyCreditsScreen(model: model, assistant: parameters.assistant))
+        push(.credits, WitlyCreditsScreen(model: model, assistant: parameters.assistant,
+                                          onPastQuestions: parameters.showsAskPage ? { [weak self] in self?.openPastQuestions() } : nil))
     }
     
     private func openRules() {
@@ -151,6 +180,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     private func openFlirting() {
+        guard parameters.assistant.styleControls.showsFlirting else { return }
         // A second quick tap. The page needs its coordinator to open a chat.
         guard inChatFlowCoordinator?.hasScreens != true else { return }
         let assistant = parameters.assistant
@@ -175,6 +205,7 @@ final class WitlyBoardPageCoordinator: CoordinatorProtocol {
     enum Page: Equatable {
         case find
         case credits
+        case pastQuestions
         /// One of `WitlyYouPages`.
         case setting(WitlySetting)
     }
