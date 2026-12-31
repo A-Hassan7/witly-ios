@@ -17,6 +17,7 @@ struct StopButton: View {
                 .foregroundStyle(.compound._onCriticalFill) // WITLY SEAM (on-accent text)
                 .padding(8)
                 .background(Color.compound.bgCriticalPrimary, in: Circle())
+                .witlyTapArea() // WITLY SEAM (tap area)
                 .accessibilityLabel(L10n.actionStop)
         }
     }

@@ -348,10 +348,11 @@ struct WitlyKnowsCardScreen: View {
                 form
             }
         }
-        .navigationTitle(model.name)
+        .witlyKnowsMessages(of: model)
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, isFirstPage: onClose != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // The name is right below. The title is for the back button of the next screen.
+            // The name is right below. The title is for the back button of the next screen, and never the name.
             ToolbarItem(placement: .principal) {
                 Text(verbatim: "")
                     .accessibilityHidden(true)
@@ -365,10 +366,9 @@ struct WitlyKnowsCardScreen: View {
         .sheet(item: $model.editor) { editor in
             WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
         }
-        .witlyKnowsForget($forgetting, model: model, lock: lock)
+        .witlyKnowsForget($forgetting, lock: lock)
         .witlyChatSwitch(model.chatSwitch, lock: lock)
         .onChange(of: model.isOff) { Task { await model.offChanged() } }
-        .witlyKnowsPrivacy(lock)
         .task(id: lock.isOpen) {
             guard lock.isOpen else { return }
             await model.load()

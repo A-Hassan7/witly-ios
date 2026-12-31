@@ -25,6 +25,7 @@ struct PlaybackSpeedButton: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(.compound.bgCanvasDefault, in: RoundedRectangle(cornerRadius: 12))
+            .witlyTapArea(leading: 4, trailing: 4, top: 4) // WITLY SEAM (tap area): between Play and the wave.
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.a11yPlaybackSpeed)

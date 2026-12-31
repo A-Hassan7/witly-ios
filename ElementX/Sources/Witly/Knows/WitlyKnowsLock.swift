@@ -18,7 +18,7 @@ final class WitlyKnowsLock {
         case needsPIN
         /// There is nothing to check against yet.
         case needsSetup
-        /// The user stays where they were.
+        /// The iPhone's question was cancelled or failed. The covered page stays, with a button that asks again.
         case refused
     }
     
@@ -27,7 +27,7 @@ final class WitlyKnowsLock {
         case refused
         /// The user doesn't remember their PIN.
         case forgotPIN
-        /// The user came back but didn't prove it's them, so the screens have to go.
+        /// Nobody can be asked over the screens, so they have to go.
         case closeScreens
     }
     
@@ -36,6 +36,13 @@ final class WitlyKnowsLock {
     private(set) var isInactive = false
     /// The user is being asked to prove it's them.
     private(set) var isChecking = false
+    /// The last time the iPhone asked, it was cancelled or failed.
+    private var wasRefused = false
+    
+    /// Whether the cover has its button "Unlock": only once the iPhone's own question is gone, so that there are never two at a time.
+    var canAskAgain: Bool {
+        wasRefused && !isOpen && !isChecking && !isInactive
+    }
     
     var isCovered: Bool {
         !isOpen || isInactive
@@ -79,6 +86,7 @@ final class WitlyKnowsLock {
         guard !isOpen else { return .passed }
         guard !isChecking else { return .refused }
         isChecking = true
+        wasRefused = false
         defer { isChecking = false }
         
         let result = await appLockService.verifyDeviceOwner(reason: UntranslatedL10n.screenWitlyKnowsLockReason)
@@ -93,6 +101,7 @@ final class WitlyKnowsLock {
         case .unavailable:
             return .needsSetup
         case .unverified, .cancelled, .error:
+            wasRefused = true
             events.send(.refused)
             return .refused
         }
@@ -101,6 +110,18 @@ final class WitlyKnowsLock {
     /// The user passed the check in another way: their Witly PIN, or by setting one.
     func open() {
         isOpen = true
+        wasRefused = false
+    }
+    
+    /// A page is about to open and ask, so an answer from before doesn't count.
+    func startOver() {
+        wasRefused = false
+    }
+    
+    /// "Unlock" on the cover.
+    func askAgain() async {
+        guard canAskAgain else { return }
+        await askOverScreens()
     }
     
     func screenAppeared() {
@@ -123,6 +144,18 @@ final class WitlyKnowsLock {
     
     // MARK: - Private
     
+    /// Without a passcode there is nothing to ask over the covered screens, so they go. Opening one again asks for the PIN, or to set one.
+    private func askOverScreens() async {
+        switch await check() {
+        case .passed, .refused:
+            break
+        case .needsPIN, .needsSetup:
+            if !isInBackground {
+                events.send(.closeScreens)
+            }
+        }
+    }
+    
     /// Those in other windows go too, as nobody is asked there and covered they would have no way out.
     private func closeWithScreens() {
         guard isOpen else { return }
@@ -135,6 +168,8 @@ final class WitlyKnowsLock {
         isInBackground = true
         hasWindowLeft = false
         isOpen = false
+        // Asked anew on the way back.
+        wasRefused = false
         onClose?()
     }
     
@@ -155,9 +190,6 @@ final class WitlyKnowsLock {
             events.send(.closeScreens)
             return
         }
-        Task {
-            guard await check() != .passed, !isInBackground else { return }
-            events.send(.closeScreens)
-        }
+        Task { await askOverScreens() }
     }
 }
