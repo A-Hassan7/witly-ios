@@ -6,6 +6,7 @@
 #if DEBUG
 @testable import ElementX
 import Foundation
+import MatrixRustSDKMocks
 import Testing
 
 /// The tests run in the normal app, without `WITLY_DEV`. What Witly Dev has is asked for here.
