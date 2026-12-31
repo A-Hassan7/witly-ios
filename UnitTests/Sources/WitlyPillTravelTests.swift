@@ -48,9 +48,13 @@ final class WitlyPillTravelTests {
         #expect(!pill.isUserInteractionEnabled && pill.accessibilityElementsHidden)
         #expect(pill.center == .init(x: 160, y: 100 + 6 + 22), "Where the pill itself stands.")
         let way = try #require(pill.layer.animation(forKey: "position") as? CABasicAnimation)
-        #expect(way.duration == 0.4)
-        let growth = try #require(pill.layer.animation(forKey: "transform") as? CABasicAnimation)
-        #expect(abs(growth.duration - 0.4 / 3) < 0.001)
+        #expect(way.fromValue as? CGPoint == .init(x: 160, y: 526.5), "The middle of the button.")
+        #expect(way.duration == 0.45)
+        let growth = try #require(pill.layer.animation(forKey: "transform.scale") as? CABasicAnimation)
+        #expect(growth.fromValue as? CGFloat == 0.6)
+        #expect(abs(growth.duration - 0.2) < 0.001)
+        let fade = try #require(pill.layer.animation(forKey: "opacity") as? CABasicAnimation)
+        #expect(abs(fade.duration - 0.08) < 0.001)
         #expect(place.isAwaited)
         
         try await waitUntil { !place.isAwaited && pill.superview == nil }

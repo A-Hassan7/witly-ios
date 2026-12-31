@@ -383,12 +383,12 @@ final class WitlyMakingUITests: XCTestCase {
     
     /// Up from the button that was tapped, over the sheet that closes, and never in two places. Slowly, for the pictures.
     func testAfterMakeItComesUpFromTheButton() throws {
-        let app = open("stickers-slow", switches: ["WITLY_MAKE"], settings: ["WITLY_TRAVEL": "6", "WITLY_DARK": "0"])
+        let app = open("stickers-slow", switches: ["WITLY_MAKE"], settings: ["WITLY_TRAVEL": "9", "WITLY_DARK": "0"])
         let make = openMakeFromASticker(app)
         make.tap()
         // Nothing is looked up meanwhile, as a test would first wait until all stands still.
         var pictures: [XCUIScreenshot] = []
-        let end = Date.now + 11
+        let end = Date.now + 14
         while Date.now < end {
             pictures.append(XCUIScreen.main.screenshot())
             Thread.sleep(forTimeInterval: 0.2)
@@ -413,7 +413,8 @@ final class WitlyMakingUITests: XCTestCase {
             }
             heights.append(height)
         }
-        XCTAssertGreaterThan(heights.first ?? 0, app.frame.height * 0.35, "It comes from below: \(heights)")
+        // This end of it is only found once the pill has nearly all of its size, and it is more than half-way up then.
+        XCTAssertGreaterThan(heights.first ?? 0, place.midY + 100, "It comes from below: \(heights)")
         XCTAssertGreaterThan(heights.count { $0 > place.midY + 20 }, 2, "\(heights)")
         XCTAssertTrue(zip(heights, heights.dropFirst()).allSatisfy { $0 >= $1 - 2 }, "It only goes up: \(heights)")
         XCTAssertEqual(heights.last ?? 0, place.midY, accuracy: 2)

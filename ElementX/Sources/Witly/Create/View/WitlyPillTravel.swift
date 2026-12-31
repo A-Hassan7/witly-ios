@@ -20,7 +20,7 @@ final class WitlyPillTravel {
             return seconds
         }
         #endif
-        return WitlyTokens.Motion.pillTravels
+        return WitlyTokens.Motion.pillTravels.duration
     }
     
     func add(_ place: WitlyPillPlace) {
@@ -64,22 +64,34 @@ final class WitlyPillTravel {
         view.accessibilityElementsHidden = true
         view.bounds = .init(origin: .zero, size: size)
         let from = button.convert(button.bounds, to: nil)
-        view.center = .init(x: from.midX, y: from.midY)
+        view.center = end
         window.addSubview(view)
         view.layoutIfNeeded()
         
-        // Not 0, which can't be turned back into a size.
-        view.transform = .init(scaleX: 0.01, y: 0.01)
-        UIView.animate(withDuration: Self.duration / 3, delay: 0, options: .curveEaseOut) {
-            view.transform = .identity
-        }
-        UIView.animate(withDuration: Self.duration, delay: 0, options: .curveEaseOut) {
-            view.center = end
-        } completion: { _ in
+        let motion = WitlyTokens.Motion.self
+        // All of it gets slower together.
+        let slower = Self.duration / motion.pillTravels.duration
+        let easeOut = CAMediaTimingFunction(name: .easeOut)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
             place.isAwaited = false
             // Once the pill is drawn. It also keeps `host` until then.
             DispatchQueue.main.async { host.view.removeFromSuperview() }
         }
+        Self.animate(view.layer, "position", from: CGPoint(x: from.midX, y: from.midY), to: end, duration: Self.duration, curve: motion.pillTravels.curve)
+        Self.animate(view.layer, "transform.scale", from: motion.pillStartsAt, to: 1, duration: motion.pillGrows * slower, curve: easeOut)
+        Self.animate(view.layer, "opacity", from: 0, to: 1, duration: motion.pillFadesIn * slower, curve: easeOut)
+        CATransaction.commit()
+    }
+    
+    /// The layer itself is already as it is at the end.
+    private static func animate(_ layer: CALayer, _ key: String, from: Any, to: Any, duration: TimeInterval, curve: CAMediaTimingFunction) {
+        let animation = CABasicAnimation(keyPath: key)
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = duration
+        animation.timingFunction = curve
+        layer.add(animation, forKey: key)
     }
     
     /// Nothing is made, or it can't travel. A pill that waits fades in.
