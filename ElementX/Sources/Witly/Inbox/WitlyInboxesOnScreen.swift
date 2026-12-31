@@ -151,9 +151,10 @@ final class WitlyInboxPlace {
         return isPage && !controller.isBeingDismissed
     }
     
-    /// The sheet or page in front of an open chat: the last one that was presented, or else the pages of the chat's own stack.
+    /// The sheet or page in front of an open chat: the last one that was presented and reaches the top, or else the pages of the chat's
+    /// own stack. Nil during a call, which lies over all of them.
     var cover: UIView? {
-        guard noticesPages, !isSeen, let page else { return nil }
+        guard noticesPages, !isUnderCall(), !isSeen, let page else { return nil }
         var stack: UIView?
         guard var root = sequence(first: page as UIResponder, next: \.next).lazy.compactMap({ $0 as? UIViewController }).first else { return nil }
         while let parent = root.parent {
@@ -164,8 +165,14 @@ final class WitlyInboxPlace {
         }
         // The chat can also be in a tab that isn't in front. A page over everything takes the root itself out of the window.
         guard (stack ?? page).window != nil || root.viewIfLoaded?.window == nil else { return nil }
-        let front = Self.pages(over: root).last { Self.isPage($0) && $0.viewIfLoaded?.window != nil }
+        let front = Self.pages(over: root).last { Self.isPage($0) && Self.reachesTop($0) }
         return front?.viewIfLoaded ?? stack
+    }
+    
+    /// A low sheet, such as Info on a photo, leaves the top bar of the page behind it free, and the room below that.
+    private static func reachesTop(_ controller: UIViewController) -> Bool {
+        guard let view = controller.viewIfLoaded, let window = view.window else { return false }
+        return view.convert(view.bounds, to: window).minY < window.safeAreaInsets.top + WitlyConnectionNotice.usualEnd
     }
     
     /// Whichever controller presents them: a photo is opened from one deep inside the chat.

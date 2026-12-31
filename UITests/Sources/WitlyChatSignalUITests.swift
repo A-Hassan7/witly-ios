@@ -64,6 +64,17 @@ final class WitlyChatSignalUITests: XCTestCase {
         XCTAssertTrue(info.waitForExistence(timeout: 10))
         checkIsBelow(info, message, in: app)
         attach(app, "Signal-File")
+        
+        // A low sheet, which the message stays above.
+        let place = message.frame
+        info.tap()
+        let details = app.navigationBars["File info"]
+        XCTAssertTrue(details.waitForExistence(timeout: 10))
+        // Until the sheet stands, and the message has looked for its place again.
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Signal-File-Info")
+        XCTAssertEqual(message.frame.minY, place.minY, accuracy: 2)
+        XCTAssertLessThan(message.frame.maxY, details.frame.minY)
     }
     
     // MARK: - The server doesn't answer

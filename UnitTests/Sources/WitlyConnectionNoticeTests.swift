@@ -10,7 +10,8 @@ import Testing
 /// Element's message about the connection stands below the top bar of what lies over an open chat, and says "No signal" there.
 struct WitlyConnectionNoticeTests {
     private let chats = WitlyInboxesOnScreen(pause: .milliseconds(20))
-    private let place = WitlyInboxPlace(noticesPages: true) { false }
+    private let call: Call
+    private let place: WitlyInboxPlace
     private let window: UIWindow
     private let pages = UINavigationController()
     private let name: WitlyChatPlaceView.PlaceView
@@ -18,6 +19,9 @@ struct WitlyConnectionNoticeTests {
     init() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         window = UIWindow(windowScene: scene)
+        let call = Call()
+        self.call = call
+        place = WitlyInboxPlace(noticesPages: true) { call.fillsScreen }
         name = .init(place: place, places: chats)
         name.frame = CGRect(x: 0, y: 0, width: 150, height: 44)
         let chat = UIViewController()
@@ -98,6 +102,81 @@ struct WitlyConnectionNoticeTests {
         #expect(try #require(WitlyConnectionNotice.Spot(in: chats)).down == 62)
     }
     
+    @Test("A low sheet leaves the message below the bar of the page behind it, and takes it once it is pulled up", arguments: [true, false])
+    func lowSheet(isOverPresentedPage: Bool) async throws {
+        // A photo or Ask Witly, or else chat info.
+        let page = UINavigationController(rootViewController: UIViewController())
+        if isOverPresentedPage {
+            page.modalPresentationStyle = .overFullScreen
+            pages.present(page, animated: false)
+            try await waitUntil { place.cover === page.view && page.view.window != nil }
+        } else {
+            pages.pushViewController(UIViewController(), animated: false)
+            try await waitUntil { place.cover === pages.view }
+        }
+        let behind: UIView? = place.cover
+        behind?.layoutIfNeeded()
+        let before = try #require(WitlyConnectionNotice.Spot(in: chats))
+        
+        let sheet = UIViewController()
+        sheet.modalPresentationStyle = .pageSheet
+        sheet.sheetPresentationController?.detents = [.custom { _ in 200 }]
+        (isOverPresentedPage ? page : pages).present(sheet, animated: false)
+        try await waitUntil { sheet.view.window != nil && top(of: sheet.view) > window.bounds.midY }
+        #expect(place.cover === behind)
+        #expect(WitlyConnectionNotice.Spot(in: chats) == before)
+        #expect(WitlyConnectionNotice.offlineTitle(in: chats) == "No signal")
+        
+        sheet.sheetPresentationController?.detents = [.large()]
+        try await waitUntil { place.cover === sheet.view }
+        #expect(try #require(WitlyConnectionNotice.Spot(in: chats)).down > before.down)
+    }
+    
+    @Test("During a call over chat info the message is as Element has it, and is back below the bar after it")
+    func callOverChatInfo() async throws {
+        pages.pushViewController(UIViewController(), animated: false)
+        try await waitUntil { WitlyConnectionNotice.Spot(in: chats) != nil }
+        call.fillsScreen = true
+        #expect(WitlyConnectionNotice.offlineTitle(in: chats) == "Offline")
+        #expect(WitlyConnectionNotice.Spot(in: chats) == nil)
+        call.fillsScreen = false
+        #expect(WitlyConnectionNotice.offlineTitle(in: chats) == "No signal")
+        #expect(WitlyConnectionNotice.Spot(in: chats) != nil)
+    }
+    
+    // MARK: - While it shows
+    
+    @Test("Another short message stands at the top as before, and the one about the connection is back in its place after it")
+    func anotherMessage() async throws {
+        let shown = try await showOverChatInfo()
+        shown.show(.init(title: "Copied"))
+        try await waitUntil { shown.toast.title == "Copied" && abs(shown.down) < 1 }
+        // Longer than between two looks for the bar.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(abs(shown.down) < 1)
+        
+        shown.show(offline)
+        try await waitUntil { shown.toast.title == "No signal" && abs(shown.down - shown.lowered) < 1 }
+    }
+    
+    @Test("A call that opens while it shows gives it Element's word and place, and both change back after the call")
+    func callWhileItShows() async throws {
+        let shown = try await showOverChatInfo()
+        call.fillsScreen = true
+        try await waitUntil { shown.toast.title == "Offline" && abs(shown.down) < 1 }
+        call.fillsScreen = false
+        try await waitUntil { shown.toast.title == "No signal" && abs(shown.down - shown.lowered) < 1 }
+    }
+    
+    @Test("Only \"Offline\" changes its word over a chat")
+    func words() {
+        let id = "io.element.elementx.reachability.notification"
+        #expect(WitlyConnectionNotice.worded(.init(id: id, title: "Offline"), isOverChat: true).title == "No signal")
+        #expect(WitlyConnectionNotice.worded(.init(id: id, title: "No signal"), isOverChat: false).title == "Offline")
+        #expect(WitlyConnectionNotice.worded(.init(id: id, title: "Server unreachable"), isOverChat: true).title == "Server unreachable")
+        #expect(WitlyConnectionNotice.worded(.init(title: "Offline"), isOverChat: true).title == "Offline")
+    }
+    
     // MARK: - The two lines in a chat's top bar
     
     @Test("Both lines grow with the text, and the second one stops first")
@@ -125,6 +204,86 @@ struct WitlyConnectionNoticeTests {
     }
     
     // MARK: - Helpers
+    
+    private let offline = UserIndicator(id: "io.element.elementx.reachability.notification", title: "Offline", persistent: true)
+    
+    private final class Call {
+        var fillsScreen = false
+    }
+    
+    /// Stands for the message, and knows where it is.
+    private struct Toast: UIViewRepresentable {
+        final class ToastView: UIView {
+            var title = ""
+        }
+        
+        let title: String
+        let view: ToastView
+        
+        func makeUIView(context: Context) -> ToastView {
+            view
+        }
+        
+        func updateUIView(_ uiView: ToastView, context: Context) {
+            uiView.title = title
+        }
+    }
+    
+    private struct Page: View {
+        let indicator: UserIndicator
+        let chats: WitlyInboxesOnScreen
+        let toast: Toast.ToastView
+        
+        var body: some View {
+            WitlyConnectionNoticeView(indicator: indicator, in: chats) { Toast(title: $0.title, view: toast).frame(width: 100, height: 40) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+    }
+    
+    /// A message in a window over the app, as Element shows it.
+    private final class Shown {
+        let toast = Toast.ToastView()
+        /// Where it stands below the bar.
+        let lowered: CGFloat
+        private let chats: WitlyInboxesOnScreen
+        private let window: UIWindow
+        private let page: UIHostingController<Page>
+        
+        /// How far it is from where Element has it.
+        var down: CGFloat {
+            toast.convert(toast.bounds, to: window).minY - window.safeAreaInsets.top
+        }
+        
+        init(_ indicator: UserIndicator, in chats: WitlyInboxesOnScreen, lowered: CGFloat, scene: UIWindowScene) {
+            self.chats = chats
+            self.lowered = lowered
+            page = .init(rootView: Page(indicator: indicator, chats: chats, toast: toast))
+            window = UIWindow(windowScene: scene)
+            window.windowLevel = .statusBar
+            window.rootViewController = page
+            window.isHidden = false
+        }
+        
+        func show(_ indicator: UserIndicator) {
+            page.rootView = Page(indicator: indicator, chats: chats, toast: toast)
+        }
+    }
+    
+    private func showOverChatInfo() async throws -> Shown {
+        chats.isOffline = true
+        pages.pushViewController(UIViewController(), animated: false)
+        try await waitUntil { !chats.isShown.value && WitlyConnectionNotice.Spot(in: chats) != nil }
+        pages.view.layoutIfNeeded()
+        let lowered = try #require(WitlyConnectionNotice.Spot(in: chats)).down
+        #expect(lowered > 40)
+        let shown = try Shown(offline, in: chats, lowered: lowered, scene: #require(window.windowScene))
+        try await waitUntil { shown.toast.window != nil && shown.toast.title == "No signal" && abs(shown.down - lowered) < 1 }
+        return shown
+    }
+    
+    private func top(of view: UIView) -> CGFloat {
+        view.convert(view.bounds, to: window).minY
+    }
     
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<300 where !condition() {

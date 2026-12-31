@@ -8,13 +8,24 @@ import SwiftUI
 /// Element's message about the connection while a page, a sheet or a photo lies over an open chat with the new top bar. It stands just
 /// below the top bar there, so that it never covers a title, a name or a date, and says "No signal" as the chat does.
 ///
-/// Anywhere else, such as over Settings, it is as Element has it.
+/// Anywhere else, such as over Settings, and during a call it is as Element has it.
 enum WitlyConnectionNotice {
     /// "Offline", "Server unreachable" and "Syncing", as `UserSessionFlowCoordinator` names them.
     static let ids: Set = ["io.element.elementx.reachability.notification", "StaleDataIndicator"]
+    /// How far below the safe area it ends on a page with a usual bar. It is about 40 high.
+    static let usualEnd = Spot.usualBarHeight + Spot.gap + 40
     
     static func offlineTitle(in chats: WitlyInboxesOnScreen = WitlyNoSignal.chats) -> String {
         chats.coverOverChat == nil ? L10n.commonOffline : UntranslatedL10n.screenWitlyInboxNoSignal
+    }
+    
+    /// The message with the word for where it stands now. It may have started somewhere else.
+    static func worded(_ indicator: UserIndicator, isOverChat: Bool) -> UserIndicator {
+        let titles = [L10n.commonOffline, UntranslatedL10n.screenWitlyInboxNoSignal]
+        guard ids.contains(indicator.id), titles.contains(indicator.title) else { return indicator }
+        var indicator = indicator
+        indicator.title = isOverChat ? titles[1] : titles[0]
+        return indicator
     }
     
     /// Where it stands, from where Element has it: below the safe area, in the middle of the window.
@@ -53,10 +64,6 @@ extension View {
     func witlyIsTopBar() -> some View {
         background { WitlyTopBarMark() }
     }
-    
-    func witlyBelowTopBar(_ indicator: UserIndicator) -> some View {
-        modifier(WitlyBelowTopBarModifier(isAboutConnection: WitlyConnectionNotice.ids.contains(indicator.id)))
-    }
 }
 
 struct WitlyTopBarMark: UIViewRepresentable {
@@ -71,26 +78,43 @@ struct WitlyTopBarMark: UIViewRepresentable {
     func updateUIView(_ uiView: MarkView, context: Context) { }
 }
 
-private struct WitlyBelowTopBarModifier: ViewModifier {
-    let isAboutConnection: Bool
+/// Any short message of Element's. One about the connection gets its word and its place here, and both change when a page, a sheet or a
+/// call opens or closes. Every other message is as Element has it.
+struct WitlyConnectionNoticeView<Toast: View>: View {
+    private let indicator: UserIndicator
+    private let chats: WitlyInboxesOnScreen
+    private let toast: (UserIndicator) -> Toast
+    /// SwiftUI keeps it when another message takes the place of this one.
     @State private var spot: WitlyConnectionNotice.Spot?
     
-    init(isAboutConnection: Bool) {
-        self.isAboutConnection = isAboutConnection
-        _spot = State(initialValue: isAboutConnection ? .init() : nil)
+    init(indicator: UserIndicator, in chats: WitlyInboxesOnScreen = WitlyNoSignal.chats, @ViewBuilder toast: @escaping (UserIndicator) -> Toast) {
+        self.indicator = indicator
+        self.chats = chats
+        self.toast = toast
+        _spot = State(initialValue: WitlyConnectionNotice.ids.contains(indicator.id) ? .init(in: chats) : nil)
     }
     
-    func body(content: Content) -> some View {
-        content
-            .padding(.top, spot?.down ?? 0)
-            .offset(x: spot?.sideways ?? 0)
+    private var isAboutConnection: Bool {
+        WitlyConnectionNotice.ids.contains(indicator.id)
+    }
+    
+    var body: some View {
+        let place = isAboutConnection ? spot : nil
+        toast(WitlyConnectionNotice.worded(indicator, isOverChat: place != nil))
+            .padding(.top, place?.down ?? 0)
+            .offset(x: place?.sideways ?? 0)
+            .onChange(of: isAboutConnection) {
+                if isAboutConnection {
+                    spot = .init(in: chats)
+                }
+            }
             // Nothing tells when another page or sheet opens, or a sheet is pulled up.
             .task(id: isAboutConnection) {
                 while isAboutConnection, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(200))
-                    let new = WitlyConnectionNotice.Spot()
+                    let new = WitlyConnectionNotice.Spot(in: chats)
                     // Once the name can be seen again the message is on its way out, and stays where it is until then.
-                    guard new != spot, new != nil || !WitlyNoSignal.chats.isShown.value else { continue }
+                    guard new != spot, new != nil || !chats.isShown.value else { continue }
                     withAnimation(.elementDefault) { spot = new }
                 }
             }

@@ -25,8 +25,7 @@ struct UserIndicatorPresenter: View {
                     if let witlyReadyToast = indicator.witlyReadyToast { // WITLY SEAM (assistant)
                         WitlyReadyToastView(toast: witlyReadyToast)
                     } else {
-                        UserIndicatorToastView(indicator: indicator)
-                            .witlyBelowTopBar(indicator) // WITLY SEAM (chat-signal)
+                        WitlyConnectionNoticeView(indicator: indicator) { UserIndicatorToastView(indicator: $0) } // WITLY SEAM (chat-signal)
                     }
                 case .modal:
                     UserIndicatorModalView(indicator: indicator)
