@@ -92,6 +92,35 @@ final class WitlyNewUserUITests: XCTestCase {
         }
     }
     
+    func testLogOutWithoutARecoveryCode() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutNoCode", appearance)
+            let getCode = app.buttons["Get a recovery code"].firstMatch
+            XCTAssertTrue(getCode.waitForExistence(timeout: 20))
+            let logOut = app.buttons["Log out anyway"].firstMatch
+            XCTAssertTrue(logOut.exists)
+            XCTAssertLessThan(getCode.frame.minY, logOut.frame.minY, "The order stays")
+            XCTAssertFalse(app.buttons["Remove this device anyway"].exists)
+            attach(app, "logOutNoCode", appearance)
+        }
+    }
+    
+    /// Each has the logo of its app.
+    func testAnAppIsBeingPrepared() {
+        for appearance in Appearance.allCases {
+            for (screen, title) in [("preparingWhatsApp", "Getting WhatsApp ready…"), ("preparingInstagram", "Getting Instagram ready…"),
+                                    ("preparingSlack", "Preparing your Slack connection")] {
+                let app = launch(screen, appearance)
+                XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 20), screen)
+                XCTAssertFalse(app.staticTexts["🟢"].exists, screen)
+                if screen == "preparingWhatsApp" {
+                    XCTAssertTrue(app.staticTexts["We’re preparing your connection. Here’s what you’ll do next."].exists)
+                }
+                attach(app, screen, appearance)
+            }
+        }
+    }
+    
     func testLogOutAfterTheCodeWasChecked() {
         for appearance in Appearance.allCases {
             let app = launch("logOutCodeChecked", appearance)

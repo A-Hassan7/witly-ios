@@ -197,7 +197,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: witlyShowsBar
             ? WitlyEmptyChatCoordinator() // WITLY SEAM (tabs)
-            : PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
+            : SplashScreenCoordinator()) // WITLY SEAM (empty page)
         chatsTabFlowCoordinator = ChatsTabFlowCoordinator(navigationSplitCoordinator: chatsSplitCoordinator,
                                                           flowParameters: flowParameters)
         chatsTabDetails = .init(tag: HomeTab.chats,

@@ -150,6 +150,9 @@ struct WitlyElementWordsTests {
     func thePageOfTheOnlyDeviceIsOurs() {
         Bundle.overrideLocalizations = ["en"]
         defer { Bundle.overrideLocalizations = nil }
+        // The buttons without a recovery code.
+        #expect(L10n.bannerSetUpRecoverySubmit == "Get a recovery code")
+        #expect(UntranslatedL10n.screenWitlyLogoutAnyway == "Log out anyway")
         #expect(L10n.screenSignoutSaveRecoveryKeyTitle == "Do you have your recovery code?")
         #expect(L10n.screenSignoutSaveRecoveryKeySubtitle == "This is your only device. You’ll need the code to open your old messages when you sign in again.")
         #expect(UntranslatedL10n.screenWitlyAccountLogoutTitle == "Log out")
