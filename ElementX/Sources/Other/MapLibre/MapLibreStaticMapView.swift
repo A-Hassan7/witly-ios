@@ -76,7 +76,12 @@ struct MapLibreStaticMapView<PinAnnotation: View>: View {
                 .position(x: geometry.frame(in: .local).midX, y: geometry.frame(in: .local).midY)
                 .id(fetchAttempt)
             } else {
-                placeholderImage
+                // WITLY SEAM (received-location)
+                ZStack {
+                    placeholderImage
+                    pinAnnotationView
+                }
+                .position(x: geometry.frame(in: .local).midX, y: geometry.frame(in: .local).midY)
             }
         }
     }
