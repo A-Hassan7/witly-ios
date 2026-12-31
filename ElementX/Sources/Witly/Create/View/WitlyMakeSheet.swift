@@ -202,6 +202,7 @@ private struct WitlyMakeCompactView: View {
     let onCreations: () -> Void
     
     @FocusState private var focus: WitlyMakeKind.Box.Field?
+    @Environment(\.witlyFormNote) private var priceNote
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -409,15 +410,17 @@ private struct WitlyMakeCompactView: View {
     }
     
     private var priceAndMake: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-        return layout {
+        WitlyMakePriceRow {
             WitlyMakePrice(form: form, kind: kind)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        } make: {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, isBusy: form.isStarting) {
+                // Before the keyboard goes. Beside the price a part of this button can be in sight while the end of the price isn't.
+                let canOrder = form.canOrder(whilePriceIsCut: priceNote?.isCut == true)
                 focus = nil
-                onMake()
+                if canOrder {
+                    onMake()
+                }
             }
-            .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 138)
             .disabled(!form.canMake)
         }
     }

@@ -5119,6 +5119,7 @@
             { "path": "WitlyMadeUpTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeFormTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeIdeaTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyMakePriceRowTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMessageMenuTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMoodTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNoElementLinksTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5159,6 +5160,7 @@
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWaitingMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyWallpaperTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWelcomeMascotTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWholeLinesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5315,6 +5317,7 @@
             { "path": "WitlySendAtOnceUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySlowDragUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySlowScrollUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyWallpaperUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
           ],
         }, {
           "kind": "group",
