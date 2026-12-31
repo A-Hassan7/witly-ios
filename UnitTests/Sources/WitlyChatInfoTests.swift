@@ -222,7 +222,7 @@ struct WitlyChatInfoTests {
         }
     }
     
-    @Test("The report page removes a group from WhatsApp from Chats, and leaves all other chats", arguments: WitlyPlatformIdentity.allCases)
+    @Test("The report page removes every chat from WhatsApp from Chats, and leaves all others", arguments: WitlyPlatformIdentity.allCases)
     func reportPageSwitch(platform: WitlyPlatformIdentity) {
         for chat in [priya, flat] {
             let clientProxy = ClientProxyMock(.init())
@@ -231,7 +231,7 @@ struct WitlyChatInfoTests {
                 summary.platform = platform
                 return summary
             }
-            #expect(WitlyReportWords.isRemoval(roomID: chat.id, clientProxy: clientProxy) == (platform == .whatsapp && chat.isGroup))
+            #expect(WitlyReportWords.isRemoval(roomID: chat.id, clientProxy: clientProxy) == (platform == .whatsapp))
         }
     }
     
