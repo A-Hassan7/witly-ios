@@ -6,7 +6,8 @@
 import Combine
 import SwiftUI
 
-/// Knows whether an inbox can really be seen, so that either its "No signal" or Element's "Offline" shows, never neither.
+/// Knows whether an inbox can really be seen, so that either its "No signal" or Element's "Offline" shows, never neither. An open
+/// chat with the new top bar says "No signal" too, and counts like an inbox (`WitlyChatPlace`).
 ///
 /// `onAppear` and `onDisappear` don't tell: on its side, a large phone may hide the list next to a chat, and SwiftUI still
 /// counts the inbox in it as shown.
@@ -34,6 +35,11 @@ final class WitlyInboxesOnScreen {
     /// - Parameter pause: between two looks, and how long an inbox that has just appeared counts as seen. It may still be moving in.
     init(pause: Duration = .milliseconds(500)) {
         self.pause = pause
+    }
+    
+    /// How far the top bar of an open chat reaches below the edge at which messages over the app start. 0 while none can be seen.
+    var chatBarHeight: CGFloat {
+        inboxes.values.compactMap { ($0.place as? WitlyChatPlace)?.barHeight }.max() ?? 0
     }
     
     /// Nothing covers this inbox, as far as it knows.
@@ -71,7 +77,7 @@ final class WitlyInboxesOnScreen {
 }
 
 /// Where an inbox is in the window.
-final class WitlyInboxPlace {
+class WitlyInboxPlace {
     weak var view: UIView?
     
     /// Whether at least half of its width is on the screen.

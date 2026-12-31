@@ -466,6 +466,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator) // WITLY SEAM (no-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
+        WitlyNoSignal.messageID = reachabilityNotificationID // WITLY SEAM (chat-signal)
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
                            witlyIsDeletingAccountSubject.removeDuplicates(), // WITLY SEAM (account-deletion)

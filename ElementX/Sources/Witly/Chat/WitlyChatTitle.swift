@@ -5,13 +5,17 @@
 
 import SwiftUI
 
-/// Who a chat is with and in which app, in its top bar.
+/// Who a chat is with and in which app, in its top bar. Without a connection it says so in place of the app.
 struct WitlyChatTitle: View {
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let name: String
     let avatar: RoomAvatar
     let details: RoomHeaderView.DMRecipientDetails
     let mediaProvider: MediaProviderProtocol?
+    
+    private var line: WitlyChatLine {
+        .init(platform: viewModel.platform, hasNoSignal: viewModel.hasNoSignal)
+    }
     
     var body: some View {
         HStack(spacing: 10) {
@@ -33,12 +37,13 @@ struct WitlyChatTitle: View {
                         VerificationBadge(verificationState: verification, size: .xSmall, relativeTo: WitlyTokens.Fonts.bodyStrong)
                     }
                 }
-                if let app = viewModel.platform.displayName {
+                if let text = line.text {
                     HStack(spacing: 5) {
                         WitlyAppLogo(platform: viewModel.platform, size: 17)
-                        Text(app)
+                        Text(text)
                             .font(WitlyTokens.Fonts.note)
                             .foregroundStyle(WitlyTokens.muted)
+                            .accessibilityLabel(line.spoken)
                     }
                 }
             }
@@ -47,11 +52,12 @@ struct WitlyChatTitle: View {
         // The bar doesn't grow with the text, so holding it shows the text large.
         .dynamicTypeSize(.large)
         .accessibilityShowsLargeContentViewer {
-            Text(viewModel.platform.displayName.map { "\(name)\n\($0)" } ?? name)
+            Text(line.text.map { "\(name)\n\($0)" } ?? name)
         }
-        // One stop for VoiceOver, with the name and the app.
+        // One stop for VoiceOver, with the name, the app and "No signal".
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.name)
+        .background { WitlyChatPlaceView() }
     }
 }
 

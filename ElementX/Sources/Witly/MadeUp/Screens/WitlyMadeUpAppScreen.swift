@@ -36,9 +36,18 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         .zero
     }
     
-    /// Without a connection Element's messages over the app show too. The other screens leave them out.
     var isOffline: Bool {
         false
+    }
+    
+    /// The connection of the iPhone, for a screen on which it changes.
+    var network: CurrentValuePublisher<NetworkMonitorReachability, Never> {
+        .init(isOffline ? .unreachable : .reachable)
+    }
+    
+    /// Element's messages over the app, such as that there is no connection. The other screens leave them out.
+    var showsMessages: Bool {
+        isOffline
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
@@ -52,9 +61,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         
         let appMediator = AppMediatorMock(.init())
         appMediator.windowManager = context.windowManager
-        if isOffline {
-            appMediator.networkMonitor = NetworkMonitorMock(.init(reachabilityPublisher: .init(.unreachable)))
-        }
+        appMediator.networkMonitor = NetworkMonitorMock(.init(reachabilityPublisher: network))
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
@@ -73,7 +80,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
                                                   linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: appMediator,
                                                   analytics: context.analytics,
-                                                  userIndicatorController: isOffline ? context.userIndicatorController : UserIndicatorControllerMock(),
+                                                  userIndicatorController: showsMessages ? context.userIndicatorController : UserIndicatorControllerMock(),
                                                   stateMachineFactory: StateMachineFactory(),
                                                   witlyAssistant: assistant)
         // Without a PIN. The Board asks for it.

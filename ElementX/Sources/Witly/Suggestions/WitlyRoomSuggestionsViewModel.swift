@@ -73,6 +73,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The app the chat is from, for its top bar.
     @Published var platform = WitlyPlatformIdentity.unknown
+    /// The iPhone has no connection, which its top bar says too.
+    @Published var hasNoSignal = false
     
     /// The idea in the Make sheet.
     @Published var ideaToMake: WitlyIdea? {
