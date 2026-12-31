@@ -275,7 +275,9 @@ struct WitlyCreationHandlerTests {
                 context.fill(.init(x: CGFloat(index % 2) * size.width / 2, y: CGFloat(index / 2) * size.height / 2, width: size.width / 2, height: size.height / 2))
             }
         }
-        let picture = try await Pixels(#require(WitlyMakingBackdrop.blurred(#require(photo.cgImage))))
+        let whole = try #require(photo.cgImage)
+        let blurred = await WitlyMakingBackdrop.blurred(whole)
+        let picture = try Pixels(#require(blurred))
         #expect(picture.width == 128 && picture.height == 96)
         // It is shown more than twice as large.
         #expect(picture.largestStep <= 28)

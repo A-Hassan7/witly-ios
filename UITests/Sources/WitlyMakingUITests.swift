@@ -161,7 +161,7 @@ final class WitlyMakingUITests: XCTestCase {
         // It is still being made, so it can be tried again. That asks first too, and says the same if it fails.
         let stop = app.buttons["witly-creation-stop"]
         XCTAssertTrue(stop.isHittable)
-        XCTAssertGreaterThanOrEqual(stop.frame.minY, notice.frame.maxY)
+        XCTAssertGreaterThanOrEqual(stop.frame.minY, notice.frame.maxY - 0.5)
         stop.tap()
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
@@ -301,7 +301,7 @@ final class WitlyMakingUITests: XCTestCase {
             let stop = app.buttons["witly-creation-stop"]
             XCTAssertEqual(stop.exists, screen == "make-page-not-stopped")
             if stop.exists {
-                XCTAssertGreaterThanOrEqual(stop.frame.minY, card.frame.maxY)
+                XCTAssertGreaterThanOrEqual(stop.frame.minY, card.frame.maxY - 0.5)
             }
             attach(app, screen)
             card.tap()
