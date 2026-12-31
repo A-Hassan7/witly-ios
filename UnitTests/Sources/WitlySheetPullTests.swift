@@ -80,6 +80,44 @@ struct WitlySheetPullTests {
         #expect(isOn(WitlySheetPull.pulls(at: sheet)))
     }
     
+    @Test("A pull that brings a low sheet to its full height ends there, though the finger goes on")
+    func lowSheetThatComesUp() async throws {
+        defer { window.isHidden = true }
+        let sheet = try await present(.medium(), .large())
+        let pulls = WitlySheetPull.pulls(at: sheet)
+        pull.touched(bar, at: 400)
+        pull.moved(to: 300)
+        #expect(isOn(pulls))
+        try #require(sheet.sheetPresentationController).selectedDetentIdentifier = .large
+        window.layoutIfNeeded()
+        for _ in 0..<300 where !WitlySheetPull.hasFullHeight(sheet) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(WitlySheetPull.hasFullHeight(sheet))
+        pull.moved(to: 50)
+        #expect(!pulls.isEmpty && pulls.allSatisfy { !$0.isEnabled })
+        pull.lifted()
+        #expect(isOn(pulls))
+    }
+    
+    @Test("What iOS puts around the page, such as the grey handle, counts as the sheet")
+    func handle() async throws {
+        defer { window.isHidden = true }
+        let sheet = try await present(.large())
+        let pulls = WitlySheetPull.pulls(at: sheet)
+        let around = try #require(sheet.presentationController?.presentedView)
+        try #require(around !== sheet.view, "Else this proves nothing")
+        // Beside the page and on no page, as the handle is.
+        let handle = UIView()
+        around.addSubview(handle)
+        #expect(WitlySheetPull.sheet(around: handle) === sheet)
+        pull.touched(handle, at: 40)
+        pull.moved(to: 30)
+        #expect(!pulls.isEmpty && pulls.allSatisfy { !$0.isEnabled })
+        pull.lifted()
+        #expect(isOn(pulls))
+    }
+    
     @Test("What is behind the sheet doesn't count as in it")
     func behindTheSheet() async throws {
         defer { window.isHidden = true }
@@ -91,7 +129,7 @@ struct WitlySheetPullTests {
     // MARK: - Helpers
     
     /// A bar, and below it a list with a row and a field.
-    private func present(_ detent: UISheetPresentationController.Detent) async throws -> UIViewController {
+    private func present(_ detents: UISheetPresentationController.Detent...) async throws -> UIViewController {
         let page = UIViewController()
         let list = UIScrollView()
         list.alwaysBounceVertical = true
@@ -102,7 +140,7 @@ struct WitlySheetPullTests {
         // In a page of its own, as SwiftUI's are.
         let sheet = UINavigationController(rootViewController: page)
         sheet.modalPresentationStyle = .pageSheet
-        try #require(sheet.sheetPresentationController).detents = [detent]
+        try #require(sheet.sheetPresentationController).detents = detents
         behind.present(sheet, animated: false)
         for _ in 0..<300 where sheet.isBeingPresented || sheet.view.window == nil {
             try await Task.sleep(for: .milliseconds(10))

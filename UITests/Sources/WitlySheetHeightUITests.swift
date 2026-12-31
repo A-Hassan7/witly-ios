@@ -302,6 +302,45 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
+    /// It opens at half the height. The finger goes on after the sheet has reached its full height, which is where the sheet has to stay.
+    func testOneLongPullBringsALowSheetUpAndNoFurther() {
+        let app = open(.init(screen: "today-panel", button: "Settings", environment: ["WITLY_REDESIGN": "0"]), size: .usual)
+        let tab = app.buttons["Settings"].firstMatch
+        let height = app.windows.firstMatch.frame.height
+        XCTAssertGreaterThan(tab.frame.minY, height / 4, "The sheet has to be low at first, or this proves nothing")
+        pullSlowly(at: tab, atMost: 600, in: app)
+        checkAnswers(app, "one long pull")
+        XCTAssertLessThan(tab.frame.minY, height / 4, "The sheet has to stay at its full height")
+        attach(app, "today-panel-Long-Pull")
+    }
+    
+    /// The same from what scrolls, which `WitlySheetPull` leaves alone: iOS brings the sheet up and then scrolls.
+    func testOneLongPullAtWhatScrollsInALowSheet() {
+        let app = open(.init(screen: "today-panel", button: "Settings", environment: ["WITLY_REDESIGN": "0"]), size: .usual)
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Suggestions for")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        pullSlowly(at: title, atMost: 600, in: app)
+        checkAnswers(app, "one long pull at what scrolls")
+        attach(app, "today-panel-Long-Scroll")
+    }
+    
+    /// The grey handle is iOS's own and on no page of the app.
+    func testSlowDragsAtTheHandleOfAFullSheet() {
+        let app = open(.init(screen: "today-panel", button: "Settings", environment: ["WITLY_REDESIGN": "0"]), size: .usual)
+        let tab = app.buttons["Settings"].firstMatch
+        let handle = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 10))
+        pullSlowly(at: tab, in: app)
+        XCTAssertLessThan(tab.frame.minY, app.windows.firstMatch.frame.height / 4, "The sheet has to be at its full height, or this proves nothing")
+        let place = tab.frame
+        for pull in 1...3 {
+            pullSlowly(at: handle, in: app)
+            checkAnswers(app, "the handle, pull \(pull)")
+        }
+        XCTAssertEqual(tab.frame.minY, place.minY, accuracy: 1)
+        attach(app, "today-panel-Handle")
+    }
+    
     /// Only pulling it up is held back.
     func testPullingDownTheBarOfYourCreationsClosesIt() {
         let app = open(.init(screen: "today-creations", button: "Close", environment: ["WITLY_CREATIONS": "1"]), size: .usual)
@@ -704,11 +743,12 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// - Parameters:
     ///   - above: how far above the part the finger starts. Nil for its middle.
     ///   - rest: how long the finger is down before it moves.
-    private func pullSlowly(at part: XCUIElement, above: CGFloat? = nil, after rest: TimeInterval = 0.05, in app: XCUIApplication) {
+    ///   - way: how far it goes, if there is room.
+    private func pullSlowly(at part: XCUIElement, above: CGFloat? = nil, after rest: TimeInterval = 0.05, atMost way: CGFloat = 300, in app: XCUIApplication) {
         let place = part.frame
         let y = above.map { place.minY - $0 } ?? place.midY
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.midX, dy: y))
-        start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: -min(300, y - 2))), withVelocity: .init(150), thenHoldForDuration: 0)
+        start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: -min(way, y - 2))), withVelocity: .init(150), thenHoldForDuration: 0)
         Thread.sleep(forTimeInterval: 1)
     }
     

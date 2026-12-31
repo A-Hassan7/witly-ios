@@ -12,7 +12,7 @@ import UIKit.UIGestureRecognizerSubclass
 /// A pull reaches the sheet itself wherever nothing that scrolls takes it. `witlyTakesPulls` gives a finger something that scrolls, and that
 /// can't help in two places: a navigation bar can't stand in a `ScrollView`, and a `UITextField` keeps a finger that was on it for about 0.15 s
 /// before it moved. So this turns off the sheet's own pull as soon as such a finger goes up, until it lifts. Pulling down moves the sheet as
-/// before, and a low sheet can still be pulled up.
+/// before. A low sheet can still be pulled up, until it has its full height.
 final class WitlySheetPull {
     /// Less than the 10 points after which iOS takes a finger for a pull.
     static let slack: CGFloat = 4
@@ -23,24 +23,28 @@ final class WitlySheetPull {
     
     private var start: CGFloat?
     private var hasPulledDown = false
+    private weak var sheet: UIViewController?
     /// What moves the sheet that the finger is on.
     private var pulls: [UIGestureRecognizer] = []
     private var turnedOff: [UIGestureRecognizer] = []
     
     func touched(_ view: UIView?, at y: CGFloat) {
         lifted()
-        guard let view, let sheet = Self.sheet(around: view), Self.hasFullHeight(sheet), !Self.isTakenByWhatScrolls(view) else { return }
+        guard let view, let sheet = Self.sheet(around: view), !Self.isTakenByWhatScrolls(view) else { return }
+        self.sheet = sheet
         pulls = Self.pulls(at: sheet)
         start = y
     }
     
     func moved(to y: CGFloat) {
-        guard let start, turnedOff.isEmpty else { return }
+        guard let start, let sheet, turnedOff.isEmpty else { return }
         if y > start + Self.wayDown {
             hasPulledDown = true
         }
         // One that comes back up would go on over the status bar.
         guard y < start - Self.slack || (hasPulledDown && y < start + WitlyFinger.slack) else { return }
+        // Asked anew each time, as one long pull can bring a low sheet to its full height and go on.
+        guard Self.hasFullHeight(sheet) else { return }
         turnedOff = pulls.filter(\.isEnabled)
         turnedOff.forEach { $0.isEnabled = false }
     }
@@ -49,6 +53,7 @@ final class WitlySheetPull {
         turnedOff.forEach { $0.isEnabled = true }
         turnedOff = []
         pulls = []
+        sheet = nil
         start = nil
         hasPulledDown = false
     }
@@ -57,13 +62,24 @@ final class WitlySheetPull {
     
     /// The page in the sheet that the view is in. Nil for a view that isn't in a sheet, also if one is over it.
     static func sheet(around view: UIView) -> UIViewController? {
-        guard var page = sequence(first: view as UIResponder, next: \.next).first(where: { $0 is UIViewController }) as? UIViewController else { return nil }
+        guard var page = sequence(first: view as UIResponder, next: \.next).first(where: { $0 is UIViewController }) as? UIViewController else {
+            return sheet(beside: view)
+        }
         while let parent = page.parent {
             page = parent
         }
         // Asked of a page that nobody presented, iOS would make a presentation for it.
         guard page.presentingViewController != nil, page.presentationController is UISheetPresentationController else { return nil }
         return page
+    }
+    
+    /// For what iOS puts around the page and that belongs to no page, such as the grey handle.
+    private static func sheet(beside view: UIView) -> UIViewController? {
+        guard let root = view.window?.rootViewController else { return nil }
+        return sequence(first: root, next: \.presentedViewController).first {
+            guard $0 !== root, let presentation = $0.presentationController as? UISheetPresentationController else { return false }
+            return presentation.containerView.map(view.isDescendant) ?? false
+        }
     }
     
     static func hasFullHeight(_ sheet: UIViewController) -> Bool {
