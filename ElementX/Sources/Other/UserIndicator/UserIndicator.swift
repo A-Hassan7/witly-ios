@@ -43,6 +43,8 @@ struct UserIndicator: Equatable, Identifiable {
     var message: String?
     var icon: KeyPath<CompoundIcons, Image>?
     var persistent = false
+    /// WITLY SEAM (copied): how long it stays, in place of the usual time.
+    var witlyStay: Duration?
     // WITLY SEAM (assistant): shown in place of the toast, and can be tapped.
     var witlyReadyToast: WitlyReadyToast?
     

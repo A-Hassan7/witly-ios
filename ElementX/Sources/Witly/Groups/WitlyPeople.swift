@@ -45,6 +45,11 @@ extension UserProfile {
         WitlyBridgeIdentity.isFromAnotherApp(userID: id) ? witlyName : nil
     }
     
+    /// What their picture goes by there, as it can only be the sign for a person if it knows what stands beside it.
+    func witlyPictureName(isNewLook: Bool = WitlyRedesign.showsLook) -> String? {
+        isNewLook ? witlyNameFromAnotherApp ?? displayName : displayName
+    }
+    
     /// For a sentence about the person: with the ID in brackets on Matrix, and the ID alone without a name there.
     var witlyInvitedName: String {
         witlyNameFromAnotherApp ?? displayName.map { L10n.commonNameAndId($0, id) } ?? id
@@ -73,6 +78,11 @@ extension KnockRequestProxyProtocol {
 extension KnockRequestInfo {
     func witlyShownName(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String {
         isNewLook ? WitlyPersonName.shown(displayName, of: userID) : displayName ?? userID
+    }
+    
+    /// What the picture goes by, as for somebody who is invited.
+    func witlyPictureName(isNewLook: Bool = WitlyRedesign.showsChatInfo && WitlyRedesign.showsLook) -> String? {
+        isNewLook ? witlyShownName(isNewLook: true) : displayName
     }
     
     func witlyShownID(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String? {
@@ -158,5 +168,12 @@ final class WitlyOneTap {
     /// The page with the rows is in front again.
     func appeared() {
         isOpening = false
+    }
+}
+
+extension SelectedItemsCarousel.Item {
+    /// The ID under a name, with places where a line can end. iOS would add a hyphen there, which looks like a part of the ID.
+    static func witlyLines(of userID: String) -> String {
+        WitlyLineEnds.breakable(userID, isFileName: true, longestWhole: 8)
     }
 }

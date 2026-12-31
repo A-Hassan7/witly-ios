@@ -254,6 +254,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayRoom(roomID: predecessorID, via: Array(serverNames)))
         case .joinActiveCall(let isVoiceCall):
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
+        case .witlyCopied: // WITLY SEAM (copied)
+            userIndicatorController.submitIndicator(.witlyCopied)
         }
     }
     
@@ -1249,7 +1251,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                              primaryButton: .init(title: undelivered.canTryAgain ? L10n.actionCancel : L10n.actionOk, role: .cancel, action: nil),
                                              verticalButtons: undelivered.canTryAgain ? [.init(title: L10n.actionTryAgain) { [weak self] in
                                                  self?.witlyResend(undelivered, itemID: itemID)
-                                             }] : nil)
+                                             }] : nil,
+                                             witlyIsCard: true)
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,

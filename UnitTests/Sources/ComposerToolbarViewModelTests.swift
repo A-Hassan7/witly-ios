@@ -595,6 +595,27 @@ final class ComposerToolbarViewModelTests {
         #expect(viewModel.context.plainComposerText == NSAttributedString(string: "Hello world"))
     }
     
+    @Test("Cancelling an edit brings back the reply that was being written, with its quote and text")
+    func cancelEditStartedWhileReplying() async throws {
+        viewModel.context.composerFormattingEnabled = false
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.context.plainComposerText = .init(string: "My answer")
+        var draft: ComposerDraftProxy?
+        draftServiceMock.saveVolatileDraftClosure = { draft = $0 }
+        draftServiceMock.loadVolatileDraftClosure = { draft }
+        let details = try #require(replyMode.reply?.replyDetails)
+        draftServiceMock.getReplyEventIDClosure = { _ in .success(.init(details: details, isThreaded: false)) }
+        
+        viewModel.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("mock"), type: .default)))
+        viewModel.process(timelineAction: .setText(plainText: "Sent before", htmlText: nil))
+        #expect(viewModel.context.plainComposerText.string == "Sent before")
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { [replyMode] in $0.composerMode == replyMode }
+        viewModel.process(viewAction: .cancelEdit)
+        try await deferred.fulfill()
+        #expect(viewModel.context.plainComposerText.string == "My answer")
+    }
+    
     @Test
     func sendingUnchangedPlainTextEditCancelsTheEdit() {
         viewModel.context.composerFormattingEnabled = false

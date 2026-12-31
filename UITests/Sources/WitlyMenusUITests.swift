@@ -86,12 +86,21 @@ final class WitlyMenusUITests: XCTestCase {
         let send = app.buttons["Get ideas with this hint"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
+        // Without words it is grey, and still opens the field.
+        attach(app, "Mascot-Hint-Empty")
+        let empty = fill(of: send)
+        XCTAssertEqual(empty.count, 3)
+        XCTAssertLessThan((empty.max() ?? 255) - (empty.min() ?? 0), 40, "\(empty)")
         send.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Mascot-Keyboard")
         XCTAssertTrue(send.isHittable)
         app.textFields["witly-shortcuts-hint"].firstMatch.typeText("Keep it kind")
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Mascot-Hint-Written")
+        let written = fill(of: send)
+        XCTAssertGreaterThan((written.max() ?? 0) - (written.min() ?? 0), 60, "\(written)")
         send.tap()
         XCTAssertTrue(card(in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(send.exists)
@@ -212,6 +221,19 @@ final class WitlyMenusUITests: XCTestCase {
         }
         app.launch()
         return app
+    }
+    
+    /// Red, green and blue at the left edge of a round button, each up to 255.
+    private func fill(of button: XCUIElement) -> [Int] {
+        guard let image = button.screenshot().image.cgImage,
+              let point = image.cropping(to: CGRect(x: image.width / 8, y: image.height / 2, width: 1, height: 1)) else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return pixel.prefix(3).map(Int.init)
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {

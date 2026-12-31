@@ -54,6 +54,24 @@ final class WitlyChatSearchUITests: XCTestCase {
         XCTAssertTrue(app.buttons["All"].firstMatch.waitForExistence(timeout: 5), "Back leads to where the search was opened")
     }
     
+    /// After a chat that was found, the search is as it was: the field in its place, with its words and what was found.
+    func testBackFromAFoundChatTheSearchIsAsBefore() throws {
+        try skipBeforeIOS26()
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The keyboard and the bar are elsewhere on an iPad")
+        let app = launch("app")
+        tapWhenThere(app.buttons["witly-tabs-search"].firstMatch)
+        checkFoundChatAndBack(app)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+    
+    func testBackFromAFoundChatTheSearchInChatsIsAsBefore() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "On an iPad the chat stands beside the list")
+        // Without the bar the field is in Chats on every iOS.
+        let app = launch("app", hasBar: false)
+        tapWhenThere(field(in: app))
+        checkFoundChatAndBack(app)
+    }
+    
     /// Before iOS 26 the field is in Chats, with "Cancel" beside the title.
     func testTheSearchInChatsHasCancel() throws {
         if #available(iOS 26, *) {
@@ -129,6 +147,31 @@ final class WitlyChatSearchUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    private func checkFoundChatAndBack(_ app: XCUIApplication) {
+        let field = field(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        field.typeText("Leila")
+        let found = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Leila")).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Kofi")).firstMatch.waitForNonExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        let (fieldFrame, foundFrame) = (field.frame, found.frame)
+        attach(app, "Found-Before")
+        
+        found.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Found-Back")
+        XCTAssertEqual(field.value as? String, "Leila")
+        XCTAssertEqual(field.frame.minY, fieldFrame.minY, accuracy: 1)
+        XCTAssertEqual(field.frame.minX, fieldFrame.minX, accuracy: 1)
+        XCTAssertEqual(found.frame.minY, foundFrame.minY, accuracy: 1)
+    }
     
     private func checkAskAndBack(_ app: XCUIApplication) {
         let field = field(in: app)

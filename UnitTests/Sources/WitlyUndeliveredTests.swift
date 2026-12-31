@@ -508,6 +508,7 @@ struct WitlyUndeliveredTests {
         timelineController.callbacks.send(.witlyReactionFailed(words: mark.title, question: .witlyUndelivered(mark, itemID: row.id)))
         try await deferred.fulfill()
         #expect(viewModel.state.bindings.alertInfo?.title == "Reaction not removed")
+        #expect(viewModel.state.bindings.alertInfo?.witlyIsCard == true)
         let tryAgain = try #require(viewModel.state.bindings.alertInfo?.verticalButtons?.first)
         if isGone {
             timelineController.timelineItems = WitlyMadeUp.rows(of: [theirs])

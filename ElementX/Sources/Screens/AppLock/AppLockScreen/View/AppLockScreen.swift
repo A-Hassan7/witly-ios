@@ -22,13 +22,18 @@ struct AppLockScreen: View {
         context.viewState.isSubtitleWarning ? .compound.textCriticalPrimary : .compound.textPrimary
     }
     
+    /// WITLY SEAM (PIN page)
+    private var witlySpace: WitlyPINPageSpace {
+        .init(hasClose: context.viewState.mode == .verifyDeviceOwner, isSmallPhone: WitlyDialogButtons.isOnSmallPhone)
+    }
+    
     var body: some View {
-        FullscreenDialog(witlyButtons: .stay) { // WITLY SEAM (dialog buttons)
-            VStack(spacing: 32) {
+        FullscreenDialog(topPadding: witlySpace.top, witlyButtons: .stay) { // WITLY SEAM (dialog buttons) (PIN page)
+            VStack(spacing: witlySpace.between) { // WITLY SEAM (PIN page)
                 header
                 
                 pinInputField
-                    .padding(.bottom, 16)
+                    .padding(.bottom, witlySpace.belowDots) // WITLY SEAM (PIN page)
                     .offset(x: pinInputFieldOffset)
                     .onChange(of: context.viewState.numberOfPINAttempts) { _, newValue in
                         guard newValue > 0 else { return } // Reset without animation in Previews.

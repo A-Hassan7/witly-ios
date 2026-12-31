@@ -86,7 +86,10 @@ struct WitlyNamelessPicture: View {
     /// Only in the new look. Today's app keeps the letter.
     /// - Parameter contentID: of the person, also for the chat with them. The ID of a chat doesn't say which app it is from, so its letter stays.
     static func stands(for name: String?, of contentID: String, showsLook: Bool = WitlyRedesign.showsLook) -> Bool {
-        showsLook && name != nil && WitlyBridgeIdentity.isFromAnotherApp(userID: contentID) && !WitlyPersonName.isName(name, of: contentID)
+        guard showsLook, let name else { return false }
+        // Our own words for somebody, also on Matrix.
+        let isUnknown = name == WitlyPersonName.unknown && contentID.hasPrefix("@")
+        return isUnknown || WitlyBridgeIdentity.isFromAnotherApp(userID: contentID) && !WitlyPersonName.isName(name, of: contentID)
     }
     
     var body: some View {

@@ -34,6 +34,20 @@ final class WitlyGroupDetailsUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Flat 4 (no drama) and everybody who ever lived here")
     }
     
+    /// WhatsApp calls it a description, and Slack a topic.
+    func testTheTopicHasTheNameThatTheAppGivesIt() {
+        for (screen, name, other) in [("groupDetails", "Description", "Topic"), ("groupDetailsEmpty", "Description", "Topic"),
+                                      ("groupDetailsSlack", "Topic", "Description")] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
+            app.launch()
+            let fields = app.descendants(matching: .any)
+            XCTAssertTrue(fields.matching(NSPredicate(format: "label == %@", name)).firstMatch.waitForExistence(timeout: 20), screen)
+            XCTAssertFalse(fields.matching(NSPredicate(format: "label == %@", other)).firstMatch.exists, screen)
+            attach(app, screen)
+        }
+    }
+    
     // MARK: - Helpers
     
     private func attach(_ app: XCUIApplication, _ name: String) {

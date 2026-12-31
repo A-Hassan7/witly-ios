@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import os
@@ -2554,6 +2555,90 @@ extension WitlyMoodTests {
         #expect(viewModel.state.cards.count == 3)
         #expect(MoodURLProtocol.server.asked.count == 1)
         viewModel.stop()
+    }
+    
+    // MARK: Ideas put away while another reply was in progress
+    
+    @Test("Ideas put away for the reply from before show again, with their own quote and without a second round", arguments: [false, true], [false, true])
+    func ideasPutAway(isDone: Bool, isTapped: Bool) async throws {
+        MoodURLProtocol.server.askDelay = isDone ? 0 : 0.3
+        let items = [message("first", at: clock.now.addingTimeInterval(-60)), message("second", at: clock.now)]
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: items)))
+        let cancellable = try connectField(to: viewModel)
+        defer { cancellable.cancel() }
+        composer.process(timelineAction: .setMode(mode: reply(to: "first")))
+        composer.context.plainComposerText = .init(string: "home by 8")
+        
+        suggest("second", in: viewModel)
+        try await waitUntil { MoodURLProtocol.server.asked.count == 1 && (!isDone || viewModel.state.phase == .ready) }
+        #expect(isDone ? viewModel.isIdeaShowing : viewModel.isThinkingShowing)
+        clock.now += 1
+        
+        viewModel.fieldMascotTapped()
+        #expect(composer.state.composerMode == reply(to: "first"))
+        #expect(viewModel.idea == nil, "It would answer the wrong message")
+        composer.process(timelineAction: .removeFocus)
+        
+        if isTapped {
+            // At once, as the second of two quick taps.
+            viewModel.fieldMascotTapped()
+            #expect(!composer.state.bindings.composerFocused)
+        } else {
+            suggest("second", in: viewModel)
+        }
+        #expect(composer.state.composerMode == reply(to: "second"))
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        viewModel.ideaCard?.putAway()
+        #expect(composer.state.composerMode == reply(to: "first"))
+        #expect(composer.context.plainComposerText.string == "home by 8")
+        viewModel.stop()
+    }
+    
+    @Test("Once the user has written on, a tap on the mascot is about the reply in progress, not the ideas that were put away")
+    func ideasPutAwayThenWritten() async throws {
+        let items = [message("first", at: clock.now.addingTimeInterval(-60)), message("second", at: clock.now)]
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: items)))
+        let cancellable = try connectField(to: viewModel)
+        defer { cancellable.cancel() }
+        composer.process(timelineAction: .setMode(mode: reply(to: "first")))
+        composer.context.plainComposerText = .init(string: "home by 8")
+        suggest("second", in: viewModel)
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.ideaCard?.putAway()
+        
+        composer.context.plainComposerText = .init(string: "home by 8, promise")
+        clock.now += 1
+        viewModel.fieldMascotTapped()
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 && viewModel.state.phase == .ready }
+        #expect(composer.state.composerMode == reply(to: "first"))
+        #expect(composer.context.plainComposerText.string == "home by 8, promise")
+        #expect(viewModel.state.replyTo?.eventID == "first")
+        viewModel.stop()
+    }
+    
+    /// As `RoomScreenCoordinator` does.
+    private func connectField(to viewModel: WitlyRoomSuggestionsViewModel) throws -> AnyCancellable {
+        let card = try #require(viewModel.ideaCard)
+        card.onPutAway = { [composer] in composer.process(timelineAction: .witlyIdeasPutAway) }
+        card.onBringBack = { [composer] in composer.process(timelineAction: .witlyIdeasBroughtBack) }
+        return composer.context.$viewState
+            .map(\.composerMode.replyEventID)
+            .removeDuplicates()
+            .sink { [weak viewModel] in viewModel?.composerReplyChanged(eventID: $0) }
+    }
+    
+    /// As the menu of a message does.
+    private func suggest(_ eventID: String, in viewModel: WitlyRoomSuggestionsViewModel) {
+        composer.process(timelineAction: .witlyReplyForIdeas(mode: reply(to: eventID)))
+        viewModel.suggestReply(toEventID: eventID)
+    }
+    
+    private func reply(to eventID: String) -> ComposerMode {
+        .reply(eventID: eventID, replyDetails: .loaded(sender: .init(id: "@sam:b"), eventID: eventID, eventContent: .message(.text(.init(body: eventID)))), isThread: false)
     }
     
     @Test("Make opens one empty sheet of that kind, and asks for nothing")

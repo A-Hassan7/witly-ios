@@ -1282,6 +1282,17 @@ final class TimelineViewModelTests {
         try await deferred.fulfill()
     }
     
+    // MARK: - WITLY SEAM (copied)
+    
+    /// Its view copies it and only tells the chat.
+    @Test
+    func copyingABlockOfCodeSaysSo() {
+        let userIndicatorController = UserIndicatorControllerMock()
+        let viewModel = makeViewModel(items: [], userIndicatorController: userIndicatorController)
+        viewModel.process(viewAction: .witlyCopied)
+        #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator == .witlyCopied)
+    }
+    
     // MARK: - Helpers
     
     private func makeViewModel(items: [RoomTimelineItemProtocol],

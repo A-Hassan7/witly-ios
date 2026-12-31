@@ -11,6 +11,7 @@ import SwiftUI
 
 struct FormattedBodyText: View {
     @Environment(\.witlyBubble) private var witlyBubble // WITLY SEAM (chat look)
+    @Environment(\.timelineContext) private var timelineContext // WITLY SEAM (copied)
     
     private let attributedString: AttributedString
     private let trailingReservedSize: CGSize
@@ -96,6 +97,7 @@ struct FormattedBodyText: View {
                         .contextMenu {
                             Button(L10n.actionCopy) {
                                 UIPasteboard.general.string = component.attributedString.string
+                                timelineContext?.send(viewAction: .witlyCopied) // WITLY SEAM (copied)
                             }
                         }
                 case .details(let summary):
