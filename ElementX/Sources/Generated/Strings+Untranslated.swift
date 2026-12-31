@@ -1813,7 +1813,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetAgreePhotos: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photos") }
     /// Confirm that everyone in the photos agrees.
     internal static var screenWitlyCreateSheetAgreePhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photos_missing") }
-    /// It finished before you could cancel. It’s in Your creations.
+    /// It finished before you could stop it. It’s in Your creations.
     internal static var screenWitlyCreateSheetAlreadyMadeMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_message") }
     /// It finished before you could stop it, and it used AI credits. It’s in Your creations.
     internal static var screenWitlyCreateSheetAlreadyMadeMessageCharged: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_message_charged") }
