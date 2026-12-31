@@ -58,7 +58,13 @@ class TimelineController: TimelineControllerProtocol {
         self.roomProxy = roomProxy
         liveTimeline = timelineProxy
         liveTimelineItemProvider = timelineProxy.timelineItemProvider
-        self.timelineItemFactory = timelineItemFactory
+        // WITLY SEAM (bridge notices)
+        if var factory = timelineItemFactory as? RoomTimelineItemFactory {
+            factory.witlyPlatform = .ofRoom(creators: roomProxy.infoPublisher.value.creators, ownUserID: roomProxy.ownUserID)
+            self.timelineItemFactory = factory
+        } else {
+            self.timelineItemFactory = timelineItemFactory
+        }
         self.mediaProvider = mediaProvider
         self.userSettings = userSettings
         
@@ -506,7 +512,10 @@ class TimelineController: TimelineControllerProtocol {
         let displayName = roomProxy.infoPublisher.value.displayName
         let hasPredecessor = roomProxy.predecessorRoom != nil
         
-        var newTimelineItems = await Task.detached { [timelineItemFactory, activeTimeline] in
+        let ownUserID = roomProxy.ownUserID
+        
+        // WITLY SEAM (bridge notices)
+        let (builtItems, undelivered) = await Task.detached { [timelineItemFactory, activeTimeline] in
             var newTimelineItems = [RoomTimelineItemProtocol]()
             
             let collapsibleChunks = itemProxies.groupBy { $0.isItemCollapsible }
@@ -540,8 +549,10 @@ class TimelineController: TimelineControllerProtocol {
                 }
             }
             
-            return WitlyTimelineRules.withoutEmptyDays(newTimelineItems) // WITLY SEAM (hidden rows)
+            let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID)
+            return (undelivered.marked(WitlyTimelineRules.withoutEmptyDays(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
         }.value
+        var newTimelineItems = builtItems
         
         // Kept while idle too, so the indicator doesn't flash between pages until the start of the timeline.
         switch paginationState.backward {
@@ -566,6 +577,17 @@ class TimelineController: TimelineControllerProtocol {
             witlySendFullyReadEventID(activeTimeline.fullyReadEventID)
         }
         self.paginationState = paginationState
+        witlyTakeBackReactions(undelivered.reactions)
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    private func witlyTakeBackReactions(_ eventIDs: Set<String>) {
+        guard !eventIDs.isEmpty else { return }
+        Task { [weak self, reactions = WitlyUndeliveredReactions(roomProxy: roomProxy, timeline: activeTimeline)] in
+            if await reactions.takeBack(eventIDs) {
+                self?.callbacks.send(.witlyReactionNotSent)
+            }
+        }
     }
     
     private nonisolated func buildTimelineItem(for itemProxy: TimelineItemProxy,

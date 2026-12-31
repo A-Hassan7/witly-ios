@@ -353,7 +353,11 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             return .placeholder(room: room)
         }
         
-        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect)
+        let witlyPlatform = WitlyPlatformIdentity.classify(creators: roomInfo.creators ?? [],
+                                                           serviceMembers: roomInfo.serviceMembers,
+                                                           isSpace: roomInfo.isSpace,
+                                                           ownUserID: room.ownUserId())
+        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect, platform: witlyPlatform)
         
         var attributedLastMessage: AttributedString?
         var lastMessageDate: Date?
@@ -440,10 +444,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                            isMarkedUnread: roomInfo.isMarkedUnread,
                            isFavourite: roomInfo.isFavourite,
                            isTombstoned: roomInfo.successorRoom != nil,
-                           platform: .classify(creators: roomInfo.creators ?? [],
-                                               serviceMembers: roomInfo.serviceMembers,
-                                               isSpace: roomInfo.isSpace,
-                                               ownUserID: room.ownUserId()),
+                           platform: witlyPlatform,
                            serviceRoom: WitlyServiceRoom.classify(creators: roomInfo.creators ?? [],
                                                                   serviceMembers: roomInfo.serviceMembers,
                                                                   memberIDs: roomInfo.heroes.map(\.userId),

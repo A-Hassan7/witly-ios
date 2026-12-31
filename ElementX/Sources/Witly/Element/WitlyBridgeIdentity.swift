@@ -36,6 +36,22 @@ nonisolated enum WitlyBridgeIdentity {
         return WitlyPlatformIdentity.selectable.contains { $0.isBotLocalpart(String(localpart)) }
     }
     
+    /// The app that a person or a bridge's bot is from, `unknown` if the ID doesn't say.
+    static func platform(ofBridge userID: String) -> WitlyPlatformIdentity {
+        guard let localpart = localpart(of: userID) else { return .unknown }
+        return WitlyPlatformIdentity.selectable.first { $0.isBotLocalpart(String(localpart)) } ?? platform(ofGhost: userID)
+    }
+    
+    /// Only a bot on the user's own server is one of theirs. Anybody can take such a name on another server.
+    static func isOwnBridgeBot(_ userID: String, ownUserID: String) -> Bool {
+        isOnOwnServer(userID, ownUserID: ownUserID) && isBridgeBot(userID: userID)
+    }
+    
+    static func isOnOwnServer(_ userID: String, ownUserID: String) -> Bool {
+        guard let server = WitlyPlatformIdentity.server(of: ownUserID) else { return false }
+        return WitlyPlatformIdentity.server(of: userID) == server
+    }
+    
     /// True if `userID` is any recognised bridge-owned identity (ghost or bot).
     static func isBridgeIdentity(userID: String) -> Bool {
         isBridgeGhost(userID: userID) || isBridgeBot(userID: userID)

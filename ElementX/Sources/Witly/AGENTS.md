@@ -562,7 +562,7 @@ The pages behind the rows of a group's chat info: People, a person, roles and pe
 
 ### 8.7 Rows that a chat doesn't show (`Element/WitlyTimelineRules.swift`)
 
-`WitlyTimelineRules` says which events have no row in a chat and no preview in the inbox, in both looks and both apps (seam #135). It never hides a message or a bridge's notice, whoever sent it.
+`WitlyTimelineRules` says which events have no row in a chat and no preview in the inbox, in both looks and both apps (seam #135). It never hides what a person wrote. Of a bridge's notices it hides two kinds, and those that the bridge took back (§8.9).
 
 | Hidden | Always shown | Shown until the owner decides (`OpenRow`) |
 |---|---|---|
@@ -593,6 +593,21 @@ By the name from their app, else by the phone number, else "Unknown person": nev
 - **A chat** with one person is called after them, by the best name there is, as the bridge may have named it before it knew one. In a group without a name of its own the SDK lists the people, and their raw names are replaced there (`chatName`). A name that somebody chose stays.
 - **Not yet:** second lines that show an ID in Element's lists, people whose entry hasn't loaded, the bot in the list after "@", and pushes.
 - The made-up screen is `chat-names`.
+
+### 8.9 What the bridges say themselves (`Notices/`)
+
+A bridge can say by a kind what happened, such as that a photo didn't load, and leaves the words to the app: a message of the type `com.witly.notice.<kind>`, with its details in the field `com.witly.notice` (seam #138). Until a bridge sends such types, nothing here shows. In both looks and both apps. **The words are approved. Don't write new ones.**
+
+- **`WitlyNotice` is the only place that knows the kinds:** their title, second line, text for the inbox, or line. An unknown kind is "Something new in WhatsApp", so an old app can show what a newer bridge sends.
+- **Two looks.** A kind that counts as a message is a bubble on the side of who sent it (`WitlyNoticeView`), without a warning, as nothing went wrong for the user. A tap opens the other app, if it is installed. A kind that doesn't count (a pin, the timer) is a `StateRoomTimelineItem`, one small line in the middle.
+- **`body` is only ever what a person wrote.** So it is what can be copied and what Witly's suggestions read, and it can be empty. The bridge's own English sentence is in `text` of the field, for debugging: never show it.
+- **The details are only there in an open chat,** as the inbox gets the type and the body alone. So the inbox never has a reason, and says "Disappearing messages changed" for the timer.
+- **Who may send one:** the user, and the people and the bot of a bridge on their own server. From anybody else it has no row, as before.
+- **Which app:** by the sender's ID, else by the bot that made the room (`ofRoom`). If neither says, nothing names an app.
+- **`not_delivered` has no row** (`WitlyUndelivered`). It comes from the bridge's bot, as an answer to the event that failed, and stands on the message, in the place of the time. `what` says what failed, and `target` which message was edited or deleted. A missing or unknown `what` is a message. When the bridge takes the notice back, the mark goes.
+- **A reaction that didn't go out** is taken back, with a short notice, once (`WitlyUndeliveredReactions`).
+- **Not built, as something is missing:** a removed reaction that is still in the other app (`reaction_removal`) should come back, but its emoji went with it. The bridge has to say it.
+- The made-up screens are `chat-notices`, `chat-notices-more` and `chat-notices-undelivered`. They start with made-up events (`WitlyMadeUp.notice`) and go the app's own way from there, as do the tests.
 
 ## 9. What landed when
 
@@ -925,6 +940,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 - `chat-look` is a chat with a link on both sides, a message that wasn't sent, and one that waits behind it. `WITLY_CHAT=group` is a group, with a mention, and `WITLY_CHAT=files` a chat with a file and a voice message on both sides, and at the end a file with a long name and an email address below it. Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1`, or it looks like today's. `WITLY_CHAT=reading` makes the first chat one that is only for reading, in `chat-look`, `chat-idea`, `chat` and `in-chat`. In `chat-look` and `chat-idea` Back leads to an empty page; on an iPad there is no Back, as in the app. To open "Photos and files" from the chat, start `chat` with `WITLY_CHAT=files`, `WITLY_LOOK=1`, `WITLY_IDEA_CARD=1` and, for the new page, `WITLY_CHAT_INFO=1`: in `chat-look` the menu opens, but its rows lead nowhere.
 - `chat-events` is a group in which people joined, left, were removed and changed their name, without the rows that are hidden (§8.7). `chat-events-before` is the same with all of them.
 - `chat-names` is a group with people whose name isn't known, one with a number that is hidden in part, and two with the same name (§8.8).
+- `chat-notices` is a chat with a photo that didn't load, a view once message, a line in the middle, and a message that might not have been sent (§8.9). `chat-notices-more` has the other bubbles, and `chat-notices-undelivered` a message, an edit and a deletion that didn't reach the other app.
 - With `WITLY_BAR=1`, `app` is Chats, `app_requests` the same with an invitation that waits, `app_requests_come` where it comes after 6 seconds (`WITLY_LATER=` for another time), such as behind an open chat, `settings` You, `askTab` Ask Witly (the new page with `WITLY_ASK=1`), `askTabNoCredits` the same with no credits left, `searchTab` Find a chat (from iOS 26), `searchTabNoHits` the same by itself without a match, `youPage` a page inside You and `chat` a chat, the last two without the bar.
 - `location` is a chat in which somebody sent where they are, a place and their live location, in an app without a key for maps (seam #108). Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1`.
 - `plus`, `photos-off` and `voice-recording`, with their other states, are the + menu and the bar for a voice message (§7.10).

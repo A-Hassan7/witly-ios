@@ -56,12 +56,17 @@ extension RoomEventStringBuilder {
     /// A builder that renders messages without the "Sender:" prefix, for direct rooms where the sender is
     /// implied. The prefix is never stripped from a built string: the builder just isn't asked to add it,
     /// so state/membership sentences and emotes are untouched.
-    nonisolated func witlyPreviewBuilder(isDirect: Bool) -> RoomEventStringBuilder {
-        guard isDirect else { return self }
+    nonisolated func witlyPreviewBuilder(isDirect: Bool, platform: WitlyPlatformIdentity = .unknown) -> RoomEventStringBuilder {
+        guard isDirect else {
+            var builder = self
+            builder.witlyPlatform = platform
+            return builder
+        }
         
         return RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder,
                                       messageEventStringBuilder: .init(attributedStringBuilder: messageEventStringBuilder.attributedStringBuilder,
                                                                        style: .plain),
-                                      shouldPrefixSenderName: false)
+                                      shouldPrefixSenderName: false,
+                                      witlyPlatform: platform)
     }
 }

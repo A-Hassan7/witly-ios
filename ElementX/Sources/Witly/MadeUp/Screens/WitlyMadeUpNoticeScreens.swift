@@ -1,0 +1,102 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import SwiftUI
+
+/// A photo that didn't load, a view once message, a line in the middle, and a message of the user's that may not have gone out.
+/// Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1` for the new look.
+final class WitlyMadeUpNoticesScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.noticesOfNote))
+    }
+}
+
+/// The other bubbles, one after the other.
+final class WitlyMadeUpMoreNoticesScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-more"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.otherNotices))
+    }
+}
+
+/// What didn't reach the other app: a message, an edit and a deletion.
+final class WitlyMadeUpUndeliveredScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-undelivered"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.undelivered))
+    }
+}
+
+private struct WitlyMadeUpNoticesView: View {
+    @State private var chat: WitlyMadeUpOpenChat
+    
+    init(events: [TimelineItemProxy]) {
+        _chat = State(initialValue: WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], items: WitlyMadeUp.rows(of: events)))
+    }
+    
+    var body: some View {
+        chat.screen
+    }
+}
+
+private extension WitlyMadeUp {
+    static var noticesOfNote: [TimelineItemProxy] {
+        let priya = priyaOnWhatsApp
+        return [
+            text("look at this stage", id: "$1", from: priya, at: date("18:31")),
+            notice("media_failed.photo", id: "$2", from: priya, field: ["reason": "waiting_for_phone"], at: date("18:31")),
+            text("is that the karaoke place?", id: "$3", from: me, at: date("18:33")),
+            notice("timer", id: "$4", from: priya, field: ["state": "on", "seconds": 86400], at: date("18:35")),
+            notice("view_once", id: "$5", from: priya, at: date("18:36")),
+            text("booked us in for friday", id: "$6", from: me, at: date("18:40")),
+            notice("not_delivered", id: "$7", from: whatsAppBot, field: ["what": "message", "reason": "timeout", "certain": false], about: "$6", at: date("18:41"))
+        ]
+    }
+    
+    static var otherNotices: [TimelineItemProxy] {
+        let priya = priyaOnWhatsApp
+        return [
+            notice("media_failed.voice", id: "$1", from: priya, field: ["reason": "not_on_phone"], at: date("18:20")),
+            notice("media_failed.video", id: "$2", from: priya, field: ["reason": "too_large"], body: "the WHOLE thing", at: date("18:21")),
+            notice("media_failed.file", id: "$3", from: me, field: ["reason": "failed"], at: date("18:22")),
+            notice("waiting", id: "$4", from: priya, at: date("18:23")),
+            notice("passcode", id: "$5", from: priya, at: date("18:24")),
+            notice("restricted", id: "$6", from: priya, at: date("18:25")),
+            notice("pinned", id: "$7", from: me, at: date("18:26")),
+            notice("live_location", id: "$8", from: priya, at: date("18:27")),
+            notice("call", id: "$9", from: priya, at: date("18:28")),
+            notice("unsupported", id: "$10", from: priya, at: date("18:29")),
+            notice("something_new", id: "$11", from: priya, at: date("18:30"))
+        ]
+    }
+    
+    static var undelivered: [TimelineItemProxy] {
+        [
+            text("ok but who's telling him", id: "$1", from: priyaOnWhatsApp, at: date("18:42")),
+            text("not me", id: "$2", from: me, at: date("18:43")),
+            notice("not_delivered", id: "$3", from: whatsAppBot, field: ["what": "message", "reason": "failed"], about: "$2", at: date("18:43")),
+            text("you, obviously", id: "$4", from: me, at: date("18:44")),
+            notice("not_delivered", id: "$5", from: whatsAppBot, field: ["what": "edit", "reason": "not_allowed", "target": "$4"], about: "$edit", at: date("18:45")),
+            deletedMessage(id: "$6", from: me, at: date("18:46")),
+            notice("not_delivered", id: "$7", from: whatsAppBot, field: ["what": "deletion", "reason": "failed", "target": "$6"], about: "$deletion", at: date("18:47"))
+        ]
+    }
+    
+    private static func date(_ time: String) -> Date {
+        Message(id: "", sender: nil, text: "", time: time).date
+    }
+}
+#endif
