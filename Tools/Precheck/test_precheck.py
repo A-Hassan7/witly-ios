@@ -227,6 +227,20 @@ class RuleTests(Case):
         self.assertEqual(self.found("seam", {"PATCHES.md": row}, {"PATCHES.md": row + "| 7 (tabs) | `Room.swift` | x |\n"}), [("PATCHES.md", 2)])
         self.assertEqual(self.found("seam", {"PATCHES.md": row}, {"PATCHES.md": row + "| 8 (tabs) | `Room.swift` | x |\n"}), [])
         self.assertEqual(self.found("seam", {"PATCHES.md": row}, {"PATCHES.md": "| 7 (bar) | `Room.swift` | more |\n"}), [])
+        # A row that has no name yet may get one. A second row of its number may not, wherever it is.
+        nameless = "| 7 | `Room.swift` | x |\n"
+        self.assertEqual(self.found("seam", {"PATCHES.md": nameless}, {"PATCHES.md": row}), [])
+        self.assertEqual(self.found("seam", {"PATCHES.md": nameless}, {"PATCHES.md": nameless + row}), [("PATCHES.md", 2)])
+        self.assertEqual(self.found("seam", {"PATCHES.md": nameless}, {"PATCHES.md": row + nameless}), [("PATCHES.md", 1)])
+        # The base got the row without a name only after the branch began, so it is another one.
+        change = self.change({"PATCHES.md": "x\n"}, {"PATCHES.md": "x\n" + row})
+        for command in (["checkout", "-q", "base"], ["commit", "-q", "-am", "Row"], ["checkout", "-q", "branch"]):
+            if command[0] == "commit":
+                (change.root / "PATCHES.md").write_text("x\n" + nameless)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", *command], cwd=change.root, check=True)
+        found = rules.check(Change(change.root, "base"), only=["seam"])
+        self.assertEqual([finding.line for finding in found], [2])
+        self.assertIn("a row without a name", found[0].message)
     
     def test_docs(self):
         long = {APP: "a()\n" * 50}
