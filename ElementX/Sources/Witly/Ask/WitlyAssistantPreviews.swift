@@ -68,6 +68,8 @@ final class WitlyPreviewAskHistoryService {
     /// The latest first.
     private(set) var saved: [Saved]
     var isBroken: Bool
+    /// Those that take no more questions.
+    var endedIDs: Set<String> = []
     private var deletedIDs: Set<String> = []
     
     init(saved: [Saved] = [], isBroken: Bool = false) {
@@ -80,17 +82,19 @@ final class WitlyPreviewAskHistoryService {
         return .init(conversations: saved.map(\.conversation).filter { roomID == nil || $0.roomID == roomID })
     }
     
-    func entries(id: String) async throws -> [WitlyAskSavedEntry] {
+    func conversation(id: String) async throws -> WitlyAskSavedConversation {
         try check()
         guard let found = saved.first(where: { $0.conversation.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
-        return found.entries
+        return .init(entries: found.entries, isEnded: endedIDs.contains(id))
     }
     
-    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+    @discardableResult
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws -> Bool {
         try check()
         guard !deletedIDs.contains(id) else { throw AGChatAPIError(status: 410, detail: "") }
         saved.removeAll { $0.conversation.id == id }
         saved.insert(.init(conversation: .init(id: id, title: entries.first?.text ?? "", roomID: roomID, updatedAt: .now), entries: entries), at: 0)
+        return endedIDs.contains(id)
     }
     
     func delete(id: String) async throws {

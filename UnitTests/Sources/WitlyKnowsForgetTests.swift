@@ -599,11 +599,14 @@ final nonisolated class ForgetHistoryService: WitlyAskHistoryServiceProtocol {
         return .init(conversations: [])
     }
     
-    func entries(id: String) async throws -> [WitlyAskSavedEntry] {
-        []
+    func conversation(id: String) async throws -> WitlyAskSavedConversation {
+        .init(entries: [])
     }
     
-    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws { }
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws -> Bool {
+        false
+    }
+    
     func delete(id: String) async throws { }
     func deleteAll() async throws { }
 }

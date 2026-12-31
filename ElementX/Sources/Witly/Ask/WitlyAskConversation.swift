@@ -55,6 +55,8 @@ final class WitlyAskConversation {
     private(set) var isUnavailable = false
     /// The question in the field couldn't be sent, see `takeBackUnsentQuestion()`.
     private(set) var isOffline = false
+    /// Nothing more can be asked in it, see `WitlyAskSavedConversation`.
+    private(set) var isEnded = false
     /// The references that show below each answer. None do until the user asks for them.
     var references: [Entry.ID: WitlyAskReferences] = [:]
     /// The one answer under which the user is asked for their general area, once per conversation.
@@ -95,6 +97,8 @@ final class WitlyAskConversation {
     @ObservationIgnored var onLeftWhileAsking: (String, Task<Void, Never>) -> Void = { $1.cancel() }
     /// The question that the server has taken and not answered yet.
     @ObservationIgnored private var awaited: WitlyKeptQuestion?
+    /// The question that got no answer because the conversation has ended.
+    @ObservationIgnored private var refusedQuestion: String?
     @ObservationIgnored private var hasAskedForArea = false
     @ObservationIgnored private var isDeleted = false
     /// Those that came from the history. What Witly knew then isn't kept.
@@ -164,7 +168,7 @@ final class WitlyAskConversation {
     }
     
     func ask(_ question: String) {
-        guard !isAnswering else { return }
+        guard !isAnswering, !isEnded else { return }
         let history = Self.history(from: entries)
         entries.append(.init(content: .question(question, photo: nil)))
         start(question, history: history)
@@ -172,10 +176,20 @@ final class WitlyAskConversation {
     
     /// Asks the question before this entry again.
     func tryAgain(_ id: Entry.ID) {
-        guard !isAnswering, let index = entries.firstIndex(where: { $0.id == id }), index > 0,
+        guard !isAnswering, !isEnded, let index = entries.firstIndex(where: { $0.id == id }), index > 0,
               case let .question(question, _) = entries[index - 1].content else { return }
         entries.remove(at: index)
         start(question, history: Self.history(from: Array(entries.prefix(index - 1))), at: index)
+    }
+    
+    /// Leaves this conversation in the history for a new one. When it has ended, the words that can't be sent in it any more come along.
+    /// They wait in the field, and are never sent by themselves.
+    func newQuestion() {
+        let unsent = isEnded ? [refusedQuestion ?? "", text].filter { !$0.isEmpty }.joined(separator: "\n") : ""
+        let unsentPhoto = isEnded ? photo : nil
+        startOver()
+        text = unsent
+        photo = unsentPhoto
     }
     
     func startOver() {
@@ -197,6 +211,8 @@ final class WitlyAskConversation {
         isSlow = false
         isUnavailable = false
         isOffline = false
+        isEnded = false
+        refusedQuestion = nil
         text = ""
         photo = nil
         photoProblem = nil
@@ -251,7 +267,7 @@ final class WitlyAskConversation {
     
     /// Whether to ask under this entry: only while it is the latest, as the question is asked again in its place.
     func showsAreaPrompt(under id: Entry.ID) -> Bool {
-        areaPrompt == id && entries.last?.id == id && !area.isOn
+        areaPrompt == id && entries.last?.id == id && !area.isOn && !isEnded
     }
     
     /// Asks the question again with the area, unless the iPhone says no, which leaves the prompt to say so.
@@ -266,14 +282,17 @@ final class WitlyAskConversation {
     }
     
     /// Goes on with a past conversation, and with waiting for its answer. The one that was here stays in the history.
-    func open(id: String, roomID: String?, entries saved: [WitlyAskSavedEntry]) {
+    func open(id: String, roomID: String?, saved: WitlyAskSavedConversation) {
         startOver()
         self.id = id
         self.roomID = roomID
-        entries = Self.entries(from: saved, scope: creationScope)
+        entries = Self.entries(from: saved.entries, scope: creationScope)
         pastEntries = Set(entries.map(\.id))
         if let question = kept.question(in: id) {
             wait(for: question)
+        }
+        if saved.isEnded {
+            end()
         }
     }
     
@@ -348,8 +367,25 @@ final class WitlyAskConversation {
             if let answered, result != .failed {
                 kept.remove(answered)
             }
-            if result == .deleted, self?.id == id {
-                self?.isDeleted = true
+            guard let self, self.id == id else { return }
+            switch result {
+            case .deleted: isDeleted = true
+            case .ended: end()
+            case .saved, .failed: break
+            }
+        }
+    }
+    
+    /// An answer that is on its way still comes. A question without one stays, but not its "Try again".
+    private func end() {
+        isEnded = true
+        isUnavailable = false
+        isOffline = false
+        entries.removeAll {
+            if case .problem = $0.content {
+                true
+            } else {
+                false
             }
         }
     }
@@ -474,6 +510,12 @@ final class WitlyAskConversation {
         if case .progress = entries[index].content {
             entries[index].content = .problem(error ?? .failed)
             awaited.map(kept.remove)
+            if isEnded || error == .ended {
+                if index > 0, case let .question(question, _) = entries[index - 1].content {
+                    refusedQuestion = question
+                }
+                end()
+            }
         } else {
             save()
         }

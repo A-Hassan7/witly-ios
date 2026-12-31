@@ -184,7 +184,28 @@ final class WitlyMadeUpAskOfflineLaterScreen: WitlyMadeUpAskScreen {
     }
 }
 
+/// Witly was switched off in a chat that this conversation used.
+final class WitlyMadeUpAskEndedScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-ended"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .ended
+    }
+}
+
 // MARK: - Scrolled to the end, for the largest text
+
+final class WitlyMadeUpAskEndedEndScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-ended-end"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .endedEnd
+    }
+}
 
 final class WitlyMadeUpAskAnswerEndScreen: WitlyMadeUpAskScreen {
     override class var name: String {
@@ -239,11 +260,11 @@ final class WitlyMadeUpAskDraftReplacedScreen: WitlyMadeUpAskScreen {
 
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
-        case empty, chat, thinking, answer, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits, draftReplaced
-        case answerEnd, areaEnd, pastEnd, failedEnd
+        case empty, chat, thinking, answer, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits, draftReplaced, ended
+        case answerEnd, areaEnd, pastEnd, failedEnd, endedEnd
         
         var showsEnd: Bool {
-            [.answerEnd, .areaEnd, .pastEnd, .failedEnd].contains(self)
+            [.answerEnd, .areaEnd, .pastEnd, .failedEnd, .endedEnd].contains(self)
         }
     }
     
@@ -264,7 +285,7 @@ private struct WitlyMadeUpAskView: View {
     init(state: State) {
         self.state = state
         assistant = switch state {
-        case .empty, .chat, .noPast, .draftReplaced: WitlyMadeUp.askAssistant()
+        case .empty, .chat, .noPast, .draftReplaced, .ended, .endedEnd: WitlyMadeUp.askAssistant()
         case .thinking: WitlyMadeUp.askAssistant(events: [.step(.searching)], isEndless: true)
         case .answer, .answerEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.answer)])
         case .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
@@ -280,7 +301,7 @@ private struct WitlyMadeUpAskView: View {
         case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
         }
         let question: String? = switch state {
-        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping, .draftReplaced: nil
+        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping, .draftReplaced, .ended, .endedEnd: nil
         case .general: "Help me say no politely"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"
@@ -289,6 +310,11 @@ private struct WitlyMadeUpAskView: View {
         }
         if let question {
             conversation.ask(question)
+        }
+        if state == .ended || state == .endedEnd {
+            let entries = WitlyAskConversation.savedEntries(from: [.init(content: .question(WitlyMadeUp.question, photo: nil)),
+                                                                   .init(content: .answer(WitlyMadeUp.answer))])
+            conversation.open(id: "ended", roomID: nil, saved: .init(entries: entries, isEnded: true))
         }
         if state == .draftReplaced {
             conversation.text = "What did Jonah say about"

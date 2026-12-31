@@ -109,4 +109,23 @@ final class WitlyMadeUpAskTooLateScreen: WitlyMadeUpAskClosedScreen {
         return answers
     }
 }
+
+/// A past question that Witly was switched off for, in a chat that it used. A new conversation goes on as always.
+final class WitlyMadeUpAskEndedTabScreen: WitlyMadeUpAskTabScreen {
+    override class var name: String {
+        "askEnded"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging([
+            "GET /ask/conversations": .init(WitlyMadeUp.json(["conversations": [
+                ["id": "ask-ended", "title": "Who tells Jonah?", "updated_at": Date.now.formatted(.iso8601)]
+            ]])),
+            "GET /ask/conversations/ask-ended": """
+            {"cut_after": 2, "entries": [{"type": "question", "text": "Who tells Jonah?"},
+             {"type": "answer", "text": "Nobody has told Jonah yet.", "found": true, "sources": []}]}
+            """
+        ]) { $1 }
+    }
+}
 #endif

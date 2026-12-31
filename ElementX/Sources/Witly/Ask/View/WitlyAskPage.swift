@@ -59,6 +59,7 @@ struct WitlyAskPage: View {
     @FocusState private var isFocused: Bool
     @State private var footTop: CGFloat = 0
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     /// Not without credits: questions about Witly itself are free, and only the server can tell them apart.
     var fieldDisabledReason: String? {
@@ -67,7 +68,7 @@ struct WitlyAskPage: View {
     
     /// Questions to start with. They all need credits. Not over something the user typed, as a tap on one takes its place.
     var chips: [String] {
-        guard conversation.isEmpty, !conversation.hasText, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
+        guard conversation.isEmpty, !conversation.hasText, !conversation.isOffline, !conversation.isEnded, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
         return WitlyAskIntroduction.examples(for: room)
     }
     
@@ -127,6 +128,7 @@ struct WitlyAskPage: View {
             guard isOffline else { return }
             AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyAskOffline).post()
         }
+        .witlySaysItEnded(conversation)
         .onChange(of: sheet?.id) { assistant.isPanelPresented = sheet != nil }
         // What it asks for shows outside of this page, so the sheets make room.
         .onReceive(assistant.actions) { _ in sheet = nil }
@@ -154,7 +156,7 @@ struct WitlyAskPage: View {
                 // The answer that is on its way shows here.
                 .disabled(conversation.isAnswering)
                 .opacity(conversation.isAnswering ? 0.4 : 1)
-            headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
+            headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.newQuestion)
         }
         .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
         .padding(.leading, WitlyTokens.Space.screenEdge + 2)
@@ -198,6 +200,9 @@ struct WitlyAskPage: View {
                         }
                         notices
                             .id(Self.noticesID)
+                    }
+                    if conversation.isEnded, dynamicTypeSize.isAccessibilitySize {
+                        ending
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -375,7 +380,7 @@ struct WitlyAskPage: View {
         case .offline:
             WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, isAnimated: isAnimated,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
-        case .outOfCredits:
+        case .outOfCredits, .ended:
             // Shown below, for as long as it is so.
             EmptyView()
         }
@@ -383,7 +388,33 @@ struct WitlyAskPage: View {
     
     // MARK: - Field
     
+    @ViewBuilder
     private var foot: some View {
+        if !conversation.isEnded {
+            fieldAndQuestions
+        } else if !dynamicTypeSize.isAccessibilitySize {
+            ending
+                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                .padding(.vertical, 8)
+                .background(WitlyTokens.paper.ignoresSafeArea())
+        }
+    }
+    
+    /// In place of the field. Large text would leave no room for the conversation, so it stands at its end then.
+    private var ending: some View {
+        VStack(spacing: 12) {
+            Text(UntranslatedL10n.screenWitlyAskEnded)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.newQuestion)
+                .accessibilityIdentifier(WitlyAskEnding.buttonID)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    
+    private var fieldAndQuestions: some View {
         VStack(spacing: 4) {
             WitlyAskDraftNotice(conversation: conversation)
             // The keyboard leaves no room for them.

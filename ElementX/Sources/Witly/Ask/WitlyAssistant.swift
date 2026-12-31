@@ -223,9 +223,9 @@ final class WitlyAssistant {
             await knows.loader.chatsOff.load()
         }
         await history.waitForSaves()
-        let entries: [WitlyAskSavedEntry]
+        let saved: WitlyAskSavedConversation
         do {
-            entries = try await history.service.entries(id: past.id)
+            saved = try await history.service.conversation(id: past.id)
         } catch {
             kept.question(in: past.id).map(readUnlessShown)
             throw error
@@ -234,7 +234,7 @@ final class WitlyAssistant {
         conversations.values.filter { $0.id == past.id }.forEach { $0.startOver() }
         await reader.waitUntilAsked(past.id)
         reader.stop(past.id)
-        conversation.open(id: past.id, roomID: past.roomID, entries: entries)
+        conversation.open(id: past.id, roomID: past.roomID, saved: saved)
     }
     
     func deleteConversation(id: String) async throws {
@@ -366,11 +366,11 @@ extension WitlyAssistant {
             throw WitlyAskError.unavailable
         }
         
-        func entries(id: String) async throws -> [WitlyAskSavedEntry] {
+        func conversation(id: String) async throws -> WitlyAskSavedConversation {
             throw WitlyAskError.unavailable
         }
         
-        func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+        func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws -> Bool {
             throw WitlyAskError.unavailable
         }
         

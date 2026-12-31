@@ -109,7 +109,9 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
         if let error = error as? WitlyAskError {
             return error
         }
-        return switch (error as? AGChatAPIError)?.status {
+        let error = error as? AGChatAPIError
+        guard error?.isConversationEnded != true else { return .ended }
+        return switch error?.status {
         case 402: .outOfCredits
         case 429: .busy
         case 503: .unavailable

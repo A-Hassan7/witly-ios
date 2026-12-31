@@ -58,6 +58,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskDraftReplaced: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_draft_replaced") }
     /// Edit idea
     internal static var screenWitlyAskEditIdea: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_edit_idea") }
+    /// This conversation ends here, because you turned Witly off in a chat it used.
+    internal static var screenWitlyAskEnded: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_ended") }
     /// What could I get %1$@ for their birthday?
     internal static func screenWitlyAskExampleBirthday(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_example_birthday", String(describing: p1))

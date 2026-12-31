@@ -3604,6 +3604,7 @@
                       "path": "View",
                       "children": [
                         { "path": "WitlyAskDraftNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyAskEnding.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskEntryViews.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskHistoryView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskNoticeScroll.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5065,6 +5066,7 @@
             { "path": "WitlyAppearanceScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppLockPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppsReportTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyAskEndedTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskWebTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

@@ -703,14 +703,15 @@ private final class GoneHistoryService {
         .init(conversations: [])
     }
     
-    func entries(id: String) async throws -> [WitlyAskSavedEntry] {
+    func conversation(id: String) async throws -> WitlyAskSavedConversation {
         loads += 1
         whileLoading()
         throw AGChatAPIError(status: status, detail: "")
     }
     
-    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws -> Bool {
         saves += 1
+        return false
     }
     
     func delete(id: String) async throws { }

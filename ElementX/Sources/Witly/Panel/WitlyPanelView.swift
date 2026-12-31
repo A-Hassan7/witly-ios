@@ -114,7 +114,7 @@ private struct WitlyPanelAskButtons: View {
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             if !conversation.isEmpty {
-                WitlyPillButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, icon: \.compose, action: conversation.startOver)
+                WitlyPillButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, icon: \.compose, action: conversation.newQuestion)
             }
             WitlyAskHistoryButton(conversation: conversation, assistant: assistant, style: .pill)
         }

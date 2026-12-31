@@ -171,6 +171,7 @@ nonisolated enum WitlyAskEvent: Equatable, Sendable {
             throw switch (try? JSONDecoder().decode(ErrorPayload.self, from: event.data))?.code {
             case "credit_exceeded": WitlyAskError.outOfCredits
             case "not_ready": WitlyAskError.unavailable
+            case AGChatAPIError.conversationEnded: WitlyAskError.ended
             default: WitlyAskError.failed
             }
         default:
@@ -195,6 +196,9 @@ nonisolated enum WitlyAskError: Error, Equatable {
     case unavailable
     /// There is no connection, so the question never left the phone.
     case offline
+    /// The conversation takes no more questions, see `WitlyAskSavedConversation`. Nothing was charged, and asking there again is
+    /// always refused.
+    case ended
 }
 
 /// One earlier message of the conversation, as the backend wants it.

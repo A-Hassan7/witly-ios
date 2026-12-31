@@ -106,7 +106,10 @@ final class WitlyAskReader {
         await history.waitForSaves()
         let saved: [WitlyAskSavedEntry]
         do {
-            saved = try await history.service.entries(id: question.conversationID)
+            let conversation = try await history.service.conversation(id: question.conversationID)
+            // It has ended and nothing is left of it, so nothing can be added.
+            guard !conversation.isEnded || !conversation.entries.isEmpty else { return true }
+            saved = conversation.entries
         } catch where (error as? AGChatAPIError)?.status == 404 {
             // The connection was gone before the question was saved. If it was deleted instead, saving it is refused.
             saved = []

@@ -194,6 +194,37 @@ final class WitlyAskUITests: XCTestCase {
         attach(app, "Off-Elsewhere-After")
     }
     
+    /// A past question that used a chat where Witly was switched off later.
+    func testAnEndedConversationOffersANewQuestion() {
+        let app = launch("askEnded")
+        openPastQuestion(in: app)
+        let line = text("This conversation ends here, because you turned Witly off in a chat it used.", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertTrue(text("Nobody has told Jonah yet", in: app).exists, "Its answer can still be read")
+        XCTAssertFalse(app.buttons["Send question"].exists, "Nothing can be asked in it")
+        attach(app, "Ended")
+        
+        app.buttons["witlyAskEndedNewQuestion"].firstMatch.tapWhenThere()
+        XCTAssertTrue(line.waitForNonExistence(timeout: 5))
+        ask(in: app)
+        XCTAssertTrue(app.buttons["Sources"].firstMatch.waitForExistence(timeout: 20))
+        attach(app, "After-The-End")
+    }
+    
+    /// The line and the button leave no room for the answer then, so they are below it.
+    func testAnEndedConversationWithTheLargestText() {
+        let app = launch("askEnded", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        openPastQuestion(in: app)
+        let button = app.buttons["witlyAskEndedNewQuestion"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        for _ in 0..<8 where !button.isHittable {
+            app.swipeUp()
+        }
+        attach(app, "Ended-Large")
+        button.tap()
+        XCTAssertTrue(field("Message Witly", in: app).exists)
+    }
+    
     private func text(_ words: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
