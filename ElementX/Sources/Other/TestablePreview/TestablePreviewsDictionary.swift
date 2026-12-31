@@ -267,6 +267,7 @@ enum TestablePreviewsDictionary {
             "WitlyPlatformsScreen_Previews" : WitlyPlatformsScreen_Previews.self,
             "WitlyReadyToast_Previews" : WitlyReadyToast_Previews.self,
             "WitlySuggestionsBarView_Previews" : WitlySuggestionsBarView_Previews.self,
+            "WitlyTurnOffSheet_Previews" : WitlyTurnOffSheet_Previews.self,
         ]
         // Previews carrying an @available attribute (e.g. those observing state through the iOS 26
         // Observations-based observe(_:)) can't be referenced unconditionally in this iOS 18 target.

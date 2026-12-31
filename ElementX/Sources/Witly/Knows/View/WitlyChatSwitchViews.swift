@@ -67,6 +67,8 @@ private struct WitlyChatSwitchModifier: ViewModifier {
     let lock: WitlyKnowsLock?
     let onCheckDismissed: () -> Void
     
+    @Environment(\.witlyShowsNewKnows) private var isNewLook
+    
     private var title: String {
         switch chatSwitch?.problem {
         case .offline: UntranslatedL10n.screenWitlyKnowsForgetOffline
@@ -85,8 +87,12 @@ private struct WitlyChatSwitchModifier: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .sheet(item: .init { chatSwitch?.check } set: { chatSwitch?.check = $0 }, onDismiss: onCheckDismissed) {
-                WitlyKnowsForgetScreen(model: $0, lock: lock)
+            .sheet(item: .init { chatSwitch?.check } set: { chatSwitch?.check = $0 }, onDismiss: onCheckDismissed) { check in
+                if isNewLook {
+                    WitlyTurnOffSheet(model: check, lock: lock)
+                } else {
+                    WitlyKnowsForgetScreen(model: check, lock: lock)
+                }
             }
             .alert(title, isPresented: .init { chatSwitch?.problem != nil } set: { _ in chatSwitch?.problem = nil }) {
                 Button(L10n.actionTryAgain) {
