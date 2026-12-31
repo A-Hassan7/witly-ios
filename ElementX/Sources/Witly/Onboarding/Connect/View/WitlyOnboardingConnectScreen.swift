@@ -198,13 +198,11 @@ struct WitlyOnboardingConnectScreen: View {
     private var preparing: some View {
         FullscreenDialog {
             VStack(spacing: 16) {
-                if context.viewState.platform == .instagram {
-                    instagramMark(size: 44)
-                } else if context.viewState.platform == .slack {
-                    slackMark(size: 44)
-                } else {
-                    Text("🟢").font(.system(size: 40))
-                }
+                Image(context.viewState.platform.settingsPlatform.markAssetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
                 
                 if let errorMessage = context.viewState.errorMessage {
                     Text("That didn't work")
@@ -244,7 +242,7 @@ struct WitlyOnboardingConnectScreen: View {
                         .font(.compound.headingMDBold)
                         .foregroundColor(.compound.textPrimary)
                         .multilineTextAlignment(.center)
-                    Text("We're preparing your connection. Here's what you'll do next.")
+                    Text("We’re preparing your connection. Here’s what you’ll do next.")
                         .font(.compound.bodyMD)
                         .foregroundColor(.compound.textSecondary)
                         .multilineTextAlignment(.center)

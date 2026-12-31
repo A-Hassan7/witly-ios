@@ -5044,6 +5044,7 @@
             { "path": "WitlyAddressTextTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAIDeviceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppearanceScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyAppLockPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppsReportTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

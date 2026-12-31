@@ -208,7 +208,16 @@ struct WitlyInChatTests {
         #expect(emptyFlirting([.whatsapp: .needsAttention]).empty == .noChats(willArrive: false))
         // It isn't known whether there is one.
         #expect(emptyFlirting([.slack: .unknown]).empty == .noChats(willArrive: false))
-        #expect(WitlyFlirtingModel(chats: { [] }, apps: .inert()).empty == nil)
+        #expect(WitlyFlirtingModel(chats: { [] }, apps: .inert(), appsWithChats: Just([]).eraseToAnyPublisher()).empty == nil)
+    }
+    
+    /// Its chats may be none that the page lists.
+    @Test
+    func anAppWithChatsAndNobodySignedInStopped() {
+        #expect(emptyFlirting([.whatsapp: .readyToLink], appsWithChats: [.whatsapp]).empty == stopped([.whatsapp]))
+        #expect(emptyFlirting([.whatsapp: .readyToLink]).empty == .connectFirst)
+        // Removed in Witly.
+        #expect(emptyFlirting([.whatsapp: .notConfigured], appsWithChats: [.whatsapp]).empty == .connectFirst)
     }
     
     @Test
@@ -222,7 +231,8 @@ struct WitlyInChatTests {
     @Test(.timeLimit(.minutes(1)))
     func theFirstChatsShowAsTheyArrive() async {
         var chats: [WitlyKnowsChat] = []
-        let model = WitlyFlirtingModel(chats: { chats }, apps: .inert(WitlyEmptyInboxView_Previews.state([:])), interval: .milliseconds(5))
+        let model = WitlyFlirtingModel(chats: { chats }, apps: .inert(WitlyEmptyInboxView_Previews.state([:])),
+                                       appsWithChats: Just([]).eraseToAnyPublisher(), interval: .milliseconds(5))
         #expect(model.empty == .connectFirst)
         
         async let waiting: Void = model.waitForChats()
@@ -239,8 +249,9 @@ struct WitlyInChatTests {
         WitlyStoppedApps(apps).map { .stopped($0) }
     }
     
-    private func emptyFlirting(_ statuses: [WitlyPlatform: WitlyPlatformStatus]) -> WitlyFlirtingModel {
-        .init(chats: { [] }, apps: .inert(WitlyEmptyInboxView_Previews.state(statuses)))
+    private func emptyFlirting(_ statuses: [WitlyPlatform: WitlyPlatformStatus], appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyFlirtingModel {
+        .init(chats: { [] }, apps: .inert(WitlyEmptyInboxView_Previews.state(statuses), report: .init(statuses: statuses)),
+              appsWithChats: Just(appsWithChats).eraseToAnyPublisher())
     }
     
     // MARK: - The dot

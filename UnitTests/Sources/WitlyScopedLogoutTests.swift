@@ -793,7 +793,7 @@ struct WitlySignOutFlowTests {
         }
         rootFlowCoordinator = makeRootFlowCoordinator()
         clientProxy.logoutClosure = { [answer, navigationRootCoordinator] in
-            answer.isPlaceholderShown = navigationRootCoordinator.rootCoordinator is PlaceholderScreenCoordinator
+            answer.isPlaceholderShown = navigationRootCoordinator.rootCoordinator is SplashScreenCoordinator
             return true
         }
         rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
@@ -953,7 +953,7 @@ struct WitlySignOutFlowTests {
         userSessionStore.restoreUserSessionUserIDReturnValue = .success(restored)
         clientProxy.clearCachesClosure = { [rootFlowCoordinator, navigationRootCoordinator, share] in
             rootFlowCoordinator.handleAppRoute(share, animated: false)
-            #expect(navigationRootCoordinator.rootCoordinator is PlaceholderScreenCoordinator)
+            #expect(navigationRootCoordinator.rootCoordinator is SplashScreenCoordinator)
             #expect(navigationRootCoordinator.sheetCoordinator == nil)
             return .success(())
         }
