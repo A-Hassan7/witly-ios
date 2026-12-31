@@ -100,6 +100,10 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     // MARK: - Private
     
     private func handle(_ action: WitlyAssistantAction) {
+        if case .sendAtOnce(let file, _) = action {
+            // A log-out can come before the chat is open.
+            WitlySendAtOnce.announce(file, to: userSession.clientProxy.witlySends)
+        }
         // Nothing can be shown while the page Ask Witly has a sheet of its own, such as Create.
         guard askTab?.closeSheets() == true else { return perform(action) }
         Task { [weak self] in
