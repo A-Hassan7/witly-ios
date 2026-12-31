@@ -94,8 +94,7 @@ struct WitlyChatMenu: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.Chat.paper)
