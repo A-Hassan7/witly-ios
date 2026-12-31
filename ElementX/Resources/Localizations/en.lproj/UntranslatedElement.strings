@@ -169,6 +169,11 @@
 "screen_notification_settings_mentions_only_disclaimer" = "Some encrypted chats can’t send alerts just for mentions and replies.";
 "screen_notification_settings_room_mention_label" = "Mentions of everyone";
 
+/* Photos, videos and files are sent in a chat. Nobody uploads them to a timeline. */
+"action_view_in_timeline" = "Show in chat";
+"screen_media_details_uploaded_by" = "Sent by";
+"screen_media_details_uploaded_on" = "Sent on";
+
 /* "photo" for "image": what people take and send. What Witly makes is a "picture". */
 "a11y_gallery_image" = "Gallery, photo %1$d";
 "common_an_image" = "a photo";

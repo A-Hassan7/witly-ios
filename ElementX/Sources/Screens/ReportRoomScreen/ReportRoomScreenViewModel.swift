@@ -20,10 +20,21 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(roomProxy: JoinedRoomProxyProtocol, userIndicatorController: UserIndicatorControllerProtocol) {
+    init(roomProxy: JoinedRoomProxyProtocol, userIndicatorController: UserIndicatorControllerProtocol,
+         witlyLeaving: @escaping ([RoomMemberProxyProtocol]) -> WitlyLeaving = { _ in .leave }) { // WITLY SEAM (report words)
         self.roomProxy = roomProxy
         self.userIndicatorController = userIndicatorController
-        super.init(initialViewState: ReportRoomScreenViewState())
+        super.init(initialViewState: ReportRoomScreenViewState(witlyLeaving: witlyLeaving(roomProxy.membersPublisher.value)))
+        
+        // WITLY SEAM (report words): the members may load only after the page opened. Nothing else changes, as the chat itself goes with leaving it.
+        roomProxy.membersPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] members in
+                guard let self, state.witlyLeaving == .leave, witlyLeaving(members) == .hidden else { return }
+                state.witlyLeaving = .hidden
+                state.bindings.shouldLeaveRoom = false
+            }
+            .store(in: &cancellables)
     }
     
     // MARK: - Public
@@ -70,12 +81,13 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
         
         switch result {
         case .success:
-            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyChatReportedAndLeft, icon: \.check))
+            userIndicatorController.submitIndicator(.init(title: WitlyReportWords.reportedAndLeft(isRemoval: state.witlyLeaving.removal != nil), icon: \.check))
             actionsSubject.send(.dismiss(shouldLeaveRoom: true))
         case .failure:
+            let words = WitlyReportWords.leaveFailed(isRemoval: state.witlyLeaving.removal != nil) // WITLY SEAM (report words): the report was sent before.
             state.bindings.alert = .init(id: .leaveRoomFailed,
-                                         title: UntranslatedL10n.screenWitlyChatReportLeaveFailedTitle,
-                                         message: UntranslatedL10n.screenWitlyChatReportLeaveFailedMessage,
+                                         title: words.title,
+                                         message: words.message,
                                          primaryButton: .init(title: L10n.actionDismiss, role: .cancel) { [weak self] in self?.actionsSubject.send(.dismiss(shouldLeaveRoom: false)) },
                                          secondaryButton: .init(title: L10n.actionTryAgain) { [weak self] in Task { await self?.leaveRoom(showLoading: true) } })
         }

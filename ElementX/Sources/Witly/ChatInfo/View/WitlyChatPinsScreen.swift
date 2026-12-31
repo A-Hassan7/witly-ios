@@ -22,9 +22,9 @@ struct WitlyChatPinsScreen: View {
                                    message: UntranslatedL10n.screenWitlyChatPinsEmptyMessage)
                         .padding(.top, 40)
                 }
-                .scrollBounceBehavior(.basedOnSize)
             } else {
                 TimelineView(timelineContext: timelineContext)
+                    .background { WitlyChatWallpaper() }
                     .safeAreaInset(edge: .top, spacing: 0) {
                         WitlyBoardHeading(title: UntranslatedL10n.screenWitlyChatPinsMessage)
                             .frame(maxWidth: .infinity, alignment: .leading)

@@ -29,11 +29,10 @@ struct TimelineMediaPreviewDetailsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { sheetHeight = $0 + topPadding }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(L10n.screenMediaDetailsTitle)
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.height(sheetHeight)])
+        .witlySheetHeight(sheetHeight) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
         .presentationBackground(.compound.bgCanvasDefault)
         .presentationColorScheme(preferredColorScheme)
@@ -42,30 +41,25 @@ struct TimelineMediaPreviewDetailsView: View {
                                                        context: context,
                                                        preferredColorScheme: preferredColorScheme)
         }
+        .alert(item: $context.witlyDeleteQuestion) // WITLY SEAM (message-menu)
     }
     
     private var details: some View {
         VStack(alignment: .leading, spacing: 20) {
             DetailsRow(title: L10n.screenMediaDetailsUploadedBy) {
                 HStack(spacing: 12) {
-                    LoadableAvatarImage(url: item.sender.avatarURL,
-                                        name: item.sender.displayName,
-                                        contentID: item.sender.id,
-                                        avatarSize: .user(on: .mediaPreviewDetails),
-                                        mediaProvider: context.mediaProvider)
+                    // WITLY SEAM (file-info): the sign for a person in place of the first letter of the ID.
+                    WitlyPersonPicture(name: item.sender.witlyName,
+                                       userID: item.sender.id,
+                                       avatarURL: item.sender.avatarURL,
+                                       size: UserAvatarSizeOnScreen.mediaPreviewDetails.value,
+                                       mediaProvider: context.mediaProvider)
                         .accessibilityHidden(true)
                     
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let displayName = item.sender.displayName {
-                            Text(displayName)
-                                .font(.compound.bodyLGSemibold)
-                                .foregroundStyle(.compound.decorativeColor(for: item.sender.id).text)
-                        }
-                        
-                        Text(item.sender.id)
-                            .font(.compound.bodyMD)
-                            .foregroundStyle(.compound.textSecondary)
-                    }
+                    // WITLY SEAM (file-info): the name, else the phone number, else "Unknown person". Never the ID.
+                    Text(item.sender.witlyName)
+                        .font(.compound.bodyLGSemibold)
+                        .foregroundStyle(.compound.decorativeColor(for: item.sender.id).text)
                 }
             }
             

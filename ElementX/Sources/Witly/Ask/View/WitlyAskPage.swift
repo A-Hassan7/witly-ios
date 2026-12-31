@@ -102,6 +102,7 @@ struct WitlyAskPage: View {
         .witlyKeyboardGoesFirst(isFocused: $isFocused, fieldTop: footTop)
         .background(WitlyTokens.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .witlyFindsWindowButtons()
         .navigationDestination(isPresented: $isPastShown) {
             WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
         }
@@ -155,6 +156,7 @@ struct WitlyAskPage: View {
                 .opacity(conversation.isAnswering ? 0.4 : 1)
             headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
         }
+        .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
         .padding(.leading, WitlyTokens.Space.screenEdge + 2)
         .padding(.trailing, WitlyTokens.Space.screenEdge - 6)
         .padding(.vertical, 6)

@@ -87,6 +87,8 @@ struct TimelineMediaPreviewViewState: BindableState {
 struct TimelineMediaPreviewViewStateBindings {
     /// A binding that will present a confirmation to redact the specified item.
     var redactConfirmationItem: TimelineMediaPreviewItem.Media?
+    /// WITLY SEAM (message-menu): in its place with the new menu.
+    var witlyDeleteQuestion: AlertInfo<UUID>?
 }
 
 enum TimelineMediaPreviewViewAction {

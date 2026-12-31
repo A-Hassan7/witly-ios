@@ -31,6 +31,8 @@ enum WitlyBackgroundPattern: String, Sendable, Equatable, CaseIterable {
 /// Renders a `WitlyRoomBackground` as SwiftUI content.
 struct WitlyRoomBackgroundView: View {
     let background: WitlyRoomBackground
+    /// How far from the left the drawings of a wallpaper start. They go on to the left of it.
+    var start: CGFloat = 0
     
     var body: some View {
         switch background {
@@ -39,7 +41,7 @@ struct WitlyRoomBackgroundView: View {
         case .solid(let color):
             color
         case .wallpaper(let color):
-            WitlyWallpaper(color: color)
+            WitlyWallpaper(color: color, start: start)
         case .gradient(let colors, let angleDegrees):
             LinearGradient(colors: colors,
                            startPoint: Self.unitPoint(forAngle: angleDegrees),
@@ -61,15 +63,40 @@ struct WitlyRoomBackgroundView: View {
 }
 
 /// Goes on where the list of messages ends, down to the bottom of the screen: behind the suggestions and the idea card. The
-/// message field has the page below it. Nothing without the new look of a chat.
-///
-/// It starts where the list starts, at the top left, so that its drawings are those of the list.
+/// message field has the page below it. On an iPhone on its side it also goes to both sides, behind the camera, where the list has no
+/// messages. Nothing without the new look of a chat.
 struct WitlyChatWallpaper: View {
     var body: some View {
         if WitlyRedesign.chatAccent() != nil {
-            WitlyRoomBackgroundView(background: WitlyBrand.colorScheme.roomBackground)
+            WitlyWideBackground(background: WitlyBrand.colorScheme.roomBackground)
+        }
+    }
+}
+
+/// A background behind a list that ends at the safe area. Its drawings start where the list starts, at the top left, so that they are those
+/// of the list.
+struct WitlyWideBackground: View {
+    /// Wider than what iOS keeps free for the camera. A list of chats beside this one can be a part of the safe area too, and has its own background.
+    private static let widestSide: CGFloat = 100
+    
+    let background: WitlyRoomBackground
+    
+    @Environment(\.layoutDirection) private var layoutDirection
+    
+    var body: some View {
+        GeometryReader { geometry in
+            let leading = Self.side(geometry.safeAreaInsets.leading)
+            let trailing = Self.side(geometry.safeAreaInsets.trailing)
+            WitlyRoomBackgroundView(background: background, start: layoutDirection == .leftToRight ? leading : trailing)
+                .padding(.leading, -leading)
+                .padding(.trailing, -trailing)
                 .ignoresSafeArea(edges: .bottom)
         }
+    }
+    
+    /// How far it goes beyond the safe area on one side.
+    static func side(_ inset: CGFloat) -> CGFloat {
+        inset <= widestSide ? inset : 0
     }
 }
 

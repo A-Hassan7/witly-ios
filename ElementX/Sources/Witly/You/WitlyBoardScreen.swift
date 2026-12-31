@@ -48,6 +48,7 @@ struct WitlyBoardScreen: View {
         }
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
+        .witlyFindsWindowButtons()
         .sheet(isPresented: $areNeedsPresented) {
             WitlyBoardNeedsSheet(needs: model.needs) { need in
                 areNeedsPresented = false
@@ -76,12 +77,14 @@ struct WitlyBoardScreen: View {
                 findButton()
                 profileButton
             }
+            .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
                     title
                     Spacer(minLength: 0)
                     profileButton
                 }
+                .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
                 findButton(isWide: true)
             }
         }
@@ -370,9 +373,8 @@ struct WitlyBoardNeedsSheet: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background { WitlyTokens.paper.ignoresSafeArea() }
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
     }
 }
