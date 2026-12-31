@@ -44,7 +44,8 @@ final class WitlyKnowsForgetUITests: XCTestCase {
             let isClose = !wasReadable && sentence.maxY - end < app.frame.height * 0.25
             let step = isClose ? 0.05 : 0.2
             app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5 - step)))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5 - step)),
+                       withVelocity: isClose ? 60 : .default, thenHoldForDuration: 0)
             way -= step
         }
         attach(app, "\(screen)-End")
