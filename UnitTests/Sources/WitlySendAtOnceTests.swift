@@ -200,7 +200,7 @@ struct WitlySendAtOnceTests {
         }
     }
     
-    @Test("Two chats with the same person differ by their app, also without a picture")
+    @Test("Two chats with the same person differ by their app, also with large text")
     func appsInTheList() {
         func room(_ platform: WitlyPlatformIdentity, description: String = "") -> RoomSelectionRoom {
             .init(id: "!a:b", title: "Priya", description: description, avatar: .room(id: "!a:b", name: "Priya", avatarURL: nil), platform: platform)
@@ -210,10 +210,10 @@ struct WitlySendAtOnceTests {
         #expect(room(.slack, description: "Tess, Kofi").witlyLabel == "Priya, Slack, Tess, Kofi")
         #expect(room(.unknown).witlyLabel == "Priya")
         
-        #expect(room(.whatsapp).witlyDescription(hasPicture: true) == nil, "An empty line would push the name up")
-        #expect(room(.whatsapp).witlyDescription(hasPicture: false) == "WhatsApp")
-        #expect(room(.slack, description: "Tess, Kofi").witlyDescription(hasPicture: true) == "Tess, Kofi")
-        #expect(room(.unknown).witlyDescription(hasPicture: false) == nil)
+        #expect(room(.whatsapp).witlyDescription(isTextLarge: false) == nil, "An empty line would push the name up")
+        #expect(room(.whatsapp).witlyDescription(isTextLarge: true) == "WhatsApp")
+        #expect(room(.slack, description: "Tess, Kofi").witlyDescription(isTextLarge: false) == "Tess, Kofi")
+        #expect(room(.unknown).witlyDescription(isTextLarge: true) == nil)
     }
     
     // MARK: - Helpers

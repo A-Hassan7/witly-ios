@@ -197,10 +197,7 @@ private struct RoomSelectionListRow: View {
     @ScaledMetric private var avatarSize = Avatars.Size.room(on: .roomSelection).value
     
     var body: some View {
-        ListRow(label: .avatar(title: room.title,
-                               description: witlyShowsApp ? room.witlyDescription(hasPicture: hasAvatar) : room.description,
-                               icon: avatar),
-                kind: .multiSelection(isSelected: isSelected, action: action))
+        row
             .overlay(alignment: .bottom) {
                 if showsSeparator {
                     ListRowColor.separatorTint
@@ -214,6 +211,22 @@ private struct RoomSelectionListRow: View {
             .accessibilityIdentifier(A11yIdentifiers.roomSelectionScreen.roomName(room.title))
     }
     
+    @ViewBuilder
+    private var row: some View {
+        if witlyShowsApp, dynamicTypeSize.isAccessibilitySize {
+            WitlyLargeChatRow(room: room, isSelected: isSelected, action: action) {
+                if hasAvatar {
+                    avatar.frame(width: avatarSize)
+                }
+            }
+        } else {
+            ListRow(label: .avatar(title: room.title,
+                                   description: witlyShowsApp ? room.witlyDescription(isTextLarge: false) : room.description,
+                                   icon: avatar),
+                    kind: .multiSelection(isSelected: isSelected, action: action))
+        }
+    }
+    
     private var hasAvatar: Bool {
         dynamicTypeSize < .accessibility3
     }
@@ -224,7 +237,7 @@ private struct RoomSelectionListRow: View {
             RoomAvatarImage(avatar: room.avatar,
                             avatarSize: .room(on: .roomSelection),
                             mediaProvider: mediaProvider)
-                .witlyAppLogo(of: witlyShowsApp ? room.platform : .unknown, size: 14, on: .compound.bgCanvasDefaultLevel1)
+                .witlyAppLogo(of: witlyShowsApp ? room.platform : .unknown, size: dynamicTypeSize.isAccessibilitySize ? 20 : 14, on: .compound.bgCanvasDefaultLevel1)
                 .dynamicTypeSize(dynamicTypeSize < .accessibility1 ? dynamicTypeSize : .accessibility1)
                 .accessibilityHidden(true)
         }

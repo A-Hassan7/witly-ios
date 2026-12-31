@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Compound
 import SwiftUI
 
 extension View {
@@ -61,11 +62,50 @@ extension RoomSelectionScreenViewModel {
     }
 }
 
+/// A chat in the list "Send to" with large text. Element's row keeps a place free at its end, which cuts the words off.
+struct WitlyLargeChatRow<Picture: View>: View {
+    let room: RoomSelectionRoom
+    let isSelected: Bool
+    let action: () -> Void
+    /// None with very large text.
+    @ViewBuilder let picture: Picture
+    
+    var body: some View {
+        ListRow(kind: .custom {
+            Button(action: action) {
+                HStack(spacing: ListRowPadding.horizontal) {
+                    ListRowAccessory.multiSelection(isSelected)
+                    picture
+                    words
+                }
+                .padding(.horizontal, ListRowPadding.horizontal)
+                .padding(.vertical, ListRowPadding.vertical)
+                .accessibilityElement(children: .combine)
+            }
+            .accessibilityAddTraits(.isToggle)
+        })
+    }
+    
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            WitlyWholeWords(text: room.title)
+                .font(.compound.bodyLG)
+                .foregroundStyle(.compound.textPrimary)
+            if let line = room.witlyDescription(isTextLarge: true) {
+                WitlyWholeWords(text: line)
+                    .font(.compound.bodySM)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 extension RoomSelectionRoom {
     /// The line below the name. Without one the name stands in the middle of the picture.
-    /// - Parameter hasPicture: with very large text there is none. Then the app's name takes the place of the logo on it.
-    func witlyDescription(hasPicture: Bool) -> String? {
-        if !hasPicture, let app = platform.displayName {
+    /// - Parameter isTextLarge: then it is the app's name, as in Forward. With very large text there is no picture with a logo.
+    func witlyDescription(isTextLarge: Bool) -> String? {
+        if isTextLarge, let app = platform.displayName {
             return app
         }
         return description.isEmpty ? nil : description
