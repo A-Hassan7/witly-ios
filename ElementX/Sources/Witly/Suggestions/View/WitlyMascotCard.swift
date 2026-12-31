@@ -162,6 +162,13 @@ private struct WitlyMascotCardHint: View {
             .accessibilityLabel(UntranslatedL10n.screenWitlyShortcutsSendHint)
         }
         .padding(.leading, 14)
+        // The field itself is only as high as its text. Behind it, so that a tap on the text still puts the cursor where it was.
+        .background {
+            Color.clear
+                .contentShape(.rect)
+                .onTapGesture { isFocused = true }
+                .accessibilityHidden(true)
+        }
         .background(WitlyTokens.field, in: .rect(cornerRadius: 24))
         .overlay {
             if isFocused || card.menuSlide.highlighted == AnyHashable(WitlyMascotCardRow.hint) {
