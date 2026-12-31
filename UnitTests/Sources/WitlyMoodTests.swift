@@ -1474,7 +1474,8 @@ struct WitlyMoodTests {
     }
     
     private func makeViewModel(timelineController: TimelineControllerMock = .init(.init()),
-                               creditsStay: Duration = WitlyTokens.Stay.shortMessage) -> WitlyRoomSuggestionsViewModel {
+                               creditsStay: Duration = WitlyTokens.Stay.shortMessage,
+                               keyboardWait: Duration = .seconds(0.7)) -> WitlyRoomSuggestionsViewModel {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MoodURLProtocol.self]
         let urlSession = URLSession(configuration: configuration)
@@ -1484,7 +1485,7 @@ struct WitlyMoodTests {
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),
                                              styleControlsStore: WitlyStyleControlsStore(),
-                                             ideaCard: .init(composer: composer.context, creditsStay: creditsStay),
+                                             ideaCard: .init(composer: composer.context, creditsStay: creditsStay, keyboardWait: keyboardWait),
                                              now: { [clock] in clock.now })
     }
 }
@@ -1552,6 +1553,119 @@ extension WitlyMoodTests {
             return scroller
         }
         return view.subviews.lazy.compactMap { sideScroller(in: $0) }.first
+    }
+}
+
+// MARK: - The chat in a low room
+
+extension WitlyMoodTests {
+    /// The keyboard leaves less there than the card, its moods and the field have taken. `height` is between the top bar and the bottom of
+    /// the screen, or the keyboard.
+    enum LowRoom: CaseIterable {
+        case largestText
+        case smallPhone
+        case onItsSide
+        
+        var size: CGSize {
+            switch self {
+            case .largestText: .init(width: 402, height: 724)
+            case .smallPhone: .init(width: 375, height: 603)
+            case .onItsSide: .init(width: 750, height: 320)
+            }
+        }
+        
+        var heightWithKeyboard: CGFloat {
+            switch self {
+            case .largestText: 422
+            case .smallPhone: 343
+            case .onItsSide: 150
+            }
+        }
+        
+        var fieldHeight: CGFloat {
+            self == .largestText ? 150 : 60
+        }
+        
+        var textSize: UIContentSizeCategory {
+            self == .largestText ? .accessibilityExtraExtraExtraLarge : .large
+        }
+    }
+    
+    @Test("When an idea is chosen the messages stay in sight, however little the keyboard leaves", arguments: LowRoom.allCases)
+    func messagesInLowRoom(phone: LowRoom) async throws {
+        let idea = String(repeating: "we let him do it on one condition: he wears the cape. ", count: 12)
+        MoodURLProtocol.server.replies[0] = #"{"index":0,"id":"r1:0","format":"text","text":"\#(idea)","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#
+        // The keyboard never says that it is there, so all of this is the layout's doing.
+        let viewModel = makeViewModel(keyboardWait: .seconds(3600))
+        let card = try #require(viewModel.ideaCard)
+        let room = Room(height: phone.size.height)
+        let screen = try PhoneScreen(ChatInRoom(viewModel: viewModel, card: card, room: room, fieldHeight: phone.fieldHeight),
+                                     // Higher, so that the room is clear of the clock of the phone that runs the test.
+                                     size: .init(width: phone.size.width, height: phone.size.height + 200), isOnSide: phone == .onItsSide, textSize: phone.textSize)
+        defer { screen.window.isHidden = true }
+        try await waitUntil { card.roomHeight == phone.size.height && card.fieldHeight == phone.fieldHeight }
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.isCardUp }
+        // The rows and the card are measured one after the other.
+        try await Task.sleep(for: .seconds(0.5))
+        let height = card.heightBelowChat
+        #expect(height > phone.heightWithKeyboard, "or this isn't the case that it is for")
+        #expect(abs(room.endOfChat - (phone.size.height - height)) < 0.5)
+        
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        try await waitUntil { card.heightBelowChat == phone.fieldHeight }
+        try await Task.sleep(for: .seconds(0.1))
+        #expect(abs(room.endOfChat - (phone.size.height - height)) < 0.5, "the messages stay until the keyboard comes")
+        #expect(abs(room.endOfField - phone.size.height) < 0.5)
+        
+        room.height = phone.heightWithKeyboard
+        try await waitUntil { card.roomHeight == phone.heightWithKeyboard }
+        try await Task.sleep(for: .seconds(0.1))
+        #expect(card.keptRoom != nil)
+        #expect(abs(room.endOfChat - (phone.heightWithKeyboard - phone.fieldHeight)) < 0.5, "right above the field")
+        #expect(abs(room.endOfField - phone.heightWithKeyboard) < 0.5)
+    }
+    
+    @Observable
+    final class Room {
+        var height: CGFloat
+        /// From the top bar.
+        @ObservationIgnored var endOfChat: CGFloat = 0
+        @ObservationIgnored var endOfField: CGFloat = 0
+        
+        init(height: CGFloat) {
+            self.height = height
+        }
+    }
+    
+    /// As `RoomScreen` stacks them.
+    private struct ChatInRoom: View {
+        let viewModel: WitlyRoomSuggestionsViewModel
+        let card: WitlyIdeaCard
+        let room: Room
+        let fieldHeight: CGFloat
+        
+        var body: some View {
+            Color.red
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 0) {
+                        WitlyIdeaCardArea(viewModel: viewModel, card: card)
+                        Color.blue.frame(height: fieldHeight)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("room")).maxY } action: { room.endOfField = $0 }
+                    }
+                    .witlyKeepsRoom(card)
+                    .background {
+                        Color.clear
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("room")).minY } action: { room.endOfChat = $0 }
+                    }
+                }
+                .witlyRoomForCard(card)
+                .frame(height: room.height)
+                .coordinateSpace(.named("room"))
+                .frame(maxHeight: .infinity, alignment: .top)
+                .onAppear { card.fieldHeight = fieldHeight }
+        }
     }
 }
 

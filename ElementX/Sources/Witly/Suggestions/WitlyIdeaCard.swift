@@ -30,22 +30,20 @@ final class WitlyIdeaCard {
     
     /// The height of all that is below the chat, as it was with the card.
     ///
-    /// The keyboard takes its own height from it, in the layout. So the message field goes up through the empty place first, and the messages
-    /// go only as far as they have to, in one movement with the keyboard. A change of its own, however soon after the keyboard's, would
-    /// first send them too far up.
+    /// The layout keeps it only until the keyboard makes the room lower. So the field and the messages go to their places above the keyboard in
+    /// one movement, the keyboard's. A change of its own, however soon after the keyboard's, would first send the messages too far up.
     nonisolated struct KeptRoom: Equatable {
         let height: CGFloat
         /// The `roomHeight` of that moment.
         let roomHeight: CGFloat?
         
-        /// - Parameter room: The same as it is now, which the keyboard makes lower. SwiftUI asks twice: first with the room, and when it
-        ///   places the view with the height that it got for an answer. So nothing is taken from a height that isn't more than what is kept,
-        ///   or the field would stand at the upper end. A real room can be that low on an iPhone on its side. There the messages are out of
-        ///   sight until the keyboard is there, as they mostly were behind the card.
+        /// - Parameter room: The same as it is now. SwiftUI asks twice: first with the room, and when it places the view, with the height that it
+        ///   got for an answer. That has to stay the same, or the field would stand at the upper end of what is kept.
         func height(in room: CGFloat?) -> CGFloat {
-            guard let roomHeight, let room, room.isFinite else { return height }
-            guard room > height else { return room }
-            return max(0, height - max(0, roomHeight - room))
+            guard let roomHeight, let room else { return height }
+            let isWhole = room > roomHeight - 0.5
+            let isAnswer = abs(room - height) < 0.2
+            return isWhole || isAnswer ? height : 0
         }
     }
     

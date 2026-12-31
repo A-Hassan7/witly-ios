@@ -925,11 +925,13 @@ struct WitlyIdeaCardMovementTests {
         #expect(!card.goesAtOnce, "the next one shrinks again when it is put away")
     }
     
-    @Test("The keyboard takes its height from the room that is kept", arguments: [(700, 180), (650, 130), (520, 0), (300, 0), (800, 180), (130, 130), (180, 180)] as [(CGFloat, CGFloat)])
+    /// 170 is less than what is kept, as with a high card or on an iPhone on its side.
+    @Test("Nothing is kept any more once the keyboard makes the room lower, however low that is",
+          arguments: [(700, 180), (800, 180), (699, 0), (400, 0), (170, 0)] as [(CGFloat, CGFloat)])
     func keyboardTakesRoom(room: CGFloat, height: CGFloat) {
         let kept = WitlyIdeaCard.KeptRoom(height: 180, roomHeight: 700)
         #expect(kept.height(in: room) == height)
-        #expect(kept.height(in: height) == height, "SwiftUI places it with what it answered")
+        #expect(kept.height(in: 180) == 180, "SwiftUI places it with what it answered")
         #expect(kept.height(in: nil) == 180)
         #expect(kept.height(in: .infinity) == 180)
         #expect(WitlyIdeaCard.KeptRoom(height: 180, roomHeight: nil).height(in: room) == 180)
@@ -963,9 +965,9 @@ struct WitlyIdeaCardMovementTests {
         #expect(card.keptRoom == nil)
     }
     
-    /// The chat ends at 320 with the card. Lower than that the keyboard hasn't reached it, and else it ends above the field.
+    /// The chat ends at 320 with the card, and once there is a keyboard, above the field.
     @Test("The messages go straight to their place above the keyboard, and the field stays at the end",
-          arguments: [(500, 320), (440, 320), (380, 320), (300, 240)] as [(CGFloat, CGFloat)])
+          arguments: [(500, 320), (440, 380), (300, 240), (170, 110)] as [(CGFloat, CGFloat)])
     func keptRoom(room: CGFloat, endOfChat: CGFloat) async throws {
         let card = makeCard(keyboardWait: .seconds(3600))
         let phone = Phone()
