@@ -166,7 +166,7 @@ struct WitlyOwnDevicesTests {
             #expect(flow.root.alertInfo?.title == title, "\(backup)")
             #expect(flow.root.alertInfo?.message == (backup.recoveryState == .disabled ? Self.noCode : L10n.screenSignoutOtherVerifiedDeviceDialogContent),
                     "It isn't the only device. \(backup)")
-            #expect(flow.root.alertInfo?.secondaryButton?.title == (backup.recoveryState == .disabled ? "Get a recovery code" : "Settings"), "\(backup)")
+            #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == [backup.recoveryState == .disabled ? "Get a recovery code" : "Settings"], "\(backup)")
             #expect(!flow.showsRecoveryKeyWarning)
         }
     }
