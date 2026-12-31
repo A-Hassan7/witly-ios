@@ -103,7 +103,7 @@
 "screen_witly_chat_security_servers_no_app" = "You and the people in it. Messages pass through Witly’s servers on the way here.";
 "screen_witly_chat_security_ai" = "Witly’s AI reads this chat to write your ideas and answers. Turn Witly off here and it stops.";
 "screen_witly_chat_security_link" = "Share private link";
-"screen_witly_chat_security_link_note" = "This link works only for you.";
+"screen_witly_chat_security_link_note" = "Only opens for you.";
 "screen_witly_chat_alerts_message" = "Changes only affect alerts in Witly.";
 "screen_witly_chat_alerts_heading" = "Tell me about";
 "screen_witly_chat_alerts_usual" = "Use the usual rule";

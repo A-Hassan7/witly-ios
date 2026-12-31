@@ -417,6 +417,7 @@ final class WitlySignOutCleanupTests {
     private var userID = ""
     private var secret: WitlyInstallationSecret?
     private var otherSecret: WitlyInstallationSecret?
+    private var forgottenSentFiles = 0
     
     init() {
         files = WitlyCreationFiles(directory: directory)
@@ -653,7 +654,8 @@ final class WitlySignOutCleanupTests {
         
         let cleanup = WitlySignOutCleanup(session: session, isSignedOutElsewhere: { isSignedOutElsewhere }, files: files,
                                           installationSecrets: secrets, cryptoIdentities: identities, stagedPassphrases: staged,
-                                          pendingIndicator: pending, recoveryCodes: codes, defaults: defaults)
+                                          pendingIndicator: pending, recoveryCodes: codes, defaults: defaults,
+                                          forgetSentFiles: { [weak self] in self?.forgottenSentFiles += 1 })
         WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).remember(.now)
         for userID in [account.userID, otherAccount.userID] {
             WitlyAIDeviceStore(userID: userID, defaults: defaults).save(nil)
@@ -671,6 +673,7 @@ final class WitlySignOutCleanupTests {
     private func expectOnlyTheRecoveryCodeIsLeft(isLeft: Bool = true, sourceLocation: SourceLocation = #_sourceLocation) throws {
         #expect(harness.persistence.load() == nil, sourceLocation: sourceLocation)
         #expect(!hasFiles, sourceLocation: sourceLocation)
+        #expect(forgottenSentFiles == 1, sourceLocation: sourceLocation)
         #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
         #expect(WitlyAnsweredMessages(userID: account.userID, defaults: defaults).date(for: "!a:b") != .distantFuture, sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
@@ -748,7 +751,9 @@ struct WitlySignOutFlowTests {
                                           cryptoIdentities: .init(keychainService: "tests.\(UUID().uuidString)"),
                                           stagedPassphrases: .init(service: "tests.\(UUID().uuidString)"),
                                           pendingIndicator: .init(service: "tests.\(UUID().uuidString)"),
-                                          recoveryCodes: .init(service: "tests.\(UUID().uuidString)"))
+                                          recoveryCodes: .init(service: "tests.\(UUID().uuidString)"),
+                                          // The app has one list for all. A sign-out here can go on into other tests, which would lose theirs.
+                                          forgetSentFiles: { })
         witly = WitlyRootFlow(signOut: WitlySignOut(cleanup: cleanup) { [answer] in answer.clearedCaches += 1 }) { [assistant] _, _ in assistant }
         
         clientProxy = ClientProxyMock(.init(userID: userID, roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))

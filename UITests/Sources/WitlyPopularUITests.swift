@@ -204,7 +204,11 @@ final class WitlyPopularUITests: XCTestCase {
         
         let chat = WitlySendAtOnceUITests.chatToPick("Priya", in: app)
         XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Send to"].exists)
         XCTAssertFalse(app.buttons[A11yIdentifiers.roomSelectionScreen.share].exists)
+        // She is there twice, and each says its app.
+        let both = app.descendants(matching: .any).matching(identifier: chat.identifier).allElementsBoundByIndex.map(\.label)
+        XCTAssertTrue(Set(both).isSuperset(of: ["Priya, WhatsApp", "Priya, Instagram"]), "\(both)")
         attach(app, "Popular-Choose-Chat")
         chat.tap()
         XCTAssertTrue(chat.waitForNonExistence(timeout: 5))

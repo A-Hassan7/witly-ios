@@ -39,8 +39,12 @@ class WitlyMadeUpPopularScreen: WitlyMadeUpScreen {
         return answers
     }
     
+    var clientProxy: ClientProxyMock {
+        WitlyMadeUp.clientProxy
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpPopularView(screen: self, assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+        AnyView(WitlyMadeUpPopularView(screen: self, assistant: WitlyMadeUp.assistant(clientProxy: clientProxy)))
     }
 }
 
@@ -54,7 +58,7 @@ final class WitlyMadeUpPopularGIFsScreen: WitlyMadeUpPopularScreen {
     }
 }
 
-/// Opened from no chat, so Send asks for one first.
+/// Opened from no chat, so Send asks for one first. Priya is there twice.
 final class WitlyMadeUpPopularNoChatScreen: WitlyMadeUpPopularScreen {
     override class var name: String {
         "popular-no-chat"
@@ -62,6 +66,21 @@ final class WitlyMadeUpPopularNoChatScreen: WitlyMadeUpPopularScreen {
     
     override var roomID: String? {
         nil
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        WitlyMadeUp.clientProxyWithPriyaTwice
+    }
+}
+
+/// "Send to" at once, with Priya on WhatsApp and on Instagram.
+final class WitlyMadeUpSendToScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "send-to"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSendToView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxyWithPriyaTwice)))
     }
 }
 
@@ -153,6 +172,31 @@ final class WitlyMadeUpPopularReportFailedScreen: WitlyMadeUpPopularScreen {
             answers[call] = .init("{}", status: 503)
         }
         return answers
+    }
+}
+
+private extension WitlyMadeUp {
+    static var clientProxyWithPriyaTwice: ClientProxyMock {
+        let other = Chat(id: "!priyaoninstagram:example.com", name: priya.name, platform: .instagram, people: [priya], messages: [])
+        var list = chats
+        list.insert(other, at: 3)
+        let clientProxy = WitlyMadeUp.clientProxy
+        // The list that the chat picker takes.
+        clientProxy.alternateRoomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded(list.map(\.summary))))
+        return clientProxy
+    }
+}
+
+private struct WitlyMadeUpSendToView: View {
+    let assistant: WitlyAssistant
+    
+    @State private var isPresented = false
+    
+    var body: some View {
+        WitlyTokens.Chat.wall
+            .ignoresSafeArea()
+            .task { isPresented = true }
+            .witlyChoosesChat(isPresented: $isPresented, assistant: assistant) { _ in }
     }
 }
 
