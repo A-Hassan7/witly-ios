@@ -97,6 +97,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `test-arguments-actor` | Test arguments that belong to the main actor | 211, 228 |
 | `name-twice` | A new type with the name of another one in the same target, also one that the base has got meanwhile | 167, 237 |
 | `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()`. **Only warns for now** | 250, 253, 255 |
+| `takes-pulls` | In a sheet, something that stays in place beside what scrolls, without `.witlyTakesPulls()`. **Only warns:** the text doesn't show whether the sheet gets its full height, and on a small iPhone `WitlySheetPull` holds such a pull back too | 255, 275 |
 | `project-file` | A new file that isn't in the project, or a removed one that still is | 197, 236 |
 | `debug-only` | Something from `#if DEBUG` used in a release build | 199, 200 |
 | `straight-apostrophe` | `'` and `"` in Witly's words | 199 |

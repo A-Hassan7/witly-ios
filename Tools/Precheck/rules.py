@@ -416,6 +416,24 @@ def steady_buttons(change):
             yield button.path, first, "A slow scroll in this sheet presses the `{}` it starts on. {}".format(button.button, fix)
 
 
+@rule("takes-pulls", "255, 275", only_warns=True)
+def takes_pulls(change):
+    if not any(file.path.startswith(steady.FOLDER + "/") and "/MadeUp/" not in file.path for file in change.present(".swift")):
+        return
+    for part in steady.beside_what_scrolls(change):
+        file = change.files.get(part.path)
+        if not file:
+            continue
+        text = change.text(part.path)
+        lines = [*range(line_at(text, part.position), line_at(text, part.end) + 1), *(line_at(text, at) for at in part.scrolls)]
+        if not any(line in file.added for line in lines) and not any("TakesPulls(" in line for line in file.removed):
+            continue
+        yield part.path, lines[0], (
+            "This stays in place in a sheet beside what scrolls, so a finger on it pulls at the sheet itself. At full height one slow pull there can stop the app for good on "
+            "an iPhone SE with iOS 27.3. Put `.witlyTakesPulls()` on it, after `.witlySteadyButtons()` if it has buttons (`Common/WitlyTakesPulls.swift`), and add a slow drag "
+            "that starts on it to `WitlySheetHeightUITests`. A sheet that never has its full height doesn't need it: then say so with `precheck:ignore`.")
+
+
 # MARK: - The project
 
 @rule("project-file", "197, 236")

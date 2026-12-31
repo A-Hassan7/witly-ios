@@ -32,6 +32,15 @@ struct WitlyDialogButtonsTests {
         #expect(WitlyDialogButtons.scroll.scroll(at: size, isSmallPhone: false))
     }
     
+    @Test("Buttons that stay in place take a pull on a small phone, but not on the lock page")
+    func theyTakePulls() {
+        for buttons in [WitlyDialogButtons.scroll, .scrollWithLargeText, .scrollOnSmallPhone] {
+            #expect(buttons.takePulls(isSmallPhone: true))
+            #expect(!buttons.takePulls(isSmallPhone: false))
+        }
+        #expect(!WitlyDialogButtons.stay.takePulls(isSmallPhone: true))
+    }
+    
     /// The text field and all below it are to show, or the field goes to the upper edge.
     @Test
     func theFieldAndTheButtonsFitAboveTheKeyboard() {

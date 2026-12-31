@@ -59,13 +59,14 @@ struct WitlyPopularSheet: View {
                 .allowsHitTesting(opened == nil)
                 .accessibilityHidden(opened != nil)
             if let opened {
-                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, sendTitle: opened.isReport ? nil : (opened.chosen ?? destination).sendTitle,
+                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: isFull,
+                                     sendTitle: opened.isReport ? nil : (opened.chosen ?? destination).sendTitle,
                                      onBack: { close() }, onConfirm: { try await confirm(opened) })
             }
         }
         .background(WitlyTokens.input)
         .witlySheetHeight(nil, or: isAlwaysFull ? [.large] : [WitlyPopularLayout.lowDetent, .large], selection: .init { isFull ? .large : detent } set: { detent = $0 })
-        // The results scroll in the low sheet too. The handle and what is around it pull the sheet.
+        // The results scroll in the low sheet too. The handle and what is around it pull the sheet, at its full height only down.
         .presentationContentInteraction(.scrolls)
         // The page has its own, with a name for VoiceOver.
         .presentationDragIndicator(.hidden)
@@ -198,14 +199,16 @@ private struct WitlyPopularResults: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            header
+            // The low sheet is pulled up by it.
+            header.witlyTakesPulls(isFull)
             ScrollView {
                 results
                     // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
                     .simultaneousGesture(TapGesture())
             }
             .scrollPosition($position)
-            .overlay(alignment: .bottom) { noticeAtEnd }
+            // A finger on it pulls at the results behind it.
+            .overlay(alignment: .bottom) { noticeAtEnd.allowsHitTesting(false) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background { WitlyFingerMoveWatch(finger: finger) }
@@ -316,7 +319,7 @@ private struct WitlyPopularResults: View {
     }
     
     private func fieldButton(_ icon: KeyPath<CompoundIcons, Image>, title: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             CompoundIcon(icon, size: .small, relativeTo: WitlyTokens.Fonts.body)
                 .foregroundStyle(color)
                 .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
@@ -335,7 +338,7 @@ private struct WitlyPopularResults: View {
     
     private func tab(_ title: String, kind: WitlyKlipyKind) -> some View {
         let isSelected = search.kind == kind
-        return Button { search.show(kind) } label: {
+        return WitlySteadyButton { search.show(kind) } label: {
             Text(title)
                 .font(WitlyTokens.Fonts.heading)
                 .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
@@ -485,6 +488,8 @@ private struct WitlyPopularTileStyle: ButtonStyle {
 private struct WitlyPopularItemPage: View {
     let popular: WitlyPopular
     let item: WitlyKlipyItem
+    /// Whether the sheet is at its full height.
+    let isFull: Bool
     /// Nil to report it.
     let sendTitle: String?
     let onBack: () -> Void
@@ -521,8 +526,9 @@ private struct WitlyPopularItemPage: View {
         .padding(.horizontal, WitlyPopularLayout.edge)
         .padding(.top, 9)
         .padding(.bottom, 6)
-        // Nothing scrolls here, but a finger drawn slowly along Send would still send.
+        // A finger drawn slowly along Send would otherwise send.
         .witlySteadyButtons()
+        .witlyPageTakesPulls(isFull)
         .background(WitlyTokens.input)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onBack)
@@ -616,7 +622,7 @@ private struct WitlyPopularCloseButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Image.compound.close
                 .resizable()
                 .frame(width: 21, height: 21)

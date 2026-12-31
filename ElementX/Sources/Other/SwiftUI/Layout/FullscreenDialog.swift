@@ -55,6 +55,11 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
         background == nil && witlyButtons.scroll(at: dynamicTypeSize, isSmallPhone: WitlyDialogButtons.isOnSmallPhone)
     }
     
+    /// WITLY SEAM (dialog buttons): where they stay in place.
+    private var witlyButtonsTakePulls: Bool {
+        background == nil && witlyButtons.takePulls(isSmallPhone: WitlyDialogButtons.isOnSmallPhone)
+    }
+    
     var body: some View {
         ZStack {
             if let background, showsBackground {
@@ -99,6 +104,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                     Spacer()
                         .frame(height: UIConstants.spacerHeight(in: geometry))
                 }
+                .witlyDialogButtonsTakePulls(witlyButtonsTakePulls) // WITLY SEAM (dialog buttons)
                 .background(bottomContentBackgroundStyle ?? AnyShapeStyle(Color.clear))
             }
         }

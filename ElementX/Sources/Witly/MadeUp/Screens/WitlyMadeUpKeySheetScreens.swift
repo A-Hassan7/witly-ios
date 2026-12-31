@@ -63,7 +63,27 @@ final class WitlyMadeUpEnterRecoveryCodeScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The password for the reset of the encryption. It opens with the keyboard.
+/// The emojis of another device, to be compared. "They match" confirms a made-up one.
+final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
+    private let viewModel = SessionVerificationScreenViewModel(sessionVerificationControllerProxy: SessionVerificationControllerProxyMock.configureMock(),
+                                                               flow: .deviceInitiator,
+                                                               userSession: UserSessionMock(.init()),
+                                                               verificationState: .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+    
+    override class var name: String {
+        "compareEmojis"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSheet { [viewModel] _ in
+            ElementNavigationStack {
+                SessionVerificationScreen(context: viewModel.context)
+            }
+        })
+    }
+}
+
+/// The password for the reset of the encryption. It opens with the keyboard. "Reset identity" only closes it.
 final class WitlyMadeUpEncryptionResetPasswordScreen: WitlyMadeUpScreen {
     private let viewModel = EncryptionResetPasswordScreenViewModel(passwordPublisher: .init())
     
@@ -72,10 +92,11 @@ final class WitlyMadeUpEncryptionResetPasswordScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) { [viewModel] in
+        AnyView(WitlyMadeUpSheet { [viewModel] close in
             ElementNavigationStack {
                 EncryptionResetPasswordScreen(context: viewModel.context)
             }
+            .onReceive(viewModel.actionsPublisher) { _ in close() }
         })
     }
 }
