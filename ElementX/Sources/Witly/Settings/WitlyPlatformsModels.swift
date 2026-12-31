@@ -160,6 +160,11 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         }
     }
     
+    /// Known to have nobody logged in. A stopped app still has its account, and `unknown` says nothing either way.
+    var hasNoAccount: Bool {
+        self == .notConfigured || self == .readyToLink
+    }
+    
     /// The account is linked and syncing, whether or not older history is still being imported.
     var isConnected: Bool {
         self == .connected || self == .connectedImportingHistory
@@ -245,7 +250,8 @@ struct WitlyPlatformsViewState: BindableState {
     var connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: false)
     /// The app whose own page is open.
     var detailPlatform: WitlyPlatform?
-    /// Who is logged in to `detailPlatform`. Held only while its page is open: never stored or logged.
+    /// Who is logged in to `detailPlatform`, and nobody once that app is known to have no account. Held only while its page is open:
+    /// never stored or logged.
     var accounts: [String] = []
     var bindings = WitlyPlatformsViewStateBindings()
     

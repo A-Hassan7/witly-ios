@@ -3812,6 +3812,8 @@
                     { "path": "WitlyInboxModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyInboxTop.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyInboxTopPace.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySearchFieldTouches.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
@@ -4065,6 +4067,7 @@
                   "children": [
                     { "path": "WitlyRequests.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRequestsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyWaitingRequests.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
@@ -5005,6 +5008,7 @@
             { "path": "WitlyInboxesOnScreenTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInboxScreenTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInboxTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyInboxTopTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInChatTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInstagramLoginTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInstallationSessionResponseTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5183,6 +5187,7 @@
             { "path": "WitlyConnectedAppsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyFlirtingOptionUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyGroupDetailsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyIconNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyInboxUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

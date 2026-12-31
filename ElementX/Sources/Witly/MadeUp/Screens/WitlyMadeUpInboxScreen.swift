@@ -34,6 +34,26 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         []
     }
     
+    /// The same after some seconds, if that is something else.
+    var waitingLater: [RoomSummary]? {
+        nil
+    }
+    
+    /// Whether the list of chats has them too, as it does as soon as it has any chat.
+    var listsWaiting: Bool {
+        true
+    }
+    
+    /// Whether the row of filters is scrolled to its end.
+    var showsEndOfFilters: Bool {
+        false
+    }
+    
+    /// As wide as on a smaller iPhone.
+    var width: CGFloat? {
+        nil
+    }
+    
     /// How the apps are doing. Everything is connected unless a screen says otherwise.
     var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
         [.whatsapp: .connected, .instagram: .connected, .slack: .connected]
@@ -68,9 +88,11 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
+        AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, waitingLater: waitingLater, listsWaiting: listsWaiting, selection: selection,
+                                     opensAppsMenu: opensAppsMenu, showsEndOfFilters: showsEndOfFilters, hasAllChats: hasAllChats,
                                      search: search, isOffline: isOffline, canReport: canReport, opened: opened, actionsProxy: actionsProxy,
-                                     emptyInbox: .init(service: AGChatAPIClient(session: WitlySession()))))
+                                     emptyInbox: .init(service: AGChatAPIClient(session: WitlySession())))
+                .frame(width: width))
     }
 }
 
@@ -159,6 +181,103 @@ final class WitlyMadeUpInboxRequestsScreen: WitlyMadeUpInboxScreen {
     
     override var waiting: [RoomSummary] {
         WitlyMadeUp.waiting
+    }
+}
+
+/// The row of filters at its end, where Requests is. Nothing waits.
+final class WitlyMadeUpInboxRequestsPillScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_requests_pill"
+    }
+    
+    override var showsEndOfFilters: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpInboxOneRequestScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_requests_one"
+    }
+    
+    override var waiting: [RoomSummary] {
+        Array(WitlyMadeUp.waiting.prefix(1))
+    }
+}
+
+class WitlyMadeUpInboxTwoRequestsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_requests_two"
+    }
+    
+    override var waiting: [RoomSummary] {
+        Array(WitlyMadeUp.waiting.prefix(2))
+    }
+}
+
+/// With a longer title on a narrow iPhone.
+final class WitlyMadeUpInboxTwoRequestsAppScreen: WitlyMadeUpInboxTwoRequestsScreen {
+    override class var name: String {
+        "inbox_requests_app"
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(app: .whatsapp)
+    }
+    
+    override var width: CGFloat? {
+        375
+    }
+}
+
+final class WitlyMadeUpInboxTwoRequestsOfflineScreen: WitlyMadeUpInboxTwoRequestsScreen {
+    override class var name: String {
+        "inbox_requests_offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+/// A phone number and nobody known.
+final class WitlyMadeUpInboxRequestsWithoutNamesScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_requests_no_names"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waitingWithoutNames
+    }
+}
+
+/// Two requests come after some seconds, in a list that is long enough to scroll.
+final class WitlyMadeUpInboxRequestsComeScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_requests_come"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        WitlyMadeUp.manyChats(100)
+    }
+    
+    override var waitingLater: [RoomSummary]? {
+        Array(WitlyMadeUp.waiting.prefix(2))
+    }
+}
+
+/// The two go after some seconds.
+final class WitlyMadeUpInboxRequestsGoScreen: WitlyMadeUpInboxTwoRequestsScreen {
+    override class var name: String {
+        "inbox_requests_go"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        WitlyMadeUp.manyChats(100)
+    }
+    
+    override var waitingLater: [RoomSummary]? {
+        []
     }
 }
 
@@ -313,6 +432,50 @@ final class WitlyMadeUpInboxEmptyStoppedScreen: WitlyMadeUpInboxFirstScreen {
     
     override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
         [.whatsapp: .stopped]
+    }
+}
+
+/// The same page while two requests wait. It has no row of filters.
+final class WitlyMadeUpInboxEmptyRequestsScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_requests"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .stopped]
+    }
+    
+    override var waiting: [RoomSummary] {
+        Array(WitlyMadeUp.waiting.prefix(2))
+    }
+    
+    override var listsWaiting: Bool {
+        false
+    }
+}
+
+/// Two requests and no other chat, as the app's own list of chats has it: they count as chats there.
+final class WitlyMadeUpInboxRequestsAloneScreen: WitlyMadeUpInboxTwoRequestsScreen {
+    override class var name: String {
+        "inbox_requests_alone"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        []
+    }
+}
+
+final class WitlyMadeUpInboxOneRequestAloneScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_requests_alone_one"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.instagram: .connected]
+    }
+    
+    override var waiting: [RoomSummary] {
+        Array(WitlyMadeUp.waiting.prefix(1))
     }
 }
 
@@ -542,6 +705,7 @@ private struct WitlyMadeUpInboxView: View {
     private let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     private let requests: WitlyRequests
     private let opensAppsMenu: Bool
+    private let showsEndOfFilters: Bool
     private let userSession: UserSessionMock
     private let search: String
     private let canReport: Bool
@@ -551,12 +715,13 @@ private struct WitlyMadeUpInboxView: View {
     @State private var emptyInbox: WitlyEmptyInbox
     @State private var bar: WitlyMadeUpInboxBar?
     
-    init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
-         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, canReport: Bool = true, opened: WitlyInboxOpened? = nil,
+    init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], waitingLater: [RoomSummary]? = nil, listsWaiting: Bool = true,
+         selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false, showsEndOfFilters: Bool = false, hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, canReport: Bool = true, opened: WitlyInboxOpened? = nil,
          actionsProxy: ClientProxyMock = WitlyMadeUp.clientProxy, emptyInbox: WitlyEmptyInbox = .inert()) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
+        self.showsEndOfFilters = showsEndOfFilters
         self.search = search
         self.canReport = canReport
         self.opened = opened
@@ -565,11 +730,11 @@ private struct WitlyMadeUpInboxView: View {
         _emptyInbox = .init(initialValue: emptyInbox)
         
         let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
+        clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(listsWaiting ? summaries : chats.map(\.summary))
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
-        requests = WitlyMadeUp.requests(in: summaries)
+        requests = WitlyMadeUp.requests(in: summaries, later: waitingLater.map { $0 + chats.map(\.summary) })
         newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher, requestIDs: requests.$requestIDs)
         userSession = UserSessionMock(.init(clientProxy: clientProxy))
         let viewModel = HomeScreenViewModel(userSession: userSession,
@@ -615,6 +780,7 @@ private struct WitlyMadeUpInboxView: View {
                              isOfflineUpdates: isOfflineUpdates,
                              hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
                              opensAppsMenu: opensAppsMenu,
+                             showsEndOfFilters: showsEndOfFilters,
                              opened: opened,
                              onReportProblem: canReport ? { } : nil)
         }

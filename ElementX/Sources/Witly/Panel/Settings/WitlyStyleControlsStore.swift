@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 
 /// How Witly's replies sound: what the user set for all chats, and for single ones. Kept in Matrix account data, so it follows
@@ -41,7 +42,9 @@ final class WitlyStyleControlsStore: ObservableObject {
     /// What shows, with the changes that are still being saved.
     @Published private var content = Content()
     /// The switches that the server listed last, in its order. Kept while the app runs, so a page has them right away.
-    @Published private(set) var switches: [WitlyStyleControl] = []
+    @Published private var listedSwitches: [WitlyStyleControl] = []
+    /// "Flirting" in Developer options. While it is off Flirting shows nowhere, but what is saved stays and still goes with a request.
+    @Published private(set) var showsFlirting = false
     
     /// What was read or saved last.
     private var saved = Content()
@@ -58,8 +61,19 @@ final class WitlyStyleControlsStore: ObservableObject {
         content.rooms
     }
     
-    init(clientProxy: ClientProxyProtocol? = nil) {
+    /// The switches to show.
+    var switches: [WitlyStyleControl] {
+        shown(listedSwitches)
+    }
+    
+    init(clientProxy: ClientProxyProtocol? = nil, showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()) {
         self.clientProxy = clientProxy
+        showsFlirting.assign(to: &$showsFlirting)
+    }
+    
+    /// Without Flirting while that is hidden.
+    func shown(_ controls: [WitlyStyleControl]) -> [WitlyStyleControl] {
+        controls.filter { showsFlirting || $0.id != Self.flirtID }
     }
     
     /// Reads what is saved, also what another device changed. This doesn't go to the server, so do it before every use.
@@ -114,7 +128,7 @@ final class WitlyStyleControlsStore: ObservableObject {
     func loadSwitches(from apiClient: AGChatAPIClient) async {
         do {
             let controls = try await apiClient.getCatalog().replies?.styleControls ?? []
-            switches = controls.filter(\.isSwitch)
+            listedSwitches = controls.filter(\.isSwitch)
         } catch {
             WitlyLog.warning("style controls: failed loading the switches: \(type(of: error))")
         }

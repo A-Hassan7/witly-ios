@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import UIKit
 
 /// The invented chats as "Witly in this chat" and "Flirting" take them.
@@ -14,7 +15,8 @@ extension WitlyMadeUp {
     }
     
     /// Knows the invented chats. What it learned in the first of them is new.
-    static func assistant(service: WitlyPreviewContextService? = nil, isOff: Bool = false) -> WitlyAssistant {
+    /// - Parameter showsFlirting: "Flirting" in Developer options, which is off in the app.
+    static func assistant(service: WitlyPreviewContextService? = nil, isOff: Bool = false, showsFlirting: Bool = false) -> WitlyAssistant {
         let roomID = chats[0].id
         let news = WitlyContextLine(title: "Karaoke", text: "Priya wants to sing a duet on Friday", lastSeen: Date(timeIntervalSince1970: 1_790_000_000))
         let service = service ?? .init(briefs: [roomID: .init(sections: ["open": [news]])])
@@ -22,7 +24,7 @@ extension WitlyMadeUp {
         if isOff {
             knows.loader.chatsOff.changed(roomID, isOff: true)
         }
-        return .inert(knows: knows)
+        return .inert(knows: knows, styleControls: .init(showsFlirting: Just(showsFlirting).eraseToAnyPublisher()))
     }
     
     /// With `WITLY_END=1` the screen shows its end, with `WITLY_MIDDLE=1` its middle, and with `WITLY_SCROLL=0.2` what is a

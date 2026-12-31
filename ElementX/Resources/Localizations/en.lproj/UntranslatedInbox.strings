@@ -61,7 +61,8 @@
 "screen_witly_inbox_no_hits_message" = "Search looks at chat names. Ask Witly to look inside messages.";
 "screen_witly_inbox_no_hits_ask" = "Ask Witly instead";
 "screen_witly_requests_title" = "Requests";
-"screen_witly_requests_title_count" = "Requests · %1$d";
+/* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s */
+"screen_witly_requests_waiting_from" = "%1$@, from %2$@";
 "screen_witly_requests_answer" = "Answer";
 "screen_witly_requests_footnote" = "Replying accepts the request on %1$@.";
 "screen_witly_requests_answer_title" = "Answer this request?";

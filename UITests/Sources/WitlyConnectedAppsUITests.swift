@@ -61,6 +61,9 @@ class WitlyConnectedAppsUITests: XCTestCase {
                 openInstagram(in: app)
                 let remove = app.buttons["witlyPlatformRemove.Instagram"].firstMatch
                 XCTAssertTrue(remove.waitForExistence(timeout: 10))
+                // The account, as "Username, @madeupbakery" or on its own.
+                let account = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'madeupbakery'")).firstMatch
+                XCTAssertTrue(account.waitForExistence(timeout: 10), "\(screen), redesign: \(isRedesign)")
                 remove.tap()
                 let confirm = app.buttons["Remove Instagram"].firstMatch
                 XCTAssertTrue(confirm.waitForExistence(timeout: 5))
@@ -69,6 +72,8 @@ class WitlyConnectedAppsUITests: XCTestCase {
                 XCTAssertTrue(app.staticTexts[status].firstMatch.waitForExistence(timeout: 10), "\(screen), redesign: \(isRedesign)")
                 Thread.sleep(forTimeInterval: 2)
                 attach(app, "\(screen)-\(isRedesign ? "New" : "Today")")
+                // Nobody is logged in to an app that isn't connected, even if the made-up server still names the account.
+                XCTAssertEqual(account.exists, status != "Not connected", "\(screen), redesign: \(isRedesign)")
                 XCTAssertTrue(app.buttons[isRedesign ? button : "\(button) Instagram"].firstMatch.isHittable, "\(screen), redesign: \(isRedesign)")
             }
         }

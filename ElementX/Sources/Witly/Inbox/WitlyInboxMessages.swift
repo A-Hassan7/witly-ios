@@ -74,17 +74,23 @@ private struct WitlyInboxMessageButtons: Layout {
     }
 }
 
-/// No chat fits the filters.
+/// No chat fits the filters, or there are only requests.
 struct WitlyInboxNoMatchView: View {
     let reason: WitlyInboxNoMatch
     let onShowAll: () -> Void
+    let onShowRequests: () -> Void
     
     var body: some View {
         WitlyInboxMessage(title: reason.title, message: reason.message) {
             WitlyMascotView(reason.mascot, size: 98, isAnimated: true)
         } buttons: {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyInboxShowAll, action: onShowAll)
-                .accessibilityIdentifier(WitlyInboxA11yIdentifiers.showAll)
+            if case .noChatsButRequests = reason {
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyRequestsTitle, action: onShowRequests)
+                    .accessibilityIdentifier(WitlyInboxA11yIdentifiers.requestsOnly)
+            } else {
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyInboxShowAll, action: onShowAll)
+                    .accessibilityIdentifier(WitlyInboxA11yIdentifiers.showAll)
+            }
         }
     }
 }
@@ -259,7 +265,7 @@ private struct WitlyAppsNotice: View {
     }
 }
 
-/// At the top of Chats while the iPhone has no connection, in place of Requests. It stays there when the list scrolls.
+/// At the top of Chats while the iPhone has no connection. It stays there when the list scrolls.
 struct WitlyNoSignalLabel: View {
     @Environment(\.witlyAccent) private var accent
     
