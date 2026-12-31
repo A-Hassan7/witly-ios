@@ -182,7 +182,7 @@ private extension WitlyMadeUp {
     
     static var messageWithMentions: RoomTimelineItemProtocol {
         let builder = AttributedStringBuilder(cacheKey: "madeUpNames", mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
-        let mention = { "<a href=\"https://matrix.to/#/\($0)\">\($0)</a>" }
+        let mention = { (id: String) in "<a href=\"https://matrix.to/#/\(id)\">\(id)</a>" }
         let text = builder.fromHTML("\(mention("@whatsapp_lid-1009:example.com")) and \(mention("@whatsapp_447700900009:example.com")), whose bike is in the hall?")
         return TextRoomTimelineItem(id: .event(uniqueID: .init("mentions"), eventOrTransactionID: .eventID("$mentions")),
                                     timestamp: Message(id: "", sender: nil, text: "", time: "18:19").date,
