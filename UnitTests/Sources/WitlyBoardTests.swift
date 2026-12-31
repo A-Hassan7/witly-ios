@@ -427,7 +427,8 @@ struct WitlyBoardTests {
     
     @Test
     func settingsThatTheBuildDoesNotHaveAreHidden() {
-        let parameters = WitlyMadeUp.boardParameters()
+        var parameters = WitlyMadeUp.boardParameters()
+        parameters.hasDeveloperOptions = true // As in Witly Dev.
         let appSettings = parameters.userSession.userSettings.app
         appSettings.witlyFlirtingEnabled = true
         appSettings.developerOptionsEnabled = false
@@ -441,6 +442,7 @@ struct WitlyBoardTests {
     func flirtingIsHiddenUntilDeveloperOptionsShowIt() {
         var parameters = WitlyMadeUp.boardParameters()
         parameters.showsWitlyInChat = true
+        parameters.hasDeveloperOptions = true
         let appSettings = parameters.userSession.userSettings.app
         appSettings.developerOptionsEnabled = true
         let stack = parameters.navigationStackCoordinator

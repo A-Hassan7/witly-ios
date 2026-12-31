@@ -20,6 +20,7 @@ struct WitlyBoardCoordinatorParameters {
     let isBugReportServiceEnabled: Bool
     let userIndicatorController: UserIndicatorControllerProtocol
     var showsWitlyInChat = WitlyRedesign.showsWitlyInChat
+    var hasDeveloperOptions = WitlyDevOnly.showsDeveloperOptions
     var notificationCenter: UserNotificationCenterProtocol = UNUserNotificationCenter.current()
     var platformsService: WitlyPlatformsService = AGChatAPIClient(session: WitlySession())
     var devicesService: WitlyDevicesService = AGChatAPIClient(session: WitlySession())
@@ -52,7 +53,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         if !parameters.isBugReportServiceEnabled {
             hidden.insert(.report)
         }
-        if !parameters.userSession.userSettings.app.developerOptionsEnabled {
+        if !parameters.hasDeveloperOptions || !parameters.userSession.userSettings.app.developerOptionsEnabled {
             hidden.insert(.developerOptions)
         }
         if !parameters.showsWitlyInChat || !parameters.assistant.styleControls.showsFlirting {
