@@ -45,6 +45,7 @@ struct WitlyBlockingTests {
         #expect(sent.map { $0.eventType } == ["com.beeper.block_user"])
         #expect(sent.map { $0.content } == [content])
         #expect(sent.first?.requestConfigOverride?.retryLimit == 0)
+        #expect(sent.first?.requestConfigOverride?.timeout == 5000, "Witly's own block waits for it.")
         #expect(!rooms[1].sendRawEventTypeContentRequestConfigOverrideCalled)
     }
     
@@ -149,6 +150,29 @@ struct WitlyBlockingTests {
         #expect(bridge.sent.count == 1)
         #expect(clientProxy.ignoreUserReceivedInvocations == [Self.person(chat)])
         #expect(!WitlyOpenBlocks.blocks.contains(chat.id))
+    }
+    
+    /// The app may be closed during the wait. Only the person is ignored, never the bot whose note is read.
+    @Test
+    func witlysOwnBlockIsThereBeforeTheBridgeAnswers() async throws {
+        let bridge = StandInBridge(.waits)
+        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let blocking = Self.blocking(clientProxy, bridge)
+        let userID = Self.person(Self.whatsApp)
+        
+        let block = Task { await blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)) }
+        for _ in 0..<1000 where !clientProxy.ignoreUserCalled || bridge.looks == 0 {
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        #expect(clientProxy.ignoreUserReceivedInvocations == [userID], "It is there while the bridge is still asked.")
+        #expect(!WitlyBridgeIdentity.isBridgeBot(userID: userID))
+        #expect(bridge.looks == 1)
+        #expect(bridge.sent == [.init(roomID: Self.whatsApp.id, isBlocked: true)])
+        
+        // Its answer still counts afterwards.
+        bridge.blocked = [Self.whatsApp.id]
+        bridge.behaviour = .confirms
+        #expect(try await block.value.get() == .done)
     }
     
     @Test(arguments: [StandInBridge.Behaviour.refuses, .silent, .unreachable])
@@ -313,7 +337,7 @@ struct WitlyBlockingTests {
                                   Self.person(Self.slack): .onlyInWitly,
                                   Self.person(Self.matrix): .onlyInWitly])
         #expect(Set(people.chats.keys) == [Self.person(Self.whatsApp), Self.person(Self.instagram)])
-        #expect(people.hasInstagram && people.isRead && people.uncheckedApp == nil)
+        #expect(people.hasInstagram && people.isRead && people.uncheckedApps.isEmpty)
         #expect(bridge.sent.isEmpty, "Looking blocks nobody.")
     }
     
@@ -325,6 +349,49 @@ struct WitlyBlockingTests {
         let blocked = [Self.whatsApp, Self.instagram].map(Self.person)
         #expect(await blocking.people(blockedInWitly: blocked).places == [blocked[0]: .onlyInWitly, blocked[1]: .onlyInWitly])
         #expect(bridge.sent.isEmpty)
+    }
+    
+    @Test
+    func whoIsKnownStaysWhenTheNotesCannotBeRead() async {
+        let bridge = StandInBridge(blocked: [Self.whatsApp.id])
+        let blocking = Self.blocking([Self.whatsApp, Self.instagram], bridge)
+        let userID = Self.person(Self.whatsApp)
+        var known = await blocking.people(blockedInWitly: [])
+        #expect(known.places == [userID: .onlyInWhatsApp])
+        
+        bridge.behaviour = .silent
+        // More than once, as the page goes on reading.
+        for _ in 0..<2 {
+            known = await blocking.people(blockedInWitly: [], known: known)
+            #expect(known.places == [userID: .unchecked(appName: "WhatsApp")])
+            #expect(known.inOtherApps.map(\.id) == [userID])
+            #expect(known.uncheckedApps == ["WhatsApp", "Instagram"])
+        }
+        
+        bridge.behaviour = .confirms
+        known = await blocking.people(blockedInWitly: [], known: known)
+        #expect(known.places == [userID: .onlyInWhatsApp])
+        #expect(known.uncheckedApps.isEmpty)
+    }
+    
+    /// Nor somebody whom nobody blocked there.
+    @Test
+    func whoWasUnblockedDoesNotComeBackWithoutAnAnswer() async {
+        let bridge = StandInBridge(blocked: [Self.whatsApp.id])
+        let blocking = Self.blocking([Self.whatsApp, Self.instagram], bridge)
+        var known = await blocking.people(blockedInWitly: [Self.person(Self.instagram)])
+        #expect(known.places[Self.person(Self.instagram)] == .onlyInWitly)
+        
+        known.remove(Self.person(Self.whatsApp))
+        bridge.behaviour = .silent
+        #expect(await blocking.people(blockedInWitly: [], known: known).places.isEmpty)
+    }
+    
+    @Test
+    func onlyTheAppWithoutAnAnswerIsNamed() async {
+        let bridge = StandInBridge(.silent)
+        #expect(await Self.blocking([Self.instagram, Self.slack], bridge).people(blockedInWitly: []).uncheckedApps == ["Instagram"])
+        #expect(await Self.blocking([Self.slack], bridge).people(blockedInWitly: []).uncheckedApps.isEmpty)
     }
     
     @Test
@@ -358,6 +425,10 @@ struct WitlyBlockingTests {
         #expect(WitlyBlockPlace.fromWitly(since: nil).text == "Blocked from Witly")
         #expect(WitlyBlockPlace.fromWitly(since: StandInBridge.date).text.hasPrefix("Blocked from Witly on "))
         #expect(WitlyBlockPlace.unchecked(appName: "Instagram").text == "Couldn’t check Instagram")
+        #expect(WitlyBlockWords.unchecked([]) == nil)
+        #expect(WitlyBlockWords.unchecked(["WhatsApp"]) == "Couldn’t check WhatsApp")
+        #expect(WitlyBlockWords.unchecked(["WhatsApp", "Instagram"]) == "Couldn’t check WhatsApp and Instagram")
+        #expect(UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote == "People blocked there may be missing here.")
         #expect(WitlyBlockPlace.alsoOnWhatsApp.unblockNote == "They won’t be able to message or call you on WhatsApp.")
         
         let refused = WitlyBlockWords.onlyInWitly(isBlocked: true, appName: "Instagram")
@@ -561,6 +632,8 @@ final class StandInBridge {
         /// Not even its notes can be read.
         case silent
         case unreachable
+        /// The look at its notes takes until it is something else.
+        case waits
     }
     
     nonisolated struct Request: Equatable {
@@ -590,6 +663,9 @@ final class StandInBridge {
             return self.behaviour != .unreachable
         } notes: { roomIDs in
             self.looks += 1
+            while self.behaviour == .waits {
+                try? await Task.sleep(for: .milliseconds(1))
+            }
             if case .confirmsAtLook(let look) = self.behaviour, self.looks == look, let last = self.sent.last {
                 self.apply(last.roomID, last.isBlocked)
             }

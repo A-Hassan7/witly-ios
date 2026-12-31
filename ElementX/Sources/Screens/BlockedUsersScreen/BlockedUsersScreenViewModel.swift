@@ -128,10 +128,10 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
         
         Task {
             // WITLY SEAM (real block)
-            let isBlockedInWitly = clientProxy.ignoredUsersPublisher.value?.contains(user.id) != false
+            let isBlockedInWitly = !witlyBlocking.isOn || clientProxy.ignoredUsersPublisher.value?.contains(user.id) != false
             switch await witlyBlocking.unblock(user.id, in: state.witly.chats[user.id], isBlockedInWitly: isBlockedInWitly) {
             case .success(.done):
-                break
+                state.witly.remove(user.id)
             case .success(.onlyInWitly(let appName)):
                 let words = WitlyBlockWords.onlyInWitly(isBlocked: false, appName: appName)
                 state.bindings.alertInfo = .init(id: .error, title: words.title, message: words.message)

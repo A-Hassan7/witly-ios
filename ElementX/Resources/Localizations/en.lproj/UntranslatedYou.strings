@@ -363,6 +363,9 @@
 "screen_witly_settings_blocked_from_witly" = "Blocked from Witly";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_settings_blocked_unchecked" = "Couldn’t check %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_settings_blocked_unchecked_both" = "Couldn’t check %1$@ and %2$@";
+"screen_witly_settings_blocked_unchecked_note" = "People blocked there may be missing here.";
 "screen_witly_settings_blocked_instagram" = "Changes you make in Instagram don’t show here.";
 "screen_witly_settings_blocked_unknown" = "Unknown person";
 "screen_witly_settings_blocked_nobody" = "Nobody blocked";

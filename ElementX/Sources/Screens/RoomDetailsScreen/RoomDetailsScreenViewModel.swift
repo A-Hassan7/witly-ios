@@ -518,7 +518,8 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     
     /// Where the person is blocked, for the row and the question.
     private func updateWitlyBlock() async {
-        guard witlyBlocking.isOn, let person = state.dmRecipientInfo?.member else { return }
+        // Meanwhile Witly's own block is there already, and where else isn't known yet.
+        guard witlyBlocking.isOn, !state.isProcessingIgnoreRequest, let person = state.dmRecipientInfo?.member else { return }
         updateWitlyBlockedChat(with: person.id)
         guard person.isIgnored else {
             state.witlyBlock.place = nil

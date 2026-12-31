@@ -91,6 +91,25 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(person("Nadia", in: app).label.contains("Unblock"))
     }
     
+    /// Somebody who is only blocked in the other app is missing then, and the page says so.
+    func testAppsThatCannotBeAsked() {
+        let missing = "Couldn’t check WhatsApp and Instagram"
+        let note = "People blocked there may be missing here."
+        var app = launch("blockedInApps", ["WITLY_BRIDGE": "silent"])
+        wait(for: person("Nadia", in: app), toSay: "Couldn’t check WhatsApp")
+        XCTAssertFalse(person("Theo", in: app).exists)
+        let foot = app.staticTexts.matching(.init(format: "label CONTAINS %@ AND label CONTAINS %@", missing, note)).firstMatch
+        XCTAssertTrue(foot.exists)
+        attach(app, "unchecked")
+        
+        app = launch("blockedNobody", ["WITLY_BRIDGE": "silent"])
+        let title = app.descendants(matching: .any).matching(.init(format: "label CONTAINS %@", missing)).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any).matching(.init(format: "label CONTAINS %@", note)).firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(.init(format: "label CONTAINS 'Nobody blocked'")).firstMatch.exists)
+        attach(app, "unchecked-nobody")
+    }
+    
     // MARK: - Helpers
     
     private func blockRow(in app: XCUIApplication) -> XCUIElement {

@@ -26,7 +26,7 @@ struct WitlyBlockedPeopleScreen: View {
             if people.isEmpty {
                 empty
             } else {
-                WitlyBoardGroup(foot: context.viewState.witly.hasInstagram ? UntranslatedL10n.screenWitlySettingsBlockedInstagram : nil) {
+                WitlyBoardGroup(foot: foot) {
                     ForEach(people, id: \.id) { person in
                         WitlyBoardRow(icon: WitlySetting.blocked.icon, title: person.witlyName,
                                       note: note(for: person), value: L10n.screenBlockedUsersUnblockAlertAction,
@@ -47,11 +47,21 @@ struct WitlyBlockedPeopleScreen: View {
         return context.viewState.witly.places[person.id]?.text
     }
     
+    /// Also says if somebody may be missing.
+    private var foot: String? {
+        let people = context.viewState.witly
+        var lines = people.hasInstagram ? [UntranslatedL10n.screenWitlySettingsBlockedInstagram] : []
+        if let unchecked = WitlyBlockWords.unchecked(people.uncheckedApps) {
+            lines += [unchecked, UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote]
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+    
     /// Says that nobody is blocked only once that is known.
     @ViewBuilder
     private var empty: some View {
-        if let appName = context.viewState.witly.uncheckedApp {
-            WitlyPageHero(title: UntranslatedL10n.screenWitlySettingsBlockedUnchecked(appName)) {
+        if let unchecked = WitlyBlockWords.unchecked(context.viewState.witly.uncheckedApps) {
+            WitlyPageHero(title: unchecked, message: UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote) {
                 WitlyMascotView(.rest, size: 88, isAnimated: true)
             }
         } else if !isOn || context.viewState.witly.isRead {

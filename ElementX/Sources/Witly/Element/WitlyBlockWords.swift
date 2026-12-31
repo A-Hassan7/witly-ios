@@ -34,6 +34,15 @@ enum WitlyBlockWords {
         [L10n.screenReportContentBlockUserHint, appName.map { UntranslatedL10n.screenWitlyBlockAlso($0) }].compactMap(\.self).joined(separator: " ")
     }
     
+    /// In "Blocked people". Nil if every app could be asked.
+    static func unchecked(_ appNames: [String]) -> String? {
+        switch appNames.count {
+        case 0: nil
+        case 1: UntranslatedL10n.screenWitlySettingsBlockedUnchecked(appNames[0])
+        default: UntranslatedL10n.screenWitlySettingsBlockedUncheckedBoth(appNames[0], appNames[1])
+        }
+    }
+    
     /// When the bridge hasn't confirmed it.
     static func onlyInWitly(isBlocked: Bool, appName: String) -> (title: String, message: String) {
         if isBlocked {

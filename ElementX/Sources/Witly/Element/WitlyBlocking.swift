@@ -70,16 +70,19 @@ struct WitlyBlocking {
     
     // MARK: - Block and unblock
     
-    /// The other app first, so that Witly's own block can't hide what the bridge answers. Witly's own comes in any case.
+    /// Asks the bridge, and sets Witly's own block at once, in any case and before the wait for the bridge, as the app may be closed
+    /// meanwhile. It can't hide the answer: that is a note of the bridge's bot, and only the person is ignored.
     func block(_ userID: String, in chat: Chat?) async -> Result<Answer, ClientProxyError> {
-        var isConfirmed = true
+        var isAsked = false
         if let chat {
-            isConfirmed = await ask(chat, toBlock: true)
+            isAsked = await ask(chat, toBlock: true)
             WitlyOpenBlocks.setUnblock(chat.roomID, isOpen: false)
         }
         if case .failure(let error) = await clientProxy.ignoreUser(userID) {
             return .failure(error)
         }
+        guard let chat else { return .success(.done) }
+        let isConfirmed = isAsked ? await confirms(chat, isBlocked: true) : false
         return .success(answer(isConfirmed, chat))
     }
     
@@ -91,7 +94,8 @@ struct WitlyBlocking {
         if let chat {
             let note = await bridge.notes([chat.roomID])[chat.roomID]
             if note?.isBlocked == true || WitlyOpenBlocks.blocks.contains(chat.roomID) {
-                isConfirmed = await ask(chat, toBlock: false)
+                let isAsked = await ask(chat, toBlock: false)
+                isConfirmed = isAsked ? await confirms(chat, isBlocked: false) : false
             } else {
                 isConfirmed = note != nil
             }
@@ -108,11 +112,16 @@ struct WitlyBlocking {
         return .onlyInWitly(appName: chat.appName)
     }
     
-    /// Whether the bridge confirms it in time.
+    /// False if the request certainly didn't get out.
     private func ask(_ chat: Chat, toBlock isBlocked: Bool) async -> Bool {
-        let end = ContinuousClock.now + timeLimit
         guard await bridge.send(chat.roomID, isBlocked) else { return false }
         WitlyOpenBlocks.setBlock(chat.roomID, isOpen: isBlocked)
+        return true
+    }
+    
+    /// Whether the bridge's note says so in time.
+    private func confirms(_ chat: Chat, isBlocked: Bool) async -> Bool {
+        let end = ContinuousClock.now + timeLimit
         for wait in waits where ContinuousClock.now < end {
             try? await Task.sleep(for: wait)
             if let note = await bridge.notes([chat.roomID])[chat.roomID], note.isBlocked == isBlocked {
@@ -142,14 +151,16 @@ struct WitlyBlocking {
     }
     
     /// Everybody who is blocked, in Witly or as far as the bridges say in another app.
-    /// - Parameter known: what was found before, so that no date is asked for twice.
+    /// - Parameter known: what was found before, so that no date is asked for twice, and nobody goes from the page without an answer.
     func people(blockedInWitly userIDs: [String], known: WitlyBlockedPeople = .init()) async -> WitlyBlockedPeople {
         guard isOn else { return .init() }
         let chats = clientProxy.staticRoomSummaryProvider.roomListPublisher.value.compactMap(Chat.init)
         let notes = await bridge.notes(chats.map(\.roomID))
         
         var people = WitlyBlockedPeople(isRead: true)
-        people.uncheckedApp = chats.first { notes[$0.roomID] == nil }?.appName
+        people.uncheckedApps = [WitlyPlatformIdentity.whatsapp, .instagram].compactMap { platform in
+            chats.first { $0.platform == platform && notes[$0.roomID] == nil }?.appName
+        }
         let blockedInWitly = Set(userIDs)
         for userID in userIDs {
             people.places[userID] = .onlyInWitly
@@ -162,7 +173,8 @@ struct WitlyBlocking {
                 WitlyOpenBlocks.setUnblock(chat.roomID, isOpen: false)
             }
             let isInWitly = blockedInWitly.contains(chat.userID)
-            guard isInWitly || note?.isBlocked == true || WitlyOpenBlocks.unblocks.contains(chat.roomID) else { continue }
+            let wasInOtherApp = known.chats[chat.userID] == chat && known.places[chat.userID] != .onlyInWitly
+            guard isInWitly || note?.isBlocked == true || WitlyOpenBlocks.unblocks.contains(chat.roomID) || (note == nil && wasInOtherApp) else { continue }
             people.chats[chat.userID] = chat
             var since: Date?
             if note?.isBlocked == true, chat.platform == .instagram {
@@ -203,9 +215,10 @@ struct WitlyBlockBridge {
             guard clientProxy.homeserverReachabilityPublisher.value == .reachable,
                   let room = clientProxy.roomSummaryForIdentifier(roomID)?.room else { return false }
             do {
-                // Tried once: a second one that comes late could undo what the user did meanwhile.
+                // Tried once: a second one that comes late could undo what the user did meanwhile. Witly's own block waits for it, so
+                // not for long (in milliseconds).
                 _ = try await room.sendRaw(eventType: eventType, content: content(isBlocked: isBlocked),
-                                           requestConfigOverride: RequestConfigOverride(retryLimit: 0, timeout: nil))
+                                           requestConfigOverride: RequestConfigOverride(retryLimit: 0, timeout: 5000))
                 return true
             } catch {
                 WitlyLog.warning("block: couldn't ask the bridge: \(type(of: error))")
@@ -282,13 +295,19 @@ struct WitlyBlockedPeople {
     var places: [String: WitlyBlockPlace] = [:]
     /// By person, if unblocking them can also concern the other app.
     var chats: [String: WitlyBlocking.Chat] = [:]
-    /// One of whose chats some couldn't be asked about, so somebody may be missing.
-    var uncheckedApp: String?
+    /// Those of whose chats some couldn't be asked about, so somebody may be missing.
+    var uncheckedApps: [String] = []
     var isRead = false
     
     /// Those who are blocked in another app, or may be. They stay on the page also when Witly's own block is gone.
     var inOtherApps: [UserProfile] {
         chats.values.filter { places[$0.userID] != .onlyInWitly }.map(\.person)
+    }
+    
+    /// Takes somebody off who was unblocked everywhere, so that a later look without an answer doesn't bring them back.
+    mutating func remove(_ userID: String) {
+        places[userID] = nil
+        chats[userID] = nil
     }
     
     var hasInstagram: Bool {
