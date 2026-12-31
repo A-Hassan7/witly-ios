@@ -3831,6 +3831,7 @@
                     { "path": "WitlyInboxScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxTop.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxTopPace.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyListEnd.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPageMotion.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySearchFieldTouches.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
@@ -4110,6 +4111,7 @@
                     { "path": "WitlyRedesign.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTab.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTabs.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyWindowButtons.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
@@ -5112,6 +5114,7 @@
             { "path": "WitlyKnowsTopicsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyKnowsTraceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyKnowsWhyTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyListEndTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyLocationSharingTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyLoginWaiterTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyLookTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
