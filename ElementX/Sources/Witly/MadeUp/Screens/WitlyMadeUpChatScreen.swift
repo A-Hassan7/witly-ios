@@ -7,7 +7,7 @@
 import Foundation
 
 /// The app with the first chat open.
-final class WitlyMadeUpChatScreen: WitlyMadeUpAppScreen {
+class WitlyMadeUpChatScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "chat"
     }

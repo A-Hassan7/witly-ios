@@ -26,13 +26,28 @@ struct WitlyKnowsEditorScreen: View {
                     form
                 }
             }
-            .witlyKnowsPrivacy(lock)
+            // Each time it is there again, as the cover takes it away.
+            .onAppear { isFocused = true }
+            // Today's can have the person's name in it.
+            .witlyKnowsPrivacy(lock, title: isNewLook ? UntranslatedL10n.screenWitlyKnowsYourWords : UntranslatedL10n.screenWitlyKnowsTitle,
+                               privateTitle: isNewLook ? nil : model.editorTitle(for: editor.note), isFirstPage: true)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Cancel goes with what the cover takes away.
+                if lock.isCovered {
+                    ToolbarItem(placement: .cancellationAction) {
+                        ToolbarButton(role: .close) { model.editor = nil }
+                            .disabled(editor.isSaving)
+                    }
+                }
+            }
         }
         .interactiveDismissDisabled(editor.hasChanges)
-        .onAppear { isFocused = true }
         .onChange(of: lock.isCovered) { _, isCovered in
             // The keyboard's suggestions would show words of it in the app switcher.
-            isFocused = !isCovered
+            if isCovered {
+                isFocused = false
+            }
         }
     }
     
@@ -59,8 +74,6 @@ struct WitlyKnowsEditorScreen: View {
         .scrollDismissesKeyboard(.interactively)
         // Also behind the keyboard, which has see-through corners.
         .background { Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea() }
-        .navigationTitle(model.editorTitle(for: editor.note))
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.actionCancel) { model.editor = nil }

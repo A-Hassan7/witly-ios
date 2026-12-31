@@ -52,6 +52,7 @@
 "screen_witly_chat_crop" = "Crop";
 "screen_witly_chat_report_leave_failed_message" = "Your report was submitted successfully, but we couldn't leave the chat. Please try again.";
 "screen_witly_chat_report_leave_failed_title" = "Unable to leave chat";
+"screen_witly_chat_call_not_supported" = "This call can’t be opened in Witly.";
 "screen_witly_chat_unsupported_call" = "Unsupported call. Ask the caller to try again using the latest version of the app.";
 "screen_witly_chat_waiting_message" = "This message will be sent once you send or remove the earlier one that wasn't sent.";
 "screen_witly_chat_replaced_action" = "Jump to new chat";
@@ -155,6 +156,8 @@
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
 "screen_witly_chat_not_sent" = "Not sent";
+/* Only spoken by VoiceOver, after "No signal" or "Server unreachable". */
+"screen_witly_chat_back_online" = "Back online";
 
 /* The people of a group. */
 "screen_witly_people_search" = "Search people";

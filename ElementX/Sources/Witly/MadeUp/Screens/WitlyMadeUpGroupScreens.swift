@@ -62,6 +62,28 @@ final class WitlyMadeUpPeopleNobodyScreen: WitlyMadeUpPeopleScreen {
     }
 }
 
+/// Element's page for inviting people. Those from other apps have no ID, and those on Matrix do.
+final class WitlyMadeUpInvitePeopleScreen: WitlyMadeUpPeopleScreen {
+    override class var name: String {
+        "invitePeople"
+    }
+    
+    override var page: AnyView {
+        AnyView(group.invite())
+    }
+}
+
+/// The same after two were chosen, one from WhatsApp and one on Matrix.
+final class WitlyMadeUpInvitePeopleChosenScreen: WitlyMadeUpPeopleScreen {
+    override class var name: String {
+        "invitePeopleChosen"
+    }
+    
+    override var page: AnyView {
+        AnyView(group.invite(isChosen: true))
+    }
+}
+
 // MARK: - A person
 
 /// Opened from a group, with a chat between the two and something new in What Witly knows.
@@ -342,6 +364,28 @@ struct WitlyMadeUpGroup {
         let viewModel = RoomMembersListScreenViewModel(userSession: userSession, roomProxy: roomProxy, userIndicatorController: UserIndicatorControllerMock(),
                                                        analytics: AnalyticsServiceMock(.init()))
         return WitlyPeopleScreen(context: viewModel.context, ownUserID: roomProxy.ownUserID, query: query)
+            .modifier(WitlyMadeUpKept(objects: [viewModel]))
+    }
+    
+    func invite(isChosen: Bool = false) -> some View {
+        let ines = UserProfile(userID: "@ines:example.com", displayName: "Ines")
+        let priya = UserProfile(userID: WitlyMadeUp.priyaOnWhatsApp.id, displayName: WitlyMadeUp.priyaOnWhatsApp.name)
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.recentConversationCounterpartsReturnValue = [
+            priya,
+            .init(userID: "@whatsapp_447700900142:example.com"),
+            .init(userID: "@whatsapp_lid-1234:example.com"),
+            .init(userID: "@instagram_1001:example.com", displayName: "Robin Vale"),
+            ines,
+            .init(userID: "@omar:example.com")
+        ]
+        let viewModel = InviteUsersScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), roomType: .existingRoom(roomProxy: roomProxy),
+                                                   isSkippable: false, userDiscoveryService: UserDiscoveryServiceMock(),
+                                                   userIndicatorController: UserIndicatorControllerMock())
+        if isChosen {
+            [priya, ines].forEach { viewModel.context.send(viewAction: .toggleUser($0)) }
+        }
+        return InviteUsersScreen(context: viewModel.context)
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     

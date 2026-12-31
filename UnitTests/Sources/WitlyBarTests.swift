@@ -934,7 +934,8 @@ struct WitlyBarTests {
         try await app.openFoundChat("1")
         
         app.flow.clearRoute(animated: true)
-        #expect(!search.isShown)
+        // The page behind the chat can still appear for a moment.
+        try await waitUntil { !search.isShown }
         if milliseconds > 0 {
             try await Task.sleep(for: .milliseconds(milliseconds))
         }
@@ -1727,7 +1728,7 @@ private final class App {
 }
 
 /// Tells when everything in it has appeared too.
-private final class AppearanceController: UIHostingController<AnyView> {
+final class AppearanceController: UIHostingController<AnyView> {
     private(set) var hasAppeared = false
     
     override func viewDidAppear(_ animated: Bool) {

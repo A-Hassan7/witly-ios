@@ -76,11 +76,7 @@ final class WitlyMadeUpPersonProfileScreen: WitlyMadeUpScreen {
 }
 
 private struct WitlyMadeUpPersonInGroupView: View {
-    @State private var viewModel = RoomMemberDetailsScreenViewModel(userID: WitlyMadeUp.priya.id,
-                                                                    roomProxy: WitlyMadeUp.chats[1].roomProxy,
-                                                                    userSession: WitlyMadeUp.sessionWithPriya,
-                                                                    analytics: AnalyticsServiceMock(.init()),
-                                                                    userIndicatorController: UserIndicatorControllerMock())
+    @State private var viewModel = WitlyMadeUp.personInGroup
     
     var body: some View {
         RoomMemberDetailsScreen(context: viewModel.context)
@@ -88,7 +84,7 @@ private struct WitlyMadeUpPersonInGroupView: View {
 }
 
 private struct WitlyMadeUpPersonView: View {
-    @State private var viewModel = UserProfileScreenViewModel(userID: WitlyMadeUp.priya.id,
+    @State private var viewModel = UserProfileScreenViewModel(userID: WitlyMadeUp.priyaOnWhatsApp.id,
                                                               isPresentedModally: false,
                                                               userSession: WitlyMadeUp.sessionWithPriya,
                                                               analytics: AnalyticsServiceMock(.init()),
@@ -100,10 +96,18 @@ private struct WitlyMadeUpPersonView: View {
 }
 
 extension WitlyMadeUp {
+    static var personInGroup: RoomMemberDetailsScreenViewModel {
+        let group = chats[1]
+        let people = group.people.map { $0 == priya ? priyaOnWhatsApp : $0 }
+        let chat = Chat(id: group.id, name: group.name, platform: group.platform, people: people, messages: group.messages)
+        return .init(userID: priyaOnWhatsApp.id, roomProxy: chat.roomProxy, userSession: sessionWithPriya, analytics: AnalyticsServiceMock(.init()),
+                     userIndicatorController: UserIndicatorControllerMock())
+    }
+    
     /// Knows that the first chat is the one with Priya.
     static var sessionWithPriya: UserSessionMock {
         let clientProxy = clientProxy
-        clientProxy.profileForReturnValue = .success(.init(userID: priya.id, displayName: priya.name))
+        clientProxy.profileForClosure = { userID in .success(.init(userID: userID, displayName: priya.name)) }
         clientProxy.directRoomForUserIDReturnValue = .success(chats[0].id)
         clientProxy.roomSummaryForIdentifierClosure = { id in chats.first { $0.id == id }?.summary }
         return UserSessionMock(.init(clientProxy: clientProxy))
