@@ -1158,15 +1158,15 @@ struct WitlyBarTests {
     func theSecondTapOnAskWitlyInsteadSendsNothing() {
         let app = App()
         let conversation = app.assistant.conversation(for: .inbox)
-        let tapped = Date.now
         conversation.text = "karoke"
-        conversation.openedFromSearch(now: tapped)
-        conversation.send(now: tapped + 0.3)
-        conversation.ask("Who is waiting for me?", now: tapped + 0.3)
+        conversation.openedFromSearch()
+        conversation.send()
+        conversation.ask("Who is waiting for me?")
         #expect(conversation.entries.isEmpty)
         #expect(conversation.text == "karoke")
         
-        conversation.send(now: tapped + 1.1)
+        conversation.openedFromSearch(now: .now - 1.1)
+        conversation.send()
         #expect(!conversation.entries.isEmpty)
         #expect(conversation.text.isEmpty)
     }
@@ -1177,9 +1177,8 @@ struct WitlyBarTests {
         let app = App()
         let conversation = app.assistant.conversation(for: .inbox)
         conversation.text = "Who owes me money?"
-        let tapped = Date.now
-        app.assistant.ask("", now: tapped)
-        conversation.send(now: tapped + 0.3)
+        app.assistant.ask("")
+        conversation.send()
         #expect(conversation.entries.isEmpty)
         #expect(conversation.text == "Who owes me money?")
     }

@@ -125,7 +125,7 @@ struct WitlyInboxBarTests {
     }
     
     @Test("During a search the field stays, and the paper is behind all of it")
-    func theSearchFieldStaysDuringASearch() throws {
+    func theSearchFieldStaysDuringASearch() {
         let layout = layout(room(393), shape(0, gap: 60), gap: 60, isFieldPinned: true)
         let searching = layout.frames(width: 393, topHeight: Self.topHeight, field: 60, hasFilters: false, sign: nil)
         #expect(searching.frames[.field]?.minY == Self.topHeight)

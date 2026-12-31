@@ -42,11 +42,13 @@ struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
         let sign = room.showsSign ? shape.sign : 0
         let start = room.filtersStart(shrunk: shape.title) * beside
         
-        WitlyInboxBarLayout(travel: shape.travel, gap: gap, fieldTravel: shape.fieldTravel, isFieldPinned: isFieldPinned, compactY: room.filtersY, filtersX: start,
+        WitlyInboxBarLayout(travel: shape.travel, gap: gap, fieldTravel: shape.fieldTravel, isFieldPinned: isFieldPinned,
+                            compactY: room.filtersY, filtersX: start,
                             filtersEnd: room.end(beside: beside, sign: sign), signEnd: room.signEnd, isSignBesideFilters: room.isBesideTitle) {
             if gap > 0 {
-                // It goes behind the title.
+                // It goes behind the title and its paper, which are behind the field where that stays.
                 field
+                    .zIndex(isFieldPinned ? 1 : 0)
                     .allowsHitTesting(shape.isFieldInView)
                     .accessibilityHidden(!shape.isFieldInView)
                     .layoutValue(key: WitlyInboxBarPart.self, value: .field)
@@ -342,6 +344,7 @@ nonisolated struct WitlyInboxBarLayout: Layout {
             subviews.first { $0[WitlyInboxBarPart.self] == part }
         }
         return frames(width: width, topHeight: part(.top)?.sizeThatFits(.init(width: width, height: nil)).height ?? 0,
-                      field: part(.field)?.sizeThatFits(.init(width: width, height: nil)).height, hasFilters: part(.filters) != nil, sign: part(.sign)?.sizeThatFits(.unspecified))
+                      field: part(.field)?.sizeThatFits(.init(width: width, height: nil)).height, hasFilters: part(.filters) != nil,
+                      sign: part(.sign)?.sizeThatFits(.unspecified))
     }
 }
