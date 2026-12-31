@@ -360,7 +360,7 @@ def name_twice(change):
 
 # MARK: - Buttons
 
-@rule("steady-buttons", "250, 253, 255", only_warns=True)
+@rule("steady-buttons", "250, 253, 255")
 def steady_buttons(change):
     if not any(file.path.startswith(steady.FOLDER + "/") and "/MadeUp/" not in file.path for file in change.present(".swift")):
         return

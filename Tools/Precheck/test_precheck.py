@@ -109,6 +109,7 @@ class RuleTests(Case):
         self.assertEqual(found(sheet("WitlyThingRow()", more=row)), [(APP, 15)])
         self.assertEqual(found(sheet("Text(WitlyThingRow.name)", more=row)), [])
         self.assertEqual(found(sheet("Text(name).toolbar { " + plain + " }")), [])
+        self.assertEqual(found(sheet("Menu { " + plain + " } label: { Text(name) }")), [])
         self.assertEqual(found(sheet(plain).replace(".presentationDetents([.large])", ".padding()")), [])
         # What was there before isn't this change's.
         self.assertEqual(found(sheet(plain) + "// End\n", sheet(plain)), [])
@@ -125,10 +126,18 @@ class RuleTests(Case):
         self.assertEqual(found(page("WitlyThingButton(title: name) { viewModel.make(kind) }")), [(APP, 4)])
         self.assertEqual(found(page(send, "\n        .witlySteadyButtons()")), [])
         self.assertEqual(found(page("WitlyMainButton(title: name) { context.send(viewAction: .close) }")), [])
+        # A button of ours is steady only if it is made of one that is.
+        steady, own = "\n        .witlySteadyButtons()", "WitlyThingButton { viewModel.make(kind) }"
+        made = "struct WitlyThingButton: View {{\n    let action: () -> Void\n    var body: some View {{\n        {}(action: action) {{ Text(name) }}\n    }}\n}}\n"
+        self.assertEqual(found(page(own, steady) + made.format("Button")), [(APP, 4)])
+        self.assertEqual(found(page(own, steady) + made.format("WitlySteadyButton")), [])
         # The button is the same, but nothing around it is steady any more.
         self.assertEqual(found(page(send), page(send, "\n        .witlySteadyButtons()") ), [(APP, 4)])
     
     def test_a_rule_that_only_warns(self):
+        self.assertEqual(rules.ONLY_WARN, set())
+        rules.ONLY_WARN.add("steady-buttons")
+        self.addCleanup(rules.ONLY_WARN.clear)
         levels = {rule: level for level, (_, _, rule, _) in rules.with_levels([rules.Finding(APP, 1, "steady-buttons", ""), rules.Finding(APP, 1, "seam", "")])}
         self.assertEqual(levels, {"steady-buttons": "warning", "seam": "error"})
     
