@@ -1,0 +1,164 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import SwiftUI
+import Testing
+
+/// How the title and the filters of Chats become one bar while the list scrolls.
+struct WitlyInboxBarTests {
+    private static let topHeight: CGFloat = 60
+    /// "Chats" at 30, and "Instagram".
+    private static let chats = CGRect(x: 18, y: 6, width: 86, height: 44)
+    private static let instagram = CGRect(x: 18, y: 6, width: 150, height: 44)
+    private static let noSignal = CGSize(width: 90, height: 24)
+    private static let sign: CGFloat = 52
+    
+    // MARK: - The way
+    
+    @Test
+    func atTheTopNothingHasMoved() {
+        for offset in [0, -80] as [CGFloat] {
+            let shape = shape(offset)
+            #expect(shape.title == 0)
+            #expect(shape.filters == 0)
+            #expect(shape.travel == 0)
+            #expect(shape.beside == 0)
+            #expect(shape.sign == 0)
+        }
+    }
+    
+    @Test
+    func after58PointsItIsSlim() {
+        #expect(shape(29).title == 0.5)
+        #expect(shape(57).title < 1)
+        for offset in [58, 600] as [CGFloat] {
+            let shape = shape(offset)
+            #expect(shape.title == 1)
+            #expect(shape.filters == 1)
+            #expect(shape.travel == Self.topHeight - WitlyInboxBarRoom.lineTop)
+            #expect(shape.sign == 1)
+        }
+    }
+    
+    @Test("The search field before iOS 26 scrolls away first, and only then the filters come beside the title")
+    func theSearchFieldGoesFirst() {
+        #expect(shape(58, gap: 60).title == 1)
+        #expect(shape(58, gap: 60).filters == 0)
+        #expect(shape(58, gap: 60).travel == 58)
+        #expect(shape(114, gap: 60).filters == 1)
+        #expect(shape(114, gap: 60).travel == 114)
+    }
+    
+    @Test
+    func withReduceMotionItChangesAtOnce() {
+        #expect(shape(31, reduceMotion: true).title == 0)
+        #expect(shape(31, reduceMotion: true).travel == 0)
+        #expect(shape(32, reduceMotion: true).title == 1)
+        #expect(shape(32, reduceMotion: true).travel == Self.topHeight - WitlyInboxBarRoom.lineTop)
+        #expect(shape(40, gap: 60, reduceMotion: true).travel == 40)
+        #expect(shape(80, gap: 60, reduceMotion: true).travel == 60)
+        #expect(shape(92, gap: 60, reduceMotion: true).filters == 1)
+    }
+    
+    @Test("The filters never lie over the title", arguments: [0, 60] as [CGFloat])
+    func neverOverTheTitle(gap: CGFloat) throws {
+        let room = room(393)
+        for offset in stride(from: 0, through: 200, by: 1) as StrideThrough<CGFloat> {
+            let shape = shape(offset, gap: gap)
+            let filters = try #require(layout(room, shape, gap: gap).frames(width: 393, topHeight: Self.topHeight, hasFilters: true, sign: nil).frames[.filters])
+            let size = WitlyInboxBarRoom.titleSize - shape.title * (WitlyInboxBarRoom.titleSize - WitlyInboxBarRoom.slimTitleSize)
+            let titleEnd = Self.chats.minX + Self.chats.width * size / WitlyInboxBarRoom.titleSize
+            // The words are 36 high in their row of 44, and a filter is as high as its row.
+            let titleBottom = Self.chats.midY + size * 0.6
+            #expect(filters.minY >= titleBottom - 0.5 || filters.minX + WitlyInboxBarRoom.edge >= titleEnd, "Scrolled by \(offset)")
+        }
+    }
+    
+    // MARK: - The slim bar
+    
+    @Test
+    func theSlimBarIs53High() throws {
+        let room = room(393, sign: Self.sign)
+        let slim = layout(room, shape(300)).frames(width: 393, topHeight: Self.topHeight, hasFilters: true, sign: .init(width: Self.sign, height: 44))
+        let line = try #require(slim.frames[.line])
+        #expect(line.maxY == 53)
+        #expect(slim.frames[.back]?.maxY == line.minY)
+        
+        let filters = try #require(slim.frames[.filters])
+        // 10 after the title, and their margin before that.
+        let titleEnd = Self.chats.minX + Self.chats.width * 0.6
+        #expect(abs(filters.minX + WitlyInboxBarRoom.edge - titleEnd - 10) < 0.01)
+        let sign = try #require(slim.frames[.sign])
+        #expect(sign.maxX == 393 - WitlyInboxBarRoom.edge)
+        #expect(abs(sign.minX - filters.maxX - WitlyInboxBarRoom.beforeSign) < 0.01)
+        #expect(sign.minY == filters.minY)
+    }
+    
+    @Test
+    func atTheTopTheFiltersAreWhereTheListKeepsTheirPlace() {
+        for gap in [0, 60] as [CGFloat] {
+            let frames = layout(room(393), shape(0, gap: gap), gap: gap).frames(width: 393, topHeight: Self.topHeight, hasFilters: true, sign: nil).frames
+            #expect(frames[.filters]?.minY == Self.topHeight + gap)
+            #expect(frames[.filters]?.minX == 0)
+            #expect(frames[.filters]?.width == 393)
+        }
+    }
+    
+    // MARK: - Who gets the room
+    
+    @Test
+    func noSignalGoesBeforeTheSign() {
+        let wide = room(430, noSignal: Self.noSignal, sign: Self.sign)
+        #expect(wide.isBesideTitle)
+        #expect(wide.showsSign)
+        #expect(wide.signEnd == WitlyInboxBarRoom.edge + Self.noSignal.width + WitlyInboxBarRoom.beforeSign)
+        
+        let narrow = room(320, noSignal: Self.noSignal, sign: Self.sign)
+        #expect(narrow.isBesideTitle)
+        #expect(!narrow.showsSign)
+    }
+    
+    @Test("Without room for one filter beside the title they have a line of their own, and the sign stays")
+    func aLineOfTheirOwn() {
+        let long = CGRect(x: 18, y: 6, width: 370, height: 44)
+        let room = room(320, title: long)
+        #expect(!room.isBesideTitle)
+        #expect(room.filtersY >= Self.chats.maxY)
+        #expect(room.end(beside: 1, sign: 1) == 0)
+        #expect(self.room(393, title: long, sign: Self.sign).showsSign)
+    }
+    
+    @Test
+    func onTheNarrowestIPhoneAnAppsNameAndTheSignFit() {
+        let room = room(320, title: Self.instagram, sign: Self.sign)
+        #expect(room.isBesideTitle)
+        #expect(room.showsSign)
+    }
+    
+    /// With the accessibility text sizes.
+    @Test
+    func noSignalUnderTheTitleStaysThere() {
+        let room = room(393, noSignal: .init(width: 260, height: 60), topHeight: 126)
+        #expect(!room.isBesideTitle)
+        #expect(room.filtersY == 120)
+    }
+    
+    // MARK: - Helpers
+    
+    private func shape(_ scrolled: CGFloat, gap: CGFloat = 0, reduceMotion: Bool = false) -> WitlyInboxBarShape {
+        .init(scrolled: scrolled, topHeight: Self.topHeight, gap: gap, compactY: WitlyInboxBarRoom.lineTop, reduceMotion: reduceMotion)
+    }
+    
+    private func room(_ width: CGFloat, title: CGRect = Self.chats, noSignal: CGSize? = nil, sign: CGFloat? = nil,
+                      topHeight: CGFloat = Self.topHeight) -> WitlyInboxBarRoom {
+        .init(width: width, title: title, noSignal: noSignal, sign: sign, topHeight: topHeight)
+    }
+    
+    private func layout(_ room: WitlyInboxBarRoom, _ shape: WitlyInboxBarShape, gap: CGFloat = 0) -> WitlyInboxBarLayout {
+        .init(travel: shape.travel, gap: gap, compactY: room.filtersY, filtersX: room.filtersStart(shrunk: shape.title) * shape.beside,
+              filtersEnd: room.end(beside: shape.beside, sign: shape.sign), signEnd: room.signEnd, isSignBesideFilters: room.isBesideTitle)
+    }
+}

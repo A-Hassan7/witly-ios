@@ -254,10 +254,11 @@ final class WitlyInboxUITests: XCTestCase {
             let launched = Date.now
             let filter = app.buttons["Unread"].firstMatch
             XCTAssertTrue(filter.waitForExistence(timeout: 12))
+            let top = filter.frame.minY
             app.swipeUp()
             app.swipeUp()
             Thread.sleep(forTimeInterval: 2)
-            XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
+            XCTAssertLessThan(filter.frame.minY, top - 20, "The list has to be scrolled down")
             let before = try chatsInView(of: app)
             XCTAssertGreaterThanOrEqual(before.count, 2)
             attach(app, "\(screen)-Scrolled-Before")
@@ -270,8 +271,9 @@ final class WitlyInboxUITests: XCTestCase {
             }
             try checkStayed(before, in: app)
             attach(app, "\(screen)-Scrolled-After")
-            // Above what is in view, so it did come or go by now.
-            XCTAssertEqual(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists, comes)
+            // In the slim bar only the sign shows it.
+            XCTAssertEqual(app.buttons["witly-inbox-requests_sign"].firstMatch.exists, comes)
+            XCTAssertFalse(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists)
             
             for _ in 0..<4 {
                 app.swipeDown()
@@ -290,9 +292,10 @@ final class WitlyInboxUITests: XCTestCase {
         let launched = Date.now
         let filter = app.buttons["Unread"].firstMatch
         XCTAssertTrue(filter.waitForExistence(timeout: 12))
+        let top = filter.frame.minY
         app.swipeUp()
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
+        XCTAssertLessThan(filter.frame.minY, top - 20, "The list has to be scrolled down")
         let before = try chatsInView(of: app)
         // One is opened, and at least one more has to be there to compare.
         XCTAssertGreaterThanOrEqual(before.count, 2)

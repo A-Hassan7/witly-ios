@@ -24,6 +24,7 @@ enum WitlyInboxA11yIdentifiers {
     static let showAll = "witly-inbox-show_all"
     static let requests = "witly-inbox-requests"
     static let requestsWaiting = "witly-inbox-requests_waiting"
+    static let requestsSign = "witly-inbox-requests_sign"
     static let requestsOnly = "witly-inbox-requests_only"
     static let noSignal = "witly-inbox-no_signal"
     static let stopped = "witly-inbox-stopped"
@@ -88,6 +89,8 @@ struct WitlyInboxScreen: View {
     @State private var isAddingApp = false
     @State private var isOffline = false
     @State private var topPace = WitlyInboxTopPace()
+    /// Of the search field at the top, with the space below it.
+    @State private var searchFieldHeight: CGFloat = 60
     @State private var isOnScreen = false
     /// Tells this inbox from the one that takes its place when the phone turns.
     @State private var inboxID = UUID()
@@ -140,18 +143,12 @@ struct WitlyInboxScreen: View {
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
             .animation(.none, value: requests.requestIDs)
-            // The title is part of the list, so nothing else would keep the chats from showing behind the clock.
+            // Nothing else would keep the chats from showing behind the clock.
             .overlay(alignment: .top) {
-                Group {
-                    if isOffline {
-                        // Over the one in the list, so that it stays when the list scrolls.
-                        topWithoutSignal
-                    } else {
-                        Color.clear.frame(height: 0)
-                    }
-                }
-                .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
+                Color.clear.frame(height: 0)
+                    .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
+            .overlay(alignment: .top) { bar }
             .background { WitlyInboxPlaceView(place: place) }
             .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
@@ -209,7 +206,10 @@ struct WitlyInboxScreen: View {
             updateNewestPlatforms()
             showOpened()
         }
-        .onChange(of: context.witlySelection) { closeButtons() }
+        .onChange(of: context.witlySelection) {
+            closeButtons()
+            topPace.goToTop(isAnimated: false)
+        }
         .onChange(of: context.witlySearch, initial: true) { searchAnswer.ask(for: context.witlySearch) }
         .onReceive(listUpdates) {
             listAnswered()
@@ -236,20 +236,18 @@ struct WitlyInboxScreen: View {
     
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            top
-                .opacity(isOffline ? 0 : 1)
-                .accessibilityHidden(isOffline)
+            // The place of what `bar` shows over it.
+            top.hidden()
             
             if context.viewState.roomListMode == .rooms {
                 if hasSearchField {
                     WitlyInboxSearchField(text: $context.witlySearch)
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.bottom, 16)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchFieldHeight = $0 }
                 }
                 if !isSearching {
-                    WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
-                                        startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
-                        .padding(.bottom, 10)
+                    Color.clear.frame(height: WitlyInboxBarLayout.rowHeight)
                     notices
                 }
             }
@@ -265,10 +263,18 @@ struct WitlyInboxScreen: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
-    /// Over the one in the list, which keeps the same place for it.
-    private var topWithoutSignal: some View {
-        WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: .shown, mediaProvider: context.mediaProvider,
-                      onShowRequests: onShowRequests)
+    /// The title, what waits, "No signal" and the filters, over the list, which keeps the same place for them.
+    private var bar: some View {
+        let hasFilters = context.viewState.roomListMode == .rooms && !isSearching
+        return WitlyInboxBar(topPace: topPace, waiting: topPace.content.waiting, hasFilters: hasFilters, gap: hasFilters && hasSearchField ? searchFieldHeight : 0,
+                             hasNoSignal: isOffline, onShowRequests: onShowRequests) { shrunk, onTitleFrame in
+            WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: isOffline ? .shown : topPace.content.isOffline ? .place : .none,
+                          mediaProvider: context.mediaProvider, shrunk: shrunk, onTitleFrame: onTitleFrame,
+                          onTapTitle: { topPace.goToTop(isAnimated: true) }, onShowRequests: onShowRequests)
+        } filters: {
+            WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
+                                startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
+        }
     }
     
     /// What the top is to show, once it may change.

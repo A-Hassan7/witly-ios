@@ -21,13 +21,24 @@ struct WitlyInboxTop: View {
     let waiting: WitlyWaitingRequests?
     var noSignal = NoSignal.none
     let mediaProvider: MediaProviderProtocol?
+    /// From 0 to 1, how far the title has shrunk while the list scrolls.
+    var shrunk: CGFloat = 0
+    var onTitleFrame: (CGRect) -> Void = { _ in }
+    /// A tap on the title.
+    var onTapTitle: () -> Void = { }
     var onTitleHeight: (CGFloat) -> Void = { _ in }
     let onShowRequests: () -> Void
+    
+    /// The sign in the slim bar takes its place.
+    private var fadesWithTitle: WitlyFadesWithTitle {
+        .init(opacity: max(0, 1 - shrunk * 4))
+    }
     
     var body: some View {
         WitlyInboxTopLayout(isStacked: dynamicTypeSize.isAccessibilitySize) {
             Text(title)
-                .font(WitlyTokens.Fonts.pageTitle)
+                // It stays between 30 and 18, also with large text.
+                .font(.system(size: WitlyInboxBarRoom.titleSize, weight: .bold))
                 .foregroundStyle(WitlyTokens.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -36,11 +47,17 @@ struct WitlyInboxTop: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onTitleHeight($0) }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyInboxBarSpace.name)) } action: { onTitleFrame($0) }
+                .contentShape(.rect)
+                .onTapGesture(perform: onTapTitle)
+                .scaleEffect(1 - shrunk * (1 - WitlyInboxBarRoom.slimTitleSize / WitlyInboxBarRoom.titleSize), anchor: .leading)
             if let waiting {
                 WitlyWaitingRequestsButton(waiting: waiting, isBesideTitle: true, mediaProvider: mediaProvider, action: onShowRequests)
+                    .modifier(fadesWithTitle)
                     .layoutValue(key: WitlyInboxTopPart.self, value: .beside)
                     .transition(.opacity)
                 WitlyWaitingRequestsButton(waiting: waiting, isBesideTitle: false, mediaProvider: mediaProvider, action: onShowRequests)
+                    .modifier(fadesWithTitle)
                     .layoutValue(key: WitlyInboxTopPart.self, value: .line)
                     .transition(.opacity)
             }
@@ -67,6 +84,17 @@ struct WitlyInboxTop: View {
     
     static let paddingTop: CGFloat = 6
     static let paddingBottom: CGFloat = 10
+}
+
+private struct WitlyFadesWithTitle: ViewModifier {
+    let opacity: CGFloat
+    
+    func body(content: Content) -> some View {
+        content
+            .opacity(opacity)
+            .allowsHitTesting(opacity > 0.5)
+            .accessibilityHidden(opacity <= 0.5)
+    }
 }
 
 /// "2 requests", with their pictures if there is room beside the title. In a place without any width it is nothing.

@@ -314,6 +314,27 @@ struct WitlyInboxTopPaceTests {
         #expect(scrollView.contentOffset.y == 0)
     }
     
+    @Test("The slim bar follows the list, and nothing is drawn again far down or while it is pulled")
+    func howFarItIsScrolled() {
+        start(nothing)
+        for (offset, scrolled) in [(20, 20), (-40, 0), (300, 300), (900, 600), (5000, 600), (0, 0)] as [(CGFloat, CGFloat)] {
+            scrollView.contentOffset.y = offset
+            pace.listMoved()
+            #expect(pace.scrolled == scrolled)
+        }
+    }
+    
+    @Test
+    func aTapOnTheTitleGoesToTheTop() {
+        start(nothing)
+        scrollView.contentInset.top = 50
+        scrollView.contentOffset.y = 900
+        pace.goToTop(isAnimated: false)
+        #expect(scrollView.contentOffset.y == -scrollView.adjustedContentInset.top)
+        pace.listMoved()
+        #expect(pace.scrolled == 0)
+    }
+    
     /// It may not be laid out before that, however long the chat is open.
     @Test
     func behindAnOpenChatAListThatIsScrolledDownWaits() async throws {
