@@ -367,7 +367,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         guard state.phase == .pairing, let loginId, let stepId = currentStep?.stepId else { return }
         let txnId = currentStep?.txnId
         let login = whatsAppLogin
-        let waiter = makeLoginWaiter()
+        let waiter = currentLoginWaiter()
         pairingTask?.cancel()
         pairingTask = Task { [weak self] in
             let result: Result<LoginStep?, Error>
@@ -398,7 +398,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
-    private func makeLoginWaiter() -> WitlyLoginWaiter {
+    /// One for all waits of an attempt, so that its pauses and limits go on when the bridge answers with a step
+    /// to wait for again. `beginAttempt()` drops it.
+    private func currentLoginWaiter() -> WitlyLoginWaiter {
+        if let loginWaiter {
+            return loginWaiter
+        }
         let waiter = WitlyLoginWaiter(timing: loginWaitTiming, now: now)
         loginWaiter = waiter
         return waiter
@@ -808,7 +813,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     /// takes Witly out of the foreground, which breaks the request off: `WitlyLoginWaiter` repeats it.
     private func waitForInstagramApproval(_ wait: WitlyLoginWait, generation: Int) {
         let login = instagramLogin
-        let waiter = makeLoginWaiter()
+        let waiter = currentLoginWaiter()
         pairingTask?.cancel()
         pairingTask = Task { [weak self] in
             let result: Result<WitlyLoginProgress?, Error>

@@ -14,17 +14,21 @@ import Foundation
 /// step that is already running. It never starts a second login. If the bridge has moved on by one step in the
 /// meantime, the step's `txnId` in the request makes it answer with the step it is at now.
 ///
-/// One waiter is for one wait. Cancelling the task that awaits `answer` ends it.
+/// One waiter is for one login attempt, whose waits follow each other: the pauses and limits go on from one to
+/// the next. That matters when Instagram asks for two approvals in a row. Both steps have the same ID, so the
+/// bridge can answer a repeated request at once, with the step it is still at, instead of waiting.
+/// Cancelling the task that awaits `answer` ends it.
 final class WitlyLoginWaiter {
     nonisolated struct Timing: Sendable {
         /// As long as the bridge keeps a login (`loginTimeout` in mautrix-go's `provisioninglogin.go`).
         var limit: TimeInterval = 30 * 60
-        /// The pause before asking again. It doubles with every quick failure, up to `longestPause`.
+        /// The pause before asking again. It doubles with every quick failure or answer, up to `longestPause`.
         var firstPause: TimeInterval = 1
         var longestPause: TimeInterval = 10
         /// A request that lasted this long was really waiting, so the next pause is short again.
         var realWait: TimeInterval = 30
-        /// Quick failures of the server in a row before giving up. A missing connection has no such limit.
+        /// Quick failures of the server, without a real wait between them, before giving up. A missing connection
+        /// has no such limit.
         var serverFailures = 10
         /// How often, and how many times, to look whether a login that is gone had finished. Together a bit
         /// more than the 30 seconds in which the backend notices a login nobody told it about.
@@ -37,7 +41,11 @@ final class WitlyLoginWaiter {
     private let timing: Timing
     private let now: @Sendable () -> Date
     
+    private var startedAt: Date?
     private var askedAt: Date
+    private var pause: TimeInterval
+    private var serverFailures = 0
+    private var needsPause = false
     private var cancelRequest: (() -> Void)?
     private var cancelPause: (() -> Void)?
     private var isAskingAgain = false
@@ -46,6 +54,7 @@ final class WitlyLoginWaiter {
         self.timing = timing
         self.now = now
         askedAt = now()
+        pause = timing.firstPause
     }
     
     /// Sends `request` until it is answered, the login really failed, or its time is over.
@@ -54,14 +63,29 @@ final class WitlyLoginWaiter {
     /// Then only `status` can tell.
     func answer<Answer: Sendable>(to request: @escaping @Sendable () async throws -> Answer,
                                   status: @escaping @Sendable () async throws -> BridgeStatusResponse) async throws -> Answer? {
-        let startedAt = now()
-        var pause = timing.firstPause
-        var serverFailures = 0
+        let startedAt = startedAt ?? now()
+        self.startedAt = startedAt
         
         while true {
+            if needsPause {
+                needsPause = false
+                await wait(for: pause)
+                try Task.checkCancellation()
+                pause = min(pause * 2, timing.longestPause)
+            }
+            guard now().timeIntervalSince(startedAt) < timing.limit else {
+                if try await hasFinished(status, checks: 1) {
+                    return nil
+                }
+                throw AGChatAPIError(status: -1, detail: "The login took too long", code: "FI.MAU.BRIDGE.LOGIN_TIMED_OUT")
+            }
+            
             askedAt = now()
             do {
-                return try await send(request)
+                let answer = try await send(request)
+                // If the answer is a step to wait for again, that is asked for at once only after a real wait.
+                needsPause = !resetAfterRealWait()
+                return answer
             } catch {
                 try Task.checkCancellation()
                 
@@ -74,24 +98,12 @@ final class WitlyLoginWaiter {
                         }
                         throw error
                     }
-                    if now().timeIntervalSince(askedAt) >= timing.realWait {
-                        pause = timing.firstPause
-                        serverFailures = 0
-                    }
+                    resetAfterRealWait()
                     if interruption == .server {
                         serverFailures += 1
                         guard serverFailures < timing.serverFailures else { throw error }
                     }
-                    await wait(for: pause)
-                    try Task.checkCancellation()
-                    pause = min(pause * 2, timing.longestPause)
-                }
-                
-                guard now().timeIntervalSince(startedAt) < timing.limit else {
-                    if try await hasFinished(status, checks: 1) {
-                        return nil
-                    }
-                    throw AGChatAPIError(status: -1, detail: "The login took too long", code: "FI.MAU.BRIDGE.LOGIN_TIMED_OUT")
+                    needsPause = true
                 }
                 WitlyLog.info("A login's waiting request broke off, asking again")
             }
@@ -129,6 +141,15 @@ final class WitlyLoginWaiter {
                 return nil
             }
         }
+    }
+    
+    /// Whether the last request really waited. Then the pause and the count of failures start again.
+    @discardableResult
+    private func resetAfterRealWait() -> Bool {
+        guard now().timeIntervalSince(askedAt) >= timing.realWait else { return false }
+        pause = timing.firstPause
+        serverFailures = 0
+        return true
     }
     
     private static func isCancellation(_ error: Error) -> Bool {
