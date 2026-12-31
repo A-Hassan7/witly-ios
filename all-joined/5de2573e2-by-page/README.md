@@ -195,3 +195,22 @@ All nine movements one after the other: opening, a message comes in, first lette
 **pill three**
 
 <img src="12-pill-three-Light.png" width="300"> <img src="12-pill-three-Dark.png" width="300">
+
+## The page Make and Stop making, from 282 at 011ac8c45
+
+**make page making**
+
+<img src="14-282-make-page-making-Light.png" width="300"> <img src="14-282-make-page-making-Dark.png" width="300">
+
+**make page photo**
+
+<img src="14-282-make-page-photo-Light.png" width="300"> <img src="14-282-make-page-photo-Dark.png" width="300">
+
+**make page not stopped**
+
+<img src="14-282-make-page-not-stopped-Light.png" width="300"> <img src="14-282-make-page-not-stopped-Dark.png" width="300">
+
+**make sheet could not stop**
+
+<img src="14-282-make-sheet-could-not-stop-Light.png" width="300"> <img src="14-282-make-sheet-could-not-stop-Dark.png" width="300">
+
