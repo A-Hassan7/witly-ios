@@ -393,7 +393,7 @@ def name_twice(change):
 
 # MARK: - Buttons
 
-@rule("steady-buttons", "250, 253, 255", only_warns=True)
+@rule("steady-buttons", "250, 253, 255")
 def steady_buttons(change):
     if not any(file.path.startswith(steady.FOLDER + "/") and "/MadeUp/" not in file.path for file in change.present(".swift")):
         return
@@ -414,6 +414,24 @@ def steady_buttons(change):
             yield button.path, first, "A slow drag that starts on this `{}` presses it, and it sends something or costs credits. {}".format(button.button, fix)
         else:
             yield button.path, first, "A slow scroll in this sheet presses the `{}` it starts on. {}".format(button.button, fix)
+
+
+@rule("takes-pulls", "255, 275", only_warns=True)
+def takes_pulls(change):
+    if not any(file.path.startswith(steady.FOLDER + "/") and "/MadeUp/" not in file.path for file in change.present(".swift")):
+        return
+    for part in steady.beside_what_scrolls(change):
+        file = change.files.get(part.path)
+        if not file:
+            continue
+        text = change.text(part.path)
+        lines = [*range(line_at(text, part.position), line_at(text, part.end) + 1), *(line_at(text, at) for at in part.scrolls)]
+        if not any(line in file.added for line in lines) and not any("TakesPulls(" in line for line in file.removed):
+            continue
+        yield part.path, lines[0], (
+            "This stays in place in a sheet beside what scrolls, so a finger on it pulls at the sheet itself. At full height one slow pull there can stop the app for good on "
+            "an iPhone SE with iOS 27.3. Put `.witlyTakesPulls()` on it, after `.witlySteadyButtons()` if it has buttons (`Common/WitlyTakesPulls.swift`), and add a slow drag "
+            "that starts on it to `WitlySheetHeightUITests`. A sheet that never has its full height doesn't need it: then say so with `precheck:ignore`.")
 
 
 # MARK: - The project
@@ -577,16 +595,24 @@ def seam(change):
     row = re.compile(r"\|\s*(\d+[a-z]?)\s*(?:\(([^)|]*)\))?[^|]*\|")
     # Together with what the base has by now, as another pull request may have taken the number.
     tip = git("show", change.base_name + ":PATCHES.md", root=change.root, check=False)
+    
+    def numbered(text):
+        return [(match[1], match[2]) for match in map(row.match, text.splitlines()) if match]
+    
+    # A row without a name may get one, if it is the row that this branch started with and still the only one of its number.
+    ours = [number for number, _ in numbered(patches)]
+    nameless = {number for number, name in numbered(change.base_text("PATCHES.md")) if name is None and ours.count(number) == 1}
     for text, is_ours in ((tip, False), (patches, True)):
         for number, line in enumerate(text.splitlines(), 1):
             match = row.match(line)
             if not match:
                 continue
             taken = rows.setdefault(match[1], (match[2], number if is_ours else None))
-            other = taken[0] != match[2] or is_ours and taken[1] not in (None, number)
+            is_named_now = taken[0] is None and match[1] in nameless
+            other = taken[0] != match[2] and not is_named_now or is_ours and taken[1] not in (None, number)
             if is_ours and other and number in changed.added:
-                yield "PATCHES.md", number, ("Seam number {} is taken by “{}”. Take the next free number at the moment of the last merge of the base, and use the name, "
-                                             "not the number, everywhere else, so that only this row has to change.".format(match[1], taken[0]))
+                yield "PATCHES.md", number, ("Seam number {} is taken by {}. Take the next free number at the moment of the last merge of the base, and use the name, "
+                                             "not the number, everywhere else, so that only this row has to change.".format(match[1], "“{}”".format(taken[0]) if taken[0] else "a row without a name"))
             if is_ours and taken[1] is None:
                 rows[match[1]] = (taken[0], number)
 

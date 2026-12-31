@@ -1,5 +1,6 @@
 """python3 Tools/Precheck/test_precheck.py"""
 
+import argparse
 import contextlib
 import datetime
 import io
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -111,6 +113,7 @@ class RuleTests(Case):
         self.assertEqual(found(sheet("WitlyThingRow()", more=row)), [(APP, 15)])
         self.assertEqual(found(sheet("Text(WitlyThingRow.name)", more=row)), [])
         self.assertEqual(found(sheet("Text(name).toolbar { " + plain + " }")), [])
+        self.assertEqual(found(sheet("Menu { " + plain + " } label: { Text(name) }")), [])
         self.assertEqual(found(sheet(plain).replace(".presentationDetents([.large])", ".padding()")), [])
         # What was there before isn't this change's.
         self.assertEqual(found(sheet(plain) + "// End\n", sheet(plain)), [])
@@ -128,10 +131,49 @@ class RuleTests(Case):
         self.assertEqual(found(page(send, "\n        .witlySteadyButtons()")), [])
         self.assertEqual(found(page(send, "\n        .witlySteadyButtons(hasSwitch: true)")), [])
         self.assertEqual(found(page("WitlyMainButton(title: name) { context.send(viewAction: .close) }")), [])
+        # A button of ours is steady only if it is made of one that is.
+        steady, own = "\n        .witlySteadyButtons()", "WitlyThingButton { viewModel.make(kind) }"
+        made = "struct WitlyThingButton: View {{\n    let action: () -> Void\n    var body: some View {{\n        {}(action: action) {{ Text(name) }}\n    }}\n}}\n"
+        self.assertEqual(found(page(own, steady) + made.format("Button")), [(APP, 4)])
+        self.assertEqual(found(page(own, steady) + made.format("WitlySteadyButton")), [])
         # The button is the same, but nothing around it is steady any more.
         self.assertEqual(found(page(send), page(send, "\n        .witlySteadyButtons()") ), [(APP, 4)])
     
+    def test_takes_pulls(self):
+        def sheet(above, content="ScrollView { rows }", after=".presentationDetents([.large])", more=""):
+            return ("struct WitlyThing: View {\n    var body: some View {\n        VStack(spacing: 0) {\n            " + above + "\n            " + content +
+                    "\n        }\n        " + after + "\n    }\n" + more + "}\n")
+        
+        def found(text, before=None):
+            return self.found("takes-pulls", {APP: before} if before else {}, {APP: text})
+        
+        header = "WitlySheetHeader(title: name) { dismiss() }"
+        self.assertEqual(found(sheet(header)), [(APP, 4)])
+        self.assertEqual(found(sheet(header + "\n                .witlyTakesPulls()")), [])
+        self.assertEqual(found(sheet(header + ".witlyTakesPulls(isFull)")), [])
+        self.assertEqual(found(sheet("if isNew {\n                " + header + "\n            }")), [(APP, 5)])
+        self.assertEqual(found(sheet("// precheck:ignore takes-pulls: never higher than half the screen\n            " + header)), [])
+        # What scrolls can have a name, and be a list.
+        rows = "    private var rows: some View {\n        List(names) { Text($0) }\n    }\n"
+        self.assertEqual(found(sheet(header, "rows", more=rows)), [(APP, 4)])
+        self.assertEqual(found(sheet(header, "rows")), [])
+        # Not on a page, beside what goes sideways, or where all of it scrolls.
+        self.assertEqual(found(sheet(header, after=".padding()")), [])
+        self.assertEqual(found(sheet(header, "ScrollView(.horizontal) { rows }")), [])
+        self.assertEqual(found(sheet(header).replace("VStack(spacing: 0) {", "ScrollView { VStack(spacing: 0) {").replace("\n        }\n", "\n        } }\n")), [])
+        self.assertEqual(found(sheet("Spacer()")), [])
+        # Buttons at the lower edge.
+        self.assertEqual(found(sheet("Spacer()", after=".safeAreaInset(edge: .bottom) { buttons }\n        .presentationDetents([.large])")), [(APP, 7)])
+        self.assertEqual(found(sheet("Spacer()", after=".safeAreaInset(edge: .bottom) { buttons.witlyTakesPulls() }\n        .presentationDetents([.large])")), [])
+        # What was there before isn't this change's, unless it took pulls or what scrolls is new.
+        self.assertEqual(found(sheet(header) + "// End\n", sheet(header)), [])
+        self.assertEqual(found(sheet(header), sheet(header + ".witlyTakesPulls()")), [(APP, 4)])
+        self.assertEqual(found(sheet(header), sheet(header, "rows")), [(APP, 4)])
+    
     def test_a_rule_that_only_warns(self):
+        self.assertEqual(rules.ONLY_WARN, {"takes-pulls"})
+        rules.ONLY_WARN.add("steady-buttons")
+        self.addCleanup(rules.ONLY_WARN.discard, "steady-buttons")
         levels = {rule: level for level, (_, _, rule, _) in rules.with_levels([rules.Finding(APP, 1, "steady-buttons", ""), rules.Finding(APP, 1, "seam", "")])}
         self.assertEqual(levels, {"steady-buttons": "warning", "seam": "error"})
     
@@ -219,6 +261,20 @@ class RuleTests(Case):
         self.assertEqual(self.found("seam", {"PATCHES.md": row}, {"PATCHES.md": row + "| 7 (tabs) | `Room.swift` | x |\n"}), [("PATCHES.md", 2)])
         self.assertEqual(self.found("seam", {"PATCHES.md": row}, {"PATCHES.md": row + "| 8 (tabs) | `Room.swift` | x |\n"}), [])
         self.assertEqual(self.found("seam", {"PATCHES.md": row}, {"PATCHES.md": "| 7 (bar) | `Room.swift` | more |\n"}), [])
+        # A row that has no name yet may get one. A second row of its number may not, wherever it is.
+        nameless = "| 7 | `Room.swift` | x |\n"
+        self.assertEqual(self.found("seam", {"PATCHES.md": nameless}, {"PATCHES.md": row}), [])
+        self.assertEqual(self.found("seam", {"PATCHES.md": nameless}, {"PATCHES.md": nameless + row}), [("PATCHES.md", 2)])
+        self.assertEqual(self.found("seam", {"PATCHES.md": nameless}, {"PATCHES.md": row + nameless}), [("PATCHES.md", 1)])
+        # The base got the row without a name only after the branch began, so it is another one.
+        change = self.change({"PATCHES.md": "x\n"}, {"PATCHES.md": "x\n" + row})
+        for command in (["checkout", "-q", "base"], ["commit", "-q", "-am", "Row"], ["checkout", "-q", "branch"]):
+            if command[0] == "commit":
+                (change.root / "PATCHES.md").write_text("x\n" + nameless)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", *command], cwd=change.root, check=True)
+        found = rules.check(Change(change.root, "base"), only=["seam"])
+        self.assertEqual([finding.line for finding in found], [2])
+        self.assertIn("a row without a name", found[0].message)
     
     def test_docs(self):
         long = {APP: "a()\n" * 50}
@@ -261,10 +317,12 @@ class KindTests(Case):
     RISKY = ["Services/" + name for name in (
         "UserSession/UserSessionStore", "UserSession/UserSessionManager", "UserSession/RestorationToken", "UserSession/SessionDirectories", "Client/ClientFactory",
         "Client/ClientProxy", "Timeline/TimelineController/TimelineController", "Room/JoinedRoomProxy", "Keychain/KeychainController")] + [
-        "Screens/Timeline/TimelineInteractionHandler", "Screens/Onboarding/IdentityConfirmationScreen/IdentityConfirmationScreenViewModel"] + ["Witly/" + name for name in (
+        "Screens/Timeline/TimelineInteractionHandler", "Screens/BlockedUsersScreen/BlockedUsersScreenViewModel",
+        "Screens/DeclineAndBlockScreen/DeclineAndBlockScreenViewModel", "Screens/ManageRoomMemberSheet/ManageRoomMemberSheetViewModel",
+        "Screens/KnockRequestsListScreen/KnockRequestsListScreenViewModel", "Screens/Onboarding/IdentityConfirmationScreen/IdentityConfirmationScreenViewModel"] + ["Witly/" + name for name in (
         "Services/SupabaseOAuthPresenter", "Services/AGChatAPIClient", "Services/WitlyInstallationSessionProvisioning", "Element/WitlyMissingIdentityRepair",
         "Element/WitlyInstallationCredentialStore", "Element/WitlyMatrix4SDefaultKeyRemoteProbe", "Ask/WitlyAssistant", "Settings/WitlyAccountManagementScreenViewModel",
-        "Create/WitlyCreationService", "Create/WitlyCreationStore")]
+        "You/WitlyBlockedPeopleScreen", "Groups/WitlyPersonModel", "Groups/View/WitlyJoinRequestsScreen", "Requests/WitlyRequests", "Create/WitlyCreationService", "Create/WitlyCreationStore")]
     
     def test_risky_by_path(self):
         before = {"ElementX/Sources/{}.swift".format(name): "if a { b() }\n" for name in self.RISKY}
@@ -277,11 +335,13 @@ class KindTests(Case):
             self.assertFalse(kinds.is_shared(reasons))
     
     def test_risky_by_what_the_file_says(self):
-        for word in ("credits.isUsedUp", "delete(id)", "canDeleteAccount", "session.signOut()", "actions.send(file)", "recoveryCode", "appLockService", "accessToken", "draft.make(in: store)", "sendTitle", "Button(role: .destructive)"):
+        for word in ("credits.isUsedUp", "delete(id)", "canDeleteAccount", "session.signOut()", "actions.send(file)", "recoveryCode", "appLockService", "accessToken", "banUser(id)", "model.ban(person)", "kickUser(id)", "ignoreUser(id)", "unblock(person)", "declineInvitation()", "onDecline", "isIgnored", "draft.make(in: store)", "sendTitle", "Button(role: .destructive)"):
             before = "func a() {{\n    {}\n}}\nfunc b() {{\n    if a { c() }\n}}\n".replace("{{", "{").replace("}}", "}").replace("{}", word)
             self.assertEqual(self.kind({APP: before}, {APP: before.replace("if a", "if !a")}), kinds.SHARED_OR_RISKY, word)
             # Also when the change takes it away.
             self.assertEqual(self.kind({APP: before}, {APP: before.replace(word, "d()")}), kinds.SHARED_OR_RISKY, word)
+        for word in ("banner.show()", "blockquote", "DispatchQueue.main.async(execute: block)", "bandwidth"):
+            self.assertEqual(self.kind({APP: word + "\na()\n"}, {APP: word + "\nb()\n"}), kinds.SMALL, word)
         self.assertEqual(self.kind({APP: "// About credits\na()\n"}, {APP: "// About credits\nb()\n"}), kinds.SMALL)
         change = self.change({"ElementX/Sources/Witly/Brand/A.swift": "a()\n"}, {"ElementX/Sources/Witly/Brand/A.swift": "b()\n"})
         self.assertNotIn("Xcode Cloud", kinds.next_step(*kinds.classify(change)))
@@ -381,6 +441,27 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(len(runs), 6)
         table = numbers.table(runs, {1: datetime.datetime(2026, 12, 29, tzinfo=datetime.timezone.utc)})
         self.assertEqual(table.splitlines()[-1], "| 2026-W53 | 1 | 2.0 | 1.0 | 120.0 | 15.0 (20.0) |")
+    
+    def test_joined_run_counts_once(self):
+        def comment(number, *lines):
+            return {"author_association": "OWNER", "issue_url": "https://api.github.com/repos/a/b/issues/{}".format(number), "body": numbers.TITLE + "\n" + "\n".join(lines)}
+        
+        start = datetime.datetime(2026, 12, 28, 10, 0, tzinfo=datetime.timezone.utc).timestamp()
+        joined = numbers.line("1a2b3c4d5e6f", "full", start, start + 80 * 60, "passed")
+        alone = numbers.line("1a2b3c4d5e6f", "full", start + 6000, start + 6000 + 40 * 60, "passed")
+        runs = list(numbers.runs_in([comment(1, joined), comment(2, joined, alone), comment(3, joined), comment(4, joined)]))
+        day = datetime.datetime(2026, 12, 29, tzinfo=datetime.timezone.utc)
+        # One run of 80 minutes for four, and one of 40 for one of them: 2 runs and 120 minutes over 4.
+        self.assertEqual(numbers.table(runs, {1: day, 2: day, 3: day, 4: day}).splitlines()[-1], "| 2026-W53 | 4 | 0.5 | 0.0 | 30.0 | - (-) |")
+        # The ones that are still open keep their share.
+        self.assertEqual(numbers.table(runs, {1: day}).splitlines()[-1], "| 2026-W53 | 1 | 0.2 | 0.0 | 20.0 | - (-) |")
+    
+    def test_record_leaves_the_same_line_in_each(self):
+        left = []
+        with mock.patch.object(numbers, "leave_line", lambda number, text: left.append((number, text))):
+            numbers.record(argparse.Namespace(pr=[243, 248, 243], kind="full", head="1a2b3c4d5e6f", start="2026-12-31T14:05Z", end="2026-12-31T15:10Z", result="passed"))
+        self.assertEqual([number for number, _ in left], [243, 248])
+        self.assertEqual(len({text for _, text in left}), 1)
 
 
 if __name__ == "__main__":

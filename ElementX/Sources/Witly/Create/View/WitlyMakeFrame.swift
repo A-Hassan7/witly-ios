@@ -33,24 +33,6 @@ extension EnvironmentValues {
     @Entry var witlyMakeRoom = WitlyMakeRoom()
 }
 
-extension View {
-    /// For what stays where it is in a sheet, beside something that scrolls. A finger that pulls here scrolls it, and it stays in its place all
-    /// the same. Without this the finger pulls at the sheet itself. A sheet of full height then goes up over the status bar, and on an iPhone SE
-    /// with iOS 27.3 one slow pull stopped the app for good. Pulling down moves the sheet as before.
-    func witlyTakesPulls() -> some View {
-        ScrollView {
-            VStack(spacing: 0) { self }.visualEffect { content, geometry in
-                content.offset(y: -geometry.frame(in: .scrollView(axis: .vertical)).minY)
-            }
-        }
-        // It has to bounce, as all of it fits. Only what scrolls takes the finger.
-        .scrollBounceBehavior(.automatic)
-        .scrollDismissesKeyboard(.never)
-        // As high as what is in it.
-        .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 /// A page of the Make sheet: its title and what is below the form stay where they are, and only what is between them scrolls. With the
 /// largest text, and on an iPhone on its side, nothing would be left between them, so there all of it scrolls.
 struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {

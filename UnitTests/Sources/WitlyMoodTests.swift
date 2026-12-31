@@ -1494,6 +1494,15 @@ extension WitlyMoodTests {
         }
     }
     
+    /// The card's place on the screen, at the usual text size.
+    private func showArea(of viewModel: WitlyRoomSuggestionsViewModel, _ card: WitlyIdeaCard) throws -> UIWindow {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            .environment(\.dynamicTypeSize, .large))
+        window.isHidden = false
+        return window
+    }
+    
     /// One more idea, until its credits are counted.
     private func oneMore(_ number: Int, in viewModel: WitlyRoomSuggestionsViewModel, _ balance: Balance) async throws {
         clock.now += 1
@@ -1587,6 +1596,144 @@ extension WitlyMoodTests {
         #expect(viewModel.isIdeaShowing)
         viewModel.cardIsThere()
         #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Without room for it when the credits are counted it isn't lost: it comes once there is room")
+    func lowOnceThereIsRoom() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        // Enough for the card, which needs about 66, but not for the line above it too.
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(viewModel.isIdeaShowing)
+        #expect(!card.saysCreditsAreLow)
+        
+        card.roomHeight = 700
+        try await waitUntil { card.saysCreditsAreLow }
+        #expect(card.isLowCreditsLineThere)
+        #expect(balance.loads == 1)
+        
+        // Still once a day at most.
+        card.putLowCreditsAway()
+        card.roomHeight = 160
+        try await Task.sleep(for: .milliseconds(100))
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+    }
+    
+    @Test("A balance that falls without a reply says nothing, whatever the room does, and the next reply still can")
+    func lowWithoutAReply() async throws {
+        let balance = Balance(2_000_000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        // Not enough for the card, so the idea waits.
+        card.roomHeight = 100
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && card.isUp && card.isWaiting }
+        #expect(!viewModel.isCardUp)
+        
+        // A card that comes says it for any low balance. It no longer waits once it has had its turn, and only then may the balance fall.
+        card.roomHeight = 700
+        try await waitUntil { viewModel.isCardUp && !card.isWaiting }
+        #expect(!card.saysCreditsAreLow)
+        
+        // As after a question to Ask Witly, or when a picture is ready.
+        balance.remaining = 12000
+        await viewModel.assistant.credits.refresh()
+        #expect(viewModel.assistant.credits.isNearlyUsedUp)
+        for height in [CGFloat(700), 160, 700] {
+            card.roomHeight = height
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(!card.saysCreditsAreLow)
+        }
+        
+        try await oneMore(1, in: viewModel, balance)
+        #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Room that comes while the chat is covered doesn't use it up, and the next reply can still say it", arguments: [true, false])
+    func lowWhileCovered(isBySheet: Bool) async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        try await Task.sleep(for: .milliseconds(100))
+        
+        if isBySheet {
+            card.lively.isCovered = { true }
+        } else {
+            card.appeared(area: "another")
+            card.disappeared(area: "another")
+        }
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+        
+        card.lively.isCovered = { false }
+        card.appeared(area: "another")
+        try await oneMore(1, in: viewModel, balance)
+        #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Room that comes under another page is used on the way back")
+    func lowAfterAnotherPage() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        let chat = try #require(window.rootViewController)
+        window.rootViewController = nil
+        let pages = UINavigationController(rootViewController: chat)
+        window.rootViewController = pages
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp && !card.isPageGone }
+        try await Task.sleep(for: .milliseconds(100))
+        
+        pages.pushViewController(UIViewController(), animated: false)
+        try await waitUntil { card.isPageGone }
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+        
+        pages.popViewController(animated: false)
+        try await waitUntil { card.saysCreditsAreLow }
+    }
+    
+    @Test("A chat that is built anew is there, also when its new view appears before the old one has gone")
+    func newViewBeforeTheOldOneHasGone() {
+        let card = WitlyIdeaCard(composer: composer.context)
+        #expect(!card.isChatCovered)
+        card.appeared(area: "narrow")
+        card.appeared(area: "wide")
+        card.disappeared(area: "narrow")
+        #expect(!card.isChatCovered)
+        card.disappeared(area: "wide")
+        #expect(card.isChatCovered)
+        
+        // The other order.
+        card.appeared(area: "narrow")
+        card.disappeared(area: "narrow")
+        card.appeared(area: "wide")
+        #expect(!card.isChatCovered)
     }
     
     @Test("The line about low credits takes its height from the card's room, and stays away where the card or the row would have to go")
@@ -2069,6 +2216,43 @@ extension WitlyMoodTests {
         viewModel.giveHint("Tell him yes")
         #expect(viewModel.state.phase == .ready)
         #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("When the row changes while the card comes up, the moods, \"Hint\", the reply and the line about low credits are all drawn",
+          arguments: [nil, 0, 20, 60, 150, 300] as [Int?])
+    func rowChangesAsTheCardComes(milliseconds: Int?) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        let window = try await window(of: viewModel, card, size: .init(width: 402, height: 600), textSize: .large)
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        #expect(!card.isUp)
+        
+        // It is called just before the card is up. Without a time the row changes right there, so in the same turn.
+        withObservationTracking { _ = card.isUp } onChange: {
+            MainActor.assumeIsolated {
+                #expect(card.row == .makeAndSuggestions)
+                guard let milliseconds else {
+                    viewModel.openMoods()
+                    return card.sayCreditsAreLow()
+                }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(milliseconds))
+                    viewModel.openMoods()
+                    card.sayCreditsAreLow()
+                }
+            }
+        }
+        viewModel.generate()
+        try await waitUntil { card.row == .moods && viewModel.isCardUp && card.isLowCreditsLineThere }
+        
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubHintField) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubAllMoods) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlySuggestionsTitle) == nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubUse("First")) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyCreditsAction) != nil }
+        viewModel.stop()
     }
     
     // MARK: Leaving during a round

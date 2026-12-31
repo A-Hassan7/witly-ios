@@ -36,6 +36,7 @@ struct Application: App {
         WindowGroup(id: SceneDelegate.mainSceneID) {
             appCoordinator.toPresentable()
                 .witlyLook() // WITLY SEAM (look)
+                .background { WitlySheetPullWatch() } // WITLY SEAM (sheet pull)
                 .statusBarHidden(shouldHideStatusBar)
                 .overlay(alignment: .top) {
                     if #available(iOS 26, *), ProcessInfo.processInfo.isiOSAppOnMac {

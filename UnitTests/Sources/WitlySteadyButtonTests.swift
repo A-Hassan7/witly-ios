@@ -137,9 +137,9 @@ struct WitlySteadyButtonTests {
         }
     }
     
-    @Test("Element's dialogs watch the finger where the text is so large that their buttons scroll too",
-          arguments: [(.xxxLarge, false), (.accessibility1, true)] as [(DynamicTypeSize, Bool)])
-    func dialogWatchesFinger(dynamicTypeSize: DynamicTypeSize, isWatched: Bool) async throws {
+    @Test("Element's dialogs watch the finger where their buttons scroll: with large text, and on a small iPhone always",
+          arguments: [(.large, false), (.xLarge, true), (.accessibility1, true)] as [(DynamicTypeSize, Bool)])
+    func dialogWatchesFinger(dynamicTypeSize: DynamicTypeSize, isLarge: Bool) async throws {
         let dialog = FullscreenDialog {
             Text("Log out?")
         } bottomContent: {
@@ -148,11 +148,13 @@ struct WitlySteadyButtonTests {
         .environment(\.dynamicTypeSize, dynamicTypeSize)
         try await withWindow(showing: dialog) { window in
             try await waitUntil { window.accessibleButton("Log out") != nil }
-            if isWatched {
+            if isLarge || WitlyDialogButtons.isOnSmallPhone {
                 let button = try await pulled("Log out", in: window)
                 #expect(button.accessibilityActivate())
                 try await waitUntil { presses.count == 1 }
             } else {
+                // The button can be found before the finger is watched.
+                try await Task.sleep(for: .milliseconds(300))
                 #expect(window.watchedFinger == nil)
             }
         }

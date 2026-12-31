@@ -161,6 +161,24 @@ final class WitlyPopularUITests: XCTestCase {
         assertBecomesTrue { handle.label == "Expand" && abs(item.frame.minY - low) < 2 }
     }
     
+    /// Up by the field and down by the handle. At its full height what is around the field takes a pull, and the sheet still has to come down.
+    func testPullingTheSheetUpAndDown() throws {
+        let app = open("popular")
+        let item = app.buttons["Preview Just one song"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        try XCTSkipUnless(app.frame.height >= 716, "A short phone")
+        let handle = app.buttons["witly-popular-handle"]
+        let field = app.textFields["witly-popular-field"]
+        let low = item.frame.minY
+        let start = field.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -200)))
+        assertBecomesTrue { handle.label == "Collapse" && item.frame.minY < low - 40 }
+        // Its upper end, as the field covers the lower one. As far as the sheet went up.
+        let bar = handle.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25))
+        bar.press(forDuration: 0.05, thenDragTo: bar.withOffset(.init(dx: 0, dy: low - item.frame.minY)), withVelocity: .init(150), thenHoldForDuration: 0.2)
+        assertBecomesTrue { handle.label == "Expand" && abs(item.frame.minY - low) < 2 }
+    }
+    
     /// The field has a row of its own then, for the whole of "Search KLIPY".
     func testTheLargestText() {
         let app = open("popular", textSize: "UICTContentSizeCategoryAccessibilityXXXL")

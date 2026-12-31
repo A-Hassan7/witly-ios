@@ -17,6 +17,8 @@ final class WitlySheetHeightUITests: XCTestCase {
         case extraExtraLarge = "UICTContentSizeCategoryXXL"
         /// The largest that isn't an accessibility size. Both sheets froze with it.
         case extraExtraExtraLarge = "UICTContentSizeCategoryXXXL"
+        /// In the middle of the accessibility sizes.
+        case accessibilityLarge = "UICTContentSizeCategoryAccessibilityL"
         /// The largest there is.
         case largest = "UICTContentSizeCategoryAccessibilityXXXL"
     }
@@ -32,6 +34,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     private let messageMenu = Sheet(screen: "message", button: "Reply", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "1", "WITLY_MAKE": "1"])
     private let creation = Sheet(screen: "make-page", button: "Send to Priya", environment: ["WITLY_MAKE": "1", "WITLY_CREATIONS": "1"])
+    private let popular = Sheet(screen: "popular", button: "Preview Just one song")
     // The three questions before a log-out are one page of Element's. From the top, each has less in it.
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
     private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
@@ -140,6 +143,250 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Pulling it down has to close it")
     }
     
+    /// The field, the tabs and the handle aren't on the pictures, and one slow pull at the field stopped the app.
+    func testSlowDragsInThePopularSheet() {
+        executionTimeAllowance = 600
+        for size in [Size.usual, .extraExtraExtraLarge] {
+            let app = open(popular, size: size)
+            let field = app.textFields["witly-popular-field"].firstMatch
+            let item = app.buttons["Preview Just one song"].firstMatch
+            // On a larger iPhone the first pull brings a low sheet to its full height.
+            pullSlowly(at: field, in: app)
+            checkAnswers(app, "\(size): the field")
+            // Once the field has the finger, what scrolls around it doesn't get it back. A quick one can be too early for that.
+            pullSlowly(at: field, after: 0.4, in: app)
+            checkAnswers(app, "\(size): the field, after a rest")
+            let places = [field.frame, item.frame]
+            // The handle is no button on a small iPhone. It is just above the field.
+            pullSlowly(at: field, above: 10, in: app)
+            pullSlowly(at: app.buttons["GIFs"].firstMatch, in: app)
+            checkAnswers(app, "\(size): the field, the handle and the tabs")
+            XCTAssertEqual(field.frame.minY, places[0].minY, accuracy: 1)
+            XCTAssertEqual(item.frame.minY, places[1].minY, accuracy: 1, "A pull at GIFs doesn't press it")
+            attach(app, "Popular-Stays-\(size)")
+            
+            pullSlowly(at: item, in: app)
+            checkAnswers(app, "\(size): the pictures")
+            XCTAssertFalse(app.buttons["witly-popular-send"].exists, "A pull at a picture doesn't open it")
+            attach(app, "Popular-Pictures-\(size)")
+        }
+    }
+    
+    /// Nothing scrolls on the page of one picture, and it is as high as the sheet.
+    func testSlowDragsAtOnePopularPicture() {
+        executionTimeAllowance = 600
+        for size in [Size.usual, .extraExtraExtraLarge] {
+            let app = open(popular, size: size)
+            app.buttons["Preview Just one song"].firstMatch.tap()
+            let send = app.buttons["witly-popular-send"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 10))
+            let title = app.staticTexts["Meme"].firstMatch
+            let picture = app.images["Just one song"].firstMatch
+            pullSlowly(at: title, in: app)
+            let places = [title, picture, send].map(\.frame)
+            for part in [picture, title, send] {
+                pullSlowly(at: part, in: app)
+            }
+            checkAnswers(app, "\(size): the page of one picture")
+            for (part, place) in zip([title, picture, send], places) {
+                XCTAssertEqual(part.frame.minY, place.minY, accuracy: 1)
+            }
+            attach(app, "Popular-One-\(size)")
+        }
+    }
+    
+    func testPullingDownTheFieldOfThePopularSheetClosesIt() {
+        let app = open(popular, size: .usual)
+        let field = app.textFields["witly-popular-field"].firstMatch
+        let start = field.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Pulling it down has to close it")
+    }
+    
+    /// The field is in something that scrolls, and must not go with it when the keyboard opens.
+    func testTheFieldOfThePopularSheetShowsAboveTheKeyboard() throws {
+        let app = open(popular, size: .usual)
+        let field = app.textFields["witly-popular-field"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        field.tap()
+        try XCTSkipUnless(shows(keyboard, in: app), "The simulator has to show its own keyboard.")
+        // Until a low sheet is at its full height.
+        Thread.sleep(forTimeInterval: 1)
+        let place = field.frame
+        XCTAssertLessThanOrEqual(place.maxY, keyboard.frame.minY + 0.5)
+        field.typeText("kara")
+        pullSlowly(at: field, in: app)
+        checkAnswers(app, "The field with the keyboard")
+        XCTAssertTrue(shows(keyboard, in: app, within: 1), "A pull at the field doesn't put the keyboard away")
+        XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
+        field.typeText("oke")
+        XCTAssertEqual(field.value as? String, "karaoke")
+        attach(app, "Popular-Keyboard")
+    }
+    
+    // MARK: - What stays in the other sheets of full height
+    
+    // The first six have something beside what scrolls that takes no pull (`witlyTakesPulls`). The title of today's creations stopped the app.
+    // `WitlySheetPull` keeps a finger there from pulling the sheet up.
+    
+    func testSlowDragsAtTheTitleOfTodaysCreations() {
+        let sheet = Sheet(screen: "today-creations", button: "Close", environment: ["WITLY_REDESIGN": "0"])
+        checkSlowDragsAtWhatStays(in: sheet) { [$0.staticTexts["Your creations"].firstMatch] }
+    }
+    
+    func testSlowDragsAtTheBarOfYourCreations() {
+        let sheet = Sheet(screen: "today-creations", button: "Close", environment: ["WITLY_CREATIONS": "1"])
+        checkSlowDragsAtWhatStays(in: sheet) { [$0.navigationBars.firstMatch] }
+    }
+    
+    func testSlowDragsAtTheTitleOfThePastQuestions() {
+        let sheet = Sheet(screen: "today-questions", button: "Close", environment: ["WITLY_REDESIGN": "0"])
+        checkSlowDragsAtWhatStays(in: sheet) { [$0.staticTexts["History"].firstMatch] }
+    }
+    
+    /// It opens at half the height, and the first pull brings it up.
+    func testSlowDragsAtTheTitleOfHowPhotosAreUsed() {
+        let sheet = Sheet(screen: "today-tool", button: "Close", environment: ["WITLY_REDESIGN": "0"], opener: "By making this you agree to how this is used")
+        checkSlowDragsAtWhatStays(in: sheet) { [$0.staticTexts["How this is used"].firstMatch] }
+    }
+    
+    func testSlowDragsAtWhatStaysInAllPhotos() {
+        checkSlowDragsAtWhatStays(in: .init(screen: "photos-off", button: "Close")) { [$0.staticTexts["Photos"].firstMatch, $0.buttons["Open iPhone Settings"].firstMatch] }
+    }
+    
+    func testSlowDragsAtTheButtonsOfForget() {
+        checkSlowDragsAtWhatStays(in: .init(screen: "knowsForget", button: "Keep"), isAtTheTop: false) {
+            [$0.buttons["witly-forget-keep"].firstMatch, $0.buttons["witly-forget-confirm"].firstMatch]
+        }
+    }
+    
+    // Pages of Element's, whose buttons stay in place at the usual text size on every iPhone. With larger text they scroll. On a small iPhone
+    // they take a pull: one at "Reset identity" stopped the app. The bar above is iOS's own and can't, and stopped it too (`WitlySheetPull`).
+    
+    func testSlowDragsAtTheButtonOfALogOut() {
+        checkSlowDragsAtWhatStays(in: .init(screen: "logOutCodeChecked", button: "Log out"), sizes: [.usual], isAtTheTop: false) {
+            [$0.buttons["Log out"].firstMatch, $0.navigationBars.firstMatch]
+        }
+    }
+    
+    func testSlowDragsAtTheButtonBelowACode() {
+        checkSlowDragsAtWhatStays(in: .init(screen: "enterRecoveryCode", button: "Confirm"), sizes: [.usual], isAtTheTop: false) {
+            [$0.buttons["Confirm"].firstMatch, $0.navigationBars.firstMatch]
+        }
+    }
+    
+    /// With the keyboard open, where it stopped. The button is above that, and the page has no bar.
+    func testSlowDragsAtTheButtonBelowAPassword() throws {
+        executionTimeAllowance = 600
+        let app = open(.init(screen: "encryptionResetPassword", button: "Reset identity"), size: .usual)
+        let field = app.secureTextFields.firstMatch
+        let keyboard = app.keyboards.firstMatch
+        if !shows(keyboard, in: app, within: 3) {
+            field.tap()
+        }
+        let hasKeyboard = shows(keyboard, in: app)
+        // Until the page has scrolled.
+        Thread.sleep(forTimeInterval: 2)
+        let button = app.buttons["Reset identity"].firstMatch
+        if hasKeyboard {
+            XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5)
+        }
+        // Without the keyboard too: the field is in use, and a pull at it stopped the app there.
+        for (name, part) in [("the button", button), ("the field", field)] {
+            for pull in 1...3 {
+                pullSlowly(at: part, in: app)
+                checkAnswers(app, "\(name), pull \(pull)")
+            }
+        }
+        attach(app, "encryptionResetPassword-Keyboard-Pulled")
+        try XCTSkipUnless(hasKeyboard, "The pulls went through, but without the keyboard. The simulator has to show its own.")
+    }
+    
+    /// While somebody types, a text field has a scroll view of its own, which hands a pull on to the sheet. With and without the keyboard.
+    func testSlowDragsAtAFieldInUse() {
+        executionTimeAllowance = 600
+        for sheet in [popular, .init(screen: "enterRecoveryCode", button: "Confirm")] {
+            let app = open(sheet, size: .usual)
+            let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.secureTextFields.firstMatch
+            field.tap()
+            // Until a low sheet is at its full height, and the keyboard stands.
+            Thread.sleep(forTimeInterval: 2)
+            for pull in 1...3 {
+                pullSlowly(at: field, in: app)
+                checkAnswers(app, "\(sheet.screen), pull \(pull)")
+            }
+            attach(app, "\(sheet.screen)-In-Use-Pulled")
+        }
+    }
+    
+    func testSlowDragsAtTheBarsOfOtherPages() {
+        for sheet in [Sheet(screen: "newRecoveryCode", button: "Continue"), .init(screen: "encryptionReset", button: "Continue")] {
+            checkSlowDragsAtWhatStays(in: sheet, sizes: [.usual]) { [$0.navigationBars.firstMatch] }
+        }
+    }
+    
+    /// It opens at half the height. The finger goes on after the sheet has reached its full height, which is where the sheet has to stay.
+    func testOneLongPullBringsALowSheetUpAndNoFurther() {
+        let app = open(.init(screen: "today-panel", button: "Settings", environment: ["WITLY_REDESIGN": "0"]), size: .usual)
+        let tab = app.buttons["Settings"].firstMatch
+        let height = app.windows.firstMatch.frame.height
+        XCTAssertGreaterThan(tab.frame.minY, height / 4, "The sheet has to be low at first, or this proves nothing")
+        pullSlowly(at: tab, atMost: 600, in: app)
+        checkAnswers(app, "one long pull")
+        XCTAssertLessThan(tab.frame.minY, height / 4, "The sheet has to stay at its full height")
+        attach(app, "today-panel-Long-Pull")
+    }
+    
+    /// The same from what scrolls, which `WitlySheetPull` leaves alone: iOS brings the sheet up and then scrolls.
+    func testOneLongPullAtWhatScrollsInALowSheet() {
+        let app = open(.init(screen: "today-panel", button: "Settings", environment: ["WITLY_REDESIGN": "0"]), size: .usual)
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Suggestions for")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        pullSlowly(at: title, atMost: 600, in: app)
+        checkAnswers(app, "one long pull at what scrolls")
+        attach(app, "today-panel-Long-Scroll")
+    }
+    
+    /// The grey handle is iOS's own and on no page of the app.
+    func testSlowDragsAtTheHandleOfAFullSheet() {
+        let app = open(.init(screen: "today-panel", button: "Settings", environment: ["WITLY_REDESIGN": "0"]), size: .usual)
+        let tab = app.buttons["Settings"].firstMatch
+        let handle = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 10))
+        pullSlowly(at: tab, in: app)
+        XCTAssertLessThan(tab.frame.minY, app.windows.firstMatch.frame.height / 4, "The sheet has to be at its full height, or this proves nothing")
+        let place = tab.frame
+        for pull in 1...3 {
+            pullSlowly(at: handle, in: app)
+            checkAnswers(app, "the handle, pull \(pull)")
+        }
+        XCTAssertEqual(tab.frame.minY, place.minY, accuracy: 1)
+        attach(app, "today-panel-Handle")
+    }
+    
+    /// The pull is held back, and a button of iOS's bar must not take it for a tap.
+    func testASlowDragAtAButtonInABarDoesNotPressIt() {
+        let app = open(.init(screen: "today-creations", button: "Close", environment: ["WITLY_CREATIONS": "1"]), size: .usual)
+        let close = app.buttons["Close"].firstMatch
+        for way in [26, 300] as [CGFloat] {
+            pullSlowly(at: close, atMost: way, in: app)
+            checkAnswers(app, "a pull by \(way)")
+            XCTAssertTrue(close.exists, "A pull by \(way) pressed it")
+        }
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "A tap still has to close it")
+    }
+    
+    /// Only pulling it up is held back.
+    func testPullingDownTheBarOfYourCreationsClosesIt() {
+        let app = open(.init(screen: "today-creations", button: "Close", environment: ["WITLY_CREATIONS": "1"]), size: .usual)
+        let bar = app.navigationBars.firstMatch
+        pullSlowly(at: bar, in: app)
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: bar.frame.midX, dy: bar.frame.midY))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Pulling it down has to close it, also after a pull up")
+    }
+    
     func testSlowDragsInOurQuestions() {
         checkItAnswersAfterSlowDrags([.init(screen: "requests_join", button: "Accept"),
                                       .init(screen: "boardNeedsSheet", button: "Save recovery code"),
@@ -213,7 +460,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// "Next" on the keyboard moves the cursor to the second field, and all of that shows with the button below it.
     func testNextGoesToThePasswordWhichShowsAboveTheKeyboard() throws {
         executionTimeAllowance = 600
-        for size in [Size.usual, .extraLarge, .extraExtraExtraLarge, .largest] {
+        for size in [Size.usual, .extraLarge, .extraExtraExtraLarge, .accessibilityLarge, .largest] {
             let app = open(.init(screen: "connect", button: "Log in", environment: ["WITLY_CONNECT": "instagramLogin"]), size: size)
             let field = app.textFields.firstMatch
             let password = app.secureTextFields.firstMatch
@@ -223,7 +470,7 @@ final class WitlySheetHeightUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 1)
             }
             field.tap()
-            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            try XCTSkipUnless(shows(keyboard, in: app), "The simulator has to show its own keyboard.")
             field.typeText("nina")
             // Until the page has scrolled.
             Thread.sleep(forTimeInterval: 1)
@@ -240,15 +487,16 @@ final class WitlySheetHeightUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             attach(app, "connect-\(size)-Next")
             
-            XCTAssertTrue(keyboard.exists, "\(size): the keyboard has gone")
+            XCTAssertTrue(shows(keyboard, in: app, within: 1), "\(size): the keyboard has gone")
             let bar = app.navigationBars.firstMatch
             let button = button("Log in", in: app)
             // The text of the field has 11 points of its background above and below it.
             let whole = password.frame.insetBy(dx: 0, dy: -11)
             XCTAssertGreaterThanOrEqual(whole.minY, (bar.exists ? bar.frame.maxY : 20) - 0.5, "\(size): the password field is above what shows")
-            XCTAssertLessThanOrEqual(whole.maxY, keyboard.frame.minY + 0.5, "\(size): the keyboard covers the password field")
+            let end = top(of: keyboard, in: app)
+            XCTAssertLessThanOrEqual(whole.maxY, end + 0.5, "\(size): the keyboard covers the password field")
             XCTAssertLessThanOrEqual(whole.maxY, button.frame.minY + 0.5, "\(size): the button covers the password field")
-            XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5, "\(size): the keyboard covers the button")
+            XCTAssertLessThanOrEqual(button.frame.maxY, end + 0.5, "\(size): the keyboard covers the button")
             
             app.typeText("abc")
             XCTAssertEqual((password.value as? String)?.count, 3, "\(size): what is typed doesn't go to the password field")
@@ -417,7 +665,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.isHittable)
         let keyboard = app.keyboards.firstMatch
-        if keyboard.exists {
+        if shows(keyboard, in: app, within: 1) {
             XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 0.5)
         }
     }
@@ -506,36 +754,103 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
-    /// The first text field and the button have to show, and a slow pull must not stop the app. With the largest text there isn't room for both.
+    /// Pulls at each part three times, as the first one can bring a sheet of half the height up.
+    /// - Parameter isAtTheTop: whether the first part is, which then shows that the sheet has its full height.
+    private func checkSlowDragsAtWhatStays(in sheet: Sheet, sizes: [Size] = [.usual, .extraExtraExtraLarge], isAtTheTop: Bool = true,
+                                           parts: (XCUIApplication) -> [XCUIElement]) {
+        executionTimeAllowance = 600
+        for size in sizes {
+            let app = open(sheet, size: size)
+            attach(app, "\(sheet.screen)-\(size)-Open")
+            for (index, part) in parts(app).enumerated() {
+                XCTAssertTrue(part.waitForExistence(timeout: 10), "\(sheet.screen), \(size): part \(index + 1) isn't there")
+                for pull in 1...3 {
+                    pullSlowly(at: part, in: app)
+                    checkAnswers(app, "\(sheet.screen), \(size), part \(index + 1), pull \(pull)")
+                }
+                if isAtTheTop, index == 0 {
+                    XCTAssertLessThan(part.frame.minY, app.windows.firstMatch.frame.height / 4, "The sheet has to be at its full height, or this proves nothing")
+                }
+            }
+            attach(app, "\(sheet.screen)-\(size)-Pulled")
+        }
+    }
+    
+    /// Up, as slowly as `slowDrags`, by as much as there is room for.
+    /// - Parameters:
+    ///   - above: how far above the part the finger starts. Nil for its middle.
+    ///   - rest: how long the finger is down before it moves.
+    ///   - way: how far it goes, if there is room.
+    private func pullSlowly(at part: XCUIElement, above: CGFloat? = nil, after rest: TimeInterval = 0.05, atMost way: CGFloat = 300, in app: XCUIApplication) {
+        let place = part.frame
+        let y = above.map { place.minY - $0 } ?? place.midY
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.midX, dy: y))
+        start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: -min(way, y - 2))), withVelocity: .init(150), thenHoldForDuration: 0)
+        Thread.sleep(forTimeInterval: 1)
+    }
+    
+    /// It also exists below the screen, where a simulator with a keyboard of its own keeps it.
+    private func shows(_ keyboard: XCUIElement, in app: XCUIApplication, within time: TimeInterval = 10) -> Bool {
+        let end = Date.now.addingTimeInterval(time)
+        repeat {
+            if keyboard.exists, keyboard.frame.height > 100, keyboard.frame.maxY <= app.windows.firstMatch.frame.maxY + 0.5 { return true }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date.now < end
+        return false
+    }
+    
+    private func checkAnswers(_ app: XCUIApplication, _ what: String) {
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(what): the app doesn't answer")
+    }
+    
+    /// Where the keyboard begins, with the bar above the keys if there is one: words to choose from, or passwords. The frame of the keyboard can
+    /// leave it out.
+    private func top(of keyboard: XCUIElement, in app: XCUIApplication) -> CGFloat {
+        let keys = keyboard.frame.minY
+        let bars = [app.otherElements["SystemInputAssistantView"].firstMatch, app.buttons["Passwords"].firstMatch]
+        return bars.filter(\.exists).map(\.frame).filter { $0.height > 0 && $0.minY < keys && $0.maxY > keys - 60 }.map(\.minY).min() ?? keys
+    }
+    
+    /// The first text field has to show, all of it, and the button too if there is room for both. Else it can be reached by scrolling. A slow pull
+    /// must not stop the app.
     private func checkTheKeyboard(_ sheet: Sheet) throws {
         executionTimeAllowance = 600
-        for size in [Size.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest] {
+        var hasMovedThePage = false
+        for size in [Size.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityLarge, .largest] {
             let app = open(sheet, size: size)
             let name = "\(sheet.screen)-\(size)"
             let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.secureTextFields.firstMatch
             let keyboard = app.keyboards.firstMatch
-            if !keyboard.waitForExistence(timeout: 3) {
+            if !shows(keyboard, in: app, within: 3) {
                 for _ in 0..<4 where !field.isHittable {
                     app.swipeUp()
                     Thread.sleep(forTimeInterval: 1)
                 }
                 field.tap()
             }
-            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            try XCTSkipUnless(shows(keyboard, in: app), "The simulator has to show its own keyboard.")
             // Until the page has scrolled.
             Thread.sleep(forTimeInterval: 2)
             attach(app, "\(name)-Keyboard")
             
             let bar = app.navigationBars.firstMatch
             let button = button(sheet.button, in: app)
-            XCTAssertGreaterThanOrEqual(field.frame.minY, (bar.exists ? bar.frame.maxY : 20) - 0.5, "\(name): the text field is above what shows")
-            XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 0.5, "\(name): the keyboard covers the text field")
-            if size != .largest {
-                XCTAssertGreaterThanOrEqual(button.frame.minY, field.frame.maxY - 0.5, "\(name): the button covers the text field")
-                XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5, "\(name): the keyboard covers the button")
+            let edge = bar.exists ? bar.frame.maxY : 20
+            let end = top(of: keyboard, in: app)
+            // The text of the field has at least 11 points of its background above and below it.
+            let whole = field.frame.insetBy(dx: 0, dy: -11)
+            // The made-up app hides the clock, so without a bar the upper edge is the top of the screen on an iPhone SE. Only this page puts its field
+            // there. What it does below a clock is in pull request 301.
+            let isAtTheTop = sheet.environment["WITLY_CONNECT"] == "instagramLogin" && size == .largest
+            XCTAssertGreaterThanOrEqual(whole.minY, (isAtTheTop ? 0 : edge) - 0.5, "\(name): the text field is above what shows")
+            XCTAssertLessThanOrEqual(whole.maxY, end + 0.5, "\(name): the keyboard covers the text field")
+            XCTAssertGreaterThanOrEqual(button.frame.minY, whole.maxY - 0.5, "\(name): the button covers the text field")
+            // The page puts up to 12 points above the field, and what is below the button can go behind the keyboard.
+            if button.frame.maxY - whole.minY + 24 <= end - edge {
+                XCTAssertLessThanOrEqual(button.frame.maxY, end + 0.5, "\(name): the keyboard covers the button")
             }
             
-            let low = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.windows.firstMatch.frame.midX, dy: keyboard.frame.minY - 12))
+            let low = lowOnThePage(above: keyboard, in: app)
             let high = low.withOffset(.init(dx: 0, dy: -200))
             for (start, end) in [(low, high), (low, high), (high, low)] {
                 start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0)
@@ -543,7 +858,30 @@ final class WitlySheetHeightUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(name) doesn't answer")
             attach(app, "\(name)-Keyboard-Dragged")
+            
+            // To the end of the page, wherever that left it. While the button is behind the keyboard the page can go up, so a pull that moves
+            // nothing wasn't on the page, and neither were the slow ones, which start at the same place.
+            for _ in 0..<4 {
+                let before = button.frame.maxY
+                guard before > top(of: keyboard, in: app) + 0.5 else { break }
+                let start = lowOnThePage(above: keyboard, in: app)
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -200)))
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssertLessThan(button.frame.maxY, before - 1, "\(name): the pull didn't move the page")
+                hasMovedThePage = true
+            }
+            XCTAssertLessThanOrEqual(button.frame.maxY, top(of: keyboard, in: app) + 0.5, "\(name): the button can't be reached")
+            XCTAssertTrue(button.isHittable, "\(name): the button can't be pressed")
+            attach(app, "\(name)-Keyboard-End")
         }
+        XCTAssertTrue(hasMovedThePage, "\(sheet.screen): no pull had to move the page at any size, so nothing shows that they were on it")
+    }
+    
+    /// Where a finger that pulls goes down with the keyboard open. Without a bar the keyboard also has an empty strip of about 15 points above its
+    /// keys, and a finger there moves nothing, so this is well above that. In the margin, as the text field and the buttons begin 16 points from
+    /// the edge.
+    private func lowOnThePage(above keyboard: XCUIElement, in app: XCUIApplication) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: top(of: keyboard, in: app) - 60))
     }
     
     /// 300 points up in two seconds, twice, as that was enough. Then back down.

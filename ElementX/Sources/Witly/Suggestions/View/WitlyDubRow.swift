@@ -18,6 +18,8 @@ struct WitlyDubRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
+    /// What is in it, from whoever draws the card, so that the two can't show different states.
+    let row: WitlyIdeaCard.Row
     let isNarrow: Bool
     
     @AccessibilityFocusState private var focused: WitlyIdeaCard.Row?
@@ -25,7 +27,7 @@ struct WitlyDubRow: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: isNarrow ? 5 : 7) {
-                switch card.row {
+                switch row {
                 case .makeAndSuggestions: makeAndSuggestions
                 case .moods: moods
                 case .make: kinds
@@ -33,13 +35,13 @@ struct WitlyDubRow: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .trailing)
-            .id(card.row)
+            .id(row)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
         }
-        .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: card.row)
+        .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: row)
         // As the filters over the chats. Holding a button shows its words large.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .onChange(of: card.row) { focused = card.row }
+        .onChange(of: row) { focused = row }
         .accessibilityElement(children: .contain)
         // As on the card. Without it the gesture would leave the chat.
         .accessibilityAction(.escape, card.putAway)
@@ -169,7 +171,8 @@ private struct WitlyDubHint: View {
             .accessibilityLabel(UntranslatedL10n.screenWitlyDubHintField)
             .accessibilityIdentifier("witly-dub-hint_field")
             WitlySteadyButton(action: send) {
-                CompoundIcon(\.sendSolid, size: .small, relativeTo: WitlyTokens.Fonts.body)
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(isHeld ? WitlyTokens.muted : accent.onFill)
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                     .background(isHeld ? WitlyTokens.soft : accent.fill, in: .circle)
@@ -191,11 +194,7 @@ private struct WitlyDubHint: View {
                 .accessibilityHidden(true)
         }
         .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 24)))
-        .overlay {
-            if isFocused {
-                RoundedRectangle(cornerRadius: 24).strokeBorder(accent.text, lineWidth: 2)
-            }
-        }
+        .witlyFieldMark(isInUse: isFocused, in: .rect(cornerRadius: 24))
         .onAppear { isFocused = true }
         .onChange(of: isFocused) { card.isRowHintFocused = isFocused && card.row == .hint }
     }

@@ -141,6 +141,8 @@ nonisolated enum WitlyTokens {
         static let edge: CGFloat = 20
         static let noteCorner: CGFloat = 20
         static let kindChange = Animation.easeInOut(duration: 0.15)
+        /// Witly's ideas take the places of the two for everybody.
+        static let ideasCome = Animation.easeInOut(duration: 0.3)
     }
     
     /// Only for What Witly knows. The square behind an icon is the same colour at 15%.

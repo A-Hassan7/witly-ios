@@ -64,6 +64,9 @@ RISKY = [
      r"\b(send[A-Z]\w*|onSend\w*|WitlySendAtOnce|timelineController|toggleReaction|actions\.send)\b|\bsend\((to|file)\b"),
     ("deleting", r"Delet|Redact|Forget|Deactivat|AccountManagement|Leave|WitlyCreation(Service|Store)",
      r"\b(redact\w*|deactivate\w*|forget\w*|leaveRoom\w*|eraseAll\w*)\b|\bdelete(?!d)\w*\b|\b\w+Delete\w*\b|\b(isDestructive|isDanger)\b|\.destructive\b"),
+    ("blocking, declining and banning people", r"Block(?!Words)|Declin|Ignored|Moderation|ManageRoomMember|Knock|JoinRequests|JoinRoom|Requests/|WitlyPerson(Screen|Model)|WitlyPeople",
+     r"\b((un)?(ban|kick)(s|ned|ning|User\w*|Member\w*)?|(un)?ignore(d)?(User|Person)\w*|isIgnored|(un)?block(User|Person|People|AndDecline)\w*|(is)?[bB]locked\w*"
+     r"|(un)?block(?=\()|declin\w*|\w+(Decline|Ban|Kick|Unban)(?![a-z])\w*|reject(Invit|Knock|Request)\w*|removeMember\w*|knock\w*)\b"),
     ("log-out", r"Log-?[Oo]ut|SignOut", r"\b(log[Oo]ut\w*|signOut\w*)\b"),
     ("credits", r"Credit|(Ask|Ideas|Suggestions)Service", r"\b(credits?|(re)?generate\w*|make(?=\()|requestWasRefused|tokensAllocated|tokensUsed)(?!\w)"),
     ("app lock", r"AppLock|Lock(?!up)", r"\b(appLock\w*|LAContext)\b"),

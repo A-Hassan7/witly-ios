@@ -16,6 +16,14 @@ final class WitlySlowScrollUITests: XCTestCase {
         case end
     }
     
+    /// A page whose button can go out of sight without being pressed, as the list glides on after a quick pull.
+    private struct Page {
+        /// Always in sight, and only there while nothing is open over the page.
+        let header: (XCUIApplication) -> XCUIElement
+        /// What is there once the button was pressed or held.
+        let opened: (XCUIApplication) -> [XCUIElement]
+    }
+    
     // MARK: - The + menu
     
     func testPlusMenuFromAChoice() {
@@ -80,12 +88,15 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     /// Longer than it takes to hold one, which would open the report.
     func testPopularFromAMeme() {
-        checkScroll("popular", from: "Preview Just one song")
+        checkScroll("popular", from: "Preview Just one song", on: popular)
     }
     
     func testPopularTap() {
-        checkTap("popular", on: "Preview Just one song")
+        checkTap("popular", on: "Preview Just one song", of: popular)
     }
+    
+    /// A tap opens one to send it, and a hold to report it. The field isn't there then.
+    private let popular = Page { $0.textFields["witly-popular-field"] } opened: { [$0.buttons["witly-popular-send"], $0.buttons["Report to KLIPY"]] }
     
     // MARK: - A finished creation
     
@@ -145,14 +156,15 @@ final class WitlySlowScrollUITests: XCTestCase {
     /// A usual scroll starts long before the 0.45 seconds of a hold. The finger then rests for longer than that, and still holds nothing.
     /// `WitlyAskUITests` has the same for a past question.
     func testScrollingComesBeforeHolding() {
-        checkScroll("popular", from: "Preview Just one song", seconds: 0.15, rest: 1)
+        checkScroll("popular", from: "Preview Just one song", on: popular, seconds: 0.15, rest: 1)
         checkScroll("chatMedia", from: "Photo", seconds: 0.15, rest: 1)
     }
     
     // MARK: - Helpers
     
     /// Moves the finger by less than the height of a button, slowly unless `seconds` says otherwise.
-    private func checkScroll(_ screen: String, from title: String, start place: Start = .top, isSideways: Bool = false,
+    /// - Parameter page: Where the button can go out of sight. Otherwise it has to stay there, or it was pressed.
+    private func checkScroll(_ screen: String, from title: String, on page: Page? = nil, start place: Start = .top, isSideways: Bool = false,
                              seconds: CGFloat = 1.5, rest: TimeInterval = 0) {
         // Each distance is tried, also after one that failed.
         for distance in [34, 60] as [CGFloat] {
@@ -166,22 +178,34 @@ final class WitlySlowScrollUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1.5)
             attach(app, "\(screen)-\(title)-\(Int(distance))\(rest > 0 ? "-Rest" : "")")
             // Each of these buttons closes the page or opens another one over it.
-            guard button.exists, button.isHittable else {
+            let isPressed = if let page {
+                page.opened(app).contains(where: \.exists) || !page.header(app).exists || !page.header(app).isHittable
+            } else {
+                !button.exists || !button.isHittable
+            }
+            guard !isPressed else {
                 XCTFail("Scrolling by \(Int(distance)) points pressed \(title)")
                 continue
             }
+            // Scrolled so far that the list has let go of it.
+            guard button.exists else { continue }
             let after = button.frame.origin
             XCTAssertGreaterThan(isSideways ? abs(after.x - before.x) : abs(after.y - before.y), 5, "It has to scroll, or this proves nothing")
         }
     }
     
-    private func checkTap(_ screen: String, on title: String, start place: Start = .top) {
+    private func checkTap(_ screen: String, on title: String, of page: Page? = nil, start place: Start = .top) {
         let app = launch(screen)
         guard let button = button(title, in: app, at: place) else { return }
         button.tap()
         Thread.sleep(forTimeInterval: 1.5)
         attach(app, "\(screen)-\(title)-Tap")
         XCTAssertFalse(button.exists && button.isHittable, "\(title) did nothing")
+        if let page {
+            // `checkScroll` goes by these.
+            XCTAssertTrue(page.opened(app).contains(where: \.exists), "\(title) opened something else")
+            XCTAssertFalse(page.header(app).exists, "What is open doesn't cover the page")
+        }
     }
     
     private func button(_ title: String, in app: XCUIApplication, at place: Start) -> XCUIElement? {

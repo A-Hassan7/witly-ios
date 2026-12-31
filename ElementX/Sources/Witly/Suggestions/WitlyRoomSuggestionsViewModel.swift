@@ -43,6 +43,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private var ideaUsedAfter: Date?
     /// The user has sent one of its ideas. Today's bar goes on showing the others until the chat is left.
     private var isRoundOver = false
+    /// The credits were counted as low after a reply, without room to say so. Published, as the card then has to watch for that room.
+    @Published private var waitsToSayLowCredits = false
     /// It was brought back from `WitlyKeptRounds`. One that was still being made when the user left takes its place, as it is newer or has more ideas.
     private var isRoundFromBefore = false
     
@@ -472,6 +474,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         isRoundOver = false
         isRoundFromBefore = false
         hasSkippedCards = false
+        waitsToSayLowCredits = false
         failedMood = nil
         if !latestRound.moods.isEmpty {
             knownMoods = latestRound.moods
@@ -857,7 +860,26 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         return kinds.filter { kind in known.contains { $0.id == kind } }
     }
     
-    /// Opens the Make sheet, empty. Nothing is made or charged before Make there.
+    /// Witly's ideas for the Make sheet, the best first. Unlike `peekingIdeas` they are there without the card too, as the sheet is also opened
+    /// from a menu. They stay and go with the replies of their round.
+    var ideasToMake: [WitlyIdea] {
+        guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, !ideaCard.isDone, !isRoundOver, !isOff else { return [] }
+        return state.ideas.filter { canBeMade($0) }
+    }
+    
+    /// What the Make sheet is filled in with for this kind. Nil if Witly has no such idea for this chat.
+    func ideaToFillIn(for kind: WitlyCreationKind) -> WitlyIdea? {
+        ideasToMake.first { $0.format.kind == kind }
+    }
+    
+    func canBeMade(_ idea: WitlyIdea) -> Bool {
+        // Without one it is for a popular meme or GIF, and those show nowhere.
+        guard let kind = idea.format.kind else { return false }
+        // Not one of a kind that the server is known not to make now.
+        return assistant.creations.makeKinds?.contains { $0.id == kind } ?? true
+    }
+    
+    /// Opens the Make sheet, filled in with an idea for that kind if there is one. Nothing is made or charged before Make there.
     func make(_ kind: WitlyCreationKind) {
         guard draftToMake == nil else { return }
         draftToMake = .init(scope: .room(id: roomID), kind: kind)
@@ -947,6 +969,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             topCardSince = now()
         }
         ideaCard?.onUse = { [weak self] in self?.ideaWasUsed($0) }
+        // Every view of the card follows this one too.
+        ideaCard?.onChange = { [weak self] in self?.objectWillChange.send() }
     }
     
     /// Also when it comes back once the keyboard is gone.
@@ -1218,14 +1242,31 @@ extension WitlyRoomSuggestionsViewModel {
     private func loadCredits() {
         Task { [weak self, credits = assistant.credits] in
             await credits.refresh()
-            self?.sayIfCreditsAreLow()
+            self?.replyCreditsWereCounted()
         }
     }
     
-    /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet.
-    private func sayIfCreditsAreLow() {
-        guard let ideaCard, isIdeaShowing, ideaCard.hasRoomForLowCredits, !assistant.isPanelPresented,
+    private func replyCreditsWereCounted() {
+        guard let ideaCard else { return }
+        let hadPlace = isIdeaShowing && ideaCard.hasRoomForLowCredits
+        sayIfCreditsAreLow()
+        waitsToSayLowCredits = assistant.credits.isNearlyUsedUp && !hadPlace
+        guard assistant.credits.isNearlyUsedUp || assistant.credits.remaining == nil else { return }
+        WitlyLog.info("suggestions: credits are \(assistant.credits.remaining == nil ? "unknown" : "low"), said: \(ideaCard.saysCreditsAreLow), "
+            + "reply shows: \(isIdeaShowing), covered: \(assistant.isPanelPresented || ideaCard.isChatCovered), \(ideaCard.lowCreditsMeasures)")
+    }
+    
+    /// Whether there is room by now for what couldn't be said when the credits of a reply were counted, as when a keyboard goes. Never for a
+    /// balance that fell for another reason: the chat can be covered then.
+    var hasPlaceForLowCredits: Bool {
+        waitsToSayLowCredits && isIdeaShowing && ideaCard?.hasRoomForLowCredits == true
+    }
+    
+    /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet or another page.
+    func sayIfCreditsAreLow() {
+        guard let ideaCard, isIdeaShowing, ideaCard.hasRoomForLowCredits, !assistant.isPanelPresented, !ideaCard.isChatCovered,
               assistant.credits.takeLowNotice(now: now()) else { return }
+        waitsToSayLowCredits = false
         ideaCard.sayCreditsAreLow()
     }
     
@@ -1243,7 +1284,8 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// Beside the replies, which never wait for this. When it fails there are simply no ideas.
     private func lookForIdeas(besideReplies repliesID: String, isRefresh: Bool) {
-        guard ideaCard?.showsStickers != false else { return }
+        // Without the Make sheet the new look has no place for them, and beside a warning they show nowhere.
+        guard ideaCard?.offersMaking != false, ideaCard?.hasWarning != true else { return }
         ideasTask = Task { [weak self, ideasService] in
             do {
                 for try await idea in ideasService.ideas(besideReplies: repliesID, isRefresh: isRefresh) {

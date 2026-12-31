@@ -11,12 +11,7 @@ extension WitlyRoomSuggestionsViewModel {
     /// never stand there without it. So once a reply was used and sent, they are over with its card.
     var peekingIdeas: [WitlyIdea] {
         guard let ideaCard, isIdeaShowing, ideaCard.showsStickers, ideaCard.offersMaking, !ideaCard.hasWarning else { return [] }
-        return state.ideas.filter { idea in
-            // Without one it is for a popular meme or GIF, and those show nowhere.
-            guard let kind = idea.format.kind else { return false }
-            // Not one of a kind that the server is known not to make now.
-            return assistant.creations.makeKinds?.contains { $0.id == kind } ?? true
-        }
+        return state.ideas.filter { canBeMade($0) }
     }
     
     /// The same once they are to be seen. They start with the card.
