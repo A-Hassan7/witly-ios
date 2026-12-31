@@ -15,6 +15,8 @@ final class WitlyDevSwitchesUITests: XCTestCase {
     func testATesterSwitchesTheRedesignOffAndOn() throws {
         try XCTSkipUnless(isWitlyDev, "Only Witly Dev has the switches.")
         continueAfterFailure = false
+        // Four starts and all the scrolling take longer than the two minutes of the test plan.
+        executionTimeAllowance = 600
         
         var app = launch()
         openDeveloperOptionsFromYou(in: app)
@@ -145,7 +147,8 @@ final class WitlyDevSwitchesUITests: XCTestCase {
     }
     
     private func scroll(to element: XCUIElement, in app: XCUIApplication) -> XCUIElement {
-        for _ in 0..<8 where !element.waitForExistence(timeout: 2) || !element.isHittable {
+        for _ in 0..<8 {
+            if element.waitForExistence(timeout: 1), element.isHittable { break }
             app.swipeUp()
         }
         return element
