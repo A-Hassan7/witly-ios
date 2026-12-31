@@ -131,6 +131,12 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         AnyView(WitlyYourDevicesScreen(context: context) { [weak self] in self?.open(.knows) })
     }
     
+    /// - Parameter onClose: the page was closed, by the user or with everything else here.
+    func openCredits(onClose: (() -> Void)? = nil) {
+        push(.credits, WitlyCreditsScreen(model: model, assistant: parameters.assistant,
+                                          onPastQuestions: parameters.showsAskPage ? { [weak self] in self?.openPastQuestions() } : nil), onClose: onClose)
+    }
+    
     /// From the AI credits, in place of today's sheet.
     func openPastQuestions() {
         // A second quick tap.
@@ -163,11 +169,6 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         })
     }
     
-    private func openCredits() {
-        push(.credits, WitlyCreditsScreen(model: model, assistant: parameters.assistant,
-                                          onPastQuestions: parameters.showsAskPage ? { [weak self] in self?.openPastQuestions() } : nil))
-    }
-    
     private func openRules() {
         // A second quick tap. The page needs its coordinator to go when the lock closes.
         guard knowsFlowCoordinator?.hasScreens != true else { return }
@@ -196,8 +197,8 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         flowCoordinator.openFlirting(appsWithChats: parameters.userSession.clientProxy.witlyAppsWithChats) { directory.chats }
     }
     
-    private func push(_ page: WitlyBoardPageCoordinator.Page, _ view: some View) {
-        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(page: page, view: AnyView(view)))
+    private func push(_ page: WitlyBoardPageCoordinator.Page, _ view: some View, onClose: (() -> Void)? = nil) {
+        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(page: page, view: AnyView(view)), dismissalCallback: onClose)
     }
 }
 

@@ -53,6 +53,7 @@ struct WitlyBoardScreen: View {
         }
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
+        .witlyFindsWindowButtons()
         .sheet(isPresented: $areNeedsPresented) {
             WitlyBoardNeedsSheet(needs: model.needs) { need in
                 areNeedsPresented = false
@@ -80,8 +81,11 @@ struct WitlyBoardScreen: View {
                 Spacer(minLength: 0)
                 findButton()
             }
+            .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
             VStack(alignment: .leading, spacing: 6) {
                 title
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
                 findButton(isWide: true)
             }
         }
