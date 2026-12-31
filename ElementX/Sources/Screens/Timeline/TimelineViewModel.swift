@@ -502,6 +502,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.composer(action: .clear))
                 case .fullyReadEventID(let eventID):
                     state.timelineState.fullyReadEventID = eventID
+                case .witlyFailedRedacting: // WITLY SEAM (message-menu)
+                    if WitlyRedesign.showsMessageMenu {
+                        displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+                    }
                 }
             }
             .store(in: &cancellables)

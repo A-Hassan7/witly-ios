@@ -108,7 +108,7 @@ targets:
         # Only asked for when the new + menu opens (WitlyPlusMenu.swift).
         NSPhotoLibraryUsageDescription: See your recent photos when you tap + in a chat. Only the ones you pick get sent.
         NSLocationWhenInUseUsageDescription: Lets Ask Witly use your rough area for local answers, if you turn that on.
-        NSFaceIDUsageDescription: Face ID is used to access your app.
+        NSFaceIDUsageDescription: Lets you unlock Witly, open What Witly knows and show your recovery code.
         # No "location", see WitlyLocationSharing.
         UIBackgroundModes: [
           audio,

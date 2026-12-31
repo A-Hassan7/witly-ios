@@ -100,7 +100,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .saveRecoveryKey:
             witlyMayHaveOtherDevice ? L10n.screenSignoutOtherVerifiedDeviceDialogContent : L10n.screenSignoutSaveRecoveryKeySubtitle
         case .noRecovery:
-            L10n.screenSignoutRecoveryDisabledSubtitle
+            UntranslatedL10n.screenWitlyLogOutNoCode // WITLY SEAM (own-devices)
         case .waitingToStart, .backupOngoing:
             L10n.screenSignoutKeyBackupOngoingSubtitle
         case .offline:

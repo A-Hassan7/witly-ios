@@ -189,7 +189,7 @@ struct WitlyIdentityResetTests {
         let isSafe = recovery == .enabled && backup == .enabled
         #expect(alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle))
         #expect(alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
-                : recovery == .disabled ? L10n.screenSignoutRecoveryDisabledSubtitle : L10n.screenSignoutKeyBackupDisabledSubtitle))
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
         #expect(alert.secondaryButton?.title == L10n.actionCancel)
         
         let deferred = deferFulfillment(page.actionsPublisher) { $0 == .logoutWithoutConfirmation }

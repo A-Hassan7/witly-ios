@@ -22,6 +22,12 @@ nonisolated enum WitlyBridgeIdentity {
         return ghostLocalpartPrefixes.contains { localpart.hasPrefix($0) }
     }
     
+    /// The app that somebody with this `userID` is from, `unknown` if the ID doesn't say.
+    static func platform(ofGhost userID: String) -> WitlyPlatformIdentity {
+        guard let localpart = localpart(of: userID) else { return .unknown }
+        return WitlyPlatformIdentity.selectable.first { localpart.hasPrefix("\($0.rawValue)_") } ?? .unknown
+    }
+    
     /// True if `userID` is a recognised bridge bot account (e.g. `@whatsappbot:<server>` or `@whatsappbot-1a2b3c4d:<server>`), which —
     /// like ghosts — actually owns the megolm session for every message the bridge relays, including
     /// the double-puppeted messages it sends on behalf of the logged-in Witly user.

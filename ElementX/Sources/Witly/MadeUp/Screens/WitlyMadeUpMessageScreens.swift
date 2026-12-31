@@ -27,6 +27,8 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         case editedOut
         /// On WhatsApp, too old to edit.
         case late
+        /// On WhatsApp, too old to delete for everyone.
+        case old
         case slack
         case photo
         case ownPhoto
@@ -63,8 +65,13 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
             [.photo, .ownPhoto, .ownPhotoInstagram, .ownPhotoLate, .makePhoto].contains(self)
         }
         
-        var isLate: Bool {
-            [.late, .ownPhotoLate].contains(self)
+        /// How long ago it was sent. After 200 seconds 12 minutes are left to edit.
+        var age: TimeInterval {
+            switch self {
+            case .late, .ownPhotoLate: 20 * 60
+            case .old: 48 * 60 * 60
+            default: 200
+            }
         }
         
         var editCount: Int {
@@ -284,8 +291,7 @@ private final class HeldChat {
     
     private static func heldItem(_ shown: WitlyMadeUpMessageScreen.Case) -> EventBasedTimelineItemProtocol {
         let id = TimelineItemIdentifier.event(uniqueID: .init("held"), eventOrTransactionID: shown == .failed ? .transactionID("held") : .eventID("$held"))
-        // 12 minutes are left of 15.
-        let sentAt = Date.now.addingTimeInterval(shown.isLate ? -20 * 60 : -200)
+        let sentAt = Date.now.addingTimeInterval(-shown.age)
         let person = shown.isOwn ? WitlyMadeUp.me : WitlyMadeUp.priya
         let sender = TimelineItemSender(id: person.id, displayName: person.name)
         var properties = RoomTimelineItemProperties(isEdited: shown.editCount > 0)

@@ -3,14 +3,9 @@
  for a phone in English. Other languages keep their translation. See PATCHES.md, "Element's words", and `WitlyElementWordsTests`.
 */
 
-/* Logging out without a recovery code. */
-"screen_signout_recovery_disabled_subtitle" = "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.";
-
 /* "recovery code" for "recovery key". Nothing else changes in these. */
 "banner_set_up_recovery_content" = "Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.";
-"banner_set_up_recovery_submit" = "Create recovery code";
 "common_recovery_key" = "Recovery code";
-"confirm_recovery_key_banner_message" = "Confirm your recovery code to maintain access to your key storage and message history.";
 "confirm_recovery_key_banner_primary_button_title" = "Enter your recovery code";
 "confirm_recovery_key_banner_secondary_button_title" = "Forgot your recovery code?";
 "screen_chat_backup_recovery_action_change" = "Change recovery code";
@@ -51,7 +46,6 @@
 "screen_recovery_key_save_title" = "Save your recovery code somewhere safe";
 "screen_recovery_key_setup_confirmation_description" = "You will not be able to access your new recovery code after this step.";
 "screen_recovery_key_setup_confirmation_title" = "Have you saved your recovery code?";
-"screen_recovery_key_setup_description" = "Your key storage is protected by a recovery code. If you need a new recovery code after setup, you can recreate it by selecting ‘Change recovery code’.";
 "screen_recovery_key_setup_generate_key" = "Generate your recovery code";
 "screen_recovery_key_setup_title" = "Create recovery code";
 "screen_recovery_key_success_title" = "Your new recovery code is now active";
@@ -120,8 +114,6 @@
 "screen_invite_users_confirm_dialog_title_mutiple_users" = "Invite new contacts to this chat?";
 "screen_invite_users_confirm_dialog_title_one_user" = "Invite new contact to this chat?";
 "screen_join_room_cancel_knock_alert_description" = "Are you sure that you want to cancel your request to join this chat?";
-/* Localazy: change %x$@ -> %x$s */
-"screen_join_room_decline_and_block_alert_message" = "Are you sure you want to decline the invite to join this chat? This will also prevent %1$@ from contacting you or inviting you to chats.";
 "screen_join_room_knock_sent_description" = "You will receive an invite to join the chat if your request is accepted.";
 "screen_join_room_loading_alert_message" = "We could not display the chat preview. This may be due to network or server issues.";
 "screen_knock_requests_list_empty_state_description" = "When somebody will ask to join the chat, you’ll be able to see their request here.";
@@ -129,11 +121,68 @@
 "screen_advanced_settings_show_media_timeline_private_rooms" = "Show in private chats";
 "screen_labs_enable_knocking_description" = "Users can request access to a chat that is not open for anyone to join. Stable on mobile, web implementation exists but is experimental.";
 "screen_media_browser_files_empty_state_subtitle" = "Documents, audio files, and voice messages uploaded to this chat will be shown here.";
-"screen_media_browser_media_empty_state_subtitle" = "Images and videos uploaded to this chat will be shown here.";
 "screen_notification_settings_show_all_activity_title" = "Show all activity in the chat list";
 "screen_room_select_error_cannot_load_rooms" = "The chat list associated with this account cannot be loaded.";
 "screen_roomlist_filter_rooms_empty_state_title" = "You’re not in any chat yet";
 "screen_select_account_permalink_room_subtitle" = "None of your accounts have joined this chat yet, choose which one to use.";
+
+/* The backup and what goes with it. */
+"banner_set_up_recovery_submit" = "Get a recovery code";
+"confirm_recovery_key_banner_message" = "Enter it to keep your backup and old messages.";
+"confirm_recovery_key_banner_title" = "Your backup needs your recovery code";
+/* Localazy: change %x$@ -> %x$s */
+"crypto_identity_change_pin_violation" = "%1$@’s encryption was reset. %2$@";
+/* Localazy: change %x$@ -> %x$s */
+"crypto_identity_change_pin_violation_new" = "%1$@’s %2$@ encryption was reset. %3$@";
+/* Localazy: change %x$@ -> %x$s */
+"crypto_identity_change_profile_pin_violation" = "%1$@’s encryption was reset.";
+/* Localazy: change %x$@ -> %x$s */
+"crypto_identity_change_verification_violation_new" = "%1$@’s %2$@ encryption was reset. %3$@";
+
+/* "encrypted backup" for "key storage". Nothing else changes in these. */
+"screen_chat_backup_key_backup_action_disable" = "Delete encrypted backup";
+"screen_chat_backup_key_backup_title" = "Encrypted backup";
+"screen_chat_backup_key_storage_disabled_error" = "Encrypted backup must be turned on to back up your chats.";
+"screen_chat_backup_key_storage_toggle_title" = "Allow encrypted backup";
+"screen_chat_backup_recovery_action_confirm_description" = "Your encrypted backup is currently out of sync.";
+"screen_key_backup_disable_confirmation_title" = "Are you sure you want to delete your encrypted backup?";
+"screen_key_backup_disable_description" = "Deleting your encrypted backup will remove your digital identity and message keys from the server and turn off the following security features:";
+"screen_key_backup_disable_title" = "Are you sure you want to turn off your encrypted backup and delete it?";
+"screen_recovery_key_confirm_error_content" = "Please try again to confirm access to your encrypted backup.";
+"screen_recovery_key_setup_description" = "Your encrypted backup is protected by a recovery code. If you need a new recovery code after setup, you can recreate it by selecting ‘Change recovery code’.";
+
+/* Blocking somebody. The question before it is Witly's own, as it names the app: `WitlyBlockWords`. */
+"screen_decline_and_block_block_user_option_description" = "You won’t see messages or invitations from this person.";
+"screen_decline_and_block_block_user_option_title" = "Block this person";
+"screen_dm_details_block_user" = "Block this person";
+"screen_report_content_block_user" = "Block this person";
+"screen_report_content_block_user_hint" = "Hides all their messages, old and new.";
+"screen_room_member_details_block_user" = "Block this person";
+
+/* "group" for a room that is made here, and what else a word alone doesn't change. */
+"action_create_room" = "Create group";
+"screen_create_room_action_create_room" = "New group";
+"screen_create_room_new_room_title" = "New group";
+"screen_deactivate_account_list_item_2" = "Remove you from all your chats.";
+"screen_notification_settings_mentions_only_disclaimer" = "Some encrypted chats can’t send alerts just for mentions and replies.";
+"screen_notification_settings_room_mention_label" = "Mentions of everyone";
+
+/* "photo" for "image": what people take and send. What Witly makes is a "picture". */
+"a11y_gallery_image" = "Gallery, photo %1$d";
+"common_an_image" = "a photo";
+"common_image" = "Photo";
+"screen_advanced_settings_optimise_image_upload_quality_description" = "Automatically optimise photos for faster uploads and smaller file sizes.";
+"screen_advanced_settings_optimise_image_upload_quality_title" = "Optimise photo upload quality";
+"screen_image_edition_a11y_flip_image_horizontally" = "Flip photo horizontally";
+"screen_image_edition_a11y_flip_image_vertically" = "Flip photo vertically";
+"screen_image_edition_a11y_rotate_to_the_left" = "Rotate the photo to the left";
+"screen_labs_enable_gallery_description" = "Send multiple photos or videos in one go. Stable on mobile, but not yet supported by web.";
+"screen_media_browser_media_empty_state_subtitle" = "Photos and videos from this chat will be shown here.";
+"screen_media_upload_preview_a11y_markup_open" = "Draw on photo";
+"screen_media_upload_preview_optimize_image_quality_title" = "Optimise photo quality";
+
+/* "Wi-Fi" on every phone. */
+"screen_qr_code_login_connection_note_secure_state_list_item_2" = "If you encounter the same problem, try a different Wi-Fi network or use your mobile data instead of Wi-Fi";
 
 /* British spelling also on phones set to American English: the text of Element's en.lproj. */
 "a11y_collapse_message_text_field" = "Minimise message text field";
@@ -141,11 +190,8 @@
 "common_favourite" = "Favourite";
 "common_favourited" = "Favourited";
 "screen_advanced_settings_media_compression_title" = "Optimise media quality";
-"screen_advanced_settings_optimise_image_upload_quality_description" = "Automatically optimise images for faster uploads and smaller file sizes.";
-"screen_advanced_settings_optimise_image_upload_quality_title" = "Optimise image upload quality";
 "screen_labs_header_description" = "Try out our latest ideas in development. These features are not finalised; they may be unstable, may change.";
 "screen_login_subtitle" = "Matrix is an open network for secure, decentralised communication.";
-"screen_media_upload_preview_optimize_image_quality_title" = "Optimise image quality";
 "screen_roomlist_filter_favourites" = "Favourites";
 "screen_roomlist_filter_favourites_empty_state_subtitle" = "You can add a chat to your favourites in the chat settings.\nFor now, you can deselect filters in order to see your other chats";
 "screen_roomlist_filter_favourites_empty_state_title" = "You don’t have favourite chats yet";
