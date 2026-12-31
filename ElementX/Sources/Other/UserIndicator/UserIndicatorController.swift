@@ -25,7 +25,7 @@ class UserIndicatorController: ObservableObject, UserIndicatorControllerProtocol
             if let activeIndicator, !activeIndicator.persistent {
                 timerCancellable?.cancel()
                 timerCancellable = Task { [weak self, nonPersistentDisplayDuration] in
-                    try await Task.sleep(for: .seconds(nonPersistentDisplayDuration))
+                    try await Task.sleep(for: activeIndicator.witlyStay ?? .seconds(nonPersistentDisplayDuration)) // WITLY SEAM (copied)
                     self?.retractIndicatorWithId(activeIndicator.id)
                 }.asCancellable()
             }

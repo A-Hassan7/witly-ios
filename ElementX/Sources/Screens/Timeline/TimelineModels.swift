@@ -104,6 +104,7 @@ enum TimelineViewAction {
     
     case displayPredecessorRoom
     case joinActiveCall(isVoiceCall: Bool)
+    case witlyCopied // WITLY SEAM (copied): a block of code, which its view copies itself.
 }
 
 enum TimelineComposerAction {
@@ -112,6 +113,13 @@ enum TimelineComposerAction {
     case setFocus
     case removeFocus
     case clear
+    // WITLY SEAM (reply stays)
+    /// Replies to a message for Witly's ideas about it, and remembers the reply that this takes the place of.
+    case witlyReplyForIdeas(mode: ComposerMode)
+    /// Those ideas were put away.
+    case witlyIdeasPutAway
+    /// The user wants to see them again.
+    case witlyIdeasBroughtBack
 }
 
 struct TimelineViewState: BindableState {

@@ -22,7 +22,7 @@ struct WitlyGroupDetailsScreen: View {
                 field(L10n.commonName, hint: L10n.commonName, text: $context.name)
             }
             if state.canEditTopic, platform.witlyHasTopics {
-                field(L10n.commonTopic, hint: UntranslatedL10n.screenWitlyDetailsAddTopic, text: $context.topic, isMultiline: true)
+                field(platform.witlyTopicTitle, hint: platform.witlyTopicHint, text: $context.topic, isMultiline: true)
             }
             if let app = platform.displayName {
                 WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyDetailsFoot(app))
@@ -92,5 +92,18 @@ extension WitlyPlatformIdentity {
     /// Instagram's groups have none.
     var witlyHasTopics: Bool {
         self != .instagram
+    }
+    
+    /// What the app calls the topic of a group.
+    var witlyTopicTitle: String {
+        hasDescriptions ? L10n.commonDescription : L10n.commonTopic
+    }
+    
+    var witlyTopicHint: String {
+        hasDescriptions ? UntranslatedL10n.screenWitlyDetailsAddDescription : UntranslatedL10n.screenWitlyDetailsAddTopic
+    }
+    
+    private var hasDescriptions: Bool {
+        self == .whatsapp || self == .instagram
     }
 }

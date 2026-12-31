@@ -349,8 +349,8 @@ struct WitlyMakingStatusTests {
         let button = CGRect(x: 16, y: 180, width: 288, height: 60)
         #expect(WitlyStopQuestionLayout.origin(of: .init(width: 288, height: 300), beside: button, on: small).y == 88)
         #expect(WitlyStopQuestionLayout.origin(of: .init(width: 288, height: 380), beside: button, on: small).y == 8)
-        #expect(WitlyStopQuestionLayout.width(on: small) == 288)
-        #expect(WitlyStopQuestionLayout.width(on: .init(width: 300, height: 400)) == 282)
+        #expect(WitlyQuestionCard.width(on: small) == 288)
+        #expect(WitlyQuestionCard.width(on: .init(width: 300, height: 400)) == 282)
     }
     
     @Test("One that was stopped on another device is no failure")

@@ -68,6 +68,7 @@ struct WitlyInboxScreen: View {
     @ObservedObject var requests: WitlyRequests
     var emptyInbox = WitlyEmptyInbox.inert()
     let chatActions: WitlyChatActions
+    let drafts: WitlyDrafts
     /// For the pill about what is being made.
     var assistant: WitlyAssistant?
     /// Whether the iPhone has no connection.
@@ -124,7 +125,8 @@ struct WitlyInboxScreen: View {
     
     /// Requests and invitations are on a page of their own.
     private var rows: [HomeScreenRoom] {
-        chatActions.shown(rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching))
+        drafts.shown(chatActions.shown(rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching)),
+                     openRoomID: context.viewState.selectedRoomID)
     }
     
     private var isCovered: Bool {
@@ -482,6 +484,7 @@ struct WitlyInboxScreen: View {
                 }
                 // Moves the row as one while the list slides. Else its time was ahead of the rest.
                 .geometryGroup()
+                .onAppear { drafts.look(in: room) }
             }
             if isSearching {
                 // Also while chats are still coming in, which can take minutes. One that fits shows once it is there.

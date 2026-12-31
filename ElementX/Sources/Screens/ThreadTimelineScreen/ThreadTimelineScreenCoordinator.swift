@@ -189,3 +189,10 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
         timelineViewModel.clearMessageSelection()
     }
 }
+
+// WITLY SEAM (covered page)
+extension ThreadTimelineScreenCoordinator: WitlyCoveredPage {
+    var witlyComposer: ComposerToolbarViewModelProtocol {
+        composerViewModel
+    }
+}

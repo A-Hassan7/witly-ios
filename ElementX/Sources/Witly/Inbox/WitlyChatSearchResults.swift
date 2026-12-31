@@ -14,6 +14,8 @@ struct WitlyChatSearchResults: View {
     let answer: WitlyChatSearchAnswer
     let mediaProvider: MediaProviderProtocol?
     let onOpen: (_ roomID: String) -> Void
+    /// A chat is on the screen.
+    let onShown: (_ chat: HomeScreenRoom) -> Void
     /// The last chat is on the screen, so the next ones are needed.
     let onReachedEnd: () -> Void
     /// The room for the words when nothing was found.
@@ -24,6 +26,7 @@ struct WitlyChatSearchResults: View {
         ForEach(chats) { chat in
             WitlyInboxRow(room: chat, mediaProvider: mediaProvider) { onOpen(chat.id) }
                 .onAppear {
+                    onShown(chat)
                     if chat.id == chats.last?.id {
                         onReachedEnd()
                     }

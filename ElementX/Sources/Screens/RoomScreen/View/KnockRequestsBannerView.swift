@@ -72,7 +72,7 @@ private struct SingleKnockRequestBannerContent: View {
     private var header: some View {
         HStack(spacing: 10) {
             LoadableAvatarImage(url: request.avatarURL,
-                                name: request.displayName,
+                                name: request.witlyPictureName(), // WITLY SEAM (person names)
                                 contentID: request.userID,
                                 avatarSize: .user(on: .knockingUserBanner), mediaProvider: mediaProvider)
             VStack(spacing: 0) {
@@ -127,7 +127,7 @@ private struct MultipleKnockRequestsBannerContent: View {
     private var avatars: [StackedAvatarInfo] {
         requests
             .prefix(3)
-            .map { .init(url: $0.avatarURL, name: $0.displayName, contentID: $0.userID) }
+            .map { .init(url: $0.avatarURL, name: $0.witlyPictureName(), contentID: $0.userID) } // WITLY SEAM (person names)
     }
     
     private var multipleKnockRequestsTitle: String {
@@ -136,7 +136,7 @@ private struct MultipleKnockRequestsBannerContent: View {
         }
         
         let string = first.witlyShownName() // WITLY SEAM (person names)
-        return L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", string, avatars.count - 1)
+        return L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", string, requests.count - 1) // WITLY SEAM (person names): all of them, not only those with a picture.
     }
     
     var body: some View {

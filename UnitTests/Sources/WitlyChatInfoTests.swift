@@ -361,7 +361,8 @@ struct WitlyChatInfoTests {
         state.canEditSecurityAndPrivacy = true
         for platform in WitlyPlatformIdentity.allCases {
             let model = makeModel(roomProxy: flat.roomProxy, platform: platform)
-            #expect(model.takesPolls == [.whatsapp, .unknown].contains(platform))
+            #expect(model.showsPolls == (platform == .unknown), "The chat has none")
+            #expect(makeModel(roomProxy: flat.infoRoomProxy(hasPoll: true), platform: platform).showsPolls)
             #expect(model.canChangeAccess(state) == (platform == .unknown))
         }
         
@@ -373,7 +374,37 @@ struct WitlyChatInfoTests {
         let members = ["@sam:example.com", "@whatsappbot-1a2b3c4d:example.com"].map { RoomMemberProxyMock(with: .init(userID: $0, membership: .join)) }
         let model = makeModel(roomProxy: JoinedRoomProxyMock(.init(id: flat.id, members: members, ownUserID: "@sam:example.com")))
         try await deferFulfillment(model.observe(\.botCount)) { $0 == 1 }.fulfill()
-        #expect(!model.takesPolls && !model.canChangeAccess(state))
+        #expect(!model.showsPolls && !model.canChangeAccess(state))
+    }
+    
+    @Test("Group details have no row where the app has nothing of what the user may change")
+    func detailsWithNothingToChange() {
+        var state = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
+        (state.canEditRoomName, state.canEditRoomTopic, state.canEditRoomAvatar) = (false, true, false)
+        #expect(!makeModel(roomProxy: flat.roomProxy, platform: .instagram).canChangeDetails(state))
+        #expect(makeModel(roomProxy: flat.roomProxy, platform: .whatsapp).canChangeDetails(state))
+        
+        (state.canEditRoomTopic, state.canEditRoomAvatar) = (false, true)
+        #expect(!makeModel(roomProxy: flat.roomProxy, platform: .slack).canChangeDetails(state))
+        
+        state.canEditRoomName = true
+        #expect(WitlyPlatformIdentity.allCases.allSatisfy { makeModel(roomProxy: flat.roomProxy, platform: $0).canChangeDetails(state) })
+    }
+    
+    @Test("The row for polls comes with the first poll, while chat info is open")
+    func aPollArrives() async throws {
+        let messages = TimelineItemProviderMock()
+        let updates = PassthroughSubject<([TimelineItemProxy], TimelinePaginationState), Never>()
+        messages.updatePublisher = updates.eraseToAnyPublisher()
+        let roomProxy = flat.roomProxy
+        roomProxy.timeline = TimelineProxyMock(.init(timelineItemProvider: messages))
+        let model = makeModel(roomProxy: roomProxy, platform: .whatsapp)
+        #expect(!model.showsPolls)
+        
+        let deferred = deferFulfillment(model.observe(\.hasPoll)) { $0 }
+        updates.send((WitlyMadeUp.photoMessages + [WitlyMadeUp.pollMessage], .init(backward: .idle, forward: .endReached)))
+        try await deferred.fulfill()
+        #expect(model.showsPolls)
     }
     
     @Test
