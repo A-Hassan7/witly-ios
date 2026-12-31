@@ -891,8 +891,8 @@ struct WitlyIdeasTests {
         #expect(!viewModel.saysIdeaIsGone)
     }
     
-    @Test("Both short notices stand at the top of the chat, over what is there", arguments: [DynamicTypeSize.large, .accessibility5])
-    func noticesAtTheTop(size: DynamicTypeSize) async throws {
+    @Test("The notice about an idea that has gone stands at the top of the chat, over what is there, and the one about credits doesn't", arguments: [DynamicTypeSize.large, .accessibility5])
+    func noticeAtTheTop(size: DynamicTypeSize) async throws {
         let viewModel = try await roundWithCard()
         // As large as the chat of an iPhone on its side. The white is the card, which can reach up to the top bar there.
         let chat = Color.white
@@ -914,9 +914,46 @@ struct WitlyIdeasTests {
         #expect(try !hasNotice(chat))
         
         viewModel.ideaCard?.sayCreditsAreLow()
-        #expect(try hasNotice(chat))
-        viewModel.ideaCard?.putLowCreditsAway()
+        #expect(viewModel.ideaCard?.isLowCreditsLineThere == true)
         #expect(try !hasNotice(chat))
+    }
+    
+    @Test("That the credits run low stands right above the card, and only the chat makes room for it", arguments: [DynamicTypeSize.large, .accessibility5])
+    func lowCreditsAboveTheCard(size: DynamicTypeSize) async throws {
+        // Without anything that peeks out beside the card.
+        let viewModel = try await roundWithCard([])
+        let card = try #require(viewModel.ideaCard)
+        var endOfChat: CGFloat = 0
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(rootView: VStack(spacing: 0) {
+            Color.white
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { endOfChat = $0 }
+            WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            Color.white.frame(height: 60)
+        }
+        .ignoresSafeArea()
+        .environment(\.dynamicTypeSize, size))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await waitUntil { viewModel.isCardUp }
+        // The rows and the card are measured one after the other.
+        try await Task.sleep(for: .seconds(0.5))
+        
+        // The card begins there, and stays there.
+        let topOfCard = endOfChat
+        let place = (topOfCard - card.lowCreditsHeight)..<topOfCard
+        #expect(!hasWords(in: window, rows: place))
+        
+        card.sayCreditsAreLow()
+        try await waitUntil { abs(topOfCard - endOfChat - card.lowCreditsHeight) <= 1 }
+        try await waitUntil { hasWords(in: window, rows: place) }
+        #expect(viewModel.isCardUp)
+        #expect(!hasWords(in: window, rows: 0..<place.lowerBound), "nothing further up")
+        
+        card.putLowCreditsAway()
+        try await waitUntil { abs(topOfCard - endOfChat) <= 1 && !hasWords(in: window, rows: place) }
+        #expect(viewModel.isCardUp)
     }
     
     @Test("An idea that goes while no sheet is open leaves without a word")
@@ -1103,6 +1140,25 @@ extension WitlyIdeasTests {
         }
         let last = Array(stride(from: 0, to: pixels.count, by: 4)).last { pixels[$0] > 230 && 190..<235 ~= pixels[$0 + 1] && pixels[$0 + 2] < 130 }
         return last.map { $0 / 4 / picture.width + 1 } ?? 0
+    }
+    
+    /// Whether something dark is there where a line under the chat has its first words. A short reply on the card doesn't reach that far.
+    private func hasWords(in window: UIWindow, rows: Range<CGFloat>) -> Bool {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let size = CGSize(width: 100, height: (rows.upperBound - rows.lowerBound).rounded(.down))
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: -26, dy: -rows.lowerBound), afterScreenUpdates: true)
+        }
+        guard let picture = image.cgImage else { return false }
+        var pixels = [UInt8](repeating: 0, count: picture.width * picture.height * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        }
+        return stride(from: 0, to: pixels.count, by: 4).contains { pixels[$0] < 80 && pixels[$0 + 3] == 255 }
     }
     
     /// Whether the dark pill is there, 8 from the top and in the middle.

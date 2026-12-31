@@ -89,7 +89,8 @@ final class WitlyLeftRounds {
         }
     }
     
-    func hasAny(in roomID: String, replyTo eventID: String) -> Bool {
+    /// - Parameter eventID: nil for what was about the chat.
+    func hasAny(in roomID: String, replyTo eventID: String?) -> Bool {
         rounds.keys.contains { $0.roomID == roomID && $0.eventID == eventID }
     }
     
