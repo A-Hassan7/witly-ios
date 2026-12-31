@@ -104,6 +104,7 @@ struct JoinRoomScreen: View {
             
             if let inviter = context.viewState.roomDetails?.inviter {
                 InviterView(inviter: inviter,
+                            witlyID: context.viewState.witlyInviterID, // WITLY SEAM (person names)
                             shouldHideAvatar: context.viewState.shouldHideAvatars,
                             mediaProvider: context.mediaProvider)
                     .padding(.top, 16)
@@ -303,6 +304,7 @@ struct JoinRoomScreen: View {
 
 private struct InviterView: View {
     let inviter: RoomInviterDetails
+    let witlyID: String? // WITLY SEAM (person names)
     let shouldHideAvatar: Bool
     
     let mediaProvider: MediaProviderProtocol?
@@ -329,10 +331,12 @@ private struct InviterView: View {
                         .multilineTextAlignment(.center)
                 }
                 
-                Text(inviter.id)
-                    .font(.compound.bodySM)
-                    .foregroundStyle(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
+                if let witlyID { // WITLY SEAM (person names)
+                    Text(witlyID)
+                        .font(.compound.bodySM)
+                        .foregroundStyle(.compound.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
             }
         }
         .accessibilityElement(children: .combine)

@@ -166,6 +166,9 @@ struct TimelineViewState: BindableState {
     
     /// WITLY SEAM (person names): the app that the chat is from.
     var witlyPlatform = WitlyPlatformIdentity.unknown
+    var witlyHasNewLook = WitlyRedesign.chatAccent() != nil
+    /// Whether everybody in the chat has an entry in `members`.
+    var witlyKnowsEverybody = false
     
     var emojiProvider: EmojiProviderProtocol
     

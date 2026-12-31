@@ -154,7 +154,7 @@ struct TimelineThreadSummaryView: View {
                 Text(sender?.disambiguatedDisplayName ?? senderID)
                     .font(.compound.bodyXSSemibold)
                     .foregroundColor(.compound.textPrimary)
-                    .accessibilityLabel(L10n.commonInReplyTo(sender?.disambiguatedDisplayName ?? senderID))
+                    .accessibilityLabel(L10n.commonInReplyTo(WitlyPersonName.spoken(sender?.disambiguatedDisplayName, of: senderID, isOwn: senderID == context.viewState.ownUserID))) // WITLY SEAM (person names)
                 
                 Text(context.viewState.buildMessagePreview(formattedBody: formattedBody, plainBody: plainBody))
                     .font(.compound.bodyXS)

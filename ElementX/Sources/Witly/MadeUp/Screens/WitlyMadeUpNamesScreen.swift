@@ -42,6 +42,76 @@ final class WitlyMadeUpNamesMentionScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The same group while its people are still loading: a message that mentions two of them, one with a number, and one who is typing.
+final class WitlyMadeUpNamesLoadingScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-names-loading"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNamesLoadingView())
+    }
+}
+
+/// Element's page of an invitation from somebody on WhatsApp. Start it with `WITLY_INBOX=1`.
+final class WitlyMadeUpInvitedByScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-names-invited"
+    }
+    
+    override var view: AnyView {
+        AnyView(ElementNavigationStack { WitlyMadeUpInvitedByView() })
+    }
+}
+
+/// The banner in a group of Witly's own for somebody who asks to join. Start it with `WITLY_CHAT_INFO=1`.
+final class WitlyMadeUpJoinBannerScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-names-join"
+    }
+    
+    override var view: AnyView {
+        AnyView(VStack(spacing: 24) {
+            banner([("@ines:example.com", "Ines")])
+            banner([("@omar:example.com", nil)])
+            banner([("@omar:example.com", nil), ("@ines:example.com", "Ines")])
+            Spacer()
+        })
+    }
+    
+    private func banner(_ people: [(id: String, name: String?)]) -> some View {
+        KnockRequestsBannerView(requests: people.map { .init(displayName: $0.name, avatarURL: nil, userID: $0.id, reason: nil, eventID: "$\($0.id)") },
+                                onDismiss: { }, onAccept: { _ in }, onViewAll: { })
+    }
+}
+
+private struct WitlyMadeUpNamesLoadingView: View {
+    @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.namelessGroup, items: [WitlyMadeUp.messageWithMentions],
+                                                  typing: [WitlyPersonName.inChat(nil, of: "@whatsapp_lid-1008:example.com", isLoaded: false, platform: .whatsapp)])
+    
+    var body: some View {
+        chat.screen
+    }
+}
+
+private struct WitlyMadeUpInvitedByView: View {
+    @State private var viewModel: JoinRoomScreenViewModel
+    
+    init() {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.roomPreviewForIdentifierViaReturnValue = .success(RoomPreviewProxyMock.invited())
+        let inviter = RoomMemberProxyMock(with: .init(userID: "@whatsapp_447700900001:example.com", displayName: "Tess", membership: .join))
+        clientProxy.roomForIdentifierClosure = { _ in .invited(InvitedRoomProxyMock(.init(name: "Flat 4 (no drama)", inviter: inviter))) }
+        _viewModel = State(initialValue: JoinRoomScreenViewModel(source: .generic(roomID: "!nameless:example.com", via: []),
+                                                                 userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                                 userIndicatorController: UserIndicatorControllerMock()))
+    }
+    
+    var body: some View {
+        JoinRoomScreen(context: viewModel.context)
+    }
+}
+
 private struct WitlyMadeUpNamesReactionsView: View {
     @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.namelessGroup, items: [WitlyMadeUp.messageWithReactions])
     
@@ -108,6 +178,17 @@ private extension WitlyMadeUp {
                                     isOutgoing: true, isEditable: false, canBeRepliedTo: true, sender: .init(id: me.id, displayName: me.name),
                                     content: .init(body: "hot water is back"),
                                     properties: .init(reactions: [.init(accountOwnerID: me.id, key: "👍", senders: senders)]))
+    }
+    
+    static var messageWithMentions: RoomTimelineItemProtocol {
+        let builder = AttributedStringBuilder(cacheKey: "madeUpNames", mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
+        let mention = { (id: String) in "<a href=\"https://matrix.to/#/\(id)\">\(id)</a>" }
+        let text = builder.fromHTML("\(mention("@whatsapp_lid-1009:example.com")) and \(mention("@whatsapp_447700900009:example.com")), whose bike is in the hall?")
+        return TextRoomTimelineItem(id: .event(uniqueID: .init("mentions"), eventOrTransactionID: .eventID("$mentions")),
+                                    timestamp: Message(id: "", sender: nil, text: "", time: "18:19").date,
+                                    isOutgoing: false, isEditable: false, canBeRepliedTo: true,
+                                    sender: .init(id: "@whatsapp_447700900001:example.com", displayName: "Tess"),
+                                    content: .init(body: "whose bike is in the hall?", formattedBody: text))
     }
     
     static var messagesOfTheNameless: [RoomTimelineItemProtocol] {
