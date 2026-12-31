@@ -6,6 +6,7 @@
 @testable import ElementX
 import SwiftUI
 import Testing
+import WysiwygComposer
 
 /// A page that opens over a chat takes the cursor out of its message field, on made-up chats.
 struct WitlyCoveredPageTests {
@@ -57,7 +58,66 @@ struct WitlyCoveredPageTests {
         checkFieldIsLeft(in: thread)
     }
     
+    @Test("The message field gets the focus with the cursor after its draft")
+    func focusOnADraft() throws {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.rootViewController = UIHostingController(rootView: MessageComposerTextField(placeholder: "Message",
+                                                                                           text: .constant(.init(string: "See you")),
+                                                                                           presendCallback: .constant(nil),
+                                                                                           selectedRange: .constant(.init(location: 0, length: 0)),
+                                                                                           maxHeight: 250,
+                                                                                           keyHandler: { _ in },
+                                                                                           pasteHandler: { _ in }))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let field = try #require(textView(in: window))
+        #expect(field.text == "See you")
+        field.selectedRange = .init(location: 0, length: 0)
+        
+        #expect(field.becomeFirstResponder())
+        
+        #expect(field.selectedRange == .init(location: 7, length: 0))
+    }
+    
+    @Test("So does the field with the formatting bar")
+    func focusOnADraftWithFormatting() {
+        let wysiwygViewModel = WysiwygComposerViewModel()
+        let viewModel = ComposerToolbarViewModel(roomProxy: JoinedRoomProxyMock(.init()),
+                                                 wysiwygViewModel: wysiwygViewModel,
+                                                 completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init()),
+                                                 mediaProvider: MediaProviderMock(.init()),
+                                                 mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
+                                                 userSettings: .mock(),
+                                                 analyticsService: AnalyticsServiceMock(.init()),
+                                                 composerDraftService: ComposerDraftServiceMock(.init()))
+        let field = wysiwygViewModel.textView
+        field.text = "See you"
+        field.selectedRange = .init(location: 0, length: 0)
+        
+        withExtendedLifetime(viewModel) {
+            NotificationCenter.default.post(name: UITextView.textDidBeginEditingNotification, object: field)
+        }
+        
+        #expect(field.selectedRange == .init(location: 7, length: 0))
+    }
+    
+    @Test("A cursor within the draft stays")
+    func cursorWithinADraft() {
+        let field = UITextView()
+        field.text = "See you"
+        field.selectedRange = .init(location: 3, length: 0)
+        
+        field.witlyStartAfterDraft()
+        
+        #expect(field.selectedRange == .init(location: 3, length: 0))
+    }
+    
     // MARK: - Helpers
+    
+    private func textView(in view: UIView) -> UITextView? {
+        view as? UITextView ?? view.subviews.lazy.compactMap { textView(in: $0) }.first
+    }
     
     private func startTyping(in page: WitlyCoveredPage) {
         page.witlyComposer.process(timelineAction: .setText(plainText: "See you at eight", htmlText: nil))

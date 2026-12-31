@@ -278,6 +278,15 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
         witlyShowCursorLine()
     }
     
+    // WITLY SEAM (draft cursor)
+    override func becomeFirstResponder() -> Bool {
+        let hasFocus = super.becomeFirstResponder()
+        if hasFocus {
+            witlyStartAfterDraft()
+        }
+        return hasFocus
+    }
+    
     override var keyCommands: [UIKeyCommand]? {
         [UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(shiftEnterKeyPressed)),
          UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(enterKeyPressed))]

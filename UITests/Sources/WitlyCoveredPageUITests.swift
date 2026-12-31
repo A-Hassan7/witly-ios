@@ -25,6 +25,37 @@ final class WitlyCoveredPageUITests: XCTestCase {
         checkField(in: app)
     }
     
+    /// On an iPhone SE the cursor stood in front of the draft.
+    func testChatInfoWithTheLargestText() {
+        let app = openChat(redesign: true, textSize: "AccessibilityXXXL")
+        type("See you", in: app)
+        title(in: app).tap()
+        comeBack(from: app.buttons["witly-chat_info-mute"].firstMatch, in: app)
+        checkField(in: app)
+    }
+    
+    func testChatInfoInTodaysLookWithTheLargestText() {
+        let app = openChat(redesign: false, textSize: "AccessibilityXXXL")
+        type("See you", in: app)
+        title(in: app).tap()
+        comeBack(from: app.descendants(matching: .any)[A11yIdentifiers.roomDetailsScreen.avatar].firstMatch, in: app)
+        checkField(in: app)
+    }
+    
+    /// In today's look, as the new menu of the + first asks for the photos.
+    func testChatInfoWithTheFormattingBar() {
+        let app = openChat(redesign: false)
+        app.buttons[A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions].firstMatch.tap()
+        let formatting = app.buttons[A11yIdentifiers.roomScreen.attachmentPickerTextFormatting].firstMatch
+        XCTAssertTrue(formatting.waitForExistence(timeout: 5))
+        formatting.tap()
+        XCTAssertTrue(app.buttons[A11yIdentifiers.roomScreen.composerToolbar.closeFormattingOptions].firstMatch.waitForExistence(timeout: 5))
+        type("See you", in: app)
+        title(in: app).tap()
+        comeBack(from: app.descendants(matching: .any)[A11yIdentifiers.roomDetailsScreen.avatar].firstMatch, in: app)
+        checkField(in: app)
+    }
+    
     func testWitlyInThisChat() {
         let app = openChat(redesign: true)
         type("See you", in: app)
@@ -70,12 +101,12 @@ final class WitlyCoveredPageUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private func openChat(redesign: Bool) -> XCUIApplication {
+    private func openChat(redesign: Bool, textSize: String = "L") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat",
                                  "WITLY_REDESIGN": redesign ? "1" : "0", "WITLY_MASCOT": "dubB"]
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(textSize)"]
         app.launch()
         XCTAssertTrue(field(in: app).waitForExistence(timeout: 20))
         // Until the chat stands.
@@ -118,7 +149,7 @@ final class WitlyCoveredPageUITests: XCTestCase {
         field(in: app).tap()
         checkIsAboveKeyboard(field(in: app), in: app)
         field(in: app).typeText(" soon")
-        XCTAssertTrue(value(in: app).contains("soon"))
+        XCTAssertTrue(value(in: app).contains("See you soon"), "The cursor has to be at the end of the draft: \(value(in: app))")
         checkIsAboveKeyboard(field(in: app), in: app)
     }
     
@@ -134,9 +165,9 @@ final class WitlyCoveredPageUITests: XCTestCase {
         app.descendants(matching: .any)[A11yIdentifiers.roomScreen.name].firstMatch
     }
     
-    /// A message is a text view as well.
+    /// A message is a text view as well. The field with formatting may keep the name that its package gives it.
     private func field(in app: XCUIApplication) -> XCUIElement {
-        app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        app.textViews.matching(NSPredicate(format: "identifier IN %@", [A11yIdentifiers.roomScreen.messageComposer, "WysiwygComposer"])).firstMatch
     }
     
     private func value(in app: XCUIApplication) -> String {

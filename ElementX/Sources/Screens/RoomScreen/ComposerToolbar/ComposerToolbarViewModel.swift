@@ -173,6 +173,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             .store(in: &cancellables)
         
         setupMentionsHandling(mentionDisplayHelper: mentionDisplayHelper)
+        witlyFollowEditing() // WITLY SEAM (draft cursor)
         focusComposerIfHardwareKeyboardConnected()
         
         let identityStatusChangesPublisher = roomProxy.identityStatusChangesPublisher.receive(on: DispatchQueue.main)
@@ -531,6 +532,16 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .send:
             break
         }
+    }
+    
+    /// WITLY SEAM (draft cursor): for the field with formatting, which can't be subclassed.
+    private func witlyFollowEditing() {
+        NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)
+            .sink { [weak self] notification in
+                guard let field = notification.object as? UITextView, field === self?.wysiwygViewModel.textView else { return }
+                field.witlyStartAfterDraft()
+            }
+            .store(in: &cancellables)
     }
     
     private func setupMentionsHandling(mentionDisplayHelper: MentionDisplayHelper) {
