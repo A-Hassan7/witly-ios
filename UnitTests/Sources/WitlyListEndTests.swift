@@ -99,11 +99,11 @@ struct WitlyListEndTests {
         let moved = max(0, contentHeight - 800 + insetWithoutBar)
         scrollView.contentOffset.y = moved
         end.look(at: scrollView, isUserScrolling: false)
-        #expect(scrollView.contentOffset.y == moved)
+        #expect(scrollView.contentOffset.y == CGFloat(moved))
         
         scrollView.contentInset.bottom = 83
         end.look(at: scrollView, isUserScrolling: false)
-        #expect(scrollView.contentOffset.y == contentHeight - 717)
+        #expect(scrollView.contentOffset.y == CGFloat(contentHeight - 717))
     }
     
     /// As measured on an iPhone SE: during Back the list gets 10 points more at its top for a moment, and only then the bar is there.
@@ -116,7 +116,7 @@ struct WitlyListEndTests {
             scrollView.contentInset = .init(top: top, left: 0, bottom: bottom, right: 0)
             scrollView.contentOffset.y = offset
             end.look(at: scrollView, isUserScrolling: false)
-            #expect(scrollView.contentOffset.y == offset)
+            #expect(scrollView.contentOffset.y == CGFloat(offset))
         }
         
         scrollView.contentInset.bottom = 83
