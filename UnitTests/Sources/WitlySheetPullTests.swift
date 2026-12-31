@@ -204,16 +204,21 @@ struct WitlySheetPullTests {
         #expect(WitlySheetPull.pullsHandedOn(from: field).isEmpty)
         try #require(field.becomeFirstResponder())
         defer { field.resignFirstResponder() }
-        for _ in 0..<300 where WitlySheetPull.pullsHandedOn(from: field).isEmpty {
+        for _ in 0..<300 where scrollViews(in: field).isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
-        let handedOn = WitlySheetPull.pullsHandedOn(from: field)
-        #expect(!handedOn.isEmpty, "iOS has the text elsewhere now, so look at a pull at a field in use again")
+        let editor = try #require(scrollViews(in: field).first, "iOS has the text elsewhere now, so look at a pull at a field in use again")
+        for _ in 0..<100 where !editor.panGestureRecognizer.isEnabled {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        // iOS 27.0 has it off, so there is nothing to hand on. 27.3 has it on.
+        guard editor.panGestureRecognizer.isEnabled else { return }
+        #expect(WitlySheetPull.pullsHandedOn(from: field).contains(editor.panGestureRecognizer))
         pull.touched(field, at: 200)
         pull.moved(to: 180)
-        #expect(handedOn.allSatisfy { !$0.isEnabled })
+        #expect(!editor.panGestureRecognizer.isEnabled)
         pull.lifted()
-        #expect(isOn(handedOn))
+        #expect(editor.panGestureRecognizer.isEnabled)
     }
     
     @Test("A low sheet can still be pulled up")
@@ -272,6 +277,10 @@ struct WitlySheetPullTests {
     }
     
     // MARK: - Helpers
+    
+    private func scrollViews(in view: UIView) -> [UIScrollView] {
+        view.subviews.flatMap { [$0 as? UIScrollView].compactMap(\.self) + scrollViews(in: $0) }
+    }
     
     /// A bar, and below it a list with a row and a field.
     private func present(_ detents: UISheetPresentationController.Detent...) async throws -> UIViewController {
