@@ -170,7 +170,10 @@ struct WitlyRedesignShapesTests {
     func anInactiveMainButtonIsGreyAndReadable(accent: WitlyAccent, style: UIUserInterfaceStyle) {
         for button in [WitlyMainButtonStyle(), WitlyMainButtonStyle(isDestructive: true)] {
             let inactive = button.colors(isEnabled: false, accent: accent)
-            #expect(luminance(inactive.fill, style) == luminance(WitlyTokens.field, style))
+            #expect(luminance(inactive.fill, style) == luminance(WitlyTokens.inactive, style))
+            // On a sheet too. In light it is as faint as in the design.
+            #expect(luminance(inactive.fill, style) != luminance(WitlyTokens.paper, style))
+            #expect(luminance(inactive.fill, style) != luminance(WitlyTokens.input, style))
             #expect(contrast(inactive.text, inactive.fill, style) >= 4.5)
             #expect(luminance(button.colors(isEnabled: true, accent: accent).fill, style) != luminance(inactive.fill, style))
         }

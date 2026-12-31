@@ -6,12 +6,14 @@
 import SwiftUI
 
 /// The main button of a page or a sheet in the redesign: as wide as it can be, in the colour the user chose, or `isCompact` in
-/// a message in the middle of a page. While it is inactive it is grey. Today's screens have `WitlyPrimaryButton`.
+/// a message in the middle of a page, where it is a little smaller. While it is inactive it is grey. Today's screens have `WitlyPrimaryButton`.
 struct WitlyMainButton: View {
     let title: String
     var isBusy = false
     /// Only as wide as its title, which still wraps where it doesn't fit.
     var isCompact = false
+    /// Grey as if it was inactive, though a tap still says what is missing.
+    var isIncomplete = false
     let action: () -> Void
     
     var body: some View {
@@ -23,7 +25,7 @@ struct WitlyMainButton: View {
                 Text(title)
             }
         }
-        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact))
+        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
     }
 }
 
@@ -33,20 +35,21 @@ struct WitlyMainButtonStyle: ButtonStyle {
     /// For the button that deletes or blocks.
     var isDestructive = false
     var isCompact = false
+    var isIncomplete = false
     
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.witlyAccent) private var accent
     
     func makeBody(configuration: Configuration) -> some View {
-        let colors = colors(isEnabled: isEnabled, accent: accent)
+        let colors = colors(isEnabled: isEnabled && !isIncomplete, accent: accent)
         configuration.label
-            .font(WitlyTokens.Fonts.bodyStrong)
+            .font(isCompact ? WitlyTokens.Fonts.bodyStrong : WitlyTokens.Fonts.mainButton)
             .foregroundStyle(colors.text)
             .tint(colors.text)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 18)
             .padding(.vertical, 9)
-            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 48)
+            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: isCompact ? 48 : 53)
             .background(colors.fill, in: .capsule)
             .contentShape(.capsule)
             .opacity(configuration.isPressed ? 0.68 : 1)
@@ -54,7 +57,7 @@ struct WitlyMainButtonStyle: ButtonStyle {
     
     func colors(isEnabled: Bool, accent: WitlyAccent) -> (text: Color, fill: Color) {
         if !isEnabled {
-            (WitlyTokens.muted, WitlyTokens.field)
+            (WitlyTokens.onInactive, WitlyTokens.inactive)
         } else if isDestructive {
             (.white, WitlyTokens.destroy)
         } else {
@@ -71,6 +74,7 @@ struct WitlyMainButton_Previews: PreviewProvider {
             WitlyMainButton(title: "Save") { }
             WitlyMainButton(title: "Save") { }.disabled(true)
             WitlyMainButton(title: "Save", isBusy: true) { }.disabled(true)
+            WitlyMainButton(title: "Save", isIncomplete: true) { }
             WitlyMainButton(title: "Try again", isCompact: true) { }
             Button("Forget everything") { }.buttonStyle(WitlyMainButtonStyle(isDestructive: true))
         }

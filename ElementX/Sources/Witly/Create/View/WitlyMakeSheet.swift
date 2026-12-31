@@ -12,153 +12,257 @@ extension WitlyRedesign {
     static let showsMakeSheet = isOn("WITLY_MAKE")
 }
 
-/// "Make something": a low sheet to make a meme, a picture or a video, with what was under it still in view. The same one
-/// wherever it is opened. Its second page has the photos, the shape and the length.
+/// "Make a meme", "Make a picture" and "Make a video": one low sheet, the same wherever it is opened, with what was under it still in
+/// view. Two ideas to start from, one note to write in, and what it costs. Only Make spends anything.
 struct WitlyMakeSheet: View {
+    enum Page {
+        case form
+        /// The photos, the shape and the length.
+        case options
+        /// What it costs, line by line.
+        case bill
+    }
+    
     let assistant: WitlyAssistant
-    /// Opened in a chat, where the result can be sent. Not from Ask Witly, also when that is about a chat.
-    let isInChat: Bool
     /// The message it is made from. It is only shown, and never sent anywhere.
     let quote: String?
+    let author: WitlyMakeAuthor?
     /// The idea it was filled in from has gone, and the sheet closes by itself. Whoever opened it says why.
     let onIdeaGone: () -> Void
+    /// An idea is being made, or one that was chosen in the sheet turned out to be gone. Either way it shouldn't be offered any more.
+    let onIdeaOver: (WitlyIdea.ID) -> Void
     let onMade: (WitlyCreation) -> Void
     
     @State private var form: WitlyMakeForm
-    @State private var showsOptions: Bool
+    /// Those of the moment it was opened, so that nothing changes under the finger.
+    @State private var ideas: [WitlyIdea]
+    @State private var openedAt = Date.now
+    @State private var page: Page
+    @State private var photos: WitlyMakePhotos
+    @State private var isKindMenuOpen = false
+    @State private var isPickerPresented = false
+    @State private var showsPhotoUse = false
     @State private var showsCreations = false
     @State private var showsPopular = false
-    @State private var height: CGFloat = 420
+    @State private var height: CGFloat = 498
+    @State private var room = WitlyMakeRoom.current
+    @FocusState private var focus: WitlyMakeKind.Box.Field?
+    @AccessibilityFocusState private var isTickFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    /// - Parameter draft: what is filled in already.
-    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, isInChat: Bool, quote: String? = nil,
-         onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
-        self.init(assistant: assistant, form: .init(draft: draft, store: assistant.creations, credits: assistant.credits), isInChat: isInChat,
-                  quote: quote, onIdeaGone: onIdeaGone, onMade: onMade)
+    /// - Parameters:
+    ///   - draft: what is filled in already.
+    ///   - ideas: those that Witly has for this chat, the best first. Without them the first two pictures are the same for everybody.
+    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, ideas: [WitlyIdea] = [], onIdeaGone: @escaping () -> Void = { },
+         onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in }, onMade: @escaping (WitlyCreation) -> Void) {
+        self.init(assistant: assistant, form: .init(draft: draft, store: assistant.creations, credits: assistant.credits), ideas: ideas,
+                  onIdeaGone: onIdeaGone, onIdeaOver: onIdeaOver, onMade: onMade)
     }
     
-    init(assistant: WitlyAssistant, form: WitlyMakeForm, isInChat: Bool, quote: String? = nil, showsOptions: Bool = false,
-         onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
+    init(assistant: WitlyAssistant, form: WitlyMakeForm, ideas: [WitlyIdea] = [], quote: String? = nil, author: WitlyMakeAuthor? = nil,
+         page: Page = .form, isKindMenuOpen: Bool = false, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
+         onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
+         onMade: @escaping (WitlyCreation) -> Void) {
         self.assistant = assistant
-        self.isInChat = isInChat
         self.quote = quote
+        self.author = author
         self.onIdeaGone = onIdeaGone
+        self.onIdeaOver = onIdeaOver
         self.onMade = onMade
-        _showsOptions = State(initialValue: showsOptions)
         _form = State(initialValue: form)
+        _ideas = State(initialValue: ideas)
+        _page = State(initialValue: page)
+        _photos = State(initialValue: .init(library: library))
+        _isKindMenuOpen = State(initialValue: isKindMenuOpen)
     }
     
     var body: some View {
         Group {
-            if showsOptions, form.kind != nil, !isOutOfCredits {
-                WitlyMakeOptionsView(form: form, assistant: assistant, quote: quote, onBack: { showsOptions = false }, onMake: make, onFindOut: findOut)
-            } else {
-                WitlyFormScrollView {
-                    compact
-                        .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                        .padding(.top, 26 - WitlyGrabberStrip.height)
-                        .padding(.bottom, 6)
-                        .witlySteadyButtons()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
+            if let kind = form.kind {
+                switch page {
+                case .form:
+                    formPage(kind)
+                case .options where kind.takesPhotos:
+                    WitlyMakeOptionsView(form: form, kind: kind, photos: photos, onHeight: { height = $0 }, onBack: showForm)
+                case .options:
+                    // What can be made changed meanwhile.
+                    formPage(kind)
+                case .bill:
+                    WitlyMakeBill(form: form, kind: kind, onHeight: { height = $0 }, onBack: showForm)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .witlyScrollsBelowGrabber()
+            } else {
+                nothingToMake
             }
         }
-        .background(WitlyTokens.paper)
-        .presentationDetents([showsOptions ? .large : .height(height)])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(WitlyTokens.Radius.sheet)
-        .presentationBackground(WitlyTokens.paper)
-        // Swiping it away wouldn't say whether it is still made. Cancel does.
+        .environment(\.witlyMakeRoom, room)
+        .background(WitlyTokens.input.ignoresSafeArea())
+        .presentationDetents([height == .infinity ? .large : .height(height.rounded(.up))])
+        // It has a × instead.
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(WitlyTokens.Make.corner)
+        .presentationBackground(WitlyTokens.input)
+        // Swiping it away wouldn't say whether it is still made. The × does.
         .interactiveDismissDisabled(form.isUnsettled)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in room = .current }
         .sheet(isPresented: $showsCreations) {
             WitlyCreationsScreen(assistant: assistant, roomID: form.scope.roomID) { showsCreations = false }
         }
         .sheet(isPresented: $showsPopular) {
             WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
         }
+        .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
+        .witlyPhotoPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { await form.addPhoto($0) }
         // Prices and limits can have changed since the last time.
         .task { await assistant.refresh() }
+        .onAppear { assistant.creations.counts.shown(starts.compactMap(\.witlyIdea)) }
         .onChange(of: form.isIdeaGone) { _, isGone in
             if isGone {
                 onIdeaGone()
                 dismiss()
             }
         }
-        .onChange(of: form.changedPriceLine) { _, line in
-            if let line {
-                AccessibilityNotification.Announcement(line).post()
-            }
+        .onChange(of: form.goneIdeas) { old, new in
+            new.subtracting(old).forEach(onIdeaOver)
         }
+        .onChange(of: form.quietLine) { _, line in announce(line) }
         .onChange(of: form.notice) { _, notice in
             if let notice {
                 let texts = WitlyMakeNotice.texts(of: notice, kind: form.kind?.id ?? .image)
-                AccessibilityNotification.Announcement([texts.title, texts.message].compactMap(\.self).joined(separator: ". ")).post()
+                announce([texts.title, texts.message].compactMap(\.self).joined(separator: ". "))
             }
         }
+        .onChange(of: page) { AccessibilityNotification.ScreenChanged().post() }
     }
     
     // MARK: - Private
     
-    private var compact: some View {
-        VStack(spacing: 0) {
-            if isOutOfCredits {
-                outOfCredits
-            } else if let kind = form.kind {
-                WitlyMakeCompactView(form: form, kind: kind, isInChat: isInChat, quote: quote, onOptions: { showsOptions = true },
-                                     onPopular: assistant.popular.isAvailable ? { showsPopular = true } : nil, onMake: make,
-                                     onFindOut: findOut, onCredits: showCredits, onCreations: { showsCreations = true })
-            } else if assistant.creations.makeKinds == nil, assistant.creations.loadState == .loading {
-                ProgressView()
-                    .accessibilityLabel(L10n.commonLoading)
-                    .frame(maxWidth: .infinity, minHeight: 160)
-            } else {
-                // Also with an older server, which says no prices.
-                WitlyMakeNotice(notice: assistant.creations.isOffline ? .noSignal : .problem(.unavailable),
-                                action: assistant.creations.loadState == .failed ? .init(title: L10n.actionTryAgain, perform: reload) : nil)
-            }
-            WitlyMakeTextButton(title: L10n.actionCancel) {
-                Task {
-                    if await form.cancel() {
-                        dismiss()
-                    }
+    private var starts: [WitlyMakeIdea] {
+        WitlyMakeIdea.shown(of: ideas, without: form.goneIdeas, at: openedAt)
+    }
+    
+    private func formPage(_ kind: WitlyMakeKind) -> some View {
+        WitlyMakeFrame(isEditing: focus != nil) { height = $0 } head: {
+            WitlyMakeHead(onDone: focus == nil ? nil : { focus = nil }, onClose: close) {
+                if form.offeredKinds.count > 1 {
+                    WitlyMakeKindTitle(kind: kind, isOpen: isKindMenuOpen) { isKindMenuOpen.toggle() }
+                        .disabled(form.isLocked)
+                } else {
+                    WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetTitle(kind.name.lowercased()))
                 }
             }
-            .disabled(form.isCancelling)
-            .padding(.top, 4)
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                if let quote {
+                    WitlyMakeOrigin(text: quote, author: author)
+                        .padding(.top, room.isShort ? 6 : 16)
+                }
+                if focus == nil {
+                    // The keyboard leaves no room for them.
+                    WitlyMakeTiles(ideas: starts, isChosen: form.isChosen, onChoose: choose,
+                                   onPopular: assistant.popular.isAvailable ? { showsPopular = true } : nil, isLocked: form.isLocked)
+                        .padding(.top, 16)
+                        .padding(.bottom, room.isShort ? 0 : 8)
+                }
+                WitlyMakeNote(form: form, kind: kind, focus: $focus, onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
+                    .padding(.top, focus == nil || quote != nil ? 16 : 10)
+                if !form.usedPhotos.isEmpty {
+                    WitlyMakePhotoTick(form: form)
+                        .accessibilityFocused($isTickFocused)
+                        .disabled(form.isLocked)
+                        .padding(.top, 8)
+                }
+                if let line = form.quietLine {
+                    Text(line)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.Make.quiet)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
+                        .accessibilityIdentifier("witly-make-line")
+                        .modifier(WitlyMakeComesIntoView(value: line))
+                }
+                WitlyMakeFormNotice(form: form, kind: kind, onCredits: showCredits, onCreations: { showsCreations = true })
+                    .padding(.top, form.notice.map { !WitlyMakeNews.says($0) } == true ? 12 : 0)
+            }
+        } foot: {
+            WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
+                          onBill: { show(.bill) }, onCreations: { showsCreations = true }, onPhotoUse: { showsPhotoUse = true })
         }
-    }
-    
-    /// While an order is open its card says more.
-    private var isOutOfCredits: Bool {
-        assistant.credits.isUsedUp && !form.isLocked
-    }
-    
-    private var outOfCredits: some View {
-        VStack(spacing: 0) {
-            WitlyMascotView(.doze, size: 98, isAnimated: true)
-            Text(UntranslatedL10n.screenWitlyCreateSheetNoCreditsTitle)
-                .font(WitlyTokens.Fonts.message)
-                .foregroundStyle(WitlyTokens.ink)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, 12)
-            Text([assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreateSheetNoCreditsMore($0) },
-                  UntranslatedL10n.screenWitlyCreateSheetNoCreditsMessage].compactMap(\.self).joined(separator: " "))
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-                .padding(.top, 6)
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, isCompact: true, action: showCredits)
-                .padding(.top, 18)
-            // Sending one costs no credits.
-            if assistant.popular.isAvailable {
-                WitlyMakePopularLink { showsPopular = true }
-                    .padding(.top, 8)
+        .overlay {
+            if isKindMenuOpen {
+                WitlyMakeKindMenu(kinds: form.offeredKinds, selection: kind.id, onChoose: choose) { isKindMenuOpen = false }
             }
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+    }
+    
+    private var nothingToMake: some View {
+        WitlyMakeFrame { height = $0 } head: {
+            WitlyMakeHead(onClose: close) { WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateMakeSomething) }
+        } content: {
+            Group {
+                if assistant.creations.makeKinds == nil, assistant.creations.loadState == .loading {
+                    ProgressView()
+                        .accessibilityLabel(L10n.commonLoading)
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                } else {
+                    // Also with an older server, which says no prices.
+                    WitlyMakeNotice(notice: assistant.creations.isOffline ? .noSignal : .problem(.unavailable),
+                                    action: assistant.creations.loadState == .failed ? .init(title: L10n.actionTryAgain, perform: reload) : nil,
+                                    background: WitlyTokens.Make.note)
+                }
+            }
+            .padding(.top, 16)
+        } foot: { }
+    }
+    
+    // MARK: - What a tap does
+    
+    private func choose(_ idea: WitlyMakeIdea) {
+        if let idea = idea.witlyIdea, !form.isChosen(.witly(idea)) {
+            assistant.creations.counts.tapped(idea)
+        }
+        form.choose(idea)
+    }
+    
+    private func choose(_ kind: WitlyCreationKind) {
+        isKindMenuOpen = false
+        withAnimation(reduceMotion ? nil : WitlyTokens.Make.kindChange) {
+            form.content.kind = kind
+        }
+        if focus == .lettering, form.kind?.boxes.contains(where: { $0.id == .lettering }) != true {
+            focus = .prompt
+        }
+    }
+    
+    /// To what is missing.
+    private func go(to gap: WitlyMakeForm.Gap) {
+        switch gap {
+        case .prompt: focus = .prompt
+        case .lettering: focus = .lettering
+        case .consent:
+            focus = nil
+            isTickFocused = true
+        }
+    }
+    
+    private func show(_ page: Page) {
+        focus = nil
+        isKindMenuOpen = false
+        self.page = page
+    }
+    
+    private func showForm() {
+        page = .form
+    }
+    
+    private func close() {
+        Task {
+            if await form.cancel() {
+                dismiss()
+            }
+        }
     }
     
     private func make() {
@@ -173,6 +277,9 @@ struct WitlyMakeSheet: View {
     private func close(with creation: @escaping () async -> WitlyCreation?) {
         Task {
             guard let creation = await creation() else { return }
+            if let idea = form.idea {
+                onIdeaOver(idea.id)
+            }
             onMade(creation)
             dismiss()
         }
@@ -185,297 +292,223 @@ struct WitlyMakeSheet: View {
     private func showCredits() {
         assistant.actions.send(.showCredits)
     }
+    
+    private func announce(_ text: String?) {
+        guard let text else { return }
+        Task {
+            // Moving to another field would talk over it.
+            try? await Task.sleep(for: .milliseconds(500))
+            AccessibilityNotification.Announcement(text).post()
+        }
+    }
 }
 
-/// The first page: what to make, in words, and what it costs.
-private struct WitlyMakeCompactView: View {
+/// The one place to write in: the scene, and below it the words on a meme, or the photo and the shape.
+private struct WitlyMakeNote: View {
     @Bindable var form: WitlyMakeForm
     let kind: WitlyMakeKind
-    let isInChat: Bool
-    let quote: String?
+    let focus: FocusState<WitlyMakeKind.Box.Field?>.Binding
+    let onAddPhoto: () -> Void
     let onOptions: () -> Void
-    /// Opens the popular memes and GIFs. Nil while the server has them switched off.
-    let onPopular: (() -> Void)?
-    let onMake: () -> Void
-    let onFindOut: () -> Void
-    let onCredits: () -> Void
-    let onCreations: () -> Void
     
-    @FocusState private var focus: WitlyMakeKind.Box.Field?
-    @Environment(\.witlyFormNote) private var priceNote
-    @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyMakeRoom) private var room
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
+    private var isTyping: Bool {
+        focus.wrappedValue != nil
+    }
+    
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            title
-            if let quote {
-                WitlyMakeQuote(text: quote)
-                    .padding(.top, 4)
-                    .padding(.bottom, 2)
+        VStack(alignment: .leading, spacing: 8) {
+            if let box = kind.boxes.first(where: { $0.id == .prompt }) {
+                scene(box)
             }
-            Group {
-                ForEach(kind.boxes) { box in
-                    switch box.id {
-                    case .prompt: promptBox(box)
-                    case .lettering: letteringBox(box)
-                    }
-                }
-                WitlyMakeQuietLine(form: form)
-                    .padding(.top, 6)
-                kinds
-                    .padding(.top, 12)
-                if !form.usedPhotos.isEmpty {
-                    WitlyMakePhotoTick(form: form)
-                        .padding(.top, 5)
+            ZStack(alignment: .leading) {
+                if let box = kind.boxes.first(where: { $0.id == .lettering }) {
+                    lettering(box)
+                        .transition(.opacity)
+                } else {
+                    settings
+                        .transition(.opacity)
                 }
             }
-            .disabled(form.isLocked)
-            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: onCredits, onCreations: onCreations)
-                .padding(.top, form.notice == nil ? 0 : 12)
-            priceAndMake
-                .padding(.top, 14)
-            shared
-                .font(WitlyTokens.Fonts.note)
-                .foregroundStyle(WitlyTokens.muted)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 9)
-            if kind.id == .meme, let onPopular {
-                WitlyMakePopularLink(onOpen: onPopular)
-                    // Sending one closes this sheet, and with it what is known about an open order.
-                    .disabled(form.isLocked)
-                    .padding(.top, 8)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        }
+        .padding(.top, 16)
+        .padding(.horizontal, room.isNarrow ? 12 : 16)
+        .padding(.bottom, 10)
+        .background(WitlyTokens.Make.note, in: .rect(cornerRadius: WitlyTokens.Make.noteCorner))
+        .overlay {
+            if isTyping {
+                RoundedRectangle(cornerRadius: WitlyTokens.Make.noteCorner)
+                    .strokeBorder(WitlyTokens.Make.quiet, lineWidth: 1.5)
+                    .allowsHitTesting(false)
             }
         }
-        .disabled(form.isStarting)
+        .disabled(form.isLocked)
     }
     
     // MARK: - Private
     
-    private var title: some View {
-        // Below each other when large text doesn't fit on one line.
+    private func scene(_ box: WitlyMakeKind.Box) -> some View {
+        TextField(text: $form.content.prompt, prompt: placeholder(scenePlaceholder), axis: .vertical) { }
+            .font(WitlyTokens.Fonts.bodyStrong)
+            .foregroundStyle(WitlyTokens.ink)
+            .witlyMakeLines(2, upTo: 2)
+            .focused(focus, equals: .prompt)
+            .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
+            .accessibilityIdentifier("witly-make-prompt")
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+            .contentShape(.rect)
+            .onTapGesture { focus.wrappedValue = .prompt }
+            .overlay(alignment: .bottomTrailing) { counter(box) }
+            .witlyKeepsAboveKeyboard(text: form.content.prompt, isFocused: focus.wrappedValue == .prompt)
+    }
+    
+    private var scenePlaceholder: String {
+        kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScenePlaceholder : UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
+    }
+    
+    private func placeholder(_ text: String) -> Text {
+        Text(text)
+            .fontWeight(.medium)
+            .foregroundStyle(WitlyTokens.Make.quiet)
+    }
+    
+    private func lettering(_ box: WitlyMakeKind.Box) -> some View {
+        ZStack(alignment: .topLeading) {
+            if form.content.lettering.isEmpty {
+                // The field's own placeholder stays on one line, where large text has no room.
+                Text(UntranslatedL10n.screenWitlyCreateSheetLettering)
+                    .foregroundStyle(WitlyTokens.Make.quiet)
+                    .accessibilityHidden(true)
+            }
+            TextField("", text: $form.content.lettering, axis: .vertical)
+                .foregroundStyle(WitlyTokens.ink)
+                .witlyMakeLines(1)
+                .focused(focus, equals: .lettering)
+                .submitLabel(.done)
+                // The model chooses where lines break, so the return key ends typing.
+                .onChange(of: form.content.lettering) { old, new in
+                    guard new.contains(where: \.isNewline) else { return }
+                    if new.count == old.count + 1 {
+                        form.content.lettering = old
+                        focus.wrappedValue = nil
+                    } else {
+                        form.content.lettering = new.split(whereSeparator: \.isNewline).joined(separator: " ")
+                    }
+                }
+                .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetLettering)
+                .accessibilityIdentifier("witly-make-lettering")
+        }
+        .font(WitlyTokens.Fonts.body)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .contentShape(.rect)
+        .onTapGesture { focus.wrappedValue = .lettering }
+        .overlay(alignment: .bottomTrailing) { counter(box) }
+        .witlyKeepsAboveKeyboard(text: form.content.lettering, isFocused: focus.wrappedValue == .lettering)
+    }
+    
+    /// In the gap below the field, where it moves nothing.
+    @ViewBuilder
+    private func counter(_ box: WitlyMakeKind.Box) -> some View {
+        if let text = form.counter(for: box) {
+            Text(text)
+                .font(WitlyTokens.Fonts.smallest.monospacedDigit())
+                .foregroundStyle(box.left(in: box.id == .prompt ? form.content.prompt : form.content.lettering) < 0 ? WitlyTokens.danger : WitlyTokens.Make.quiet)
+                .fixedSize()
+                .offset(y: 8)
+                .allowsHitTesting(false)
+        }
+    }
+    
+    private var settings: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                titleText.fixedSize()
+            HStack(spacing: 8) {
+                photoButton.fixedSize()
                 Spacer(minLength: 0)
                 optionsButton.fixedSize()
             }
             VStack(alignment: .leading, spacing: 0) {
-                titleText
+                photoButton
                 optionsButton
             }
         }
-        .frame(minHeight: WitlyTokens.tapSize)
+        .font(WitlyTokens.Fonts.note.weight(.medium))
+        .foregroundStyle(WitlyTokens.Make.quiet)
     }
     
-    private var titleText: some View {
-        Text(UntranslatedL10n.screenWitlyCreateMakeSomething)
-            .font(WitlyTokens.Fonts.dialogTitle)
-            .foregroundStyle(WitlyTokens.ink)
-            .accessibilityAddTraits(.isHeader)
-    }
-    
-    /// Not for a meme, which takes no photos.
-    @ViewBuilder
-    private var optionsButton: some View {
-        if kind.takesPhotos {
-            WitlySteadyButton {
-                focus = nil
-                onOptions()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "slider.horizontal.3")
-                    Text((form.seconds.map { UntranslatedL10n.screenWitlyCreateSheetOptionsSeconds($0) } ?? UntranslatedL10n.screenWitlyCreateSheetOptions)
-                        .witlyParts(at: dynamicTypeSize))
-                        .multilineTextAlignment(.leading)
-                }
-                .font(WitlyTokens.Fonts.heading)
-                .foregroundStyle(accent.text)
-                .frame(minHeight: WitlyTokens.tapSize)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-    
-    private func promptBox(_ box: WitlyMakeKind.Box) -> some View {
-        VStack(alignment: .trailing, spacing: 5) {
-            HStack(alignment: .top, spacing: 10) {
-                // It repeats the chosen kind, so large text gets its room.
-                if !dynamicTypeSize.isAccessibilitySize {
-                    VStack(spacing: 6) {
-                        WitlyMakeSymbol(image: kind.image).font(.system(size: 24))
-                        Text(kind.name)
-                            .font(WitlyTokens.Fonts.note)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(WitlyTokens.muted)
-                    .padding(.horizontal, 4)
-                    .frame(width: 68)
-                    .frame(minHeight: 76)
-                    .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.smallPicture))
-                    .accessibilityHidden(true)
-                }
-                TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateSheetPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
-                    .font(WitlyTokens.Fonts.body)
-                    .foregroundStyle(WitlyTokens.ink)
-                    .witlyMakeLines(3, upTo: 6)
-                    .focused($focus, equals: .prompt)
-                    .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateDescription)
-                    .padding(3)
-                    .frame(maxWidth: .infinity, minHeight: 76, alignment: .topLeading)
-                    .contentShape(.rect)
-                    .onTapGesture { focus = .prompt }
-            }
-            .padding(10)
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: 19))
-            WitlyMakeCounter(text: form.counter(for: box))
-        }
-        .padding(.top, 10)
-        .witlyKeepsAboveKeyboard(text: form.content.prompt, isFocused: focus == .prompt)
-    }
-    
-    private func letteringBox(_ box: WitlyMakeKind.Box) -> some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            ZStack(alignment: .topLeading) {
-                if form.content.lettering.isEmpty {
-                    // The field's own placeholder stays on one line, where large text has no room.
-                    Text(UntranslatedL10n.screenWitlyCreateSheetLettering)
-                        .foregroundStyle(WitlyTokens.muted)
+    /// The first one opens the pictures of the phone. After that the page with all of them is a better place to change one.
+    private var photoButton: some View {
+        WitlySteadyButton(action: form.usedPhotos.isEmpty ? onAddPhoto : onOptions) {
+            HStack(spacing: 6) {
+                if let first = form.usedPhotos.first {
+                    Image(uiImage: first.image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 38, height: 42)
+                        .clipShape(.rect(cornerRadius: 9))
+                        .overlay(alignment: .topTrailing) {
+                            if form.usedPhotos.count > 1 {
+                                WitlyMakePhotoCount(count: form.usedPhotos.count)
+                                    .offset(x: 6, y: -6)
+                            }
+                        }
+                        .padding(.trailing, form.usedPhotos.count > 1 ? 4 : 0)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 17))
                         .accessibilityHidden(true)
                 }
-                TextField("", text: $form.content.lettering, axis: .vertical)
-                    .foregroundStyle(WitlyTokens.ink)
-                    .witlyMakeLines(1)
-                    .focused($focus, equals: .lettering)
-                    .submitLabel(.done)
-                    // The model chooses where lines break, so the return key ends typing.
-                    .onChange(of: form.content.lettering) { old, new in
-                        guard new.contains(where: \.isNewline) else { return }
-                        if new.count == old.count + 1 {
-                            form.content.lettering = old
-                            focus = nil
-                        } else {
-                            form.content.lettering = new.split(whereSeparator: \.isNewline).joined(separator: " ")
-                        }
-                    }
-                    .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetLettering)
+                Text(photoTitle)
+                    .multilineTextAlignment(.leading)
             }
-            .font(WitlyTokens.Fonts.preview)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
             .frame(minHeight: WitlyTokens.tapSize)
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
             .contentShape(.rect)
-            .onTapGesture { focus = .lettering }
-            WitlyMakeCounter(text: form.counter(for: box))
-        }
-        .padding(.top, 14)
-        .witlyKeepsAboveKeyboard(text: form.content.lettering, isFocused: focus == .lettering)
-    }
-    
-    private var kinds: some View {
-        // As many as the server sends: they scroll when they don't fit. Large text gets a line for each.
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 5) {
-                    ForEach(form.offeredKinds) { kindButton($0) }
-                }
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 5) {
-                        ForEach(form.offeredKinds) { kindButton($0) }
-                    }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 5) {
-                            ForEach(form.offeredKinds) { kindButton($0).fixedSize() }
-                        }
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateKind)
-    }
-    
-    private func kindButton(_ offered: WitlyMakeKind) -> some View {
-        let isSelected = offered.id == kind.id
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
-        return WitlySteadyButton { form.content.kind = offered.id } label: {
-            layout {
-                WitlyMakeSymbol(image: offered.image).font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note : .system(size: 18))
-                Text(offered.name)
-                    .font(WitlyTokens.Fonts.note.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(isSelected ? accent.tint : WitlyTokens.soft, in: .rect(cornerRadius: 16))
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 16).strokeBorder(accent.text, lineWidth: 1.5)
-                }
-            }
-            .contentShape(.rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
-        // The style fades the label after a tap. The words on a meme come or go with the same tap, and the label would slide to its new place
-        // with that fade, by itself.
-        .geometryGroup()
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("witly-make-photo")
     }
     
-    private var priceAndMake: some View {
-        WitlyMakePriceRow {
-            WitlyMakePrice(form: form, kind: kind)
-        } make: {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, isBusy: form.isStarting) {
-                // Before the keyboard goes. Beside the price a part of this button can be in sight while the end of the price isn't.
-                let canOrder = form.canOrder(whilePriceIsCut: priceNote?.isCut == true)
-                focus = nil
-                if canOrder {
-                    onMake()
-                }
+    private var photoTitle: String {
+        switch form.usedPhotos.count {
+        case 0: UntranslatedL10n.screenWitlyCreateAddPhoto
+        case 1: UntranslatedL10n.screenWitlyCreateChangePhoto
+        default: UntranslatedL10n.screenWitlyCreateSheetPhotoCount(form.usedPhotos.count)
+        }
+    }
+    
+    private var optionsButton: some View {
+        WitlySteadyButton(action: onOptions) {
+            HStack(spacing: 6) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16))
+                Text(WitlyMakeOptionsView.summary(of: form).witlyParts(at: dynamicTypeSize))
+                    .multilineTextAlignment(.leading)
             }
-            .disabled(!form.canMake)
+            .frame(minHeight: WitlyTokens.tapSize)
+            .contentShape(.rect)
         }
-    }
-    
-    /// Two sentences, below each other when they don't fit on one line.
-    private var shared: some View {
-        let sentences = [form.usedPhotos.isEmpty ? UntranslatedL10n.screenWitlyCreateSheetWordsShared : UntranslatedL10n.screenWitlyCreateSheetPhotoShared,
-                         isInChat ? UntranslatedL10n.screenWitlyCreateSheetYouSend : UntranslatedL10n.screenWitlyCreateSheetOnlyYou]
-        return ViewThatFits(in: .horizontal) {
-            Text(sentences.joined(separator: " ")).lineLimit(1)
-            Text(sentences.joined(separator: "\n"))
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(form.seconds == nil ? UntranslatedL10n.screenWitlyCreateSheetChangeShape : UntranslatedL10n.screenWitlyCreateSheetChangeShapeAndLength)
+        .accessibilityValue(WitlyMakeOptionsView.summary(of: form))
+        .accessibilityIdentifier("witly-make-options")
     }
 }
 
-private struct WitlyMakePopularLink: View {
-    let onOpen: () -> Void
+/// How many photos there are, on the first of them.
+private struct WitlyMakePhotoCount: View {
+    let count: Int
     
     @Environment(\.witlyAccent) private var accent
     
     var body: some View {
-        WitlySteadyButton(action: onOpen) {
-            HStack(spacing: 10) {
-                WitlyMakeSymbol(image: Image(systemName: "face.smiling"))
-                Text(UntranslatedL10n.screenWitlyCreateSheetPopular)
-                    .multilineTextAlignment(.leading)
-                Image(systemName: "chevron.right").imageScale(.small)
-            }
-            .font(WitlyTokens.Fonts.preview)
-            .foregroundStyle(accent.text)
-            .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        Text(count.formatted())
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(accent.onFill)
+            .frame(width: 18, height: 18)
+            .background(accent.fill, in: .circle)
     }
 }
 
@@ -494,7 +527,7 @@ struct WitlyMakeSheet_Previews: PreviewProvider {
         ForEach(WitlyCreationKind.allCases, id: \.self) { kind in
             Color.gray
                 .sheet(isPresented: .constant(true)) {
-                    WitlyMakeSheet(assistant: assistant, draft: .init(scope: .inbox, kind: kind, prompt: "A singer in a red cape"), isInChat: true) { _ in }
+                    WitlyMakeSheet(assistant: assistant, draft: .init(scope: .inbox, kind: kind, prompt: "A singer in a red cape")) { _ in }
                 }
                 .previewDisplayName(kind.rawValue)
         }

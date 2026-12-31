@@ -103,6 +103,9 @@ nonisolated enum WitlyTokens {
     static let danger = Color(witlyLight: 0xBB2429, dark: 0xFF9698)
     /// The fill of the button that deletes or blocks. Its text is white.
     static let destroy = Color(witlyHex: 0xB9202C)
+    /// A main button that does nothing yet. To be seen on a page and on a sheet.
+    static let inactive = Color(witlyLight: 0xEDEFF2, dark: 0x393B42)
+    static let onInactive = Color(witlyLight: 0x585B62, dark: 0xC4C6CD)
     /// The fill of a switch that is off.
     static let switchOff = Color(witlyHex: 0x888A92).opacity(0.47)
     /// Behind an open sheet.
@@ -120,10 +123,8 @@ nonisolated enum WitlyTokens {
         /// Behind what is written.
         static let note = Color(witlyLight: 0xF3F4F6, dark: 0x0F1013)
         static let quote = Color(witlyLight: 0xEDEFF2, dark: 0x424550)
-        /// What isn't written yet, the price, and other small lines.
-        static let quiet = Color(witlyLight: 0x585B62, dark: 0xC4C6CD)
-        /// The button while something is missing.
-        static let waiting = Color(witlyLight: 0xEDEFF2, dark: 0x393B42)
+        /// What is not written yet, the price, and other small lines.
+        static let quiet = WitlyTokens.onInactive
         /// Behind the emoji of an idea, in turn. The same in light and dark, as pictures are.
         static let grounds = [Color(witlyHex: 0xFFAF8C), Color(witlyHex: 0xA896EF), Color(witlyHex: 0xA6E4DC),
                               Color(witlyHex: 0xFFCB55), Color(witlyHex: 0xA2C9FF), Color(witlyHex: 0xF6ABC3)]
@@ -173,8 +174,10 @@ nonisolated enum WitlyTokens {
         static let barTitle = Font.compound.bodyLG.bold()
         /// Rows, bubbles and fields.
         static let body = Font.compound.bodyLG
-        /// The name in a row, and buttons.
+        /// The name in a row, and the smaller buttons.
         static let bodyStrong = Font.compound.bodyLGSemibold
+        /// The main button, and the last line of a sum.
+        static let mainButton = Font.compound.headingSMSemibold
         /// The preview in a chat row.
         static let preview = Font.compound.bodyMD
         /// The heading of a group, and chips.

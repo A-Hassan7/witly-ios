@@ -44,6 +44,14 @@ final class WitlyMakeForm {
         case plenty
         case largeShare(left: Int)
         case short(by: Int)
+        
+        /// Worth a second look.
+        var isDear: Bool {
+            switch self {
+            case .largeShare, .short: true
+            case .unknown, .plenty: false
+            }
+        }
     }
     
     /// What the user has to fill in yet. A tap on Make goes there.
@@ -132,7 +140,7 @@ final class WitlyMakeForm {
     private(set) var isIdeaGone = false
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     var problem: WitlyCreationProblem? {
-        isShortOfCredits ? .outOfCredits : limit ?? refusal
+        isShortOfCredits || isUsedUpWithoutNumber ? .outOfCredits : limit ?? refusal
     }
     
     /// Prices that the server gave in place of those in its list.
@@ -477,6 +485,14 @@ final class WitlyMakeForm {
     /// Until the price or the balance is another one.
     private var isShortOfCredits: Bool {
         shortage.map { $0.price == price && $0.creditsLeft == creditsLeft } ?? false
+    }
+    
+    /// The server said that there are none left, and not how many. Otherwise "Short by" says it.
+    private var isUsedUpWithoutNumber: Bool {
+        if case .short = balance {
+            return false
+        }
+        return credits.isUsedUp
     }
     
     /// Only for the kind that the server refused. It doesn't say which others count towards the same limit, so they can be tried.

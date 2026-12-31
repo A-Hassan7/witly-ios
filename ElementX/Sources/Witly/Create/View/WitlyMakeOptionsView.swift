@@ -3,272 +3,172 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Compound
 import SwiftUI
 
-/// The second page of the Make sheet, for what takes photos: those, the shape and the length.
-struct WitlyMakeOptionsView: View {
-    private struct Idea: Identifiable {
-        let id: String
-        let prompt: String
-        let kind: WitlyCreationKind
-        let icon: String
+/// The newest photos on the iPhone, for "From a photo". Only where the user has already let Witly look at them: nothing here asks.
+@Observable
+final class WitlyMakePhotos {
+    static let count = 4
+    
+    private(set) var newest: [WitlyRecentPhoto] = []
+    /// The one that is being read, which can take a while from iCloud.
+    private(set) var readingID: WitlyRecentPhoto.ID?
+    @ObservationIgnored let library: WitlyPhotoLibraryProtocol
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    /// Which photo of the form came from which of these, so that none stands there twice.
+    private var added: [WitlyRecentPhoto.ID: WitlyCreationPhoto.ID] = [:]
+    
+    init(library: WitlyPhotoLibraryProtocol) {
+        self.library = library
     }
     
-    @Bindable var form: WitlyMakeForm
-    let assistant: WitlyAssistant
-    let quote: String?
+    func load() async {
+        newest = library.access.isAllowed ? await library.newest(Self.count) : []
+    }
+    
+    /// Those that aren't in the form.
+    func offered(besides used: [WitlyCreationPhoto]) -> [WitlyRecentPhoto] {
+        let used = Set(used.map(\.id))
+        return newest.filter { photo in added[photo.id].map { !used.contains($0) } ?? true }
+    }
+    
+    func add(_ photo: WitlyRecentPhoto, to form: WitlyMakeForm) {
+        guard readingID != photo.id else { return }
+        stop()
+        readingID = photo.id
+        reading = Task {
+            let file = try? await library.file(of: photo)
+            guard !Task.isCancelled else { return }
+            let known = Set(form.content.photos.map(\.id))
+            await form.addPhoto(file?.data)
+            if let new = form.content.photos.first(where: { !known.contains($0.id) }) {
+                added[photo.id] = new.id
+            }
+            guard !Task.isCancelled else { return }
+            readingID = nil
+        }
+    }
+    
+    /// Also when the page closes: nothing is added behind the user's back.
+    func stop() {
+        reading?.cancel()
+        reading = nil
+        readingID = nil
+    }
+}
+
+/// "Picture options" and "Video options", in the same sheet: the photos, the shape and the length.
+struct WitlyMakeOptionsView: View {
+    let form: WitlyMakeForm
+    let kind: WitlyMakeKind
+    let photos: WitlyMakePhotos
+    let onHeight: (CGFloat) -> Void
     let onBack: () -> Void
-    let onMake: () -> Void
-    let onFindOut: () -> Void
     
     @State private var isPickerPresented = false
-    @State private var showsPhotoUse = false
-    @State private var showsCreations = false
-    @FocusState private var isPromptFocused: Bool
-    @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
-    private var kinds: [WitlyMakeKind] {
-        form.offeredKinds.filter(\.takesPhotos)
+    /// Such as "Square", and "5 sec · Photo shape" for a video.
+    static func summary(of form: WitlyMakeForm) -> String {
+        let shape = form.shapes.isEmpty && !form.usedPhotos.isEmpty ? UntranslatedL10n.screenWitlyCreateSheetPhotoShape : name(of: form.shape)
+        return [form.seconds.map { UntranslatedL10n.screenWitlyCreateSheetSeconds($0) }, shape].compactMap(\.self).joined(separator: " · ")
     }
     
-    /// What to do with a photo.
-    private var ideas: [Idea] {
-        [Idea(id: UntranslatedL10n.screenWitlyCreateIdeaSpace, prompt: UntranslatedL10n.screenWitlyCreateIdeaSpacePrompt, kind: .image, icon: "photo"),
-         Idea(id: UntranslatedL10n.screenWitlyCreateIdeaPainting, prompt: UntranslatedL10n.screenWitlyCreateIdeaPaintingPrompt, kind: .image, icon: "photo"),
-         Idea(id: UntranslatedL10n.screenWitlyCreateIdeaMove, prompt: UntranslatedL10n.screenWitlyCreateIdeaMovePrompt, kind: .video, icon: "video")]
-            .filter { idea in kinds.contains { $0.id == idea.kind } }
+    /// A single photo gives its place to the next one.
+    private var canAdd: Bool {
+        form.remainingPhotos > 0 || form.usedPhotos.count == 1
     }
     
     var body: some View {
-        ElementNavigationStack {
-            WitlyFormScrollView {
-                if let kind = form.kind {
-                    fields(kind)
-                        .disabled(form.isStarting)
-                        .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                        .padding(.vertical, 8)
-                        .witlySteadyButtons()
-                }
+        WitlyMakeFrame(onHeight: onHeight) {
+            WitlyMakeHead(closeTitle: L10n.actionBack, onClose: onBack) {
+                WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetOptions(kind.name))
             }
-            .background(WitlyTokens.paper)
-            .navigationTitle(UntranslatedL10n.screenWitlyCreateSheetMake)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: onBack) { Image(systemName: "chevron.backward") }
-                        .tint(WitlyTokens.ink)
-                        .accessibilityLabel(L10n.actionBack)
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                heading(UntranslatedL10n.screenWitlyCreateSheetFromPhoto)
+                photoGrid
+                if canAdd {
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSheetChoosePhoto) { isPickerPresented = true }
+                        .padding(.top, 4)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showsCreations = true } label: { CompoundIcon(\.grid) }
-                        .tint(WitlyTokens.ink)
-                        .accessibilityLabel(UntranslatedL10n.screenWitlyCreationsTitle)
+                if form.usedPhotos.count == 1, let photo = form.usedPhotos.first {
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateRemovePhoto) { form.removePhoto(photo) }
                 }
+                WitlyMakeFormNotice(form: form, kind: kind, onCredits: nil, onCreations: nil)
+                    .padding(.top, 8)
+                shape
+                length
             }
+            .padding(.bottom, 16)
+        } foot: {
+            WitlyMainButton(title: L10n.actionDone, action: onBack)
         }
+        .task { await photos.load() }
+        .onDisappear { photos.stop() }
         .witlyPhotoPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { await form.addPhoto($0) }
-        .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
-        .sheet(isPresented: $showsCreations) {
-            WitlyCreationsScreen(assistant: assistant, roomID: form.scope.roomID) { showsCreations = false }
-        }
     }
     
     // MARK: - Private
     
-    private func fields(_ kind: WitlyMakeKind) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Group {
-                if kinds.count > 1 {
-                    WitlyMakeChoices(choices: kinds.map { (value: $0.id, title: $0.name) }, selection: kind.id) { form.content.kind = $0 }
-                }
-                if let quote {
-                    WitlyMakeQuote(text: quote)
-                }
-                description(kind)
-                WitlyMakeQuietLine(form: form)
-                    .padding(.horizontal, 12)
-                photos(kind)
-                shape(kind)
-                if let length = kind.seconds, let seconds = form.seconds {
-                    lengthRow(length, seconds: seconds)
-                }
-            }
-            .disabled(form.isLocked)
-            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: { assistant.actions.send(.showCredits) },
-                                onCreations: { showsCreations = true })
-            WitlyMakePrice(form: form, kind: kind, alignment: .center)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 8)
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreateSheetMakeKind(kind.name.lowercased()), isBusy: form.isStarting) {
-                isPromptFocused = false
-                onMake()
-            }
-            .disabled(!form.canMake)
-            footnote(UntranslatedL10n.screenWitlyCreateSheetShared)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-            WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreateSheetWho) { showsPhotoUse = true }
-        }
-    }
-    
     @ViewBuilder
-    private func description(_ kind: WitlyMakeKind) -> some View {
-        if let box = kind.boxes.first(where: { $0.id == .prompt }) {
-            heading(UntranslatedL10n.screenWitlyCreateDescription)
-            TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateIdeaPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.ink)
-                .witlyMakeLines(3, upTo: 8)
-                .focused($isPromptFocused)
-                .accessibilityLabel(UntranslatedL10n.screenWitlyCreateDescription)
-                .padding(.vertical, 12)
-                .padding(.horizontal, 14)
-                .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
-                .witlyKeepsAboveKeyboard(text: form.content.prompt, isFocused: isPromptFocused)
-            WitlyMakeCounter(text: form.counter(for: box))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-    
-    @ViewBuilder
-    private func photos(_ kind: WitlyMakeKind) -> some View {
-        heading(UntranslatedL10n.screenWitlyCreateSheetPhotos(form.usedPhotos.count, kind.maxPhotos).witlyParts(at: dynamicTypeSize))
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+    private var photoGrid: some View {
+        let offered = photos.offered(besides: form.usedPhotos)
+        if !form.usedPhotos.isEmpty || !offered.isEmpty {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
                 ForEach(form.usedPhotos) { photo in
-                    WitlySteadyButton { form.content.photos.removeAll { $0 == photo } } label: {
-                        Image(uiImage: photo.image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 78, height: 78)
-                            .overlay {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 28, height: 28)
-                                    .background(.black.opacity(0.55), in: .circle)
-                            }
-                            .clipShape(.rect(cornerRadius: WitlyTokens.Radius.smallPicture))
+                    WitlySteadyButton { form.removePhoto(photo) } label: {
+                        WitlyMakePhotoTile(image: photo.image, isSelected: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(UntranslatedL10n.screenWitlyCreateRemovePhoto)
+                    .accessibilityAddTraits(.isSelected)
                 }
-                if form.remainingPhotos > 0 {
-                    addButton
-                }
-            }
-        }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        if !form.usedPhotos.isEmpty {
-            WitlyMakePhotoTick(form: form)
-            ideasMenu
-        }
-    }
-    
-    private var addButton: some View {
-        WitlySteadyButton { isPickerPresented = true } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "plus")
-                    .font(.system(size: 20))
-                    .foregroundStyle(accent.text)
-                // As high as a photo, which large text isn't.
-                if !dynamicTypeSize.isAccessibilitySize {
-                    Text(UntranslatedL10n.screenWitlyCreateSheetAdd)
-                        .font(WitlyTokens.Fonts.note.weight(.semibold))
-                        .foregroundStyle(WitlyTokens.ink)
-                        .lineLimit(1)
+                ForEach(offered) { photo in
+                    WitlyMakeNewestPhoto(photo: photo, library: photos.library, isReading: photos.readingID == photo.id) { photos.add(photo, to: form) }
+                        .disabled(!canAdd)
+                        .opacity(canAdd ? 1 : 0.4)
                 }
             }
-            .padding(.horizontal, 6)
-            .frame(minWidth: 78)
-            .frame(height: 78)
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateAddPhoto)
-    }
-    
-    private var ideasMenu: some View {
-        Menu {
-            ForEach(ideas) { idea in
-                Button {
-                    form.content.prompt = idea.prompt
-                    form.content.kind = idea.kind
-                } label: {
-                    Text(idea.id)
-                    if idea.kind == .video {
-                        Text(UntranslatedL10n.screenWitlyCreateSheetTryVideo)
-                    }
-                    Image(systemName: idea.icon)
-                }
-            }
-        } label: {
-            Text(UntranslatedL10n.screenWitlyCreateSheetTryIdea)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(accent.text)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-                .contentShape(.rect)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetFromPhoto)
         }
     }
     
     @ViewBuilder
-    private func shape(_ kind: WitlyMakeKind) -> some View {
+    private var shape: some View {
+        heading(UntranslatedL10n.screenWitlyCreateShape)
         if form.shapes.isEmpty {
-            if kind.hasShapeOfPhoto, !form.usedPhotos.isEmpty {
-                footnote(UntranslatedL10n.screenWitlyCreateSheetShapeOfPhoto)
-            }
+            Text(UntranslatedL10n.screenWitlyCreateSheetShapeOfPhoto)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.Make.quiet)
         } else {
-            heading(UntranslatedL10n.screenWitlyCreateShape)
             // Like the photo is only a choice when there is one.
             let shapes: [WitlyMakeShape?] = (form.usedPhotos.isEmpty ? [] : [nil]) + form.shapes.map(Optional.some)
-            WitlyMakeChoices(choices: shapes.map { (value: $0, title: Self.name(of: $0)) }, selection: form.shape) {
+            WitlyMakeChoices(name: UntranslatedL10n.screenWitlyCreateShape, choices: shapes.map { (value: $0, title: Self.name(of: $0)) }, selection: form.shape) {
                 form.content.aspectRatio = $0?.rawValue
             }
         }
     }
     
-    private func lengthRow(_ length: WitlyMakeKind.Length, seconds: Int) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(UntranslatedL10n.screenWitlyCreateLength)
-                    .font(WitlyTokens.Fonts.body)
-                    .foregroundStyle(WitlyTokens.ink)
-                Text(UntranslatedL10n.screenWitlyCreateLengthSeconds(seconds))
-                    .font(WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.muted)
+    @ViewBuilder
+    private var length: some View {
+        if let seconds = form.seconds {
+            heading(UntranslatedL10n.screenWitlyCreateLength)
+            WitlyMakeChoices(name: UntranslatedL10n.screenWitlyCreateLength,
+                             choices: form.lengths.map { (value: $0, title: UntranslatedL10n.screenWitlyCreateSheetSeconds($0)) }, selection: seconds) {
+                form.content.seconds = $0
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityHidden(true)
-            Slider(value: .init { Double(seconds) } set: { form.content.seconds = Int($0.rounded()) },
-                   in: Double(length.min)...Double(max(length.max, length.min + 1)), step: 1)
-                .tint(accent.text)
-                .frame(minHeight: WitlyTokens.tapSize)
-                .containerRelativeFrame(.horizontal) { width, _ in width * (dynamicTypeSize.isAccessibilitySize ? 0.8 : 0.5) }
-                .accessibilityLabel(UntranslatedL10n.screenWitlyCreateLength)
-                .accessibilityValue(UntranslatedL10n.screenWitlyCreateLengthSeconds(seconds))
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 14)
-        .background(WitlyTokens.soft, in: .rect(cornerRadius: 16))
     }
     
     private func heading(_ title: String) -> some View {
         Text(title)
             .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(WitlyTokens.muted)
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
+            .foregroundStyle(WitlyTokens.Make.quiet)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
             .accessibilityAddTraits(.isHeader)
-    }
-    
-    private func footnote(_ text: String) -> some View {
-        Text(text)
-            .font(WitlyTokens.Fonts.note)
-            .foregroundStyle(WitlyTokens.muted)
-            .padding(.horizontal, 12)
     }
     
     private static func name(of shape: WitlyMakeShape?) -> String {
@@ -278,5 +178,161 @@ struct WitlyMakeOptionsView: View {
         case .tall: UntranslatedL10n.screenWitlyCreateSheetShapeTall
         case .wide: UntranslatedL10n.screenWitlyCreateSheetShapeWide
         }
+    }
+}
+
+private struct WitlyMakePhotoTile: View {
+    let image: UIImage?
+    var isSelected = false
+    var isReading = false
+    
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        WitlyTokens.Make.note
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
+            .overlay {
+                if isReading {
+                    Color.black.opacity(0.55)
+                        .overlay { ProgressView().tint(.white) }
+                }
+            }
+            .clipShape(.rect(cornerRadius: 14))
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 14).strokeBorder(accent.text, lineWidth: 1.5)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(accent.onFill)
+                        .frame(width: 22, height: 22)
+                        .background(accent.fill, in: .circle)
+                        .padding(5)
+                }
+            }
+            .contentShape(.rect(cornerRadius: 14))
+    }
+}
+
+private struct WitlyMakeNewestPhoto: View {
+    let photo: WitlyRecentPhoto
+    let library: WitlyPhotoLibraryProtocol
+    let isReading: Bool
+    let onTap: () -> Void
+    
+    @State private var picture: UIImage?
+    
+    var body: some View {
+        WitlySteadyButton(action: onTap) {
+            WitlyMakePhotoTile(image: picture, isReading: isReading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.commonImage)
+        .accessibilityValue(isReading ? L10n.commonLoading : photo.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
+        .task(id: photo.id) {
+            // Sharp enough for a quarter of any iPhone.
+            for await sharper in library.pictures(of: photo, size: .init(width: 330, height: 330)) {
+                picture = sharper
+            }
+        }
+    }
+}
+
+/// A few choices beside each other, or below each other where they don't fit.
+private struct WitlyMakeChoices<Value: Hashable>: View {
+    let name: String
+    let choices: [(value: Value, title: String)]
+    let selection: Value
+    let onChoose: (Value) -> Void
+    
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 7) { buttons }
+            VStack(spacing: 7) { buttons }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
+    }
+    
+    private var buttons: some View {
+        ForEach(choices, id: \.value) { choice in
+            let isSelected = choice.value == selection
+            WitlySteadyButton { onChoose(choice.value) } label: {
+                Text(choice.title)
+                    .font(WitlyTokens.Fonts.preview.weight(.medium))
+                    .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
+                    .lineLimit(1)
+                    .padding(.horizontal, 9)
+                    .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
+                    .background(isSelected ? accent.tint : WitlyTokens.Make.note, in: .rect(cornerRadius: 13))
+                    .overlay {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 13).strokeBorder(accent.text, lineWidth: 1.5)
+                        }
+                    }
+                    .contentShape(.rect(cornerRadius: 13))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+    }
+}
+
+/// Everyone in the photos agrees. One tick for all of them.
+struct WitlyMakePhotoTick: View {
+    @Bindable var form: WitlyMakeForm
+    
+    var body: some View {
+        Toggle(form.usedPhotos.count > 1 ? UntranslatedL10n.screenWitlyCreateSheetAgreePhotos : UntranslatedL10n.screenWitlyCreateSheetAgreePhoto,
+               isOn: $form.content.isAgreed)
+            .toggleStyle(WitlyMakeTickStyle())
+            .accessibilityIdentifier("witly-make-people_agree")
+    }
+}
+
+private struct WitlyMakeTickStyle: ToggleStyle {
+    @ScaledMetric private var scale: CGFloat = 1
+    @Environment(\.witlyAccent) private var accent
+    
+    /// Grows with the text, up to twice its size.
+    private var size: CGFloat {
+        23 * min(max(scale, 1), 2)
+    }
+    
+    func makeBody(configuration: Configuration) -> some View {
+        WitlySteadyButton { configuration.isOn.toggle() } label: {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: WitlyTokens.Radius.tickBox)
+                    .fill(configuration.isOn ? accent.text : .clear)
+                    .strokeBorder(configuration.isOn ? .clear : WitlyTokens.Make.quiet, lineWidth: 1.5)
+                    .overlay {
+                        if configuration.isOn {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: size / 2, weight: .bold))
+                                .foregroundStyle(WitlyTokens.paper)
+                        }
+                    }
+                    .frame(width: size, height: size)
+                configuration.label
+                    .font(WitlyTokens.Fonts.preview)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
