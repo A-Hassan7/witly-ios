@@ -162,18 +162,19 @@ struct WitlyElementWordsTests {
     
     // MARK: What iOS asks
     
-    /// Approved by the owner, word for word, and in English in every language until they are translated.
-    @Test(arguments: [("NSPhotoLibraryUsageDescription", "See your recent photos when you tap + in a chat. Only the ones you pick get sent."),
-                      ("NSMicrophoneUsageDescription", "Lets you record voice messages, film videos with sound and join calls."),
-                      ("NSCameraUsageDescription", "Lets you take photos and videos, join video calls and scan QR codes."),
-                      ("NSLocationWhenInUseUsageDescription", "Lets Ask Witly use your rough area for local answers, if you turn that on."),
-                      ("NSFaceIDUsageDescription", "Lets you unlock Witly, open What Witly knows and show your recovery code.")])
-    func thePermissionQuestionsAreOurs(key: String, text: String) {
+    /// Approved by the owner, word for word, and in English in every language until they are translated. No language has the
+    /// two for the microphone and the camera in a file of its own: iOS then takes the one of the app.
+    @Test(arguments: [("NSPhotoLibraryUsageDescription", "See your recent photos when you tap + in a chat. Only the ones you pick get sent.", true),
+                      ("NSMicrophoneUsageDescription", "Lets you record voice messages and film videos with sound.", false),
+                      ("NSCameraUsageDescription", "Lets you take photos and videos to send, and pictures for your profile and groups.", false),
+                      ("NSLocationWhenInUseUsageDescription", "Lets Ask Witly use your rough area for local answers, if you turn that on.", true),
+                      ("NSFaceIDUsageDescription", "Lets you unlock Witly, open What Witly knows and show your recovery code.", true)])
+    func thePermissionQuestionsAreOurs(key: String, text: String, isInEachLanguage: Bool) {
         #expect(Bundle.app.infoDictionary?[key] as? String == text)
         for language in Bundle.app.localizations {
             guard let url = Bundle.app.url(forResource: "InfoPlist", withExtension: "strings", subdirectory: nil, localization: language),
                   let texts = NSDictionary(contentsOf: url) as? Table else { continue }
-            #expect(texts[key] == text, "\(language)")
+            #expect(texts[key] == (isInEachLanguage ? text : nil), "\(language)")
         }
     }
     

@@ -1,0 +1,218 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import MatrixRustSDKMocks
+import SwiftUI
+import Testing
+
+/// The buttons of small sheets, which a slow pull at the sheet must not press. What a finger does is in `WitlySlowDragUITests`.
+/// Every person and device is invented.
+struct WitlySteadyButtonTests {
+    /// A sheet whose buttons are inside its `ScrollView`, and one of them.
+    nonisolated enum Sheet: CaseIterable {
+        case signOut
+        case removeMessage
+        case removeMedia
+        case invite
+        case sendFailure
+        case chatMenu
+        case mascotMenu
+        case apps
+        case needs
+        
+        var button: String {
+            switch self {
+            case .signOut: UntranslatedL10n.screenWitlyDevicesSignOut
+            case .removeMedia: L10n.actionCancel
+            case .removeMessage: L10n.actionRemove
+            case .invite: L10n.screenBottomSheetCreateDmConfirmationButtonTitle
+            case .sendFailure: L10n.actionCancelForNow
+            case .chatMenu: UntranslatedL10n.screenWitlyChatInfoTitle
+            case .mascotMenu: UntranslatedL10n.screenWitlyIdeasRefresh
+            case .apps: UntranslatedL10n.screenWitlyInboxAppsAdd
+            case .needs: UntranslatedL10n.screenWitlySettingsNeedsCode
+            }
+        }
+    }
+    
+    private final class Presses {
+        var count = 0
+    }
+    
+    private nonisolated struct Devices: WitlyDevicesService {
+        let onSignOut: @MainActor @Sendable () -> Void
+        
+        func devices() async throws -> [WitlyDevice] {
+            []
+        }
+        
+        func signOut(deviceID: String) async throws {
+            await onSignOut()
+        }
+        
+        func signOutOtherDevices() async throws { }
+    }
+    
+    private let presses = Presses()
+    
+    /// It can't show that the buttons ask the finger: a plain `Button` in such a sheet would pass too, though a slow pull presses it.
+    /// `WitlySlowDragUITests` shows that, so a new sheet needs a made-up screen and a test there as well.
+    @Test("Each of these sheets watches the finger, and VoiceOver, which needs none, presses also after it has pulled",
+          arguments: Sheet.allCases.filter { $0 != .removeMedia })
+    func sheetWatchesFinger(sheet: Sheet) async throws {
+        let (view, kept) = view(of: sheet)
+        defer { withExtendedLifetime(kept) { } }
+        try await withWindow(showing: view) { window in
+            let button = try await pulled(sheet.button, in: window)
+            #expect(button.accessibilityActivate())
+            try await waitUntil { presses.count > 0 }
+            // Once, and not also as a tap.
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(presses.count == 1)
+        }
+    }
+    
+    #if DEBUG
+    @Test("So do the other pages with buttons in what scrolls")
+    func otherPagesWatchFinger() async throws {
+        let assistant = WitlyMadeUp.askAssistant()
+        let sources = WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
+        let ask = WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: nil)
+        let creation = WitlyCreationPage(id: "made-up", assistant: assistant, place: .init(), onClose: { }, onCreations: { }, onOpenTool: { _ in })
+        let address = JoinRoomByAddressView(context: JoinRoomByAddressView_Previews.viewModel.context)
+        let (media, kept) = view(of: .removeMedia)
+        defer { withExtendedLifetime(kept) { } }
+        for view in [AnyView(WitlyTestingNote()), AnyView(sources), AnyView(ask), AnyView(creation), AnyView(address), media] {
+            try await withWindow(showing: view) { window in
+                try await waitUntil { window.watchedFinger != nil }
+            }
+        }
+    }
+    #endif
+    
+    @Test("Element's dialogs watch the finger where the text is so large that their buttons scroll too",
+          arguments: [(.xxxLarge, false), (.accessibility1, true)] as [(DynamicTypeSize, Bool)])
+    func dialogWatchesFinger(dynamicTypeSize: DynamicTypeSize, isWatched: Bool) async throws {
+        let dialog = FullscreenDialog {
+            Text("Log out?")
+        } bottomContent: {
+            WitlySteadyButton("Log out") { presses.count += 1 }
+        }
+        .environment(\.dynamicTypeSize, dynamicTypeSize)
+        try await withWindow(showing: dialog) { window in
+            try await waitUntil { window.accessibleButton("Log out") != nil }
+            if isWatched {
+                let button = try await pulled("Log out", in: window)
+                #expect(button.accessibilityActivate())
+                try await waitUntil { presses.count == 1 }
+            } else {
+                #expect(window.watchedFinger == nil)
+            }
+        }
+    }
+    
+    @Test("An inactive button stays inactive, for VoiceOver too")
+    func inactive() async throws {
+        let view = VStack(spacing: 8) {
+            WitlySteadyButton("Inactive") { presses.count += 1 }.disabled(true)
+            WitlySteadyButton("Active") { }
+        }
+        .witlySteadyButtons()
+        try await withWindow(showing: view) { window in
+            _ = try await pulled("Active", in: window)
+            _ = window.accessibleButton("Inactive")?.accessibilityActivate()
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(presses.count == 0)
+        }
+    }
+    
+    @Test("Where nothing scrolls it is a usual button, and nothing watches")
+    func withoutFinger() async throws {
+        try await withWindow(showing: WitlyMainButton(title: "Save") { presses.count += 1 }) { window in
+            try await waitUntil { window.accessibleButton("Save") != nil }
+            #expect(window.watchedFinger == nil)
+            #expect(window.accessibleButton("Save")?.accessibilityActivate() == true)
+            try await waitUntil { presses.count == 1 }
+        }
+    }
+    
+    // MARK: - The titles of the reports
+    
+    @Test("The pages that report a chat or a message have a title that fits the bar")
+    func reportTitles() {
+        for title in [UntranslatedL10n.screenWitlyChatReportTitle, UntranslatedL10n.screenWitlyChatReportMessageTitle] {
+            #expect(title == "Report")
+            // "Report message" was cut to this between "Cancel" and "Send report", on an iPhone as wide as the SE.
+            #expect(width(title) < width("Report me…"))
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func width(_ title: String) -> CGFloat {
+        (title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]).width
+    }
+    
+    /// Also what has to stay as long as the view does.
+    private func view(of sheet: Sheet) -> (AnyView, [Any]) {
+        let press = { presses.count += 1 }
+        switch sheet {
+        case .signOut:
+            let device = WitlyDevice(id: "made-up", name: "iPhone 13", lastActiveAt: nil, isThisDevice: false)
+            let viewModel = WitlyDevicesViewModel(service: Devices { [presses] in presses.count += 1 },
+                                                  initialState: .init(list: .loaded([device]), bindings: .init(pendingSignOut: .one(device))))
+            return (AnyView(WitlySignOutQuestion(request: .one(device), context: viewModel.context)), [viewModel])
+        case .removeMessage:
+            return (AnyView(RedactConfirmationView { _ in press() }), [])
+        case .removeMedia:
+            let viewModel = TimelineMediaPreviewRedactConfirmationView_Previews.viewModel
+            guard case .media(let item) = viewModel.state.currentItem else { fatalError("It shows a picture") }
+            return (AnyView(TimelineMediaPreviewRedactConfirmationView(item: item, context: viewModel.context)), [])
+        case .invite:
+            return (AnyView(SendInviteConfirmationView(userToInvite: .init(user: .mockBob, isUnknown: false), mediaProvider: nil, onInvite: press)), [])
+        case .sendFailure:
+            let viewModel = ResolveVerifiedUserSendFailureScreenViewModel(failure: .changedIdentity(users: ["@alice:matrix.org"]), sendHandle: .mock,
+                                                                          roomProxy: JoinedRoomProxyMock(.init()),
+                                                                          userIndicatorController: UserIndicatorControllerMock())
+            let cancellable = viewModel.actionsPublisher.sink { _ in press() }
+            return (AnyView(ResolveVerifiedUserSendFailureScreen(context: viewModel.context)), [viewModel, cancellable])
+        case .chatMenu:
+            return (AnyView(WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in press() }), [])
+        case .mascotMenu:
+            return (AnyView(WitlyMascotMenu(hasIdea: true) { _ in press() }), [])
+        case .apps:
+            return (AnyView(WitlyInboxAppsSheet(app: .constant(nil), apps: WitlyInboxApp.list([.whatsapp]), onAddApp: press)), [])
+        case .needs:
+            return (AnyView(WitlyBoardNeedsSheet(needs: [.saveCode]) { _ in press() }), [])
+        }
+    }
+    
+    /// SwiftUI tells of its buttons only if something asks for them.
+    private func withWindow(showing view: some View, _ body: (UIWindow) async throws -> Void) async throws {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        try await body(window)
+    }
+    
+    /// The button with this label, right after a finger has pulled at the sheet.
+    private func pulled(_ label: String, in window: UIWindow) async throws -> NSObject {
+        // The button can be found before the finger is watched, so it waits for both.
+        try await waitUntil { window.watchedFinger != nil }
+        try await waitUntil { window.accessibleButton(label) != nil }
+        let finger = try #require(window.watchedFinger)
+        let button = try #require(window.accessibleButton(label))
+        finger.touched(at: 400)
+        finger.moved(to: 440)
+        finger.lifted()
+        try #require(finger.isScrolling())
+        return button
+    }
+}
