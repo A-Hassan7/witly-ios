@@ -288,6 +288,10 @@ final class WitlyQuestionsUITests: XCTestCase {
     private func press(_ key: (name: String, key: String, flags: XCUIElement.KeyModifierFlags), on question: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         XCTAssertTrue(question.waitForExistence(timeout: 20), line: line)
         app.typeKey(key.key, modifierFlags: key.flags)
+        // The simulator loses the first key after its start. A key that arrives closes the question, whichever button it takes.
+        if !question.waitForNonExistence(timeout: 2) {
+            app.typeKey(key.key, modifierFlags: key.flags)
+        }
         XCTAssertTrue(question.waitForNonExistence(timeout: 5), "\(key.name) closes it.", line: line)
         // For what the red button would do.
         Thread.sleep(forTimeInterval: 1)
