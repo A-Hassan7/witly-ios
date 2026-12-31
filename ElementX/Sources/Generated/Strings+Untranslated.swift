@@ -2198,6 +2198,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetPhotoShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shared") }
     /// Popular memes and GIFs
     internal static var screenWitlyCreateSheetPopular: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular") }
+    /// Popular
+    internal static var screenWitlyCreateSheetPopularShort: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular_short") }
     /// The price changed to %1$@ credits. Nothing was used.
     internal static func screenWitlyCreateSheetPriceChanged(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_price_changed", String(describing: p1))

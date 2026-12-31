@@ -307,14 +307,14 @@ final class WitlySlowDragUITests: XCTestCase {
     /// It is a page, and no sheet.
     func testPastQuestions() {
         let page = Sheet(screen: "ask-past", title: "Past questions")
-        checkSlowDrag(page, from: "Delete question", opens: "Delete this answer?")
-        checkSlowDrag(page, from: "Delete all questions and answers", opens: "Delete all answers?")
+        checkSlowDrag(page, from: "Delete question", opens: "Delete this question?")
+        checkSlowDrag(page, from: "Delete all questions and answers", opens: "Delete all questions and answers?")
     }
     
     func testPastQuestionsTap() {
         let page = Sheet(screen: "ask-past", title: "Past questions")
-        checkTap(page, on: "Delete question", opens: "Delete this answer?")
-        checkTap(page, on: "Delete all questions and answers", opens: "Delete all answers?")
+        checkTap(page, on: "Delete question", opens: "Delete this question?")
+        checkTap(page, on: "Delete all questions and answers", opens: "Delete all questions and answers?")
     }
     
     // MARK: - Today's look: the panel

@@ -163,6 +163,8 @@
 "screen_witly_create_sheet_words_shared" = "Your words go to the provider.";
 "screen_witly_create_sheet_photo_shared" = "Your photo and words go to the provider.";
 "screen_witly_create_sheet_popular" = "Popular memes and GIFs";
+/* The same, on the small tile for it */
+"screen_witly_create_sheet_popular_short" = "Popular";
 "screen_witly_create_sheet_shape_tall" = "Tall";
 "screen_witly_create_sheet_shape_wide" = "Wide";
 "screen_witly_create_sheet_shape_of_photo" = "The video follows your photo’s shape.";

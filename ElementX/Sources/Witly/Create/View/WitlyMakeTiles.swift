@@ -48,7 +48,7 @@ struct WitlyMakeTiles: View {
             }
         }
         if let onPopular {
-            tile(UntranslatedL10n.screenWitlyPopularTitle, action: onPopular) {
+            tile(UntranslatedL10n.screenWitlyCreateSheetPopularShort, action: onPopular) {
                 drawing(Asset.witlyPrintCup, saturation: 0.42)
             }
             .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetPopular)
