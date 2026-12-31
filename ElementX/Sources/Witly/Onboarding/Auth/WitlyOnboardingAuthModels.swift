@@ -6,7 +6,7 @@
 import Foundation
 
 /// Whether the chooser was reached from "Get started" (new account) or "Sign in" (returning user).
-/// Both sign-in paths (Google/Apple/Microsoft OAuth, email + phone OTP) behave identically either
+/// Both sign-in paths (Google/Apple OAuth, email + phone OTP) behave identically either
 /// way — Supabase OAuth/OTP upsert the account regardless — so this only changes the email +
 /// password screen's copy and which Supabase endpoint it calls (`signUpWithPassword` vs
 /// `signInWithPassword`): a password *sign-up* must never silently log an existing user in, and a
@@ -21,14 +21,10 @@ enum WitlyOnboardingAuthIntent: Equatable {
 /// available. See `WitlyConfig`'s capability flags for the exact blockers.
 enum WitlyUnsupportedAuthProvider: Equatable {
     case apple
-    case microsoft
-    case passkey
     
     var title: String {
         switch self {
         case .apple: "Apple"
-        case .microsoft: "Microsoft"
-        case .passkey: "Passkey"
         }
     }
     
@@ -39,18 +35,13 @@ enum WitlyUnsupportedAuthProvider: Equatable {
         switch self {
         case .apple:
             "Sign in with Apple isn't available yet. Use email, phone or one of the other sign-in options instead."
-        case .microsoft:
-            "Microsoft sign-in isn't available yet. Use email, phone or one of the other sign-in options instead."
-        case .passkey:
-            "Passkeys aren't available yet. Use email, phone or one of the other sign-in options instead."
         }
     }
 }
 
 /// Which step of the sign-up/sign-in flow is currently shown.
 enum WitlyOnboardingAuthMode: Equatable {
-    /// The main chooser: Google / Apple / Microsoft, then "Email & password" / "Mobile number" /
-    /// "Passkey".
+    /// The main chooser: Google / Apple, then "Email & password" / "Mobile number".
     case chooser
     /// Dedicated email + password screen (only shown once "Email & password" is tapped).
     case emailPassword
@@ -72,10 +63,8 @@ enum WitlyOnboardingAuthMode: Equatable {
 /// (entitlement + backend). See `WitlyConfig`.
 struct WitlyAuthCapabilities: Equatable {
     var isAppleSignInEnabled = false
-    var isMicrosoftSignInEnabled = false
     
-    static let current = WitlyAuthCapabilities(isAppleSignInEnabled: WitlyConfig.isAppleSignInEnabled,
-                                               isMicrosoftSignInEnabled: WitlyConfig.isMicrosoftSignInEnabled)
+    static let current = WitlyAuthCapabilities(isAppleSignInEnabled: WitlyConfig.isAppleSignInEnabled)
 }
 
 struct WitlyOnboardingAuthViewState: BindableState {
@@ -104,8 +93,6 @@ struct WitlyOnboardingAuthViewStateBindings {
 enum WitlyOnboardingAuthViewAction {
     case continueWithGoogle
     case continueWithApple
-    case continueWithMicrosoft
-    case tappedUnsupportedProvider(WitlyUnsupportedAuthProvider)
     case showEmailPassword
     case showMobileNumber
     case submitEmailPassword

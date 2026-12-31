@@ -355,7 +355,7 @@ struct WitlyEmptyInboxTests {
     
     private func makeFlowCoordinator(_ stackCoordinator: NavigationStackCoordinator) -> WitlyPlatformsFlowCoordinator {
         .init(navigationStackCoordinator: stackCoordinator, witlySession: WitlySession(), matrixDeviceID: nil,
-              diagnostics: .unavailable, service: StandInService([.success(list())]))
+              appsWithChats: Just([]).eraseToAnyPublisher(), diagnostics: .unavailable, service: StandInService([.success(list())]))
     }
 }
 

@@ -373,6 +373,31 @@ struct WitlyInstagramWebChallengeTests {
         #expect(challenge.fields.map(\.isRequired) == [true, true, false])
     }
     
+    @Test("Before the window opens, each kind of check says only what is true of it")
+    func whatTheUserIsTold() throws {
+        func kind(_ step: LoginStep) throws -> WitlyWebChallenge.Kind {
+            try WitlyWebChallenge.make(from: step, loginId: "l1").kind
+        }
+        #expect(try kind(webChallengeStep) == .signIn)
+        #expect(try kind(captchaStep) == .captcha)
+        #expect(try kind(webStep(url: "https://www.instagram.com/")) == .unknown)
+        
+        #expect(WitlyWebChallenge.Kind.signIn.explanation == "Instagram wants to check it’s you. What you type in the window that opens goes straight to Instagram. From this check, Witly only gets the sign-in that connects your chats.")
+        #expect(WitlyWebChallenge.Kind.captcha.explanation == "Instagram wants to check you’re a real person. Do the check in the window that opens. Witly passes the result on to Instagram.")
+        #expect(WitlyWebChallenge.Kind.unknown.explanation == "Instagram wants to check it’s you. Do the check in the window that opens.")
+    }
+    
+    @Test("A step that asks for more than its kind is known to need isn't described as that kind")
+    func aStepThatChanged() {
+        func kind(_ stepId: String, cookieName: String?, fromScript: Bool) -> WitlyWebChallenge.Kind {
+            WitlyWebChallenge(loginId: "l1", stepId: stepId, url: "https://www.instagram.com/", userAgent: nil, doneURLPattern: nil,
+                              fields: [.init(id: "field", isRequired: true, cookieName: cookieName, cookieDomain: nil, fromScript: fromScript)],
+                              extractJS: nil, initJS: nil, initialCookies: []).kind
+        }
+        #expect(kind("fi.mau.meta.instagram.web_challenge", cookieName: "sessionid", fromScript: true) == .unknown)
+        #expect(kind("fi.mau.meta.instagram.web_captcha", cookieName: "sessionid", fromScript: false) == .unknown)
+    }
+    
     @Test(arguments: [
         "http://www.instagram.com/challenge/",
         "https://instagram.com.evil.example/challenge/",

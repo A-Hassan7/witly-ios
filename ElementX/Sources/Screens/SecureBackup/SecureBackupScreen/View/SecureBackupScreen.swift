@@ -65,13 +65,8 @@ struct SecureBackupScreen: View {
     }
     
     private var keyBackupDescriptionWithLearnMoreLink: AttributedString {
-        let linkPlaceholder = "{link}"
-        var description = AttributedString(L10n.screenChatBackupKeyBackupDescription(linkPlaceholder))
-        var linkString = AttributedString(L10n.actionLearnMore)
-        linkString.link = context.viewState.chatBackupDetailsURL
-        linkString.bold()
-        description.replace(linkPlaceholder, with: linkString)
-        return description
+        // WITLY SEAM (no Element links)
+        AttributedString(WitlyWithoutLink.sentence { L10n.screenChatBackupKeyBackupDescription($0) })
     }
     
     private var recoveryKeySection: some View {
