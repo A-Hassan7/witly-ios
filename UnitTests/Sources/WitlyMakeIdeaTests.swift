@@ -153,6 +153,23 @@ struct WitlyMakeIdeaTests {
         #expect(await service.created.isEmpty)
     }
     
+    @Test("A tap on Make while the keyboard cuts the price orders nothing, and neither does the second of a double tap")
+    func cutPrice() async {
+        let quick = await form(.video, priceReadingTime: .seconds(60))
+        #expect(!quick.canOrder(whilePriceIsCut: true))
+        #expect(quick.canMake, "The button doesn't change")
+        #expect(quick.quietLine == nil, "Nothing is said either")
+        #expect(quick.canOrder(whilePriceIsCut: false), "The keyboard is gone")
+        #expect(await quick.make() == nil)
+        #expect(await service.ideaOrders.isEmpty)
+        
+        let slow = await form(.video)
+        #expect(!slow.canOrder(whilePriceIsCut: true))
+        #expect(slow.canOrder(whilePriceIsCut: false))
+        #expect(await slow.make() != nil, "The next tap orders")
+        #expect(await service.ideaOrders.map(\.credits) == [15000])
+    }
+    
     @Test("A new price for another length is still for the idea, until the user chooses a length")
     func newLength() async {
         await service.refuse(with: .init(status: 409, detail: "", code: "price_first", price: .init(credits: 24000, seconds: 8)))

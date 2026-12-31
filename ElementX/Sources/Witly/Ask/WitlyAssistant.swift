@@ -38,6 +38,7 @@ final class WitlyAssistant {
     @ObservationIgnored let styleControls: WitlyStyleControlsStore
     @ObservationIgnored let area: WitlyAskArea
     @ObservationIgnored let answeredMessages: WitlyAnsweredMessages
+    @ObservationIgnored let keptRounds = WitlyKeptRounds()
     @ObservationIgnored let thumbnails: WitlyAskThumbnailLoaderProtocol
     @ObservationIgnored let history: WitlyAskHistory
     @ObservationIgnored let sources: WitlyAskSourceLoaderProtocol
@@ -119,6 +120,11 @@ final class WitlyAssistant {
         // The credits may have been refilled meanwhile.
         NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [credits] _ in Task { await credits.refresh() } }
+            .store(in: &cancellables)
+        // Also while the chat isn't open. What was made before isn't offered when Witly is on again.
+        knows.loader.chatsOff.onChange = { [keptRounds] in $0.forEach(keptRounds.forget) }
+        knows.loader.forgottenRooms
+            .sink { [keptRounds] in keptRounds.forget($0) }
             .store(in: &cancellables)
         knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
         knows.loader.chatsOff.onSwitchedOff = { [weak self] in self?.chatWasSwitchedOff() }

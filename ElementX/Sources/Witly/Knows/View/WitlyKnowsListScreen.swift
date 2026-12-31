@@ -167,7 +167,7 @@ struct WitlyKnowsListScreen: View {
         }
         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.list)
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(UntranslatedL10n.screenWitlyKnowsTitle)
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, isFirstPage: onClose != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let onClose {
@@ -176,7 +176,6 @@ struct WitlyKnowsListScreen: View {
                 }
             }
         }
-        .witlyKnowsPrivacy(lock)
         // Also runs when coming back from a page, once something was saved there, and once the lock opens.
         // A new one ends the one before, and so do leaving and the lock.
         .task(id: lock.isOpen ? [model.changeCount, model.tryCount] : nil) {

@@ -220,6 +220,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Ask about this chat
     internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
+    /// This call can’t be opened in Witly.
+    internal static var screenWitlyChatCallNotSupported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_call_not_supported") }
     /// This chat is a continuation of another chat
     internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_continuation_message") }
     /// Crop
@@ -290,6 +292,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyChatInfoPinsCount(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_pins_count", p1)
     }
+    /// Remove from Chats
+    internal static var screenWitlyChatInfoRemoveAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_action") }
+    /// It stays on %1$@. It comes back here when something new happens in it.
+    internal static func screenWitlyChatInfoRemoveChatMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_chat_message", String(describing: p1))
+    }
+    /// Remove this chat?
+    internal static var screenWitlyChatInfoRemoveChatTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_chat_title") }
+    /// You’ll still be in the group on %1$@. It comes back here when something new happens in it.
+    internal static func screenWitlyChatInfoRemoveMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_message", String(describing: p1))
+    }
+    /// Remove this group from Chats?
+    internal static var screenWitlyChatInfoRemoveTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_title") }
+    /// Removing chat
+    internal static var screenWitlyChatInfoRemovingChatIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_removing_chat_indicator") }
+    /// Removing group
+    internal static var screenWitlyChatInfoRemovingIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_removing_indicator") }
     /// Report chat
     internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_report_action") }
     /// Goes to your private server. It might not get read.
@@ -404,6 +424,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReportLeaveFailedTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_leave_failed_title") }
     /// Report
     internal static var screenWitlyChatReportMessageTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_message_title") }
+    /// Reported, but the chat couldn’t be removed.
+    internal static var screenWitlyChatReportRemoveFailedTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_remove_failed_title") }
+    /// It comes back when something new happens in it.
+    internal static var screenWitlyChatReportRemoveNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_remove_note") }
     /// Send report
     internal static var screenWitlyChatReportSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_send") }
     /// Report
@@ -412,6 +436,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }
     /// Chat reported and left
     internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_left") }
+    /// Reported and removed from Chats
+    internal static var screenWitlyChatReportedAndRemoved: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_removed") }
     /// Witly’s AI reads this chat to write your ideas and answers. Turn Witly off here and it stops.
     internal static var screenWitlyChatSecurityAi: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_ai") }
     /// Share private link
@@ -504,6 +530,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyJoinRequestsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_join_requests_empty_title") }
     /// Delete for everyone
     internal static var screenWitlyMessageDelete: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete") }
+    /// This cannot be undone.
+    internal static var screenWitlyMessageDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_message") }
+    /// Workspace rules apply.
+    internal static var screenWitlyMessageDeleteMessageSlack: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_message_slack") }
+    /// Delete for everyone?
+    internal static var screenWitlyMessageDeleteTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_title") }
     /// %1$d edits left
     internal static func screenWitlyMessageEditCountMany(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_count_many", p1)
@@ -634,6 +666,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var actionMinimize: String { return UntranslatedL10n.tr("UntranslatedElement", "action_minimize") }
     /// Report chat
     internal static var actionReportRoom: String { return UntranslatedL10n.tr("UntranslatedElement", "action_report_room") }
+    /// Show in chat
+    internal static var actionViewInTimeline: String { return UntranslatedL10n.tr("UntranslatedElement", "action_view_in_timeline") }
     /// Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.
     internal static var bannerSetUpRecoveryContent: String { return UntranslatedL10n.tr("UntranslatedElement", "banner_set_up_recovery_content") }
     /// Get a recovery code
@@ -790,6 +824,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenLabsEnableKnockingDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_labs_enable_knocking_description") }
     /// Try out our latest ideas in development. These features are not finalised; they may be unstable, may change.
     internal static var screenLabsHeaderDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_labs_header_description") }
+    /// You can’t sign in with a QR code. On the new device, sign in the usual way.
+    internal static var screenLinkNewDeviceErrorNotSupportedSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_link_new_device_error_not_supported_subtitle") }
     /// Matrix is an open network for secure, decentralised communication.
     internal static var screenLoginSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_login_subtitle") }
     /// This file will be removed from the chat, and nobody in it can open it any more.
@@ -798,6 +834,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenMediaBrowserFilesEmptyStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_browser_files_empty_state_subtitle") }
     /// Photos and videos from this chat will be shown here.
     internal static var screenMediaBrowserMediaEmptyStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_browser_media_empty_state_subtitle") }
+    /// Sent by
+    internal static var screenMediaDetailsUploadedBy: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_details_uploaded_by") }
+    /// Sent on
+    internal static var screenMediaDetailsUploadedOn: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_details_uploaded_on") }
     /// Draw on photo
     internal static var screenMediaUploadPreviewA11yMarkupOpen: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_upload_preview_a11y_markup_open") }
     /// Optimise photo quality
@@ -810,6 +850,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenNotificationSettingsShowAllActivityTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_notification_settings_show_all_activity_title") }
     /// If you encounter the same problem, try a different Wi-Fi network or use your mobile data instead of Wi-Fi
     internal static var screenQrCodeLoginConnectionNoteSecureStateListItem2: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_connection_note_secure_state_list_item_2") }
+    /// This account doesn’t work with %1$@.
+    internal static func screenQrCodeLoginErrorSlidingSyncNotSupportedSubtitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_error_sliding_sync_not_supported_subtitle", String(describing: p1))
+    }
+    /// This doesn’t work with every account.
+    internal static var screenQrCodeLoginInitialStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_initial_state_subtitle") }
+    /// You may be asked for this code to confirm it’s you.
+    internal static var screenQrCodeLoginVerifyCodeSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_verify_code_subtitle") }
     /// Get a new recovery code if you've lost your existing one. After changing your recovery code, your old one will no longer work.
     internal static var screenRecoveryKeyChangeDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_change_description") }
     /// Generate a new recovery code
@@ -2189,7 +2237,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySlackMfaTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_mfa_title") }
     /// Start over
     internal static var screenWitlySlackStartOver: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_start_over") }
-    /// We'll email a new code.
+    /// We’ll email a new code.
     internal static var screenWitlySlackStartOverConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_start_over_confirm_message") }
     /// Start over?
     internal static var screenWitlySlackStartOverConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_start_over_confirm_title") }
@@ -2515,9 +2563,17 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPlatformsNotConnected: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_not_connected") }
     /// Remove from Witly
     internal static var screenWitlyPlatformsRemove: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove") }
+    /// Remove %1$@
+    internal static func screenWitlyPlatformsRemoveConfirm(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_confirm", String(describing: p1))
+    }
     /// Older chats may disappear from Witly. Your %1$@ account stays as it is.
     internal static func screenWitlyPlatformsRemoveFoot(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_foot", String(describing: p1))
+    }
+    /// Remove %1$@?
+    internal static func screenWitlyPlatformsRemoveQuestion(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_question", String(describing: p1))
     }
     /// Stopped
     internal static var screenWitlyPlatformsStopped: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_stopped") }
@@ -2853,6 +2909,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsReportLogsFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_logs_foot") }
     /// Remove screenshot
     internal static var screenWitlySettingsReportRemoveScreenshot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_remove_screenshot") }
+    /// Unlock first if you want to save them.
+    internal static var screenWitlySettingsRulesDiscardMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_discard_message") }
+    /// Discard changes?
+    internal static var screenWitlySettingsRulesDiscardTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_discard_title") }
     /// Up to 2,000 characters. Applies in every chat.
     internal static var screenWitlySettingsRulesFooter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_footer") }
     /// What should Witly always do or never do?

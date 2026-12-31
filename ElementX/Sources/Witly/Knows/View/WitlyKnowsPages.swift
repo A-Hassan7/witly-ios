@@ -519,8 +519,6 @@ struct WitlyKnowsEditorPage: View {
                 .padding(.top, 4)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(UntranslatedL10n.screenWitlyKnowsYourWords)
-        .navigationBarTitleDisplayMode(.inline)
     }
     
     private var box: some View {

@@ -38,10 +38,9 @@ struct WitlySeenBySheet: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.bottom, WitlyTokens.Space.screenEdge)
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .presentationDetents([.medium, .large])
+        .witlySheetHeight(nil, or: [.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)

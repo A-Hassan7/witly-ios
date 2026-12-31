@@ -12,6 +12,7 @@ enum WitlyKnowsA11yIdentifiers {
     static let settingsRow = "witly-settings-knows"
     static let chatInfoRow = "witly-chat_info-knows"
     static let infoButton = "witly-knows-info"
+    static let unlock = "witly-knows-unlock"
     static let list = "witly-knows-list"
     static let offListRow = "witly-knows-off_row"
     static let listTryAgain = "witly-knows-list_try_again"
@@ -67,14 +68,33 @@ struct WitlyKnowsInfoButton: View {
 // MARK: - Privacy
 
 extension View {
-    /// Covers a screen while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
-    func witlyKnowsPrivacy(_ lock: WitlyKnowsLock) -> some View {
-        modifier(WitlyKnowsPrivacyModifier(lock: lock))
+    /// Puts the cover in place of a screen while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
+    ///
+    /// Everything it is applied to is taken away then, and not only hidden: the rows of a `List` or a `Form` stay in the accessibility
+    /// tree under `accessibilityHidden`. So it goes right after what the screen shows. After it goes what has to stay: the buttons of
+    /// the bar, sheets, questions, tasks, and the state of the screen in the view around it. What a sheet shows needs this too, and a
+    /// question must close with the lock.
+    ///
+    /// The navigation bar stays above the cover, with its Back or ×. So give the title here and not in a `navigationTitle`, to be hidden
+    /// with the rest. Nothing else in the bar may say what is behind the lock.
+    /// - Parameters:
+    ///   - title: The same for every person and chat. Holding Back lists the titles of the pages below, and those of pages that aren't on
+    ///     the screen may stay when the lock closes. On an iPad the app switcher shows one too.
+    ///   - privateTitle: Shown in the bar in place of `title`, for one that is about somebody. Nothing but the open page ever has it.
+    ///   - isFirstPage: Whether it is the first page of a sheet, with nothing to go back to.
+    ///   - onClose: For a sheet without a navigation bar, to have a × above the cover too.
+    func witlyKnowsPrivacy(_ lock: WitlyKnowsLock, title: String? = nil, privateTitle: String? = nil, isFirstPage: Bool = false,
+                           onClose: (() -> Void)? = nil) -> some View {
+        modifier(WitlyKnowsPrivacyModifier(lock: lock, title: title, privateTitle: privateTitle, isFirstPage: isFirstPage, onClose: onClose))
     }
 }
 
 private struct WitlyKnowsPrivacyModifier: ViewModifier {
     let lock: WitlyKnowsLock
+    let title: String?
+    let privateTitle: String?
+    let isFirstPage: Bool
+    let onClose: (() -> Void)?
     
     /// Stays a moment longer than the lock is closed, for the padlock to open.
     @State private var isLockShown: Bool
@@ -83,14 +103,23 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    init(lock: WitlyKnowsLock) {
+    init(lock: WitlyKnowsLock, title: String?, privateTitle: String?, isFirstPage: Bool, onClose: (() -> Void)?) {
         self.lock = lock
+        self.title = title
+        self.privateTitle = privateTitle
+        self.isFirstPage = isFirstPage
+        self.onClose = onClose
         _isLockShown = State(initialValue: !lock.isOpen)
+    }
+    
+    /// Nothing behind the lock may show.
+    private var isClosed: Bool {
+        lock.isCovered || isWindowInactive
     }
     
     /// Goes up at once, whatever the animation is doing: the app switcher takes its picture right away.
     private var isCovered: Bool {
-        lock.isCovered || isLockShown || isWindowInactive
+        isClosed || isLockShown
     }
     
     private var pose: WitlyKnowsPadlock.Pose {
@@ -102,36 +131,86 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     }
     
     func body(content: Content) -> some View {
-        content
-            .environment(\.witlyKnowsIsCovered, isCovered)
-            .accessibilityHidden(isCovered)
-            .overlay {
-                if isCovered {
-                    WitlyKnowsLockCover(pose: pose)
-                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
-                }
+        ZStack {
+            if isCovered {
+                WitlyKnowsLockCover(pose: pose, canUnlock: lock.canAskAgain, onUnlock: { Task { await lock.askAgain() } }, onClose: onClose)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    // It fades over the page, which is there at once.
+                    .zIndex(1)
+            } else {
+                content
+                    .transition(.identity)
             }
-            .toolbarVisibility(isCovered ? .hidden : .automatic, for: .navigationBar)
-            .task(id: lock.isOpen) {
-                guard lock.isOpen else {
-                    isLockShown = true
-                    return
-                }
-                guard isLockShown else { return }
-                if !reduceMotion {
-                    try? await Task.sleep(for: .milliseconds(600))
-                }
-                guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { isLockShown = false }
+        }
+        .modifier(WitlyKnowsTitle(title: title, privateTitle: privateTitle, isFirstPage: isFirstPage, isClosed: isClosed, isCovered: isCovered))
+        .task(id: lock.isOpen) {
+            guard lock.isOpen else {
+                isLockShown = true
+                return
             }
-            .onChange(of: scenePhase) { _, phase in
-                isWindowInactive = phase != .active
-                if phase == .background {
-                    lock.windowEnteredBackground()
-                }
+            guard isLockShown else { return }
+            if !reduceMotion {
+                try? await Task.sleep(for: .milliseconds(600))
             }
-            .onAppear(perform: lock.screenAppeared)
-            .onDisappear(perform: lock.screenDisappeared)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { isLockShown = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            isWindowInactive = phase != .active
+            if phase == .background {
+                lock.windowEnteredBackground()
+            }
+        }
+        .onAppear(perform: lock.screenAppeared)
+        .onDisappear {
+            lock.screenDisappeared()
+            // Another page came over it while the padlock was opening, which stopped the task. It doesn't open again on the way back.
+            if lock.isOpen {
+                isLockShown = false
+            }
+        }
+    }
+}
+
+private struct WitlyKnowsTitle: ViewModifier {
+    let title: String?
+    let privateTitle: String?
+    let isFirstPage: Bool
+    let isClosed: Bool
+    /// Also while the padlock opens, once the lock is open.
+    let isCovered: Bool
+    
+    func body(content: Content) -> some View {
+        if let title {
+            content
+                // There as soon as the lock is open, and not only once the cover is gone: a page that another one comes over before that
+                // would stay without a title in the list that holding Back shows.
+                .navigationTitle(isClosed ? "" : title)
+                // Before iOS 26 the back button says the title of the page before, which can be a name if it isn't behind the lock.
+                // On the first page of a sheet this role brings a Back of its own, which stays after "Unlock".
+                .toolbarRole(isCovered && !isFirstPage ? .editor : .automatic)
+                .toolbar {
+                    if isCovered, !isClosed {
+                        // The bar shows the title only with the page.
+                        ToolbarItem(placement: .principal) {
+                            Text(verbatim: "")
+                                .accessibilityHidden(true)
+                        }
+                    } else if let privateTitle, !isCovered {
+                        ToolbarItem(placement: .principal) {
+                            Text(privateTitle)
+                                // As the system draws a title, and the bar doesn't grow with the text.
+                                .font(.compound.bodyLGSemibold)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .dynamicTypeSize(.large)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
+        } else {
+            content
+        }
     }
 }
 

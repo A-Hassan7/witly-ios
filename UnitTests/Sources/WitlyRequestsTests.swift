@@ -302,6 +302,19 @@ struct WitlyRequestsTests {
         
         viewModel.context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: "!invitation-parkrun:example.com"))
         try await wait { viewModel.context.alertInfo != nil }
+        #expect(viewModel.context.alertInfo?.title == "That didn’t work. Try again.")
+        #expect(viewModel.context.alertInfo?.message == nil)
+    }
+    
+    @Test
+    func aDeclineWithoutItsInvitationIsSaidTheSameWay() async throws {
+        let (viewModel, clientProxy) = makeViewModel()
+        clientProxy.roomForIdentifierClosure = { _ in nil }
+        
+        viewModel.context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: "!invitation-parkrun:example.com"))
+        try await wait { viewModel.context.alertInfo != nil }
+        #expect(viewModel.context.alertInfo?.title == "That didn’t work. Try again.")
+        #expect(viewModel.context.alertInfo?.message == nil)
     }
     
     // MARK: - Words
