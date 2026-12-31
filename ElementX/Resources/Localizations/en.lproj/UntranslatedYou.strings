@@ -63,6 +63,9 @@
 "screen_witly_logout_anyway" = "Log out anyway";
 "screen_witly_logout_confirm_message" = "You’ll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.";
 "screen_witly_logout_confirm_title" = "Log out of Witly?";
+/* During a log-out, once the recovery code was checked or a new one is saved. */
+"screen_witly_logout_code_ready_title" = "Your recovery code is ready";
+"screen_witly_logout_code_ready_message" = "You’ll need it to open your old messages when you sign in again.";
 "screen_witly_logout_maybe_unsent" = "You may have unsent messages. If you log out now, they’ll be lost.";
 "screen_witly_logout_unconfirmed_message" = "We couldn’t confirm the sign-out with Witly’s servers.";
 "screen_witly_logout_unconfirmed_title" = "Signed out on this device";
