@@ -51,8 +51,8 @@ final class WitlyListEnd {
                 }
                 let offset = min(place.offset, new.furthest)
                 return offset > new.offset + 0.5 ? offset : nil
-            } else if abs(new.offset - last.offset) > 0.5, new.offset < new.furthest - 1 {
-                // Something else has moved it, such as a tap on the clock.
+            } else if abs(new.offset - last.offset) > 1.5, new.offset < new.furthest - 1 {
+                // Something else has moved it, such as a tap on the clock. Not `nudge()`, which moves it by a point.
                 self.place = nil
             }
         } else if new.room > last.room + 0.5, last.offset > new.furthest + 0.5 {

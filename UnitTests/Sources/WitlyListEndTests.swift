@@ -48,6 +48,9 @@ struct WitlyListEndTests {
         #expect(changed(offset: 900, furthest: 900) == nil)
         #expect(changed(offset: 851, furthest: 851) == nil)
         #expect(changed(offset: 851, furthest: 927, contentHeight: 1776) == nil)
+        // The list moves itself by a point for it, and back.
+        #expect(changed(offset: 852, furthest: 927, contentHeight: 1776) == nil)
+        #expect(changed(offset: 851, furthest: 927, contentHeight: 1776) == nil)
         #expect(changed(offset: 851, furthest: 976, contentHeight: 1776) == 900)
     }
     

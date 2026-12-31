@@ -124,11 +124,13 @@ final class WitlyAskUITests: XCTestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only an iPad has the bar on this page")
         let app = launch("askTabNoCredits")
         app.buttons["See credits"].firstMatch.tapWhenThere()
-        XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5))
+        let credits = app.navigationBars["AI credits"]
+        XCTAssertTrue(credits.waitForExistence(timeout: 5))
         
         app.tabBars.buttons["You"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 2)
         attach(app, "Credits-Tap-On-You")
+        XCTAssertFalse(credits.exists, "You is at its first page")
         XCTAssertTrue(app.tabBars.buttons["You"].firstMatch.isSelected)
         XCTAssertFalse(app.tabBars.buttons["Ask Witly"].firstMatch.isSelected)
     }
