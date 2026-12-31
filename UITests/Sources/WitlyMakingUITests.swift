@@ -50,7 +50,7 @@ final class WitlyMakingUITests: XCTestCase {
         let button = stop.frame
         
         stop.tap()
-        let question = app.otherElements["witly-stop-question"]
+        let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         XCTAssertTrue(question.staticTexts["This attempt still counts towards the daily limit."].exists)
         attach(app, "Stop-Question")
@@ -81,11 +81,12 @@ final class WitlyMakingUITests: XCTestCase {
         let stop = app.buttons["witly-creation-stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1)
-        let question = app.otherElements["witly-stop-question"]
+        let question = question(in: app)
         
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
-        app.coordinate(withNormalizedOffset: .init(dx: 0.03, dy: 0.5)).tap()
+        // At the height of the card, so that it is surely on the page and not above it, where a tap would close that.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: question.frame.midY)).tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         
         let keys: [(key: String, flags: XCUIElement.KeyModifierFlags)] = [("\n", []), (".", .command)]
@@ -110,7 +111,7 @@ final class WitlyMakingUITests: XCTestCase {
     func testTheQuestionInLightAndDark() {
         for (isDark, appearance) in [("0", "Light"), ("1", "Dark")] {
             let app = open("creation-page-stopping", settings: ["WITLY_DARK": isDark])
-            XCTAssertTrue(app.otherElements["witly-stop-question"].waitForExistence(timeout: 20))
+            XCTAssertTrue(question(in: app).waitForExistence(timeout: 20))
             Thread.sleep(forTimeInterval: 1)
             attach(app, "Stop-Question-\(appearance)")
         }
@@ -156,7 +157,7 @@ final class WitlyMakingUITests: XCTestCase {
         let stop = app.buttons["witly-creation-stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         stop.tap()
-        let question = app.otherElements["witly-stop-question"]
+        let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         attach(app, "Question-Before")
         
@@ -298,6 +299,11 @@ final class WitlyMakingUITests: XCTestCase {
         return pill
     }
     
+    /// The card. It is modal, so for a test it is an alert.
+    private func question(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["witly-stop-question"].firstMatch
+    }
+    
     /// Taps "Stop" on its page.
     /// - Returns: what the page says then.
     private func notice(_ app: XCUIApplication, title: String) -> XCUIElement {
@@ -305,7 +311,7 @@ final class WitlyMakingUITests: XCTestCase {
         let stop = app.buttons["witly-creation-stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         stop.tap()
-        let question = app.otherElements["witly-stop-question"]
+        let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         question.buttons["Stop"].tap()
         let notice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
