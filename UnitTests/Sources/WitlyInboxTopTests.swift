@@ -179,12 +179,12 @@ struct WitlyInboxTopLayoutTests {
         #expect(WitlyWindowButtons.titleOffset(buttons: 90, margin: 18) == 72 + WitlyWindowButtons.beforeTitle)
         #expect(WitlyWindowButtons.titleOffset(buttons: 5, margin: 18) == 0)
         
-        #expect(WitlyWindowButtons.reach(overlap: .zero) == 0)
-        #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 40)) == 90)
+        #expect(WitlyWindowButtons.reach(overlap: .zero, pageTop: 0) == 0)
+        #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 40), pageTop: 0) == 90)
         // The round corner of a sheet.
-        #expect(WitlyWindowButtons.reach(overlap: .init(width: 20, height: 20)) == 0)
-        // A page that starts below them.
-        #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 0)) == 0)
+        #expect(WitlyWindowButtons.reach(overlap: .init(width: 20, height: 20), pageTop: 0) == 0)
+        // A wide window, where the page starts below them.
+        #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 40), pageTop: 60) == 0)
     }
     
     /// Where the parts are in a top 300 points wide. Each is 60 wide and 44 high.
