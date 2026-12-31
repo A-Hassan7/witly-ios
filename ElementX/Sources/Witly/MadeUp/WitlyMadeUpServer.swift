@@ -18,6 +18,8 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     var isMissing = false
     /// As on a phone without a connection.
     var isOffline = false
+    /// Opens, and then says nothing until it times out, which takes a second here.
+    var isSilent = false
     /// What other requests get from then on, by method and path.
     var changes: [String: WitlyMadeUpAnswer] = [:]
     
@@ -74,11 +76,19 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
         guard !answer.isMissing, let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
                                                                 headerFields: ["Content-Type": "application/json"]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        guard !answer.isSilent else {
+            perform(#selector(timeOut), with: nil, afterDelay: 1)
+            return
+        }
         client?.urlProtocol(self, didLoad: answer.data(for: request.httpBody ?? request.httpBodyStream.map(Self.read)))
         client?.urlProtocolDidFinishLoading(self)
     }
     
     override func stopLoading() { }
+    
+    @objc private func timeOut() {
+        client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+    }
     
     /// The body of a request is a stream by the time it gets here.
     private static func read(_ stream: InputStream) -> Data {

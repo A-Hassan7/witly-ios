@@ -22,7 +22,7 @@ struct WitlyAskPageTests {
         await #expect(throws: WitlyAskError.offline) { try await ask(takesQuestion: false) }
     }
     
-    /// Asking again costs credits again, so it may not look like the case above.
+    /// Asking again costs credits again, so it may not look like the case above. `WitlyAskReconnectingTests` has what comes first.
     @Test
     func losingTheConnectionAfterTheQuestionWasTakenIsAFailure() async {
         await #expect(throws: WitlyAskError.failed) { try await ask(takesQuestion: true) }
@@ -435,7 +435,9 @@ struct WitlyAskPageTests {
         let urlSession = URLSession(configuration: configuration)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         let service = WitlyAskService(apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
-                                      streamClient: .init(urlSession: urlSession), reconnectDelay: .zero)
+                                      streamClient: .init(urlSession: urlSession),
+                                      // An hour later.
+                                      patience: .init(now: { .now.addingTimeInterval(60 * 60) }))
         for try await _ in service.ask(question, roomID: nil, history: [], area: nil) { }
     }
 }

@@ -186,6 +186,17 @@ final class WitlyRoomTimelineWatcherTests {
         viewModel.stop()
     }
     
+    @Test("The text for the AI has only messages, and not who left")
+    func contextWithoutEvents() async throws {
+        let left = EventTimelineItem(configuration: .init(sender: "@sam:b", content: .roomMembership(userId: "@sam:b", userDisplayName: "Sam",
+                                                                                                     change: .left, reason: nil)))
+        let chat = try await openChat([message("Hello", at: -60),
+                                       .event(EventTimelineItemProxy(item: left, uniqueID: .init("left"))),
+                                       message("Bye", at: -30, isOwn: true)])
+        #expect(chat.watcher.recentContext().map(\.body) == ["Hello", "Bye"])
+        #expect(chat.watcher.recentContext(limit: 2).count == 2, "The row takes no place of a message")
+    }
+    
     // MARK: - Private
     
     private func openChat(_ stored: [TimelineItemProxy], kind: TimelineKind = .live,
