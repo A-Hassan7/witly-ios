@@ -220,15 +220,8 @@ struct WitlyOnboardingConnectScreen: View {
                     }
                     .buttonStyle(.compound(.primary))
                     .accessibilityIdentifier("witlyConnectRetryButton")
-                } else if context.viewState.platform == .slack {
-                    Text("Preparing your Slack connection")
-                        .font(.compound.headingMDBold)
-                        .foregroundColor(.compound.textPrimary)
-                        .multilineTextAlignment(.center)
-                    WitlyIndeterminateBar()
-                        .frame(width: 200)
-                } else if context.viewState.platform == .instagram {
-                    Text("Getting Instagram ready…")
+                } else if context.viewState.platform != .whatsapp {
+                    Text("Getting \(context.viewState.platform.name) ready…")
                         .font(.compound.headingMDBold)
                         .foregroundColor(.compound.textPrimary)
                         .multilineTextAlignment(.center)
