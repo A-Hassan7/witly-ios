@@ -153,6 +153,8 @@ nonisolated enum WitlyAskStep: String, Sendable, Decodable {
 }
 
 nonisolated enum WitlyAskEvent: Equatable, Sendable {
+    /// The server has the question, so it can be charged from here on.
+    case taken(WitlyAskRequest)
     case step(WitlyAskStep)
     case answer(WitlyAskAnswer)
     

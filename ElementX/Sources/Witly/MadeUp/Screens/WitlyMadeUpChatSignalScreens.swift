@@ -53,7 +53,7 @@ class WitlyMadeUpChatUnreachableScreen: WitlyMadeUpChatScreen {
         "chat_unreachable"
     }
     
-    override var showsMessages: Bool {
+    override var showsIndicators: Bool {
         true
     }
     
@@ -96,7 +96,7 @@ final class WitlyMadeUpChatSyncingScreen: WitlyMadeUpChatScreen {
         "chat_syncing"
     }
     
-    override var showsMessages: Bool {
+    override var showsIndicators: Bool {
         true
     }
     
