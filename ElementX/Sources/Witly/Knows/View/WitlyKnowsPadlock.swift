@@ -214,13 +214,21 @@ struct WitlyKnowsUnlockButton: View {
         .padding(.vertical, 16)
     }
     
-    /// As high as the button with any text size: one line of its text, and what the button has around it.
+    /// As high as the button with any text size.
+    @ViewBuilder
     private var room: some View {
-        Text(verbatim: " ")
-            .font(look.isNew ? WitlyTokens.Fonts.bodyStrong : .compound.bodyLGSemibold)
-            .padding(.vertical, look.isNew ? 9 : 8)
-            .frame(maxWidth: .infinity, minHeight: look.isNew ? 48 : 50)
-            .accessibilityHidden(true)
+        if look.isNew {
+            Text(L10n.commonUnlock)
+                .witlyMainButtonSize()
+                .witlyKeepsPlace()
+        } else {
+            // One line of its text, and what the button has around it.
+            Text(verbatim: " ")
+                .font(.compound.bodyLGSemibold)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .accessibilityHidden(true)
+        }
     }
 }
 

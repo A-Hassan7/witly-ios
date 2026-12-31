@@ -49,17 +49,9 @@ struct WitlyMainButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let colors = colors(isEnabled: isEnabled && !isIncomplete, accent: accent)
         configuration.label
-            .font(isCompact ? WitlyTokens.Fonts.bodyStrong : WitlyTokens.Fonts.mainButton)
+            .witlyMainButtonSize(isCompact: isCompact)
             .foregroundStyle(colors.text)
             .tint(colors.text)
-            .multilineTextAlignment(.center)
-            // A page without room must not cut a long title. It takes the lines that it needs.
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: isCompact ? 48 : 53)
-            // The fill too: where there is no room, a frame with only a least height is lower than what is in it.
-            .fixedSize(horizontal: false, vertical: true)
             .background(colors.fill, in: shape)
             .contentShape(shape)
             .opacity(configuration.isPressed ? 0.68 : 1)
@@ -78,6 +70,21 @@ struct WitlyMainButtonStyle: ButtonStyle {
         } else {
             (accent.onFill, accent.fill)
         }
+    }
+}
+
+extension View {
+    /// Makes a title as large as `WitlyMainButton` with it. Also for what keeps the button's room before it comes.
+    func witlyMainButtonSize(isCompact: Bool = false) -> some View {
+        font(isCompact ? WitlyTokens.Fonts.bodyStrong : WitlyTokens.Fonts.mainButton)
+            .multilineTextAlignment(.center)
+            // A page without room must not cut a long title. It takes the lines that it needs.
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: isCompact ? 48 : 53)
+            // The fill too: where there is no room, a frame with only a least height is lower than what is in it.
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
