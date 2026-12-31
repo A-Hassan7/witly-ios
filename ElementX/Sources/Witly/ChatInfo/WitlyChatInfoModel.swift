@@ -123,7 +123,7 @@ final class WitlyChatInfoModel {
         roomProxy.membersPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] members in
-                self?.botCount = members.count { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
+                self?.botCount = members.witlyBotCount
             }
             .store(in: &cancellables)
     }

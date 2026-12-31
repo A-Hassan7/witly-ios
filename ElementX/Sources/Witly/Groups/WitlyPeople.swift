@@ -80,6 +80,11 @@ extension [RoomMemberProxyProtocol] {
         filter { !WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
     }
     
+    /// The bridge's own accounts that are in the chat now.
+    var witlyBotCount: Int {
+        count { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
+    }
+    
     /// The app that a group comes from, by its bridge's bot.
     var witlyPlatform: WitlyPlatformIdentity {
         let localparts = filter { WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }.map { String($0.userID.dropFirst().prefix { $0 != ":" }) }
