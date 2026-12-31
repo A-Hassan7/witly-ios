@@ -220,8 +220,10 @@ final class WitlyQuestionsUITests: XCTestCase {
             attach(app, "Held-\(name)")
             XCTAssertFalse(app.buttons["Remove from Chats"].exists)
             XCTAssertFalse(app.buttons["Leave chat"].exists)
-            app.buttons["Cancel"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["Chat info"].firstMatch.waitForNonExistence(timeout: 5))
+            // The edge of the screen, which neither the chat nor its menu reaches. The menu has no button to close it.
+            app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 5, dy: 0)).tap()
+            XCTAssertTrue(app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Chat info"].exists)
         }
     }
     

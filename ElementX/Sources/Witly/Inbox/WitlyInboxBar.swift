@@ -108,9 +108,9 @@ struct WitlyInboxBar<Top: View, Pill: View, Field: View, Filters: View>: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
-        // VoiceOver reads it before the list. But what is read first is also what lies furthest back for a finger of VoiceOver, so not
-        // while chats can be under it: they would be found in its place.
-        .accessibilitySortPriority(topPace.isScrolled ? 0 : 1)
+        // VoiceOver reads it before the list. But what is read first is also what lies furthest back for a finger of VoiceOver: while chats
+        // can be under it, they would be found in its place. So it is read after them then, below 0, as 0 wasn't enough on iOS 27.0.
+        .accessibilitySortPriority(topPace.isScrolled ? -1 : 1)
     }
     
     /// The filters keep their margin of 16, but start 10 behind the title. What is scrolled past that is hidden.
