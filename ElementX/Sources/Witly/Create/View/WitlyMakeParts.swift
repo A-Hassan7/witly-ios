@@ -27,7 +27,7 @@ struct WitlyMakeTextButton: View {
     @Environment(\.witlyAccent) private var accent
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(accent.text)
@@ -114,7 +114,7 @@ struct WitlyMakePrice: View {
     var body: some View {
         if let price = form.price {
             VStack(alignment: alignment, spacing: 6) {
-                Button { form.showsSum.toggle() } label: {
+                WitlySteadyButton { form.showsSum.toggle() } label: {
                     VStack(alignment: alignment, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(UntranslatedL10n.screenWitlyCreateCredits(price.credits.formatted()))
@@ -229,7 +229,7 @@ private struct WitlyMakeTickStyle: ToggleStyle {
     }
     
     func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
+        WitlySteadyButton { configuration.isOn.toggle() } label: {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: WitlyTokens.Radius.tickBox)
                     .fill(configuration.isOn ? accent.text : .clear)
@@ -289,7 +289,7 @@ struct WitlyMakeNotice: View {
         VStack(alignment: .leading, spacing: 3) {
             if let onCreations {
                 // All of the text, as two words are too small to tap.
-                Button(action: onCreations) {
+                WitlySteadyButton(action: onCreations) {
                     texts.frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -297,7 +297,7 @@ struct WitlyMakeNotice: View {
                 texts
             }
             if let action {
-                Button(action: action.perform) {
+                WitlySteadyButton(action: action.perform) {
                     Text(action.title)
                         .font(WitlyTokens.Fonts.heading)
                         .foregroundStyle(accent.text)
@@ -452,7 +452,7 @@ struct WitlyMakeChoices<Value: Hashable>: View {
     
     private func button(_ choice: (value: Value, title: String)) -> some View {
         let isSelected = choice.value == selection
-        return Button { onSelect(choice.value) } label: {
+        return WitlySteadyButton { onSelect(choice.value) } label: {
             Text(choice.title)
                 .font(WitlyTokens.Fonts.heading)
                 .lineLimit(1)
