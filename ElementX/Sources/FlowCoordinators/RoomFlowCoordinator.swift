@@ -619,6 +619,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 case .eventFocus(let focusedEvent):
                     roomScreenCoordinator?.focusOnEvent(focusedEvent)
                 case .share(.mediaFiles(_, _, let mediaFiles)):
+                    if witlySendAtOnce(mediaFiles) { // WITLY SEAM (send-at-once)
+                        break
+                    }
                     stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: mediaFiles.map(\.url), caption: nil),
                                           userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
                 case .share(.text(_, _, let text)):
@@ -665,6 +668,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         
         switch presentationAction {
         case .share(.mediaFiles(_, _, let mediaFiles)):
+            if witlySendAtOnce(mediaFiles) { // WITLY SEAM (send-at-once)
+                break
+            }
             stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: mediaFiles.map(\.url), caption: nil),
                                   userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
         case .thread(let rootEventID, let focusEvent):
@@ -674,6 +680,18 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         case .none:
             break
         }
+    }
+    
+    /// WITLY SEAM (send-at-once): what was sent with a button that names this chat. Element's preview doesn't come in between.
+    private func witlySendAtOnce(_ mediaFiles: [ShareExtensionMediaFile]) -> Bool {
+        guard let file = WitlySendAtOnce.take(mediaFiles.map(\.url)) else { return false }
+        let preprocessor = MediaUploadingPreprocessor(userSettings: userSession.userSettings)
+        Task { [timeline = roomProxy.timeline, userIndicatorController = flowParameters.userIndicatorController, weak screen = roomScreenCoordinator] in
+            await WitlySendAtOnce.deliver(file, to: timeline, preprocessor: preprocessor, userIndicatorController: userIndicatorController) {
+                screen?.showWitlyEnd()
+            }
+        }
+        return true
     }
     
     private func makeRoomScreenCoordinator(presentationAction: PresentationAction?, animated: Bool) -> RoomScreenCoordinator {

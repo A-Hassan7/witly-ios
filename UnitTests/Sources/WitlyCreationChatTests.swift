@@ -135,6 +135,7 @@ struct WitlyCreationChatTests {
                                                 userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))),
                                                 navigationTabCoordinator: NavigationTabCoordinator<Int>(),
                                                 userIndicatorController: UserIndicatorControllerMock(),
+                                                appMediator: AppMediatorMock(.init()),
                                                 diagnosticsURL: nil,
                                                 makeReport: nil,
                                                 openRoute: { routes.append($0) },
@@ -150,6 +151,13 @@ struct WitlyCreationChatTests {
             // Without a chat this opens the picker, see `WitlySignOutFlowTests.sendingWithoutAChatOpensTheChatPicker`.
             #expect(routes == [.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))])
         }
+        
+        // With the chat on its button, it takes the same way.
+        routes = []
+        assistant.actions.send(.sendAtOnce(file: file, roomID: sam))
+        try await waitUntil { !routes.isEmpty }
+        #expect(routes == [.share(.mediaFiles(roomID: sam, mediaFiles: [.init(url: file, suggestedName: nil)]))])
+        #expect(assistant.makeChatPicker != nil)
     }
     
     @Test("A chat that opens under a sheet that is still closing can stay an empty page")
@@ -161,6 +169,7 @@ struct WitlyCreationChatTests {
                                                 userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))),
                                                 navigationTabCoordinator: tabs,
                                                 userIndicatorController: UserIndicatorControllerMock(),
+                                                appMediator: AppMediatorMock(.init()),
                                                 diagnosticsURL: nil,
                                                 makeReport: nil,
                                                 openRoute: { routes.append($0) },

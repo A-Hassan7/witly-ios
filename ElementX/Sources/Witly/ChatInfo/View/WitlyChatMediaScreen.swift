@@ -12,6 +12,7 @@ struct WitlyChatMediaScreen: View {
     @Bindable var context: MediaEventsTimelineScreenViewModel.Context
     
     @State private var sheetHeight = CGFloat.zero
+    @State private var finger = WitlyFinger()
     
     private var state: MediaEventsTimelineScreenViewState {
         context.viewState
@@ -37,6 +38,7 @@ struct WitlyChatMediaScreen: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 6)
         }
+        .background { WitlyFingerMoveWatch(finger: finger) }
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatMenuMedia)
         .environmentObject(state.activeTimelineContext)
         .environment(\.timelineContext, state.activeTimelineContext)
@@ -89,14 +91,10 @@ struct WitlyChatMediaScreen: View {
             ForEach(state.groups) { group in
                 Section {
                     ForEach(group.items) { item in
-                        Button { context.send(viewAction: .tappedItem(item: item)) } label: {
+                        holdButton(item) {
                             photo(item)
                                 .clipShape(.rect(cornerRadius: WitlyTokens.Radius.smallPicture))
                                 .contentShape(.rect)
-                        }
-                        .buttonStyle(WitlyBoardPressedStyle())
-                        .accessibleLongPress(named: L10n.actionOpenContextMenu) {
-                            context.send(viewAction: .longPressedItem(item: item))
                         }
                     }
                 } header: {
@@ -156,17 +154,32 @@ struct WitlyChatMediaScreen: View {
     }
     
     private func fileRow(_ item: RoomTimelineItemViewState, icon: KeyPath<CompoundIcons, Image>, name: String, size: UInt?) -> some View {
-        WitlyBoardRow(icon: .compound(icon), title: name, note: size.map { Int64($0).formatted(.byteCount(style: .file)) }) {
-            context.send(viewAction: .tappedItem(item: item))
-        }
-        .accessibleLongPress(named: L10n.actionOpenContextMenu) {
-            context.send(viewAction: .longPressedItem(item: item))
+        // As a `WitlyBoardRow`, which can't be held.
+        holdButton(item) {
+            WitlyBoardRowLayout {
+                WitlyBoardRowText(title: name, note: size.map { Int64($0).formatted(.byteCount(style: .file)) })
+            } icon: {
+                WitlyBoardIconView(icon: .compound(icon))
+            } end: {
+                WitlyBoardChevron()
+            }
         }
     }
     
     private func playerState(of voice: VoiceMessageRoomTimelineItem) -> AudioPlayerState {
         state.activeTimelineContext.viewState.audioPlayerStateProvider?(voice.id)
             ?? AudioPlayerState(id: .timelineItemIdentifier(voice.id), title: L10n.commonVoiceMessage, duration: 0)
+    }
+    
+    /// A tap opens the item, and a hold its details.
+    private func holdButton(_ item: RoomTimelineItemViewState, @ViewBuilder label: () -> some View) -> some View {
+        WitlyHoldButton(finger: finger, holdName: L10n.actionOpenContextMenu) {
+            context.send(viewAction: .tappedItem(item: item))
+        } onHold: {
+            context.send(viewAction: .longPressedItem(item: item))
+        } label: {
+            label()
+        }
     }
     
     // MARK: - End
