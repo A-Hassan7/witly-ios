@@ -43,6 +43,7 @@ final class WitlyNewUserUITests: XCTestCase {
             XCTAssertTrue(connect.waitForExistence(timeout: 20))
             XCTAssertEqual(connect.label, "Connect an app")
             XCTAssertTrue(connect.isHittable)
+            XCTAssertGreaterThanOrEqual(connect.frame.height.rounded(), 44, "The area to tap")
             XCTAssertFalse(app.staticTexts[Self.newChat].exists)
             attach(app, "inbox_no_apps", appearance)
         }

@@ -90,7 +90,7 @@ class UITestsAppCoordinator: AppCoordinatorProtocol, SecureWindowManagerDelegate
     func windowManagerDidConfigureWindows(_ windowManager: SecureWindowManagerProtocol) {
         userIndicatorController.window = windowManager.overlayWindow
         #if DEBUG
-        WitlyMadeUpScreen.setAppearance(of: windowManager.windows) // WITLY SEAM (made-up data)
+        WitlyMadeUpScreen.prepare(windowManager.windows) // WITLY SEAM (made-up data)
         #endif
         
         // Set up the alternate window for the App Lock flow coordinator tests.

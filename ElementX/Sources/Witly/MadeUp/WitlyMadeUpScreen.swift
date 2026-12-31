@@ -69,11 +69,17 @@ class WitlyMadeUpScreen {
         return screen.start(in: context)
     }
     
-    /// With `WITLY_DARK=1` the screen is dark and with `WITLY_DARK=0` light, whatever the simulator is set to.
-    static func setAppearance(of windows: [UIWindow]) {
-        guard ProcessInfo.showsWitlyMadeUp, let isDark = ProcessInfo.witlySetting("WITLY_DARK") else { return }
+    /// Gives them the user's colour, for buttons that are only text. The app has it before it makes its windows, but here they
+    /// are made first. With `WITLY_DARK=1` they are dark and with `WITLY_DARK=0` light, whatever the simulator is set to.
+    static func prepare(_ windows: [UIWindow]) {
+        guard ProcessInfo.showsWitlyMadeUp else { return }
+        WitlyCompoundHook().configure()
+        let isDark = ProcessInfo.witlySetting("WITLY_DARK").map { $0 == "1" }
         for window in windows {
-            window.overrideUserInterfaceStyle = isDark == "1" ? .dark : .light
+            window.tintColor = .compound.textActionPrimary
+            if let isDark {
+                window.overrideUserInterfaceStyle = isDark ? .dark : .light
+            }
         }
     }
     
