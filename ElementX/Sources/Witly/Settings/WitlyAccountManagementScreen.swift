@@ -10,6 +10,8 @@ enum WitlyAccountManagementA11yIdentifiers {
     static let settingsRow = "witly-settings-account_management"
     static let creditsProgress = "witly-account-credits_progress"
     static let logout = "witly-account-logout"
+    static let signInMethod = "witly-account-sign_in_method"
+    static let email = "witly-account-email"
 }
 
 struct WitlyAccountManagementScreen: View {
