@@ -30,9 +30,15 @@ final class WitlyChatSearchUITests: XCTestCase {
         // The cross takes the words and leaves the keyboard.
         app.buttons["Clear search"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(field.value as? String, "Search chat names")
+        // An empty field in use says its grey words on some versions of iOS, and nothing on iOS 27.0.
+        XCTAssertTrue(["", "Search chat names"].contains(field.value as? String), "The field still has \(String(describing: field.value))")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         XCTAssertFalse(app.buttons["Clear search"].exists)
+        // So it is empty, and the cursor is still in it.
+        field.typeText("Mum")
+        XCTAssertEqual(field.value as? String, "Mum")
+        app.buttons["Clear search"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Clear search"].waitForNonExistence(timeout: 5))
         
         app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Chats"].firstMatch.waitForExistence(timeout: 5))
