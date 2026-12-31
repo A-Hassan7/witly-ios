@@ -16,11 +16,7 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     func testCancellingACreation() {
         let app = launch("creation-page-making")
-        let question = checkCancel(in: app, after: "Cancel creation", question: "Cancel creation?", confirm: "Cancel creation", wayOut: "Keep going", closes: false)
-        XCTAssertFalse(question.buttons["Cancel"].exists)
-        question.buttons["Keep going"].firstMatch.tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Cancel creation"].firstMatch.exists)
+        checkCancel(in: app, after: "Cancel creation", question: "Cancel creation?", confirm: "Cancel creation")
     }
     
     func testStartingOverOnSlack() {

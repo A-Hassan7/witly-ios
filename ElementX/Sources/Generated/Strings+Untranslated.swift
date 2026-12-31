@@ -1971,8 +1971,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_title") }
     /// Cancel creation
     internal static var screenWitlyCreationsCancel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel") }
-    /// Keep going
-    internal static var screenWitlyCreationsCancelKeep: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_keep") }
     /// This attempt still counts towards the daily limit.
     internal static var screenWitlyCreationsCancelMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_message") }
     /// Cancel creation?
