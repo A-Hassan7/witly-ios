@@ -611,6 +611,9 @@ nonisolated struct MediaUploadingPreprocessor {
             throw .failedConvertingVideo
         }
         
+        // WITLY SEAM (video-place): the export keeps where a video was taken otherwise.
+        exportSession.metadataItemFilter = .forSharing()
+        
         // AVAssetExportSession will fail if the output URL already exists
         let uuid = UUID().uuidString
         let originalFilenameWithoutExtension = url.deletingPathExtension().lastPathComponent
