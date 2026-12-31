@@ -298,31 +298,72 @@ struct WitlyInboxScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     
+    /// In the list. It keeps the place of the one in `bar`.
     private var top: some View {
-        WitlyInboxTop(title: title, waiting: waiting, noSignal: topPace.content.isOffline ? .place : .none,
-                      mediaProvider: context.mediaProvider, onTitleHeight: { topPace.titleHeight = $0 }, onCancelSearch: isSearchOpen ? cancelSearch : nil,
+        WitlyInboxTop(title: title,
+                      waiting: waiting,
+                      noSignal: noSignalPlace,
+                      mediaProvider: context.mediaProvider,
+                      onTitleHeight: { topPace.titleHeight = $0 },
+                      onCancelSearch: searchCancellation,
                       onShowRequests: onShowRequests)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
     /// The title, what waits, "No signal", the search field and the filters, over the list, which keeps the same place for them.
     private var bar: some View {
-        let hasFilters = context.viewState.roomListMode == .rooms && !isSearching
-        return WitlyInboxBar(topPace: topPace, waiting: waiting, hasFilters: hasFilters, gap: showsSearchField ? searchFieldHeight : 0,
-                             isFieldPinned: isSearchFieldPinned, hasNoSignal: isOffline, hasCancel: isSearchOpen, onShowRequests: onShowRequests) { shrunk, onTitleFrame in
-            WitlyInboxTop(title: title, waiting: waiting, noSignal: isOffline ? .shown : topPace.content.isOffline ? .place : .none,
-                          mediaProvider: context.mediaProvider, shrunk: shrunk, onTitleFrame: onTitleFrame,
-                          onTapTitle: { topPace.goToTop(isAnimated: true) }, onCancelSearch: isSearchOpen ? cancelSearch : nil,
-                          onShowRequests: onShowRequests)
+        WitlyInboxBar(topPace: topPace,
+                      waiting: waiting,
+                      hasFilters: hasFilters,
+                      gap: showsSearchField ? searchFieldHeight : 0,
+                      isFieldPinned: isSearchFieldPinned,
+                      hasNoSignal: isOffline,
+                      hasCancel: isSearchOpen,
+                      onShowRequests: onShowRequests) { shrunk, onTitleFrame in
+            shownTop(shrunk: shrunk, onTitleFrame: onTitleFrame)
         } field: {
-            WitlyChatSearchField(text: $context.witlySearch, prompt: UntranslatedL10n.screenRoomlistSearchPrompt, isFocused: $isSearchFocused)
-                .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                .padding(.bottom, WitlyInboxBarLayout.belowField)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchFieldHeight = $0 }
+            searchField
         } filters: {
-            WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
-                                startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
+            filterBar
         }
+    }
+    
+    private func shownTop(shrunk: CGFloat, onTitleFrame: @escaping (CGRect) -> Void) -> some View {
+        WitlyInboxTop(title: title,
+                      waiting: waiting,
+                      noSignal: isOffline ? WitlyInboxTop.NoSignal.shown : noSignalPlace,
+                      mediaProvider: context.mediaProvider,
+                      shrunk: shrunk,
+                      onTitleFrame: onTitleFrame,
+                      onTapTitle: { topPace.goToTop(isAnimated: true) },
+                      onCancelSearch: searchCancellation,
+                      onShowRequests: onShowRequests)
+    }
+    
+    private var searchField: some View {
+        WitlyChatSearchField(text: $context.witlySearch, prompt: UntranslatedL10n.screenRoomlistSearchPrompt, isFocused: $isSearchFocused)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.bottom, WitlyInboxBarLayout.belowField)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchFieldHeight = $0 }
+    }
+    
+    private var filterBar: some View {
+        WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
+                            startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
+    }
+    
+    private var hasFilters: Bool {
+        context.viewState.roomListMode == .rooms && !isSearching
+    }
+    
+    private var noSignalPlace: WitlyInboxTop.NoSignal {
+        topPace.content.isOffline ? .place : .none
+    }
+    
+    /// With a type of its own. As `isSearchOpen ? cancelSearch : nil` in the views the build failed without a reason.
+    private var searchCancellation: (() -> Void)? {
+        guard isSearchOpen else { return nil }
+        return { cancelSearch() }
     }
     
     private func cancelSearch() {
