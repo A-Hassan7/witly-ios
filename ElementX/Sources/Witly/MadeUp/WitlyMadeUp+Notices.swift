@@ -25,9 +25,12 @@ nonisolated extension WitlyMadeUp {
         return event(.other(msgtype: WitlyNotice.typePrefix + kind, body: body), body: body, id: id, from: sender, json: json, about: failedID, at: date)
     }
     
-    /// - Parameter failedID: The message that this one was sent again for.
-    static func text(_ text: String, id: String, from sender: Person, retryOf failedID: String? = nil, at date: Date = .mock) -> TimelineItemProxy {
-        let json = failedID.map { #"{"content":{"\#(WitlyResend.field)":"\#($0)"}}"# }
+    /// - Parameters:
+    ///   - firstID: The very first message that this one was sent again for.
+    ///   - editID: Its newest edit.
+    static func text(_ text: String, id: String, from sender: Person, retryOf firstID: String? = nil, editedBy editID: String? = nil, at date: Date = .mock) -> TimelineItemProxy {
+        let retry = firstID.map { #""\#(WitlyResend.field)":"\#($0)""# } ?? ""
+        let json = #"{"event_id":"\#(editID ?? id)","content":{\#(retry)}}"#
         return event(.text(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json, about: nil, at: date)
     }
     

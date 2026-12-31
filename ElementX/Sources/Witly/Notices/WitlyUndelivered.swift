@@ -24,11 +24,11 @@ nonisolated struct WitlyUndelivered: Hashable {
     /// The name of the app that didn't get it.
     let app: String
     
-    /// Not for what would fail again, whatever the bridge says. After "Connect WhatsApp again" the user has to do that first.
+    /// Not for what would fail again, whatever the bridge says.
     var canTryAgain: Bool {
         guard mayRetry, what != .deletion else { return false }
         return switch reason {
-        case "too_large", "unsupported", "not_allowed", "not_logged_in": false
+        case "too_large", "unsupported", "not_allowed": false
         default: true
         }
     }
@@ -45,9 +45,14 @@ nonisolated struct WitlyUndelivered: Hashable {
     var explanation: String {
         switch what {
         case .message: canTryAgain && !isCertain ? reasonText + "\n" + UntranslatedL10n.screenWitlyUndeliveredCheck(app) : reasonText
-        case .edit: reasonText + "\n" + (isCertain ? UntranslatedL10n.screenWitlyUndeliveredEditNote(app) : UntranslatedL10n.screenWitlyUndeliveredEditMaybeNote(app))
+        // It is also the reason of an edit that came too late, where the words about the kind of message would be wrong.
+        case .edit: reason == "unsupported" ? editNote : reasonText + "\n" + editNote
         case .deletion: UntranslatedL10n.screenWitlyUndeliveredDeletionNote
         }
+    }
+    
+    private var editNote: String {
+        isCertain ? UntranslatedL10n.screenWitlyUndeliveredEditNote(app) : UntranslatedL10n.screenWitlyUndeliveredEditMaybeNote(app)
     }
     
     private var reasonText: String {
@@ -98,18 +103,28 @@ nonisolated struct WitlyUndeliveredNotices {
         findReplaced(in: itemProxies)
     }
     
-    /// Only looked for where something failed. An edit that was sent again leaves its message, without the mark.
+    /// Only looked for where something failed. Every try names the very first event, so of those that name the same one the newest counts.
+    /// An edit has the whole text, so a newer one takes the place of one that failed, sent again or not.
     private mutating func findReplaced(in itemProxies: [TimelineItemProxy]) {
         guard !marks.isEmpty else { return }
-        let resent = Set(itemProxies.compactMap { itemProxy -> String? in
-            guard case .event(let event) = itemProxy, event.isOwn else { return nil }
-            return WitlyResend.failedEventID(in: event.item.lazyProvider.latestJson())
-        })
-        for (eventID, mark) in marks where resent.contains(mark.failedEventID) {
-            marks[eventID] = nil
-            if mark.what == .message {
-                replaced.insert(eventID)
+        var firstEvents = [String: String]()
+        var newestTries = [String: String]()
+        for case .event(let event) in itemProxies where event.isOwn {
+            guard let eventID = event.id.eventID else { continue }
+            let json = event.item.lazyProvider.latestJson()
+            if let mark = marks[eventID], mark.what == .edit,
+               let newestEventID = WitlyResend.eventID(in: json), ![eventID, mark.failedEventID].contains(newestEventID) {
+                marks[eventID] = nil
             }
+            if let firstEventID = WitlyResend.firstEventID(in: json) {
+                firstEvents[eventID] = firstEventID
+                newestTries[firstEventID] = eventID
+            }
+        }
+        for (eventID, mark) in marks where mark.what == .message {
+            guard let newestTry = newestTries[firstEvents[eventID] ?? eventID], newestTry != eventID else { continue }
+            marks[eventID] = nil
+            replaced.insert(eventID)
         }
     }
     

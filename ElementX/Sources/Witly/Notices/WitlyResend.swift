@@ -10,7 +10,7 @@ import MatrixRustSDK
 /// as a new one that names the one it is for, and only then is a failed message deleted. The bridge doesn't know that one, so the other
 /// app hears nothing of it.
 nonisolated enum WitlyResend {
-    /// In the new event, the ID of the one that failed.
+    /// In the new event, the ID of the very first one, also after several tries: the bridge keeps count by that.
     static let field = "com.witly.retry_of"
     
     struct Event: Equatable {
@@ -25,8 +25,10 @@ nonisolated enum WitlyResend {
     static func event(for undelivered: WitlyUndelivered, original: String?, latestEdit: String?) -> Event? {
         guard let event = object(original), let type = event["type"] as? String, var content = event["content"] as? [String: Any] else { return nil }
         let editContent = object(latestEdit)?["content"] as? [String: Any]
+        let firstEventID: String?
         switch undelivered.what {
         case .message:
+            firstEventID = content[field] as? String
             if let newContent = editContent?["m.new_content"] as? [String: Any] {
                 // What it answers is only in the original.
                 let relation = content["m.relates_to"]
@@ -35,22 +37,27 @@ nonisolated enum WitlyResend {
             }
         case .edit:
             guard let editContent else { return nil }
+            firstEventID = editContent[field] as? String
             content = editContent
         case .deletion:
             return nil
         }
-        content[field] = undelivered.failedEventID
+        content[field] = firstEventID ?? undelivered.failedEventID
         // A deleted message has no content any more, and one that couldn't be read is still encrypted.
         guard type != "m.room.encrypted", type != "m.room.message" || content["msgtype"] != nil,
               let data = try? JSONSerialization.data(withJSONObject: content), let json = String(data: data, encoding: .utf8) else { return nil }
         return .init(type: type, content: json)
     }
     
-    /// The event that this one was sent again for.
-    static func failedEventID(in json: String?) -> String? {
+    /// The very first event that this one was sent again for.
+    static func firstEventID(in json: String?) -> String? {
         // Most have none, and there can be many.
         guard let json, json.contains(field), let content = object(json)?["content"] as? [String: Any] else { return nil }
         return content[field] as? String
+    }
+    
+    static func eventID(in json: String?) -> String? {
+        object(json)?["event_id"] as? String
     }
     
     private static func object(_ json: String?) -> [String: Any]? {

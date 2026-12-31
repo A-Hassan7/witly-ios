@@ -59,6 +59,7 @@ struct WitlyUndeliveredTests {
         #expect(row.localizedSendInfo == "Edit not sent")
         #expect(row.properties.witlyUndelivered?.explanation == "WhatsApp didn’t allow it.\nWhatsApp still shows the old text.")
         #expect(row.witlyCanBeEdited)
+        #expect(makeMark(["what": "edit", "reason": "unsupported"])?.explanation == "WhatsApp still shows the old text.", "It can have come too late")
         #expect(makeMark(["what": "edit", "certain": false])?.explanation == "Something went wrong.\nWhatsApp may still show the old text.")
     }
     
@@ -136,7 +137,7 @@ struct WitlyUndeliveredTests {
         (["retry": true, "reason": "too_large"], false),
         (["retry": true, "reason": "unsupported"], false),
         (["retry": true, "reason": "not_allowed"], false),
-        (["retry": true, "reason": "not_logged_in"], false),
+        (["retry": true, "reason": "not_logged_in"], true),
         (["retry": true, "what": "edit"], true),
         (["retry": true, "what": "deletion"], false)
     ] as [([String: any Sendable], Bool)])
@@ -188,6 +189,20 @@ struct WitlyUndeliveredTests {
         #expect(WitlyResend.event(for: mark, original: original, latestEdit: nil) == nil)
     }
     
+    @Test("A second try names the very first event, not the one in between")
+    func secondTry() throws {
+        let second = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"hi","com.witly.retry_of":"$first"}}"#
+        let mark = try #require(makeMark([:]))
+        let message = try #require(WitlyResend.event(for: mark, original: second, latestEdit: nil))
+        #expect(try object(message.content)["com.witly.retry_of"] as? String == "$first")
+        
+        let original = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"old"}}"#
+        let secondEdit = #"{"type":"m.room.message","content":{"msgtype":"m.text","com.witly.retry_of":"$firstEdit","m.new_content":{"body":"new"}}}"#
+        let editMark = try #require(makeMark(["what": "edit"], about: "$secondEdit"))
+        let edit = try #require(WitlyResend.event(for: editMark, original: original, latestEdit: secondEdit))
+        #expect(try object(edit.content)["com.witly.retry_of"] as? String == "$firstEdit")
+    }
+    
     @Test("What can't be read isn't sent", arguments: [nil, "", #"{"type":"m.room.message","content":{}}"#, #"{"type":"m.room.encrypted","content":{"algorithm":"a"}}"#])
     func unreadable(original: String?) throws {
         let mark = try #require(makeMark([:]))
@@ -213,6 +228,26 @@ struct WitlyUndeliveredTests {
         let rows = WitlyMadeUp.rows(of: [old, failed(["retry": true], about: "$mine"), WitlyMadeUp.text("booked", id: "$again", from: me, retryOf: "$mine")])
         #expect(rows.map(\.id.uniqueID.value) == ["$again"])
         #expect((rows.first as? TextRoomTimelineItem)?.properties.witlyUndelivered == nil)
+    }
+    
+    @Test("Of several tries only the newest shows, with its mark if it failed too")
+    func severalTries() {
+        let events = [WitlyMadeUp.text("booked", id: "$1", from: me), failed(["retry": true], about: "$1", id: "$n1"),
+                      WitlyMadeUp.text("booked", id: "$2", from: me, retryOf: "$1"), failed(["retry": true], about: "$2", id: "$n2")]
+        let second = WitlyMadeUp.rows(of: events)
+        #expect(second.map(\.id.uniqueID.value) == ["$2"])
+        #expect((second.first as? TextRoomTimelineItem)?.properties.witlyUndelivered?.failedEventID == "$2")
+        
+        let third = WitlyMadeUp.rows(of: events + [WitlyMadeUp.text("booked", id: "$3", from: me, retryOf: "$1")])
+        #expect(third.map(\.id.uniqueID.value) == ["$3"])
+        #expect((third.first as? TextRoomTimelineItem)?.properties.witlyUndelivered == nil)
+    }
+    
+    @Test("A failed edit is marked until a newer one takes its place", arguments: [("$edit", true), ("$newer", false)])
+    func newerEdit(newestID: String, isMarked: Bool) {
+        let rows = WitlyMadeUp.rows(of: [WitlyMadeUp.text("new", id: "$mine", from: me, editedBy: newestID),
+                                         failed(["what": "edit", "target": "$mine"], about: "$edit")])
+        #expect(((rows.first as? TextRoomTimelineItem)?.properties.witlyUndelivered != nil) == isMarked)
     }
     
     @Test("Nobody else can hide a message of the user's")
