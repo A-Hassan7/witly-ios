@@ -56,7 +56,7 @@ final class WitlyNewUserUITests: XCTestCase {
     func testChatsWithOnlyStoppedAppsOffersToReconnect() {
         for appearance in Appearance.allCases {
             let app = launch("inbox_stopped_three", appearance)
-            XCTAssertTrue(app.buttons["Reconnect"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["witly-inbox-stopped"].firstMatch.waitForExistence(timeout: 20))
             XCTAssertFalse(app.staticTexts[Self.newChat].exists)
             XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
             attach(app, "inbox_stopped_three", appearance)
