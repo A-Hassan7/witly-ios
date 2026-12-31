@@ -320,11 +320,13 @@ final class WitlyInboxUITests: XCTestCase {
     
     /// The bar is gone while the chat is open, so the list can't be scrolled as far then.
     func testAtTheEndOfTheListTheChatsStayAfterAChat() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "On an iPad the bar and the list stay while a chat is open")
         XCTAssertTrue(try checkTheEndStays(hasLargeText: true, name: "End-Large"), "The list has to scroll")
     }
     
     /// On an iPhone SE, where the bar takes all of its height with it.
     func testAtTheEndOfTheListTheChatsStayWithNormalText() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "On an iPad the bar and the list stay while a chat is open")
         try XCTSkipUnless(checkTheEndStays(hasLargeText: false, name: "End"), "All chats fit on this screen. Run it on an iPhone SE.")
     }
     
