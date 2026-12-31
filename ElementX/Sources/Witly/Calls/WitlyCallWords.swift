@@ -16,9 +16,9 @@ enum WitlyCallWords {
     
     /// The page's own codes (`ErrorCode` in its `src/utils/errors.ts`). Only these are looked for and logged, as the page also shows
     /// what people typed: their names, and the reason for removing somebody.
-    static let codes = ["MISSING_MATRIX_RTC_TRANSPORT", "CONNECTION_LOST_ERROR", "FAILED_TO_START_LIVEKIT", "INSUFFICIENT_CAPACITY_ERROR",
-                        "E2EE_NOT_SUPPORTED", "STICKY_EVENTS_NOT_SUPPORTED", "OPEN_ID_ERROR", "NO_MATRIX_2_0_AUTHORIZATION_SERVICE",
-                        "SFU_ERROR", "UNKNOWN_ERROR"]
+    nonisolated static let codes = ["MISSING_MATRIX_RTC_TRANSPORT", "CONNECTION_LOST_ERROR", "FAILED_TO_START_LIVEKIT", "INSUFFICIENT_CAPACITY_ERROR",
+                                    "E2EE_NOT_SUPPORTED", "STICKY_EVENTS_NOT_SUPPORTED", "OPEN_ID_ERROR", "NO_MATRIX_2_0_AUTHORIZATION_SERVICE",
+                                    "SFU_ERROR", "UNKNOWN_ERROR"]
     
     /// An error has its code in a `code` element, or as the last thing in brackets, in every language of the page. The reason somebody
     /// typed is the second of two paragraphs and is never looked at.

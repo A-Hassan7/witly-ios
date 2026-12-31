@@ -36,7 +36,9 @@ struct WitlyKnowsEditorScreen: View {
                     }
                 }
             }
-            .witlyKnowsPrivacy(lock, title: isNewLook ? UntranslatedL10n.screenWitlyKnowsYourWords : model.editorTitle(for: editor.note))
+            // Today's can have the person's name in it.
+            .witlyKnowsPrivacy(lock, title: isNewLook ? UntranslatedL10n.screenWitlyKnowsYourWords : UntranslatedL10n.screenWitlyKnowsTitle,
+                               privateTitle: isNewLook ? nil : model.editorTitle(for: editor.note))
         }
         .interactiveDismissDisabled(editor.hasChanges)
         .onAppear { isFocused = true }
