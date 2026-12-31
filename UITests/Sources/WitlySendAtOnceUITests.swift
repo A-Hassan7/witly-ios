@@ -97,7 +97,7 @@ final class WitlySendAtOnceUITests: XCTestCase {
     
     /// - Parameter count: how many pictures the chat has.
     static func assertAreSent(_ count: Int, in app: XCUIApplication, line: UInt = #line) {
-        let pictures = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Image'"))
+        let pictures = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Photo'"))
         XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 15), "It is in the chat.", line: line)
         // Long enough for one too many.
         RunLoop.current.run(until: .now.addingTimeInterval(3))
