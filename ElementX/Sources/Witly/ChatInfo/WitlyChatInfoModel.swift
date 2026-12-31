@@ -8,7 +8,7 @@ import Foundation
 import Observation
 
 extension WitlyRedesign {
-    /// Chat info in the new look, with its pages. Off in every build. A debug build can be started with `WITLY_CHAT_INFO=1`.
+    /// Chat info in the new look, with its pages. Off in the normal app. A debug build can be started with `WITLY_CHAT_INFO=1`.
     static let showsChatInfo = isOn("WITLY_CHAT_INFO")
 }
 

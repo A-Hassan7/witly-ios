@@ -343,7 +343,7 @@ There is one per signed-in user, in `WitlyAssistant.popular`. What KLIPY gets, a
 - **KLIPY's rules for the page:** the search field says "Search KLIPY", results keep their order and none is taken out, not even one that comes
   twice or that the user reported, and pictures load from KLIPY's own addresses, unchanged, into memory only.
 
-**The page** is `WitlyPopularSheet`, behind `WITLY_POPULAR=1`. The Make sheet opens it while Meme is chosen, the menu of the mascot does, and so
+**The page** is `WitlyPopularSheet`, off in the normal app and on in Witly Dev (§11), and in a debug build with `WITLY_POPULAR=1`. The Make sheet opens it while Meme is chosen, the menu of the mascot does, and so
 does the sticker of a popular idea. The last two are only there with the idea card.
 
 - **Hidden until our server says that it is on** (`WitlyPopular.isAvailable`), and again once KLIPY refuses the key.
@@ -462,7 +462,7 @@ This is today's inbox. That of the redesign asks the same way and has words of i
 
 ### 8.3 The inbox of the redesign (`Inbox/WitlyInbox{Screen,List,Row,FilterBar,Messages,Models}.swift`, `WitlyAppsReport.swift`, `WitlyChatSearchResults.swift`)
 
-Off in every build until the bottom bar is on. A debug build can be started with `WITLY_INBOX=1` (§13). It takes the place of Element's `HomeScreen` view (seam #73) and keeps its `HomeScreenViewModel`, so opening a chat, warnings and service rooms (§8.1) work as before.
+Off in the normal app, and on in Witly Dev together with the bottom bar (§11). A debug build can be started with `WITLY_INBOX=1` (§13). It takes the place of Element's `HomeScreen` view (seam #73) and keeps its `HomeScreenViewModel`, so opening a chat, warnings and service rooms (§8.1) work as before.
 
 - **Filters:** `WitlyInboxSelection` holds the filters that are on, which all have to fit, and one app or none. It is a view on the view model's own `filtersState` and `selectedPlatforms`, so the room list still filters before it pages (`WitlyInboxFilter`). All takes every filter and the app off. The order of the chats is the room list's, newest first; favourites don't move up. The row scrolls sideways when it doesn't fit, and brings what was turned on into view. Its text stops growing at xxxLarge.
 - **Apps menu:** lists the apps that have chats on the phone, from the platform index and, until that is done, from the chats in the list. An app that is certainly connected is in it too, also without a chat. The button shows at most three logos, those of the apps with the newest chats, and the menu all. While an app is chosen the button is tinted and shows only that app. With many apps the list scrolls between the title and Cancel, which stay, and its last one and a half rows fade out above Cancel while there is more.
@@ -622,6 +622,17 @@ swift run tools ci preview-tests                # picture tests alone (--record 
 WITLY_TEAM_ID=<Apple team ID> xcodegen --spec witly-dev.yml && open WitlyDev.xcodeproj
 ```
 
+**Witly Dev has the redesign on from the first start** (`Redesign/WitlyDevSwitches.swift`), also in a release build, except chat info, whose texts aren't approved (`isHeldBack`). `WitlyDevPart.isRedesignOnByDefault` is the one line that changes that. **Back to today's look:** seven taps on the version (You, Help) show Developer options, and "Redesign" there has "Everything off", one switch per part (`WitlyDevPart`), as some switches of §13 only work together, and "Back to how it came". A change counts after the next start. What somebody switched stays as it is across updates, and "Everything off" and "Everything on" also count for parts that a later version adds. What nobody touched follows the default of the installed version. **Two hooks bring the row:** the one of `AppHooks` before signing in, and the one of `UserSessionHookProtocol` after it. **The normal app has none of this:** everything that reads a saved switch is inside `#if WITLY_DEV`, and only `witly-dev.yml` sets that. The code also checks the bundle ID. Keep both. The tests are in the normal debug build, which has the file but doesn't read it.
+
+**Made-up data in an optimised build:** made-up data is in debug builds only, but some crashes come only with optimisation (§6). This builds Witly Dev optimised, with `DEBUG` for its own code. It starts with `UI_TESTS_SCREEN=witlyMadeUp WITLY_SCREEN=<name>` as in §13. `WitlyDevSwitchesUITests` goes a tester's whole way there. Never send such a build to anybody.
+
+```bash
+WITLY_TEAM_ID=NONE xcodegen --spec witly-dev.yml
+xcodebuild build -project WitlyDev.xcodeproj -scheme ElementX -configuration Release WITLY_DEV_ALSO=DEBUG CODE_SIGNING_ALLOWED=NO -destination '…'
+```
+
+**To start a debug build, or the one above, in one of the two looks,** whatever the default is and whatever is switched in the app: `WITLY_REDESIGN=1` is the new look without chat info, `WITLY_REDESIGN=0` today's. A setting of its own, such as `WITLY_BAR=0` or `WITLY_CHAT_INFO=1`, goes before that. Without any setting the normal app has today's look, and Witly Dev what is switched there, so the new look at first.
+
 Its icon is Dub on cream (`Components/Variants/WitlyDev/Resources/WitlyDevAppIcon.icon`). It doesn't change with the mascot or the colour. The normal app keeps its icon for now.
 
 Xcode Cloud builds the `witly-dev` branch every night at 03:00 London time and sends it to TestFlight, as its own app next to Witly. A merge or push starts no build: to try a change sooner, start the workflow "Witly Dev Testflight" by hand in Xcode Cloud. Merge a change into `witly-dev` to try it on the dev server, and into `witly` to release it to the normal app; never merge `witly-dev` into `witly`. `ci_scripts/ci_post_clone.sh` recognises the app by its bundle ID and writes this variant over `ElementX.xcodeproj`, because Xcode Cloud only builds the project its workflow names.
@@ -699,7 +710,7 @@ The new look is built step by step on the branch `redesign`; pull requests go in
 **A new screen, from start to end**
 1. Put its files in `ElementX/Sources/Witly/`, in the folder of its area, and run `xcodegen`.
 2. If it is reached from an Element screen, add one small hook in Element's file, tagged `// WITLY SEAM (<name>)`, with a row in `PATCHES.md`. Use the number that your step was given, or set it right before the merge.
-3. If it replaces something that today's app shows, put the hook behind a switch: `static let showsInbox = WitlyRedesign.isOn("WITLY_INBOX")` in an `extension WitlyRedesign` in a file of your own. It can only be on in a debug build. **In an open chat the look and the idea card go together:** its new top bar, bubbles, mentions and wallpaper count as off unless `WITLY_IDEA_CARD` is on as well as `WITLY_LOOK` (`WitlyRedesign.chatAccent()`), as they would else stand above Element's message field and today's suggestions. Outside a chat `WITLY_LOOK` works by itself: the Look page and the four colours. Switch both on in the same release.
+3. If it replaces something that today's app shows, put the hook behind a switch: `static let showsInbox = WitlyRedesign.isOn("WITLY_INBOX")` in an `extension WitlyRedesign` in a file of your own. It can only be on in a debug build and in Witly Dev (§11): give it a part in `WitlyDevPart`, else testers never see it. **A new part is on for all testers with the next build,** except for those who chose "Everything off", so leave it out until it is ready for them, or hold it back in `isHeldBack`. **In an open chat the look and the idea card go together:** its new top bar, bubbles, mentions and wallpaper count as off unless `WITLY_IDEA_CARD` is on as well as `WITLY_LOOK` (`WitlyRedesign.chatAccent()`), as they would else stand above Element's message field and today's suggestions. Outside a chat `WITLY_LOOK` works by itself: the Look page and the four colours. Switch both on in the same release.
 4. Add its texts to the file of its area, see below, and run SwiftGen.
 5. Add a file to `MadeUp/Screens/` so that it can be shown on made-up data, and take pictures of it in light and dark.
 6. Test what it does with a server that doesn't have its part yet.
@@ -755,7 +766,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 - **The price on the screen is the price that is agreed to.** If it changed, nothing is made or charged and the sheet stays as it was, with the new price and a quiet line that says so. The next tap on Make agrees to the new one, but not within a second (`priceReadingTime`): that may be the second of a double tap.
 - **Cancel uploads and orders nothing more, and stops what was ordered** (`WitlyCreationStore.stop`). The sheet closes at once, or stays for the moment that this takes, at most `WitlyMakeForm.cancelLimit`. If it can't be stopped the sheet says so. **One that is done is never deleted**, as the user paid for it: the sheet says that it is already made. Both cards open "Your creations", and from then on the sheet can only be closed.
 - **An order without an answer** (`WitlyCreationStore.isAnswerLost`) stays open until there is one. It is looked for in the list by its `order_id`, or by its words with an older server. If it isn't there the very same order is sent once more, with the same `order_id`, but not after Cancel. Meanwhile Make is off and nothing can be changed. "Try again" does the same again. The list alone never settles it, as the order may still arrive. A `410` with `creation_deleted` does: it was made and the user deleted it, so nothing is said.
-- **Each tap on Make has a new `order_id`**, which the server makes and charges once, **but only once its part is on `main` in AGChat**. An older server ignores it and would make a second one, which is why the list comes first. Don't switch the sheet on before. Today's tool sends none.
+- **Each tap on Make has a new `order_id`**, which the server makes and charges once, since AGChat's pull request 345 (30 December 2026, on `main` and the dev server). An older server ignores it and would make a second one, which is why the list comes first. Today's tool sends none.
 - **What is being made has its credits already,** as the server counts them too: `creditsLeft` is without them. If the server refuses for credits all the same, Make is off while the card says so: until the price or the balance is another one.
 - **One of Witly's ideas** (`WitlyCreationDraft(idea:scope:)`) is ordered by its ID while everything is as the idea has it, as the server then uses its own words, the usual shape and the usual length (`unchangedIdeaID`). Once the user changes anything it is an order like any other. What can come back:
   - `price_first`: the new price, as above, and the next tap agrees to it.

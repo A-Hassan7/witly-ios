@@ -7,8 +7,11 @@ import MatrixRustSDK
 
 /// Element's hooks for a signed-in user, with Witly's in place of some.
 nonisolated struct WitlyUserSessionHook: UserSessionHookProtocol {
+    /// Witly Dev has a row of its own there. Before signing in, Developer options ask `AppHooks` itself.
+    var developerOptionsScreenHook: DeveloperOptionsScreenHookProtocol = DefaultDeveloperOptionsScreenHook()
+    
     func makeUserHooks(for clientProxy: ClientProxyProtocol) -> UserHooks {
-        UserHooks(createRoomScreenHook: WitlyCreateRoomScreenHook())
+        UserHooks(createRoomScreenHook: WitlyCreateRoomScreenHook(), developerOptionsScreenHook: developerOptionsScreenHook)
     }
     
     func updateRestoredClient(_ client: ClientProtocol) async { }
