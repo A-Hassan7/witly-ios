@@ -283,11 +283,7 @@ struct SecurityAndPrivacyScreenStrings {
         accessFooterString.replace(linkPlaceholder, with: accessLinkString)
         accessSectionFooterString = accessFooterString
         
-        var historyFooterString = AttributedString(L10n.screenSecurityAndPrivacyRoomHistorySectionFooter(linkPlaceholder))
-        var historyLinkString = AttributedString(L10n.actionLearnMore)
-        historyLinkString.link = historySharingDetailsURL
-        historyLinkString.bold()
-        historyFooterString.replace(linkPlaceholder, with: historyLinkString)
-        historySectionFooterString = historyFooterString
+        // WITLY SEAM (no Element links)
+        historySectionFooterString = AttributedString(WitlyWithoutLink.sentence { L10n.screenSecurityAndPrivacyRoomHistorySectionFooter($0) })
     }
 }

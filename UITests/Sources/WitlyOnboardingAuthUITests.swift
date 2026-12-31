@@ -14,12 +14,11 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         
         let google = app.buttons["witlyGoogleProviderRow"]
         let apple = app.buttons["witlyAppleProviderRow"]
-        let microsoft = app.buttons["witlyMicrosoftProviderRow"]
         let email = app.buttons["witlyEmailPasswordRow"]
         let mobile = app.buttons["witlyMobileNumberRow"]
         
         XCTAssertTrue(google.waitForExistence(timeout: 10))
-        for card in [google, apple, microsoft, email, mobile] {
+        for card in [google, apple, email, mobile] {
             XCTAssertTrue(card.isHittable)
             XCTAssertGreaterThanOrEqual(card.frame.height, 52 - 0.5) // 52 can come back as 51.99999999999997.
             XCTAssertEqual(card.frame.width, google.frame.width, accuracy: 1)

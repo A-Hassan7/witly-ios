@@ -12,6 +12,7 @@ struct WitlyHelpScreen: View {
     let canReport: Bool
     /// Whether seven taps on the version show Developer options.
     var hasDeveloperOptions = WitlyDevOnly.showsDeveloperOptions
+    var hasPolicies = WitlyDevOnly.showsPolicies
     var version = "\(InfoPlistReader.main.bundleShortVersionString) (\(InfoPlistReader.main.bundleVersion))"
     let onOpen: (WitlySetting) -> Void
     
@@ -24,9 +25,11 @@ struct WitlyHelpScreen: View {
             if canReport {
                 WitlyBoardGroup { row(.report) }
             }
-            WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsAbout) {
-                WitlyBoardRow(icon: .compound(\.info), title: L10n.commonPrivacyPolicy, leads: false) { isTestingNotePresented = true }
-                WitlyBoardRow(icon: .compound(\.document), title: UntranslatedL10n.screenWitlySettingsTerms, leads: false) { isTestingNotePresented = true }
+            if hasPolicies {
+                WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsAbout) {
+                    WitlyBoardRow(icon: .compound(\.info), title: L10n.commonPrivacyPolicy, leads: false) { isTestingNotePresented = true }
+                    WitlyBoardRow(icon: .compound(\.document), title: UntranslatedL10n.screenWitlySettingsTerms, leads: false) { isTestingNotePresented = true }
+                }
             }
             WitlyBoardGroup {
                 WitlyBoardRow(icon: .compound(\.info), title: UntranslatedL10n.screenWitlySettingsVersion, value: version)

@@ -50,8 +50,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 TitleAndIcon(title: context.viewState.title,
                              subtitle: context.viewState.subtitle,
                              icon: context.viewState.icon.keyPath,
-                             iconStyle: context.viewState.icon.style,
-                             button: learnMoreButton)
+                             iconStyle: context.viewState.icon.style) // WITLY SEAM (no Element links)
                     .padding(.horizontal, 8)
                 
                 if mode.isInitial {
@@ -63,11 +62,6 @@ struct SecureBackupLogoutConfirmationScreen: View {
             
             backupProgress
         }
-    }
-    
-    private var learnMoreButton: TitleAndIcon.ButtonDetails? {
-        guard mode == .noRecovery else { return nil }
-        return .init(title: L10n.actionLearnMore) { UIApplication.shared.open(context.viewState.learnMoreURL) }
     }
     
     @ViewBuilder

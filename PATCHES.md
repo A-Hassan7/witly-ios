@@ -70,8 +70,7 @@ purpose.
 | Hook | Witly implementation | Purpose |
 |---|---|---|
 | `appCoordinatorHook` | `WitlyCompoundHook` | Runs once at the start (`configure()`; it was `compoundHook` before 26.12). Overrides Compound accent/action/gradient/bubble colour tokens with the active Witly theme (`WitlyThemeStore`, swappable at runtime — see seam #15 and the Brand palette row below). |
-| `appSettingsHook` | `WitlyAppSettingsHook` | `AppSettings.override(...)`: brand chrome off, Witly URLs, backend hosts. |
-| `clientFactoryHook` | `WitlyClientFactoryHook` | Builds/restores the Matrix `Session` from AGChat-provisioned credentials. |
+| `appSettingsHook` | `WitlyAppSettingsHook` | `AppSettings.override(...)` with everything as Element has it, except that there is no address for the terms about analytics. So "You can read all our terms here" is left out, on the question and on its page. |
 
 ## Seams (Element X core files we modify)
 
@@ -156,7 +155,7 @@ snapshot re-recording (RoomDetails, composer-disabled, tombstone, SecureBackup p
 | Encryption (screen name) | Security and recovery | `SecureBackupScreen.swift` nav title; `security_title`. The Settings row (separate branch) should adopt the same key. |
 | Enable-encryption alert (room, "bots and bridges") | chat; "bots and connected platforms"; warning kept (cannot be disabled, history scope, not recommended for public chats) | `SecurityAndPrivacyScreenViewModel.swift`; `security_encryption_alert_description` |
 | "%1$@ (%2$@) shared this message since you were not in the room…" | …in the chat… (placeholders kept) | `TimelineItemKeyForwarder.swift`; `security_key_forwarded_{known,unknown}_profile` |
-| Sign in with Apple/Microsoft "…provider configured on the server" / passkey "associated domain and relying-party setup" | "…isn't available yet. Use email, phone or one of the other sign-in options instead." | `WitlyOnboardingAuthModels.swift` `unavailableReason` (inline literal, Witly onboarding convention) |
+| Sign in with Apple "…provider configured on the server" | "…isn't available yet. Use email, phone or one of the other sign-in options instead." | `WitlyOnboardingAuthModels.swift` `unavailableReason` (inline literal, Witly onboarding convention) |
 
 **Deferred (technical/admin, not changed):** ban/unban/kick wording; roles & permissions; Security & privacy
 publishing, addresses, room directory and spaces; room visibility; `Device ID`,
@@ -258,6 +257,7 @@ American spelling.
 | 113 (failed deletion) | Tagged `// WITLY SEAM (message-menu)`: `ElementX/Sources/Services/Timeline/TimelineController/TimelineControllerProtocol.swift` (`witlyFailedRedacting`), sent in `TimelineController.swift` (`redact`), shown in `ElementX/Sources/Screens/Timeline/TimelineViewModel.swift`, ignored in `ElementX/Sources/Screens/RoomPollsHistoryScreen/RoomPollsHistoryScreenViewModel.swift` | With the new menu of a held message on (`WITLY_MESSAGE_MENU`), a deletion that failed says so. | Element only writes it to the log. **To remove:** the tagged lines. | active, off |
 | 114 (video-place) | `ElementX/Sources/Services/Media/MediaUploadingPreprocessor.swift` (`convertVideoToMP4`, one line tagged `// WITLY SEAM (video-place)`); `ElementX/SupportingFiles/PrivacyInfo.xcprivacy` (coarse location in place of precise) | A video that is sent no longer says where it was taken. Element does this for photos only: its export writes the place into the new file. The filter is Apple's for sharing, and also leaves out other details about whoever took it, such as the phone and the title. | The app reads the phone's location only for Ask Witly, with two decimals (#55, #109), which is what "coarse" means in Apple's list. Files, audio and what is forwarded go as they are. **To remove:** the line, and put precise location back. Sending a location (#109) needs precise too. | active |
 | 115 (dev only) | Tagged `// WITLY SEAM (dev only)`: `ElementX/Sources/Screens/Settings/SettingsScreen/View/SettingsScreen.swift` (the row "Developer options", and the seven taps on the version), `ElementX/Sources/Screens/Timeline/View/TimelineItemViews/ActiveCallTimelineItemView.swift` ("Join" in the row of a call), `ElementX/Sources/Application/AppCoordinator.swift` (`handleUserActivity`, a call from the Phone app). The buttons for calls in a chat, its details and the two pages of a person go through Element's own hooks: `WitlyNoCallsHook`, given by `WitlyUserSessionHook` (#1) | The normal app has no calls to start or join, and no Developer options. Witly Dev has both (`Witly/Redesign/WitlyDevOnly.swift`). | Somebody on WhatsApp, Instagram or Slack can't be called from Witly, and Developer options are for testers. **To have them back:** delete the tagged parts, and `WitlyNoCallsHook` from `WitlyUserSessionHook`. | active |
+| 116 (no Element links) | Tagged `// WITLY SEAM (no Element links)`, under `ElementX/Sources/Screens/`: `RoomScreen/View/RoomScreenFooterView.swift` (somebody's encryption was reset), `Timeline/TimelineViewModel.swift` (the alert about a shared key), `SecurityAndPrivacyScreen/SecurityAndPrivacyScreenModels.swift` (who reads old messages), `SecureBackup/SecureBackupScreen/View/SecureBackupScreen.swift`, `SecureBackup/SecureBackupLogoutConfirmationScreen/View/SecureBackupLogoutConfirmationScreen.swift` (logging out without a recovery code), `Onboarding/IdentityConfirmationScreen/View/IdentityConfirmationScreen.swift`, `Onboarding/SessionVerificationScreen/View/SessionVerificationScreen.swift` (confirming another person), `Settings/LegalInformationScreen/View/LegalInformationScreen.swift` (Acceptable use policy and Privacy policy, only in Witly Dev) | No "Learn more" leads to Element's website. The sentence before it stays, without a gap at its end (`Witly/Element/WitlyWithoutLink.swift`). The normal app shows no policies until Witly has its own (`WitlyDevOnly.showsPolicies`). | Element's pages describe Element, not Witly. **When Witly has pages of its own:** put Element's lines back, with our addresses from `WitlyAppSettingsHook`. | active |
 
 <!--
 Template for a new seam:
@@ -292,7 +292,7 @@ target's `sources` already includes the whole `Sources` folder recursively).
 | Networking | `ElementX/Sources/Witly/Services/{WitlySession,SupabaseAuthService,SupabaseOAuthPresenter,AGChatAPIClient,WitlyProvisioning,WitlyBridgeConnectController,WitlyLog,WitlyURLSession}.swift` | Supabase auth: email/phone OTP + email/password sign-up and sign-in (`SupabaseAuthService`), and OAuth via `ASWebAuthenticationSession` (`SupabaseOAuthPresenter`) generalized over `WitlySupportedOAuthProvider` (Google/Apple/Microsoft — explicit Supabase provider IDs `google`/`apple`/`azure`); AGChat control-plane client (provisioning + bridge/login endpoints), homeserver provisioning poll, WhatsApp bridge deploy/login helper. |
 | Session restore | `ElementX/Sources/Witly/Element/{WitlySessionRestorer,WitlyCryptoIdentityStore}.swift` | Restores an AGChat-provisioned Matrix session into the Rust SDK via public `ClientFactory`/`UserSessionStore` APIs (no core edit); persists the local crypto identity per device ID so repeated onboarding runs reuse it instead of generating a fresh one each time (see seam #7's sibling bug fix history). |
 | First-install verification signal | `ElementX/Sources/Witly/Element/WitlyFirstInstallVerificationSignal.swift` | One-shot, purely in-memory (never persisted) handoff keyed by exact session object identity, written by `WitlyOnboardingFlowCoordinator.markIfGenuinelyVerifiedFirstInstall` (seam #21) and consumed exactly once by `OnboardingFlowCoordinator.init` (seam #20). Not itself trusted as proof — every consumer re-checks the live SDK verification state before acting. |
-| Onboarding UI | `ElementX/Sources/Witly/Onboarding/` (`WitlyOnboardingFlowCoordinator` + `Intro/`, `Auth/`, `AccountSetup/`, `Connect/`) | Intro (value-prop + video placeholder) → auth (Google, Apple, email and password, mobile number; Microsoft and Passkey shown unavailable) → account setup while provisioning → connect (WhatsApp pairing or Instagram login; Messenger and Discord shown as coming soon; Slack is Settings-only). Launched by seam #7. |
+| Onboarding UI | `ElementX/Sources/Witly/Onboarding/` (`WitlyOnboardingFlowCoordinator` + `Intro/`, `Auth/`, `AccountSetup/`, `Connect/`) | Intro (value-prop, and Dub with the three apps around it) → auth (Google, Apple, email and password, mobile number) → account setup while provisioning → connect (WhatsApp pairing or Instagram login; Messenger and Discord shown as coming soon; Slack is Settings-only). Launched by seam #7. |
 | In-room AI suggestions | `ElementX/Sources/Witly/Suggestions/` (`WitlyRoomTimelineWatcher`, `WitlySuggestionsService`, `WitlyRoomSuggestionsViewModel`, `View/{WitlySuggestionsBarView,WitlySuggestionsBarContainer}`, and for ideas `WitlyIdeasService` and `View/WitlyIdea*`, seam #67) + `Services/WitlyAIStreamClient.swift` + `AGChatAPIClient.postSuggestions(...)` | Per-room compact suggestion bar above the composer: watches the live timeline (read-only, via the existing `TimelineControllerProtocol` already threaded through `RoomScreenCoordinator` — no raw Rust SDK access needed) for genuinely new inbound messages, fires a 5s-debounced `POST /suggestions` (`suggestions/me_wittier` — the zero-config "Me + Wittier" prompt, no Wit-mix UI on iOS yet) + `GET /ai/stream/{stream_key}` SSE round, and inserts a tapped suggestion via seam #9's `shareText(_:)`. While the composer replies to someone's message, it suggests answers to that message only (seam #52a). One instance per `RoomScreenCoordinator`, torn down with it — never leaks across rooms. Mounted by seam #10. |
 | Ask Witly | `ElementX/Sources/Witly/Ask/` | Questions about anything, the user's chats included, over the inbox and in the chat panel, with links to the messages and web pages behind each answer, pictures from the web and, if the user says yes, their general area. Past conversations are saved on the backend. Mounted by seam #50; behaviour in `ElementX/Sources/Witly/AGENTS.md` §7.6. |
 | Redesign, not shown yet | `ElementX/Sources/Witly/Redesign/`, `Brand/WitlyTokens.swift`, `Brand/WitlyMascotView.swift` | The bottom bar and the new colours, sizes and mascot. Mounted by seams #69 and #69a; how to build on them in `ElementX/Sources/Witly/AGENTS.md` §13. |
@@ -417,11 +417,10 @@ Witly AI suggestions run in Slack chats like any other chat. The pilot-time gate
 
 ## Sign-up provider release checklist (Apple / Microsoft / Passkey)
 
-The sign-up chooser (`WitlyOnboardingAuthScreen`) always shows Apple, Microsoft and Passkey as rows, but
-Apple and Microsoft are each gated behind an explicit `WitlyConfig` capability flag
-(`isAppleSignInEnabled`/`isMicrosoftSignInEnabled`, read from Info.plist) that defaults to `false`;
-Passkey has no flag and is always dimmed. **Apple is enabled (provider configured in Supabase); Microsoft
-and Passkey are not** — flipping a flag on before the corresponding steps below are done
+The sign-up chooser (`WitlyOnboardingAuthScreen`) shows Google and Apple. Apple is gated behind an explicit
+`WitlyConfig` capability flag (`isAppleSignInEnabled`, read from Info.plist) that defaults to `false`, and its
+row is dimmed without it. **Apple is enabled (provider configured in Supabase). Microsoft and Passkey have no
+row**, as they don't work yet. `isMicrosoftSignInEnabled` is only read when an account is deleted. Flipping a flag on before the corresponding steps below are done
 will route users into OAuth that fails server-side (passkey remains unavailable regardless). This is the exact checklist for each:
 
 ### Apple (`WitlyAppleSignInEnabled`)
@@ -446,15 +445,14 @@ will route users into OAuth that fails server-side (passkey remains unavailable 
 3. Set the Boolean `WitlyMicrosoftSignInEnabled` in the same files once step 2 is live. `SupabaseOAuthPresenter.signIn(with:
    .microsoft)` maps to Supabase's `azure` provider ID with an explicit `scopes=email` query parameter —
    no app-side config beyond the flag.
+4. Put the row back into the chooser, dimmed without the flag as Apple's is.
 
 ### Passkey
 
 **Deliberately unwired.** This repo's Supabase client is a handrolled Auth REST layer
 (`SupabaseAuthService`/`SupabaseOAuthPresenter`, no Supabase SDK dependency), and Supabase's passkey/WebAuthn
 support is documented as experimental in the Supabase Swift SDK; this app does not implement that ceremony. The
-chooser row is always shown, dimmed; tapping it routes to the honest
-"not available yet" explanation (`WitlyUnsupportedAuthProvider.passkey`) — **the row never performs a
-partial/faked ceremony**, and it never will until all of the following are true:
+chooser has no row for it until all of the following are true:
 
 1. Add the Supabase Swift SDK as a real `Package.swift` dependency (not done — out of scope for this
    pass per explicit instruction not to add dependencies just to expose a button) and confirm it exposes
@@ -465,8 +463,7 @@ partial/faked ceremony**, and it never will until all of the following are true:
    (needs a paid Apple Developer account/team — `app.yml`'s `DEVELOPMENT_TEAM` must be set) — relying
    party ID must match the Supabase project's configured RP ID.
 3. Configure the relying party on the Supabase project per Supabase's passkey setup docs.
-4. Only then mark the row available and replace the `.tappedUnsupportedProvider(.passkey)`
-   routing in `WitlyOnboardingAuthViewModel` with a real ceremony call.
+4. Only then add the row, with a real ceremony call in `WitlyOnboardingAuthViewModel`.
 
 ## Auth chooser: cards, brand marks and layout
 
@@ -475,8 +472,8 @@ local button primitive: Compound's button styles are capsules, so the brand's 16
 locally with Compound colour tokens (`bgCanvasDefault`, `bgSubtleSecondary` when pressed,
 `borderInteractiveSecondary`, `textPrimary`/`textDisabled`, `iconSecondary`) and Compound fonts. Intent:
 
-- Order: Google, Apple, Microsoft (centered icon + name), a small "or" divider, then Email & password,
-  Mobile number and Passkey as leading-icon rows with chevrons. Options stay collapsed.
+- Order: Google, Apple (centered icon + name), a small "or" divider, then Email & password and
+  Mobile number as leading-icon rows with chevrons. Options stay collapsed.
 - Chooser is one scrollable column in `FullscreenDialog`'s main content (empty bottom content, so no pinned
   gap): 20pt gutters via `horizontalPadding: 20`, a left-aligned "✨ Witly" wordmark
   (`WitlyOnboardingBrandLabel`, shared with the intro screen), title/subtitle, then the cards with a 24pt
@@ -486,13 +483,11 @@ locally with Compound colour tokens (`bgCanvasDefault`, `bgSubtleSecondary` when
 - Min height 52pt (scaled with Dynamic Type), 8pt stack gap, 24pt icon slot, chevron flips for RTL.
 - The tap target is the whole card (`contentShape` applied after sizing), including blank trailing space.
   Accessibility IDs (`witly*ProviderRow`, `witlyEmailPasswordRow`, ...) are unchanged.
-- Marks: Google `WitlyGoogleMark` (vector SVG with a transparent background, 20pt) and
-  Microsoft `WitlyMicrosoftMark` (original four-colour mark, drawn at 22pt) live in `Assets.xcassets`;
+- Marks: Google `WitlyGoogleMark` (vector SVG with a transparent background, 20pt) lives in `Assets.xcassets`;
   unavailable cards are dimmed to 50% opacity as a whole (no status text; VoiceOver still reads
   "Not available yet" as the hint);
   Apple uses the system `apple.logo` SF Symbol (22pt, adaptive black/white). No letter icons or runtime assets.
-- Provenance: <https://developers.google.com/identity/branding-guidelines> and
-  <https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps>.
+- Provenance: <https://developers.google.com/identity/branding-guidelines>.
 - Coverage: `WitlyOnboardingAuthUITests` checks the equal-width cards and taps blank trailing space to open
   the email and mobile forms without authenticating.
 
