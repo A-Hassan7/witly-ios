@@ -416,7 +416,7 @@ private extension WitlyChatAction {
         switch self {
         case .markAsRead, .markAsUnread: WitlyInboxA11yIdentifiers.swipeRead
         case .mute: WitlyInboxA11yIdentifiers.swipeMute
-        case .favourite, .showInfo, .report: WitlyInboxA11yIdentifiers.swipeFavourite
+        case .favourite, .showInfo, .report, .remove: WitlyInboxA11yIdentifiers.swipeFavourite
         }
     }
 }
