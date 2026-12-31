@@ -12,38 +12,48 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         Bundle(for: Self.self).bundleIdentifier?.hasPrefix("uk.agchat.witly.dev.") == true
     }
     
-    func testATesterSwitchesTheRedesignOnAndOff() throws {
+    func testATesterSwitchesTheRedesignOffAndOn() throws {
         try XCTSkipUnless(isWitlyDev, "Only Witly Dev has the switches.")
         continueAfterFailure = false
         
         var app = launch()
-        if app.buttons[you].firstMatch.waitForExistence(timeout: 5) {
-            // Left on by a run that was stopped.
-            openDeveloperOptionsFromYou(in: app)
-            switchEverything("Everything off", in: app)
-            app = launch()
-        }
-        openDeveloperOptionsFromTodaysSettings(in: app)
-        attach(app, "Developer-Options-Today")
-        switchEverything("Everything on", in: app)
-        XCTAssertFalse(app.buttons[you].exists, "It counts after the next start.")
-        
-        app = launch()
         openDeveloperOptionsFromYou(in: app)
-        attach(app, "Developer-Options-Redesign")
+        attach(app, "Developer-Options-New-Look")
         switchEverything("Everything off", in: app)
         
         app = launch()
-        XCTAssertTrue(app.buttons[avatar].firstMatch.waitForExistence(timeout: 20))
-        XCTAssertFalse(app.buttons[you].exists)
-        attach(app, "Off-Again")
+        assertIsTodaysLook(app)
+        openDeveloperOptionsFromTodaysSettings(in: app)
+        attach(app, "Developer-Options-Todays-Look")
+        switchEverything("Everything on", in: app)
+        
+        app = launch()
+        openDeveloperOptionsFromYou(in: app)
+        switchEverything("Everything off", in: app, thenResets: true)
+        
+        // With nothing saved, as at the first start.
+        app = launch()
+        XCTAssertTrue(app.buttons[you].firstMatch.waitForExistence(timeout: 20))
+        attach(app, "As-It-Came")
+    }
+    
+    /// Whatever the default is, and whatever is switched in the app.
+    func testASettingStartsEitherLook() {
+        continueAfterFailure = false
+        var app = launch(["WITLY_REDESIGN": "1"])
+        XCTAssertTrue(app.buttons[you].firstMatch.waitForExistence(timeout: 20))
+        attach(app, "Setting-New-Look")
+        
+        app = launch(["WITLY_REDESIGN": "0"])
+        assertIsTodaysLook(app)
+        attach(app, "Setting-Todays-Look")
     }
     
     func testTheNormalAppHasNoRow() throws {
         try XCTSkipIf(isWitlyDev, "Witly Dev has it.")
         continueAfterFailure = false
         
-        let app = launch()
+        let app = launch(["WITLY_REDESIGN": "0"])
         openDeveloperOptionsFromTodaysSettings(in: app)
         for _ in 0..<4 {
             XCTAssertFalse(app.buttons[row].exists)
@@ -79,7 +89,12 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Developer options"].waitForExistence(timeout: 10))
     }
     
-    private func switchEverything(_ title: String, in app: XCUIApplication) {
+    private func assertIsTodaysLook(_ app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(app.buttons[avatar].firstMatch.waitForExistence(timeout: 20), line: line)
+        XCTAssertFalse(app.buttons[you].exists, line: line)
+    }
+    
+    private func switchEverything(_ title: String, in app: XCUIApplication, thenResets: Bool = false) {
         tap(scroll(to: app.buttons[row].firstMatch, in: app))
         let button = app.buttons["witly-dev-everything"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10))
@@ -90,6 +105,10 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         XCTAssertEqual(app.switches["witly-dev-app"].firstMatch.value as? String, title == "Everything on" ? "1" : "0")
         XCTAssertEqual(app.switches["witly-dev-chat-info"].firstMatch.value as? String, "0")
         attach(app, title)
+        if thenResets {
+            tap(scroll(to: app.buttons["witly-dev-reset"].firstMatch, in: app))
+            XCTAssertEqual(button.label, title, "Everything is on again.")
+        }
         app.buttons["Done"].firstMatch.tap()
     }
     
@@ -105,9 +124,9 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         return element
     }
     
-    private func launch() -> XCUIApplication {
+    private func launch(_ settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "app"]
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "app"].merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
         return app

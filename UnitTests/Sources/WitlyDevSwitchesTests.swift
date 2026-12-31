@@ -17,44 +17,74 @@ struct WitlyDevSwitchesTests {
     }
     
     @Test
-    func theRedesignIsOffUntilATesterSwitchesItOn() {
-        #expect(switches.variables.isEmpty)
+    func theRedesignIsOnFromTheStartButNotChatInfo() {
+        #expect(switches.variables == Self.redesign)
     }
     
     @Test
-    func everythingIsAllButChatInfo() {
-        switches.setEverything(isOn: true)
-        #expect(switches.variables == ["WITLY_BAR", "WITLY_LOOK", "WITLY_INBOX", "WITLY_BOARD", "WITLY_IDEA_CARD", "WITLY_MAKE", "WITLY_ASK",
-                                       "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU"])
-        
+    func everythingOffIsTodaysLookUntilItIsOnAgain() {
         switches.setEverything(isOn: false)
         #expect(switches.variables.isEmpty)
+        // Also for the next start, and in every version after it.
+        #expect(WitlyDevSwitches(defaults: defaults, bundleID: "uk.agchat.witly.dev").variables.isEmpty)
+        
+        switches.setEverything(isOn: true)
+        #expect(switches.variables == Self.redesign)
     }
     
     @Test
     func aPartIsSwitchedAsAWhole() {
-        switches.setEverything(isOn: true)
         switches.set(.app, isOn: false)
         #expect(switches.variables.isDisjoint(with: WitlyDevPart.app.variables))
         #expect(switches.isOn(.chat))
         
+        switches.setEverything(isOn: false)
+        switches.set(.chat, isOn: true)
+        #expect(switches.variables == WitlyDevPart.chat.variables)
+    }
+    
+    @Test
+    func chatInfoIsSwitchedOnlyByItself() {
         switches.set(.chatInfo, isOn: true)
-        #expect(switches.variables.contains("WITLY_CHAT_INFO"))
+        #expect(switches.variables == Self.redesign.union(["WITLY_CHAT_INFO"]))
         
-        // Also for the next start.
-        #expect(WitlyDevSwitches(defaults: defaults, bundleID: "uk.agchat.witly.dev").variables == switches.variables)
+        switches.setEverything(isOn: false)
+        #expect(switches.variables == ["WITLY_CHAT_INFO"])
     }
     
     @Test
     func theyGoBackToHowTheyCame() {
-        let before = switches.variables
-        WitlyDevPart.allCases.forEach { switches.set($0, isOn: !$0.isOnByDefault) }
-        #expect(switches.variables != before)
+        switches.setEverything(isOn: false)
+        switches.set(.chatInfo, isOn: true)
         
         switches.reset()
         
-        #expect(switches.variables == before)
+        #expect(switches.variables == Self.redesign)
     }
+    
+    // MARK: - Launch settings of a debug build
+    
+    @Test
+    func oneSettingStartsEitherLook() {
+        let variables = WitlyDevPart.allCases.flatMap(\.variables)
+        #expect(Set(variables.filter { WitlyRedesign.setting(for: $0) { $0 == "WITLY_REDESIGN" ? "1" : nil } == true }) == Self.redesign)
+        #expect(variables.allSatisfy { WitlyRedesign.setting(for: $0) { $0 == "WITLY_REDESIGN" ? "0" : nil } == false })
+        #expect(variables.allSatisfy { WitlyRedesign.setting(for: $0) { _ in nil } == nil })
+    }
+    
+    @Test
+    func aSettingOfItsOwnGoesFirst() {
+        let bar = ["WITLY_REDESIGN": "0", "WITLY_BAR": "1"]
+        #expect(WitlyRedesign.setting(for: "WITLY_BAR") { bar[$0] } == true)
+        #expect(WitlyRedesign.setting(for: "WITLY_LOOK") { bar[$0] } == false)
+        
+        let noBar = ["WITLY_REDESIGN": "1", "WITLY_BAR": "0", "WITLY_CHAT_INFO": "1"]
+        #expect(WitlyRedesign.setting(for: "WITLY_BAR") { noBar[$0] } == false)
+        #expect(WitlyRedesign.setting(for: "WITLY_CHAT_INFO") { noBar[$0] } == true)
+        #expect(WitlyRedesign.setting(for: "WITLY_END") { noBar[$0] } == nil, "It isn't a part of the redesign.")
+    }
+    
+    // MARK: - Which app has them
     
     /// What `WitlyAppHooks` registers in Witly Dev. `WitlyDevSwitchesUITests` goes the whole way there.
     @Test
@@ -92,4 +122,10 @@ struct WitlyDevSwitchesTests {
         let variables = WitlyDevPart.allCases.flatMap(\.variables)
         #expect(variables.count == Set(variables).count)
     }
+    
+    // MARK: - Helpers
+    
+    /// All but chat info, whose texts aren't approved.
+    private static let redesign: Set = ["WITLY_BAR", "WITLY_LOOK", "WITLY_INBOX", "WITLY_BOARD", "WITLY_IDEA_CARD", "WITLY_MAKE", "WITLY_ASK",
+                                        "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU"]
 }

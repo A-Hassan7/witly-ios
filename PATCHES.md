@@ -306,7 +306,7 @@ target's `sources` already includes the whole `Sources` folder recursively).
   `xcodegen` run. Set it in `app.yml` once the fork commits to a team.
 
 - `witly-dev.yml` and `Components/Variants/WitlyDev/`: a second app, "Witly Dev", for the dev server, following upstream's
-  Nightly variant. It alone sets the compile condition `WITLY_DEV`, with which testers can switch the redesign (`Witly/Redesign/WitlyDevSwitches.swift`,
+  Nightly variant. It alone sets the compile condition `WITLY_DEV`, with which it has the redesign on and testers can switch it off (`Witly/Redesign/WitlyDevSwitches.swift`,
   `ElementX/Sources/Witly/AGENTS.md` §11). They find that in Element's developer options, through its own `developerOptionsScreenHook` and, for somebody signed in, `userSessionHook`, so no file of Element changes for it.
   `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
   every other build. It has an icon of its own, `Resources/WitlyDevAppIcon.icon`. Xcode Cloud builds it for TestFlight from the `witly-dev` branch, every night and by hand, not after

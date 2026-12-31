@@ -43,7 +43,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
     }
     
     /// Whether testers have the redesign before they switch anything. What they switched themselves stays as it is.
-    static let isRedesignOnByDefault = false
+    static let isRedesignOnByDefault = true
     
     /// Its texts about who can read a chat aren't approved, so it is only on when somebody switches on that part itself.
     var isHeldBack: Bool {
@@ -82,6 +82,7 @@ nonisolated struct WitlyDevSwitches {
     private let defaults: UserDefaults
     /// The second lock, beside `WITLY_DEV`.
     private let isWitlyDev: Bool
+    private let everythingKey = "witly.dev.redesign.everything"
     
     init(defaults: UserDefaults, bundleID: String?) {
         self.defaults = defaults
@@ -89,25 +90,31 @@ nonisolated struct WitlyDevSwitches {
     }
     
     func isOn(_ part: WitlyDevPart) -> Bool {
-        isWitlyDev && (defaults.object(forKey: key(part)) as? Bool ?? part.isOnByDefault)
+        isWitlyDev && (saved(key(part)) ?? (part.isHeldBack ? nil : saved(everythingKey)) ?? part.isOnByDefault)
     }
     
     func set(_ part: WitlyDevPart, isOn: Bool) {
         defaults.set(isOn, forKey: key(part))
     }
     
-    /// All but what is held back, which stays as it is.
+    /// All but what is held back, which stays as it is. Also counts for a part that only a later version has.
     func setEverything(isOn: Bool) {
-        WitlyDevPart.allCases.filter { !$0.isHeldBack }.forEach { set($0, isOn: isOn) }
+        WitlyDevPart.allCases.filter { !$0.isHeldBack }.forEach { defaults.removeObject(forKey: key($0)) }
+        defaults.set(isOn, forKey: everythingKey)
     }
     
     /// Back to how it came, also for what a later version switches on or off.
     func reset() {
         WitlyDevPart.allCases.forEach { defaults.removeObject(forKey: key($0)) }
+        defaults.removeObject(forKey: everythingKey)
     }
     
     var variables: Set<String> {
         WitlyDevPart.allCases.filter(isOn).reduce(into: []) { $0.formUnion($1.variables) }
+    }
+    
+    private func saved(_ key: String) -> Bool? {
+        defaults.object(forKey: key) as? Bool
     }
     
     private func key(_ part: WitlyDevPart) -> String {
