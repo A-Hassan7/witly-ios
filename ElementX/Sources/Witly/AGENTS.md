@@ -355,7 +355,7 @@ does the sticker of a popular idea. The last two are only there with the idea ca
 - **It opens low** and goes up to its full height when the cursor is in the field.
 - **What is sent is what the preview shows** (`WitlyKlipyItem.fileToSend`): a GIF as a GIF file, never as an MP4, which Instagram's bridge refuses.
   The largest up to 5 MB, else the smallest below 20 MB, else a still. It is sent at once like a creation (§13), and KLIPY hears "shared"
-  only when it is in the chat. For that the file is in the temporary folder: one older than an hour goes with the
+  only when its message is really sent: never for one that stays "Not sent", and once if "Try again" then sends it. For that the file is in the temporary folder: one older than an hour goes with the
   next, and all of them at a sign-out (`WitlyCreationFiles.popular`).
 - **Holding one** times how long its button is pressed, as in the inbox (§8.3): a long press on a button is never noticed. A finger that has scrolled
   neither opens nor reports one (`WitlyFinger`), and the tap that the button sees when a holding finger lifts is ignored.
@@ -772,7 +772,9 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
   - One that fails stands in the chat as "Not sent" with "Try again", like every message. One that can't even be prepared never gets there, so Element's own words say so at the top.
   - If the chat hasn't opened after 30 seconds, nothing is sent by itself any more: Element's preview shows once it does.
 - **"Send to a chat" and "Send to another chat" only choose** (`witlyChoosesChat`): Element's chat picker lies over the page, with the chats of this account, and a tap on one closes it. The button then names that chat, and the next tap sends.
-- **It counts once it is in the chat.** `WitlySentFiles` tells when, and only then does the card go.
+- **In the chat isn't sent yet** (`WitlySentFiles`). Once the chat has the file (`whenInItsChat`) the card or the sticker goes and it is counted, as from there on it is a message like any other. Only KLIPY's "shared" waits until the message is really sent (`whenReallySent`).
+  - For that `ClientProxy` hands on what the SDK's send queue says about the messages of all chats (seam #104). The file's message is the one that is queued in its chat while it is put there. "Try again" keeps its transaction. Uploads can't tell it: the SDK doesn't report them for all chats.
+  - It is only remembered while the app runs. One that is sent after a restart is never told to KLIPY.
 - **Send always names its chat,** except on the card in that very chat, where it is only "Send". Use `Destination.sendTitle` with `namedRoomID`: a chat without a name isn't sent to, and the user picks one. With a name "Send to another chat" is there too, on the page as the first row under the buttons.
 - **The sheet opens only from the card.** Everywhere else a creation opens as the page. Neither draws "Made with AI" on the picture, as the words are below it; the copy that is saved or sent always has the mark.
 - **Cancel** (`WitlyCreationStore.stop`) keeps one that was done by then, as it has been paid for. It shows as ready, with the Make sheet's words "Already made" below it. If Cancel fails it says "Couldn’t cancel", until it is ready (`WitlyCreationHandler.note(about:)`).

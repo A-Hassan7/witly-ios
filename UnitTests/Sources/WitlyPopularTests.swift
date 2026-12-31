@@ -6,6 +6,7 @@
 import Combine
 @testable import ElementX
 import Foundation
+import MatrixRustSDK
 import Testing
 
 /// The page for popular memes and GIFs. Everything here is invented, and nothing asks the real KLIPY.
@@ -246,41 +247,55 @@ struct WitlyPopularTests {
     
     // MARK: - Sending
     
-    @Test("A GIF goes into the chat as a GIF file, and KLIPY hears of it only once it is sent")
+    @Test("A GIF goes into the chat as a GIF file, and KLIPY hears of it only once its message is sent")
     func sendGIF() async throws {
         defer { files.removeAll() }
-        let item = PopularFake.item("cat", kind: .gif)
-        var isSent = false
-        let sending = Sending(actions)
-        let task = Task { try await popular.send(item, foundWith: "karaoke", to: "!a:b", through: actions) { isSent = true } }
-        try await waitUntil { sending.sent != nil }
-        let (file, roomID) = try #require(sending.sent)
-        #expect(roomID == "!a:b")
+        var isInChat = false
+        let (file, task) = try await send(PopularFake.item("cat", kind: .gif), foundWith: "karaoke") { isInChat = true }
         #expect(file.lastPathComponent == "GIF.gif")
         #expect(try Data(contentsOf: file) == Data("hd.gif".utf8))
-        #expect(!isSent)
-        #expect(await klipy.shared.isEmpty)
+        #expect(!isInChat)
         
-        WitlySentFiles.sent([file])
-        #expect(isSent)
+        queue(file)
+        #expect(isInChat)
+        try await task.value
+        #expect(await klipy.shared.isEmpty, "In the chat isn't sent yet")
+        
+        WitlySentFiles.heard(.sentEvent(transactionId: "file", eventId: "$1"), in: "!a:b")
         await klipy.waitUntilShared()
         #expect(await klipy.shared == ["cat karaoke"])
-        WitlySendAtOnce.finish(file)
+    }
+    
+    @Test("KLIPY never hears of one that ends as Not sent, and once if Try again then sends it", arguments: [false, true])
+    func sendFails(isTriedAgain: Bool) async throws {
+        defer { files.removeAll() }
+        let (file, task) = try await send(PopularFake.item("cat", kind: .gif), foundWith: "karaoke")
+        queue(file)
         try await task.value
+        WitlySentFiles.heard(.sendError(transactionId: "file", error: .genericApiError(msg: ""), isRecoverable: false), in: "!a:b")
+        // Long enough for a wrong one.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await klipy.shared.isEmpty)
+        guard isTriedAgain else { return }
+        
+        WitlySentFiles.heard(.retryEvent(transactionId: "file"), in: "!a:b")
+        for _ in 0..<2 {
+            WitlySentFiles.heard(.sentEvent(transactionId: "file", eventId: "$1"), in: "!a:b")
+        }
+        await klipy.waitUntilShared()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await klipy.shared == ["cat karaoke"])
     }
     
     @Test("One that was popular is shared without words, and a meme is a picture")
     func sendMeme() async throws {
         defer { files.removeAll() }
-        let sending = Sending(actions)
-        let task = Task { try await popular.send(PopularFake.item("dog", kind: .meme), foundWith: "", to: "!a:b", through: actions) { } }
-        try await waitUntil { sending.sent != nil }
-        let file = try #require(sending.sent?.file)
+        let (file, task) = try await send(PopularFake.item("dog", kind: .meme), foundWith: "")
         #expect(file.lastPathComponent == "Meme.png")
-        WitlySentFiles.sent([file])
+        queue(file)
+        WitlySentFiles.heard(.sentEvent(transactionId: "file", eventId: "$1"), in: "!a:b")
         await klipy.waitUntilShared()
         #expect(await klipy.shared == ["dog nil"])
-        WitlySendAtOnce.finish(file)
         try await task.value
     }
     
@@ -333,6 +348,28 @@ struct WitlyPopularTests {
         #expect(await klipy.reported == ["cat offensive"])
         await klipy.fail(with: .failed)
         await #expect(throws: WitlyKlipyError.failed) { try await popular.report(item) }
+    }
+    
+    // MARK: - Helpers
+    
+    /// Taps Send. The task ends once the file is in the chat.
+    private func send(_ item: WitlyKlipyItem, foundWith words: String,
+                      onSent: @escaping () -> Void = { }) async throws -> (file: URL, task: Task<Void, Error>) {
+        let sending = Sending(actions)
+        let task = Task { try await popular.send(item, foundWith: words, to: "!a:b", through: actions, onSent: onSent) }
+        try await waitUntil { sending.sent != nil }
+        let (file, roomID) = try #require(sending.sent)
+        #expect(roomID == "!a:b")
+        return (file, task)
+    }
+    
+    /// Puts it into its chat, as `WitlySendAtOnce` does.
+    private func queue(_ file: URL) {
+        WitlySentFiles.willTry([file])
+        WitlySentFiles.heard(.newLocalEvent(transactionId: "file"), in: "!a:b")
+        WitlySentFiles.inItsChat([file])
+        WitlySentFiles.didTry([file])
+        WitlySendAtOnce.finish(file)
     }
 }
 

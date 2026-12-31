@@ -5,6 +5,7 @@
 
 import Combine
 @testable import ElementX
+import MatrixRustSDK
 import SwiftUI
 import Testing
 
@@ -55,7 +56,7 @@ struct WitlySendAtOnceTests {
         var isBack = false
         let task = Task {
             // The limit is only for the way there. A video can take longer than that.
-            await WitlySendAtOnce.send(file, to: "!a:b", through: actions, atMost: .zero)
+            await WitlySendAtOnce.send(file, to: "!a:b", through: actions, atMost: .milliseconds(100))
             isBack = true
         }
         try await Task.sleep(for: .milliseconds(300))
@@ -72,7 +73,94 @@ struct WitlySendAtOnceTests {
         #expect(WitlySendAtOnce.take([file]) == nil)
     }
     
-    @Test("It is sent once, without a caption, and counts as sent only when the chat has it", arguments: [true, false])
+    @Test("The sheet that it was sent from closes, and the limit still holds")
+    func theLimitOutlivesTheSheet() async throws {
+        let inTime = try Self.picture()
+        let tooLate = try Self.picture()
+        for file in [inTime, tooLate] {
+            let task = Task { await WitlySendAtOnce.send(file, to: "!a:b", through: actions, atMost: file == inTime ? .seconds(30) : .milliseconds(100)) }
+            // Lets it start.
+            try await Task.sleep(for: .milliseconds(20))
+            task.cancel()
+            await task.value
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(WitlySendAtOnce.take([inTime]) == inTime)
+        #expect(WitlySendAtOnce.take([tooLate]) == nil, "Element's preview asks")
+        WitlySendAtOnce.finish(inTime)
+    }
+    
+    // MARK: - Really sent
+    
+    // These have no `await`, as the sign-outs of other tests forget all files, and each has a chat of its own.
+    
+    @Test("Other messages of the chat and the same moment in another chat don't count for the file")
+    func onlyItsOwnMessage() {
+        let room = UUID().uuidString
+        let file = URL.temporaryDirectory.appending(component: room)
+        var count = 0
+        WitlySentFiles.whenReallySent(file, to: room) { count += 1 }
+        WitlySentFiles.heard(.newLocalEvent(transactionId: "before"), in: room)
+        WitlySentFiles.willTry([file])
+        WitlySentFiles.heard(.newLocalEvent(transactionId: "elsewhere"), in: "!c:d")
+        WitlySentFiles.heard(.newLocalEvent(transactionId: "file"), in: room)
+        WitlySentFiles.inItsChat([file])
+        WitlySentFiles.didTry([file])
+        WitlySentFiles.heard(.newLocalEvent(transactionId: "after"), in: room)
+        for other in ["before", "after"] {
+            WitlySentFiles.heard(.sentEvent(transactionId: other, eventId: "$1"), in: room)
+        }
+        WitlySentFiles.heard(.sentEvent(transactionId: "elsewhere", eventId: "$1"), in: "!c:d")
+        #expect(count == 0)
+        WitlySentFiles.heard(.sentEvent(transactionId: "file", eventId: "$2"), in: room)
+        WitlySentFiles.heard(.sentEvent(transactionId: "file", eventId: "$2"), in: room)
+        #expect(count == 1)
+    }
+    
+    @Test("The SDK may tell of the message before or after the chat has the file", arguments: [true, false])
+    func eitherOrder(isEarly: Bool) {
+        let room = UUID().uuidString
+        let file = URL.temporaryDirectory.appending(component: room)
+        var count = 0
+        func hear() {
+            WitlySentFiles.heard(.newLocalEvent(transactionId: "file"), in: room)
+            WitlySentFiles.heard(.sentEvent(transactionId: "file", eventId: "$1"), in: room)
+        }
+        WitlySentFiles.whenReallySent(file, to: room) { count += 1 }
+        WitlySentFiles.willTry([file])
+        if isEarly {
+            hear()
+        }
+        #expect(count == 0)
+        WitlySentFiles.inItsChat([file])
+        WitlySentFiles.didTry([file])
+        if !isEarly {
+            hear()
+        }
+        #expect(count == 1)
+    }
+    
+    @Test("One that never got into the chat, or that the user removed there, is not sent by a later message", arguments: [true, false])
+    func neverSent(isRemoved: Bool) {
+        let room = UUID().uuidString
+        let file = URL.temporaryDirectory.appending(component: room)
+        var count = 0
+        WitlySentFiles.whenReallySent(file, to: room) { count += 1 }
+        WitlySentFiles.willTry([file])
+        if isRemoved {
+            WitlySentFiles.heard(.newLocalEvent(transactionId: "file"), in: room)
+            WitlySentFiles.inItsChat([file])
+        }
+        WitlySentFiles.didTry([file])
+        WitlySentFiles.heard(.cancelledLocalEvent(transactionId: "file"), in: room)
+        WitlySentFiles.heard(.newLocalEvent(transactionId: "later"), in: room)
+        WitlySentFiles.heard(.sentEvent(transactionId: "later", eventId: "$1"), in: room)
+        #expect(count == 0)
+    }
+    
+    // MARK: - Into the chat
+    
+    @Test("It is sent once, without a caption, and is in the chat only when the chat took it", arguments: [true, false])
     func delivers(isSent: Bool) async throws {
         let file = try Self.picture()
         let sender = Sender(isSent ? .success(1) : .failure(.sdkError(CancellationError())))
@@ -81,7 +169,7 @@ struct WitlySendAtOnceTests {
         await WitlySendAtOnce.deliver(file, to: sender, preprocessor: preprocessor, userIndicatorController: indicators) {
             countWhenSending = sender.sent.count
             // Only now, as the sign-outs of other tests forget all files.
-            WitlySentFiles.whenSent(file) { isCounted = true }
+            WitlySentFiles.whenInItsChat(file) { isCounted = true }
         }
         #expect(countWhenSending == 0, "The chat goes to its end before the picture is there")
         #expect(sender.sent.count == 1)

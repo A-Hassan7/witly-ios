@@ -51,10 +51,11 @@ final class WitlyPopular {
         try await ask { try await $0.report(item, reason: .offensive) }
     }
     
-    /// Closes the page, opens the chat and sends it there. KLIPY hears of it once it is sent. Returns after that, or once the page is gone.
+    /// Closes the page, opens the chat and sends it there. KLIPY hears of it once its message is really sent. Returns once it is in the chat,
+    /// or the page is gone.
     /// - Parameters:
     ///   - words: the search that found it. Empty if it was among the popular ones.
-    ///   - onSent: is called once it is really sent.
+    ///   - onSent: is called once it is in the chat.
     func send(_ item: WitlyKlipyItem, foundWith words: String, to roomID: String, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
               onSent: @escaping () -> Void) async throws {
         guard let (file, format) = item.fileToSend else { throw WitlyKlipyError.failed }
@@ -63,9 +64,9 @@ final class WitlyPopular {
         let copy = try files.keep(Self.write(picture, as: "\(item.kind == .gif ? "GIF" : "Meme").\(format.rawValue)", in: files.popular), from: round)
         // The user may have closed the page meanwhile.
         try Task.checkCancellation()
-        WitlySentFiles.whenSent(copy) { [client] in
+        WitlySentFiles.whenInItsChat(copy, onSent)
+        WitlySentFiles.whenReallySent(copy, to: roomID) { [client] in
             Task { try? await client?.shared(item, foundWith: words.isEmpty ? nil : words) }
-            onSent()
         }
         await WitlySendAtOnce.send(copy, to: roomID, through: actions)
     }

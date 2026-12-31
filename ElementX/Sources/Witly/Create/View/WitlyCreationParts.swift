@@ -49,7 +49,7 @@ final class WitlyCreationHandler {
         store.sendingIDs.insert(creation.id)
         withMarkedCopy(of: creation) { [weak self, assistant] file in
             guard self?.isShown == true else { return }
-            WitlySentFiles.whenSent(file) { [weak store = assistant.creations, id = creation.id] in
+            WitlySentFiles.whenInItsChat(file) { [weak store = assistant.creations, id = creation.id] in
                 guard let store, let creation = store.creation(id: id) else { return }
                 store.sent(creation)
             }

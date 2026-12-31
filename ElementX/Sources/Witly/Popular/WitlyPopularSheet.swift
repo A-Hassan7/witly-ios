@@ -24,7 +24,7 @@ struct WitlyPopularSheet: View {
     let assistant: WitlyAssistant
     /// The chat it goes to. Without one the user picks it.
     let roomID: String?
-    /// Is called once one was really sent, which is after the sheet has closed. Only for one of the results that it opened with.
+    /// Is called once one is in its chat, which is after the sheet has closed. Only for one of the results that it opened with.
     let onSent: () -> Void
     
     @State private var search: WitlyPopularSearch

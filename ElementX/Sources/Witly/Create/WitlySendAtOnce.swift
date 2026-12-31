@@ -11,7 +11,9 @@ import Foundation
 /// `RoomFlowCoordinator` takes each of them once, so that nothing is sent twice.
 enum WitlySendAtOnce {
     private enum Step {
-        case onItsWay, inItsChat
+        /// Until when its chat may take it.
+        case onItsWay(until: ContinuousClock.Instant)
+        case inItsChat
     }
     
     /// Our server isn't asked for its limit, as that needs a connection. What is too big for it is refused, and stands in the chat as not
@@ -20,25 +22,22 @@ enum WitlySendAtOnce {
     
     private static var steps: [URL: Step] = [:]
     
-    /// Returns once the file is sent or can't be any more, so that its button can stay busy until then.
+    /// Returns once the file is in its chat or can't get there any more, so that its button can stay busy until then.
     /// - Parameter limit: how long it may take to close the sheets and to open the chat. If that takes longer, Element's preview opens.
+    ///   It holds for the file, so also once the sheet that it was sent from is gone.
     static func send(_ file: URL, to roomID: String, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
                      atMost limit: Duration = .seconds(30)) async {
-        steps[file] = .onItsWay
+        steps[file] = .onItsWay(until: .now + limit)
         actions.send(.sendAtOnce(file: file, roomID: roomID))
-        let end = ContinuousClock.now + limit
         // Cancelled with the sheet that it was sent from. The file goes on its way.
-        while let step = steps[file], !Task.isCancelled {
-            if step == .onItsWay, ContinuousClock.now > end {
-                steps[file] = nil
-            }
+        while isGoing(file), !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
     
     /// The file that a chat was opened for, if it is one of these. Only the first time.
     static func take(_ files: [URL]) -> URL? {
-        guard files.count == 1, let file = files.first, steps[file] == .onItsWay else { return nil }
+        guard files.count == 1, let file = files.first, case .onItsWay(let end) = steps[file], end >= .now else { return nil }
         steps[file] = .inItsChat
         return file
     }
@@ -53,9 +52,11 @@ enum WitlySendAtOnce {
         switch await preprocessor.processMedia(at: [file], maxUploadSize: maxUploadSize) {
         case .success(let media):
             willSend()
+            WitlySentFiles.willTry([file])
+            defer { WitlySentFiles.didTry([file]) }
             switch await sender.sendMedia(media, caption: nil, galleryEnabled: false) {
             case .success:
-                WitlySentFiles.sent([file])
+                WitlySentFiles.inItsChat([file])
             case .failure:
                 WitlyLog.error("create: a file didn't get into its chat")
                 userIndicatorController.submitIndicator(.init(title: L10n.screenMediaUploadPreviewErrorFailedSending))
@@ -74,5 +75,15 @@ enum WitlySendAtOnce {
     /// At a sign-out.
     static func forgetAll() {
         steps = [:]
+    }
+    
+    // MARK: - Private
+    
+    private static func isGoing(_ file: URL) -> Bool {
+        switch steps[file] {
+        case .onItsWay(let end): end >= .now
+        case .inItsChat: true
+        case nil: false
+        }
     }
 }
