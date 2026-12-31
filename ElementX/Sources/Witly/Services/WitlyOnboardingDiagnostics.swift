@@ -99,13 +99,18 @@ nonisolated struct WitlyDiagnosticsEvent: Sendable, Equatable {
 }
 
 /// What the alert is currently showing for the draft event.
-struct WitlyDiagnosticsPrompt: Equatable {
-    enum Phase: Equatable {
+nonisolated struct WitlyDiagnosticsPrompt: Sendable, Equatable {
+    enum Phase: Sendable, Equatable {
         case offer, sending, notSent, sent
     }
     
     let eventID: String
-    var phase: Phase = .offer
+    var phase = Phase.offer {
+        didSet { step += 1 }
+    }
+    
+    /// Tells a second "not sent" from the first, also when nobody saw the "sending" between them.
+    private(set) var step = 0
 }
 
 // MARK: - Sending
