@@ -34,7 +34,6 @@ struct WitlyIdeaCardArea: View {
             .witlyRowAboveCard(.note, card)
         }
         .background { ruler }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
         .onChange(of: leastNoteHeights, initial: true) { card.leastNoteHeights = leastNoteHeights }
@@ -44,8 +43,8 @@ struct WitlyIdeaCardArea: View {
                 AccessibilityNotification.Announcement(WitlyIdeaNote.text(note)).post()
             }
         }
-        .onChange(of: viewModel.isIdeaShowing, initial: true) {
-            if viewModel.isIdeaShowing {
+        .onChange(of: viewModel.isCardUp, initial: true) {
+            if viewModel.isCardUp {
                 viewModel.cardIsThere()
             }
         }
@@ -64,8 +63,10 @@ struct WitlyIdeaCardArea: View {
                             .transition(.opacity)
                     }
                 }
+                // Only here, as the notice comes at the moment in which the card goes without a movement.
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
             
-            if viewModel.isIdeaShowing, let idea = viewModel.idea {
+            if viewModel.isCardUp, let idea = viewModel.idea {
                 let round = viewModel.state
                 let cards = round.cards
                 let hasMoods = round.moods.count > 1 && card.hasRoomForMoods(isOnSide: isOnSide)
@@ -132,7 +133,7 @@ struct WitlyIdeaCardArea: View {
     }
     
     private func transition(hasMoods: Bool) -> AnyTransition {
-        reduceMotion ? .identity : .init(WitlyIdeaCardTransition(isRightToLeft: layoutDirection == .rightToLeft,
+        reduceMotion ? .identity : .init(WitlyIdeaCardTransition(card: card, isRightToLeft: layoutDirection == .rightToLeft,
                                                                  fieldHeight: hasButtonRow ? card.fieldHeight : nil,
                                                                  moodsHeight: hasMoods ? WitlyMoodRow.height + WitlyMoodRow.spaceBelow : 0))
     }
@@ -153,6 +154,17 @@ extension View {
         }
     }
     
+    /// Keeps the height of all that is below the chat for a moment after an idea was chosen, see `WitlyIdeaCard.keptHeight`. In a chat
+    /// without the card nothing changes.
+    @ViewBuilder
+    func witlyKeepsRoom(_ card: WitlyIdeaCard?) -> some View {
+        if let card {
+            modifier(WitlyKeptRoom(card: card))
+        } else {
+            self
+        }
+    }
+    
     /// Leaves the idea card less room by the height of this row, which may be empty. In a chat without the card nothing changes.
     @ViewBuilder
     func witlyRowAboveCard(_ row: WitlyIdeaCard.Row, _ card: WitlyIdeaCard?) -> some View {
@@ -163,6 +175,18 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// A view of its own, so that the chat isn't built anew for it.
+private struct WitlyKeptRoom: ViewModifier {
+    let card: WitlyIdeaCard
+    
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.heightBelowChat = $0 }
+            // The message field is at its end, and a longer idea in it takes from the room that is kept.
+            .frame(minHeight: card.keptHeight, alignment: .bottom)
     }
 }
 

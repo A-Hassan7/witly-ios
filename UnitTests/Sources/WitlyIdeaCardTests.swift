@@ -841,3 +841,168 @@ struct WitlyIdeaCardRoundTests {
         #expect(viewModel.replacedDraft == nil)
     }
 }
+
+// MARK: - How it comes and goes
+
+struct WitlyIdeaCardMovementTests {
+    private let composer = ComposerToolbarViewModel.mock()
+    /// Its own, as another test may open a real keyboard meanwhile.
+    private let notificationCenter = NotificationCenter()
+    
+    @Test("The card comes a moment after the mascot has its idea")
+    func comesAfterWink() async throws {
+        let card = makeCard(cardDelay: .seconds(0.3))
+        card.open()
+        #expect(card.isOpen, "the mascot winks now")
+        #expect(!card.isUp)
+        try await Task.sleep(for: .seconds(0.1))
+        #expect(!card.isUp)
+        try await waitUntil { card.isUp }
+    }
+    
+    @Test("The delay is that of the design")
+    func delay() {
+        #expect(WitlyTokens.Motion.cardDelay == 0.42)
+        #expect(WitlyTokens.Motion.cardDelay < WitlyTokens.Motion.wink)
+    }
+    
+    @Test("An idea that waited comes with the tap, as the mascot has winked already")
+    func waitingIdea() async throws {
+        let card = makeCard(cardDelay: .seconds(3600))
+        card.roundStarted(isAsked: false, isForNews: false)
+        card.ideaArrived()
+        #expect(card.isWaiting)
+        card.open()
+        try await waitUntil { card.isUp }
+    }
+    
+    @Test("Beside a draft the mascot doesn't wink, so nothing waits for it")
+    func besideDraft() async throws {
+        let card = makeCard(cardDelay: .seconds(3600))
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.open()
+        try await waitUntil { card.isUp }
+    }
+    
+    @Test("A card that is closed before it came doesn't come any more")
+    func closedBeforeItCame() async throws {
+        let card = makeCard(cardDelay: .seconds(0.1))
+        card.open()
+        card.putAway()
+        try await Task.sleep(for: .seconds(0.4))
+        #expect(!card.isUp)
+    }
+    
+    @Test("Put away it shrinks, and keeps no room")
+    func putAway() async throws {
+        let card = try await cardThatIsUp()
+        card.putAway()
+        #expect(!card.isUp)
+        #expect(!card.goesAtOnce)
+        #expect(card.keptHeight == nil)
+    }
+    
+    @Test("An idea that is chosen goes at once, and the messages stay until the keyboard comes")
+    func chosen() async throws {
+        let card = try await cardThatIsUp()
+        card.use("An idea")
+        #expect(composer.context.plainComposerText.string == "An idea")
+        #expect(!card.isUp)
+        #expect(card.goesAtOnce)
+        #expect(card.keptHeight == 180)
+        
+        // Without the card, but the messages stay where they were.
+        card.heightBelowChat = 60
+        try await Task.sleep(for: .seconds(0.1))
+        #expect(card.keptHeight == 180)
+        notificationCenter.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        try await waitUntil { card.keptHeight == nil }
+        
+        card.open()
+        #expect(!card.goesAtOnce, "the next one shrinks again when it is put away")
+    }
+    
+    @Test("Without a keyboard on the screen the messages move by themselves")
+    func chosenWithoutKeyboard() async throws {
+        let card = try await cardThatIsUp(keyboardWait: .seconds(0.05))
+        card.use("An idea")
+        #expect(card.keptHeight == 180)
+        try await waitUntil { card.keptHeight == nil }
+    }
+    
+    @Test("With the keyboard there already nothing waits for it")
+    func chosenWithKeyboardOpen() async throws {
+        let card = try await cardThatIsUp()
+        composer.context.composerFocused = true
+        #expect(card.isFieldFocused)
+        card.use("An idea")
+        #expect(card.goesAtOnce)
+        try await waitUntil { card.keptHeight == nil }
+    }
+    
+    @Test("Words that don't come from the card keep no room")
+    func chosenElsewhere() {
+        let card = makeCard()
+        card.heightBelowChat = 60
+        card.use("An idea")
+        #expect(card.keptHeight == nil)
+        card.undo()
+        #expect(card.keptHeight == nil)
+    }
+    
+    @Test("What is below the chat keeps its height, with the message field at its end")
+    func keptRoom() async throws {
+        let card = makeCard(keyboardWait: .seconds(3600))
+        let frames = OSAllocatedUnfairLock<[String: CGRect]>(initialState: [:])
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Color.red
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("room")) } action: { frame in frames.withLock { $0["chat"] = frame } }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    CardStandIn(card: card)
+                    Color.blue.frame(height: 60)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("room")) } action: { frame in frames.withLock { $0["field"] = frame } }
+                }
+                .witlyKeepsRoom(card)
+            }
+            .frame(width: 300, height: 500)
+            .coordinateSpace(.named("room")))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        card.open()
+        try await waitUntil { card.heightBelowChat == 180 }
+        card.use("An idea")
+        try await waitUntil { card.heightBelowChat == 60 }
+        try await Task.sleep(for: .seconds(0.1))
+        #expect(card.keptHeight == 180)
+        #expect(try abs(#require(frames.withLock { $0["field"] }).maxY - 500) < 0.5)
+        #expect(try abs(#require(frames.withLock { $0["field"] }).height - 60) < 0.5)
+    }
+    
+    // MARK: - Helpers
+    
+    private struct CardStandIn: View {
+        let card: WitlyIdeaCard
+        
+        var body: some View {
+            if card.isUp {
+                Color.green.frame(height: 120)
+            }
+        }
+    }
+    
+    private func makeCard(cardDelay: Duration = .zero, keyboardWait: Duration = .seconds(3600)) -> WitlyIdeaCard {
+        .init(composer: composer.context, undoStay: .seconds(3600), cardDelay: cardDelay, keyboardWait: keyboardWait,
+              notificationCenter: notificationCenter)
+    }
+    
+    private func cardThatIsUp(keyboardWait: Duration = .seconds(3600)) async throws -> WitlyIdeaCard {
+        let card = makeCard(keyboardWait: keyboardWait)
+        card.open()
+        try await waitUntil { card.isUp }
+        card.heightBelowChat = 180
+        return card
+    }
+}

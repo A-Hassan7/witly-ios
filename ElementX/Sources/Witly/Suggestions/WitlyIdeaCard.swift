@@ -44,7 +44,27 @@ final class WitlyIdeaCard {
         }
     }
     
-    private(set) var isOpen = false
+    private(set) var isOpen = false {
+        didSet {
+            guard isOpen != oldValue else { return }
+            if isOpen {
+                comeUp()
+            } else {
+                goDown()
+            }
+        }
+    }
+    
+    /// Whether the card, its moods and the stickers stand there, and the messages make room for them. All of that starts together, a moment
+    /// after the card was opened: the mascot winks first.
+    private(set) var isUp = false
+    /// Whether the card goes without shrinking into the mascot, as its words are in the field now.
+    @ObservationIgnored private(set) var goesAtOnce = false
+    /// Of all that is below the chat, from the moment an idea is chosen until the keyboard comes. Without it the messages would drop into
+    /// the place of the card, and then rise with the keyboard.
+    private(set) var keptHeight: CGFloat?
+    /// The same as it is now. Set by `witlyKeepsRoom(_:)`.
+    @ObservationIgnored var heightBelowChat: CGFloat = 0
     private(set) var note: Note?
     /// One that came while there was no room for it, for VoiceOver to say at once.
     private(set) var noteToSay: Note?
@@ -235,6 +255,14 @@ final class WitlyIdeaCard {
     @ObservationIgnored private let undoStay: Duration
     @ObservationIgnored private let creditsStay: Duration
     @ObservationIgnored private var creditsTask: Task<Void, Never>?
+    @ObservationIgnored private let cardDelay: Duration
+    @ObservationIgnored private let keyboardWait: Duration
+    @ObservationIgnored private let notificationCenter: NotificationCenter
+    /// The mascot gets its idea with this opening. It has the face already for one that waited, and doesn't move beside a draft.
+    @ObservationIgnored private var isWinking = false
+    @ObservationIgnored private var upTask: Task<Void, Never>?
+    @ObservationIgnored private var keptHeightTask: Task<Void, Never>?
+    @ObservationIgnored private var keyboardCancellable: AnyCancellable?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     /// - Parameters:
@@ -242,12 +270,19 @@ final class WitlyIdeaCard {
     ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
     ///   - undoStay: How long Undo is offered.
     ///   - creditsStay: How long it says that a new idea uses credits.
+    ///   - cardDelay: From the start of the wink to that of the card.
+    ///   - keyboardWait: How long the messages stay where they are when no keyboard comes, as with one of hardware.
+    ///   - notificationCenter: Where the keyboard says that it comes.
     init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo,
-         creditsStay: Duration = WitlyTokens.Stay.shortMessage) {
+         creditsStay: Duration = WitlyTokens.Stay.shortMessage, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
+         keyboardWait: Duration = .seconds(0.7), notificationCenter: NotificationCenter = .default) {
         self.composer = composer
         self.hasField = hasField
         self.undoStay = undoStay
         self.creditsStay = creditsStay
+        self.cardDelay = cardDelay
+        self.keyboardWait = keyboardWait
+        self.notificationCenter = notificationCenter
         
         composer.$viewState
             .sink { [weak self] state in
@@ -362,6 +397,7 @@ final class WitlyIdeaCard {
     /// The note comes first, and a card that waits comes with it where both fit. Else that waits for the next tap on the mascot.
     private func comeUpBesideNote() {
         if isWaiting {
+            isWinking = false
             isOpen = true
         }
     }
@@ -440,6 +476,7 @@ final class WitlyIdeaCard {
     
     func open() {
         clearNote()
+        isWinking = !isWaiting && field.isEmpty
         if hasRoom {
             forgetWaiting()
         } else {
@@ -447,7 +484,7 @@ final class WitlyIdeaCard {
         }
         movesForIdea = field.isEmpty
         onOpen?()
-        withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.25)) { isOpen = true }
+        isOpen = true
     }
     
     /// After a tap on the mascot. Where the card doesn't fit above the keyboard, the keyboard goes. What the user has typed stays.
@@ -466,7 +503,7 @@ final class WitlyIdeaCard {
     }
     
     func putAway() {
-        withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.putAway) { close() }
+        WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.putAway) { close() }
     }
     
     nonisolated enum Swipe {
@@ -537,7 +574,73 @@ final class WitlyIdeaCard {
         return field.isFormatted ? .formatted(html: composer.viewState.wysiwygViewModel.content.html) : .plain(composer.plainComposerText)
     }
     
+    // MARK: - The movements
+    
+    /// Long enough for SwiftUI to have drawn what changed before. In one go with that, the movement would be lost.
+    private static let nextFrame: Duration = .milliseconds(30)
+    
+    private func comeUp() {
+        goesAtOnce = false
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            isUp = true
+            return
+        }
+        upTask = Task { [weak self, delay = isWinking ? cardDelay : Self.nextFrame] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            WitlyTokens.Motion.play(WitlyTokens.Motion.cardRoom) { self?.isUp = true }
+        }
+    }
+    
+    /// In the movement of whoever closes the card, or without one.
+    private func goDown() {
+        upTask?.cancel()
+        if isUp {
+            isUp = false
+        }
+    }
+    
+    /// The card goes at once, and the messages stay until they can move straight to their place above the keyboard.
+    private func goDownForWords() {
+        guard isUp else { return }
+        goesAtOnce = true
+        guard heightBelowChat > 0 else { return }
+        keptHeight = heightBelowChat
+        // The keyboard is there already, or it says when it comes.
+        if !isFieldFocused {
+            keyboardCancellable = notificationCenter.publisher(for: UIResponder.keyboardWillShowNotification)
+                .sink { [weak self] _ in self?.keyboardComes() }
+        }
+        keptHeightTask?.cancel()
+        keptHeightTask = Task { [weak self, wait = isFieldFocused ? Self.nextFrame : keyboardWait] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            self?.giveRoomBack(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom)
+        }
+    }
+    
+    /// The messages move with the keyboard, also with Reduce Motion, as the keyboard does.
+    private func keyboardComes() {
+        keptHeightTask?.cancel()
+        // Not in the middle of what SwiftUI is drawing: it may be on its way to put the cursor into the field.
+        keptHeightTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            self?.giveRoomBack(Self.keyboard)
+        }
+    }
+    
+    private func giveRoomBack(_ animation: Animation?) {
+        keyboardCancellable = nil
+        WitlyTokens.Motion.play(animation) { keptHeight = nil }
+    }
+    
+    /// As the keyboard of iOS moves.
+    private static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
+    
+    // MARK: - The words
+    
     private func insert(_ draft: Draft) {
+        goDownForWords()
         close()
         forgetWaiting()
         isInserting = true
@@ -629,6 +732,11 @@ extension WitlyRoomSuggestionsViewModel {
     var isIdeaShowing: Bool {
         guard let ideaCard else { return false }
         return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.hasRoom && idea != nil
+    }
+    
+    /// Whether the card is to be seen: a moment later than the mascot gets the idea.
+    var isCardUp: Bool {
+        isIdeaShowing && ideaCard?.isUp == true
     }
     
     /// One that the user hasn't seen, or that has no room.

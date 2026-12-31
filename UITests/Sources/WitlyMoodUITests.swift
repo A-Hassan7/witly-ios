@@ -186,6 +186,27 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    // MARK: - Movements
+    
+    /// Also for a film: the idea comes three times, and each time a tap puts it into the field. Nothing here can say whether the messages
+    /// move only once, so look at the film for that.
+    func testAnIdeaComesAndIsChosen() {
+        for _ in 0..<3 {
+            let app = launch(moods: 5)
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.exists, "the moods come with the card")
+            Thread.sleep(forTimeInterval: 2)
+            checkNothingIsCovered(in: app, "the idea is there")
+            
+            idea(1, of: 5, in: app).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            XCTAssertFalse(idea(1, of: 5, in: app).exists, "the card has gone")
+            XCTAssertFalse((field(in: app).value as? String ?? "").isEmpty, "its words are in the field")
+            Thread.sleep(forTimeInterval: 2)
+            checkNothingIsCovered(in: app, "the idea is chosen")
+        }
+    }
+    
     // MARK: - Helpers
     
     /// A message is a text view as well.
