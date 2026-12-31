@@ -71,6 +71,7 @@ final class WitlyAssistant {
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
     /// The questions whose answers are still to come, also after the app was closed, and those that couldn't be sent.
     @ObservationIgnored private let kept: WitlyKeptQuestions
+    @ObservationIgnored private let drafts: WitlyAskDrafts
     @ObservationIgnored private let reader: WitlyAskReader
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
@@ -94,6 +95,7 @@ final class WitlyAssistant {
          popular: WitlyPopular = .init(),
          notificationCenter: NotificationCenter = .default,
          keptQuestions: WitlyKeptQuestions = .init(),
+         askDrafts: WitlyAskDrafts = .init(),
          askPatience: WitlyAskPatience = .init(),
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
@@ -103,6 +105,7 @@ final class WitlyAssistant {
         self.answeredMessages = answeredMessages
         self.thumbnails = thumbnails
         kept = keptQuestions
+        drafts = askDrafts
         let history = WitlyAskHistory(service: historyService)
         self.history = history
         self.sources = sources
@@ -132,7 +135,10 @@ final class WitlyAssistant {
             .sink { [credits] _ in Task { await credits.refresh() } }
             .store(in: &cancellables)
         // Also while the chat isn't open. What was made before isn't offered when Witly is on again.
-        knows.loader.chatsOff.onChange = { [keptRounds] in $0.forEach(keptRounds.forget) }
+        knows.loader.chatsOff.onChange = { [weak self, keptRounds] roomIDs in
+            roomIDs.forEach(keptRounds.forget)
+            self?.forgetDrafts(in: roomIDs)
+        }
         knows.loader.forgottenRooms
             .sink { [keptRounds, leftRounds] in
                 keptRounds.forget($0)
@@ -145,6 +151,7 @@ final class WitlyAssistant {
         kept.onClosed = { [weak self] in self?.forget(id: nil) }
         reader.onUnsent = { [weak self] in self?.bringBack($0) }
         kept.remove { $0.roomID.map(knows.loader.chatsOff.isOff) ?? false }
+        forgetDrafts(in: knows.loader.chatsOff.roomIDs)
         // The latest first, as a field has room for one.
         kept.questions.reversed().filter { $0.isUnsent == true }.forEach(bringBack)
         if !kept.questions.isEmpty {
@@ -176,6 +183,7 @@ final class WitlyAssistant {
                   ideaCounts: WitlyRedesign.showsCreations ? .init(apiClient: apiClient) : .init(),
                   popular: WitlyRedesign.showsPopular ? .init(client: WitlyKlipyClient()) : .init(),
                   keptQuestions: WitlyKeptQuestions(userID: clientProxy.userID, keychain: WitlyKeptQuestions.keychain),
+                  askDrafts: WitlyAskDrafts(userID: clientProxy.userID, directory: WitlyAskDrafts.directory),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
     }
     
@@ -197,7 +205,8 @@ final class WitlyAssistant {
         if let conversation = conversations[scope] {
             return conversation
         }
-        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area, kept: kept)
+        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history,
+                                                area: area, kept: kept, drafts: drafts)
         conversation.onLeft = { [weak self] in self?.readUnlessShown($0) }
         conversation.onLeftWhileAsking = { [weak self] in self?.reader.finish($1, in: $0) }
         conversations[scope] = conversation
@@ -306,12 +315,13 @@ final class WitlyAssistant {
         conversation(for: question.roomID.map { .room(id: $0) } ?? .inbox).bringBack(question)
     }
     
-    /// Also the answers that are still to come. Nil for all conversations.
+    /// Also the answers that are still to come. Nil for all conversations, with what is typed in any of them, open or not.
     private func forget(id: String?) {
         if let id {
             reader.stop(id)
         } else {
             reader.stopAll()
+            drafts.removeAll()
         }
         kept.remove { id == nil || $0.conversationID == id }
         conversations.values.filter { id == nil || $0.id == id }.forEach { $0.forget() }
@@ -321,16 +331,24 @@ final class WitlyAssistant {
     }
     
     /// On any device. Witly looks in all chats for any question, so an answer that is still to come can say something from that
-    /// chat wherever it was asked. All open conversations close, as after a Forget. Only what is typed on an empty page stays,
-    /// unless it is a question about that chat that couldn't be sent.
+    /// chat wherever it was asked. All open conversations close, as after a Forget. What is typed on an empty page stays, except in that
+    /// chat itself (`forgetDrafts`), and except for a question about that chat that couldn't be sent.
     private func chatWasSwitchedOff() {
         leftRounds.forget(where: knows.loader.chatsOff.isOff)
         reader.stopAll()
         kept.remove { _ in true }
         let isOff = knows.loader.chatsOff.isOff
         conversations.values
-            .filter { !$0.isEmpty || $0.hasUnsentQuestion && $0.roomID.map(isOff) == true }
+            .filter { !$0.isEmpty || $0.unsentQuestionInField?.roomID.map(isOff) == true }
             .forEach { $0.forget() }
+    }
+    
+    /// What was typed in chats where Witly is off, whether their page was opened since the app started or not.
+    private func forgetDrafts(in roomIDs: [String]) {
+        for roomID in roomIDs {
+            conversations[.room(id: roomID)]?.text = ""
+            drafts.remove(roomID: roomID)
+        }
     }
     
     // MARK: - Creations and sources

@@ -18,7 +18,9 @@ nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomString
     var questionID: String?
     /// Nil for the same ones.
     var sentAt: Date?
-    /// It never got to the server, so there is no answer to look for. Its text waits in the field, and only the user sends it again.
+    /// When the same question was last sent once more. Nil if it was sent once.
+    var lastSentAt: Date?
+    /// It never got to the server, so there is no answer to look for. Its text waits for room in the field, and only the user sends it again.
     var isUnsent: Bool?
     
     var askedAt: Date {
@@ -60,7 +62,7 @@ nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomString
 ///
 /// It is one entry per account in the keychain of this iPhone only: encrypted, in no backup and not synced. A question
 /// leaves it once its answer is saved, once there is none, and when the user makes Witly forget, deletes the conversation or
-/// signs out. One that wasn't sent also leaves it when the user sends the text in the field or empties it.
+/// signs out. One that wasn't sent leaves it once its text is in the field: from there on `WitlyAskDrafts` keeps it.
 final class WitlyKeptQuestions {
     nonisolated static var keychain: Keychain {
         Keychain(service: "\(InfoPlistReader.main.baseBundleIdentifier).witly.keptQuestions")
@@ -117,6 +119,12 @@ final class WitlyKeptQuestions {
         questions.removeAll { $0.conversationID == question.conversationID }
         questions.append(question)
         save()
+    }
+    
+    func sentAgain(_ question: WitlyKeptQuestion, at date: Date) {
+        guard var sent = questions.first(where: { $0.isSame(as: question) }) else { return }
+        sent.lastSentAt = date
+        keep(sent)
     }
     
     /// It never got to the server. One that was forgotten or deleted meanwhile doesn't come back.

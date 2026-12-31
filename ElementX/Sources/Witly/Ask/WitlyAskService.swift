@@ -48,7 +48,7 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
     func ask(_ question: String, ids: WitlyAskIDs, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         stream { continuation in
             let askedAt = patience.now()
-            let request = try await send(.init(text: question, ids: ids, roomID: roomID, history: history, area: area), isKnown: false)
+            let request = try await send(.init(text: question, ids: ids, roomID: roomID, history: history, area: area), isKnown: false, into: continuation)
             continuation.yield(.taken(request))
             guard try await !readAnswer(to: request, into: continuation) else { return }
             // An older server doesn't know the question by this ID.
@@ -67,7 +67,7 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
                 Question(text: question.question, ids: .init(conversationID: question.conversationID, questionID: questionID),
                          roomID: question.roomID, history: history)
             }
-            try await findAnswer(to: questionID, askedAt: question.askedAt, sendingAgain: again, into: continuation)
+            try await findAnswer(to: questionID, askedAt: question.askedAt, lastSentAt: question.lastSentAt, sendingAgain: again, into: continuation)
         }
     }
     
@@ -92,7 +92,8 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
     /// Sends a question until the server says what it does with it. When its answer to that is lost, the question may have been taken, so
     /// the same one is sent again: the server then returns its first answer, and neither asks nor charges twice.
     /// - Parameter isKnown: it was sent before, so it may have been taken already.
-    private func send(_ question: Question, isKnown: Bool) async throws -> WitlyAskRequest {
+    private func send(_ question: Question, isKnown: Bool,
+                      into continuation: AsyncThrowingStream<WitlyAskEvent, Error>.Continuation) async throws -> WitlyAskRequest {
         let startedAt = patience.now()
         var mayBeTaken = isKnown
         var retry = 0
@@ -117,17 +118,19 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
             mayBeTaken = true
             let isEarly = try await patience.wait(patience.delay(beforeRetry: retry))
             retry = isEarly ? 0 : retry + 1
+            continuation.yield(.sentAgain(at: patience.now()))
         }
     }
     
     /// Asks what became of a question, and reads its answer if it is still being made.
-    private func findAnswer(to questionID: String, askedAt: Date, sendingAgain question: Question?,
+    /// - Parameter lastSentAt: when it was sent once more, if it was. It can still arrive for a while after that.
+    private func findAnswer(to questionID: String, askedAt: Date, lastSentAt: Date? = nil, sendingAgain question: Question?,
                             into continuation: AsyncThrowingStream<WitlyAskEvent, Error>.Continuation) async throws {
         // One from a while ago isn't sent again: the user doesn't expect it to cost credits any more.
         let question = patience.isOver(askedAt: askedAt) ? nil : question
         while true {
             var request: WitlyAskRequest
-            if let status = try await status(of: questionID, askedAt: askedAt, waitsForArrival: question == nil) {
+            if let status = try await status(of: questionID, sentAt: lastSentAt ?? askedAt, waitsForArrival: question == nil) {
                 switch status.state {
                 case .answered:
                     continuation.yield(.saved(orElse: .failed))
@@ -140,7 +143,8 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
                     request = .init(streamKey: status.streamKey, requestID: status.requestID, askedAt: patience.now())
                 }
             } else if let question {
-                request = try await send(question, isKnown: true)
+                continuation.yield(.sentAgain(at: patience.now()))
+                request = try await send(question, isKnown: true, into: continuation)
             } else {
                 continuation.yield(.unknown)
                 return
@@ -155,14 +159,14 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
     
     /// Nil if the server doesn't know the question.
     /// - Parameter waitsForArrival: one that was just sent can still arrive.
-    private func status(of questionID: String, askedAt: Date, waitsForArrival: Bool) async throws -> WitlyAskQuestionStatus? {
+    private func status(of questionID: String, sentAt: Date, waitsForArrival: Bool) async throws -> WitlyAskQuestionStatus? {
         let startedAt = patience.now()
         var retry = 0
         while true {
             do {
                 return try await apiClient.questionStatus(id: questionID)
             } catch let error as AGChatAPIError where error.status == 404 {
-                guard waitsForArrival, patience.canStillArrive(askedAt: askedAt) else { return nil }
+                guard waitsForArrival, patience.canStillArrive(sentAt: sentAt) else { return nil }
             } catch {
                 guard !(error is CancellationError), patience.now().timeIntervalSince(startedAt) < WitlyAskPatience.lifetime else { throw WitlyAskError.undecided }
             }

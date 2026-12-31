@@ -100,7 +100,7 @@ final class WitlyAskReader {
                 case .answer(let found): answer = found
                 case .saved: return .answered
                 case .unknown: return await resultOfUnknown(taken, history: history)
-                case .step: break
+                case .sentAgain, .step: break
                 }
             }
         } catch {

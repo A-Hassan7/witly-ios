@@ -47,7 +47,7 @@ struct UserProfileListRow: View {
     
     var avatar: LoadableAvatarImage {
         LoadableAvatarImage(url: user.avatarURL,
-                            name: user.displayName,
+                            name: user.witlyPictureName(), // WITLY SEAM (groups)
                             contentID: user.id,
                             avatarSize: .user(on: .startChat),
                             mediaProvider: mediaProvider)

@@ -65,7 +65,7 @@ struct WitlyBoardIconView: View {
     }
 }
 
-/// Rows on one card, with lines between them that begin where the text does.
+/// Rows with lines between them that begin where the text does, mostly on one card.
 struct WitlyBoardGroup<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var iconWidth = WitlyBoardIconWidth()
@@ -74,16 +74,20 @@ struct WitlyBoardGroup<Content: View>: View {
     private let foot: String?
     private let hasIcons: Bool
     private let hasPictures: Bool
+    private let hasCard: Bool
     private let content: Content
     
     /// - Parameters:
     ///   - hasIcons: whether the text of the rows begins after an icon.
     ///   - hasPictures: whether these are pictures of chats or people, which the text always stands beside.
-    init(title: String? = nil, foot: String? = nil, hasIcons: Bool = true, hasPictures: Bool = false, @ViewBuilder content: () -> Content) {
+    ///   - hasCard: whether they are on a card. Not for lines that only say something, which would look like buttons on one.
+    init(title: String? = nil, foot: String? = nil, hasIcons: Bool = true, hasPictures: Bool = false, hasCard: Bool = true,
+         @ViewBuilder content: () -> Content) {
         self.title = title
         self.foot = foot
         self.hasIcons = hasIcons
         self.hasPictures = hasPictures
+        self.hasCard = hasCard
         self.content = content()
     }
     
@@ -114,7 +118,7 @@ struct WitlyBoardGroup<Content: View>: View {
                     }
                 }
             }
-            .background(WitlyTokens.soft, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
+            .background(hasCard ? WitlyTokens.soft : .clear, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
             .clipShape(RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
             if let foot {
                 WitlyBoardFoot(text: foot)

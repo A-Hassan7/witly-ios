@@ -17,6 +17,7 @@ struct WitlyKeptAnswerTests {
     private let service = WaitingAskService()
     private let history = WitlyPreviewAskHistoryService()
     private let kept = WitlyKeptQuestions()
+    private let drafts = WitlyAskDrafts()
     /// Reads only for as long as it is there.
     private let app = App()
     
@@ -436,9 +437,6 @@ struct WitlyKeptAnswerTests {
         let conversation = makeAssistant().conversation(for: .inbox)
         try await failOffline(in: conversation)
         #expect(kept.questions.map(\.isUnsent) == [true])
-        conversation.takeBackUnsentQuestion()
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(kept.questions.count == 1, "Saving the conversation without it changes nothing")
         
         let next = makeAssistant().conversation(for: .inbox)
         #expect(next.text == question)
@@ -447,6 +445,81 @@ struct WitlyKeptAnswerTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(service.asked == 1, "Only the user sends it again")
         #expect(service.readKeys.isEmpty)
+    }
+    
+    /// "No signal", with the text in the field. Two places keeping it would bring it back once more after it was sent.
+    @Test
+    func aQuestionThatWasSentAfterNoSignalDoesNotComeBack() async throws {
+        let conversation = makeAssistant().conversation(for: .inbox)
+        try await failOffline(in: conversation)
+        conversation.takeBackUnsentQuestion()
+        #expect(conversation.isOffline)
+        #expect(kept.questions.isEmpty, "The field has it")
+        
+        service.holdsReplies = false
+        let next = makeAssistant().conversation(for: .inbox)
+        #expect(next.text == question)
+        next.send()
+        try await waitUntil { isTaken }
+        service.answer(with: .preview)
+        try await waitUntil { kept.questions.isEmpty }
+        #expect(service.asked == 2)
+        #expect(makeAssistant().conversation(for: .inbox).text.isEmpty)
+    }
+    
+    /// The app was closed after the text was put into the field, and before it left the kept questions.
+    @Test
+    func aQuestionThatIsInTheFieldAlreadyIsNotKeptTwice() {
+        drafts.keep(question, for: .inbox)
+        kept.keep(unsentQuestion())
+        #expect(makeAssistant().conversation(for: .inbox).text == question)
+        #expect(kept.questions.isEmpty)
+    }
+    
+    /// The server may have taken it after all, and then knows it by its ID.
+    @Test(arguments: [true, false])
+    func anUnchangedQuestionIsSentAsTheSameOne(isChanged: Bool) async throws {
+        kept.keep(unsentQuestion())
+        let conversation = makeAssistant().conversation(for: .inbox)
+        if isChanged {
+            conversation.text += " And Priya?"
+        }
+        conversation.send()
+        try await waitUntil { service.ids.count == 1 }
+        #expect((service.ids.first?.questionID == "q1") == !isChanged)
+        #expect(service.ids.first?.conversationID == conversation.id, "The past one may have more in it, which saving would replace")
+        
+        // "Try again" is a new one.
+        try await waitUntil { isTaken }
+        service.fail(with: .failed)
+        try await waitUntil { !conversation.isAnswering }
+        try conversation.tryAgain(#require(conversation.entries.last?.id))
+        try await waitUntil { service.ids.count == 2 }
+        #expect(service.ids.last?.questionID != service.ids.first?.questionID)
+    }
+    
+    @Test
+    func theLastTimeAQuestionWasSentIsKept() async throws {
+        service.holdsReplies = true
+        let conversation = makeAssistant().conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 }
+        let date = Date(timeIntervalSinceNow: 60)
+        service.sendFirstAgain(at: date)
+        try await waitUntil { kept.questions.first?.lastSentAt == date }
+        #expect(kept.questions.count == 1)
+        #expect(kept.questions.first?.isUnsent == nil)
+    }
+    
+    @Test
+    func deletingItsConversationLeavesWhatWasTypedSince() async throws {
+        try await saveQuestion()
+        kept.keep(unsentQuestion())
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.text = "Who is in?"
+        try await end(.deleted, in: assistant)
+        #expect(conversation.text == "Who is in?")
     }
     
     /// The app was closed before it knew that there is no connection.
@@ -464,7 +537,7 @@ struct WitlyKeptAnswerTests {
         service.finishUnknown()
         try await waitUntil { conversation.text == question }
         #expect(assistant.conversation(for: .inbox).text.isEmpty)
-        #expect(kept.questions.map(\.isUnsent) == [true])
+        #expect(kept.questions.isEmpty, "The field has it")
         #expect(service.readHistories == [nil])
         #expect(service.asked == 0)
     }
@@ -499,7 +572,7 @@ struct WitlyKeptAnswerTests {
         kept.keep(unsentQuestion())
         let conversation = makeAssistant().conversation(for: .inbox)
         conversation.text = question + " And Priya?"
-        #expect(kept.questions.count == 1)
+        #expect(makeAssistant().conversation(for: .inbox).text == question + " And Priya?", "Also what was changed")
         conversation.send()
         try await waitUntil { isTaken }
         #expect(kept.questions.map(\.question) == [question + " And Priya?"])
@@ -510,8 +583,8 @@ struct WitlyKeptAnswerTests {
         kept.keep(unsentQuestion())
         let next = makeAssistant().conversation(for: .inbox)
         #expect(next.text == question)
-        next.text = " "
-        #expect(kept.questions.isEmpty)
+        next.text = ""
+        #expect(makeAssistant().conversation(for: .inbox).text.isEmpty)
     }
     
     /// The server got it and said no, so it stays on the page and in the past questions only.
@@ -558,11 +631,10 @@ struct WitlyKeptAnswerTests {
         
         #expect(!conversation.isAnswering)
         #expect(conversation.text == question)
-        #expect(kept.questions.count == 1)
         #expect(service.asked == 0)
         #expect(service.readKeys.isEmpty)
         conversation.startOver()
-        #expect(kept.questions.isEmpty)
+        #expect(makeAssistant().conversation(for: .inbox).text.isEmpty)
     }
     
     @Test
@@ -826,6 +898,7 @@ struct WitlyKeptAnswerTests {
         let assistant = WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(), historyService: history ?? self.history,
                                        loadCredits: { throw CancellationError() }, sources: WitlyPreviewSourceLoader(), knows: knows,
                                        keptQuestions: kept ?? self.kept,
+                                       askDrafts: drafts,
                                        askPatience: .init(firstDelay: .milliseconds(5)))
         app.assistant = assistant
         return assistant
@@ -1034,11 +1107,28 @@ struct WitlyAskReconnectingTests {
         #expect(StreamURLProtocol.state.withLock { $0.questionIDs }.isEmpty)
     }
     
+    /// Asked a minute ago and sent again just now, so the server can still be taking it.
+    @Test
+    func aQuestionThatWasSentAgainCanStillArrive() async throws {
+        StreamURLProtocol.state.withLock { $0.statusReplies = [.status(404), .finished("answering", code: nil)] }
+        let events = try await find(askedSecondsAgo: 60, sentAgainSecondsAgo: 0, key: nil)
+        #expect(!events.contains(.unknown))
+        guard case .answer = events.last else {
+            Issue.record("No answer")
+            return
+        }
+        #expect(StreamURLProtocol.state.withLock { $0.questionIDs }.isEmpty)
+    }
+    
     @Test
     func aQuestionThatNeverArrivedIsSentWhileTheUserWaits() async throws {
         StreamURLProtocol.state.withLock { $0.statusReplies = [.status(404)] }
         let events = try await find(askedSecondsAgo: 60, key: nil, history: [])
-        #expect(events.count == 2)
+        #expect(events.count == 3)
+        guard case .sentAgain = events.first else {
+            Issue.record("Nobody knows that it was sent again")
+            return
+        }
         #expect(StreamURLProtocol.state.withLock { $0.questionIDs } == ["c/q1"])
         #expect(clock.waits.isEmpty)
     }
@@ -1067,10 +1157,12 @@ struct WitlyAskReconnectingTests {
     
     // MARK: - Helpers
     
-    private func find(askedSecondsAgo seconds: TimeInterval, key: String?, history: [WitlyAskTurn]? = nil) async throws -> [WitlyAskEvent] {
+    private func find(askedSecondsAgo seconds: TimeInterval, sentAgainSecondsAgo: TimeInterval? = nil, key: String?,
+                      history: [WitlyAskTurn]? = nil) async throws -> [WitlyAskEvent] {
         let askedAt = Date.now.addingTimeInterval(-seconds)
         let question = WitlyKeptQuestion(request: key.map { .init(streamKey: $0, requestID: "q1", askedAt: askedAt) }, question: "When does Sam land?",
-                                         conversationID: "c", roomID: nil, questionID: "q1", sentAt: askedAt)
+                                         conversationID: "c", roomID: nil, questionID: "q1", sentAt: askedAt,
+                                         lastSentAt: sentAgainSecondsAgo.map { Date.now.addingTimeInterval(-$0) })
         var events: [WitlyAskEvent] = []
         for try await event in makeService().answer(to: question, history: history) {
             events.append(event)
@@ -1179,6 +1271,10 @@ private final class WaitingAskService: WitlyAskServiceProtocol {
             waiting.append(continuation)
         }
         held = []
+    }
+    
+    func sendFirstAgain(at date: Date) {
+        held.first?.continuation.yield(.sentAgain(at: date))
     }
     
     func refuseFirst(with error: WitlyAskError) {

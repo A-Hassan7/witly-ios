@@ -91,6 +91,16 @@ final class WitlyYouUITests: XCTestCase {
         }
     }
     
+    /// Look at the pictures: what uses credits is four lines without a card, as nothing there can be tapped.
+    func testWhatUsesCreditsIsNoButton() {
+        for appearance in Appearance.allCases {
+            let app = launch("credits", appearance)
+            let heading = app.staticTexts["What uses credits"].firstMatch
+            XCTAssertTrue(heading.waitForExistence(timeout: 20))
+            attach(app, "credits", appearance)
+        }
+    }
+    
     // MARK: - Helpers
     
     private func button(_ setting: String, in app: XCUIApplication) -> XCUIElement {

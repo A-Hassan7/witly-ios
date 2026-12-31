@@ -656,7 +656,8 @@ final class WitlySignOutCleanupTests {
         
         let cleanup = WitlySignOutCleanup(session: session, isSignedOutElsewhere: { isSignedOutElsewhere }, files: files,
                                           installationSecrets: secrets, cryptoIdentities: identities, stagedPassphrases: staged,
-                                          pendingIndicator: pending, recoveryCodes: codes, keptQuestions: keptQuestions, defaults: defaults,
+                                          pendingIndicator: pending, recoveryCodes: codes, keptQuestions: keptQuestions,
+                                          askDrafts: directory, defaults: defaults,
                                           forgetSentFiles: { [weak self] in self?.forgottenSentFiles += 1 })
         WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).remember(.now)
         for userID in [account.userID, otherAccount.userID] {
@@ -664,6 +665,7 @@ final class WitlySignOutCleanupTests {
             WitlyAnsweredMessages(userID: userID, defaults: defaults).answered(.distantFuture, in: "!a:b")
             WitlyKeptQuestions(userID: userID, keychain: keptQuestions)
                 .keep(.init(request: .init(streamKey: "key"), question: "Who is in?", conversationID: "1", roomID: nil))
+            WitlyAskDrafts(userID: userID, directory: directory).keep("Who is in?", for: .inbox)
             _ = WitlyLowCreditsMemory(userID: userID, defaults: defaults).take(now: .now)
             let swipeHint = WitlySwipeHintMemory(userID: userID, defaults: defaults)
             swipeHint.shown()
@@ -690,6 +692,7 @@ final class WitlySignOutCleanupTests {
         #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
         #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(WitlyKeptQuestions(userID: account.userID, keychain: keptQuestions).questions.isEmpty, sourceLocation: sourceLocation)
+        #expect(WitlyAskDrafts(userID: account.userID, directory: directory).text(for: .inbox).isEmpty, sourceLocation: sourceLocation)
         #expect(try secrets.secret(forSupabaseUserID: userID) != secret, "a new one is made", sourceLocation: sourceLocation)
         #expect(!identities.hasLostIdentity(deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil, sourceLocation: sourceLocation)
@@ -704,6 +707,7 @@ final class WitlySignOutCleanupTests {
         #expect(identities.hasLostIdentity(deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(WitlyAnsweredMessages(userID: otherAccount.userID, defaults: defaults).date(for: "!a:b") == .distantFuture, sourceLocation: sourceLocation)
         #expect(WitlyKeptQuestions(userID: otherAccount.userID, keychain: keptQuestions).questions.count == 1, sourceLocation: sourceLocation)
+        #expect(WitlyAskDrafts(userID: otherAccount.userID, directory: directory).text(for: .inbox) == "Who is in?", sourceLocation: sourceLocation)
         #expect(!WitlyLowCreditsMemory(userID: otherAccount.userID, defaults: defaults).take(now: .now), sourceLocation: sourceLocation)
         #expect(WitlySwipeHintMemory(userID: otherAccount.userID, defaults: defaults).hasSwiped, sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: otherAccount.userID, defaults: defaults).record != nil, sourceLocation: sourceLocation)
@@ -768,6 +772,7 @@ struct WitlySignOutFlowTests {
                                           pendingIndicator: .init(service: "tests.\(UUID().uuidString)"),
                                           recoveryCodes: .init(service: "tests.\(UUID().uuidString)"),
                                           keptQuestions: .init(service: "tests.\(UUID().uuidString)"),
+                                          askDrafts: .temporaryDirectory.appending(component: UUID().uuidString),
                                           // The app has one list for all. A sign-out here can go on into other tests, which would lose theirs.
                                           forgetSentFiles: { })
         witly = WitlyRootFlow(signOut: WitlySignOut(cleanup: cleanup) { [answer] in answer.clearedCaches += 1 }) { [assistant] _, _ in assistant }

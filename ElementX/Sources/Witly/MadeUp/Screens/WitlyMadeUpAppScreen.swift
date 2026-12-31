@@ -41,6 +41,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         []
     }
     
+    /// What was typed to Ask Witly and not sent.
+    var askDrafts: WitlyAskDrafts {
+        .init()
+    }
+    
     /// How long the made-up Face ID looks before it passes. What Witly knows shows its lock until then.
     var checkDuration: Duration {
         .zero
@@ -75,7 +80,8 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
-                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher, keptQuestions: keptQuestions)
+                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher, keptQuestions: keptQuestions,
+                                              askDrafts: askDrafts)
         // With what Witly adds to Element's screens, as `UserSessionStore` does it.
         let appHooks = AppHooks()
         WitlyAppHooks.install(into: appHooks)
@@ -165,7 +171,7 @@ extension WitlyMadeUp {
     /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
     static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero,
                           showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher(),
-                          keptQuestions: [WitlyKeptQuestion] = []) -> WitlyAssistant {
+                          keptQuestions: [WitlyKeptQuestion] = [], askDrafts: WitlyAskDrafts = .init()) -> WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
@@ -187,7 +193,8 @@ extension WitlyMadeUp {
                                        creationMemory: creationMemory,
                                        // Off unless the screen has an answer for `GET /klipy`.
                                        popular: .init(client: WitlyKlipyClient()),
-                                       keptQuestions: .init(questions: keptQuestions))
+                                       keptQuestions: .init(questions: keptQuestions),
+                                       askDrafts: askDrafts)
         // As the app does: at the start, and when it comes to the front.
         knows.loader.chatsOff.keepCurrent()
         // For a page by itself. In the whole app `WitlyAssistantNavigator` sets the app's own.
