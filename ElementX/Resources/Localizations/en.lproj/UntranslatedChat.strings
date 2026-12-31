@@ -24,6 +24,10 @@
 "screen_witly_chat_replaced_list_description" = "This chat has been replaced";
 "screen_witly_chat_reported" = "Chat reported";
 "screen_witly_chat_reported_and_left" = "Chat reported and left";
+/* These three are for a chat from another app, such as WhatsApp. The report has arrived when the last two show. */
+"screen_witly_chat_reported_and_removed" = "Reported and removed from Witly";
+"screen_witly_chat_report_remove_failed_title" = "Reported, but the chat couldn’t be removed.";
+"screen_witly_chat_report_remove_failed_message" = "Try again from the chat’s info.";
 "screen_witly_chat_report_title" = "Report this chat?";
 "screen_witly_chat_report_message_title" = "Report this message?";
 "screen_witly_chat_report_send" = "Send report";

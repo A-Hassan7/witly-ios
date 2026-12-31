@@ -24,4 +24,18 @@ enum WitlyReportWords {
     static func leave(platform: WitlyPlatformIdentity) -> String {
         platform.displayName == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction
     }
+    
+    /// After both the report and leaving worked.
+    static func reportedAndLeft(platform: WitlyPlatformIdentity) -> String {
+        platform.displayName == nil ? UntranslatedL10n.screenWitlyChatReportedAndLeft : UntranslatedL10n.screenWitlyChatReportedAndRemoved
+    }
+    
+    /// When leaving failed. Only for after the server has taken the report, as the words say so.
+    static func leaveFailed(platform: WitlyPlatformIdentity) -> (title: String, message: String) {
+        if platform.displayName == nil {
+            (UntranslatedL10n.screenWitlyChatReportLeaveFailedTitle, UntranslatedL10n.screenWitlyChatReportLeaveFailedMessage)
+        } else {
+            (UntranslatedL10n.screenWitlyChatReportRemoveFailedTitle, UntranslatedL10n.screenWitlyChatReportRemoveFailedMessage)
+        }
+    }
 }

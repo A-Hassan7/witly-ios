@@ -14,14 +14,17 @@ typealias ReportRoomScreenViewModelType = StateStoreViewModelV2<ReportRoomScreen
 class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreenViewModelProtocol {
     let roomProxy: JoinedRoomProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    private let witlyPlatform: WitlyPlatformIdentity // WITLY SEAM (report words)
     
     private let actionsSubject: PassthroughSubject<ReportRoomScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<ReportRoomScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(roomProxy: JoinedRoomProxyProtocol, userIndicatorController: UserIndicatorControllerProtocol) {
+    init(roomProxy: JoinedRoomProxyProtocol, userIndicatorController: UserIndicatorControllerProtocol,
+         witlyPlatform: WitlyPlatformIdentity = .unknown) { // WITLY SEAM (report words)
         self.roomProxy = roomProxy
+        self.witlyPlatform = witlyPlatform
         self.userIndicatorController = userIndicatorController
         super.init(initialViewState: ReportRoomScreenViewState())
     }
@@ -70,12 +73,13 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
         
         switch result {
         case .success:
-            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyChatReportedAndLeft, icon: \.check))
+            userIndicatorController.submitIndicator(.init(title: WitlyReportWords.reportedAndLeft(platform: witlyPlatform), icon: \.check))
             actionsSubject.send(.dismiss(shouldLeaveRoom: true))
         case .failure:
+            let words = WitlyReportWords.leaveFailed(platform: witlyPlatform) // WITLY SEAM (report words): the report was sent before.
             state.bindings.alert = .init(id: .leaveRoomFailed,
-                                         title: UntranslatedL10n.screenWitlyChatReportLeaveFailedTitle,
-                                         message: UntranslatedL10n.screenWitlyChatReportLeaveFailedMessage,
+                                         title: words.title,
+                                         message: words.message,
                                          primaryButton: .init(title: L10n.actionDismiss, role: .cancel) { [weak self] in self?.actionsSubject.send(.dismiss(shouldLeaveRoom: false)) },
                                          secondaryButton: .init(title: L10n.actionTryAgain) { [weak self] in Task { await self?.leaveRoom(showLoading: true) } })
         }

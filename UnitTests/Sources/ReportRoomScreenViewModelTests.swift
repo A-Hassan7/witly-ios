@@ -110,4 +110,53 @@ struct ReportRoomScreenViewModelTests {
         #expect(roomProxy.reportRoomReasonCalled)
         #expect(roomProxy.leaveRoomCalled)
     }
+    
+    // MARK: - Words (Witly)
+    
+    @Test(arguments: [(.whatsapp, "Reported and removed from Witly"), (.instagram, "Reported and removed from Witly"), (.slack, "Reported and removed from Witly"),
+                      (.unknown, "Chat reported and left")] as [(WitlyPlatformIdentity, String)])
+    func saysThatAChatFromAnotherAppWasRemoved(platform: WitlyPlatformIdentity, words: String) async throws {
+        let indicators = UserIndicatorControllerMock()
+        let viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: indicators, witlyPlatform: platform)
+        roomProxy.reportRoomReasonReturnValue = .success(())
+        roomProxy.leaveRoomReturnValue = .success(())
+        
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .dismiss(shouldLeaveRoom: true) }
+        viewModel.context.reason = "Spam"
+        viewModel.context.shouldLeaveRoom = true
+        viewModel.context.send(viewAction: .report)
+        try await deferred.fulfill()
+        #expect(indicators.submitIndicatorDelayReceivedInvocations.map(\.indicator.title).last == words)
+    }
+    
+    @Test(arguments: [(.whatsapp, "Reported, but the chat couldn’t be removed.", "Try again from the chat’s info."),
+                      (.unknown, "Unable to leave chat", "Your report was submitted successfully, but we couldn't leave the chat. Please try again.")] as [(WitlyPlatformIdentity, String, String)])
+    func saysThatTheReportArrivedWhenRemovingFails(platform: WitlyPlatformIdentity, title: String, message: String) async throws {
+        let viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: UserIndicatorControllerMock(), witlyPlatform: platform)
+        roomProxy.reportRoomReasonReturnValue = .success(())
+        roomProxy.leaveRoomReturnValue = .failure(.eventNotFound)
+        
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alert)) { $0 != nil }
+        viewModel.context.reason = "Spam"
+        viewModel.context.shouldLeaveRoom = true
+        viewModel.context.send(viewAction: .report)
+        try await deferred.fulfill()
+        #expect(viewModel.context.alert?.title == title)
+        #expect(viewModel.context.alert?.message == message)
+    }
+    
+    @Test
+    func aFailedReportRemovesNothingAndClaimsNothing() async throws {
+        let viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: UserIndicatorControllerMock(), witlyPlatform: .whatsapp)
+        roomProxy.reportRoomReasonReturnValue = .failure(.eventNotFound)
+        
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alert)) { $0 != nil }
+        viewModel.context.reason = "Spam"
+        viewModel.context.shouldLeaveRoom = true
+        viewModel.context.send(viewAction: .report)
+        try await deferred.fulfill()
+        #expect(viewModel.context.alert?.id == .reportRoomFailed)
+        #expect(viewModel.context.alert?.title == L10n.commonSomethingWentWrong)
+        #expect(!roomProxy.leaveRoomCalled)
+    }
 }

@@ -117,7 +117,34 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertFalse(app.switches["Leave chat"].exists)
     }
     
+    func testWhatTheReportPageSaysAfterwards() {
+        var app = report()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Reported and removed from Witly'")).firstMatch.waitForExistence(timeout: 5))
+        attach(app, "Reported-And-Removed")
+        
+        app = report(settings: ["WITLY_REPORT": "notRemoved"])
+        let alert = app.alerts["Reported, but the chat couldn’t be removed."].firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        attach(app, "Reported-Not-Removed")
+        XCTAssertTrue(alert.staticTexts["Try again from the chat’s info."].exists)
+    }
+    
     // MARK: - Helpers
+    
+    /// Reports the made-up group and removes it.
+    private func report(settings: [String: String] = [:]) -> XCUIApplication {
+        let app = launch("reportChat", settings: settings)
+        let remove = app.switches["Remove from Witly"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 20))
+        // Its thumb: a tap in the middle of the row may do nothing.
+        remove.coordinate(withNormalizedOffset: .init(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(remove.value as? String, "1")
+        let types = [XCUIElement.ElementType.textField, .textView].map(\.rawValue)
+        app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@", types)).firstMatch.tap()
+        app.typeText("Spam")
+        app.buttons["Send report"].firstMatch.tap()
+        return app
+    }
     
     /// - Parameter wayOut: the button that changes nothing.
     /// - Parameter closes: whether to tap it, which has to leave the button there.

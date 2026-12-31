@@ -301,19 +301,38 @@ final class WitlyMadeUpChatInfoGroupLeavingScreen: WitlyMadeUpChatInfoGroupAppSc
 
 // MARK: - Reporting a chat
 
-/// Element's page that reports a chat, here a group from WhatsApp.
+/// Element's page that reports a chat, here a group from WhatsApp. It stays after the report. With `WITLY_REPORT=notRemoved` the
+/// report arrives and leaving fails.
 final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
-    private let viewModel = ReportRoomScreenViewModel(roomProxy: WitlyMadeUp.chats[1].infoRoomProxy(), userIndicatorController: UserIndicatorControllerMock())
+    private let chat = WitlyMadeUp.chats[1]
+    private var viewModel: ReportRoomScreenViewModel?
     
     override class var name: String {
         "reportChat"
     }
     
     override var view: AnyView {
-        let platform = WitlyMadeUp.chats[1].platform
-        return AnyView(ElementNavigationStack { [viewModel] in
+        AnyView(viewModel.map { WitlyMadeUpReportChatView(viewModel: $0, platform: chat.platform) })
+    }
+    
+    /// With Element's messages over the app, which say how it went.
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        let roomProxy = chat.infoRoomProxy()
+        roomProxy.reportRoomReasonReturnValue = .success(())
+        roomProxy.leaveRoomReturnValue = ProcessInfo.witlySetting("WITLY_REPORT") == "notRemoved" ? .failure(.eventNotFound) : .success(())
+        viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: context.userIndicatorController, witlyPlatform: chat.platform)
+        return super.start(in: context)
+    }
+}
+
+private struct WitlyMadeUpReportChatView: View {
+    let viewModel: ReportRoomScreenViewModel
+    let platform: WitlyPlatformIdentity
+    
+    var body: some View {
+        ElementNavigationStack {
             ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: platform), witlyLeave: WitlyReportWords.leave(platform: platform))
-        })
+        }
     }
 }
 
