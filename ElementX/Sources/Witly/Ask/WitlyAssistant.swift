@@ -182,9 +182,11 @@ final class WitlyAssistant {
     /// For "Ask Witly instead" in a search: opens Ask Witly about all chats with this in its field, not sent. It takes the place of a
     /// draft, but nothing doesn't.
     func ask(_ question: String, now: Date = .now) {
+        let conversation = conversation(for: .inbox)
         if !question.isEmpty {
-            conversation(for: .inbox).replaceText(with: question)
+            conversation.replaceText(with: question)
         }
+        conversation.openedFromSearch(now: now)
         searchRequest = now
         actions.send(.showConversation(.inbox))
     }

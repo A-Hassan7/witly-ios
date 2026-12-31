@@ -52,6 +52,8 @@ struct WitlyInboxOpened {
 /// Chats: Witly's own list, on the chats, filters and actions of Element's `HomeScreenViewModel`.
 struct WitlyInboxScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
@@ -128,6 +130,16 @@ struct WitlyInboxScreen: View {
         hasSearchField && (isSearchFocused || isSearching)
     }
     
+    /// During a search the field stays in view while the results scroll. Not with the largest text or on an iPhone on its side: the top
+    /// would leave no room for what was found.
+    private var isSearchFieldPinned: Bool {
+        isSearchOpen && !dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
+    }
+    
+    private var showsSearchField: Bool {
+        hasSearchField && context.viewState.roomListMode == .rooms
+    }
+    
     /// Beside the title, which has "Cancel" during a search.
     private var waiting: WitlyWaitingRequests? {
         isSearchOpen ? nil : topPace.content.waiting
@@ -162,12 +174,12 @@ struct WitlyInboxScreen: View {
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
             .animation(.none, value: requests.requestIDs)
-            // Nothing else would keep the chats from showing behind the clock.
+            .overlay(alignment: .top) { bar }
+            // Nothing else would keep the chats, and the search field, from showing behind the clock.
             .overlay(alignment: .top) {
                 Color.clear.frame(height: 0)
                     .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
-            .overlay(alignment: .top) { bar }
             .background { WitlyInboxPlaceView(place: place) }
             .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
@@ -231,7 +243,18 @@ struct WitlyInboxScreen: View {
             closeButtons()
             topPace.goToTop(isAnimated: false)
         }
-        .onChange(of: context.witlySearch, initial: true) { searchAnswer.ask(for: context.witlySearch) }
+        .onChange(of: context.witlySearch, initial: true) { old, new in
+            searchAnswer.ask(for: new)
+            // Other chats are found, and the best one is the first.
+            if old != new {
+                topPace.goToTop(isAnimated: false)
+            }
+        }
+        .onChange(of: isSearchOpen) {
+            if isSearchOpen {
+                topPace.goToTop(isAnimated: false)
+            }
+        }
         .onReceive(listUpdates) {
             listAnswered()
             searchAnswer.listUpdated()
@@ -261,11 +284,8 @@ struct WitlyInboxScreen: View {
             top.hidden()
             
             if context.viewState.roomListMode == .rooms {
-                if hasSearchField {
-                    WitlyChatSearchField(text: $context.witlySearch, prompt: UntranslatedL10n.screenRoomlistSearchPrompt, isFocused: $isSearchFocused)
-                        .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                        .padding(.bottom, 16)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchFieldHeight = $0 }
+                if showsSearchField {
+                    Color.clear.frame(height: searchFieldHeight)
                 }
                 if !isSearching {
                     Color.clear.frame(height: WitlyInboxBarLayout.rowHeight)
@@ -285,15 +305,20 @@ struct WitlyInboxScreen: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
-    /// The title, what waits, "No signal" and the filters, over the list, which keeps the same place for them.
+    /// The title, what waits, "No signal", the search field and the filters, over the list, which keeps the same place for them.
     private var bar: some View {
         let hasFilters = context.viewState.roomListMode == .rooms && !isSearching
-        return WitlyInboxBar(topPace: topPace, waiting: waiting, hasFilters: hasFilters, gap: hasFilters && hasSearchField ? searchFieldHeight : 0,
-                             hasNoSignal: isOffline, onShowRequests: onShowRequests) { shrunk, onTitleFrame in
+        return WitlyInboxBar(topPace: topPace, waiting: waiting, hasFilters: hasFilters, gap: showsSearchField ? searchFieldHeight : 0,
+                             isFieldPinned: isSearchFieldPinned, hasNoSignal: isOffline, onShowRequests: onShowRequests) { shrunk, onTitleFrame in
             WitlyInboxTop(title: title, waiting: waiting, noSignal: isOffline ? .shown : topPace.content.isOffline ? .place : .none,
                           mediaProvider: context.mediaProvider, shrunk: shrunk, onTitleFrame: onTitleFrame,
                           onTapTitle: { topPace.goToTop(isAnimated: true) }, onCancelSearch: isSearchOpen ? cancelSearch : nil,
                           onShowRequests: onShowRequests)
+        } field: {
+            WitlyChatSearchField(text: $context.witlySearch, prompt: UntranslatedL10n.screenRoomlistSearchPrompt, isFocused: $isSearchFocused)
+                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                .padding(.bottom, WitlyInboxBarLayout.belowField)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchFieldHeight = $0 }
         } filters: {
             WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
                                 startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)

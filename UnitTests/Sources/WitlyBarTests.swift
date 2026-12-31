@@ -1133,6 +1133,57 @@ struct WitlyBarTests {
         #expect(app.ask.backToSearch() == nil)
     }
     
+    /// Leaving Ask Witly ends "Undo", so Back brings the draft first.
+    @Test
+    func backFromAskWitlyBringsBackAReplacedDraft() throws {
+        let app = App()
+        let conversation = app.assistant.conversation(for: .inbox)
+        conversation.text = "Who owes me money?"
+        app.assistant.ask("karoke")
+        #expect(conversation.text == "karoke")
+        var back = try #require(app.ask.backToSearch())
+        back()
+        #expect(app.tabs.selectedTab == .chats)
+        #expect(conversation.text == "Who owes me money?")
+        
+        // Not once the words were changed.
+        app.assistant.ask("karoke")
+        conversation.text = "karoke tonight"
+        back = try #require(app.ask.backToSearch())
+        back()
+        #expect(conversation.text == "karoke tonight")
+    }
+    
+    @Test
+    func theSecondTapOnAskWitlyInsteadSendsNothing() {
+        let app = App()
+        let conversation = app.assistant.conversation(for: .inbox)
+        let tapped = Date.now
+        conversation.text = "karoke"
+        conversation.openedFromSearch(now: tapped)
+        conversation.send(now: tapped + 0.3)
+        conversation.ask("Who is waiting for me?", now: tapped + 0.3)
+        #expect(conversation.entries.isEmpty)
+        #expect(conversation.text == "karoke")
+        
+        conversation.send(now: tapped + 1.1)
+        #expect(!conversation.entries.isEmpty)
+        #expect(conversation.text.isEmpty)
+    }
+    
+    /// Also without words, where a draft is in the field.
+    @Test
+    func aDraftIsNotSentByTheSecondTapEither() {
+        let app = App()
+        let conversation = app.assistant.conversation(for: .inbox)
+        conversation.text = "Who owes me money?"
+        let tapped = Date.now
+        app.assistant.ask("", now: tapped)
+        conversation.send(now: tapped + 0.3)
+        #expect(conversation.entries.isEmpty)
+        #expect(conversation.text == "Who owes me money?")
+    }
+    
     @Test
     func aSearchWithoutWordsLeavesTheDraft() {
         let app = App()

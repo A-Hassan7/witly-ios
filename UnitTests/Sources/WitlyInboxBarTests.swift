@@ -109,6 +109,34 @@ struct WitlyInboxBarTests {
         }
     }
     
+    // MARK: - The search field before iOS 26
+    
+    @Test
+    func theSearchFieldScrollsAwayWithTheList() throws {
+        for offset in [0, 20, 40, 300] as [CGFloat] {
+            let shape = shape(offset, gap: 60)
+            let frames = layout(room(393), shape, gap: 60).frames(width: 393, topHeight: Self.topHeight, field: 60, hasFilters: true, sign: nil).frames
+            #expect(frames[.field]?.minY == Self.topHeight - offset)
+            #expect(shape.isFieldInView == (offset < 30))
+            // Nothing of it shows below the filters.
+            let filters = try #require(frames[.filters])
+            #expect(filters.minY >= Self.topHeight + 60 - offset)
+        }
+    }
+    
+    @Test("During a search the field stays, and the paper is behind all of it")
+    func theSearchFieldStaysDuringASearch() throws {
+        let layout = layout(room(393), shape(0, gap: 60), gap: 60, isFieldPinned: true)
+        let searching = layout.frames(width: 393, topHeight: Self.topHeight, field: 60, hasFilters: false, sign: nil)
+        #expect(searching.frames[.field]?.minY == Self.topHeight)
+        #expect(searching.frames[.back]?.maxY == 120)
+        #expect(searching.frames[.line]?.minY == 120)
+        // Before anything is typed the filters are still below it.
+        let empty = layout.frames(width: 393, topHeight: Self.topHeight, field: 60, hasFilters: true, sign: nil)
+        #expect(empty.frames[.filters]?.minY == 120)
+        #expect(empty.frames[.back]?.maxY == 120)
+    }
+    
     // MARK: - Who gets the room
     
     @Test
@@ -171,8 +199,9 @@ struct WitlyInboxBarTests {
         .init(width: width, title: title, titleSize: titleSize, noSignal: noSignal, sign: sign, topHeight: topHeight)
     }
     
-    private func layout(_ room: WitlyInboxBarRoom, _ shape: WitlyInboxBarShape, gap: CGFloat = 0) -> WitlyInboxBarLayout {
-        .init(travel: shape.travel, gap: gap, compactY: room.filtersY, filtersX: room.filtersStart(shrunk: shape.title) * shape.beside,
+    private func layout(_ room: WitlyInboxBarRoom, _ shape: WitlyInboxBarShape, gap: CGFloat = 0, isFieldPinned: Bool = false) -> WitlyInboxBarLayout {
+        .init(travel: shape.travel, gap: gap, fieldTravel: shape.fieldTravel, isFieldPinned: isFieldPinned,
+              compactY: room.filtersY, filtersX: room.filtersStart(shrunk: shape.title) * shape.beside,
               filtersEnd: room.end(beside: shape.beside, sign: shape.sign), signEnd: room.signEnd, isSignBesideFilters: room.isBesideTitle)
     }
 }

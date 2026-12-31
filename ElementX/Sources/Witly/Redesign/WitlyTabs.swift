@@ -244,6 +244,8 @@ final class WitlyTabs {
     /// From Ask Witly, with the words and what was found.
     private func returnToSearch() {
         guard isAskFromSearch else { return }
+        // Leaving the page ends "Undo", and the user's own draft would be lost with it.
+        assistant.conversation(for: .inbox).bringBackDraft()
         navigationTabCoordinator.selectedTab = ask.visit.searchTab
         ask.visit.searchTab = nil
     }

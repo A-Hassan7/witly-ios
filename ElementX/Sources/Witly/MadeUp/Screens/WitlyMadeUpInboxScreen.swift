@@ -786,6 +786,17 @@ final class WitlyMadeUpInboxNoHitsScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+/// Many were found and the list is scrolled: the field and "Ask Witly instead" stay.
+final class WitlyMadeUpInboxScrolledSearchScreen: WitlyMadeUpInboxScrolledScreen {
+    override class var name: String {
+        "inbox_scrolled_search"
+    }
+    
+    override var search: String {
+        "a"
+    }
+}
+
 /// Scrolls the list once it is there, and only once.
 private struct WitlyMadeUpScroll: UIViewRepresentable {
     let offset: CGFloat

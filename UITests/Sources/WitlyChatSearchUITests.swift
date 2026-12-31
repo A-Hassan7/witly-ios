@@ -66,6 +66,31 @@ final class WitlyChatSearchUITests: XCTestCase {
         XCTAssertEqual(field(in: app).value as? String, "Search chats")
     }
     
+    /// As before iOS 26, but it can be seen on any iOS, as without the bar Chats has the field too.
+    func testTheFieldInChatsStaysWhileTheResultsScroll() {
+        let app = launch("inbox_many_chats", hasBar: false)
+        let field = field(in: app)
+        tapWhenThere(field)
+        field.typeText("a")
+        let ask = app.buttons["witly-inbox-ask_instead"].firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+        let before = field.frame
+        app.swipeUp()
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Search-Scrolled")
+        XCTAssertTrue(field.isHittable)
+        XCTAssertEqual(field.frame.minY, before.minY, accuracy: 1)
+        XCTAssertTrue(ask.isHittable)
+        XCTAssertTrue(app.buttons["witly-inbox-cancel_search"].firstMatch.isHittable)
+        
+        // The same field goes on, with the first of what is found then.
+        field.tap()
+        field.typeText("b")
+        XCTAssertEqual(field.value as? String, "ab")
+    }
+    
     // MARK: - Pictures, in light and dark
     
     func testPicturesWithManyMatches() throws {
@@ -91,6 +116,10 @@ final class WitlyChatSearchUITests: XCTestCase {
     /// As it is before iOS 26, on any iOS.
     func testPicturesInChats() throws {
         try takePictures(of: "inbox_no_hits", needsIOS26: false)
+    }
+    
+    func testPicturesInChatsScrolled() throws {
+        try takePictures(of: "inbox_scrolled_search", needsIOS26: false)
     }
     
     // MARK: - Helpers
@@ -148,11 +177,11 @@ final class WitlyChatSearchUITests: XCTestCase {
         }
     }
     
-    private func launch(_ screen: String, isDark: Bool = false) -> XCUIApplication {
+    private func launch(_ screen: String, isDark: Bool = false, hasBar: Bool = true) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_INBOX": "1", "WITLY_BAR": "1", "WITLY_ASK": "1", "WITLY_DARK": isDark ? "1" : "0"]
+                                 "WITLY_INBOX": "1", "WITLY_BAR": hasBar ? "1" : "0", "WITLY_ASK": "1", "WITLY_DARK": isDark ? "1" : "0"]
         app.launch()
         return app
     }
