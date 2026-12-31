@@ -166,6 +166,53 @@ struct WitlyDialogButtonsTests {
         #expect(asked == 2 + WitlyDialogScroll.mostTries)
     }
     
+    /// iOS puts the same part of the field and of the room it reckons with on each other. That room can be another than ours.
+    @Test("Where iOS stops above the upper edge the page asks for the field lower, until it is there, and where it stops right it doesn't",
+          arguments: [(20, 380), (20, 400), (20, 440), (64, 400), (0, 380)] as [(CGFloat, CGFloat)])
+    func theFieldBelowTheClock(tooFarUp: CGFloat, room: CGFloat) async throws {
+        let scroll = WitlyDialogScroll()
+        let place = WitlyDialogFieldPlace(top: 300, bottom: 380, end: 900, height: 380)
+        let inset = max(tooFarUp, 20)
+        var asked = 0
+        var scrolled: CGFloat = 0
+        scroll.placed(UUID(), at: place) { target in
+            #expect(target == .fieldAtTheTop)
+            asked += 1
+            scrolled = (place.top + tooFarUp - place.anchorAtTheTop(lower: scroll.lower).y * (room - 80)).rounded()
+        }
+        try await waitUntil { asked == 1 }
+        // It may take longer than the page is watched.
+        let later = ContinuousClock.now + WitlyDialogScroll.watchTime + .milliseconds(1)
+        for _ in 0..<WitlyDialogScroll.mostTries {
+            scroll.changed(isResting: false, isByHand: false, at: later)
+            scroll.moved(to: scrolled, below: inset, at: later)
+            scroll.changed(isResting: true, isByHand: false, at: later)
+        }
+        #expect(place.target(scrolled: scrolled) == nil)
+        #expect(asked <= WitlyDialogScroll.mostTries)
+        #expect((asked == 1) == (tooFarUp == 0))
+        
+        // Later the page is left where it is, such as by VoiceOver.
+        let before = asked
+        scroll.changed(isResting: false, isByHand: false, at: later)
+        scroll.moved(to: 310, below: inset, at: later)
+        scroll.changed(isResting: true, isByHand: false, at: later)
+        #expect(asked == before)
+    }
+    
+    @Test("If something else has moved the page far away, that says nothing about where iOS stops")
+    func farFromTheUpperEdge() async throws {
+        let scroll = WitlyDialogScroll()
+        var asked = 0
+        scroll.placed(UUID(), at: .init(top: 300, bottom: 380, end: 900, height: 380)) { _ in asked += 1 }
+        try await waitUntil { asked == 1 }
+        scroll.changed(isResting: false, isByHand: false)
+        scroll.moved(to: 200, below: 20)
+        scroll.changed(isResting: true, isByHand: false)
+        #expect(asked == 2)
+        #expect(scroll.lower == 0)
+    }
+    
     /// The keyboard of an iPhone SE, and the same with the bar for passwords above the keys.
     @Test("The field in use is in view above the keyboard and the buttons, as low as an iPhone SE is",
           arguments: [216, 276] as [CGFloat], [.large, .xxxLarge, .accessibility3, .accessibility5] as [DynamicTypeSize])
@@ -203,6 +250,33 @@ struct WitlyDialogButtonsTests {
         try await waitUntil(shows)
     }
     
+    @Test("Without room for the buttons too, the field is at the upper edge but not under the clock")
+    func theFieldAtTheUpperEdge() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 375, height: 667)
+        let host = UIHostingController(rootView: PageWithAField(buttonsHeight: 500).dynamicTypeSize(.accessibility5))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await waitUntil { textField(in: host.view) != nil }
+        let field = try #require(textField(in: host.view))
+        field.inputView = UIView()
+        try #require(field.becomeFirstResponder())
+        defer { field.resignFirstResponder() }
+        // As high as the clock row at least, also on an iPhone without one.
+        host.additionalSafeAreaInsets = .init(top: 20, left: 0, bottom: 216 - window.safeAreaInsets.bottom, right: 0)
+        
+        let isAtTheEdge = {
+            let whole = field.convert(field.bounds, to: window).insetBy(dx: 0, dy: -16)
+            return abs(whole.minY - host.view.safeAreaInsets.top) <= 2
+        }
+        try await waitUntil(isAtTheEdge)
+        // And it stays there.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(isAtTheEdge())
+    }
+    
     @Test
     func aSmallPhoneIsOneOnItsSideToo() {
         #expect(WitlyDialogButtons.isSmallPhone(.init(width: 375, height: 667), isPhone: true))
@@ -223,6 +297,8 @@ struct WitlyDialogButtonsTests {
     
     /// As high as the page for the password of "Reset identity".
     private struct PageWithAField: View {
+        var buttonsHeight: CGFloat = 48
+        
         @State private var text = ""
         
         var body: some View {
@@ -237,7 +313,7 @@ struct WitlyDialogButtonsTests {
                 }
                 .padding(16)
             } bottomContent: {
-                Color.blue.frame(height: 48)
+                Color.blue.frame(height: buttonsHeight)
             }
         }
     }

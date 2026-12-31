@@ -42,7 +42,7 @@ nonisolated struct WitlyDialogFieldPlace: Hashable {
     /// The id of the buttons.
     static let buttons = "witlyDialogButtons"
     /// Less than anybody sees.
-    private static let slack: CGFloat = 1.5
+    static let slack: CGFloat = 1.5
     
     enum Target {
         case buttons, fieldAtTheTop, fieldAboveTheButtons
@@ -70,6 +70,14 @@ nonisolated struct WitlyDialogFieldPlace: Hashable {
         let room = height - buttonsHeight
         guard bottom - top <= room else { return isAtTheTop ? nil : .fieldAtTheTop }
         return isTopInView && bottom <= scrolled + room + Self.slack ? nil : .fieldAboveTheButtons
+    }
+    
+    /// For the field at the upper edge.
+    /// - Parameter lower: how far below the place where iOS stops with `.top` it has to be.
+    func anchorAtTheTop(lower: CGFloat) -> UnitPoint {
+        // The same part of the field and of the room are put on each other.
+        let room = height - (bottom - top)
+        return lower > 0 && lower < room ? .init(x: 0.5, y: lower / room) : .top
     }
 }
 
@@ -101,6 +109,14 @@ final class WitlyDialogScroll {
     private var isScrolledByHand = false
     private var tries = 0
     private var watchesUntil = ContinuousClock.now
+    /// The room above the page that the clock or a bar covers.
+    private var inset: CGFloat = 0
+    /// Until the page rests after it.
+    private var asked: WitlyDialogFieldPlace.Target?
+    
+    /// How much lower to ask for the upper edge. On iOS 27.0 and 27.3 the page goes on under the clock, to the top of the screen. It is measured, so
+    /// it stays 0 where the page stops at the right place.
+    private(set) var lower: CGFloat = 0
     
     /// Another field is in use, or it is elsewhere, also because the keyboard came, went or has another height.
     func placed(_ field: UUID, at place: WitlyDialogFieldPlace, scroll: @escaping (WitlyDialogFieldPlace.Target) -> Void) {
@@ -129,24 +145,30 @@ final class WitlyDialogScroll {
         watch()
     }
     
-    func moved(to scrolled: CGFloat, at now: ContinuousClock.Instant = .now) {
+    func moved(to scrolled: CGFloat, below inset: CGFloat = 0, at now: ContinuousClock.Instant = .now) {
         self.scrolled = scrolled
+        self.inset = inset
         look(at: now)
     }
     
     func changed(isResting: Bool, isByHand: Bool, at now: ContinuousClock.Instant = .now) {
+        let answered = isResting && !self.isResting ? asked : nil
+        if answered != nil {
+            asked = nil
+        }
         self.isResting = isResting
         // Also while the page still rolls on.
         isHandScrolling = isByHand || (isHandScrolling && !isResting)
         if isByHand {
             isScrolledByHand = true
         }
-        look(at: now)
+        look(at: now, after: answered)
     }
     
     private func settled() {
         spot = nextSpot
         nextSpot = nil
+        asked = nil
         if !isHandScrolling {
             isScrolledByHand = false
         }
@@ -160,10 +182,19 @@ final class WitlyDialogScroll {
         look(at: now)
     }
     
-    private func look(at now: ContinuousClock.Instant) {
-        guard nextSpot == nil, now <= watchesUntil, isResting, !isScrolledByHand, tries < Self.mostTries,
-              let target = spot?.place.target(scrolled: scrolled) else { return }
+    /// - Parameter answered: what this asked for, if the page has just come to rest after it.
+    private func look(at now: ContinuousClock.Instant, after answered: WitlyDialogFieldPlace.Target? = nil) {
+        guard nextSpot == nil, isResting, !isScrolledByHand, tries < Self.mostTries,
+              let place = spot?.place, let target = place.target(scrolled: scrolled) else { return }
+        // Further away than that, something else has moved it.
+        let way = scrolled - place.top
+        let isBesideTheEdge = target == .fieldAtTheTop && answered == .fieldAtTheTop && abs(way) <= inset + WitlyDialogFieldPlace.slack
+        guard isBesideTheEdge || now <= watchesUntil else { return }
+        if isBesideTheEdge {
+            lower = max(0, lower + way)
+        }
         tries += 1
+        asked = target
         scroll?(target)
     }
 }
@@ -174,8 +205,10 @@ private struct WitlyDialogScrollModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.witlyDialogScroll, scroll)
-            .onScrollGeometryChange(for: CGFloat.self) { ($0.contentOffset.y + $0.contentInsets.top).rounded() } action: { _, scrolled in
-                scroll.moved(to: scrolled)
+            .onScrollGeometryChange(for: WitlyDialogScrolled.self) {
+                .init(way: ($0.contentOffset.y + $0.contentInsets.top).rounded(), inset: $0.contentInsets.top.rounded())
+            } action: { _, scrolled in
+                scroll.moved(to: scrolled.way, below: scrolled.inset)
             }
             .onScrollPhaseChange { _, phase in
                 scroll.changed(isResting: phase == .idle, isByHand: phase == .interacting)
@@ -202,7 +235,7 @@ private struct WitlyDialogPlaceModifier: ViewModifier {
                                                       height: height.rounded(), buttonsHeight: buttonsHeight?.rounded(.up))
                     Color.clear
                         .onChange(of: WitlyDialogFieldTarget(field: field.id, place: place), initial: true) { _, new in
-                            scroll?.placed(new.field, at: new.place) { scroll(to: $0, field: new.field) }
+                            scroll?.placed(new.field, at: new.place) { scroll(to: $0, of: new) }
                         }
                         .onDisappear { scroll?.left(field.id) }
                 }
@@ -211,15 +244,20 @@ private struct WitlyDialogPlaceModifier: ViewModifier {
         }
     }
     
-    private func scroll(to target: WitlyDialogFieldPlace.Target, field: UUID) {
+    private func scroll(to target: WitlyDialogFieldPlace.Target, of new: WitlyDialogFieldTarget) {
         withAnimation {
             switch target {
             case .buttons: scrollView.scrollTo(WitlyDialogFieldPlace.buttons, anchor: .bottom)
-            case .fieldAtTheTop: scrollView.scrollTo(field, anchor: .top)
-            case .fieldAboveTheButtons: scrollView.scrollTo(field, anchor: .bottom)
+            case .fieldAtTheTop: scrollView.scrollTo(new.field, anchor: new.place.anchorAtTheTop(lower: scroll?.lower ?? 0))
+            case .fieldAboveTheButtons: scrollView.scrollTo(new.field, anchor: .bottom)
             }
         }
     }
+}
+
+private nonisolated struct WitlyDialogScrolled: Equatable {
+    let way: CGFloat
+    let inset: CGFloat
 }
 
 private nonisolated struct WitlyDialogFieldTarget: Hashable {
