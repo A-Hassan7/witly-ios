@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import os
 import XCTest
 
 /// Sheets that are as high as their content. **Run it on an iPhone SE (3rd generation) with iOS 27.3**: there the app stopped answering for good
@@ -378,34 +379,56 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
-    private func checkOnlyDeviceThatIsKnownToStop(size: Size) {
-        let app = open(onlyDevice, size: size)
-        expectOnlyDeviceToStop(in: app)
-        dragSlowly(in: app, onlyDevice, size: size)
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(onlyDevice.screen) doesn't answer")
-        attach(app, "\(onlyDevice.screen)-\(size)-Dragged")
-    }
-    
     /// **A known fault that is still there** (31 Dec 2026, A-Hassan7/witly-ios#239). On an iPhone SE with iOS 27.3 one slow pull up at this page stops
     /// the app for good, from extra-large to extra-extra-extra-large. It did so before `witlySheetHeight` too, and the cause isn't known. A test that
     /// passes is no failure here, so look at the result: "expected failure" means that the app stopped. Everywhere else, and for a page that doesn't
     /// open or an app that crashes, it is a usual test. Take this away with the cure.
-    private func expectOnlyDeviceToStop(in app: XCUIApplication) {
-        guard #available(iOS 27.3, *), app.windows.firstMatch.frame.height == 667 else { return }
+    private func checkOnlyDeviceThatIsKnownToStop(size: Size) {
+        // XCTest waited nearly nine minutes for a stopped app. A test that reaches its limit has failed, whatever was expected.
+        executionTimeAllowance = 900
+        let app = open(onlyDevice, size: size)
+        let watch = expectToStop(app)
+        attach(app, "\(onlyDevice.screen)-\(size)-Open")
+        watch?.start()
+        for drag in slowDrags(in: app) {
+            drag()
+            if let watch, watch.hasEndedApp {
+                XCTFail("\(onlyDevice.screen) didn't answer for a minute")
+            }
+            // Each further step would wait as long again.
+            if watch?.sawFailure == true { return }
+        }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(onlyDevice.screen) doesn't answer")
+        if watch?.sawFailure == true { return }
+        watch?.stop()
+        attach(app, "\(onlyDevice.screen)-\(size)-Dragged")
+    }
+    
+    /// - Returns: nil where the page isn't known to stop.
+    private func expectToStop(_ app: XCUIApplication) -> FreezeWatch? {
+        guard #available(iOS 27.3, *), app.windows.firstMatch.frame.height == 667 else { return nil }
+        let watch = FreezeWatch(app)
+        // XCTest can leave a test in the middle of a line, so not with `defer`.
+        addTeardownBlock { watch.stop() }
         let options = XCTExpectedFailure.Options()
         options.isStrict = false
-        options.issueMatcher = { !$0.compactDescription.contains("crashed") }
+        options.issueMatcher = { watch.covers($0) }
         XCTExpectFailure("A-Hassan7/witly-ios#239, 31 Dec 2026: the log-out from the only device stops the app on an iPhone SE with iOS 27.3", options: options)
+        return watch
     }
     
     /// 300 points up in two seconds, twice, as that was enough. Then back down.
     private func dragSlowly(in app: XCUIApplication, _ sheet: Sheet, size: Size) {
+        attach(app, "\(sheet.screen)-\(size)-Open")
+        slowDrags(in: app).forEach { $0() }
+    }
+    
+    private func slowDrags(in app: XCUIApplication) -> [() -> Void] {
         let low = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.8))
         let high = low.withOffset(.init(dx: 0, dy: -300))
-        attach(app, "\(sheet.screen)-\(size)-Open")
-        for (start, end) in [(low, high), (low, high), (high, low)] {
-            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0)
+        return [(low, high), (low, high), (high, low)].map { start, end in
+            { start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0) }
         }
     }
     
@@ -496,5 +519,62 @@ final class WitlySheetHeightUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+/// Ends an app that has stopped, from another thread: XCTest waits minutes for such an app and can't be told to wait less. If the app can't be
+/// ended, the test only takes longer. At a page that answers each drag takes a few seconds.
+private final class FreezeWatch: Sendable {
+    private struct State {
+        var isOver = false
+        var hasEndedApp = false
+        var sawFailure = false
+    }
+    
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    /// Nil if it isn't known. In a simulator it is that of a process of the Mac.
+    private let processID: pid_t?
+    
+    var hasEndedApp: Bool {
+        state.withLock { $0.hasEndedApp }
+    }
+    
+    var sawFailure: Bool {
+        state.withLock { $0.sawFailure }
+    }
+    
+    /// XCTest says the process only in this text.
+    @MainActor init(_ app: XCUIApplication) {
+        processID = app.debugDescription.firstMatch(of: /pid: (\d+)/).flatMap { pid_t($0.1) }.flatMap { $0 > 1 ? $0 : nil }
+    }
+    
+    func start() {
+        #if targetEnvironment(simulator)
+        guard let processID else { return NSLog("FreezeWatch: the process of the app isn't known") }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 60) { [state] in
+            let result: Int32? = state.withLock {
+                guard !$0.isOver else { return nil }
+                let result = kill(processID, SIGKILL)
+                $0.hasEndedApp = result == 0
+                return result
+            }
+            if let result {
+                NSLog("FreezeWatch: the app didn't answer for a minute, ending it: \(result)")
+            }
+        }
+        #endif
+    }
+    
+    func stop() {
+        state.withLock { $0.isOver = true }
+    }
+    
+    /// A crash isn't what is expected, unless this ended the app.
+    func covers(_ issue: XCTIssue) -> Bool {
+        let isCrash = issue.compactDescription.contains("crashed")
+        return state.withLock {
+            $0.sawFailure = true
+            return $0.hasEndedApp || !isCrash
+        }
     }
 }
