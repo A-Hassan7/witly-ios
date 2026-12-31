@@ -95,33 +95,24 @@ struct WitlyIdeaStickersContainer: View {
     }
 }
 
-/// The short notices of the idea card, at the top of the chat, so that they aren't in the way of the newest message. They are drawn over
+/// What there is to say about an idea that has gone, at the top of the chat, so that it isn't in the way of the newest message. It is drawn over
 /// the card, which reaches up to there on an iPhone on its side with large text.
 struct WitlyTopNotices: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     
     var body: some View {
-        let saysCreditsAreLow = viewModel.ideaCard?.saysCreditsAreLow == true
         VStack(spacing: 0) {
             if viewModel.saysIdeaIsGone {
-                notice(WitlyIdeaGoneNotice())
+                WitlyIdeaGoneNotice()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+                    .transition(.opacity)
                     // It stands over the chat and the card, which can still be used there.
                     .allowsHitTesting(false)
             }
-            if saysCreditsAreLow {
-                notice(WitlyCreditsAreLowNotice(onOpenCredits: viewModel.openCredits))
-            }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: saysCreditsAreLow)
-    }
-    
-    private func notice(_ notice: some View) -> some View {
-        notice
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 8)
-            .transition(.opacity)
     }
 }
 

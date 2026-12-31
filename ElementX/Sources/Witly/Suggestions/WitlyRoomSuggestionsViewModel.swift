@@ -679,6 +679,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func cardIsThere() {
         topCardSince = now()
         ideaCard?.forgetWaiting()
+        // For an idea that waited, there was no card to say it above.
+        sayIfCreditsAreLow()
     }
     
     private func topCardChanged() {
@@ -911,10 +913,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private func loadCredits() {
         Task { [weak self, credits = assistant.credits] in
             await credits.refresh()
-            // Under a sheet nobody would see it, and it is said once a day at most.
-            guard let self, let ideaCard, !assistant.isPanelPresented, credits.takeLowNotice(now: now()) else { return }
-            ideaCard.sayCreditsAreLow()
+            self?.sayIfCreditsAreLow()
         }
+    }
+    
+    /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet.
+    private func sayIfCreditsAreLow() {
+        guard let ideaCard, isIdeaShowing, ideaCard.hasRoomForLowCredits, !assistant.isPanelPresented,
+              assistant.credits.takeLowNotice(now: now()) else { return }
+        ideaCard.sayCreditsAreLow()
     }
     
     private func cancelRound() {

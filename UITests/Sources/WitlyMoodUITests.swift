@@ -186,7 +186,7 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
-    /// The made-up notice stays for an hour. It is over the chat and not over the bar, and its button is the only way to put it away here.
+    /// The made-up notice stays for an hour. It stands right above the card, and its button is the only way to put it away here.
     func testLowCreditsAreSaidOnce() {
         for hasLargeText in [false, true] {
             let app = launch(moods: 3, mood: "low", hasLargeText: hasLargeText)
@@ -195,6 +195,10 @@ final class WitlyMoodUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["AI credits are running low"].exists)
             XCTAssertTrue(credits.isHittable)
             XCTAssertGreaterThanOrEqual(credits.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1)
+            Thread.sleep(forTimeInterval: 1)
+            let card = idea(1, of: 3, in: app).frame
+            XCTAssertLessThanOrEqual(credits.frame.maxY, card.minY + 0.5)
+            XCTAssertLessThan(card.minY - credits.frame.maxY, 24, "right above the card")
             let picture = XCTAttachment(screenshot: app.screenshot())
             picture.name = "Credits-Low\(hasLargeText ? "-Large-Text" : "")"
             picture.lifetime = .keepAlways

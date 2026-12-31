@@ -88,9 +88,9 @@ final class WitlyAssistant {
          creationMemory: WitlyCreationMemory = .init(),
          ideaCounts: WitlyIdeaCounts = .init(),
          popular: WitlyPopular = .init(),
+         notificationCenter: NotificationCenter = .default,
          keptQuestions: WitlyKeptQuestions = .init(),
          askPatience: WitlyAskPatience = .init(),
-         notificationCenter: NotificationCenter = .default,
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened

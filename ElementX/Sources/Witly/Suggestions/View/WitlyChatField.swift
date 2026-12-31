@@ -210,6 +210,8 @@ struct WitlyFieldMascotButton: View {
     /// Among the buttons under the field, and not in it.
     var isInRow = false
     
+    @Environment(\.witlyMascot) private var mascot
+    
     private var state: WitlyMascotState {
         viewModel.fieldMascot
     }
@@ -224,7 +226,7 @@ struct WitlyFieldMascotButton: View {
                 .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(viewModel.fieldMascotLabel)
+            .accessibilityLabel(viewModel.fieldMascotLabel(mascot))
             .accessibilityValue(value)
             .accessibilityAction(.default, viewModel.fieldMascotTapped)
             .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)

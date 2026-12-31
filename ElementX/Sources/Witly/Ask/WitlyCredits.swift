@@ -22,6 +22,8 @@ final class WitlyCredits {
     /// What the pages about the balance say.
     private(set) var state = WitlyCreditsState.loading
     @ObservationIgnored private var isLoading = false
+    /// Set before it starts, as `isLoading` only is once it runs.
+    @ObservationIgnored private var loadForPages: Task<Void, Never>?
     
     @ObservationIgnored private let load: () async throws -> WitlyCreditsResponse
     @ObservationIgnored private let lowMemory: WitlyLowCreditsMemory
@@ -54,9 +56,18 @@ final class WitlyCredits {
     
     /// For every page that shows them. What is known stays right until something uses credits, and that loads them again.
     func loadIfNeeded() async {
+        // Two that appear together wait for the same answer.
+        if let loadForPages {
+            return await loadForPages.value
+        }
         guard !isLoading, [.loading, .unavailable].contains(state) else { return }
         // It goes on when the user leaves this page, as the next one may count on it.
-        await Task { await refresh() }.value
+        let load = Task {
+            await refresh()
+            loadForPages = nil
+        }
+        loadForPages = load
+        await load.value
     }
     
     /// Shows that it is asking again.

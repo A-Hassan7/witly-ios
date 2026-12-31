@@ -536,7 +536,7 @@ struct WitlyIdeasTests {
         #expect(state.ideas.map(\.place) == [1])
     }
     
-    @Test("A quiet line under the card doesn't cover the stickers", arguments: [WitlyIdeaCard.Note.failed, .outOfCredits, .nothing])
+    @Test("A quiet line under the card doesn't cover the stickers, and the one about credits is above it", arguments: [WitlyIdeaCard.Note.failed, .outOfCredits, .nothing])
     func stickersAboveNote(note: WitlyIdeaCard.Note) async throws {
         let viewModel = try await roundWithCard()
         let card = try #require(viewModel.ideaCard)
@@ -557,7 +557,7 @@ struct WitlyIdeasTests {
         card.roundEnded(with: note)
         try await waitUntil { card.rowHeights[.note, default: 0] > 20 }
         #expect(viewModel.isIdeaShowing)
-        let noteTop = try fieldTop - Int(#require(card.rowHeights[.note]))
+        let noteTop = try note == .outOfCredits ? fieldTop : fieldTop - Int(#require(card.rowHeights[.note]))
         try await waitUntil { abs(frontStickerEnd(in: window) - noteTop) <= 2 }
         
         card.clearNote()

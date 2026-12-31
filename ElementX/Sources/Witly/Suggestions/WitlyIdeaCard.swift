@@ -251,10 +251,11 @@ final class WitlyIdeaCard {
     
     /// Of the room, for the card and the moods.
     private func share(isOnSide: Bool) -> CGFloat? {
-        roomWithoutNote.map { roomWithoutNote in
-            let room = roomWithoutNote - noteHeight
-            return isOnSide ? room - Self.spaceAbove - Self.spaceBelow : room * 0.6
-        }
+        roomWithoutNote.map { share(of: $0 - noteHeight - (isLowCreditsLineThere ? lowCreditsHeight : 0), isOnSide: isOnSide) }
+    }
+    
+    private func share(of room: CGFloat, isOnSide: Bool) -> CGFloat {
+        isOnSide ? room - Self.spaceAbove - Self.spaceBelow : room * 0.6
     }
     
     /// Whether an idea could go into the field now. Without that there is no card, and nothing to say in its place either.
@@ -279,6 +280,23 @@ final class WitlyIdeaCard {
     
     /// "AI credits are running low", for a moment.
     private(set) var saysCreditsAreLow = false
+    /// Of that line, with the space around it. Set by `WitlyIdeaCardArea`, before it shows.
+    var lowCreditsHeight: CGFloat = 66
+    
+    /// Whether it has its place above the card now.
+    var isLowCreditsLineThere: Bool {
+        saysCreditsAreLow && hasRoomForLowCredits
+    }
+    
+    /// Nothing gives way to it: neither the card nor the row under it, and a note comes first.
+    var hasRoomForLowCredits: Bool {
+        guard note == nil else { return false }
+        guard let roomWithoutNote else { return true }
+        let room = roomWithoutNote - lowCreditsHeight
+        let leastWithRow = leastHeight + Self.moodsHeight
+        let hasRow = share(of: roomWithoutNote, isOnSide: isOnSide) >= leastWithRow
+        return room >= leastHeight + Self.spaceAbove + Self.spaceBelow && (!hasRow || share(of: room, isOnSide: isOnSide) >= leastWithRow)
+    }
     
     /// The card comes up, by itself or after a tap.
     @ObservationIgnored var onOpen: (() -> Void)?
@@ -496,11 +514,11 @@ final class WitlyIdeaCard {
     
     func sayCreditsAreLow() {
         lowCreditsTask?.cancel()
-        saysCreditsAreLow = true
+        animateLowCredits { saysCreditsAreLow = true }
         lowCreditsTask = Task { [weak self, lowCreditsStay] in
             try? await Task.sleep(for: lowCreditsStay)
             guard !Task.isCancelled else { return }
-            self?.saysCreditsAreLow = false
+            self?.putLowCreditsAway()
         }
     }
     
@@ -508,8 +526,13 @@ final class WitlyIdeaCard {
     func putLowCreditsAway() {
         lowCreditsTask?.cancel()
         if saysCreditsAreLow {
-            saysCreditsAreLow = false
+            animateLowCredits { saysCreditsAreLow = false }
         }
+    }
+    
+    /// The messages make room for the line.
+    private func animateLowCredits(_ change: () -> Void) {
+        WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2), change)
     }
     
     /// The user looks at another idea.
@@ -873,13 +896,14 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     /// For VoiceOver: what a tap on the mascot does.
-    var fieldMascotLabel: String {
+    /// - Parameter mascot: The one the user chose.
+    func fieldMascotLabel(_ mascot: WitlyMascot) -> String {
         if isDubShowing {
-            UntranslatedL10n.screenWitlyDubPutAway
+            UntranslatedL10n.screenWitlyDubPutAway(mascot.name)
         } else if idea != nil, ideaCard?.canGetRoom == false, ideaCard?.hasWaitingNote != true {
             UntranslatedL10n.screenWitlyIdeasMascot
         } else {
-            UntranslatedL10n.screenWitlyDubShow
+            UntranslatedL10n.screenWitlyDubShow(mascot.name)
         }
     }
     

@@ -23,19 +23,27 @@ struct WitlyIdeaCardArea: View {
     @State private var finger = WitlyFinger()
     
     var body: some View {
+        let isNoteAbove = card.note == .outOfCredits
         VStack(spacing: 0) {
+            if saysCreditsAreLow {
+                WitlyLowCreditsLine(onOpenCredits: viewModel.openCredits)
+                    .offset(y: WitlyIdeaCard.spaceBelow)
+                    .transition(.opacity)
+            }
+            if isNoteAbove {
+                noteRow
+                    // Its own space below isn't needed then. Its height stays the same, or whether the card fits would depend on the card.
+                    .offset(y: viewModel.isCardUp ? WitlyIdeaCard.spaceBelow : 0)
+            }
+            
             cardAndMoods
                 // Not around the line too, which would cover them.
                 .modifier(WitlyIdeaPeek(viewModel: viewModel))
             
             // Also under the card, when one more idea was asked for and there is none.
-            Group {
-                if let note = card.note, card.canTakeIdea, card.hasRoomForNote, !viewModel.isOff {
-                    WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
-                                  onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
-                }
+            if !isNoteAbove {
+                noteRow
             }
-            .witlyRowAboveCard(.note, card)
         }
         .background { ruler }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
@@ -53,11 +61,30 @@ struct WitlyIdeaCardArea: View {
                 AccessibilityNotification.Announcement(WitlyIdeaNote.text(note)).post()
             }
         }
+        .onChange(of: saysCreditsAreLow, initial: true) {
+            if saysCreditsAreLow {
+                AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasCreditsLow).post()
+            }
+        }
         .onChange(of: viewModel.isCardUp, initial: true) {
             if viewModel.isCardUp {
                 viewModel.cardIsThere()
             }
         }
+    }
+    
+    private var saysCreditsAreLow: Bool {
+        viewModel.isCardUp && card.isLowCreditsLineThere
+    }
+    
+    private var noteRow: some View {
+        Group {
+            if let note = card.note, card.canTakeIdea, card.hasRoomForNote, !viewModel.isOff {
+                WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
+                              onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
+            }
+        }
+        .witlyRowAboveCard(.note, card)
     }
     
     private var cardAndMoods: some View {
@@ -151,6 +178,10 @@ struct WitlyIdeaCardArea: View {
             WitlyIdeaCardLayout(maxHeight: nil) { WitlyIdeaWords(text: idea.text, lineLimit: 2, isNarrow: isNarrow) }
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.leastHeightBesideNote = ceil($0) }
+                .hidden()
+            WitlyLowCreditsLine { }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.lowCreditsHeight = ceil($0) }
                 .hidden()
         }
     }
@@ -252,7 +283,7 @@ struct WitlyKeptRoomLayout: Layout {
     }
 }
 
-/// One quiet line for somebody who asked for an idea and gets none.
+/// One quiet line for somebody who asked for an idea and gets none. That the credits are used up looks like the row under the card instead.
 struct WitlyIdeaNote: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -274,6 +305,19 @@ struct WitlyIdeaNote: View {
     }
     
     var body: some View {
+        Group {
+            if note == .outOfCredits {
+                WitlyCreditsLine(title: Self.text(note), message: UntranslatedL10n.screenWitlyCreateSheetNoCreditsMessage,
+                                 maxHeight: maxHeight, onOpenCredits: onOpenCredits)
+            } else {
+                quietLine
+            }
+        }
+        .dynamicTypeSize(textSize)
+        .onAppear { AccessibilityNotification.Announcement(Self.text(note)).post() }
+    }
+    
+    private var quietLine: some View {
         WitlyAtMostHigh(maxHeight: maxHeight) {
             ViewThatFits(in: .vertical) {
                 VStack(spacing: 0) {
@@ -290,38 +334,28 @@ struct WitlyIdeaNote: View {
             .padding(.top, Self.spaceAbove)
             .padding(.bottom, Self.hasButton(note) ? 0 : Self.spaceBelow)
         }
-        .dynamicTypeSize(textSize)
         // Part of the message field, and not of the chat as the card is.
         .background(WitlyTokens.Chat.paper)
-        .onAppear { AccessibilityNotification.Announcement(Self.text(note)).post() }
     }
     
     private var words: some View {
-        VStack(spacing: 0) {
-            Text(Self.text(note))
-                .foregroundStyle(note == .outOfCredits ? WitlyTokens.ink : WitlyTokens.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            if note == .outOfCredits {
-                Text(UntranslatedL10n.screenWitlyCreateSheetNoCreditsMessage)
-                    .foregroundStyle(WitlyTokens.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .font(WitlyTokens.Fonts.note)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+        Text(Self.text(note))
+            .foregroundStyle(WitlyTokens.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .font(WitlyTokens.Fonts.note)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
     }
     
     private var button: some View {
         Group {
             switch note {
-            case .nothing, .moodGone:
+            // The credits have a button of their own.
+            case .nothing, .moodGone, .outOfCredits:
                 EmptyView()
             case .failed:
                 WitlyTextButton(title: L10n.actionTryAgain, isSmall: true, action: onTryAgain)
-            case .outOfCredits:
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreditsAction, isSmall: true, action: onOpenCredits)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -340,6 +374,9 @@ struct WitlyIdeaNote: View {
     /// With one whole line of the text, and the button.
     static func leastHeight(for note: WitlyIdeaCard.Note, dynamicTypeSize: DynamicTypeSize, isOnSide: Bool) -> CGFloat {
         let line = ceil(lineHeight(textSize(dynamicTypeSize, isOnSide: isOnSide)))
+        if note == .outOfCredits {
+            return WitlyCreditsLine.spaceAround + 2 * WitlyCreditsLine.padding + line + max(WitlyTokens.tapSize, line)
+        }
         return spaceAbove + line + (hasButton(note) ? max(WitlyTokens.tapSize, line) : spaceBelow)
     }
     
@@ -349,11 +386,11 @@ struct WitlyIdeaNote: View {
     }
     
     private static func hasButton(_ note: WitlyIdeaCard.Note) -> Bool {
-        note == .failed || note == .outOfCredits
+        note == .failed
     }
     
     /// From one line of `WitlyTokens.Fonts.note` to the next.
-    private static func lineHeight(_ size: DynamicTypeSize) -> CGFloat {
+    static func lineHeight(_ size: DynamicTypeSize) -> CGFloat {
         UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: .init(preferredContentSizeCategory: .init(size))).witlyTextLine
     }
 }
@@ -399,46 +436,83 @@ struct WitlyDraftReplacedNotice: View {
     }
 }
 
-/// Once when the credits get low, and then once a day at most. `WitlyTopNotices` has it.
-struct WitlyCreditsAreLowNotice: View {
+/// That the AI credits run low, right above the idea card, or that they are used up: there as well, or in the place of the card without one.
+struct WitlyCreditsLine: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let title: String
+    var message: String?
+    /// Of all of it. The text scrolls when it is higher, and the button stays under it. Nil for as high as it needs.
+    var maxHeight: CGFloat?
     let onOpenCredits: () -> Void
     
+    /// Around it, also beside a card, so that its height never depends on that.
+    static let spaceAround = WitlyIdeaCard.spaceAbove + WitlyIdeaCard.spaceBelow
+    /// Above and below what is in it.
+    static let padding: CGFloat = 2
+    
     var body: some View {
-        // One below the other where large text has no room beside it.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                words.lineLimit(1)
-                button.lineLimit(1)
+        WitlyAtMostHigh(maxHeight: maxHeight) {
+            ViewThatFits(in: .vertical) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 0) {
+                        words
+                        button
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        words.padding(.vertical, 6)
+                        button
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    WitlyWholeLinesHigh(line: WitlyIdeaNote.lineHeight(dynamicTypeSize)) {
+                        WitlyWholeLinesScrollView(line: WitlyIdeaNote.lineHeight(dynamicTypeSize)) { words }
+                    }
+                    button
+                }
             }
-            VStack(spacing: 0) {
-                words
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 11)
-                button
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Self.padding)
+            .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 25)))
+            .padding(.horizontal, WitlyTokens.Space.chatEdge)
+            .padding(.top, WitlyIdeaCard.spaceAbove)
+            .padding(.bottom, WitlyIdeaCard.spaceBelow)
         }
-        .font(WitlyTokens.Fonts.heading)
-        .foregroundStyle(WitlyTokens.paper)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 2)
-        .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-        .padding(.horizontal, WitlyTokens.Space.screenEdge)
-        .onAppear { AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasCreditsLow).post() }
     }
     
     private var words: some View {
-        Text(UntranslatedL10n.screenWitlyIdeasCreditsLow)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note.weight(.semibold) : WitlyTokens.Fonts.heading)
+                .foregroundStyle(WitlyTokens.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityShowsLargeContentViewer { Text(title) }
     }
     
     private var button: some View {
-        Button(action: onOpenCredits) {
-            Text(UntranslatedL10n.screenWitlyCreditsAction)
-                .bold()
-                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        WitlyTextButton(title: UntranslatedL10n.screenWitlyCreditsAction, isSmall: true, action: onOpenCredits)
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+    }
+}
+
+/// The user's credits run low. It is there for a moment, so its text grows no further than leaves the card and the row their place.
+private struct WitlyLowCreditsLine: View {
+    let onOpenCredits: () -> Void
+    
+    var body: some View {
+        WitlyCreditsLine(title: UntranslatedL10n.screenWitlyIdeasCreditsLow, onOpenCredits: onOpenCredits)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -456,8 +530,7 @@ struct WitlyIdeaCardArea_Previews: PreviewProvider, TestablePreview {
             .padding()
             .previewLayout(.sizeThatFits)
             .previewDisplayName("One of several")
-        WitlyCreditsAreLowNotice { }
-            .padding()
+        WitlyLowCreditsLine { }
             .previewLayout(.sizeThatFits)
             .previewDisplayName("Credits are low")
         note(.nothing)

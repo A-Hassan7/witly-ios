@@ -30,6 +30,8 @@ class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
         case swipe
         /// The same with Reduce Motion.
         case swipeStill
+        /// The credits were used up after the replies were made, and the user has asked for one more.
+        case out
     }
     
     override class var name: String {
@@ -219,6 +221,17 @@ final class WitlyMadeUpDubOutScreen: WitlyMadeUpDubScreen {
     }
 }
 
+/// The replies that are there stay without credits.
+final class WitlyMadeUpDubOutRepliesScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubOutReplies"
+    }
+    
+    override var shown: Case {
+        .out
+    }
+}
+
 private struct WitlyMadeUpDubView: View {
     let shown: WitlyMadeUpDubScreen.Case
     @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
@@ -265,6 +278,17 @@ private struct WitlyMadeUpDubView: View {
             suggestions.openMoods()
             WitlyMadeUpServer.answers.withLock { $0["POST /suggestions"]?.isMissing = true }
             suggestions.generate()
+        case .out:
+            suggestions.openMoods()
+            WitlyMadeUpServer.answers.withLock {
+                $0["GET /ai/credits"] = #"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#
+            }
+            await suggestions.assistant.credits.refresh()
+            // Sooner it would be the second of two quick taps.
+            try? await Task.sleep(for: .seconds(1))
+            if let mood = suggestions.idea?.mood {
+                suggestions.moodTapped(mood)
+            }
         case .make:
             card.show(.make)
         case .hint:

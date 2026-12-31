@@ -58,6 +58,35 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
+    /// The replies that are there stay, with the line right above them.
+    func testWithoutCreditsButWithReplies() {
+        for isDark in [false, true] {
+            for textSize in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+                let app = open("dubOutReplies", isDark: isDark, textSize: textSize)
+                let credits = app.buttons["See credits"]
+                XCTAssertTrue(credits.waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 1)
+                let isLarge = textSize.hasSuffix("AccessibilityXXXL")
+                attach(app, "dubOutReplies-\(isDark ? "Dark" : "Light")\(isLarge ? "-Largest-Text" : "")")
+                // With the largest text the card can give way to the line.
+                guard !isLarge else { continue }
+                XCTAssertTrue(idea(1, in: app).exists)
+                XCTAssertLessThanOrEqual(credits.frame.maxY, idea(1, in: app).frame.minY + 0.5)
+                idea(1, in: app).swipeLeft()
+                XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+                XCTAssertTrue(credits.exists)
+            }
+        }
+    }
+    
+    func testNameOfTheMascot() {
+        let app = open("dub", mascot: "mochi1")
+        let mochi = app.buttons["Mochi, show reply ideas"]
+        XCTAssertTrue(mochi.waitForExistence(timeout: 20))
+        mochi.tap()
+        XCTAssertTrue(app.buttons["Put Mochi away"].waitForExistence(timeout: 10))
+    }
+    
     func testPutAway() {
         let app = open("dub")
         let dub = app.buttons["Dub, show reply ideas"]
@@ -248,11 +277,11 @@ final class WitlyDubUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH 'witly-idea-' AND identifier != 'witly-idea-peek'")).firstMatch
     }
     
-    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL", mascot: String = "dubB") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1", "WITLY_DARK": isDark ? "1" : "0"]
+                                 "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1", "WITLY_MASCOT": mascot, "WITLY_DARK": isDark ? "1" : "0"]
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app

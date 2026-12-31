@@ -475,7 +475,7 @@ struct WitlyMoodTests {
         card.rowHeights[.note] = 170
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
         viewModel.fieldMascotTapped()
         #expect(card.note == nil)
@@ -679,7 +679,7 @@ struct WitlyMoodTests {
         #expect(composer.context.composerFocused)
         #expect(card.hasWaitingNote)
         #expect(card.noteToSay == .outOfCredits)
-        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
         if isTyping {
             composer.context.plainComposerText = .init(string: "My own words, and more")
@@ -802,7 +802,7 @@ struct WitlyMoodTests {
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Reply ideas")
         viewModel.fieldMascotTapped()
         #expect(viewModel.isMascotMenuPresented)
     }
@@ -833,7 +833,7 @@ struct WitlyMoodTests {
         #expect(viewModel.fieldMascot == .idea)
         guard !comesBack else { return }
         
-        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         viewModel.fieldMascotTapped()
         #expect(viewModel.isIdeaShowing)
         #expect(composer.context.plainComposerText.string == (isTyping ? draft + " and more" : draft))
@@ -873,14 +873,14 @@ struct WitlyMoodTests {
         try await waitUntil { viewModel.state.phase == .ready }
         let draft = NSAttributedString(string: "Give me teh", attributes: [.link: URL(filePath: "/a")])
         composer.context.plainComposerText = draft
-        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
         viewModel.fieldMascotTapped()
         viewModel.ideaCard?.roomHeight = 300
         viewModel.cardIsThere()
         #expect(composer.context.plainComposerText == draft)
         #expect(viewModel.isIdeaShowing)
-        #expect(viewModel.fieldMascotLabel == "Put Dub away")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Put Dub away")
         
         // The keyboard corrects the last word as it goes.
         composer.context.plainComposerText = .init(string: "Give me the")
@@ -892,7 +892,7 @@ struct WitlyMoodTests {
         composer.context.composerFocused = true
         composer.context.plainComposerText = .init(string: "Give me the cape")
         #expect(!viewModel.isIdeaShowing)
-        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
     }
     
     @Test("Nothing is asked for in a chat that is only for reading by now, or where Witly was switched off", arguments: [true, false])
@@ -1561,6 +1561,66 @@ extension WitlyMoodTests {
         #expect(viewModel.ideaCard?.saysCreditsAreLow == true)
     }
     
+    @Test("While no card is up it isn't said, and once a tap brings the card it is")
+    func lowWithoutACard() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.isChatAtBottom = false
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!viewModel.isIdeaShowing)
+        #expect(!card.saysCreditsAreLow)
+        
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        viewModel.cardIsThere()
+        #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("The line about low credits takes its height from the card's room, and stays away where the card or the row would have to go")
+    func roomForLowCredits() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        card.leastHeight = 48
+        card.fieldHeight = 60
+        card.lowCreditsHeight = 66
+        card.roomHeight = 460
+        #expect(card.maxHeight(isOnSide: false) == 240)
+        card.sayCreditsAreLow()
+        #expect(card.isLowCreditsLineThere)
+        #expect(try abs(#require(card.maxHeight(isOnSide: false)) - 200.4) < 0.01)
+        
+        // The card and its row need 104, which is 60% of 173.4.
+        card.roomHeight = 60 + 66 + 174
+        #expect(card.isLowCreditsLineThere)
+        #expect(card.hasRoomForMoods(isOnSide: false))
+        card.roomHeight = 60 + 66 + 173
+        #expect(!card.isLowCreditsLineThere)
+        #expect(card.hasRoomForMoods(isOnSide: false))
+        // The row isn't there anyway, so only the card counts.
+        card.roomHeight = 60 + 66 + 66
+        #expect(!card.hasRoomForMoods(isOnSide: false))
+        #expect(card.isLowCreditsLineThere)
+        card.roomHeight = 60 + 66 + 65
+        #expect(!card.isLowCreditsLineThere)
+        #expect(viewModel.isIdeaShowing)
+        
+        card.roomHeight = 460
+        card.expectIdea()
+        card.roundEnded(with: .failed)
+        #expect(!card.isLowCreditsLineThere, "what there is to say to a tap comes first")
+    }
+    
+    @Test("VoiceOver says the name of the chosen mascot", arguments: [(.dub, "Dub"), (.bloom, "Bloom"), (.kit, "Kit"), (.mochi, "Mochi")] as [(WitlyMascot, String)])
+    func nameOfTheMascot(mascot: WitlyMascot, name: String) async throws {
+        let viewModel = try await finishedRound()
+        #expect(viewModel.fieldMascotLabel(mascot) == "Put \(name) away")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascotLabel(mascot) == "\(name), show reply ideas")
+    }
+    
     @Test("The balance is asked for only once the round has ended, as the server takes the credits just before that")
     func balanceAfterTheRound() async throws {
         MoodURLProtocol.server.repliesLosses = 1
@@ -1665,7 +1725,7 @@ extension WitlyMoodTests {
         #expect(viewModel.isThinkingShowing)
         #expect(viewModel.isCardThinking)
         #expect(viewModel.fieldMascot == .think)
-        #expect(viewModel.fieldMascotLabel == "Put Dub away")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Put Dub away")
         #expect(viewModel.ideaCard?.row == .makeAndSuggestions)
         
         try await waitUntil { viewModel.state.phase == .ready }
@@ -2076,7 +2136,7 @@ extension WitlyMoodTests {
         card.roomHeight = 60 + 18 + 120 + 145
         #expect(!viewModel.isIdeaShowing, "one line of the two would fit")
         #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.fieldMascotLabel == "Dub, show reply ideas")
+        #expect(viewModel.fieldMascotLabel(.dub) == "Dub, show reply ideas")
         
         card.roomHeight = 60 + 18 + 120 + 146
         #expect(viewModel.isIdeaShowing)
