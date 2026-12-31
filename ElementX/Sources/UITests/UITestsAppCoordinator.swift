@@ -306,7 +306,7 @@ class MockScreen: Identifiable {
             navigationStackCoordinator.setRootCoordinator(coordinator)
             return navigationStackCoordinator
         #if DEBUG
-        case .witlyDiagnosticsSignUp, .witlyDiagnosticsWhatsAppConnect:
+        case .witlyDiagnosticsNotSent, .witlyDiagnosticsSignUp, .witlyDiagnosticsWhatsAppConnect:
             return WitlyOnboardingDiagnosticsFixture.makeCoordinator(for: id)
         case .witlyMadeUp:
             return WitlyMadeUpScreen.startRequested(in: .init(navigationRootCoordinator: navigationRootCoordinator, windowManager: windowManager,

@@ -133,7 +133,7 @@ extension WitlyMadeUp {
                                          (text: "What time does the market open on Sunday?", answer: "At nine, and it’s busy from ten."),
                                          (text: "Did anyone find my blue scarf?", answer: "Yes, it’s at Priya’s.")]
     
-    private static var pastQuestions: [[String: String]] {
+    private static var pastQuestionRows: [[String: String]] {
         let older = olderQuestions.enumerated().map { index, question in
             ["id": "ask-older-\(index)", "title": question.text, "updated_at": Date.now.addingTimeInterval(-86400 * Double(index + 3)).formatted(.iso8601)]
         }
@@ -152,7 +152,7 @@ extension WitlyMadeUp {
             
             "POST /ask": #"{"stream_key": "made-up", "request_id": "ask-new"}"#,
             "GET /ai/stream/made-up": .init("event: answer\ndata: \(askAnswer)\n\n"),
-            "GET /ask/conversations": .init(json(["conversations": pastQuestions])),
+            "GET /ask/conversations": .init(json(["conversations": pastQuestionRows])),
             "GET /ask/conversations/ask-karaoke": .init("""
             {"entries": [{"type": "question", "text": "What did Priya say about karaoke?"},
                          {"type": "answer", "text": "It's on Friday [1], and Jonah has told everyone he's doing Bohemian Rhapsody [2].", "found": true,

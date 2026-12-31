@@ -2060,10 +2060,6 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Stopped
     internal static var screenWitlyPlatformsStopped: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_stopped") }
-    /// To remove %1$@, reconnect it first.
-    internal static func screenWitlyPlatformsStoppedFoot(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_stopped_foot", String(describing: p1))
-    }
     /// New messages aren’t arriving. Reconnect to resume.
     internal static var screenWitlyPlatformsStoppedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_stopped_message") }
     /// Connected apps

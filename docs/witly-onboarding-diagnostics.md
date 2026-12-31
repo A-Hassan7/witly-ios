@@ -12,6 +12,10 @@ sent unless the user taps **Share diagnostics** on a native alert for that speci
   There is no queue, no persistence and no background send.
 - If the send fails (offline, non-2xx) the alert says it was **not sent**; **Try again** resends the same
   event ID, so Sentry can deduplicate repeat submissions.
+- Every answer has one alert of its own, also when it comes at once and when a second try fails like the first.
+  SwiftUI opens an alert only when it has seen the last one close, so `WitlyDiagnosticsAlertState` closes it and
+  waits half a second before it opens the next. A new answer always counts as a new prompt (`step`).
+  Leaving the page closes the alert.
 - No alert for: invalid credentials/codes (4xx), form validation, user cancellation, or interim pairing
   responses (a refreshed `display_and_wait` code just updates the screen).
 - Instrumented: email/password sign-up and sign-in, email/phone OTP send and verify, OAuth provider
@@ -63,8 +67,8 @@ user/device info or Matrix IDs.
 ## UI tests
 
 `WitlyOnboardingDiagnosticsUITests` run the real sign-up and WhatsApp connect screens in the existing `UITests`
-scheme (DEBUG-only `UI_TESTS_SCREEN` fixtures `witlyDiagnosticsSignUp` and `witlyDiagnosticsWhatsAppConnect`,
-in `ElementX/Sources/UITests/WitlyOnboardingDiagnosticsFixture.swift`). Nothing reaches the network or Sentry:
+scheme (DEBUG-only `UI_TESTS_SCREEN` fixtures `witlyDiagnosticsSignUp`, `witlyDiagnosticsWhatsAppConnect` and
+`witlyDiagnosticsNotSent`, in `ElementX/Sources/UITests/WitlyOnboardingDiagnosticsFixture.swift`). Nothing reaches the network or Sentry:
 
 - Sign-up: a `URLProtocol` returns a synthetic 503 to the auth service for the normal email/password form.
 - Connect: the view model's injectable bridge-prepare closure throws a synthetic failure.
@@ -74,6 +78,8 @@ in `ElementX/Sources/UITests/WitlyOnboardingDiagnosticsFixture.swift`). Nothing 
 
 Each test asserts: the failure keeps its inline error; **Not now** sends zero; a repeat failure and **Share
 diagnostics** sends exactly one report with the allowlisted fields; and the screen stays usable afterwards.
+A third test refuses the report twice at once and accepts it after two seconds: "not sent", "not sent" again, then
+"sent", each once.
 Not covered: native crashes, live Sentry delivery, or the other onboarding stages. The diagnostics unit suite
 separately checks the HTTPS transport with mocked responses.
 

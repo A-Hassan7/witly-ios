@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class WitlyFieldNamesUITests: XCTestCase {
     func testProfile() {
-        assertFields(["Display name"], on: "profile")
+        assertFields(["Display name"], on: "profile", isBelowItsName: true)
     }
     
     func testReportAProblem() {
@@ -19,7 +19,7 @@ final class WitlyFieldNamesUITests: XCTestCase {
     }
     
     func testGroupDetails() {
-        assertFields(["Name", "Topic"], on: "groupDetails")
+        assertFields(["Name", "Topic"], on: "groupDetails", isBelowItsName: true)
     }
     
     func testYourRules() {
@@ -37,7 +37,7 @@ final class WitlyFieldNamesUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private func assertFields(_ names: [String], on screen: String, isSecure: Bool = false) {
+    private func assertFields(_ names: [String], on screen: String, isSecure: Bool = false, isBelowItsName: Bool = false) {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
         app.launch()
@@ -47,6 +47,9 @@ final class WitlyFieldNamesUITests: XCTestCase {
             let kinds = isSecure ? [app.secureTextFields] : [app.textFields, app.textViews]
             let fields = kinds.map { $0[name].firstMatch }
             XCTAssertTrue(fields.contains { $0.waitForExistence(timeout: 5) }, "No field called \(name) on \(screen).")
+            if isBelowItsName {
+                XCTAssertFalse(app.staticTexts[name].exists, "VoiceOver meets \(name) twice on \(screen).")
+            }
         }
     }
 }

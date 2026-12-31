@@ -58,6 +58,15 @@ nonisolated struct SupabaseAuthError: Error, Sendable {
         guard let errorCode else { return false }
         return ["session_not_found", "refresh_token_not_found", "refresh_token_already_used"].contains(errorCode)
     }
+    
+    /// Whether a password or a code was looked at and is wrong, as opposed to a fault or too many attempts.
+    ///
+    /// A blocked account counts too: GoTrue says so before it looks at the password, so other words would tell anyone that the email
+    /// has an account. `validation_failed` is the answer to an empty code. Older answers have no code, only the 400.
+    var refusesPasswordOrCode: Bool {
+        guard let errorCode else { return status == 400 }
+        return ["invalid_credentials", "otp_expired", "user_banned", "validation_failed"].contains(errorCode)
+    }
 }
 
 /// Result of an email + password sign-up attempt. See `SupabaseAuthService.signUpWithPassword`.
