@@ -20,7 +20,8 @@ targets:
     info:
       path: Info.plist
       properties:
-        # Witly Dev has calls and QR codes (WitlyDevOnly.swift). The list is added to the one in ElementX/SupportingFiles/target.yml.
+        # Witly Dev has calls and QR codes (WitlyDevOnly.swift). Both lists are added to those in ElementX/SupportingFiles/target.yml.
+        NSUserActivityTypes: [INStartCallIntent]
         UIBackgroundModes: [voip]
         NSCameraUsageDescription: Lets you take photos and videos, join video calls and scan QR codes.
         NSMicrophoneUsageDescription: Lets you record voice messages, film videos with sound and join calls.

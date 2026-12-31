@@ -45,7 +45,6 @@ struct WitlyLocationSharingTests {
         let modes = try #require(Bundle.app.infoDictionary?["UIBackgroundModes"] as? [String])
         #expect(modes.contains("audio"))
         #expect(!modes.contains("location"))
-        #expect(!modes.contains("voip"), "Only Witly Dev has calls, see WitlyDevOnly.")
     }
     
     @Test

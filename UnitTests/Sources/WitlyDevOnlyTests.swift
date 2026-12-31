@@ -5,6 +5,7 @@
 
 #if DEBUG
 @testable import ElementX
+import Foundation
 import Testing
 
 /// The tests run in the normal app, without `WITLY_DEV`. What Witly Dev has is asked for here.
@@ -62,6 +63,13 @@ struct WitlyDevOnlyTests {
     @Test("Nor from the row of a call in a chat, nor from the Phone app")
     func elsewhere() {
         #expect(!WitlyDevOnly.showsCalls)
+    }
+    
+    @Test("iOS isn't told of any, and what else is declared stays")
+    func declarations() throws {
+        let info = try #require(Bundle.app.infoDictionary)
+        #expect(info["UIBackgroundModes"] as? [String] == ["audio", "fetch", "processing"])
+        #expect(info["NSUserActivityTypes"] as? [String] == ["INSendMessageIntent"])
     }
     
     @Test("No chat in a list has the sign of a call, and nothing else about it changes", arguments: [CallIntent.audio, .video])

@@ -98,9 +98,9 @@ targets:
         WitlyAPIBase: $(WITLY_API_BASE)
         WitlySupabaseURL: $(WITLY_SUPABASE_URL)
         WitlySupabaseKey: $(WITLY_SUPABASE_KEY)
+        # No "INStartCallIntent": only Witly Dev has calls, and adds it.
         NSUserActivityTypes: [
-          INSendMessageIntent,
-          INStartCallIntent,
+          INSendMessageIntent
         ]
         # These two count in every language, and Witly Dev has its own (Components/Variants/WitlyDev/witly-dev.yml).
         NSCameraUsageDescription: Lets you take photos and videos to send, and pictures for your profile and groups.

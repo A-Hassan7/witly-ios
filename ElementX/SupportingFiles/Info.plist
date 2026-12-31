@@ -78,7 +78,6 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>
-		<string>INStartCallIntent</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
