@@ -53,6 +53,9 @@ final class WitlyRoomTimelineWatcher {
     var onNewInboundMessage: (() -> Void)?
     /// Fires when a message of the user becomes the last one.
     var onNewOwnMessage: (() -> Void)?
+    /// Fires when the user's message is the last one, and one from someone else before it never was: both came at once, as when the
+    /// user answered on another device. Again with each update until Witly had its turn.
+    var onMissedMessage: (() -> Void)?
     
     init(roomID: String, timelineController: TimelineControllerProtocol, answered: WitlyAnsweredMessages,
          debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
@@ -78,6 +81,21 @@ final class WitlyRoomTimelineWatcher {
     /// A message that Witly didn't have its turn with yet, also one that has not come in as an update.
     var hasUnansweredMessage: Bool {
         newestInboundDate > latestInboundDate
+    }
+    
+    /// Whether the timeline has the end of the chat, so that a new message would be in it.
+    var isLive: Bool {
+        timelineController.timelineKind == .live
+    }
+    
+    /// Of the user's messages. `distantPast` without any.
+    var newestOwnDate: Date {
+        timelineController.timelineItems.lazy
+            .filter { !($0 is StateRoomTimelineItem) }
+            .compactMap { $0 as? EventBasedTimelineItemProtocol }
+            .filter(\.isOutgoing)
+            .map(\.timestamp)
+            .reduce(latestOwn?.date ?? .distantPast, max)
     }
     
     /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet, and
@@ -155,6 +173,9 @@ final class WitlyRoomTimelineWatcher {
             if latestOwn.map({ $0.id != newest.id.uniqueID && $0.date < newest.timestamp }) ?? true {
                 latestOwn = (newest.id.uniqueID, newest.timestamp)
                 onNewOwnMessage?()
+            }
+            if hasUnansweredMessage {
+                onMissedMessage?()
             }
             guard debounceTask != nil else { return }
             // The user replied before Witly fired — the pending suggestion round is moot.
