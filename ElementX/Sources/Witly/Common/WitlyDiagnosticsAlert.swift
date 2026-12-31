@@ -6,12 +6,39 @@
 import SwiftUI
 
 extension View {
-    /// Native alert offering to share one diagnostics report. Buttons own all state changes, so the
-    /// presentation binding never writes back (which would otherwise discard the draft mid-send).
+    /// Native alert offering to share one diagnostics report. Buttons own all changes of the report: closing
+    /// the alert alone never discards the draft.
     func witlyDiagnosticsAlert(prompt: WitlyDiagnosticsPrompt?,
                                share: @escaping () -> Void,
                                dismiss: @escaping () -> Void) -> some View {
         modifier(WitlyDiagnosticsAlert(prompt: prompt, share: share, dismiss: dismiss))
+    }
+}
+
+/// Which alert is open. SwiftUI only opens one when `isPresented` turns from `false` to `true`. A report can be on its way and
+/// answered before SwiftUI draws again, so the answer needs its own way through `false`, or its alert never shows.
+@Observable
+final class WitlyDiagnosticsAlertState {
+    var isPresented = false
+    /// Stays until the next alert, so that the words don't change while an alert closes.
+    private(set) var prompt: WitlyDiagnosticsPrompt?
+    private let pause: Duration
+    
+    init(pause: Duration = .milliseconds(500)) {
+        self.pause = pause
+    }
+    
+    /// Runs once for every new prompt. A newer one cancels it.
+    func show(_ prompt: WitlyDiagnosticsPrompt?) async {
+        isPresented = false
+        guard let prompt, prompt.phase != .sending else { return }
+        
+        if self.prompt != nil { // UIKit opens no alert while the last one closes.
+            try? await Task.sleep(for: pause)
+        }
+        guard !Task.isCancelled else { return }
+        self.prompt = prompt
+        isPresented = true
     }
 }
 
@@ -20,13 +47,11 @@ private struct WitlyDiagnosticsAlert: ViewModifier {
     let share: () -> Void
     let dismiss: () -> Void
     
-    private var isPresented: Binding<Bool> {
-        Binding(get: { prompt != nil && prompt?.phase != .sending }, set: { _ in })
-    }
+    @State private var alert = WitlyDiagnosticsAlertState()
     
     func body(content: Content) -> some View {
-        content.alert(title, isPresented: isPresented) {
-            switch prompt?.phase {
+        content.alert(title, isPresented: $alert.isPresented) {
+            switch alert.prompt?.phase {
             case .offer:
                 Button(UntranslatedL10n.screenWitlyDiagnosticsShare, action: share)
                 Button(L10n.actionNotNow, role: .cancel, action: dismiss)
@@ -39,10 +64,13 @@ private struct WitlyDiagnosticsAlert: ViewModifier {
         } message: {
             Text(message)
         }
+        .task(id: prompt) { await alert.show(prompt) }
+        // The task doesn't run on a page that was left, so an alert that opened during a back swipe would stay.
+        .onDisappear { alert.isPresented = false }
     }
     
     private var title: String {
-        switch prompt?.phase {
+        switch alert.prompt?.phase {
         case .notSent: UntranslatedL10n.screenWitlyDiagnosticsNotSentTitle
         case .sent: UntranslatedL10n.screenWitlyDiagnosticsSentTitle
         default: UntranslatedL10n.screenWitlyDiagnosticsOfferTitle
@@ -50,7 +78,7 @@ private struct WitlyDiagnosticsAlert: ViewModifier {
     }
     
     private var message: String {
-        switch prompt?.phase {
+        switch alert.prompt?.phase {
         case .notSent: UntranslatedL10n.screenWitlyDiagnosticsNotSentMessage
         case .sent: UntranslatedL10n.screenWitlyDiagnosticsSentMessage
         default: UntranslatedL10n.screenWitlyDiagnosticsOfferMessage

@@ -49,6 +49,11 @@ final class WitlyChatSearch {
         !isShown && isSelected() && !isChatOpen()
     }
     
+    /// Whether another tab is in front and the search hasn't ended yet.
+    var isLeft: Bool {
+        isShown && !isSelected() && !isChatOpen()
+    }
+    
     /// Whether the chats are those for the words in the field, or still those from before.
     @ObservationIgnored let answer: WitlyChatSearchAnswer
     
@@ -132,10 +137,30 @@ final class WitlyChatSearch {
         }
     }
     
-    /// The chat that was opened from here is gone.
+    /// Ends the search from now on as soon as another tab is in front. `onDisappear` alone isn't enough: when something
+    /// covers the whole app first, such as the lock, it comes only then, while the search is still the selected tab.
+    func endWhenLeft() {
+        withObservationTracking {
+            _ = isLeft
+        } onChange: { [weak self] in // Weak here too, as the search itself keeps this until then.
+            // Called right before the change.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if isLeft {
+                    forget()
+                }
+                endWhenLeft()
+            }
+        }
+    }
+    
+    /// The chat that was opened from here is gone. It can also end by itself while another tab is in front, and the search with it.
     func chatClosed() {
         chatClosedAt = .now
         hasGivenUpCursor = false
+        if isLeft {
+            forget()
+        }
     }
     
     /// Asked when the field gets the cursor. After a chat the system puts it back by itself, but never after a touch on the field, and
@@ -229,6 +254,7 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
          onAskWitly: @escaping (_ question: String) -> Void, onCancel: @escaping () -> Void) {
         search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
                                  hidesInviteAvatars: hidesInviteAvatars, requests: requests, isChatOpen: isChatOpen, isSelected: isSelected)
+        search.endWhenLeft()
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
         self.onAskWitly = onAskWitly

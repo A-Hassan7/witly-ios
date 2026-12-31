@@ -9,8 +9,6 @@ import SwiftUI
 /// The Witly bottom sheet (product-spec §7.3): the deeper, deliberate control surface behind the ✨
 /// button, distinct from the always-visible carousel above the composer. Presented as a native sheet
 /// from `WitlySuggestionsBarContainer` — see `PATCHES.md` for why no new core seam was needed.
-///
-/// Suggestions, Ask Witly and Settings (response-style controls) work; Wits is a placeholder.
 struct WitlyPanelView: View {
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     @State private var detent = PresentationDetent.medium
@@ -67,7 +65,7 @@ struct WitlyPanelView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            // Four titles share the width. As in a tab bar, holding one shows it large instead.
+            // The titles share the width. As in a tab bar, holding one shows it large instead.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(viewModel.panelTab == tab ? WitlyBrand.colorScheme.accentText : Color.compound.textSecondary)
             .frame(maxWidth: .infinity)
@@ -99,10 +97,6 @@ struct WitlyPanelView: View {
                 WitlyAskView(conversation: conversation, assistant: viewModel.assistant, room: viewModel.room,
                              mediaProvider: viewModel.mediaProvider)
             }
-        case .wits:
-            WitlyPanelPlaceholderView(title: "Wits",
-                                      message: "Browse and manage Witly personas. Coming soon.",
-                                      systemImage: "person.2")
         case .settings:
             WitlyStyleControlsView(viewModel: viewModel)
         }
@@ -124,33 +118,6 @@ private struct WitlyPanelAskButtons: View {
             }
             WitlyAskHistoryButton(conversation: conversation, assistant: assistant, style: .pill)
         }
-    }
-}
-
-/// A reusable "not built yet" shell for panel tabs out of scope this pass, so the tab strip is real
-/// and navigable without pretending the feature exists.
-struct WitlyPanelPlaceholderView: View {
-    let title: String
-    let message: String
-    let systemImage: String
-    
-    var body: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: systemImage)
-                .font(.system(size: 32))
-                .foregroundStyle(.compound.iconSecondary)
-            Text(title)
-                .font(.compound.headingSMSemibold)
-                .foregroundStyle(.compound.textPrimary)
-            Text(message)
-                .font(.compound.bodyMD)
-                .foregroundStyle(.compound.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
