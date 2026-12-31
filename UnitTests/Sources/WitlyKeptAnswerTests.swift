@@ -82,6 +82,66 @@ struct WitlyKeptAnswerTests {
         #expect(service.asked == 1)
     }
     
+    /// The same before the server has taken the question. It can be charged by then.
+    @Test
+    func aQuestionThatWasLeftBeforeTheServerTookItGetsItsAnswer() async throws {
+        service.holdsReplies = true
+        let conversation = makeAssistant().conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 }
+        conversation.startOver()
+        #expect(!conversation.isAnswering)
+        #expect(kept.questions.isEmpty)
+        
+        service.takeQuestions()
+        try await waitUntil { service.readKeys == ["key-1"] }
+        #expect(kept.questions.first?.question == question)
+        #expect(conversation.isEmpty)
+        service.answer(with: .preview)
+        try await waitUntil { kept.questions.isEmpty }
+        #expect(history.saved.first?.entries.map(\.type) == ["question", "answer"])
+        #expect(service.asked == 1)
+    }
+    
+    @Test
+    func aRefusalOfAQuestionThatWasLeftChangesNothing() async throws {
+        service.holdsReplies = true
+        let conversation = makeAssistant().conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 }
+        conversation.startOver()
+        conversation.ask("And Priya?")
+        try await waitUntil { service.asked == 2 }
+        service.refuseFirst(with: .busy)
+        try await Task.sleep(for: .milliseconds(50))
+        
+        #expect(conversation.isAnswering)
+        #expect(conversation.entries.count == 2)
+    }
+    
+    /// It is opened again before the server has taken it.
+    @Test
+    func aQuestionThatWasLeftCanBeOpenedAtOnce() async throws {
+        service.holdsReplies = true
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 && history.saved.count == 1 }
+        conversation.startOver()
+        let past = try #require(history.saved.first?.conversation)
+        let opening = Task { try await assistant.open(past, in: conversation) }
+        try await Task.sleep(for: .milliseconds(20))
+        service.takeQuestions()
+        try await opening.value
+        
+        #expect(conversation.isAnswering)
+        try await waitUntil { service.readKeys.isEmpty == false }
+        try await Task.sleep(for: .milliseconds(20))
+        service.answer(with: .preview)
+        try await waitUntil { kept.questions.isEmpty }
+        guard case .answer(.preview) = conversation.entries.last?.content else { throw TestError.unexpected }
+    }
+    
     // MARK: - After the app was closed
     
     @Test
@@ -166,6 +226,49 @@ struct WitlyKeptAnswerTests {
         #expect(history.saved.first?.entries.count == 2)
     }
     
+    /// Two pages, of which one waits. Opening the question in the other fails.
+    @Test
+    func onlyThePageReadsWhileItWaits() async throws {
+        let assistant = makeAssistant()
+        assistant.conversation(for: .inbox).ask(question)
+        try await waitUntil { kept.questions.count == 1 && history.saved.count == 1 }
+        let past = try #require(history.saved.first?.conversation)
+        history.isBroken = true
+        await #expect(throws: (any Error).self) {
+            try await assistant.open(past, in: assistant.conversation(for: .room(id: "!sam:example.com")))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        
+        #expect(service.readKeys.isEmpty)
+        #expect(assistant.conversation(for: .inbox).isAnswering)
+    }
+    
+    @Test
+    func aConversationThatWasDeletedElsewhereIsNotTriedAgain() async throws {
+        kept.keep(keptQuestion())
+        let gone = GoneHistoryService()
+        makeAssistant(history: gone)
+        try await waitUntil { service.readKeys.count == 1 }
+        service.answer(with: .preview)
+        try await waitUntil { kept.questions.isEmpty }
+        #expect(gone.loads == 1)
+        #expect(gone.saves == 0)
+    }
+    
+    /// Such as at a sign-out, between loading the conversation and saving it.
+    @Test
+    func anAnswerThatIsNotKeptAnyMoreIsNotSaved() async throws {
+        kept.keep(keptQuestion())
+        let gone = GoneHistoryService(status: 404)
+        gone.whileLoading = { [kept] in kept.remove { _ in true } }
+        makeAssistant(history: gone)
+        try await waitUntil { service.readKeys.count == 1 }
+        service.answer(with: .preview)
+        try await waitUntil { gone.loads == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(gone.saves == 0)
+    }
+    
     // MARK: - Nothing comes back
     
     @Test(arguments: Ending.allCases)
@@ -182,7 +285,8 @@ struct WitlyKeptAnswerTests {
         #expect(history.saved.allSatisfy { $0.entries.map(\.type) == ["question"] })
     }
     
-    @Test(arguments: [Ending.deleted, .allDeleted, .forgotten])
+    /// Also for a chat that was switched off on another device: a late answer to any question could say something from it.
+    @Test(arguments: Ending.allCases)
     func theKeyGoesWithTheQuestionOnThePage(ending: Ending) async throws {
         let assistant = makeAssistant()
         let conversation = assistant.conversation(for: .inbox)
@@ -193,14 +297,93 @@ struct WitlyKeptAnswerTests {
         #expect(kept.questions.isEmpty)
         #expect(conversation.isEmpty)
         #expect(service.readKeys.isEmpty, "Nothing goes on reading it")
+        
+        service.answer(with: .preview)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(conversation.isEmpty)
+        #expect(history.saved.allSatisfy { $0.entries.map(\.type) == ["question"] })
+    }
+    
+    /// The page of the chat itself, and one that only has words in its field.
+    @Test
+    func aChatThatIsSwitchedOffElsewhereClosesItsPage() async throws {
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .room(id: "!sam:example.com"))
+        let draft = assistant.conversation(for: .inbox)
+        draft.text = "Who is in?"
+        conversation.ask(question)
+        try await waitUntil { kept.questions.count == 1 }
+        
+        assistant.knows.loader.chatsOff.changed("!sam:example.com", isOff: true)
+        service.answer(with: .preview)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(conversation.isEmpty)
+        #expect(kept.questions.isEmpty)
+        #expect(draft.text == "Who is in?")
+        #expect(history.saved.allSatisfy { $0.entries.map(\.type) == ["question"] })
     }
     
     @Test
-    func aQuestionFromAnotherChatStaysWhenOneIsSwitchedOff() {
-        kept.keep(keptQuestion(roomID: "!priya:example.com"))
+    func aChatThatWasOffBeforeOrIsOnAgainEndsNothing() async throws {
         let assistant = makeAssistant()
-        assistant.knows.loader.chatsOff.changed("!sam:example.com", isOff: true)
+        let chatsOff = assistant.knows.loader.chatsOff
+        chatsOff.changed("!sam:example.com", isOff: true)
+        assistant.conversation(for: .inbox).ask(question)
+        try await waitUntil { kept.questions.count == 1 }
+        
+        chatsOff.changed("!sam:example.com", isOff: true)
+        chatsOff.changed("!sam:example.com", isOff: false)
         #expect(kept.questions.count == 1)
+        #expect(assistant.conversation(for: .inbox).isAnswering)
+    }
+    
+    /// The app was closed while a chat was switched off on another device.
+    @Test
+    func theListOfChatsOffIsLoadedBeforeAnAnswerIsRead() async throws {
+        kept.keep(keptQuestion())
+        let context = ForgetService()
+        context.off = ["!sam:example.com"]
+        makeAssistant(knows: WitlyKnows(lock: WitlyKnows.inert().lock,
+                                        loader: WitlyKnowsLoader(service: context, directory: WitlyPreviewKnowsDirectory())))
+        try await waitUntil { kept.questions.isEmpty }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(service.readKeys.isEmpty)
+    }
+    
+    /// Before the server has taken the question.
+    @Test(arguments: Ending.allCases)
+    func aQuestionThatIsOnItsWayGoesToo(ending: Ending) async throws {
+        service.holdsReplies = true
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 && history.saved.count == 1 }
+        conversation.startOver()
+        
+        try await end(ending, in: assistant)
+        service.takeQuestions()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(kept.questions.isEmpty)
+        #expect(service.readKeys.isEmpty)
+    }
+    
+    @Test
+    func aSignOutEndsTheReading() async throws {
+        let keychain = Keychain(service: "tests.\(UUID().uuidString)")
+        let userID = "@\(UUID().uuidString):example.com"
+        let stored = WitlyKeptQuestions(userID: userID, keychain: keychain)
+        stored.keep(keptQuestion())
+        try await saveQuestion()
+        let assistant = makeAssistant(kept: stored)
+        try await waitUntil { service.readKeys.count == 1 }
+        assistant.conversation(for: .inbox).ask("And Priya?")
+        try await waitUntil { stored.questions.count == 2 }
+        
+        WitlyKeptQuestions.remove(userID: userID, from: keychain)
+        service.answer(with: .preview)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(assistant.conversation(for: .inbox).isEmpty)
+        #expect(history.saved.allSatisfy { $0.entries.map(\.type) == ["question"] })
     }
     
     enum Ending: CaseIterable {
@@ -272,9 +455,11 @@ struct WitlyKeptAnswerTests {
     // MARK: - Helpers
     
     @discardableResult
-    private func makeAssistant() -> WitlyAssistant {
-        let assistant = WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(), historyService: history,
-                                       loadCredits: { throw CancellationError() }, sources: WitlyPreviewSourceLoader(), keptQuestions: kept,
+    private func makeAssistant(history: WitlyAskHistoryServiceProtocol? = nil, knows: WitlyKnows = .inert(),
+                               kept: WitlyKeptQuestions? = nil) -> WitlyAssistant {
+        let assistant = WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(), historyService: history ?? self.history,
+                                       loadCredits: { throw CancellationError() }, sources: WitlyPreviewSourceLoader(), knows: knows,
+                                       keptQuestions: kept ?? self.kept,
                                        askPatience: .init(firstDelay: .milliseconds(5)))
         app.assistant = assistant
         return assistant
@@ -448,12 +633,19 @@ struct WitlyAskReconnectingTests {
 private final class WaitingAskService: WitlyAskServiceProtocol {
     private(set) var asked = 0
     private(set) var readKeys: [String] = []
+    /// Questions wait for `takeQuestions()`.
+    var holdsReplies = false
+    private var held: [(key: String, continuation: AsyncThrowingStream<WitlyAskEvent, Error>.Continuation)] = []
     private var waiting: [AsyncThrowingStream<WitlyAskEvent, Error>.Continuation] = []
     
     nonisolated func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             Task { @MainActor in
                 asked += 1
+                guard !holdsReplies else {
+                    held.append(("key-\(asked)", continuation))
+                    return
+                }
                 continuation.yield(.taken(.init(streamKey: "key-\(asked)")))
                 waiting.append(continuation)
             }
@@ -469,6 +661,18 @@ private final class WaitingAskService: WitlyAskServiceProtocol {
         }
     }
     
+    func takeQuestions() {
+        for (key, continuation) in held {
+            continuation.yield(.taken(.init(streamKey: key)))
+            waiting.append(continuation)
+        }
+        held = []
+    }
+    
+    func refuseFirst(with error: WitlyAskError) {
+        held.removeFirst().continuation.finish(throwing: error)
+    }
+    
     func answer(with answer: WitlyAskAnswer) {
         for continuation in waiting {
             continuation.yield(.answer(answer))
@@ -482,6 +686,39 @@ private final class WaitingAskService: WitlyAskServiceProtocol {
         waiting = []
     }
 }
+
+/// Has no conversation, and says so with a status.
+@MainActor
+private final class GoneHistoryService {
+    private(set) var loads = 0
+    private(set) var saves = 0
+    var whileLoading: () -> Void = { }
+    private let status: Int
+    
+    init(status: Int = 410) {
+        self.status = status
+    }
+    
+    func conversations(roomID: String?, before: String?) async throws -> WitlyAskHistoryPage {
+        .init(conversations: [])
+    }
+    
+    func entries(id: String) async throws -> [WitlyAskSavedEntry] {
+        loads += 1
+        whileLoading()
+        throw AGChatAPIError(status: status, detail: "")
+    }
+    
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+        saves += 1
+    }
+    
+    func delete(id: String) async throws { }
+    func deleteAll() async throws { }
+}
+
+/// Apart from the class, which would leave the main actor otherwise.
+extension GoneHistoryService: WitlyAskHistoryServiceProtocol { }
 
 private enum TestError: Error {
     case unexpected

@@ -121,9 +121,17 @@ final class WitlyAssistant {
             .sink { [credits] _ in Task { await credits.refresh() } }
             .store(in: &cancellables)
         knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
-        knows.loader.chatsOff.onChange = { [weak self] in self?.dropQuestionsOfChatsOff() }
-        dropQuestionsOfChatsOff()
-        kept.questions.forEach(reader.read)
+        knows.loader.chatsOff.onSwitchedOff = { [weak self] in self?.chatWasSwitchedOff() }
+        kept.onClosed = { [weak self] in self?.forget(id: nil) }
+        kept.remove { $0.roomID.map(knows.loader.chatsOff.isOff) ?? false }
+        if !kept.questions.isEmpty {
+            Task { [weak self] in
+                // Before any answer is read: a chat may have been switched off on another device since.
+                await knows.loader.chatsOff.load()
+                guard let self else { return }
+                kept.questions.forEach(readUnlessShown)
+            }
+        }
     }
     
     convenience init(userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol) {
@@ -165,7 +173,8 @@ final class WitlyAssistant {
             return conversation
         }
         let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area, kept: kept)
-        conversation.onLeft = { [weak self] in self?.reader.read($0) }
+        conversation.onLeft = { [weak self] in self?.readUnlessShown($0) }
+        conversation.onLeftWhileAsking = { [weak self] in self?.reader.finish($1, in: $0) }
         conversations[scope] = conversation
         return conversation
     }
@@ -202,17 +211,22 @@ final class WitlyAssistant {
     func open(_ past: WitlyAskPastConversation, in conversation: WitlyAskConversation) async throws {
         guard conversation.id != past.id else { return }
         // From here on this conversation waits for its answer, if one is still to come.
+        await reader.waitUntilAsked(past.id)
         reader.stop(past.id)
+        if kept.question(in: past.id) != nil {
+            await knows.loader.chatsOff.load()
+        }
         await history.waitForSaves()
         let entries: [WitlyAskSavedEntry]
         do {
             entries = try await history.service.entries(id: past.id)
         } catch {
-            kept.question(in: past.id).map(reader.read)
+            kept.question(in: past.id).map(readUnlessShown)
             throw error
         }
         // In two places at once, the older version could be saved over the newer one.
-        close { $0.id == past.id }
+        conversations.values.filter { $0.id == past.id }.forEach { $0.startOver() }
+        await reader.waitUntilAsked(past.id)
         reader.stop(past.id)
         conversation.open(id: past.id, roomID: past.roomID, entries: entries)
     }
@@ -234,24 +248,29 @@ final class WitlyAssistant {
         _ = try? await history.service.conversations(roomID: nil, before: nil)
     }
     
-    private func close(where isClosed: (WitlyAskConversation) -> Bool) {
-        conversations.values.filter(isClosed).forEach { $0.startOver() }
+    /// A page that waits for the answer reads it itself. If both did, each would save the conversation.
+    private func readUnlessShown(_ question: WitlyKeptQuestion) {
+        guard !conversations.values.contains(where: { $0.id == question.conversationID }) else { return }
+        reader.read(question)
     }
     
-    /// Also for answers that are still to come. Nil for all conversations.
+    /// Also the answers that are still to come. Nil for all conversations.
     private func forget(id: String?) {
-        dropQuestions { id == nil || $0.conversationID == id }
-        close { id == nil || $0.id == id }
+        if let id {
+            reader.stop(id)
+        } else {
+            reader.stopAll()
+        }
+        kept.remove { id == nil || $0.conversationID == id }
+        conversations.values.filter { id == nil || $0.id == id }.forEach { $0.forget() }
     }
     
-    /// Witly can have been switched off on another device as well.
-    private func dropQuestionsOfChatsOff() {
-        dropQuestions { $0.roomID.map(knows.loader.chatsOff.isOff) ?? false }
-    }
-    
-    private func dropQuestions(where isDropped: (WitlyKeptQuestion) -> Bool) {
-        kept.questions.filter(isDropped).forEach { reader.stop($0.conversationID) }
-        kept.remove(where: isDropped)
+    /// On any device. Witly looks in all chats for any question, so an answer that is still to come can say something from that
+    /// chat wherever it was asked. All open conversations close, as after a Forget. Only what is typed on an empty page stays.
+    private func chatWasSwitchedOff() {
+        reader.stopAll()
+        kept.remove { _ in true }
+        conversations.values.filter { !$0.isEmpty }.forEach { $0.forget() }
     }
     
     // MARK: - Creations and sources

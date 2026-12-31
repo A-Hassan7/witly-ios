@@ -14,6 +14,8 @@ final class WitlyAskReader {
     private let patience: WitlyAskPatience
     private let onEnded: () -> Void
     private var tasks: [String: Task<Void, Never>] = [:]
+    /// Questions that the user left before the server had taken them.
+    private var asking: [String: Task<Void, Never>] = [:]
     
     /// - Parameter onEnded: a question has its answer or gets none, so the credits may have changed.
     init(service: WitlyAskServiceProtocol, history: WitlyAskHistory, kept: WitlyKeptQuestions, patience: WitlyAskPatience, onEnded: @escaping () -> Void) {
@@ -26,6 +28,7 @@ final class WitlyAskReader {
     
     deinit {
         tasks.values.forEach { $0.cancel() }
+        asking.values.forEach { $0.cancel() }
     }
     
     func isReading(_ conversationID: String) -> Bool {
@@ -36,8 +39,9 @@ final class WitlyAskReader {
     func read(_ question: WitlyKeptQuestion) {
         let id = question.conversationID
         guard tasks[id] == nil else { return }
+        asking[id] = nil
         tasks[id] = Task { [weak self, service, history, kept, patience] in
-            let isAnswered = await Self.read(question, service: service, history: history, patience: patience)
+            let isAnswered = await Self.read(question, service: service, history: history, kept: kept, patience: patience)
             guard !Task.isCancelled else { return }
             kept.remove(question)
             if !isAnswered {
@@ -48,14 +52,31 @@ final class WitlyAskReader {
         }
     }
     
+    /// Lets a question that the user left get to the server, as it can be charged by now. It ends once its key is there.
+    func finish(_ task: Task<Void, Never>, in conversationID: String) {
+        asking[conversationID] = task
+    }
+    
+    func waitUntilAsked(_ conversationID: String) async {
+        // Stays there meanwhile, so that it can be stopped.
+        await asking[conversationID]?.value
+        asking[conversationID] = nil
+    }
+    
     func stop(_ conversationID: String) {
         tasks.removeValue(forKey: conversationID)?.cancel()
+        asking.removeValue(forKey: conversationID)?.cancel()
+    }
+    
+    func stopAll() {
+        Set(tasks.keys).union(asking.keys).forEach(stop)
     }
     
     // MARK: - Private
     
     /// False if there is no answer, or none that could be saved.
-    private static func read(_ question: WitlyKeptQuestion, service: WitlyAskServiceProtocol, history: WitlyAskHistory, patience: WitlyAskPatience) async -> Bool {
+    private static func read(_ question: WitlyKeptQuestion, service: WitlyAskServiceProtocol, history: WitlyAskHistory, kept: WitlyKeptQuestions,
+                             patience: WitlyAskPatience) async -> Bool {
         var answer: WitlyAskAnswer?
         do {
             for try await event in service.answer(to: question.request) {
@@ -70,7 +91,7 @@ final class WitlyAskReader {
         
         var retry = 0
         while !Task.isCancelled {
-            if await add(answer, to: question, in: history) {
+            if await add(answer, to: question, in: history, kept: kept) {
                 return true
             }
             guard !patience.isOver(question.request) else { return false }
@@ -81,7 +102,7 @@ final class WitlyAskReader {
     }
     
     /// False if the server couldn't be reached. One that refuses the conversation, as it was deleted, is done as well.
-    private static func add(_ answer: WitlyAskAnswer, to question: WitlyKeptQuestion, in history: WitlyAskHistory) async -> Bool {
+    private static func add(_ answer: WitlyAskAnswer, to question: WitlyKeptQuestion, in history: WitlyAskHistory, kept: WitlyKeptQuestions) async -> Bool {
         await history.waitForSaves()
         let saved: [WitlyAskSavedEntry]
         do {
@@ -89,10 +110,13 @@ final class WitlyAskReader {
         } catch where (error as? AGChatAPIError)?.status == 404 {
             // The connection was gone before the question was saved. If it was deleted instead, saving it is refused.
             saved = []
+        } catch where (error as? AGChatAPIError)?.status == 410 {
+            return true
         } catch {
             return false
         }
-        guard !Task.isCancelled, let entries = WitlyAskConversation.savedEntries(saved, adding: answer, to: question) else { return true }
+        // It may have been deleted or forgotten meanwhile.
+        guard !Task.isCancelled, kept.questions.contains(question), let entries = WitlyAskConversation.savedEntries(saved, adding: answer, to: question) else { return true }
         return await history.save(id: question.conversationID, roomID: question.roomID, entries: entries)?.value != .failed
     }
 }

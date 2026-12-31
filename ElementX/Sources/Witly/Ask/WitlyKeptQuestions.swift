@@ -40,8 +40,10 @@ final class WitlyKeptQuestions {
     
     private let userID: String
     private let keychain: Keychain?
-    /// Its account has signed out, so nothing is saved any more.
+    /// Its account has signed out, so nothing is kept any more.
     private var isClosed = false
+    /// Nothing may go on for that account then.
+    var onClosed: () -> Void = { }
     
     /// - Parameter keychain: where they are kept, nil for only in memory.
     init(userID: String = "", keychain: Keychain? = nil, questions: [WitlyKeptQuestion] = []) {
@@ -57,6 +59,7 @@ final class WitlyKeptQuestions {
         for kept in open.allObjects where kept.userID == userID {
             kept.isClosed = true
             kept.questions = []
+            kept.onClosed()
         }
         do {
             try keychain.remove(userID)
@@ -71,6 +74,7 @@ final class WitlyKeptQuestions {
     
     /// A conversation waits for one answer at a time.
     func keep(_ question: WitlyKeptQuestion) {
+        guard !isClosed else { return }
         questions.removeAll { $0.conversationID == question.conversationID }
         questions.append(question)
         save()

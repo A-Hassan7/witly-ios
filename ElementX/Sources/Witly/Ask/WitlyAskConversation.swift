@@ -86,6 +86,8 @@ final class WitlyAskConversation {
     @ObservationIgnored private let kept: WitlyKeptQuestions
     /// The user went on to something else before the answer to this was saved.
     @ObservationIgnored var onLeft: (WitlyKeptQuestion) -> Void = { _ in }
+    /// The same before the server has taken the question of this conversation. The task ends with `onLeft` once it has.
+    @ObservationIgnored var onLeftWhileAsking: (String, Task<Void, Never>) -> Void = { $1.cancel() }
     /// The question that the server has taken and not answered yet.
     @ObservationIgnored private var awaited: WitlyKeptQuestion?
     @ObservationIgnored private var hasAskedForArea = false
@@ -174,7 +176,11 @@ final class WitlyAskConversation {
     func startOver() {
         let leftQuestion = kept.question(in: id)
         defer { leftQuestion.map(onLeft) }
-        task?.cancel()
+        if let task, isAnswering, awaited == nil {
+            onLeftWhileAsking(id, task)
+        } else {
+            task?.cancel()
+        }
         task = nil
         awaited = nil
         entries = []
@@ -192,6 +198,13 @@ final class WitlyAskConversation {
         id = UUID().uuidString.lowercased()
         roomID = scope.roomID
         isDeleted = false
+    }
+    
+    /// The same without going on for an answer that is still to come.
+    func forget() {
+        task?.cancel()
+        task = nil
+        startOver()
     }
     
     /// A refusal may be over by now, such as once a new account is set up. Nothing is sent by itself.
@@ -345,9 +358,10 @@ final class WitlyAskConversation {
         entries.insert(entry, at: index ?? entries.endIndex)
         isAnswering = true
         save()
-        listen(in: entry.id) { [service, roomID, area] in
+        listen(in: entry.id, question: question) { [weak self, service, roomID, area] in
             let rough = await area.current()
-            return Task.isCancelled ? nil : service.ask(question, roomID: roomID, history: history, area: rough)
+            // Nothing was sent yet, so it can still be dropped.
+            return Task.isCancelled || self?.isWaiting(in: entry.id) != true ? nil : service.ask(question, roomID: roomID, history: history, area: rough)
         }
     }
     
@@ -373,21 +387,26 @@ final class WitlyAskConversation {
         }
         isAnswering = true
         awaited = question
-        listen(in: entry.id, waited: .seconds(max(0, Date.now.timeIntervalSince(question.request.askedAt)))) { [service] in
+        listen(in: entry.id, question: question.question, waited: .seconds(max(0, Date.now.timeIntervalSince(question.request.askedAt)))) { [service] in
             service.answer(to: question.request)
         }
     }
     
-    private func listen(in id: Entry.ID, waited: Duration = .zero,
+    private func isWaiting(in id: Entry.ID) -> Bool {
+        entries.contains { $0.id == id }
+    }
+    
+    private func listen(in id: Entry.ID, question: String, waited: Duration = .zero,
                         to makeEvents: @escaping () async -> AsyncThrowingStream<WitlyAskEvent, Error>?) {
         isSlow = false
         isUnavailable = false
         isOffline = false
         
-        task = Task { [weak self] in
+        task = Task { [weak self, kept, onLeft, conversationID = self.id, roomID] in
             let slowTimer = Task { [weak self] in
                 try await Task.sleep(for: max(.zero, Self.slowAfter - waited))
-                self?.isSlow = true
+                guard let self, isWaiting(in: id) else { return }
+                isSlow = true
             }
             defer { slowTimer.cancel() }
             
@@ -395,12 +414,22 @@ final class WitlyAskConversation {
             do {
                 for try await event in events {
                     guard !Task.isCancelled else { return }
+                    if case .taken(let request) = event {
+                        let taken = WitlyKeptQuestion(request: request, question: question, conversationID: conversationID, roomID: roomID)
+                        kept.keep(taken)
+                        guard let self, isWaiting(in: id) else {
+                            onLeft(taken)
+                            return
+                        }
+                        awaited = taken
+                        continue
+                    }
                     await self?.received(event, in: id)
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self?.isWaiting(in: id) == true else { return }
                 self?.finished(id, error: nil)
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self?.isWaiting(in: id) == true else { return }
                 self?.finished(id, error: error as? WitlyAskError ?? .failed)
             }
         }
@@ -409,11 +438,8 @@ final class WitlyAskConversation {
     private func received(_ event: WitlyAskEvent, in id: Entry.ID) async {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch event {
-        case .taken(let request):
-            guard index > 0, case let .question(question, _) = entries[index - 1].content else { return }
-            let awaited = WitlyKeptQuestion(request: request, question: question, conversationID: self.id, roomID: roomID)
-            self.awaited = awaited
-            kept.keep(awaited)
+        case .taken:
+            break
         case .step(let step):
             // The stream sends a step again after the connection was lost.
             guard case let .progress(steps) = entries[index].content, !steps.contains(step) else { return }
