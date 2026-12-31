@@ -47,8 +47,8 @@ final class WitlyMadeUpChatOfflineBackScreen: WitlyMadeUpChatOfflineScreen {
     }
 }
 
-/// The iPhone has a connection, but the server doesn't answer.
-final class WitlyMadeUpChatUnreachableScreen: WitlyMadeUpChatScreen {
+/// The iPhone has a connection, but the server stops answering after two seconds: the pinned message only loads while it answers.
+class WitlyMadeUpChatUnreachableScreen: WitlyMadeUpChatScreen {
     override class var name: String {
         "chat_unreachable"
     }
@@ -57,9 +57,57 @@ final class WitlyMadeUpChatUnreachableScreen: WitlyMadeUpChatScreen {
         true
     }
     
+    var chat: WitlyMadeUp.Chat {
+        WitlyMadeUp.chats[0]
+    }
+    
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
-        clientProxy.homeserverReachabilityPublisher = .init(.unreachable)
+        let chat = chat
+        clientProxy.roomForIdentifierClosure = { id in
+            let opened = id == chat.id ? chat : WitlyMadeUp.chats.first { $0.id == id }
+            return opened.map { .joined($0.infoRoomProxy(hasPins: true)) }
+        }
+        let server = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
+        clientProxy.homeserverReachabilityPublisher = server.asCurrentValuePublisher()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            server.send(.unreachable)
+        }
+        return clientProxy
+    }
+}
+
+/// The same with a name that is too long for the bar.
+final class WitlyMadeUpChatUnreachableLongNameScreen: WitlyMadeUpChatUnreachableScreen {
+    override class var name: String {
+        "chat_unreachable_long_name"
+    }
+    
+    override var chat: WitlyMadeUp.Chat {
+        let chat = WitlyMadeUp.chats[0]
+        return .init(id: chat.id, name: "Priya Karaoke-Champion of the Whole Street", platform: chat.platform, people: chat.people, messages: chat.messages)
+    }
+}
+
+/// Chats are being caught up on, from the second second and for ever.
+final class WitlyMadeUpChatSyncingScreen: WitlyMadeUpChatScreen {
+    override class var name: String {
+        "chat_syncing"
+    }
+    
+    override var showsMessages: Bool {
+        true
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        let loading = CurrentValueSubject<ClientProxyLoadingState, Never>(.notLoading)
+        clientProxy.loadingStatePublisher = loading.asCurrentValuePublisher()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            loading.send(.loading)
+        }
         return clientProxy
     }
 }

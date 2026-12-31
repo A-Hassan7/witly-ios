@@ -5,20 +5,20 @@
 
 import XCTest
 
-/// An open chat without a connection. With the new look the line under the name says "No signal", and no message of Element's lies
-/// on the name. Run it on an iPhone.
+/// An open chat while something is wrong with the connection. With the new look the line under the name says it, and none of Element's
+/// messages lies over the chat. Run it on an iPhone.
 @MainActor
 final class WitlyChatSignalUITests: XCTestCase {
     func testWithoutAConnectionInLightMode() {
-        checkNoSignal("chat_offline", spoken: "WhatsApp, No signal", isDark: false)
+        checkTrouble("chat_offline", spoken: "WhatsApp, No signal", message: "Offline", isDark: false)
     }
     
     func testWithoutAConnectionInDarkMode() {
-        checkNoSignal("chat_offline", spoken: "WhatsApp, No signal", isDark: true)
+        checkTrouble("chat_offline", spoken: "WhatsApp, No signal", message: "Offline", isDark: true)
     }
     
     func testAChatFromNoOtherApp() {
-        let title = checkNoSignal("chat_offline_no_app", spoken: "No signal", isDark: false)
+        let title = checkTrouble("chat_offline_no_app", spoken: "No signal", message: "Offline", isDark: false)
         XCTAssertFalse(title.label.contains("WhatsApp"))
     }
     
@@ -30,27 +30,52 @@ final class WitlyChatSignalUITests: XCTestCase {
         attach(app, "Signal-Back")
     }
     
+    // MARK: - Pages and sheets over the chat
+    
     /// Chat info doesn't say it itself, so Element's message has to.
-    func testAPageOverTheChat() {
-        let app = open("chat_offline")
-        let title = findTitle(in: app)
-        let message = app.staticTexts["Offline"].firstMatch
-        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
-        title.tap()
-        XCTAssertTrue(message.waitForExistence(timeout: 10))
-        attach(app, "Signal-ChatInfo")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(findTitle(in: app).label.hasSuffix("WhatsApp, No signal"))
-        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+    func testAPageOverTheChatWithoutAConnection() {
+        checkChatInfo("chat_offline", spoken: "WhatsApp, No signal", message: "Offline")
     }
     
+    func testAPageOverTheChatWhileTheServerDoesNotAnswer() {
+        checkChatInfo("chat_unreachable", spoken: "WhatsApp, Server unreachable", message: "Server unreachable")
+    }
+    
+    func testASheetOverTheNameWithoutAConnection() {
+        checkSheet("chat_offline", spoken: "WhatsApp, No signal", message: "Offline")
+    }
+    
+    func testASheetOverTheNameWhileTheServerDoesNotAnswer() {
+        checkSheet("chat_unreachable", spoken: "WhatsApp, Server unreachable", message: "Server unreachable")
+    }
+    
+    // MARK: - The server doesn't answer
+    
+    /// The chat has a pinned message, which nothing may lie over either.
     func testAServerThatDoesNotAnswerInLightMode() {
-        checkServerMessage(isDark: false)
+        checkTrouble("chat_unreachable", spoken: "WhatsApp, Server unreachable", message: "Server unreachable", isDark: false)
     }
     
     func testAServerThatDoesNotAnswerInDarkMode() {
-        checkServerMessage(isDark: true)
+        checkTrouble("chat_unreachable", spoken: "WhatsApp, Server unreachable", message: "Server unreachable", isDark: true)
     }
+    
+    /// At the largest text size that isn't one of those for accessibility.
+    func testAServerThatDoesNotAnswerWithALongNameInLightMode() {
+        checkTrouble("chat_unreachable_long_name", spoken: "WhatsApp, Server unreachable", message: "Server unreachable", isDark: false, textSize: "XXXL")
+    }
+    
+    func testAServerThatDoesNotAnswerWithALongNameInDarkMode() {
+        checkTrouble("chat_unreachable_long_name", spoken: "WhatsApp, Server unreachable", message: "Server unreachable", isDark: true, textSize: "XXXL")
+    }
+    
+    // MARK: - Catching up
+    
+    func testCatchingUp() {
+        checkTrouble("chat_syncing", spoken: "WhatsApp, Syncing", message: "Syncing", isDark: false)
+    }
+    
+    // MARK: - Today's look
     
     /// Also shows that these tests can find Element's message where it is.
     func testTodaysLookKeepsElementsMessage() {
@@ -65,28 +90,49 @@ final class WitlyChatSignalUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    /// Looks once all has settled, as Element's message may show for a moment while the app starts.
     @discardableResult
-    private func checkNoSignal(_ screen: String, spoken: String, isDark: Bool) -> XCUIElement {
-        let app = open(screen, isDark: isDark)
+    private func checkTrouble(_ screen: String, spoken: String, message: String, isDark: Bool, textSize: String = "L") -> XCUIElement {
+        let app = open(screen, isDark: isDark, textSize: textSize)
         let title = findTitle(in: app)
-        // Looks once all has settled, as the message may show for a moment while the app starts.
+        XCTAssertTrue(becomesTrue(within: 15) { title.label.hasSuffix(", \(spoken)") }, title.label)
+        XCTAssertTrue(title.label.hasPrefix("Priya"), title.label)
         Thread.sleep(forTimeInterval: 3)
         attach(app, "Signal-\(screen)-\(isDark ? "Dark" : "Light")")
-        XCTAssertTrue(title.label.hasPrefix("Priya"), title.label)
         XCTAssertTrue(title.label.hasSuffix(", \(spoken)"), title.label)
-        XCTAssertFalse(app.staticTexts["Offline"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts[message].firstMatch.exists)
         return title
     }
     
-    private func checkServerMessage(isDark: Bool) {
-        let app = open("chat_unreachable", isDark: isDark)
+    private func checkChatInfo(_ screen: String, spoken: String, message: String) {
+        let app = open(screen)
         let title = findTitle(in: app)
-        let message = app.staticTexts["Server unreachable"].firstMatch
+        XCTAssertTrue(becomesTrue(within: 15) { title.label.hasSuffix(spoken) }, title.label)
+        let message = app.staticTexts[message].firstMatch
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        title.tap()
         XCTAssertTrue(message.waitForExistence(timeout: 10))
-        XCTAssertTrue(becomesTrue { message.frame.minY >= title.frame.maxY })
-        attach(app, "Signal-Server-\(isDark ? "Dark" : "Light")")
-        XCTAssertLessThan(message.frame.minY, title.frame.maxY + 60)
-        XCTAssertTrue(title.label.hasSuffix("WhatsApp"), title.label)
+        attach(app, "Signal-\(screen)-ChatInfo")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(findTitle(in: app).label.hasSuffix(spoken))
+    }
+    
+    /// Ask Witly about the chat is a sheet over nearly all of the screen.
+    private func checkSheet(_ screen: String, spoken: String, message: String) {
+        let app = open(screen)
+        let title = findTitle(in: app)
+        XCTAssertTrue(becomesTrue(within: 15) { title.label.hasSuffix(spoken) }, title.label)
+        let message = app.staticTexts[message].firstMatch
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        app.buttons["Chat options"].firstMatch.tap()
+        let ask = app.buttons["Ask about this chat"].firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 5))
+        ask.tap()
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        attach(app, "Signal-\(screen)-Sheet")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 10))
     }
     
     /// The name with what stands under it, as VoiceOver reads it.
@@ -96,7 +142,7 @@ final class WitlyChatSignalUITests: XCTestCase {
         return title
     }
     
-    private func open(_ screen: String, hasNewLook: Bool = true, isDark: Bool = false, later: TimeInterval? = nil) -> XCUIApplication {
+    private func open(_ screen: String, hasNewLook: Bool = true, isDark: Bool = false, textSize: String = "L", later: TimeInterval? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_DARK": isDark ? "1" : "0"]
@@ -108,7 +154,7 @@ final class WitlyChatSignalUITests: XCTestCase {
         if let later {
             app.launchEnvironment["WITLY_LATER"] = "\(later)"
         }
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(textSize)"]
         app.launch()
         return app
     }

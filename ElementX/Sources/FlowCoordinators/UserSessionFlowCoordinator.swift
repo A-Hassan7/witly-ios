@@ -466,18 +466,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator) // WITLY SEAM (no-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
-        WitlyNoSignal.messageID = reachabilityNotificationID // WITLY SEAM (chat-signal)
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
                            witlyIsDeletingAccountSubject.removeDuplicates(), // WITLY SEAM (account-deletion)
-                           WitlyNoSignal.isShownByInbox.removeDuplicates()) // WITLY SEAM (no-signal)
+                           WitlyNoSignal.said) // WITLY SEAM (no-signal)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlyInboxSaysSo in
+            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlySaid in
                 MXLog.info("Homeserver reachability: \(homeserverReachability)")
                 
                 guard let self else { return }
                 switch (networkReachability, homeserverReachability) {
-                case (.unreachable, _) where witlyInboxSaysSo: // WITLY SEAM (no-signal)
+                case (.unreachable, _) where witlySaid != .nothing: // WITLY SEAM (no-signal)
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 case (.unreachable, _):
@@ -485,6 +484,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
                                                                                  title: L10n.commonOffline,
                                                                                  persistent: true))
+                case (.reachable, .unreachable) where !witlyIsDeletingAccount && witlySaid == .everything: // WITLY SEAM (chat-signal)
+                    witlyDeletedAccountWatcher.homeserverBecameUnreachable()
+                    flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 case (.reachable, .unreachable) where !witlyIsDeletingAccount:
                     witlyDeletedAccountWatcher.homeserverBecameUnreachable()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
@@ -543,10 +545,13 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         userSession.clientProxy.loadingStatePublisher
             .dropFirst()
             .removeDuplicates()
+            .combineLatest(WitlyNoSignal.chats.isShown.removeDuplicates()) // WITLY SEAM (chat-signal)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] state in
+            .sink { [weak self] state, witlyChatSaysSo in
                 guard let self else { return }
                 switch state {
+                case .loading where witlyChatSaysSo: // WITLY SEAM (chat-signal)
+                    flowParameters.userIndicatorController.retractIndicatorWithId(syncingIndicatorID)
                 case .loading:
                     if userSession.clientProxy.homeserverReachabilityPublisher.value == .reachable,
                        flowParameters.appMediator.networkMonitor.reachabilityPublisher.value == .reachable {

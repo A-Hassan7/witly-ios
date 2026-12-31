@@ -5,16 +5,27 @@
 
 import SwiftUI
 
-/// Who a chat is with and in which app, in its top bar. Without a connection it says so in place of the app.
+/// Who a chat is with and in which app, in its top bar. What is wrong with the connection stands there in place of the app.
 struct WitlyChatTitle: View {
-    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
-    let name: String
-    let avatar: RoomAvatar
-    let details: RoomHeaderView.DMRecipientDetails
-    let mediaProvider: MediaProviderProtocol?
+    @ObservedObject private var viewModel: WitlyRoomSuggestionsViewModel
+    @ObservedObject private var connection: WitlyChatConnection
+    private let name: String
+    private let avatar: RoomAvatar
+    private let details: RoomHeaderView.DMRecipientDetails
+    private let mediaProvider: MediaProviderProtocol?
+    
+    init(viewModel: WitlyRoomSuggestionsViewModel, name: String, avatar: RoomAvatar, details: RoomHeaderView.DMRecipientDetails,
+         mediaProvider: MediaProviderProtocol?) {
+        self.viewModel = viewModel
+        connection = viewModel.connection
+        self.name = name
+        self.avatar = avatar
+        self.details = details
+        self.mediaProvider = mediaProvider
+    }
     
     private var line: WitlyChatLine {
-        .init(platform: viewModel.platform, hasNoSignal: viewModel.hasNoSignal)
+        .init(platform: viewModel.platform, trouble: connection.shown)
     }
     
     var body: some View {
@@ -39,7 +50,9 @@ struct WitlyChatTitle: View {
                 }
                 if let text = line.text {
                     HStack(spacing: 5) {
-                        WitlyAppLogo(platform: viewModel.platform, size: 17)
+                        if line.showsLogo {
+                            WitlyAppLogo(platform: viewModel.platform, size: 17)
+                        }
                         Text(text)
                             .font(WitlyTokens.Fonts.note)
                             .foregroundStyle(WitlyTokens.muted)
@@ -54,10 +67,10 @@ struct WitlyChatTitle: View {
         .accessibilityShowsLargeContentViewer {
             Text(line.text.map { "\(name)\n\($0)" } ?? name)
         }
-        // One stop for VoiceOver, with the name, the app and "No signal".
+        // One stop for VoiceOver, with the name, the app and what is wrong with the connection.
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.name)
-        .background { WitlyChatPlaceView() }
+        .background { WitlyChatPlaceView(place: connection.place) }
     }
 }
 

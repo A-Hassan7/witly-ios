@@ -6,55 +6,155 @@
 import Combine
 import SwiftUI
 
-/// What stands under the name in the top bar of a chat: the app, or that the iPhone has no connection.
+/// What is wrong with the connection. The first that is true counts.
+enum WitlyConnectionTrouble: Equatable {
+    /// The iPhone has no connection.
+    case noSignal
+    /// The iPhone has one, but the user's server doesn't answer.
+    case serverUnreachable
+    /// The chats are being caught up on.
+    case syncing
+    
+    /// Nil while all is well.
+    init?(network: NetworkMonitorReachability, server: HomeserverReachability, loading: ClientProxyLoadingState) {
+        if network == .unreachable {
+            self = .noSignal
+        } else if server == .unreachable {
+            self = .serverUnreachable
+        } else if loading == .loading, server == .reachable {
+            self = .syncing
+        } else {
+            return nil
+        }
+    }
+    
+    /// "No signal" as in Chats, and the others as in Element's messages.
+    var text: String {
+        switch self {
+        case .noSignal: UntranslatedL10n.screenWitlyInboxNoSignal
+        case .serverUnreachable: L10n.commonServerUnreachable
+        case .syncing: L10n.commonSyncing
+        }
+    }
+    
+    /// Messages don't come in or go out.
+    var isOutage: Bool {
+        self != .syncing
+    }
+}
+
+/// What stands under the name in the top bar of a chat: the app, or what is wrong with the connection.
 struct WitlyChatLine: Equatable {
     let platform: WitlyPlatformIdentity
-    let hasNoSignal: Bool
+    let trouble: WitlyConnectionTrouble?
     
-    /// Nil for a chat whose app isn't known, while there is a connection.
+    /// Nil for a chat whose app isn't known, while there is nothing to say.
     var text: String? {
-        hasNoSignal ? UntranslatedL10n.screenWitlyInboxNoSignal : platform.displayName
+        trouble?.text ?? platform.displayName
+    }
+    
+    /// With the logo "Server unreachable" would read as if the app's server were down.
+    var showsLogo: Bool {
+        trouble != .serverUnreachable
     }
     
     /// The logo doesn't say the app, so VoiceOver needs both.
     var spoken: String {
-        [platform.displayName, hasNoSignal ? UntranslatedL10n.screenWitlyInboxNoSignal : nil].compactMap(\.self).joined(separator: ", ")
+        [platform.displayName, trouble?.text].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+/// The connection as one open chat says it.
+final class WitlyChatConnection: ObservableObject {
+    /// What the line under the name says.
+    @Published private(set) var shown: WitlyConnectionTrouble?
+    /// Where the name is.
+    let place = WitlyChatPlace()
+    
+    private let places: WitlyInboxesOnScreen
+    private let pause: Duration
+    private let announce: (String) -> Void
+    /// What is true now, which the line may only say after a moment.
+    private var latest: WitlyConnectionTrouble?
+    private var waiting: Task<Void, Never>?
+    private var following: AnyCancellable?
+    private var spokenTitle: () -> String = { "" }
+    
+    /// - Parameter pause: how long something has to last before the line says it, where saying it at once would only flicker.
+    init(places: WitlyInboxesOnScreen = WitlyNoSignal.chats, pause: Duration = .seconds(1), announce: @escaping (String) -> Void = WitlyChatConnection.announce) {
+        self.places = places
+        self.pause = pause
+        self.announce = announce
+    }
+    
+    /// - Parameter spokenTitle: the name and the app, which VoiceOver says once all is well again.
+    func follow(network: NetworkMonitorProtocol, clientProxy: ClientProxyProtocol, spokenTitle: @escaping () -> String) {
+        self.spokenTitle = spokenTitle
+        let network = network.reachabilityPublisher
+        let server = clientProxy.homeserverReachabilityPublisher
+        let loading = clientProxy.loadingStatePublisher
+        // At once, so that the app's name doesn't show first.
+        changed(to: .init(network: network.value, server: server.value, loading: loading.value))
+        following = network.combineLatest(server, loading)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] network, server, loading in
+                self?.changed(to: .init(network: network, server: server, loading: loading))
+            }
+    }
+    
+    private func changed(to new: WitlyConnectionTrouble?) {
+        // A sheet can cover the name in every trouble, and Element's message has to show then.
+        places.isOffline = new != nil
+        guard new != latest else { return }
+        latest = new
+        waiting?.cancel()
+        waiting = nil
+        
+        // Right after the iPhone is back, the server still counts as unreachable for a moment. What stood there stays until then.
+        guard new == .syncing || new == .serverUnreachable && shown == .noSignal else { return show(new) }
+        waiting = Task { [weak self, pause] in
+            try? await Task.sleep(for: pause)
+            guard !Task.isCancelled else { return }
+            self?.show(new)
+        }
+    }
+    
+    private func show(_ new: WitlyConnectionTrouble?) {
+        guard new != shown else { return }
+        let wasOutage = shown?.isOutage == true
+        shown = new
+        
+        // Element's messages are announced, but stay away while the name can be seen. Anywhere else they still do it.
+        guard place.isSeen else { return }
+        if let new, new.isOutage {
+            announce(new.text)
+        } else if wasOutage {
+            announce(spokenTitle())
+        }
+    }
+    
+    static func announce(_ text: String) {
+        var announcement = AttributedString(text)
+        announcement.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(announcement).post()
     }
 }
 
 extension WitlyRoomSuggestionsViewModel {
-    /// Whether the iPhone has a connection. That the server doesn't answer is something else, and Element's message says it.
-    func followSignal(of networkMonitor: NetworkMonitorProtocol) {
-        let reachability = networkMonitor.reachabilityPublisher
-        hasNoSignal = reachability.value == .unreachable
-        reachability
-            // First of all: it may come from another thread.
-            .receive(on: DispatchQueue.main)
-            .map { $0 == .unreachable }
-            .removeDuplicates()
-            .assign(to: &$hasNoSignal)
+    func followConnection(network: NetworkMonitorProtocol, clientProxy: ClientProxyProtocol) {
+        connection.follow(network: network, clientProxy: clientProxy) { [weak self] in
+            guard let self else { return "" }
+            return [room.name, platform.displayName].compactMap(\.self).joined(separator: ", ")
+        }
     }
 }
 
-// MARK: - Element's message over the app
+// MARK: - Where the name is
 
-/// Where the name of an open chat is in the window. While it can be seen, the chat says "No signal" itself.
+/// Where the name of an open chat is in the window. While it can be seen, the chat says itself what is wrong with the connection.
 final class WitlyChatPlace: WitlyInboxPlace {
     override var isSeen: Bool {
         super.isSeen && !isUnderPage
-    }
-    
-    /// How far the top bar reaches below the edge at which messages over the app start. Nil while the name can't be seen.
-    var barHeight: CGFloat? {
-        guard isSeen, let view, let window = view.window else { return nil }
-        var bar = view
-        while !(bar is UINavigationBar), let parent = bar.superview {
-            bar = parent
-        }
-        if !(bar is UINavigationBar) {
-            bar = view
-        }
-        return max(0, bar.convert(bar.bounds, to: window).maxY - window.safeAreaInsets.top)
     }
     
     /// A sheet or a full page lies over the name. A sheet of half the height leaves it free.
@@ -78,22 +178,36 @@ final class WitlyChatPlace: WitlyInboxPlace {
 /// Goes behind the name in the top bar, and is as large. It counts for as long as it is in a window: SwiftUI's `onAppear` and
 /// `onDisappear` can't be relied on in a bar.
 struct WitlyChatPlaceView: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        PlaceView()
+    let place: WitlyChatPlace
+    
+    func makeUIView(context: Context) -> PlaceView {
+        PlaceView(place: place)
     }
     
-    func updateUIView(_ uiView: UIView, context: Context) { }
+    /// On an iPad the bar can stay while another chat opens.
+    func updateUIView(_ uiView: PlaceView, context: Context) {
+        uiView.place = place
+    }
     
     final class PlaceView: UIView {
-        let place = WitlyChatPlace()
-        private let id = UUID()
-        private let inboxes: WitlyInboxesOnScreen
+        var place: WitlyChatPlace {
+            didSet {
+                guard place !== oldValue else { return }
+                if oldValue.view === self {
+                    oldValue.view = nil
+                }
+                tellPlaces()
+            }
+        }
         
-        init(inboxes: WitlyInboxesOnScreen = WitlyNoSignal.inboxes) {
-            self.inboxes = inboxes
+        private let id = UUID()
+        private let places: WitlyInboxesOnScreen
+        
+        init(place: WitlyChatPlace, places: WitlyInboxesOnScreen = WitlyNoSignal.chats) {
+            self.place = place
+            self.places = places
             super.init(frame: .zero)
             isUserInteractionEnabled = false
-            place.view = self
         }
         
         @available(*, unavailable)
@@ -103,45 +217,16 @@ struct WitlyChatPlaceView: UIViewRepresentable {
         
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            tellPlaces()
+        }
+        
+        private func tellPlaces() {
             if window == nil {
-                inboxes.remove(id)
+                places.remove(id)
             } else {
-                inboxes.add(id, at: place)
+                place.view = self
+                places.add(id, at: place)
             }
         }
-    }
-}
-
-extension View {
-    /// Keeps the message about the connection to the server off the name in an open chat. Everywhere else, and with today's look,
-    /// it stays where it is.
-    func witlyBelowChatBar(_ indicator: UserIndicator) -> some View {
-        modifier(WitlyBelowChatBar(isBelow: indicator.id == WitlyNoSignal.messageID))
-    }
-}
-
-private struct WitlyBelowChatBar: ViewModifier {
-    let isBelow: Bool
-    @State private var barHeight: CGFloat
-    
-    /// Looks at once, so that the message doesn't start on the name.
-    init(isBelow: Bool) {
-        self.isBelow = isBelow
-        _barHeight = State(initialValue: isBelow ? WitlyNoSignal.inboxes.chatBarHeight : 0)
-    }
-    
-    func body(content: Content) -> some View {
-        content
-            .padding(.top, isBelow && barHeight > 0 ? barHeight + WitlyTokens.Space.betweenQuickButtons : 0)
-            .task(id: isBelow) {
-                // Nothing tells when a chat opens or closes, or when a sheet covers it. This only runs while the message shows.
-                while isBelow, !Task.isCancelled {
-                    let height = WitlyNoSignal.inboxes.chatBarHeight
-                    if height != barHeight {
-                        barHeight = height
-                    }
-                    try? await Task.sleep(for: .milliseconds(250))
-                }
-            }
     }
 }

@@ -133,7 +133,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         }
         
         witlySuggestionsViewModel.followPlatform(in: parameters.userSession.clientProxy.platformIndex)
-        witlySuggestionsViewModel.followSignal(of: parameters.appMediator.networkMonitor) // WITLY SEAM (chat-signal)
+        witlySuggestionsViewModel.followConnection(network: parameters.appMediator.networkMonitor, clientProxy: parameters.userSession.clientProxy) // WITLY SEAM (chat-signal)
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         // WITLY SEAM (in-chat)
         witlySuggestionsViewModel.onMenuItem = { [weak self] item in
