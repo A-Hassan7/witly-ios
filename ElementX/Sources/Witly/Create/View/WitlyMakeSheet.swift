@@ -23,6 +23,9 @@ struct WitlyMakeSheet: View {
         case bill
     }
     
+    /// A little longer than iOS takes to bring a sheet up.
+    private static let comingUp: Duration = .milliseconds(700)
+    
     let assistant: WitlyAssistant
     /// The message it is made from. It is only shown, and never sent anywhere.
     let quote: String?
@@ -46,7 +49,9 @@ struct WitlyMakeSheet: View {
     @State private var showsPhotoUse = false
     @State private var openedMaking: WitlyMakePage.Start?
     @State private var showsPopular = false
-    @State private var height: CGFloat = 498
+    @State private var height = WitlyMakeSheet.startHeight(in: .current)
+    /// The sheet is there, and asks for its height once more.
+    @State private var hasComeUp = false
     @State private var room = WitlyMakeRoom.current
     @FocusState private var focus: WitlyMakeKind.Box.Field?
     @AccessibilityFocusState private var isTickFocused: Bool
@@ -86,12 +91,17 @@ struct WitlyMakeSheet: View {
         _isKindMenuOpen = State(initialValue: isKindMenuOpen)
     }
     
+    /// That of an empty meme with the usual text size, until the page is measured.
+    static func startHeight(in room: WitlyMakeRoom) -> CGFloat {
+        497 - room.bottomInset
+    }
+    
     var body: some View {
         pages
             .environment(\.witlyMakeRoom, room)
             .background(WitlyTokens.input.ignoresSafeArea())
             // On its side the iPhone has no room for a low one, and the × shows at once.
-            .witlySheetHeight(height, standsLowOnItsSide: false)
+            .witlySheetHeight(hasComeUp ? height + 1 : height, standsLowOnItsSide: false)
             // It has a × instead.
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(WitlyTokens.Make.corner)
@@ -109,6 +119,13 @@ struct WitlyMakeSheet: View {
             .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
             // Prices and limits can have changed since the last time.
             .task { await assistant.refresh() }
+            .task {
+                // A height that changes while the sheet comes up can be lost, and the same one again isn't passed on. So one point more.
+                try? await Task.sleep(for: Self.comingUp)
+                if !Task.isCancelled {
+                    hasComeUp = true
+                }
+            }
             .onAppear {
                 countShownIdeas()
                 form.sheetCameUp()
@@ -410,22 +427,18 @@ private struct WitlyMakeNote: View {
     // MARK: - Private
     
     private func scene(_ box: WitlyMakeKind.Box) -> some View {
-        TextField(text: $form.content.prompt, prompt: placeholder(scenePlaceholder), axis: .vertical) { }
+        TextField(text: $form.content.prompt, prompt: placeholder(UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())), axis: .vertical) { }
             .font(WitlyTokens.Fonts.bodyStrong)
             .foregroundStyle(WitlyTokens.ink)
             .witlyMakeLines(2, upTo: 2)
             .focused(focus, equals: .prompt)
-            .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
+            .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
             .accessibilityIdentifier("witly-make-prompt")
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
             .contentShape(.rect)
             .onTapGesture { focus.wrappedValue = .prompt }
             .overlay(alignment: .bottomTrailing) { counter(box) }
             .witlyKeepsAboveKeyboard(text: form.content.prompt, isFocused: focus.wrappedValue == .prompt)
-    }
-    
-    private var scenePlaceholder: String {
-        kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScenePlaceholder : UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
     }
     
     private func placeholder(_ text: String) -> Text {

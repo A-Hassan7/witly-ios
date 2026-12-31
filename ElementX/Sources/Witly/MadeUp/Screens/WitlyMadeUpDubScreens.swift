@@ -152,6 +152,11 @@ class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
     override var shown: Case {
         .make
     }
+    
+    /// With the popular memes and GIFs, for the third picture on the Make sheet.
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.popularAnswers) { $1 }
+    }
 }
 
 /// Witly has an idea for a meme and one for a video, which wait for the Make sheet.

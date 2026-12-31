@@ -2206,14 +2206,10 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Show credit details
     internal static var screenWitlyCreateSheetPriceHint: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_price_hint") }
-    /// Describe the scene
-    internal static var screenWitlyCreateSheetScene: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene") }
     /// Add a scene and the words for the meme.
     internal static var screenWitlyCreateSheetSceneAndLetteringMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_and_lettering_missing") }
     /// Describe the scene for the meme.
     internal static var screenWitlyCreateSheetSceneMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_missing") }
-    /// A singer in a red cape…
-    internal static var screenWitlyCreateSheetScenePlaceholder: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_placeholder") }
     /// %1$d sec
     internal static func screenWitlyCreateSheetSeconds(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_seconds", p1)

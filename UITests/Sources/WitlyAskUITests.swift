@@ -287,6 +287,20 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(plus(in: app).isHittable, "The Make sheet is over the page")
     }
     
+    /// It is as high as what is in it, as in a chat: nothing is left free between the note and the price.
+    func testTheMakeSheetIsAsHighAsInAChat() {
+        let chat = launch("dubMake")
+        chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
+        let inAChat = checkMakeSheet(in: chat, "Make-From-A-Chat")
+        
+        let ask = launch("askTab")
+        plus(in: ask).tapWhenThere()
+        ask.buttons["Make something"].firstMatch.tapWhenThere()
+        let inAsk = checkMakeSheet(in: ask, "Make-From-Ask")
+        XCTAssertEqual(inAsk.gap, inAChat.gap, accuracy: 1.5)
+        XCTAssertEqual(inAsk.top, inAChat.top, accuracy: 1.5)
+    }
+    
     func testYourCreationsAreInTheMenuOfThePlus() {
         let app = launch("askTab")
         plus(in: app).tapWhenThere()
@@ -690,6 +704,18 @@ final class WitlyAskUITests: XCTestCase {
         }
         ask.tap()
         XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    /// The distance from the words on the meme to the price, and where the title is.
+    private func checkMakeSheet(in app: XCUIApplication, _ name: String) -> (gap: CGFloat, top: CGFloat) {
+        let price = app.buttons["witly-make-price"].firstMatch
+        XCTAssertTrue(price.waitForExistence(timeout: 20), name)
+        XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), name)
+        // Until it has come up and asked for its height once more.
+        Thread.sleep(forTimeInterval: 2.5)
+        attach(app, name)
+        let words = app.textFields["witly-make-lettering"].firstMatch
+        return (price.frame.minY - words.frame.maxY, app.buttons["witly-make-kind"].firstMatch.frame.minY)
     }
     
     /// In the menu of a past question. The button beside each question is called "Delete question".

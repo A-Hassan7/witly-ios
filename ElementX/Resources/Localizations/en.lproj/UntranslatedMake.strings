@@ -106,8 +106,6 @@
 "screen_witly_create_sheet_title" = "Make a %1$@";
 /* The same, for VoiceOver */
 "screen_witly_create_sheet_title_change" = "Make a %1$@, change type";
-"screen_witly_create_sheet_scene" = "Describe the scene";
-"screen_witly_create_sheet_scene_placeholder" = "A singer in a red cape…";
 /* A kind in small letters, such as "Describe the picture". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_describe" = "Describe the %1$@";
 "screen_witly_create_sheet_describe_placeholder" = "Describe the %1$@…";

@@ -17,6 +17,11 @@ class WitlyMadeUpAskTabScreen: WitlyMadeUpAppScreen {
     override var assistantAction: WitlyAssistantAction? {
         .showConversation(.inbox)
     }
+    
+    /// With the popular memes and GIFs, for the third picture on the Make sheet.
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.popularAnswers) { $1 }
+    }
 }
 
 /// The same, where every answer fills the screen.

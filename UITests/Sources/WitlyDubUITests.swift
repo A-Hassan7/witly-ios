@@ -161,6 +161,7 @@ final class WitlyDubUITests: XCTestCase {
             button.tap()
             let title = app.buttons["witly-make-kind"]
             XCTAssertTrue(title.waitForExistence(timeout: 10), kind)
+            XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
             attach(app, "dubMake-Sheet-\(kind)")
             app.buttons["witly-make-close"].tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 5), kind)
@@ -180,6 +181,7 @@ final class WitlyDubUITests: XCTestCase {
                 button.tap()
                 XCTAssertTrue(meme.waitForExistence(timeout: 10), kind)
                 XCTAssertTrue(video.exists, kind)
+                XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
                 XCTAssertEqual(meme.isSelected, kind == "meme", kind)
                 XCTAssertEqual(video.isSelected, kind == "video", kind)
                 let words = scene.value as? String ?? ""
