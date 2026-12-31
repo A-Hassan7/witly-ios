@@ -266,6 +266,34 @@ struct WitlyMenusTests {
         #expect(!card.isHintInPlaceOfField, "it is back with the answer")
     }
     
+    @Test("The same for the hint in the row under the card")
+    func hintOfTheRowInPlaceOfField() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        card.fieldHeight = 60
+        card.roomHeight = 400
+        card.roundStarted(isAsked: true, isForNews: false)
+        card.openWithRoom()
+        #expect(card.isOpen)
+        card.show(.hint)
+        card.isRowHintFocused = true
+        #expect(!card.isHintInPlaceOfField, "there is room for both")
+        
+        // The row with 8 above and below it.
+        card.roomHeight = 60 + 64
+        #expect(!card.isHintInPlaceOfField)
+        card.roomHeight = 60 + 63
+        #expect(card.isOpen)
+        #expect(card.isHintInPlaceOfField)
+        
+        card.isRowHintFocused = false
+        #expect(!card.isHintInPlaceOfField)
+        card.isRowHintFocused = true
+        card.show(.moods)
+        #expect(!card.isHintInPlaceOfField, "it is back with the moods")
+        card.show(.hint)
+        #expect(!card.isHintInPlaceOfField, "until the cursor is in the hint again")
+    }
+    
     @Test("The hint is a new one each time")
     func hintIsForgotten() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)

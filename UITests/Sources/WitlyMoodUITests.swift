@@ -167,6 +167,39 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    /// The same for the hint in the row under the card. The message field gives way to it, and is back afterwards.
+    func testTheHintInTheRowOnItsSide() {
+        for isSent in [false, true] {
+            let place = isSent ? "after a hint" : "after Back"
+            let app = launch(moods: 5)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 20))
+            // While the phone turns.
+            Thread.sleep(forTimeInterval: 1.5)
+            app.buttons["witly-dub-hint"].firstMatch.tap()
+            let hint = app.textFields["witly-dub-hint_field"].firstMatch
+            XCTAssertTrue(hint.waitForExistence(timeout: 5))
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            hint.typeText("keep it kind")
+            Thread.sleep(forTimeInterval: 1)
+            
+            let send = app.buttons["witly-dub-hint_send"].firstMatch
+            let back = app.buttons["witly-dub-back"].firstMatch
+            for button in [send, back] {
+                XCTAssertGreaterThanOrEqual(button.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, "\(button) is under the top bar")
+                XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5, "\(button) is under the keyboard")
+            }
+            (isSent ? send : back).tap()
+            XCTAssertTrue(hint.waitForNonExistence(timeout: 5), place)
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), place)
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 10), place)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(field(in: app).isHittable, place)
+            checkNothingIsCovered(in: app, place)
+        }
+    }
+    
     /// Run it on the smallest iPhone too, where this is the least room that there is upright.
     func testANoteGivesWayToTheMessageField() {
         for (mood, button) in [("credits", "See credits"), ("failed", "Try again")] {

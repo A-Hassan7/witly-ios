@@ -87,7 +87,17 @@ final class WitlyIdeaCard {
         case hint
     }
     
-    private(set) var row = Row.makeAndSuggestions
+    private(set) var row = Row.makeAndSuggestions {
+        didSet {
+            // Its field goes without saying that it has lost the cursor.
+            if row != .hint {
+                isRowHintFocused = false
+            }
+        }
+    }
+    
+    /// Whether the cursor is in the field for a hint in the row. `isHintFocused` is that of the menu.
+    var isRowHintFocused = false
     /// What the user has written for a hint and not sent yet. It stays when the card goes, as with a new message in the chat.
     var hint = ""
     /// The card is open for an idea that isn't there yet.
@@ -256,11 +266,17 @@ final class WitlyIdeaCard {
         hasLargestText ? 80 : 58
     }
     
-    /// While the user writes a hint in the menu, and the keyboard leaves no room for that field and the message field: on an iPhone on its side,
-    /// where the menu would go under the top bar. The message field is gone until then, and the menu is only the field for the hint.
+    /// The row by itself, with the space above it.
+    private static let rowHeight = moodsHeight + spaceBelow
+    
+    /// While the user writes a hint in the menu or in the row, and the keyboard leaves no room for that field and the message field: on an iPhone
+    /// on its side, where the hint would go under the top bar. The message field is gone until then, and the menu is only the field for the hint.
     var isHintInPlaceOfField: Bool {
-        guard isMenuShown, isHintFocused, let menuRoom else { return false }
-        return menuRoom < hintHeight
+        guard let roomWithoutNote, let menuRoom else { return false }
+        if isMenuShown {
+            return isHintFocused && menuRoom < hintHeight
+        }
+        return isOpen && row == .hint && isRowHintFocused && roomWithoutNote < Self.rowHeight
     }
     
     /// Its rows scroll when it would be higher. The message field stays whole, or is gone.
