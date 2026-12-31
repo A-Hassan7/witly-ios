@@ -8,7 +8,6 @@ import SwiftUI
 import Testing
 
 /// The list of chats is where it was once a chat is closed, although the bottom bar was gone meanwhile.
-@MainActor
 struct WitlyListEndTests {
     private let end = WitlyListEnd()
     
@@ -38,6 +37,26 @@ struct WitlyListEndTests {
         #expect(changed(offset: 851, furthest: 851) == nil)
         #expect(changed(offset: 841, furthest: 841, contentHeight: 1690) == nil)
         #expect(changed(offset: 841, furthest: 890, contentHeight: 1690) == 890)
+        #expect(changed(offset: 890, furthest: 890, contentHeight: 1690) == nil)
+        // A chat comes in later, and there would be room for the old place again.
+        #expect(changed(offset: 890, furthest: 966, contentHeight: 1766) == nil)
+        #expect(changed(offset: 890, furthest: 966, contentHeight: 1766) == nil)
+    }
+    
+    @Test
+    func aChatThatComesInMeanwhileDoesNotChangeThePlace() {
+        #expect(changed(offset: 900, furthest: 900) == nil)
+        #expect(changed(offset: 851, furthest: 851) == nil)
+        #expect(changed(offset: 851, furthest: 927, contentHeight: 1776) == nil)
+        #expect(changed(offset: 851, furthest: 976, contentHeight: 1776) == 900)
+    }
+    
+    /// Such as once the keyboard is closed.
+    @Test
+    func aListThatKeepsTheRoomDoesNotMoveForAChatThatComesIn() {
+        #expect(changed(offset: 900, furthest: 900) == nil)
+        #expect(changed(offset: 600, furthest: 600) == nil)
+        #expect(changed(offset: 600, furthest: 676, contentHeight: 1776) == nil)
     }
     
     @Test
@@ -82,6 +101,6 @@ struct WitlyListEndTests {
     }
     
     private func changed(offset: CGFloat, furthest: CGFloat, contentHeight: CGFloat = 1700, isUserScrolling: Bool = false) -> CGFloat? {
-        end.changed(to: .init(offset: offset, furthest: furthest, contentHeight: contentHeight), isUserScrolling: isUserScrolling)
+        end.changed(to: .init(offset: offset, furthest: furthest, room: contentHeight - furthest), isUserScrolling: isUserScrolling)
     }
 }

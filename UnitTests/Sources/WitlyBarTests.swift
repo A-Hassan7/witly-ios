@@ -1322,6 +1322,26 @@ struct WitlyCreditsVisitTests {
         #expect(app.tabs.selectedTab == .witlyYou)
     }
     
+    /// On an iPad, where the bar stays: iOS closes the pages of a tab that is tapped once more, before or after it says so.
+    @Test(arguments: [true, false])
+    func aTapOnYouLeadsToItsFirstPageAndNotAway(closesFirst: Bool) {
+        for origin in [UserSessionFlowCoordinator.HomeTab.witlyAsk, .chats] {
+            let app = App()
+            app.tabs.selectedTab = origin
+            app.assistant.actions.send(.showCredits)
+            
+            if closesFirst {
+                app.you.pop()
+            }
+            app.tabs.witlyBarSelection = .witlyYou
+            if !closesFirst {
+                app.you.pop()
+            }
+            #expect(app.tabs.selectedTab == .witlyYou)
+            #expect(app.you.stackCoordinators.isEmpty)
+        }
+    }
+    
     /// Such as from a notification.
     @Test
     func aChatThatOpensOverTheCreditsStaysInFront() {

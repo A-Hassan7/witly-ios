@@ -120,6 +120,19 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(credits.exists, "You is at its first page")
     }
     
+    func testATapOnYouLeavesTheCreditsForYou() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only an iPad has the bar on this page")
+        let app = launch("askTabNoCredits")
+        app.buttons["See credits"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5))
+        
+        app.tabBars.buttons["You"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Credits-Tap-On-You")
+        XCTAssertTrue(app.tabBars.buttons["You"].firstMatch.isSelected)
+        XCTAssertFalse(app.tabBars.buttons["Ask Witly"].firstMatch.isSelected)
+    }
+    
     // MARK: - Slow scrolls in the sheet of a chat
     
     // As in `WitlySlowScrollUITests`: a finger that scrolls slowly must not press the button it started on.

@@ -14,25 +14,27 @@ final class WitlyListEnd {
         let offset: CGFloat
         /// The offset at the end of the list.
         let furthest: CGFloat
-        let contentHeight: CGFloat
+        /// The height of the screen that the list has, without what the bar covers.
+        let room: CGFloat
     }
     
     private var last: Extent?
-    /// Where the list was before its end came closer.
-    private var place: CGFloat?
+    /// Where the list was before it got more room, and how much it had then.
+    private var place: (offset: CGFloat, room: CGFloat)?
     
     /// Call it whenever the list or the room for it may have changed.
     func look(at scrollView: UIScrollView, isUserScrolling: Bool) {
         let inset = scrollView.adjustedContentInset
+        let room = scrollView.bounds.height - inset.bottom
         let extent = Extent(offset: scrollView.contentOffset.y,
-                            furthest: max(-inset.top, scrollView.contentSize.height - scrollView.bounds.height + inset.bottom),
-                            contentHeight: scrollView.contentSize.height)
+                            furthest: max(-inset.top, scrollView.contentSize.height - room),
+                            room: room)
         if let offset = changed(to: extent, isUserScrolling: isUserScrolling) {
             scrollView.setContentOffset(.init(x: scrollView.contentOffset.x, y: offset), animated: false)
         }
     }
     
-    /// - Returns: where the list has to go, if it has to.
+    /// - Returns: where the list has to go, if it has to. Only when the bar comes back, never for a chat that comes or goes.
     func changed(to new: Extent, isUserScrolling: Bool) -> CGFloat? {
         defer { last = new }
         guard !isUserScrolling else {
@@ -42,18 +44,19 @@ final class WitlyListEnd {
         guard let last else { return nil }
         
         if let place {
-            if new.furthest > last.furthest + 0.5 {
-                if new.furthest > place - 0.5 {
+            if new.room < last.room - 0.5 {
+                // The list may be shorter than before, so its old place may never be there again.
+                if new.room < place.room + 0.5 {
                     self.place = nil
                 }
-                let offset = min(place, new.furthest)
+                let offset = min(place.offset, new.furthest)
                 return offset > new.offset + 0.5 ? offset : nil
-            } else if new.offset < new.furthest - 1 {
+            } else if abs(new.offset - last.offset) > 0.5, new.offset < new.furthest - 1 {
                 // Something else has moved it, such as a tap on the clock.
                 self.place = nil
             }
-        } else if new.contentHeight == last.contentHeight, new.furthest < last.furthest - 0.5, last.offset > new.furthest + 0.5 {
-            place = min(last.offset, last.furthest)
+        } else if new.room > last.room + 0.5, last.offset > new.furthest + 0.5 {
+            place = (min(last.offset, last.furthest), last.room)
         }
         return nil
     }
