@@ -97,7 +97,8 @@ struct WitlyMakeSheet: View {
         }
         .environment(\.witlyMakeRoom, room)
         .background(WitlyTokens.input.ignoresSafeArea())
-        .presentationDetents([height == .infinity ? .large : .height(height.rounded(.up))])
+        // On its side the iPhone has no room for a low one, and the × shows at once.
+        .witlySheetHeight(height, standsLowOnItsSide: false)
         // It has a × instead.
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(WitlyTokens.Make.corner)
