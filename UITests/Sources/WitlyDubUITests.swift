@@ -200,6 +200,27 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 10))
     }
     
+    /// The field is only as high as its text, and the room above and below it has to work too.
+    func testATapAtTheEdgesOfTheHintPutsTheCursorIn() {
+        let app = open("dubHint")
+        let field = app.textFields["witly-dub-hint_field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        // Of the 44 points around the middle.
+        for distance in [CGFloat(-21), 21] {
+            // Without words it sends nothing, and only the keyboard goes.
+            field.typeText("\n")
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            let frame = field.frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: frame.midX, dy: frame.midY + distance)).tap()
+            let hasCursor = XCTNSPredicateExpectation(predicate: .init(format: "hasKeyboardFocus == true"), object: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [hasCursor], timeout: 5), .completed, "\(Int(distance)) points from the middle")
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        }
+    }
+    
     /// While replies are being made a hint can be written and not sent, and it stays when the row changes.
     func testHintWhileThinking() {
         let app = open("dubAgain")
@@ -319,6 +340,8 @@ final class WitlyDubUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(part.frame.minX, app.frame.minX - 0.5, "\(name), \(place)")
             XCTAssertLessThanOrEqual(part.frame.maxX, app.frame.maxX + 0.5, "\(name), \(place)")
             XCTAssertLessThanOrEqual(part.frame.maxY, field.minY + 0.5, "\(name), \(place)")
+            // Its frame is that of the text. `testATapAtTheEdgesOfTheHintPutsTheCursorIn` taps around it.
+            guard name != "witly-dub-hint_field" else { continue }
             XCTAssertGreaterThanOrEqual(part.frame.height, 43.5, "\(name), \(place)")
         }
         let card = card(in: app)

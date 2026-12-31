@@ -172,9 +172,10 @@ final class WitlyMenusUITests: XCTestCase {
         }
     }
     
-    /// Of the card with an idea.
+    /// Any reply, also while it is being made.
     private func card(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Idea 1 of '")).firstMatch
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'witly-idea-' AND identifier != 'witly-idea-peek'")).firstMatch
     }
     
     /// A place on the screen, for when the element isn't there yet.
