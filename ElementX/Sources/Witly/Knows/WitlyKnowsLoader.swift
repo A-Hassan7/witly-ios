@@ -32,6 +32,8 @@ final class WitlyKnowsLoader {
     @ObservationIgnored private var briefs: [String: WitlyContextSections] = [:]
     /// The chats that couldn't be loaded the last time. Every load tries them again.
     @ObservationIgnored private var failedRoomIDs: Set<String> = []
+    /// The list was opened again, and hasn't been asked for since. Until then there can be chats that Witly learned about meanwhile.
+    @ObservationIgnored private var isListOutdated = false
     /// How often each chat changed. What was asked before a change is never used after it.
     private var versions: [String: Int] = [:]
     /// How often the lock closed. Whatever was loading then is thrown away.
@@ -80,6 +82,12 @@ final class WitlyKnowsLoader {
         versions[roomID, default: 0]
     }
     
+    /// Called when the page with the list opens, not when the user comes back to it from a chat's page. The next `overview` then asks
+    /// for all chats again, also those that are in memory. What is in memory shows until the answer is there.
+    func listOpened() {
+        isListOutdated = !briefs.isEmpty
+    }
+    
     /// The user and every chat with something to show. One that can't be loaded is in it too, marked.
     /// - Parameter onPart: Gets what there is so far, each time a chat is added. Only once there is something to read.
     func overview(onPart: (WitlyKnowsOverview) -> Void = { _ in }) async throws -> WitlyKnowsOverview {
@@ -97,7 +105,7 @@ final class WitlyKnowsLoader {
         }
         
         showPart()
-        let failure = try await loadBriefs(of: chats.map(\.id)) { roomIDs in
+        let failure = try await loadBriefs(of: chats.map(\.id), isRefresh: isListOutdated) { roomIDs in
             // Only these are worked out again: there can be hundreds.
             var isNew = false
             for roomID in roomIDs {
@@ -130,7 +138,7 @@ final class WitlyKnowsLoader {
     
     /// Every chat that was loaded is in memory, also one that Witly knows nothing about.
     private func isMissingAny(of chats: [WitlyKnowsChat]) -> Bool {
-        chats.contains { briefs[$0.id] == nil && !failedRoomIDs.contains($0.id) && !chatsOff.isOff($0.id) }
+        isListOutdated || chats.contains { briefs[$0.id] == nil && !failedRoomIDs.contains($0.id) && !chatsOff.isOff($0.id) }
     }
     
     private var shownChats: [WitlyKnowsChat] {
@@ -224,6 +232,7 @@ final class WitlyKnowsLoader {
         closeCount += 1
         briefs = [:]
         failedRoomIDs = []
+        isListOutdated = false
     }
     
     // MARK: - Private
@@ -311,12 +320,13 @@ final class WitlyKnowsLoader {
     
     /// Loads those that aren't in memory. Returns why, when after that not one of them is. A chat that Witly knows nothing
     /// about counts as loaded, so without an error there can still be some missing. `onAnswer` gets the chats of each answer.
-    private func loadBriefs(of roomIDs: [String], asksOneByOneAfterFailure: Bool = false,
+    /// - Parameter isRefresh: Asks for those in memory too, when the server can answer for all at once.
+    private func loadBriefs(of roomIDs: [String], isRefresh: Bool = false, asksOneByOneAfterFailure: Bool = false,
                             onAnswer: ([String]) -> Void = { _ in }) async throws -> Error? {
         // One that failed is asked for by itself, as that waits longer for its answer.
-        if roomIDs.count(where: { briefs[$0] == nil && !failedRoomIDs.contains($0) }) > 1 {
+        if isRefresh || roomIDs.count(where: { briefs[$0] == nil && !failedRoomIDs.contains($0) }) > 1 {
             do {
-                try await loadAllBriefs(for: roomIDs, onAnswer: onAnswer)
+                try await loadAllBriefs(for: roomIDs, isRefresh: isRefresh, onAnswer: onAnswer)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -332,9 +342,9 @@ final class WitlyKnowsLoader {
     
     /// One request for all of them. Those that still aren't in memory after it have to be asked for one by one: all of them
     /// when the server can't do this yet.
-    private func loadAllBriefs(for roomIDs: [String], onAnswer: ([String]) -> Void) async throws {
+    private func loadAllBriefs(for roomIDs: [String], isRefresh: Bool, onAnswer: ([String]) -> Void) async throws {
         let closeCount = closeCount
-        let asked = roomIDs.filter { briefs[$0] == nil && !chatsOff.isOff($0) }.map { (roomID: $0, version: version(of: $0)) }
+        let asked = roomIDs.filter { (isRefresh || briefs[$0] == nil) && !chatsOff.isOff($0) }.map { (roomID: $0, version: version(of: $0)) }
         let answer: WitlyContextBriefs?
         do {
             answer = try await service.allBriefs()
@@ -345,7 +355,14 @@ final class WitlyKnowsLoader {
         }
         try Task.checkCancellation()
         try checkStillOpen(since: closeCount)
+        if isRefresh {
+            isListOutdated = false
+        }
         guard let answer else { return }
+        // Witly knew nothing about these before, and does now. They are asked for one by one, as they aren't in memory any more.
+        for roomID in answer.notIncluded where briefs[roomID]?.sections.values.allSatisfy(\.isEmpty) == true {
+            briefs[roomID] = nil
+        }
         // Not one that changed since, as the answer may hold what was forgotten.
         let answered = asked.filter { !answer.notIncluded.contains($0.roomID) && !chatsOff.isOff($0.roomID) && $0.version == version(of: $0.roomID) }.map(\.roomID)
         for roomID in answered {
