@@ -33,7 +33,9 @@ final class ReportRoomScreenCoordinator: CoordinatorProtocol {
     init(parameters: ReportRoomScreenCoordinatorParameters) {
         witlyFoot = WitlyReportWords.foot(roomID: parameters.roomProxy.id, clientProxy: parameters.clientProxy)
         viewModel = ReportRoomScreenViewModel(roomProxy: parameters.roomProxy,
-                                              userIndicatorController: parameters.userIndicatorController)
+                                              userIndicatorController: parameters.userIndicatorController,
+                                              // WITLY SEAM (report words)
+                                              witlyLeaving: { WitlyReportWords.leaving(roomID: parameters.roomProxy.id, members: $0, clientProxy: parameters.clientProxy) })
     }
     
     func start() {

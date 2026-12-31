@@ -13,6 +13,7 @@ enum ReportRoomScreenViewModelAction: Equatable {
 }
 
 struct ReportRoomScreenViewState: BindableState {
+    var witlyLeaving = WitlyLeaving.leave // WITLY SEAM (report words)
     var bindings = ReportRoomScreenViewStateBindings()
     
     var canReport: Bool {

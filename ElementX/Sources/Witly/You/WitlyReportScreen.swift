@@ -64,6 +64,7 @@ struct WitlyReportScreen: View {
         .alert(UntranslatedL10n.screenWitlySettingsReportDiscardTitle, isPresented: $isLeaving) {
             Button(L10n.actionDiscard, role: .destructive) { dismiss() }
             Button(L10n.actionCancel, role: .cancel) { }
+                .keyboardShortcut(.defaultAction)
         } message: {
             Text(UntranslatedL10n.screenWitlySettingsReportDiscardMessage)
         }

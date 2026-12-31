@@ -26,6 +26,8 @@ final class WitlyTabs {
     let youStack = NavigationStackCoordinator()
     /// Shows the first page of You as if it had just been opened.
     var restartYou: () -> Void = { }
+    /// The tab that a page of You was opened from, such as the AI credits from Ask Witly. Nil once You starts over or its tab is tapped.
+    private var visitedFrom: HomeTab?
     /// Whether anything is open over the bar, also a sheet that a page shows by itself.
     var isPageCovered: () -> Bool = { false }
     
@@ -98,6 +100,8 @@ final class WitlyTabs {
                                                                       icon: \.userProfile, selectedIcon: \.userProfileSolid,
                                                                       accessibilityIdentifier: WitlyTabsA11yIdentifiers.you)
         youDetails.witly = WitlyTab(icon: .picture(picture)) { [weak youStack] in Self.hasPushedPages(youStack) }
+        // On an iPad the bar is there on every page, and iOS closes the credits for a tap on You.
+        youDetails.witly?.onTap = { [weak self] in self?.visitedFrom = nil }
         
         var tabs = [chats, .init(coordinator: ask, details: askDetails), .init(coordinator: WitlyTabCoordinator(youStack), details: youDetails)]
         if let searchStack {
@@ -112,13 +116,28 @@ final class WitlyTabs {
     
     /// Selects You with its first page, wherever the user was in it.
     func showYou() {
-        navigationTabCoordinator.setSheetCoordinator(nil)
-        closePresented()
-        if navigationTabCoordinator.selectedTab != .witlyYou {
-            closeSheetsOfYou()
-            restartYou()
-        }
-        navigationTabCoordinator.selectedTab = .witlyYou
+        closeFoundChat()
+        selectYou()
+    }
+    
+    /// Selects You for one page of it, which the caller opens then. Back goes to where the user came from, see `visitEnded`, so a chat
+    /// that is open over the search stays.
+    func visitYou() {
+        let selectedTab = navigationTabCoordinator.selectedTab
+        // Asked for once more, such as by a second quick tap.
+        let origin = selectedTab == .witlyYou ? visitedFrom : selectedTab
+        selectYou()
+        visitedFrom = origin
+    }
+    
+    /// The page that was opened with `visitYou` is closed, by the user or because You starts over.
+    func visitEnded() {
+        guard let origin = visitedFrom else { return }
+        visitedFrom = nil
+        // On an iPad the bar stays, so the user may have been elsewhere since.
+        guard navigationTabCoordinator.selectedTab == .witlyYou, navigationTabCoordinator.previousTab == origin,
+              !Self.hasPushedPages(youStack) else { return }
+        navigationTabCoordinator.selectedTab = origin
     }
     
     /// Makes room for something else that was asked for, such as a chat from a notification. What is open over the tab
@@ -204,11 +223,25 @@ final class WitlyTabs {
         case .witlyAsk:
             ask.renew()
         case .witlyYou:
-            closeSheetsOfYou()
-            restartYou()
+            startYouOver()
         case .chats, .spaces, .search, nil:
             break
         }
+    }
+    
+    private func selectYou() {
+        navigationTabCoordinator.setSheetCoordinator(nil)
+        closePages()
+        if navigationTabCoordinator.selectedTab != .witlyYou {
+            startYouOver()
+        }
+        navigationTabCoordinator.selectedTab = .witlyYou
+    }
+    
+    private func startYouOver() {
+        visitedFrom = nil
+        closeSheetsOfYou()
+        restartYou()
     }
     
     private func closeSheetsOfYou() {
