@@ -8,12 +8,8 @@ import XCTest
 /// The first pages of the app, with a picture of each in light and in dark. Run it on the smallest iPhone too.
 @MainActor
 final class WitlyOnboardingLookUITests: XCTestCase {
-    /// What `inBothAppearances` asked for.
-    private var isDark: Bool?
-    
-    override func tearDown() async throws {
-        XCUIDevice.shared.appearance = .light
-    }
+    /// What the app is started in. The simulator isn't asked to change: a new one doesn't.
+    private var isDark = false
     
     func testWelcome() {
         inBothAppearances { appearance in
@@ -89,27 +85,16 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     // MARK: - Private
     
     private func inBothAppearances(_ check: (String) -> Void) {
-        for (name, appearance) in [("Light", XCUIDevice.Appearance.light), ("Dark", .dark)] {
-            XCUIDevice.shared.appearance = appearance
-            isDark = appearance == .dark
+        for name in ["Light", "Dark"] {
+            isDark = name == "Dark"
             check(name)
         }
-        isDark = nil
-    }
-    
-    /// A new simulator can take a while to change, and the app then still shows the other one.
-    private func waitForAppearance(isDark: Bool) {
-        let end = Date.now.addingTimeInterval(15)
-        while isDarkAtTheEdge() != isDark {
-            guard Date.now < end else { return XCTFail("The app isn't \(isDark ? "dark" : "light").") }
-            XCUIDevice.shared.appearance = isDark ? .dark : .light
-            RunLoop.current.run(until: .now.addingTimeInterval(0.5))
-        }
+        isDark = false
     }
     
     /// Of the background at the left edge halfway down, where none of these pages has anything else. Nil if it can't be read.
-    private func isDarkAtTheEdge() -> Bool? {
-        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+    private func isDarkAtTheEdge(of screenshot: XCUIScreenshot) -> Bool? {
+        guard let image = screenshot.image.cgImage,
               let edge = image.cropping(to: CGRect(x: 0, y: image.height / 2, width: 4, height: 4)),
               let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(),
                                       bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
@@ -119,20 +104,20 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     
     private func open(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen].merging(settings) { $1 }
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_DARK": isDark ? "1" : "0"].merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
     }
     
-    /// In both appearances, only once the app has the one that the picture is for.
+    /// A picture in the wrong appearance fails the test.
     private func attach(_ app: XCUIApplication, _ name: String) {
-        if let isDark {
-            waitForAppearance(isDark: isDark)
-        }
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let screenshot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        XCTAssertEqual(isDarkAtTheEdge(of: screenshot), isDark, "\(name) isn't \(isDark ? "dark" : "light")")
     }
 }
