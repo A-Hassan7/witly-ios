@@ -164,6 +164,10 @@ class TimelineTableViewController: UIViewController {
     private static let paginationIndicatorIDs: Set<TimelineItemIdentifier.UniqueID> = [PaginationIndicatorRoomTimelineItem(position: .start).id.uniqueID,
                                                                                        PaginationIndicatorRoomTimelineItem(position: .end).id.uniqueID]
     private var cancellables = Set<AnyCancellable>()
+    /// WITLY SEAM (background tap): the line for who is typing is empty most of the time.
+    private lazy var witlyBackgroundTap = WitlyChatBackgroundTap(on: tableView) { [weak self] in
+        self?.dataSource?.itemIdentifier(for: $0) == TimelineItemIdentifier.UniqueID(TimelineTypingIndicatorCell.reuseIdentifier)
+    }
     
     /// A publisher used to throttle back pagination requests.
     ///
@@ -263,6 +267,7 @@ class TimelineTableViewController: UIViewController {
             .store(in: &cancellables)
         
         configureDataSource()
+        _ = witlyBackgroundTap // WITLY SEAM (background tap)
     }
     
     @available(*, unavailable)
@@ -323,10 +328,11 @@ class TimelineTableViewController: UIViewController {
                     return cell
                 }
                 
-                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia] in
+                cell.contentConfiguration = UIHostingConfiguration { [weak self, coordinator, hideTimelineMedia] in
                     RoomTimelineItemView(viewState: viewState)
                         .id(id)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .background { WitlyRowBackground { self?.witlyBackgroundTap.putKeyboardAway() } } // WITLY SEAM (background tap)
                         .environmentObject(coordinator.context) // Attempted fix at a crash in TimelineItemContextMenu
                         .environment(\.timelineContext, coordinator.context)
                         .environment(\.shouldAutomaticallyLoadImages, !hideTimelineMedia)

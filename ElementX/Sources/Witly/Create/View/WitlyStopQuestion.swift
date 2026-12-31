@@ -39,101 +39,28 @@ private struct WitlyStopButtonKey: PreferenceKey {
     }
 }
 
-/// Not an `alert`, which can't stand beside a button, lets the page shine through, and fills only one of its buttons.
+/// Not an `alert`, which can't stand beside a button. The card is the one of all our small questions.
 private struct WitlyStopQuestion: View {
     let name: String
     let button: CGRect
     let onKeep: () -> Void
     let onStop: () -> Void
     
-    @AccessibilityFocusState private var isKeepFocused: Bool
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    
     var body: some View {
         ZStack {
-            // Keeps every finger off the page. A tap beside the card changes nothing, as "Keep going".
-            WitlyTokens.veil
-                .ignoresSafeArea()
-                .contentShape(.rect)
-                .onTapGesture(perform: onKeep)
-                .accessibilityHidden(true)
+            WitlyQuestionVeil(onTap: onKeep)
             WitlyStopQuestionLayout(button: button) {
-                // Only the largest text on a small phone has to scroll.
-                ViewThatFits(in: .vertical) {
-                    card
-                    ScrollView { card }
-                }
-                .background(WitlyTokens.input, in: .rect(cornerRadius: WitlyTokens.Radius.group))
-                .clipShape(.rect(cornerRadius: WitlyTokens.Radius.group))
-                .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(title)
-                .accessibilityAddTraits(.isModal)
-                .accessibilityAction(.escape, onKeep)
-                .accessibilityIdentifier("witly-stop-question")
+                WitlyQuestionCard(question: question, identifier: "witly-stop-question") { $0.action() }
             }
         }
-        .background { keys }
-        .onAppear { isKeepFocused = true }
     }
     
-    // MARK: - Private
-    
-    private var title: String {
-        UntranslatedL10n.screenWitlyCreationsStopTitle(name)
-    }
-    
-    private var card: some View {
-        VStack(spacing: 8) {
-            VStack(spacing: 6) {
-                Text(title)
-                    .font(WitlyTokens.Fonts.barTitle)
-                    .foregroundStyle(WitlyTokens.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text(UntranslatedL10n.screenWitlyCreationsStopMessage)
-                    .font(WitlyTokens.Fonts.preview)
-                    .foregroundStyle(WitlyTokens.muted)
-            }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            
-            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
-            layout {
-                answer(UntranslatedL10n.screenWitlyCreationsStopKeep, color: WitlyTokens.ink, action: onKeep)
-                    // Return never stops anything.
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityFocused($isKeepFocused)
-                answer(L10n.actionStop, color: WitlyTokens.danger, action: onStop)
-            }
-        }
-        .padding(.top, 14)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-    }
-    
-    private func answer(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(color)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-                .background(WitlyTokens.quietButton, in: .rect(cornerRadius: 22))
-                .contentShape(.rect(cornerRadius: 22))
-        }
-        .buttonStyle(WitlyBoardPressedStyle())
-    }
-    
-    /// An alert closes with these by itself.
-    private var keys: some View {
-        ZStack {
-            Button("", action: onKeep).keyboardShortcut(.cancelAction)
-            Button("", action: onKeep).keyboardShortcut(".", modifiers: .command)
-        }
-        .opacity(0)
-        .accessibilityHidden(true)
+    private var question: WitlyQuestion {
+        .init(id: "stop",
+              title: UntranslatedL10n.screenWitlyCreationsStopTitle(name),
+              message: UntranslatedL10n.screenWitlyCreationsStopMessage,
+              answers: [.init(title: L10n.actionStop, isDanger: true, action: onStop)],
+              wayOut: .init(title: UntranslatedL10n.screenWitlyCreationsStopKeep, action: onKeep))
     }
 }
 
@@ -145,10 +72,6 @@ nonisolated struct WitlyStopQuestionLayout: Layout {
     static let edges = (top: CGFloat(8), bottom: CGFloat(12))
     
     let button: CGRect
-    
-    static func width(on page: CGSize) -> CGFloat {
-        min(288, page.width * 0.94)
-    }
     
     /// Where neither side has room, it stands at the bottom of the page and may cover the button.
     static func origin(of card: CGSize, beside button: CGRect, on page: CGSize) -> CGPoint {
@@ -170,7 +93,7 @@ nonisolated struct WitlyStopQuestionLayout: Layout {
     }
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let width = Self.width(on: bounds.size)
+        let width = WitlyQuestionCard.width(on: bounds.size)
         let most = bounds.height - Self.edges.top - Self.edges.bottom
         for card in subviews {
             let height = card.sizeThatFits(.init(width: width, height: most)).height

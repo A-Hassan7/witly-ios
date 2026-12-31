@@ -69,6 +69,17 @@ struct TimelineInteractionHandlerTests {
         self.loadedSourceURLsSubject = loadedSourceURLsSubject
     }
     
+    // MARK: - Copying
+    
+    /// WITLY SEAM (copied)
+    @Test
+    func copyingSaysSo() {
+        let indicators = UserIndicatorControllerMock()
+        let handler = makeHandler(timelineItems: [Self.textMessage], userIndicatorController: indicators)
+        handler.handleTimelineItemMenuAction(.copy, itemID: Self.textMessage.id)
+        #expect(indicators.submitIndicatorDelayReceivedArguments?.indicator == .witlyCopied)
+    }
+    
     // MARK: - Voice message autoplay
     
     @Test
@@ -197,7 +208,8 @@ struct TimelineInteractionHandlerTests {
     }
     
     private func makeHandler(timelineItems: [RoomTimelineItemProtocol],
-                             voiceMessageRecorder: VoiceMessageRecorderMock? = nil) -> TimelineInteractionHandler {
+                             voiceMessageRecorder: VoiceMessageRecorderMock? = nil,
+                             userIndicatorController: UserIndicatorControllerMock = .init()) -> TimelineInteractionHandler {
         let voiceMessageRecorder = voiceMessageRecorder ?? {
             let recorder = VoiceMessageRecorderMock()
             recorder.isRecording = false
@@ -215,7 +227,7 @@ struct TimelineInteractionHandlerTests {
                                           userSession: userSession,
                                           mediaPlayerProvider: mediaPlayerProvider,
                                           voiceMessageRecorder: voiceMessageRecorder,
-                                          userIndicatorController: UserIndicatorControllerMock(),
+                                          userIndicatorController: userIndicatorController,
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),

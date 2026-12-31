@@ -64,6 +64,8 @@ struct AlertInfo<T: Hashable>: Identifiable, AlertProtocol {
     var textFields: [AlertTextField]?
     /// The alert's additional buttons displayed vertically above the primary button.
     var verticalButtons: [AlertButton]?
+    /// WITLY SEAM (question-card): shown as a card of ours by `witlyAlert(item:)`.
+    var witlyIsCard = false
 }
 
 extension AlertInfo {

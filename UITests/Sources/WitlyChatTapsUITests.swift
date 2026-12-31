@@ -1,0 +1,109 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// What a tap in an open chat does to the keyboard, and what copying says. On made-up data. The simulator needs its own keyboard, without a
+/// hardware one. Run it on an iPhone SE too.
+@MainActor
+final class WitlyChatTapsUITests: XCTestCase {
+    private static let theirs = "Are you eating with us tonight?"
+    
+    func testATapOnTheBackgroundClosesTheKeyboardAndKeepsTheDraft() {
+        checkBackground(hasNewLook: true)
+    }
+    
+    func testATapOnTheBackgroundInTodaysLook() {
+        checkBackground(hasNewLook: false)
+    }
+    
+    func testCopyingAMessageSaysSo() {
+        let app = open("chat-short")
+        let message = text(Self.theirs, in: app)
+        XCTAssertTrue(message.waitForExistence(timeout: 20))
+        // Until the chat stands.
+        Thread.sleep(forTimeInterval: 1)
+        message.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 60, dy: 0)).press(forDuration: 1)
+        let copy = app.buttons["Copy"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        copy.tap()
+        let copied = app.staticTexts["Copied"].firstMatch
+        XCTAssertTrue(copied.waitForExistence(timeout: 2))
+        attach(app, "Copied")
+        XCTAssertTrue(copied.waitForNonExistence(timeout: 5))
+    }
+    
+    /// Everybody has a name or a number, or is "Unknown person". An address starts with "@" and has a colon.
+    func testWhoReactedHasNoAddress() {
+        let app = open("chat-names-reactions")
+        XCTAssertTrue(text("Unknown person", in: app).waitForExistence(timeout: 20))
+        attach(app, "Who-Reacted")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '.*@.+:.+'")).firstMatch.exists)
+    }
+    
+    // MARK: - Helpers
+    
+    private func checkBackground(hasNewLook: Bool, line: UInt = #line) {
+        let app = open("chat-short", hasNewLook: hasNewLook)
+        let message = text(Self.theirs, in: app)
+        XCTAssertTrue(message.waitForExistence(timeout: 20), line: line)
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), line: line)
+        let keyboard = app.keyboards.firstMatch
+        Thread.sleep(forTimeInterval: 1)
+        field.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one", line: line)
+        field.typeText("not yet")
+        // Until the messages stand above the keyboard.
+        Thread.sleep(forTimeInterval: 1)
+        
+        // On the message itself nothing changes.
+        tap(x: message.frame.minX + 60, y: message.frame.midY, in: app)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(keyboard.exists, "A tap on a message is as before.", line: line)
+        
+        // Beside it, at the other side of the screen.
+        tap(x: app.frame.maxX - 12, y: message.frame.midY, in: app)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "beside a message", line: line)
+        XCTAssertEqual(field.value as? String, "not yet", line: line)
+        attach(app, "Background-Tapped-\(hasNewLook ? "New" : "Today")")
+        
+        // Above all messages, where there is no row.
+        Thread.sleep(forTimeInterval: 1)
+        field.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), line: line)
+        Thread.sleep(forTimeInterval: 1)
+        tap(x: 12, y: app.navigationBars.firstMatch.frame.maxY + 40, in: app)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "above the messages", line: line)
+        XCTAssertEqual(field.value as? String, "not yet", line: line)
+    }
+    
+    private func text(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+    
+    private func tap(x: CGFloat, y: CGFloat, in app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: x, dy: y)).tap()
+    }
+    
+    private func open(_ screen: String, hasNewLook: Bool = true) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let isOn = hasNewLook ? "1" : "0"
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_LOOK": isOn, "WITLY_IDEA_CARD": isOn, "WITLY_MESSAGE_MENU": isOn]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
