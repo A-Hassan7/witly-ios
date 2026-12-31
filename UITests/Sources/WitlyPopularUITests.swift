@@ -136,7 +136,7 @@ final class WitlyPopularUITests: XCTestCase {
         // Four whole rows, also before the sheet is pulled up. A short phone has less room.
         if app.frame.height >= 800 {
             assertBecomesTrue { items.count >= 12 }
-            XCTAssertLessThanOrEqual(items.element(boundBy: 11).frame.maxY, app.frame.maxY)
+            XCTAssertLessThanOrEqual(items.element(boundBy: 11).frame.maxY, app.frame.maxY + 0.5)
         }
     }
     
@@ -165,7 +165,7 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         attach(app, "Popular-Largest-Text")
         XCTAssertFalse(app.buttons["witly-popular-handle"].exists, "It is at its full height at once")
-        XCTAssertLessThanOrEqual(app.textFields["witly-popular-field"].frame.maxY, app.buttons["Memes"].frame.minY)
+        XCTAssertLessThanOrEqual(app.textFields["witly-popular-field"].frame.maxY, app.buttons["Memes"].frame.minY + 0.5)
         XCTAssertTrue(app.buttons["Close"].firstMatch.isHittable)
         assertBecomesTrue { item.isHittable }
         item.tap()

@@ -217,10 +217,10 @@ struct WitlyPopularTests {
         #expect(message(of: search)?.button == nil)
         search.start()
         try await waitUntil { search.feed.phase == .ready }
-        let message = message(of: search)
-        #expect(message?.title == "Nothing found")
-        #expect(message?.message == "Try different words or clear the search.")
-        #expect(message?.button == (isSearch ? .clearSearch : nil))
+        let shown = message(of: search)
+        #expect(shown?.title == "Nothing found")
+        #expect(shown?.message == "Try different words or clear the search.")
+        #expect(shown?.button == (isSearch ? .clearSearch : nil))
     }
     
     @Test("Every failure has the same words, except for the limit, and Try again is there only where it can help", arguments: [
@@ -234,11 +234,11 @@ struct WitlyPopularTests {
         let search = WitlyPopularSearch(popular: popular)
         search.start()
         try await waitUntil { search.feed.phase == .failed(error) }
-        let message = message(of: search)
-        #expect(message?.title == title)
-        #expect(message?.message == (error == .limitReached ? "Try KLIPY again later." : nil))
-        #expect(message?.button == (canTryAgain ? .tryAgain : nil))
-        #expect(message?.mascot == WitlyMascotState.none)
+        let shown = message(of: search)
+        #expect(shown?.title == title)
+        #expect(shown?.message == (error == .limitReached ? "Try KLIPY again later." : nil))
+        #expect(shown?.button == (canTryAgain ? .tryAgain : nil))
+        #expect(shown?.mascot == WitlyMascotState.none)
     }
     
     @Test("Below results that stay there is no mascot, and results by themselves need no words")

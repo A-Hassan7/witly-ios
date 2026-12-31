@@ -367,7 +367,7 @@ private struct WitlyPopularResults: View {
                 }
             }
             if let message = WitlyPopularMessage.Content(feed: feed, isSearch: !search.searchedWords.isEmpty) {
-                WitlyPopularMessage(content: message, onButton: { press($0) })
+                WitlyPopularMessage(content: message, onButton: press)
                     .padding(.top, feed.items.isEmpty ? width * 0.17 : 18)
             } else if feed.phase == .loadingMore {
                 Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
