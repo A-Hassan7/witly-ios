@@ -259,12 +259,17 @@ final class WitlyMadeUpDubOutRepliesScreen: WitlyMadeUpDubScreen {
 private struct WitlyMadeUpDubView: View {
     let shown: WitlyMadeUpDubScreen.Case
     @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
+    /// Once, and not a `task` of the view: that ends without a word when the view goes for a moment, and then taps the mascot a second time.
+    @State private var starting: Task<Void, Never>?
     
     var body: some View {
         chat.screen
-            .task {
-                await chat.waitUntilOpen()
-                await start()
+            .onAppear {
+                guard starting == nil else { return }
+                starting = Task {
+                    await chat.waitUntilOpen()
+                    await start()
+                }
             }
     }
     
@@ -294,16 +299,16 @@ private struct WitlyMadeUpDubView: View {
         case .resting, .reply, .arrived, .thinking, .swipe, .swipeStill:
             break
         case .moods:
-            suggestions.openMoods()
+            await open(.moods)
         case .next:
-            suggestions.openMoods()
+            await open(.moods)
             suggestions.stepIdea(by: 1)
         case .again:
-            suggestions.openMoods()
+            await open(.moods)
             WitlyMadeUpServer.answers.withLock { $0["POST /suggestions"]?.isMissing = true }
             suggestions.generate()
         case .out:
-            suggestions.openMoods()
+            await open(.moods)
             WitlyMadeUpServer.answers.withLock {
                 $0["GET /ai/credits"] = #"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#
             }
@@ -314,16 +319,39 @@ private struct WitlyMadeUpDubView: View {
                 suggestions.moodTapped(mood)
             }
         case .make:
-            card.show(.make)
+            await open(.make)
         case .hint:
-            card.show(.hint)
+            await open(.hint)
         case .away:
             suggestions.fieldMascotTapped()
         }
     }
     
+    /// Until the card is up with that row and has stayed so for a moment. On a busy Mac it can still be closed when the round is there, and then
+    /// nothing would open the row. The line in the log tells a row that never opened from one that isn't drawn.
+    private func open(_ row: WitlyIdeaCard.Row) async {
+        let suggestions = chat.suggestions
+        guard let card = suggestions.ideaCard else { return }
+        var checks = 0
+        while checks < 3 {
+            checks = card.isUp && card.row == row ? checks + 1 : 0
+            if !card.isOpen, suggestions.idea != nil, card.canTakeIdea, card.canGetRoom {
+                suggestions.fieldMascotTapped()
+            }
+            if card.row != row {
+                if row == .moods {
+                    suggestions.openMoods()
+                } else {
+                    card.show(row)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        WitlyLog.info("made-up chat: the card is up: \(card.isUp), its row: \(card.row)")
+    }
+    
     private func waitForRound() async {
-        while [.idle, .generating, .streaming].contains(chat.suggestions.state.phase), !Task.isCancelled {
+        while [.idle, .generating, .streaming].contains(chat.suggestions.state.phase) {
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
