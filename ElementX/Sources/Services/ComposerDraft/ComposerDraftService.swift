@@ -19,7 +19,7 @@ final class ComposerDraftService: ComposerDraftServiceProtocol {
          threadRootEventID: String?) {
         self.roomProxy = roomProxy
         self.threadRootEventID = threadRootEventID
-        self.timelineItemfactory = timelineItemfactory
+        self.timelineItemfactory = timelineItemfactory.witlyMaking(rowsOf: roomProxy) // WITLY SEAM (person names)
     }
     
     func saveDraft(_ draft: ComposerDraftProxy) async -> Result<Void, ComposerDraftServiceError> {

@@ -121,6 +121,8 @@ struct WitlyOwnDevicesTests {
             #expect(flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
             #expect(!flow.showsRecoveryKeyWarning)
             #expect(!flow.showsBackupSettings)
+            #expect(flow.root.alertInfo?.primaryButton.title == "Log out")
+            #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == [recovery == .disabled ? "Get a recovery code" : "Settings"])
             flow.root.alertInfo?.verticalButtons?.first?.action?()
             #expect(flow.showsBackupSettings)
         }
@@ -128,6 +130,7 @@ struct WitlyOwnDevicesTests {
         await flow.coordinator.runLogoutFlow()
         #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
         #expect(flow.root.alertInfo?.message?.hasPrefix("This is your only device.") == true)
+        #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"])
         flow.root.alertInfo?.verticalButtons?.first?.action?()
         #expect(flow.showsBackupSettings)
     }
@@ -163,6 +166,7 @@ struct WitlyOwnDevicesTests {
             #expect(flow.root.alertInfo?.title == title, "\(backup)")
             #expect(flow.root.alertInfo?.message == (backup.recoveryState == .disabled ? Self.noCode : L10n.screenSignoutOtherVerifiedDeviceDialogContent),
                     "It isn't the only device. \(backup)")
+            #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == [backup.recoveryState == .disabled ? "Get a recovery code" : "Settings"], "\(backup)")
             #expect(!flow.showsRecoveryKeyWarning)
         }
     }
@@ -489,13 +493,14 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func everyQuestionOfTheLogOutButtonsNamesUnsentMessages() async throws {
-        // With the warning that stands above the sentence.
-        let cases: [(SecureBackupControllerMock.Configuration, String?)] = [
-            (.init(), nil),
-            (.init(recoveryState: .disabled), Self.noCode),
-            (.init(keyBackupState: .unknown), L10n.screenSignoutOtherVerifiedDeviceDialogContent)
+        // With the warning that stands above the sentence, and the button above "Log out".
+        let cases: [(SecureBackupControllerMock.Configuration, String?, String?)] = [
+            (.init(), nil, nil),
+            (.init(recoveryState: .disabled), Self.noCode, "Get a recovery code"),
+            (.init(recoveryState: .incomplete), L10n.screenSignoutOtherVerifiedDeviceDialogContent, L10n.commonSettings),
+            (.init(keyBackupState: .unknown), L10n.screenSignoutOtherVerifiedDeviceDialogContent, L10n.commonSettings)
         ]
-        for (backup, warning) in cases {
+        for (backup, warning, other) in cases {
             for unsent in [0, 2, nil] as [Int?] {
                 let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup, unsent: unsent)
                 await flow.coordinator.runLogoutFlow()
@@ -503,7 +508,7 @@ struct WitlyOwnDevicesTests {
                 // Whatever else helps, Cancel is always there.
                 #expect(alert.secondaryButton?.title == L10n.actionCancel)
                 #expect(alert.secondaryButton?.role == .cancel)
-                #expect(alert.verticalButtons?.map(\.title) == (warning == nil ? nil : [L10n.commonSettings]))
+                #expect(alert.verticalButtons?.map(\.title) == other.map { [$0] })
                 // Only "Log out" is red.
                 #expect(alert.primaryButton.role == .destructive)
                 #expect(alert.verticalButtons?.allSatisfy { $0.role == nil } ?? true)

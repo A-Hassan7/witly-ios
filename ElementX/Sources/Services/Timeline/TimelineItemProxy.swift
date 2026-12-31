@@ -77,9 +77,11 @@ nonisolated enum TimelineItemSendFailure: Hashable {
 final nonisolated class EventTimelineItemProxy: Sendable {
     let item: MatrixRustSDK.EventTimelineItem
     let id: TimelineItemIdentifier
+    private let witlyPlatform: WitlyPlatformIdentity // WITLY SEAM (person names): the app that the chat is from.
     
-    init(item: MatrixRustSDK.EventTimelineItem, uniqueID: TimelineItemIdentifier.UniqueID) {
+    init(item: MatrixRustSDK.EventTimelineItem, uniqueID: TimelineItemIdentifier.UniqueID, witlyPlatform: WitlyPlatformIdentity = .unknown) {
         self.item = item
+        self.witlyPlatform = witlyPlatform
         
         id = .event(uniqueID: uniqueID, eventOrTransactionID: .init(rustValue: item.eventOrTransactionId))
     }
@@ -155,7 +157,7 @@ final nonisolated class EventTimelineItemProxy: Sendable {
     }
     
     var sender: TimelineItemSender {
-        TimelineItemSender(senderID: item.sender, senderProfile: item.senderProfile)
+        TimelineItemSender(senderID: item.sender, senderProfile: item.senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
     }
     
     var forwarder: TimelineItemKeyForwarder? {

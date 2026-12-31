@@ -40,15 +40,59 @@ final class WitlyMadeUpUndeliveredScreen: WitlyMadeUpScreen {
     }
 }
 
+/// After a tap on "Might not have sent".
+final class WitlyMadeUpMessageTapScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-tap-message"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.noticesOfNote, tappedID: "$6"))
+    }
+}
+
+/// After a tap on "Edit not sent".
+final class WitlyMadeUpEditTapScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-tap-edit"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.undelivered, tappedID: "$4"))
+    }
+}
+
+/// After a tap on "Not deleted in WhatsApp".
+final class WitlyMadeUpDeletionTapScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-tap-deletion"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.undelivered, tappedID: "$6"))
+    }
+}
+
 private struct WitlyMadeUpNoticesView: View {
     @State private var chat: WitlyMadeUpOpenChat
+    private let tappedItemID: TimelineItemIdentifier?
     
-    init(events: [TimelineItemProxy]) {
-        _chat = State(initialValue: WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], items: WitlyMadeUp.rows(of: events)))
+    /// - Parameter tappedID: The message whose mark is tapped once the chat is open.
+    init(events: [TimelineItemProxy], tappedID: String? = nil) {
+        let rows = WitlyMadeUp.rows(of: events)
+        tappedItemID = tappedID.flatMap { tappedID in rows.first { $0.id.eventID == tappedID }?.id }
+        _chat = State(initialValue: WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], items: rows))
     }
     
     var body: some View {
         chat.screen
+            .task {
+                guard let tappedItemID else { return }
+                await chat.waitUntilOpen()
+                // While the chat still slides in, nothing can be shown over it.
+                try? await Task.sleep(for: .seconds(1))
+                chat.tapSendInfo(of: tappedItemID)
+            }
     }
 }
 

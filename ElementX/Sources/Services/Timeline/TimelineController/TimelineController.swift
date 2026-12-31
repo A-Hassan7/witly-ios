@@ -58,13 +58,7 @@ class TimelineController: TimelineControllerProtocol {
         self.roomProxy = roomProxy
         liveTimeline = timelineProxy
         liveTimelineItemProvider = timelineProxy.timelineItemProvider
-        // WITLY SEAM (bridge notices)
-        if var factory = timelineItemFactory as? RoomTimelineItemFactory {
-            factory.witlyPlatform = .ofRoom(creators: roomProxy.infoPublisher.value.creators, ownUserID: roomProxy.ownUserID)
-            self.timelineItemFactory = factory
-        } else {
-            self.timelineItemFactory = timelineItemFactory
-        }
+        self.timelineItemFactory = timelineItemFactory.witlyMaking(rowsOf: roomProxy) // WITLY SEAM (bridge notices)
         self.mediaProvider = mediaProvider
         self.userSettings = userSettings
         

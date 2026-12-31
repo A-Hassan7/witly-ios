@@ -78,6 +78,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskFailedTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_failed_title") }
     /// Not available
     internal static var screenWitlyAskFieldUnavailable: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_field_unavailable") }
+    /// From Witly’s help
+    internal static var screenWitlyAskFromHelp: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_from_help") }
     /// What’s up?
     internal static var screenWitlyAskHello: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_hello") }
     /// Delete all
@@ -220,6 +222,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Ask about this chat
     internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
+    /// Back online
+    internal static var screenWitlyChatBackOnline: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_back_online") }
     /// This call can’t be opened in Witly.
     internal static var screenWitlyChatCallNotSupported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_call_not_supported") }
     /// This chat is a continuation of another chat
@@ -2329,6 +2333,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_sent_title") }
     /// Share diagnostics
     internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_share") }
+    /// This only takes a moment.
+    internal static var screenWitlyPreparingMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_message") }
+    /// Getting %1$@ ready…
+    internal static func screenWitlyPreparingTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_title", String(describing: p1))
+    }
     /// Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.
     internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_browser_required_message") }
     /// Slack needs a sign-in step Witly can't do yet

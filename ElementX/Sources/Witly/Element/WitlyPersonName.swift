@@ -75,7 +75,7 @@ nonisolated enum WitlyPersonName {
     }
     
     /// WhatsApp's bridge names a person after the number, unless WhatsApp hides that.
-    private static func number(from userID: String) -> String? {
+    fileprivate static func number(from userID: String) -> String? {
         let whatsApp = "whatsapp_"
         let part = localpart(of: userID)
         let number = part.dropFirst(whatsApp.count)
@@ -92,5 +92,50 @@ nonisolated extension RoomInfo {
     /// The SDK's, without the raw names of people.
     var witlyDisplayName: String? {
         WitlyPersonName.chatName(displayName, rawName: rawName, isDirect: isDirect, people: heroes.map { ($0.userId, $0.displayName) })
+    }
+}
+
+nonisolated extension TimelineItemSender {
+    /// In a chat from another app nobody has an ID beside the name, not even the user, who is on Matrix like the people whose ID says
+    /// nothing about an app. In any other chat the ID stays where two people have the same name.
+    func witlyNamed(in platform: WitlyPlatformIdentity) -> TimelineItemSender {
+        guard isDisplayNameAmbiguous, platform != .unknown else { return self }
+        return .init(id: id, displayName: displayName, avatarURL: avatarURL, status: status)
+    }
+}
+
+/// Somebody in one of Element's lists that has a second line under the name.
+nonisolated struct WitlyListedPerson: Equatable {
+    /// An ID only for somebody on Matrix without a name, and never in a chat from another app.
+    let name: String
+    /// The ID, for the second line: only between people on Matrix, and only if two have the same name.
+    let address: String?
+    /// The same line where the user has to choose one of two people: the ID, or the phone number of somebody from another app.
+    let distinction: String?
+    
+    /// - Parameters:
+    ///   - name: Nil also for somebody whose entry hasn't loaded.
+    ///   - hasSameName: Whether somebody else in the chat has the name too.
+    ///   - platform: The app that the chat is from.
+    init(id: String, name: String?, hasSameName: Bool, platform: WitlyPlatformIdentity) {
+        let isFromAnotherApp = platform != .unknown || WitlyBridgeIdentity.isFromAnotherApp(userID: id)
+        self.name = isFromAnotherApp ? WitlyPersonName.shown(name, of: id) : name ?? id
+        address = hasSameName && !isFromAnotherApp && name != nil ? id : nil
+        let number = WitlyPersonName.number(from: id)
+        distinction = hasSameName && isFromAnotherApp && number != self.name ? number : address
+    }
+}
+
+extension RoomMemberProxyProtocol {
+    /// Whether Element would put the ID beside the name. Never for somebody from another app.
+    var witlyHasSameName: Bool {
+        disambiguatedDisplayName != displayName
+    }
+}
+
+extension [RoomMemberProxyProtocol] {
+    /// The names that more than one of them has, also of people from other apps.
+    var witlySameNames: Set<String> {
+        Set(Dictionary(grouping: compactMap(\.displayName)) { $0 }.filter { $0.value.count > 1 }.keys)
     }
 }

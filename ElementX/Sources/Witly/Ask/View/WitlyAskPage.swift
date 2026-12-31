@@ -89,6 +89,9 @@ struct WitlyAskPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+                // Over a chat Element's message stands below this bar, as on every page there.
+                .witlySaysConnection(room == nil ? WitlyPageSignal.ask : nil)
+                .witlyConnectionLine(WitlyPageSignal.ask, isOverAChat: room != nil)
             messages
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
@@ -152,6 +155,7 @@ struct WitlyAskPage: View {
         .padding(.leading, WitlyTokens.Space.screenEdge + 2)
         .padding(.trailing, WitlyTokens.Space.screenEdge - 6)
         .padding(.vertical, 6)
+        .witlyIsTopBar()
     }
     
     private func headerButton(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, action: @escaping () -> Void) -> some View {
