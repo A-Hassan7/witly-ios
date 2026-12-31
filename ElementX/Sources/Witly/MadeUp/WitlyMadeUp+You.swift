@@ -64,7 +64,7 @@ extension WitlyMadeUp {
     }
     
     /// How the backend describes an app, as its health check writes it (`bridge_health.py` in AGChat).
-    enum Bridge {
+    nonisolated enum Bridge: CaseIterable {
         case connected
         case bringingIn
         /// The connection broke, and the bridge is trying again.
@@ -73,6 +73,8 @@ extension WitlyMadeUp {
         case stopped
         /// The same, while the user signs in again or just after leaving that sign-in.
         case stoppedSigningIn
+        /// Nobody is signed in, as before the first time or once the account is gone completely.
+        case signedOut
         /// It worked before, and fails on the server.
         case notWorking
         /// It could not be set up.
@@ -90,6 +92,7 @@ extension WitlyMadeUp {
             case .reconnecting: ("READY", "REGISTERED", "CONNECTED", "TRANSIENT_DISCONNECT")
             case .stopped: ("READY", "REGISTERED", "LOGGED_OUT", "BAD_CREDENTIALS")
             case .stoppedSigningIn: ("READY", "REGISTERED", "LOGGING_IN", "BAD_CREDENTIALS")
+            case .signedOut: ("READY", "REGISTERED", "LOGGED_OUT", "LOGGED_OUT")
             case .notWorking: ("ERROR", "REGISTERED", "CONNECTED", "CONNECTED")
             case .unfinished: ("ERROR", "PENDING", "LOGGED_OUT", "NOT_PROVISIONED")
             case .unheardOf: ("READY", "REGISTERED", "CONNECTED", "SOMETHING_NEW")

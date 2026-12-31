@@ -498,6 +498,8 @@ struct WitlyMoodTests {
     nonisolated struct Phone: CustomTestStringConvertible {
         let testDescription: String
         let size: CGSize
+        /// The height of its clock: 62 on an iPhone 17, 20 on an iPhone SE.
+        var clock: CGFloat = 62
         /// Its height, with the bar at the end of the screen.
         let keyboard: CGFloat
         let isOnSide: Bool
@@ -513,9 +515,9 @@ struct WitlyMoodTests {
                                 textSize: .accessibilityExtraExtraExtraLarge, hasRoom: false, hasRoomBesideNote: false),
                           Phone(testDescription: "side, largest text", size: side, keyboard: 20, isOnSide: true,
                                 textSize: .accessibilityExtraExtraExtraLarge, hasRoom: true, hasRoomBesideNote: false),
-                          Phone(testDescription: "smallest, keyboard, largest text", size: smallest, keyboard: 260, isOnSide: false,
+                          Phone(testDescription: "smallest, keyboard, largest text", size: smallest, clock: 20, keyboard: 260, isOnSide: false,
                                 textSize: .accessibilityExtraExtraExtraLarge, hasRoom: true, hasRoomBesideNote: false),
-                          Phone(testDescription: "smallest, keyboard", size: smallest, keyboard: 260, isOnSide: false,
+                          Phone(testDescription: "smallest, keyboard", size: smallest, clock: 20, keyboard: 260, isOnSide: false,
                                 textSize: .large, hasRoom: true, hasRoomBesideNote: true)]
     }
     
@@ -527,13 +529,12 @@ struct WitlyMoodTests {
         let screen = try PhoneScreen(chat.screen, size: phone.size, isOnSide: phone.isOnSide, textSize: phone.textSize)
         let window = screen.window
         defer { window.isHidden = true }
-        // The clock of an iPhone 17 is 62 high.
-        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: phone.keyboard, right: 0))
+        try await screen.setSafeArea(.init(top: phone.clock, left: 0, bottom: phone.keyboard, right: 0))
         
         try await waitUntil { card.roomHeight != nil && card.fieldHeight > 0 && textView(in: window) != nil }
         try await Task.sleep(for: .seconds(1))
         let room = try #require(card.roomHeight)
-        #expect(room < phone.size.height - 62 - phone.keyboard)
+        #expect(room < phone.size.height - phone.clock - phone.keyboard)
         try checkField(in: window, phone)
         
         viewModel.generate()
@@ -557,10 +558,10 @@ struct WitlyMoodTests {
         guard phone.isOnSide, phone.hasRoom else { return }
         // The keyboard comes and goes, with the note as high as the view makes it.
         let noteHeight = try #require(card.rowHeights[.note])
-        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: 230, right: 0))
+        try await screen.setSafeArea(.init(top: phone.clock, left: 0, bottom: 230, right: 0))
         try await waitUntil { card.rowHeights[.note] == 0 }
         #expect(!viewModel.isIdeaShowing)
-        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: phone.keyboard, right: 0))
+        try await screen.setSafeArea(.init(top: phone.clock, left: 0, bottom: phone.keyboard, right: 0))
         try await waitUntil { card.rowHeights[.note] == noteHeight }
         #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote)
         #expect(viewModel.fieldMascot == .idea)
@@ -570,7 +571,7 @@ struct WitlyMoodTests {
     private func checkField(in window: UIWindow, _ phone: Phone) throws {
         let text = try #require(textView(in: window))
         let frame = text.convert(text.bounds, to: window)
-        #expect(frame.maxY <= phone.size.height - phone.keyboard, "above the keyboard")
+        #expect(frame.maxY <= PhoneScreen.top + phone.size.height - phone.keyboard, "above the keyboard")
         let line = try #require(text.font).lineHeight
         #expect(frame.height >= line - 1, "a whole line")
     }
@@ -1682,10 +1683,12 @@ extension WitlyMoodTests {
 /// size isn't enough: on an iPhone 17 with iOS 27.3 one of 874 x 402 is as high as the phone held upright.
 @MainActor
 private final class PhoneScreen {
-    /// Larger than any iPhone, upright and on its side. The screen is at its top left, so places in the two are the same.
+    /// Larger than any iPhone, upright and on its side. The screen is at its left, and `top` lower.
     let window: UIWindow
     private let size: CGSize
     private let screen = UIViewController()
+    /// Below the clock of the phone that runs the test. It would count for the safe area, and can be higher than the clock here.
+    static let top: CGFloat = 100
     
     init(_ content: some View, size: CGSize, isOnSide: Bool = false, textSize: UIContentSizeCategory) throws {
         window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
@@ -1695,7 +1698,7 @@ private final class PhoneScreen {
         window.rootViewController = root
         root.addChild(screen)
         screen.view.autoresizingMask = []
-        screen.view.frame = CGRect(origin: .zero, size: size)
+        screen.view.frame = CGRect(origin: .init(x: 0, y: Self.top), size: size)
         root.view.addSubview(screen.view)
         screen.didMove(toParent: root)
         screen.traitOverrides.verticalSizeClass = isOnSide ? .compact : .regular
@@ -1713,7 +1716,7 @@ private final class PhoneScreen {
         window.isHidden = false
     }
     
-    /// What the window has there already, such as the clock, is part of it.
+    /// What the window has there already is part of it.
     func setSafeArea(_ safeArea: UIEdgeInsets) async throws {
         for _ in 0..<5 where screen.view.safeAreaInsets != safeArea {
             let current = screen.view.safeAreaInsets
@@ -1725,7 +1728,7 @@ private final class PhoneScreen {
             try await Task.sleep(for: .milliseconds(50))
         }
         try #require(screen.view.safeAreaInsets == safeArea)
-        try #require(screen.view.frame == CGRect(origin: .zero, size: size))
+        try #require(screen.view.frame == CGRect(origin: .init(x: 0, y: Self.top), size: size))
     }
 }
 

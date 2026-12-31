@@ -87,6 +87,8 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
             try await confirmKeyIsSaved(on: viewModel)
         }
         #expect(!viewModel.context.viewState.hidesBackButton)
+        #expect(viewModel.context.viewState.title == "Your recovery code is ready")
+        #expect(viewModel.context.viewState.subtitle == "You’ll need it to open your old messages when you sign in again.")
         
         let notYet = deferFailure(viewModel.actions, timeout: .milliseconds(300)) { _ in true }
         viewModel.context.send(viewAction: .complete)
@@ -113,7 +115,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         viewModel.context.send(viewAction: .confirmKey)
         try await confirmed.fulfill()
         try await notYet.fulfill()
-        #expect(viewModel.context.viewState.title == L10n.screenRecoveryKeyCheckSuccessTitle)
+        #expect(viewModel.context.viewState.title == UntranslatedL10n.screenWitlyLogoutCodeReadyTitle)
         #expect(!viewModel.context.viewState.hidesBackButton)
         
         let asked = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0 != nil }

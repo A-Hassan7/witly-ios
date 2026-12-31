@@ -47,6 +47,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     private var viewModel: HomeScreenViewModelProtocol
     private let witlyEmptyInbox = WitlyEmptyInbox(service: AGChatAPIClient(session: WitlySession())) // WITLY SEAM (empty-inbox)
     private let witlyPlatformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never> // WITLY SEAM (inbox-screen)
+    private let witlyAppsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never> // WITLY SEAM (inbox-screen)
     private let witlyListUpdates: AnyPublisher<Void, Never> // WITLY SEAM (inbox-screen)
     private let witlyNewsUpdates: AnyPublisher<WitlyInboxNews, Never> // WITLY SEAM (inbox-screen)
     private let witlyCanReport: Bool // WITLY SEAM (inbox-screen)
@@ -65,6 +66,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
         witlyPlatformIndex = parameters.userSession.clientProxy.platformIndex.snapshotPublisher // WITLY SEAM (inbox-screen)
         witlyCanReport = parameters.userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled // WITLY SEAM (inbox-screen)
         witlyRequests = WitlyRedesign.showsInbox ? WitlyRequests(clientProxy: parameters.userSession.clientProxy, openChat: parameters.selectedRoomPublisher) : .inert() // WITLY SEAM (requests)
+        witlyAppsWithChats = parameters.userSession.clientProxy.witlyAppsWithChats // WITLY SEAM (inbox-screen)
         witlyListUpdates = parameters.userSession.clientProxy.roomSummaryProvider.witlyListUpdates // WITLY SEAM (inbox-screen)
         witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
         witlyIsOffline = parameters.witlyNetwork.map { $0 == .unreachable }.removeDuplicates().receive(on: DispatchQueue.main).eraseToAnyPublisher() // WITLY SEAM (no-signal)
@@ -124,6 +126,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
         if WitlyRedesign.showsInbox {
             return AnyView(WitlyInboxScreen(context: viewModel.context,
                                             platformIndex: witlyPlatformIndex,
+                                            appsWithChats: witlyAppsWithChats,
                                             listUpdates: witlyListUpdates,
                                             newsUpdates: witlyNewsUpdates,
                                             requests: witlyRequests,
