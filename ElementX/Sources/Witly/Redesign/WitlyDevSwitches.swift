@@ -67,6 +67,11 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .chatInfo: "Chat info (texts not approved)"
         }
     }
+    
+    /// What a tester has to know to see it at all.
+    var note: String? {
+        self == .ask ? "Shows only with the bottom bar." : nil
+    }
 }
 
 /// What a tester has switched, kept on the phone.
@@ -175,8 +180,13 @@ struct WitlyDevSwitchesScreen: View {
                 
                 Section {
                     ForEach(WitlyDevPart.allCases) { part in
-                        Toggle(part.title, isOn: binding(part))
-                            .accessibilityIdentifier("witly-dev-\(part.rawValue)")
+                        Toggle(isOn: binding(part)) {
+                            Text(part.title)
+                            if let note = part.note {
+                                Text(note)
+                            }
+                        }
+                        .accessibilityIdentifier("witly-dev-\(part.rawValue)")
                     }
                 } footer: {
                     Text("A change counts after you close the app and open it again.")
