@@ -16,4 +16,18 @@ final class WitlyMadeUpSettingsScreen: WitlyMadeUpAppScreen {
         .settings
     }
 }
+
+/// Developer options as they are before signing in, so that "Flirting" shows without scrolling.
+final class WitlyMadeUpDeveloperOptionsScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "developer-options"
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        let coordinator = NavigationStackCoordinator()
+        coordinator.setRootCoordinator(DeveloperOptionsScreenCoordinator(appSettings: context.appSettings,
+                                                                         screenHook: DefaultDeveloperOptionsScreenHook(), clientProxy: nil))
+        return coordinator
+    }
+}
 #endif

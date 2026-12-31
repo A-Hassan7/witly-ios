@@ -5179,6 +5179,7 @@
             { "path": "WitlyConnectedAppsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyFlirtingOptionUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyGroupDetailsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyIconNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyInboxUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

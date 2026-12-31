@@ -92,6 +92,8 @@ protocol DeveloperOptionsProtocol: AnyObject {
     var hasSeenMultiAccountGestureBanner: Bool { get set }
     
     var snowEnabled: Bool { get set }
+    
+    var witlyFlirtingEnabled: Bool { get set } // WITLY SEAM (flirting option)
 }
 
 extension DeveloperOptionsProtocol {

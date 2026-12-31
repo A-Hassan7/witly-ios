@@ -279,6 +279,7 @@ struct WitlyBoardTests {
     func everySettingOpensItsPage() {
         for setting in WitlySetting.allCases {
             let parameters = WitlyMadeUp.boardParameters()
+            parameters.userSession.userSettings.app.witlyFlirtingEnabled = true
             let board = WitlyBoardCoordinator(parameters: parameters)
             parameters.navigationStackCoordinator.setRootCoordinator(board)
             var actions = [String]()
@@ -332,6 +333,7 @@ struct WitlyBoardTests {
     @Test("A second quick tap on Flirting or Privacy opens nothing more", arguments: [WitlySetting.flirting, .privacy])
     func pageTappedTwice(setting: WitlySetting) {
         let parameters = WitlyMadeUp.boardParameters()
+        parameters.userSession.userSettings.app.witlyFlirtingEnabled = true
         let stack = parameters.navigationStackCoordinator
         let board = WitlyBoardCoordinator(parameters: parameters)
         stack.setRootCoordinator(board)
@@ -394,11 +396,40 @@ struct WitlyBoardTests {
     func settingsThatTheBuildDoesNotHaveAreHidden() {
         let parameters = WitlyMadeUp.boardParameters()
         let appSettings = parameters.userSession.userSettings.app
+        appSettings.witlyFlirtingEnabled = true
         appSettings.developerOptionsEnabled = false
         #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.developerOptions, .flirting])
         appSettings.developerOptionsEnabled = true
         // Until "Witly in this chat" is switched on.
         #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.flirting])
+    }
+    
+    @Test("Flirting is found and opens only while Developer options show it, and that counts at once")
+    func flirtingIsHiddenUntilDeveloperOptionsShowIt() {
+        var parameters = WitlyMadeUp.boardParameters()
+        parameters.showsWitlyInChat = true
+        let appSettings = parameters.userSession.userSettings.app
+        appSettings.developerOptionsEnabled = true
+        let stack = parameters.navigationStackCoordinator
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        stack.setRootCoordinator(board)
+        
+        #expect(board.hiddenSettings == [.flirting])
+        #expect(WitlySetting.matching("Flirting", hidden: board.hiddenSettings).isEmpty)
+        board.open(.flirting)
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        appSettings.witlyFlirtingEnabled = true
+        #expect(board.hiddenSettings.isEmpty)
+        #expect(WitlySetting.matching("Flirting", hidden: board.hiddenSettings) == [.flirting])
+        board.open(.flirting)
+        #expect(stack.stackCoordinators.count == 1)
+        stack.pop(animated: false)
+        
+        appSettings.witlyFlirtingEnabled = false
+        #expect(board.hiddenSettings == [.flirting])
+        board.open(.flirting)
+        #expect(stack.stackCoordinators.isEmpty)
     }
     
     @Test
