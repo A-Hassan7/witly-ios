@@ -5,11 +5,23 @@
 
 import Foundation
 
+/// What the screens for popular memes and GIFs need from KLIPY. Everything throws a `WitlyKlipyError`, or a `CancellationError`.
+nonisolated protocol WitlyKlipyProtocol: Sendable {
+    /// Whether our server has it switched on. Doesn't ask KLIPY.
+    func isOn() async throws -> Bool
+    func search(_ words: String, in kind: WitlyKlipyKind, page: Int) async throws -> WitlyKlipyPage
+    func trending(_ kind: WitlyKlipyKind, page: Int) async throws -> WitlyKlipyPage
+    /// The picture itself.
+    func data(of file: WitlyKlipyItem.File) async throws -> Data
+    func shared(_ item: WitlyKlipyItem, foundWith words: String?) async throws
+    func report(_ item: WitlyKlipyItem, reason: WitlyKlipyReportReason) async throws
+}
+
 /// Asks KLIPY for popular memes and GIFs, straight from the phone (docs/witly/gifs.md in AGChat). One per signed-in user.
 ///
 /// The key and the search words are part of KLIPY's addresses, so those are never logged, and no error from here holds one.
 /// KLIPY takes a `customer_id` with every call: it is never sent.
-actor WitlyKlipyClient {
+actor WitlyKlipyClient: WitlyKlipyProtocol {
     private struct Call {
         let kind: WitlyKlipyKind
         let path: [String]
@@ -29,10 +41,13 @@ actor WitlyKlipyClient {
     private let urlSession: URLSession
     /// Asked for once per start, and again when KLIPY refuses the key.
     private var access: Task<WitlyKlipyAccess, Error>?
+    /// The pictures of the last results, in memory only: KLIPY allows no stored copies.
+    private let pictures = NSCache<NSURL, NSData>()
     
     init(apiClient: AGChatAPIClient, urlSession: URLSession) {
         self.apiClient = apiClient
         self.urlSession = urlSession
+        pictures.totalCostLimit = 40 * 1024 * 1024
     }
     
     init(session: WitlySession = WitlySession()) {
@@ -41,6 +56,10 @@ actor WitlyKlipyClient {
         configuration.httpCookieStorage = nil
         let urlSession = URLSession(configuration: configuration)
         self.init(apiClient: AGChatAPIClient(session: session, urlSession: urlSession), urlSession: urlSession)
+    }
+    
+    func isOn() async throws -> Bool {
+        try await currentAccess().canBeUsed
     }
     
     /// Nothing found is an empty page. Throws a `WitlyKlipyError`, or a `CancellationError`.
@@ -52,6 +71,32 @@ actor WitlyKlipyClient {
     
     func trending(_ kind: WitlyKlipyKind, page: Int = 1) async throws -> WitlyKlipyPage {
         try await results(.init(kind: kind, path: ["trending"], query: [.init(name: "page", value: "\(page)")]))
+    }
+    
+    func data(of file: WitlyKlipyItem.File) async throws -> Data {
+        if let data = pictures.object(forKey: file.url as NSURL) {
+            return data as Data
+        }
+        guard file.url.scheme == "https" else { throw WitlyKlipyError.failed }
+        let data: Data
+        let status: Int
+        do {
+            let (body, response) = try await urlSession.data(for: URLRequest(url: file.url, timeoutInterval: 30))
+            data = body
+            status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        } catch {
+            if Task.isCancelled {
+                throw CancellationError()
+            }
+            WitlyLog.warning("klipy: no answer to a picture (\((error as? URLError)?.code.rawValue ?? 0))")
+            throw WitlyKlipyError(noAnswer: error)
+        }
+        guard (200..<300).contains(status), !data.isEmpty else {
+            WitlyLog.warning("klipy: \(status) for a picture")
+            throw WitlyKlipyError.failed
+        }
+        pictures.setObject(data as NSData, forKey: file.url as NSURL, cost: data.count)
+        return data
     }
     
     /// Tells KLIPY that someone sent it, not who. `words` are the search that found it, if any.
@@ -87,7 +132,7 @@ actor WitlyKlipyClient {
     /// Nil if KLIPY refuses the key.
     private func send(_ call: Call, with access: WitlyKlipyAccess) async throws -> WitlyKlipyResponse? {
         // Never asked without the filter.
-        guard access.isEnabled, let key = access.key, !key.isEmpty, let filter = access.contentFilter, !filter.isEmpty else {
+        guard access.canBeUsed, let key = access.key, let filter = access.contentFilter else {
             throw WitlyKlipyError.unavailable
         }
         guard let request = Self.request(for: call, key: key, filter: filter) else { throw WitlyKlipyError.failed }
@@ -104,7 +149,7 @@ actor WitlyKlipyClient {
                 throw CancellationError()
             }
             WitlyLog.warning("klipy: no answer to \(call.name) (\((error as? URLError)?.code.rawValue ?? 0))")
-            throw WitlyKlipyError.failed
+            throw WitlyKlipyError(noAnswer: error)
         }
         WitlyLog.info("klipy: \(status) for \(call.name)")
         
@@ -179,7 +224,8 @@ actor WitlyKlipyClient {
             if access == task {
                 access = nil
             }
-            throw WitlyKlipyError.failed
+            // The client of our server says a timeout this way.
+            throw (error as? AGChatAPIError)?.status == -1 ? WitlyKlipyError.noConnection : WitlyKlipyError(noAnswer: error)
         }
     }
 }

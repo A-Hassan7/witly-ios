@@ -35,18 +35,14 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
         false
     }
     
-    /// The link to popular memes and GIFs, which a sticker's sheet doesn't have yet.
-    var hasPopularLink: Bool {
-        true
-    }
-    
     /// Through `WitlyCreateScreen`, as Ask Witly opens it.
     var opensAsInApp: Bool {
         false
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        var answers = super.answers
+        // With the link to popular memes and GIFs.
+        var answers = super.answers.merging(WitlyMadeUp.popularAnswers) { $1 }
         if let creditsLeft {
             answers["GET /ai/credits"] = .init("""
             {"tokens_allocated": 50000, "tokens_remaining": \(creditsLeft), "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}
@@ -424,7 +420,7 @@ private struct WitlyMadeUpMakeView: View {
                     WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
                 } else {
                     WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
-                                   onPopular: screen.hasPopularLink ? { } : nil, onMade: { _ in })
+                                   onMade: { _ in })
                 }
             }
             // Its end, for a picture of large text.
