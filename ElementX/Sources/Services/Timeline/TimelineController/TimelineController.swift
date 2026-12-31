@@ -495,6 +495,8 @@ class TimelineController: TimelineControllerProtocol {
         witlyUpdatesSubscription = timelineUpdates.sink { continuation.yield($0) }
         updateTimelineItemsCancellable = Task { [weak self] in
             for await (items, paginationState) in newestUpdates {
+                // The stream still hands out what waits in it after the switch to another timeline.
+                guard !Task.isCancelled else { return }
                 await self?.updateTimelineItems(itemProxies: items, paginationState: paginationState)
             }
         }.asCancellable()
@@ -564,6 +566,7 @@ class TimelineController: TimelineControllerProtocol {
             let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID, unanswered: unanswered, answered: answered)
             return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
         }.value
+        guard !Task.isCancelled else { return } // WITLY SEAM (newest update): the chat has switched to another timeline meanwhile.
         var newTimelineItems = builtItems
         
         // Kept while idle too, so the indicator doesn't flash between pages until the start of the timeline.

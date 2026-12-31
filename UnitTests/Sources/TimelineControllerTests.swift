@@ -158,6 +158,41 @@ struct TimelineControllerTests {
         #expect(controller.timelineItems.compactMap { ($0 as? TextRoomTimelineItem)?.body } == WitlyMadeUpHistory.texts)
     }
     
+    @Test("An update that waits for a timeline that was left is never shown over the new one")
+    func updateWaitingWhileSwitching() async throws {
+        let endReached = TimelinePaginationState(backward: .endReached, forward: .endReached)
+        let lateItems = makeTimeline(eventIDs: ["$late"]).timelineItemProvider.itemProxies
+        let focussedTimeline = makeTimeline(kind: .detached, eventIDs: ["$event"], paginationState: endReached)
+        let provider = try #require(focussedTimeline.timelineItemProvider as? TimelineItemProviderMock)
+        let updates = CurrentValueSubject<([TimelineItemProxy], TimelinePaginationState), Never>((provider.itemProxies, endReached))
+        provider.updatePublisher = updates.eraseToAnyPublisher()
+        let controller = makeController(liveTimeline: makeTimeline(eventIDs: ["$live"], paginationState: endReached),
+                                        initialFocussedEventID: "$event",
+                                        focussedTimeline: focussedTimeline)
+        
+        var shown = [[String?]]()
+        var switches = [Bool]()
+        let cancellable = controller.callbacks.sink { [weak controller] callback in
+            guard case .updatedTimelineItems(let items, let isSwitchingTimelines) = callback else { return }
+            shown.append(items.map(\.id.eventID))
+            switches.append(isSwitchingTimelines)
+            guard shown.count == 1 else { return }
+            // While the first list is handed over, so the update has to wait.
+            updates.send((lateItems, endReached))
+            controller?.focusLive()
+        }
+        defer { cancellable.cancel() }
+        let late = deferFailure(controller.callbacks, timeout: .milliseconds(500)) { callback in
+            guard case .updatedTimelineItems(let items, _) = callback else { return false }
+            return items.contains { $0.id.eventID == "$late" }
+        }
+        
+        try await late.fulfill()
+        #expect(shown == [["$event"], ["$live"]])
+        #expect(switches == [true, true])
+        #expect(controller.timelineItems.map(\.id.eventID) == ["$live"])
+    }
+    
     // MARK: - Helpers
     
     @Test("A message that couldn't be deleted is reported", arguments: [false, true])

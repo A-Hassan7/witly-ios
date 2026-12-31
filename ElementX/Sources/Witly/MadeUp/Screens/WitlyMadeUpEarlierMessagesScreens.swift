@@ -25,7 +25,8 @@ private struct WitlyMadeUpEarlierMessagesView: View {
     
     init() {
         let chat = WitlyMadeUp.chats[0]
-        let history = WitlyMadeUpHistory(steps: [.asks, .messages, .start])
+        // In this order the messages are what gets lost if updates are dropped.
+        let history = WitlyMadeUpHistory(steps: [.start, .messages])
         let controller = history.makeController(roomProxy: chat.roomProxy)
         history.loadOnFirstUpdate(of: controller)
         _history = State(initialValue: history)
