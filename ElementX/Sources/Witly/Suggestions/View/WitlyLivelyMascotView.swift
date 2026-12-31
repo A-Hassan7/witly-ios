@@ -5,14 +5,13 @@
 
 import SwiftUI
 
-/// The mascot in the message field, for one that has its own drawing for that. It can rise above the field.
+/// The mascot in the message field. It can rise above the field.
 struct WitlyLivelyMascotView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.witlyAccent) private var accent
     @Environment(\.witlyMascot) private var mascot
     
-    let lively: WitlyLively
     let director: WitlyLivelyDirector
     let situation: WitlyLivelyDirector.Situation
     /// Whether the field is there to be seen.
@@ -27,7 +26,7 @@ struct WitlyLivelyMascotView: View {
         SwiftUI.TimelineView(.animation(minimumInterval: nil, paused: !director.isMoving)) { timeline in
             let pose = director.pose(at: timeline.date)
             Canvas { context, canvas in
-                WitlyLivelyDrawing(mascot: mascot, lively: lively, pose: pose, bodyColor: accent.fill, faceColor: accent.onFill, size: size)
+                WitlyLivelyDrawing(mascot: mascot, lively: mascot.lively, pose: pose, bodyColor: accent.fill, faceColor: accent.onFill, size: size)
                     .draw(in: context, canvas: canvas)
             }
         }
@@ -48,7 +47,7 @@ struct WitlyLivelyMascotView: View {
     
     private func appearedOrNot(_ isThere: Bool) {
         if isThere {
-            director.appeared(lively, in: situation, view: ObjectIdentifier(cover))
+            director.appeared(mascot.lively, in: situation, view: ObjectIdentifier(cover))
         } else {
             director.disappeared(view: ObjectIdentifier(cover))
         }

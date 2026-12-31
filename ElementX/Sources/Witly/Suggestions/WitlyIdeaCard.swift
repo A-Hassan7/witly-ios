@@ -273,8 +273,6 @@ final class WitlyIdeaCard {
     
     /// The user hasn't seen the idea yet. The card stays away until they tap the mascot, which has the face for it meanwhile.
     private(set) var isWaiting = false
-    /// Whether the mascot may move for the idea. It must not wink at somebody who is writing.
-    private(set) var movesForIdea = true
     
     /// The user has sent something after using an idea of this round, so the card has no more to offer: the others are for a message that is answered.
     /// "Get an idea" in the menu of the mascot makes a new round.
@@ -340,7 +338,7 @@ final class WitlyIdeaCard {
     @ObservationIgnored private let undoStay: Duration
     @ObservationIgnored private let lowCreditsStay: Duration
     @ObservationIgnored private var lowCreditsTask: Task<Void, Never>?
-    @ObservationIgnored private let cardDelay: Duration?
+    @ObservationIgnored private let cardDelay: Duration
     @ObservationIgnored private let keyboardWait: Duration
     @ObservationIgnored private let notificationCenter: NotificationCenter
     /// The mascot gets its idea with this opening. It has the face already for one that waited, and doesn't move beside a draft.
@@ -355,11 +353,11 @@ final class WitlyIdeaCard {
     ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
     ///   - undoStay: How long Undo is offered.
     ///   - lowCreditsStay: How long it says that the credits are running low. As long as with Undo, as it has a button too.
-    ///   - cardDelay: From the moment the mascot gets the idea to that of the card. Nil for that of the mascot the user chose.
+    ///   - cardDelay: From the moment the mascot gets the idea to that of the card.
     ///   - keyboardWait: How long the messages stay where they are when no keyboard comes, as with one of hardware.
     ///   - notificationCenter: Where the keyboard says that it comes.
     init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo,
-         lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo, cardDelay: Duration? = nil,
+         lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
          keyboardWait: Duration = .seconds(0.7), notificationCenter: NotificationCenter = .default) {
         self.composer = composer
         self.hasField = hasField
@@ -483,7 +481,6 @@ final class WitlyIdeaCard {
         isAsked = false
         isThinking = false
         guard !isAnswered else { return }
-        movesForIdea = field.isEmpty
         moveForIdea()
         if isForField, canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
             open()
@@ -525,12 +522,11 @@ final class WitlyIdeaCard {
         if isForField, canTakeIdea, isExpected {
             open()
         } else {
-            movesForIdea = field.isEmpty
             isWaiting = true
         }
     }
     
-    /// Beside a draft only the face changes.
+    /// Beside a draft only the face changes: the mascot must not hop at somebody who is writing.
     private func moveForIdea() {
         if field.isEmpty, !isAnswered {
             lively.suggestionsArrived()
@@ -609,7 +605,6 @@ final class WitlyIdeaCard {
         } else {
             isWaiting = true
         }
-        movesForIdea = field.isEmpty
         onOpen?()
         isOpen = true
     }
@@ -709,9 +704,9 @@ final class WitlyIdeaCard {
     
     private func comeUp() {
         goesAtOnce = false
-        // With Reduce Motion there is no wink and no movement, but the same wait: the other ideas of the round come within it. Without it the
+        // With Reduce Motion there is no hop and no movement, but the same wait: the other ideas of the round come within it. Without it the
         // card would be there first, and then its moods, with a jump of the messages for each.
-        upTask = Task { [weak self, delay = isWinking ? cardDelay ?? .seconds(WitlyLook.shared.mascot.cardDelay) : Self.nextFrame] in
+        upTask = Task { [weak self, delay = isWinking ? cardDelay : Self.nextFrame] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom) { self?.isUp = true }
@@ -817,7 +812,6 @@ final class WitlyIdeaCard {
     private func waitForTap() {
         isOpen = false
         isWaiting = true
-        movesForIdea = false
     }
     
     /// The keyboard may still correct the last word as it goes, which isn't the user typing. A message that was sent leaves nothing.

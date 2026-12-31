@@ -238,7 +238,7 @@ struct WitlyFieldMascotButton: View {
     var body: some View {
         let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
-        picture
+        WitlyLivelyMascotView(director: card.lively, situation: viewModel.livelySituation, isShown: card.isFieldShown, size: isInRow ? 34 : 28)
             .frame(width: size, height: size)
             .contentShape(.rect)
             .gesture(LongPressGesture(minimumDuration: WitlyLivelyDirector.holdTime, maximumDistance: WitlyLivelyDirector.holdDistance).onEnded { _ in held() }
@@ -265,16 +265,6 @@ struct WitlyFieldMascotButton: View {
             .accessibilityValue(value)
             .accessibilityAction(.default, tapped)
             .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, held)
-    }
-    
-    @ViewBuilder
-    private var picture: some View {
-        let size: CGFloat = isInRow ? 34 : 28
-        if let lively = mascot.lively {
-            WitlyLivelyMascotView(lively: lively, director: card.lively, situation: viewModel.livelySituation, isShown: card.isFieldShown, size: size)
-        } else {
-            WitlyMascotView(state, size: size, isAnimated: state != .idea || card.movesForIdea)
-        }
     }
     
     private func tapped() {

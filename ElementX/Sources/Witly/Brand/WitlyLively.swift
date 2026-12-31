@@ -125,7 +125,17 @@ nonisolated struct WitlyLively: Sendable {
         var ellipse: CGRect?
         var x: CGFloat = 0
         var y: CGFloat = 0
-        var hasCheeks = false
+        var cheeks: Cheeks?
+    }
+    
+    nonisolated enum Cheeks: Sendable {
+        case small, large
+    }
+    
+    /// The three dots in place of a face.
+    nonisolated struct Dots: Sendable {
+        let spacing: CGFloat
+        let radius: CGFloat
     }
     
     /// Of every face but the dots.
@@ -133,20 +143,17 @@ nonisolated struct WitlyLively: Sendable {
     let scores: [WitlyLivelyMoment: WitlyLivelyScore]
     /// With Reduce Motion each movement is one still face.
     let stillFaces: [WitlyLivelyMoment: WitlyLivelyFace]
+    let dots: Dots
 }
 
 nonisolated extension WitlyMascot {
-    /// Nil until it is drawn. Such a mascot has the movements of `WitlyMascotMovement` in the field too.
-    var lively: WitlyLively? {
+    var lively: WitlyLively {
         switch self {
         case .dub: .dub
-        case .bloom, .kit, .mochi: nil
+        case .bloom: .bloom
+        case .kit: .kit
+        case .mochi: .mochi
         }
-    }
-    
-    /// From the moment the mascot gets an idea to that of the card.
-    var cardDelay: TimeInterval {
-        lively == nil ? WitlyTokens.Motion.cardDelayAfterWink : WitlyTokens.Motion.cardDelay
     }
 }
 
@@ -181,8 +188,15 @@ nonisolated struct WitlyLivelyDrawing {
         var face = context
         face.translateBy(x: 50 + features.x, y: mascot.faceHeight + features.y)
         face.scaleBy(x: 1.04, y: 1.04)
-        if features.hasCheeks {
+        switch features.cheeks {
+        case .small:
             face.stroke(Path([.move(-22, 4), .line(-21, 4), .move(21, 4), .line(22, 4)]), with: .color(faceColor.opacity(0.15)), style: .witlyRound(10))
+        case .large:
+            for x: CGFloat in [-23, 23] {
+                face.fill(Path(ellipseIn: CGRect(x: x - 6, y: -0.8, width: 12, height: 7.6)), with: .color(faceColor.opacity(0.14)))
+            }
+        case nil:
+            break
         }
         for line in features.lines {
             draw(Path(line.steps), width: line.width, isFilled: line.isFilled, in: face)
@@ -196,14 +210,17 @@ nonisolated struct WitlyLivelyDrawing {
         if isFilled {
             face.fill(path, with: .color(faceColor))
         }
-        face.stroke(path, with: .color(faceColor), style: .witlyRound(width))
+        if width > 0 {
+            face.stroke(path, with: .color(faceColor), style: .witlyRound(width))
+        }
     }
     
     private func drawDots(in context: GraphicsContext) {
         for (index, face) in [WitlyLivelyFace.dot1, .dot2, .dot3].enumerated() {
             let height = pose.face == face ? WitlyLivelyDots.openingHeight : pose.dots[index]
-            let center = CGPoint(x: 50 + CGFloat(index - 1) * 18, y: mascot.faceHeight - CGFloat(height))
-            context.fill(Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12)), with: .color(faceColor))
+            let radius = lively.dots.radius
+            let center = CGPoint(x: 50 + CGFloat(index - 1) * lively.dots.spacing, y: mascot.faceHeight - CGFloat(height))
+            context.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)), with: .color(faceColor))
         }
     }
 }

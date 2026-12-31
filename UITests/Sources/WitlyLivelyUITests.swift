@@ -8,12 +8,26 @@ import XCTest
 /// The mascot in the message field: pictures of its movements, and what a finger does.
 @MainActor
 final class WitlyLivelyUITests: XCTestCase {
-    func testEveryPose() {
-        for isDark in [false, true] {
-            let app = open("lively", isDark: isDark)
-            XCTAssertTrue(app.staticTexts["quiet"].waitForExistence(timeout: 20))
-            attach(app, "lively-\(isDark ? "Dark" : "Light")")
-        }
+    func testEveryPoseOfDub() {
+        checkPoses(of: "dubB")
+    }
+    
+    func testEveryPoseOfBloom() {
+        checkPoses(of: "bloom")
+    }
+    
+    func testEveryPoseOfKit() {
+        checkPoses(of: "dub1")
+    }
+    
+    func testEveryPoseOfMochi() {
+        checkPoses(of: "mochi1")
+    }
+    
+    /// Kit jumps highest, and Mochi gets the widest.
+    func testKitAndMochiInTheField() {
+        checkField("livelyReady", mascot: ("dub1", "Kit"))
+        checkField("livelyHold", mascot: ("mochi1", "Mochi"))
     }
     
     func testHighestAndLowestPose() {
@@ -64,10 +78,18 @@ final class WitlyLivelyUITests: XCTestCase {
         XCTAssertTrue(again.buttons["Put Dub away"].waitForExistence(timeout: 10))
     }
     
+    private func checkPoses(of mascot: String) {
+        for isDark in [false, true] {
+            let app = open("lively", isDark: isDark, mascot: mascot)
+            XCTAssertTrue(app.staticTexts["quiet"].waitForExistence(timeout: 20))
+            attach(app, "lively-\(mascot)-\(isDark ? "Dark" : "Light")")
+        }
+    }
+    
     /// The button stays where it is, whatever the mascot does.
-    private func checkField(_ screen: String, textSize: String = "UICTContentSizeCategoryL") {
-        let app = open(screen, textSize: textSize)
-        let dub = app.buttons["Dub, show reply ideas"]
+    private func checkField(_ screen: String, textSize: String = "UICTContentSizeCategoryL", mascot: (id: String, name: String) = ("dubB", "Dub")) {
+        let app = open(screen, textSize: textSize, mascot: mascot.id)
+        let dub = app.buttons["\(mascot.name), show reply ideas"]
         XCTAssertTrue(dub.waitForExistence(timeout: 20), screen)
         let before = dub.frame
         // It is in the pose after a second.
@@ -77,14 +99,14 @@ final class WitlyLivelyUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(after.height, 43.5, screen)
         XCTAssertEqual(before.width, after.width, accuracy: 0.5, screen)
         XCTAssertEqual(before.height, after.height, accuracy: 0.5, screen)
-        attach(app, "\(screen)-\(textSize.hasSuffix("XXXL") ? "Largest-Text" : "Light")")
+        attach(app, "\(screen)-\(mascot.name)-\(textSize.hasSuffix("XXXL") ? "Largest-Text" : "Light")")
     }
     
-    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL", mascot: String = "dubB") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MASCOT": "dubB", "WITLY_DARK": isDark ? "1" : "0"]
+                                 "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MASCOT": mascot, "WITLY_DARK": isDark ? "1" : "0"]
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app

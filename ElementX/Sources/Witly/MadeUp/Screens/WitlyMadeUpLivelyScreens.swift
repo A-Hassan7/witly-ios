@@ -8,7 +8,7 @@ import Compound
 import SwiftUI
 
 /// Every pose of "Lively" with its time, and at the end of each line the still face that Reduce Motion has in its place. To compare with the
-/// drawing. The names in the lists below are those that `scripts/cloud-pictures.py` of AGChat can take.
+/// drawing. `WITLY_MASCOT` chooses the mascot, here and below. The names are ones that `scripts/cloud-pictures.py` of AGChat can take.
 final class WitlyMadeUpLivelyPosesScreen: WitlyMadeUpScreen {
     override class var name: String {
         "lively"
@@ -167,6 +167,7 @@ private struct WitlyMadeUpLivelyPosesView: View {
     private static let size: CGFloat = 36
     
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyMascot) private var mascot
     
     var body: some View {
         ScrollView {
@@ -190,10 +191,10 @@ private struct WitlyMadeUpLivelyPosesView: View {
     
     private func poses(of moment: WitlyLivelyMoment) -> [(String, WitlyLivelyPose)] {
         var poses: [(String, WitlyLivelyPose)] = []
-        for key in WitlyLively.dub.scores[moment]?.keys ?? [] {
+        for key in mascot.lively.scores[moment]?.keys ?? [] {
             poses.append(("\(Int(key.at))", key.pose))
         }
-        poses.append(("still", WitlyLivelyPose(WitlyLively.dub.stillFaces[moment] ?? .rest)))
+        poses.append(("still", WitlyLivelyPose(mascot.lively.stillFaces[moment] ?? .rest)))
         return poses
     }
     
@@ -214,7 +215,7 @@ private struct WitlyMadeUpLivelyPosesView: View {
     }
     
     private func picture(_ pose: WitlyLivelyPose) -> some View {
-        let drawing = WitlyLivelyDrawing(mascot: .dub, lively: .dub, pose: pose, bodyColor: accent.fill, faceColor: accent.onFill, size: Self.size)
+        let drawing = WitlyLivelyDrawing(mascot: mascot, lively: mascot.lively, pose: pose, bodyColor: accent.fill, faceColor: accent.onFill, size: Self.size)
         return Canvas { drawing.draw(in: $0, canvas: $1) }
             .frame(width: Self.size * 2, height: Self.size * 2)
             .frame(width: Self.size, height: Self.size)

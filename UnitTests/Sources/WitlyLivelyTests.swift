@@ -10,11 +10,16 @@ import Testing
 
 @Suite("How the mascot in the message field moves")
 struct WitlyLivelyScoreTests {
-    @Test("Each movement takes as long as drawn", arguments: [(WitlyLivelyMoment.entry, 0.84), (.arrival, 0.62), (.typing, 0.56), (.ready, 0.64), (.thinking, 0.84),
-                                                              (.tap, 0.51), (.hold, 0.97), (.sent, 0.61), (.quiet, 1.48)])
+    @Test("Each movement takes as long as drawn, with every mascot", arguments: [(WitlyLivelyMoment.entry, 0.84), (.arrival, 0.62), (.typing, 0.56), (.ready, 0.64), (.thinking, 0.84),
+                                                                                 (.tap, 0.51), (.hold, 0.97), (.sent, 0.61), (.quiet, 1.48)])
     func duration(moment: WitlyLivelyMoment, duration: TimeInterval) throws {
-        let score = try #require(WitlyLively.dub.scores[moment])
-        #expect(abs(score.duration - duration) < 0.0001)
+        for mascot in WitlyMascot.allCases {
+            let score = try #require(mascot.lively.scores[moment])
+            #expect(abs(score.duration - duration) < 0.0001)
+            let dub = try #require(WitlyLively.dub.scores[moment])
+            #expect(score.keys.map(\.at) == dub.keys.map(\.at))
+            #expect(score.keys.map(\.pose.face) == dub.keys.map(\.pose.face), "only the poses differ")
+        }
     }
     
     @Test("Every key is reached, and between two keys it is slow at both ends")
@@ -41,11 +46,11 @@ struct WitlyLivelyScoreTests {
         #expect(tap.pose(at: 0.170).face == .happy)
     }
     
-    @Test("While it is held it stays down")
-    func plateau() throws {
-        let hold = try #require(WitlyLively.dub.scores[.hold])
+    @Test("While it is held it stays down", arguments: [(WitlyMascot.dub, 2.6), (.bloom, 1.7), (.kit, 1.8), (.mochi, 2.2)])
+    func plateau(mascot: WitlyMascot, y: Double) throws {
+        let hold = try #require(mascot.lively.scores[.hold])
         #expect(hold.pose(at: 0.2) == hold.pose(at: 0.4))
-        #expect(hold.pose(at: 0.4).y == 2.6)
+        #expect(hold.pose(at: 0.4).y == y)
         #expect(hold.keys.contains { $0.at / 1000 == WitlyLivelyDirector.holdTime })
     }
     
@@ -63,9 +68,9 @@ struct WitlyLivelyScoreTests {
         #expect(WitlyLivelyDots.interval == 2.5)
     }
     
-    @Test("A mascot that is drawn has every movement, still face and face", arguments: WitlyMascot.allCases)
+    @Test("Each mascot has every movement, still face and face", arguments: WitlyMascot.allCases)
     func isComplete(mascot: WitlyMascot) {
-        guard let lively = mascot.lively else { return }
+        let lively = mascot.lively
         #expect(Set(lively.scores.keys) == Set(WitlyLivelyMoment.allCases))
         #expect(Set(lively.stillFaces.keys) == Set(WitlyLivelyMoment.allCases))
         #expect(Set(lively.faces.keys) == Set(WitlyLivelyFace.allCases).subtracting([.dots, .dot1, .dot2, .dot3]))
@@ -75,30 +80,29 @@ struct WitlyLivelyScoreTests {
         }
     }
     
-    @Test("The card comes at the top of the hop, and after the wink of a mascot without its own movements")
-    func cardDelay() throws {
-        #expect(WitlyMascot.dub.lively != nil)
-        #expect(WitlyMascot.dub.cardDelay == 0.29)
-        let top = try #require(WitlyLively.dub.scores[.ready]).pose(at: 0.29)
-        #expect(abs(top.y + 7) < 0.0001)
-        for mascot in [WitlyMascot.bloom, .kit, .mochi] {
-            #expect(mascot.lively == nil)
-            #expect(mascot.cardDelay == 0.42)
-        }
+    @Test("The card comes at the top of the hop", arguments: [(WitlyMascot.dub, -7.0), (.bloom, -6), (.kit, -7.5), (.mochi, -5)])
+    func cardDelay(mascot: WitlyMascot, y: Double) throws {
+        let ready = try #require(mascot.lively.scores[.ready])
+        #expect(abs(ready.pose(at: WitlyTokens.Motion.cardDelay).y - y) < 0.0001)
+        #expect(ready.keys.map(\.pose.y).min() == y)
     }
     
     @Test("With Reduce Motion each movement has the still face of the design")
     func stillFaces() {
         #expect(WitlyLively.dub.stillFaces == [.entry: .look, .arrival: .up, .typing: .left, .ready: .wink, .thinking: .dots, .tap: .wink,
                                                .hold: .up, .sent: .smile, .quiet: .sleep])
+        for lively in [WitlyLively.bloom, .kit, .mochi] {
+            #expect(lively.stillFaces[.sent] == .happy)
+            #expect(lively.stillFaces.filter { $0.key != .sent } == WitlyLively.dub.stillFaces.filter { $0.key != .sent })
+        }
     }
     
-    @Test("Every face looks different")
+    @Test("Every face looks different", arguments: WitlyMascot.allCases)
     @MainActor
-    func pictures() throws {
+    func pictures(mascot: WitlyMascot) throws {
         var pictures = Set<Data>()
         for face in WitlyLivelyFace.allCases {
-            let drawing = WitlyLivelyDrawing(mascot: .dub, lively: .dub, pose: .init(face), bodyColor: .orange, faceColor: .black, size: 100)
+            let drawing = WitlyLivelyDrawing(mascot: mascot, lively: mascot.lively, pose: .init(face), bodyColor: .orange, faceColor: .black, size: 100)
             let renderer = ImageRenderer(content: Canvas { drawing.draw(in: $0, canvas: $1) }.frame(width: 190, height: 190))
             try pictures.insert(#require(renderer.uiImage?.pngData()))
         }

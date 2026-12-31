@@ -38,7 +38,6 @@ struct WitlyIdeaCardTests {
         card.ideaArrived()
         #expect(!card.isOpen)
         #expect(card.isWaiting)
-        #expect(card.movesForIdea)
         
         card.open()
         #expect(card.isOpen)
@@ -48,14 +47,13 @@ struct WitlyIdeaCardTests {
         #expect(!card.isWaiting)
     }
     
-    @Test("An idea nobody asked for waits beside a draft, without a wink")
+    @Test("An idea nobody asked for waits beside a draft, and the mascot doesn't hop")
     func automaticIdeaWithDraft() {
         composer.context.plainComposerText = .init(string: "My own words")
         card.roundStarted(isAsked: false, isForNews: true)
         card.ideaArrived()
         #expect(!card.isOpen)
         #expect(card.isWaiting)
-        #expect(!card.movesForIdea)
         
         composer.context.plainComposerText = .init(string: "My own words, longer")
         #expect(card.isWaiting)
@@ -870,7 +868,7 @@ struct WitlyIdeaCardMovementTests {
     func comesAfterWink() async throws {
         let card = makeCard(cardDelay: .seconds(0.3))
         card.open()
-        #expect(card.isOpen, "the mascot winks now")
+        #expect(card.isOpen, "the mascot hops now")
         #expect(!card.isUp)
         try await Task.sleep(for: .seconds(0.1))
         #expect(!card.isUp)
@@ -880,12 +878,9 @@ struct WitlyIdeaCardMovementTests {
     @Test("The delay is that of the design")
     func delay() {
         #expect(WitlyTokens.Motion.cardDelay == 0.29)
-        // For a mascot that only winks.
-        #expect(WitlyTokens.Motion.cardDelayAfterWink == 0.42)
-        #expect(WitlyTokens.Motion.cardDelayAfterWink < WitlyTokens.Motion.wink)
     }
     
-    @Test("An idea that waited comes with the tap, as the mascot has winked already")
+    @Test("An idea that waited comes with the tap, as the mascot has hopped already")
     func waitingIdea() async throws {
         let card = makeCard(cardDelay: .seconds(3600))
         card.roundStarted(isAsked: false, isForNews: false)
@@ -895,7 +890,7 @@ struct WitlyIdeaCardMovementTests {
         try await waitUntil { card.isUp }
     }
     
-    @Test("Beside a draft the mascot doesn't wink, so nothing waits for it")
+    @Test("Beside a draft the mascot doesn't hop, so nothing waits for it")
     func besideDraft() async throws {
         let card = makeCard(cardDelay: .seconds(3600))
         composer.context.plainComposerText = .init(string: "My own words")
