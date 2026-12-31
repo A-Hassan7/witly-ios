@@ -97,7 +97,10 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     }
     
     private var completedTitle: String {
-        switch mode {
+        // WITLY SEAM (log-out question): "active" and "new devices" say nothing about what comes next.
+        guard presentationContext != .deviceRemoval else { return UntranslatedL10n.screenWitlyLogoutCodeReadyTitle }
+        
+        return switch mode {
         case .checkRecovery, .fixRecovery: // WITLY SEAM (log-out question): a key that was confirmed isn't new.
             L10n.screenRecoveryKeyCheckSuccessTitle
         case .setupRecovery:
@@ -108,7 +111,10 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     }
     
     var subtitle: String? {
-        guard !isCompleted else { return L10n.screenCustomRecoveryKeySuccessSubtitle }
+        guard !isCompleted else {
+            // WITLY SEAM (log-out question)
+            return presentationContext == .deviceRemoval ? UntranslatedL10n.screenWitlyLogoutCodeReadyMessage : L10n.screenCustomRecoveryKeySuccessSubtitle
+        }
         
         switch mode {
         case .setupRecovery:

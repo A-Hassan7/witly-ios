@@ -2463,6 +2463,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogOutNoCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_log_out_no_code") }
     /// Log out anyway
     internal static var screenWitlyLogoutAnyway: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_anyway") }
+    /// You’ll need it to open your old messages when you sign in again.
+    internal static var screenWitlyLogoutCodeReadyMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_ready_message") }
+    /// Your recovery code is ready
+    internal static var screenWitlyLogoutCodeReadyTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_ready_title") }
     /// You’ll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.
     internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_message") }
     /// Log out of Witly?
