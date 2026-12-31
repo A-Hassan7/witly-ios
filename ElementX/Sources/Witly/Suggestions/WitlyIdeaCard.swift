@@ -244,8 +244,8 @@ final class WitlyIdeaCard {
     /// "Get an idea" in the menu of the mascot makes a new round.
     private(set) var isDone = false
     
-    /// "New idea · Uses AI credits", for a moment after a tap that costs some.
-    private(set) var saysUsesCredits = false
+    /// "AI credits are running low", for a moment.
+    private(set) var saysCreditsAreLow = false
     
     /// The card comes up, by itself or after a tap.
     @ObservationIgnored var onOpen: (() -> Void)?
@@ -272,8 +272,8 @@ final class WitlyIdeaCard {
     @ObservationIgnored private var keyboardPutAwayAt: ContinuousClock.Instant?
     @ObservationIgnored private let composer: ComposerToolbarViewModelType.Context
     @ObservationIgnored private let undoStay: Duration
-    @ObservationIgnored private let creditsStay: Duration
-    @ObservationIgnored private var creditsTask: Task<Void, Never>?
+    @ObservationIgnored private let lowCreditsStay: Duration
+    @ObservationIgnored private var lowCreditsTask: Task<Void, Never>?
     @ObservationIgnored private let cardDelay: Duration
     @ObservationIgnored private let keyboardWait: Duration
     @ObservationIgnored private let notificationCenter: NotificationCenter
@@ -288,17 +288,17 @@ final class WitlyIdeaCard {
     ///   - composer: Of the chat.
     ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
     ///   - undoStay: How long Undo is offered.
-    ///   - creditsStay: How long it says that a new idea uses credits.
+    ///   - lowCreditsStay: How long it says that the credits are running low. As long as with Undo, as it has a button too.
     ///   - cardDelay: From the start of the wink to that of the card.
     ///   - keyboardWait: How long the messages stay where they are when no keyboard comes, as with one of hardware.
     ///   - notificationCenter: Where the keyboard says that it comes.
     init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo,
-         creditsStay: Duration = WitlyTokens.Stay.shortMessage, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
+         lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
          keyboardWait: Duration = .seconds(0.7), notificationCenter: NotificationCenter = .default) {
         self.composer = composer
         self.hasField = hasField
         self.undoStay = undoStay
-        self.creditsStay = creditsStay
+        self.lowCreditsStay = lowCreditsStay
         self.cardDelay = cardDelay
         self.keyboardWait = keyboardWait
         self.notificationCenter = notificationCenter
@@ -435,21 +435,22 @@ final class WitlyIdeaCard {
         }
     }
     
-    /// The user tapped something that costs credits.
-    func creditsAreUsed() {
-        creditsTask?.cancel()
-        saysUsesCredits = true
-        creditsTask = Task { [weak self, creditsStay] in
-            try? await Task.sleep(for: creditsStay)
+    func sayCreditsAreLow() {
+        lowCreditsTask?.cancel()
+        saysCreditsAreLow = true
+        lowCreditsTask = Task { [weak self, lowCreditsStay] in
+            try? await Task.sleep(for: lowCreditsStay)
             guard !Task.isCancelled else { return }
-            self?.saysUsesCredits = false
+            self?.saysCreditsAreLow = false
         }
     }
     
-    /// The server refused, and took none.
-    func creditsAreNotUsed() {
-        creditsTask?.cancel()
-        saysUsesCredits = false
+    /// They are used up by now, or the user went to see them.
+    func putLowCreditsAway() {
+        lowCreditsTask?.cancel()
+        if saysCreditsAreLow {
+            saysCreditsAreLow = false
+        }
     }
     
     /// The user looks at another idea.

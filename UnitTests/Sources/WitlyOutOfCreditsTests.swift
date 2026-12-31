@@ -14,6 +14,7 @@ struct WitlyOutOfCreditsTests {
     /// What the server says about the credits, which a test can change.
     private final class Balance {
         var response: WitlyCreditsResponse
+        var isReachable = true
         private(set) var loads = 0
         
         init(remaining: Int, allocated: Int) {
@@ -25,10 +26,112 @@ struct WitlyOutOfCreditsTests {
                   lastResetAt: Date(timeIntervalSince1970: 1_796_083_200), resetPeriod: "month")
         }
         
-        func load() -> WitlyCreditsResponse {
+        func load() throws -> WitlyCreditsResponse {
             loads += 1
+            guard isReachable else { throw URLError(.timedOut) }
             return response
         }
+    }
+    
+    // MARK: How often the server is asked
+    
+    @Test("Pages that come and go ask once. What uses credits, the page about them and coming back to the app ask each time")
+    func asksOnlyWhenItNeedsTo() async throws {
+        let balance = Balance(remaining: 1_900_000, allocated: 2_000_000)
+        let assistant = makeAssistant(balance, events: [.answer(WitlyAskAnswer(text: "On Friday."))])
+        let board = makeBoard(assistant)
+        #expect(balance.loads == 0)
+        
+        // You, Ask Witly and Make, again and again.
+        for _ in 0..<5 {
+            await board.refresh()
+            await assistant.refresh()
+        }
+        #expect(balance.loads == 1)
+        #expect(board.creditsText == "95% left")
+        
+        await board.refreshCredits()
+        #expect(balance.loads == 2)
+        
+        assistant.conversation(for: .inbox).ask("When does Sam land?")
+        try await waitUntil { balance.loads == 3 }
+        
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await waitUntil { balance.loads == 4 }
+        
+        await board.refresh()
+        await assistant.refresh()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(balance.loads == 4)
+    }
+    
+    @Test("A page asks again after a failure, and two at once ask together")
+    func asksAgainAfterAFailure() async {
+        let balance = Balance(remaining: 100, allocated: 100)
+        balance.isReachable = false
+        let credits = WitlyCredits { try balance.load() }
+        await credits.loadIfNeeded()
+        #expect(credits.state == .unavailable)
+        #expect(balance.loads == 1)
+        
+        balance.isReachable = true
+        async let first: Void = credits.loadIfNeeded()
+        async let second: Void = credits.loadIfNeeded()
+        _ = await (first, second)
+        #expect(balance.loads == 2)
+        #expect(credits.remaining == 100)
+        
+        balance.isReachable = false
+        await credits.refresh()
+        #expect(credits.remaining == 100, "what was known still counts")
+    }
+    
+    // MARK: The balance
+    
+    @Test("An allowance of 0 has nothing left, and one that isn't known can't be counted")
+    func noAllowance() async {
+        let balance = Balance(remaining: 0, allocated: 0)
+        let credits = WitlyCredits { try balance.load() }
+        await credits.refresh()
+        #expect(credits.isUsedUp)
+        #expect(credits.remaining == 0)
+        
+        balance.response = .init(tokensRemaining: nil, tokensAllocated: nil, lastResetAt: nil, resetPeriod: nil)
+        await credits.refresh()
+        #expect(!credits.isUsedUp)
+        #expect(!credits.isNearlyUsedUp)
+        #expect(credits.remaining == nil)
+    }
+    
+    @Test("While the server refuses, the same balance doesn't end that, and a larger one does")
+    func lookingForMore() async {
+        let balance = Balance(remaining: 300, allocated: 100_000)
+        let credits = WitlyCredits { try balance.load() }
+        await credits.requestWasRefused().value
+        await credits.lookForMore()
+        #expect(credits.isUsedUp)
+        
+        balance.response = Balance.response(remaining: 100_000, allocated: 100_000)
+        await credits.lookForMore()
+        #expect(!credits.isUsedUp)
+    }
+    
+    @Test("That they run low is remembered for the account over a new start of the app")
+    func lowNoticeIsRemembered() throws {
+        let suite = "witly.tests.low-credits.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = Date(timeIntervalSince1970: 1_796_083_200)
+        
+        #expect(WitlyLowCreditsMemory(userID: "@a:b", defaults: defaults).take(now: now))
+        #expect(!WitlyLowCreditsMemory(userID: "@a:b", defaults: defaults).take(now: now + 60))
+        #expect(WitlyLowCreditsMemory(userID: "@c:b", defaults: defaults).take(now: now + 60))
+        #expect(WitlyLowCreditsMemory(userID: "@a:b", defaults: defaults).take(now: now - 60), "the clock was set back")
+        
+        WitlyLowCreditsMemory(userID: "@a:b", defaults: defaults).startAgain()
+        #expect(WitlyLowCreditsMemory(userID: "@a:b", defaults: defaults).take(now: now))
+        WitlyLowCreditsMemory.forget(userID: "@a:b", defaults: defaults)
+        #expect(WitlyLowCreditsMemory(userID: "@a:b", defaults: defaults).take(now: now))
     }
     
     // MARK: Ask Witly
@@ -88,11 +191,12 @@ struct WitlyOutOfCreditsTests {
     @Test
     func aRefusalEndsWithTheNextAllowance() async {
         let balance = Balance(remaining: 0, allocated: 0)
-        let credits = WitlyCredits { balance.load() }
+        balance.response = .init(tokensRemaining: nil, tokensAllocated: nil, lastResetAt: nil, resetPeriod: nil)
+        let credits = WitlyCredits { try balance.load() }
         await credits.requestWasRefused().value
         
         await credits.refresh()
-        #expect(credits.isUsedUp, "without an allowance only the refusal says so")
+        #expect(credits.isUsedUp, "when the balance can't be counted only the refusal says so")
         
         balance.response = Balance.response(remaining: 100, allocated: 100)
         await credits.refresh()
@@ -126,8 +230,17 @@ struct WitlyOutOfCreditsTests {
         WitlyAssistant(askService: WitlyPreviewAskService(events: events, error: error),
                        creationService: WitlyPreviewCreationService(),
                        historyService: WitlyPreviewAskHistoryService(),
-                       loadCredits: { balance.load() },
+                       loadCredits: { try balance.load() },
                        sources: WitlyPreviewSourceLoader())
+    }
+    
+    private func makeBoard(_ assistant: WitlyAssistant) -> WitlyBoardModel {
+        let parameters = WitlyMadeUp.boardParameters()
+        return WitlyBoardModel(userSession: parameters.userSession, appLockService: parameters.appLockService,
+                               notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
+                               credits: assistant.credits, devicesService: parameters.devicesService,
+                               recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage),
+                               checkSavedCopy: { .works })
     }
     
     private func makeSuggestions(_ assistant: WitlyAssistant) -> WitlyRoomSuggestionsViewModel {

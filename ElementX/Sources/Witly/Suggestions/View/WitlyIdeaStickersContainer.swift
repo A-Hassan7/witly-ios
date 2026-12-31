@@ -102,19 +102,19 @@ struct WitlyTopNotices: View {
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     
     var body: some View {
-        let saysUsesCredits = viewModel.ideaCard?.saysUsesCredits == true
+        let saysCreditsAreLow = viewModel.ideaCard?.saysCreditsAreLow == true
         VStack(spacing: 0) {
             if viewModel.saysIdeaIsGone {
                 notice(WitlyIdeaGoneNotice())
+                    // It stands over the chat and the card, which can still be used there.
+                    .allowsHitTesting(false)
             }
-            if saysUsesCredits {
-                notice(WitlyUsesCreditsNotice())
+            if saysCreditsAreLow {
+                notice(WitlyCreditsAreLowNotice(onOpenCredits: viewModel.openCredits))
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: saysUsesCredits)
-        // They stand over the chat and the card, which can still be used there.
-        .allowsHitTesting(false)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: saysCreditsAreLow)
     }
     
     private func notice(_ notice: some View) -> some View {

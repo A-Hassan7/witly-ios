@@ -70,6 +70,7 @@ final class WitlyAssistant {
          creationService: WitlyCreationServiceProtocol,
          historyService: WitlyAskHistoryServiceProtocol,
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
+         lowCreditsMemory: WitlyLowCreditsMemory = .init(),
          sources: WitlyAskSourceLoaderProtocol,
          knows: WitlyKnows = .inert(),
          styleControls: WitlyStyleControlsStore = .init(),
@@ -93,7 +94,7 @@ final class WitlyAssistant {
         self.styleControls = styleControls
         self.photoLibrary = photoLibrary
         self.popular = popular
-        credits = WitlyCredits(load: loadCredits)
+        credits = WitlyCredits(lowMemory: lowCreditsMemory, load: loadCredits)
         creations = WitlyCreationStore(service: creationService, memory: creationMemory, counts: ideaCounts,
                                        pollingInterval: creationPollingInterval)
         knows.openMessage = { [actions] source in
@@ -109,6 +110,7 @@ final class WitlyAssistant {
         NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [credits] _ in Task { await credits.refresh() } }
             .store(in: &cancellables)
+        knows.loader.onDrafted = { [credits] in await credits.refresh() }
         knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
     }
     
@@ -119,6 +121,7 @@ final class WitlyAssistant {
                   creationService: WitlyCreationService(apiClient: apiClient),
                   historyService: WitlyAskHistoryService(apiClient: apiClient),
                   loadCredits: { try await apiClient.getCredits() },
+                  lowCreditsMemory: WitlyLowCreditsMemory(userID: clientProxy.userID, defaults: .standard),
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings),
                   knows: WitlyKnows(userSession: userSession, appLockService: appLockService),
                   styleControls: WitlyStyleControlsStore(clientProxy: clientProxy,
@@ -133,7 +136,7 @@ final class WitlyAssistant {
     
     /// Loads what the entry points depend on, such as whether anything can be made.
     func refresh() async {
-        async let credits: Void = credits.refresh()
+        async let credits: Void = credits.loadIfNeeded()
         async let creations: Void = creations.refresh()
         async let popular: Void = popular.refresh()
         _ = await (credits, creations, popular)
@@ -274,9 +277,10 @@ final class WitlyAssistant {
 
 extension WitlyAssistant {
     /// One that never answers, for tests and previews of the screens around it.
-    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init()) -> WitlyAssistant {
+    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init(),
+                      loadCredits: @escaping () async throws -> WitlyCreditsResponse = { throw CancellationError() }) -> WitlyAssistant {
         WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
-                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader(), knows: knows,
+                       loadCredits: loadCredits, sources: InertSourceLoader(), knows: knows,
                        styleControls: styleControls)
     }
     

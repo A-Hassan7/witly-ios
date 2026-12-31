@@ -186,6 +186,29 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    /// The made-up notice stays for an hour. It is over the chat and not over the bar, and its button is the only way to put it away here.
+    func testLowCreditsAreSaidOnce() {
+        for hasLargeText in [false, true] {
+            let app = launch(moods: 3, mood: "low", hasLargeText: hasLargeText)
+            let credits = app.buttons["See credits"]
+            XCTAssertTrue(credits.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["AI credits are running low"].exists)
+            XCTAssertTrue(credits.isHittable)
+            XCTAssertGreaterThanOrEqual(credits.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1)
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = "Credits-Low\(hasLargeText ? "-Large-Text" : "")"
+            picture.lifetime = .keepAlways
+            add(picture)
+            
+            credits.tap()
+            XCTAssertTrue(credits.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            app.buttons["witly-mood-dry"].firstMatch.tap()
+            XCTAssertTrue(idea(2, of: 4, in: app).waitForExistence(timeout: 10))
+            XCTAssertFalse(credits.waitForExistence(timeout: 2), "not on every idea")
+        }
+    }
+    
     // MARK: - Movements
     
     // Also for films: the idea comes three times, and each time a tap puts it into the field. Nothing here can say whether the messages

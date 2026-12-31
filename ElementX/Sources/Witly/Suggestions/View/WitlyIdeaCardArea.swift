@@ -355,21 +355,46 @@ struct WitlyDraftReplacedNotice: View {
     }
 }
 
-/// After every tap that costs credits. `WitlyTopNotices` has it.
-struct WitlyUsesCreditsNotice: View {
+/// Once when the credits get low, and then once a day at most. `WitlyTopNotices` has it.
+struct WitlyCreditsAreLowNotice: View {
+    let onOpenCredits: () -> Void
+    
     var body: some View {
-        Text(UntranslatedL10n.screenWitlyIdeasNew)
-            .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(WitlyTokens.paper)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 13)
-            .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            // It stands over the chat, which can still be scrolled there.
-            .allowsHitTesting(false)
-            .onAppear { AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasNew).post() }
+        // One below the other where large text has no room beside it.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                words.lineLimit(1)
+                button.lineLimit(1)
+            }
+            VStack(spacing: 0) {
+                words
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 11)
+                button
+            }
+        }
+        .font(WitlyTokens.Fonts.heading)
+        .foregroundStyle(WitlyTokens.paper)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 2)
+        .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+        .onAppear { AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasCreditsLow).post() }
+    }
+    
+    private var words: some View {
+        Text(UntranslatedL10n.screenWitlyIdeasCreditsLow)
+    }
+    
+    private var button: some View {
+        Button(action: onOpenCredits) {
+            Text(UntranslatedL10n.screenWitlyCreditsAction)
+                .bold()
+                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -387,10 +412,10 @@ struct WitlyIdeaCardArea_Previews: PreviewProvider, TestablePreview {
             .padding()
             .previewLayout(.sizeThatFits)
             .previewDisplayName("One of several")
-        WitlyUsesCreditsNotice()
+        WitlyCreditsAreLowNotice { }
             .padding()
             .previewLayout(.sizeThatFits)
-            .previewDisplayName("Uses credits")
+            .previewDisplayName("Credits are low")
         note(.nothing)
             .previewDisplayName("Nothing")
         note(.moodGone)
