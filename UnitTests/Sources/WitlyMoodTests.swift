@@ -1504,7 +1504,7 @@ extension WitlyMoodTests {
         try await Task.sleep(for: .milliseconds(50))
     }
     
-    @Test("With plenty of credits, or a balance that nobody knows, no idea says anything about them", arguments: [nil, WitlyCredits.tokensPerQuestion, 1_900_000])
+    @Test("With plenty of credits, or a balance that nobody knows, no idea says anything about them", arguments: [nil, 20000, 1_900_000] as [Int?])
     func plentyOfCredits(remaining: Int?) async throws {
         let balance = Balance(remaining)
         let viewModel = try await finishedRound(assistant: balance.assistant)

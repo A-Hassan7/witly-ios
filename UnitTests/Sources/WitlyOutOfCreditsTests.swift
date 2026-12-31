@@ -11,6 +11,9 @@ import UIKit
 
 @MainActor
 struct WitlyOutOfCreditsTests {
+    /// Its own, as other tests come to the foreground at the same time.
+    private let notificationCenter = NotificationCenter()
+    
     /// What the server says about the credits, which a test can change.
     private final class Balance {
         var response: WitlyCreditsResponse
@@ -56,7 +59,7 @@ struct WitlyOutOfCreditsTests {
         assistant.conversation(for: .inbox).ask("When does Sam land?")
         try await waitUntil { balance.loads == 3 }
         
-        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        notificationCenter.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         try await waitUntil { balance.loads == 4 }
         
         await board.refresh()
@@ -184,7 +187,7 @@ struct WitlyOutOfCreditsTests {
         #expect(viewModel.state.phase == .outOfCredits)
         
         balance.response = Balance.response(remaining: 100, allocated: 100)
-        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        notificationCenter.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         try await waitUntil { viewModel.state.phase == .idle }
     }
     
@@ -231,7 +234,8 @@ struct WitlyOutOfCreditsTests {
                        creationService: WitlyPreviewCreationService(),
                        historyService: WitlyPreviewAskHistoryService(),
                        loadCredits: { try balance.load() },
-                       sources: WitlyPreviewSourceLoader())
+                       sources: WitlyPreviewSourceLoader(),
+                       notificationCenter: notificationCenter)
     }
     
     private func makeBoard(_ assistant: WitlyAssistant) -> WitlyBoardModel {

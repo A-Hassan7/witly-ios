@@ -47,7 +47,7 @@ final class WitlyCredits {
     /// After something that used credits, when the user comes back to the app, and on the page about them. Each call costs the server
     /// a check with Supabase and a write, so nothing else does this, and never a page that only appears again.
     func refresh() async {
-        guard let response = await response() else { return }
+        guard let response = await answer() else { return }
         // A balance that can't be counted doesn't take a refusal back, and nor does a free answer.
         update(response, isRefused: isRefused && (response.tokensAllocated ?? 0) <= 0)
     }
@@ -68,7 +68,7 @@ final class WitlyCredits {
     /// Finds out whether there are more by now, while they are used up. A refusal ends only when the balance has grown, as the same one
     /// would be refused again.
     func lookForMore() async {
-        guard let response = await response() else { return }
+        guard let response = await answer() else { return }
         let before = remaining
         update(response, isRefused: isRefused)
         if isRefused, let before, let remaining, remaining > before {
@@ -86,7 +86,7 @@ final class WitlyCredits {
     func requestWasRefused() -> Task<Void, Never> {
         isRefused = true
         return Task {
-            if let response = await response() {
+            if let response = await answer() {
                 update(response, isRefused: true)
             }
         }
@@ -104,7 +104,7 @@ final class WitlyCredits {
     
     // MARK: - Private
     
-    private func response() async -> WitlyCreditsResponse? {
+    private func answer() async -> WitlyCreditsResponse? {
         isLoading = true
         defer { isLoading = false }
         do {

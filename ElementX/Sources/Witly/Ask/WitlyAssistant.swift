@@ -82,6 +82,7 @@ final class WitlyAssistant {
          creationMemory: WitlyCreationMemory = .init(),
          ideaCounts: WitlyIdeaCounts = .init(),
          popular: WitlyPopular = .init(),
+         notificationCenter: NotificationCenter = .default,
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
@@ -107,7 +108,7 @@ final class WitlyAssistant {
             }
             .store(in: &cancellables)
         // The credits may have been refilled meanwhile.
-        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+        notificationCenter.publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [credits] _ in Task { await credits.refresh() } }
             .store(in: &cancellables)
         knows.loader.onDrafted = { [credits] in await credits.refresh() }
@@ -281,7 +282,7 @@ extension WitlyAssistant {
                       loadCredits: @escaping () async throws -> WitlyCreditsResponse = { throw CancellationError() }) -> WitlyAssistant {
         WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
                        loadCredits: loadCredits, sources: InertSourceLoader(), knows: knows,
-                       styleControls: styleControls)
+                       styleControls: styleControls, notificationCenter: .init())
     }
     
     private struct InertSourceLoader: WitlyAskSourceLoaderProtocol {
