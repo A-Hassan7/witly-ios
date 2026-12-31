@@ -379,20 +379,17 @@ struct WitlyOnboardingConnectScreen: View {
     
     private var instagramLogin: some View {
         FullscreenDialog {
-            // With the space above the first field, 16 as between the lines.
-            VStack(spacing: 4) {
-                VStack(spacing: 16) {
-                    instagramMark(size: 44)
-                    Text("Log in to Instagram")
-                        .font(.compound.headingMDBold)
-                        .foregroundColor(.compound.textPrimary)
-                        .multilineTextAlignment(.center)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.")
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
+            VStack(spacing: 16) {
+                instagramMark(size: 44)
+                Text("Log in to Instagram")
+                    .font(.compound.headingMDBold)
+                    .foregroundColor(.compound.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.")
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
+                    .multilineTextAlignment(.center)
                 
                 VStack(spacing: 12) {
                     TextField("Username or email", text: $context.instagramUsername)
@@ -414,6 +411,8 @@ struct WitlyOnboardingConnectScreen: View {
                         .submitLabel(.go)
                         .onSubmit { context.send(viewAction: .submitInstagramCredentials) }
                 }
+                // The space above the first field is part of the 16.
+                .padding(.top, -12)
             }
             .padding(.horizontal, 16)
         } bottomContent: {
