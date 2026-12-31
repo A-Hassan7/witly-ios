@@ -53,11 +53,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// What `replyID` was when the round was asked for.
     private var roundReplyID: String?
     
-    /// Ideas about a message whose card was put away, when the field then went back to an earlier reply or edit. They have been paid for.
+    /// Ideas about a message whose card was put away, when the field then went back to an earlier reply. They have been paid for.
     private struct PutAway {
         let eventID: String
-        /// What the field replies to since then. Nil for an edit.
-        let returnedTo: String?
+        /// What the field replies to since then.
+        let returnedTo: String
         /// Nil if it was still being made. `WitlyLeftRounds` has it then.
         let round: WitlyRoomSuggestionsState?
     }
@@ -391,7 +391,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The composer started, changed or ended a reply.
     func composerReplyChanged(eventID: String?) {
         if eventID != replyID {
-            if let replyID, ideaCard?.isPuttingAway == true {
+            if let replyID, let eventID, ideaCard?.isPuttingAway == true {
                 let isDone = latestRound.phase == .ready && latestRound.replyTo?.eventID == replyID
                 putAway = .init(eventID: replyID, returnedTo: eventID, round: isDone ? latestRound : nil)
             }
@@ -430,7 +430,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The field replies to their message again too, or an idea would answer another one.
     private func bringBackPutAway() {
-        guard let ideaCard, let putAway, let returnedTo = putAway.returnedTo, returnedTo == replyID, idea == nil, state.phase != .generating else { return }
+        guard let ideaCard, let putAway, putAway.returnedTo == replyID, idea == nil, state.phase != .generating else { return }
         ideaCard.onBringBack?()
         self.putAway = nil
     }

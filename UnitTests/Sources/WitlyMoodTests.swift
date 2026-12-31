@@ -2414,25 +2414,6 @@ extension WitlyMoodTests {
         viewModel.stop()
     }
     
-    @Test("Ideas put away for an edit show again after \"Suggest a reply\", without a second round")
-    func ideasPutAwayForAnEdit() async throws {
-        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: [message("second", at: clock.now)])))
-        let cancellable = try connectField(to: viewModel)
-        defer { cancellable.cancel() }
-        let edit = ComposerMode.edit(originalEventOrTransactionID: .eventID("mine"), type: .default)
-        composer.process(timelineAction: .setMode(mode: edit))
-        
-        suggest("second", in: viewModel)
-        try await waitUntil { viewModel.state.phase == .ready }
-        viewModel.ideaCard?.putAway()
-        #expect(composer.state.composerMode == edit)
-        
-        suggest("second", in: viewModel)
-        #expect(viewModel.isIdeaShowing)
-        #expect(MoodURLProtocol.server.asked.count == 1)
-        viewModel.stop()
-    }
-    
     /// As `RoomScreenCoordinator` does.
     private func connectField(to viewModel: WitlyRoomSuggestionsViewModel) throws -> AnyCancellable {
         let card = try #require(viewModel.ideaCard)

@@ -113,7 +113,7 @@ enum TimelineComposerAction {
     case removeFocus
     case clear
     // WITLY SEAM (reply stays)
-    /// Replies to a message for Witly's ideas about it, and remembers the reply or edit that this takes the place of.
+    /// Replies to a message for Witly's ideas about it, and remembers the reply that this takes the place of.
     case witlyReplyForIdeas(mode: ComposerMode)
     /// Those ideas were put away.
     case witlyIdeasPutAway
