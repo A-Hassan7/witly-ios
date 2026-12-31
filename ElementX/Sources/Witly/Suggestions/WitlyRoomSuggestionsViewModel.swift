@@ -662,6 +662,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         WitlyLog.info("suggestions: \(kept.round.suggestions.count) from before for room \(roomID)")
         ideaUsedAfter = kept.ideaUsedAfter
         isRoundOver = false
+        // A newer round that came to nothing can still have its look, and those ideas aren't for this one.
+        ideasTask?.cancel()
+        ideaLook = nil
+        isLookingForIdeas = false
         latestRound = kept.round
         hideEndedCards()
         isRoundFromBefore = latestRound.phase == .ready

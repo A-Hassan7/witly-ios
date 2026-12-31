@@ -1597,6 +1597,42 @@ extension WitlyIdeasTests {
         #expect(!viewModel.isLookingForMakeSheet)
     }
     
+    @Test("A new message ends the look, and nothing late is filled in for what was said before")
+    func makeSheetLookEndsWithANewMessage() async throws {
+        let old = message("$1", at: 50)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.offersMaking = true
+        let viewModel = makeViewModel(timelineController: timeline, ideaCard: card)
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        IdeasURLProtocol.server.ideasDelay = 0.5
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
+        viewModel.make(.meme)
+        #expect(viewModel.isLookingForMakeSheet)
+        update(timeline, [old, message("$2", at: 100)])
+        #expect(!viewModel.isLookingForMakeSheet)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(viewModel.lateIdeaToFillIn(for: .meme) == nil)
+        viewModel.stop()
+    }
+    
+    @Test("Ideas beside a newer round that came to nothing don't join the older one that is brought back")
+    func ideasOfANewerRound() async throws {
+        let assistant = WitlyAssistant.inert()
+        _ = try await roundThatWasLeft(assistant)
+        let viewModel = makeViewModel(assistant: assistant)
+        IdeasURLProtocol.server.replies = [#"{"index":0,"id":"r2:0","format":"hologram","text":"Reply"}"#]
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        IdeasURLProtocol.server.ideasDelay = 0.5
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .idle }
+        viewModel.showIdeas()
+        #expect(viewModel.state.suggestions.count == 1)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(viewModel.state.ideas.isEmpty)
+    }
+    
     /// Witly has looked beside the replies, and found nothing.
     private func roundWithoutIdeas(_ assistant: WitlyAssistant = .inert()) async throws -> WitlyRoomSuggestionsViewModel {
         let viewModel = makeViewModelForMakeSheet(assistant: assistant)
