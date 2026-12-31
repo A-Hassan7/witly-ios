@@ -65,9 +65,9 @@ struct WitlyAskPage: View {
         conversation.isUnavailable ? UntranslatedL10n.screenWitlyAskFieldUnavailable : nil
     }
     
-    /// Questions to start with. They all need credits.
+    /// Questions to start with. They all need credits. Not over something the user typed, as a tap on one takes its place.
     var chips: [String] {
-        guard conversation.isEmpty, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
+        guard conversation.isEmpty, conversation.text.isEmpty, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
         return WitlyAskIntroduction.examples(for: room)
     }
     

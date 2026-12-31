@@ -270,6 +270,17 @@ struct WitlyAskPageTests {
         #expect(page(assistant).chips.isEmpty)
     }
     
+    /// A tap on one takes the place of what is in the field, without a way back.
+    @Test
+    func theQuestionsToStartWithAreNotShownOverTypedWords() {
+        let assistant = makeAssistant(SwitchableAskService())
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.text = "Who else"
+        #expect(page(assistant).chips.isEmpty)
+        conversation.text = ""
+        #expect(page(assistant).chips.count == 3)
+    }
+    
     @Test
     func aGroupIsNotAskedAboutLikeAPerson() {
         let assistant = makeAssistant(SwitchableAskService())
