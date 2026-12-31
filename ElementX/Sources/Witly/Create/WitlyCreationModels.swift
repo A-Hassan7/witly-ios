@@ -79,6 +79,10 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     var roomID: String?
     var requestID: String?
     var afterEventID: String?
+    /// The idea of Witly it was made from.
+    var ideaID: String?
+    /// The order it came from. Older backends leave it out.
+    var orderID: String?
     /// What it cost, once it is done.
     var credits: Int?
     let createdAt: Date
@@ -92,6 +96,8 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
         case roomID = "room_id"
         case requestID = "request_id"
         case afterEventID = "after_event_id"
+        case ideaID = "idea_id"
+        case orderID = "order_id"
         case createdAt = "created_at"
         case finishedAt = "finished_at"
     }
@@ -111,10 +117,20 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
             case "timeout": .tookTooLong
             case "photo_gone": .photoGone
             case "model_error": .modelError
+            case "idea_gone": .ideaGone
+            // One of an idea has lost its words then, too.
+            case "check_failed" where prompt == nil: .ideaGone
             default: .failed
             }
         }
     }
+}
+
+/// What something costs, in AI credits.
+nonisolated struct WitlyCreationPrice: Equatable, Sendable, Decodable {
+    let credits: Int
+    /// Of a video, the length it is for.
+    var seconds: Int?
 }
 
 /// Why an image or video wasn't made.
@@ -141,11 +157,21 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     case photoTooLarge
     /// Two are already being made.
     case busy
+    /// Another photo of the user is being uploaded, which takes seconds. Only the Make sheet has words of its own for it.
+    case stillUploading
     case dailyLimit
     /// Nobody can make more today.
     case totalLimit
     case outOfCredits
+    /// The user agreed to another price, or to none. Nothing was made: show this one, and send it once the user agrees. The Make
+    /// sheet says it in its own place, so it has no text here.
+    case priceFirst(WitlyCreationPrice)
     case unavailable
+    /// Witly can't check the idea right now. The same again may work in a moment. Only an idea gets this.
+    case notNow
+    /// The idea isn't there any more: too old, or what it was about is gone. Its words are gone too, so there is nothing to
+    /// try again or to change.
+    case ideaGone
     /// The result was deleted, by the user or after 7 days.
     case expired
     
@@ -164,10 +190,14 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
         case "photo_too_narrow": .photoTooNarrow
         case "photo_too_large": .photoTooLarge
         case "photo_gone": .photoGone
-        case "still_busy", "still_uploading": .busy
+        case "still_busy": .busy
+        case "still_uploading": .stillUploading
         case "daily_limit", "too_many_photos": .dailyLimit
         case "total_limit": .totalLimit
         case "credit_exceeded": .outOfCredits
+        case "try_again": .notNow
+        case "idea_gone": .ideaGone
+        case "price_first": error.price.map(Self.priceFirst) ?? .failed
         default: error.status == 503 ? .unavailable : .failed
         }
     }
@@ -176,13 +206,14 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     var isAboutPhoto: Bool {
         switch self {
         case .refused, .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: true
-        case .refusedByModel, .failed, .modelError, .tookTooLong, .busy, .dailyLimit, .totalLimit, .outOfCredits, .unavailable, .expired: false
+        case .refusedByModel, .failed, .modelError, .tookTooLong, .busy, .stillUploading, .dailyLimit, .totalLimit, .outOfCredits, .priceFirst, .unavailable,
+             .notNow, .ideaGone, .expired: false
         }
     }
     
     var canTryAgain: Bool {
         switch self {
-        case .failed, .modelError, .tookTooLong, .busy: true
+        case .failed, .modelError, .tookTooLong, .busy, .stillUploading, .notNow: true
         default: false
         }
     }
@@ -194,9 +225,9 @@ extension WitlyCreationProblem {
         case .refused: UntranslatedL10n.screenWitlyCreateRefusedTitle
         case .refusedByModel(let refusal):
             refusal.maker.map { UntranslatedL10n.screenWitlyCreateRefusedByModelTitle($0) } ?? UntranslatedL10n.screenWitlyCreateRefusedTitle
-        case .failed, .modelError, .tookTooLong: UntranslatedL10n.screenWitlyCreateFailedTitle
+        case .failed, .modelError, .tookTooLong, .priceFirst, .notNow, .ideaGone: UntranslatedL10n.screenWitlyCreateFailedTitle
         case .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: UntranslatedL10n.screenWitlyCreatePhotoProblemTitle
-        case .busy: UntranslatedL10n.screenWitlyCreateBusyTitle
+        case .busy, .stillUploading: UntranslatedL10n.screenWitlyCreateBusyTitle
         case .dailyLimit, .totalLimit: UntranslatedL10n.screenWitlyCreateLimitTitle
         case .outOfCredits: UntranslatedL10n.screenWitlyCreateOutOfCreditsTitle
         case .unavailable: UntranslatedL10n.screenWitlyCreateUnavailableTitle
@@ -218,7 +249,7 @@ extension WitlyCreationProblem {
         case .refused(.deceptive): UntranslatedL10n.screenWitlyCreateRefusedDeceptive
         case .refused(.other): UntranslatedL10n.screenWitlyCreateRefusedOther
         case .refusedByModel(let refusal): refusal.why ?? UntranslatedL10n.screenWitlyCreateRefusedByModelMessage
-        case .failed: UntranslatedL10n.screenWitlyCreateFailedMessage
+        case .failed, .priceFirst, .notNow, .ideaGone: UntranslatedL10n.screenWitlyCreateFailedMessage
         case .modelError: UntranslatedL10n.screenWitlyCreateModelErrorMessage
         case .tookTooLong: UntranslatedL10n.screenWitlyCreateTimeoutMessage
         case .photoGone: UntranslatedL10n.screenWitlyCreatePhotoGone
@@ -226,7 +257,7 @@ extension WitlyCreationProblem {
         case .photoTooSmall: UntranslatedL10n.screenWitlyCreatePhotoTooSmall
         case .photoTooNarrow: UntranslatedL10n.screenWitlyCreatePhotoTooNarrow
         case .photoTooLarge: UntranslatedL10n.screenWitlyCreatePhotoTooLarge
-        case .busy: UntranslatedL10n.screenWitlyCreateBusyMessage
+        case .busy, .stillUploading: UntranslatedL10n.screenWitlyCreateBusyMessage
         case .dailyLimit: UntranslatedL10n.screenWitlyCreateDailyLimitMessage
         case .totalLimit: UntranslatedL10n.screenWitlyCreateTotalLimitMessage
         case .outOfCredits: UntranslatedL10n.screenWitlyCreateOutOfCreditsMessage

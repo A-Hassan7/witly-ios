@@ -17,7 +17,9 @@ struct WitlySuggestionsBarContainer: View {
     var body: some View {
         // Not a `Group`, which would give each of the two views sheets of its own.
         VStack(spacing: 0) {
-            if viewModel.isOff {
+            if let ideaCard = viewModel.ideaCard {
+                WitlyIdeaCardArea(viewModel: viewModel, card: ideaCard)
+            } else if viewModel.isOff {
                 WitlyOffNote()
             } else {
                 bar
@@ -31,9 +33,19 @@ struct WitlySuggestionsBarContainer: View {
         .sheet(isPresented: $viewModel.isPanelPresented) {
             WitlyPanelView(viewModel: viewModel)
         }
+        .sheet(isPresented: $viewModel.isMascotMenuPresented, onDismiss: viewModel.mascotMenuClosed) {
+            WitlyMascotMenu(hasIdea: viewModel.mascotMenuIdea != nil, hasPopular: viewModel.assistant.popular.isAvailable, onChoose: viewModel.choose)
+        }
+        .sheet(isPresented: $viewModel.isPopularPresented) {
+            WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID)
+        }
         .sheet(item: $viewModel.photoToMakeFrom) { photo in
-            WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,
-                                     recipientName: viewModel.room.name, loadPhoto: photo.load)
+            if photo.quote != nil {
+                WitlyMakeFromMessageSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, message: photo)
+            } else {
+                WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,
+                                         recipientName: viewModel.room.name, loadPhoto: photo.load)
+            }
         }
     }
     
@@ -55,7 +67,7 @@ struct WitlyBackToAnswerContainer: View {
     
     var body: some View {
         if viewModel.assistant.openedSource?.roomID == viewModel.roomID {
-            WitlyBackToAnswerButton(action: viewModel.backToAnswer)
+            WitlyBackToAnswerButton { viewModel.backToAnswer() }
                 .padding(.top, 10)
                 .transition(.move(edge: .top).combined(with: .opacity))
         }

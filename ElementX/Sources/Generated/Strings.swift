@@ -4356,12 +4356,15 @@ nonisolated extension L10n {
     // Use preferredLocalizations to get a language that is in the bundle and the user's preferred list of languages.
     let languages = Bundle.overrideLocalizations ?? Bundle.app.preferredLocalizations
 
+    // WITLY SEAM (element-words): Element's English in Witly's words, from UntranslatedElement. See PATCHES.md.
+    let witly = { (language: String) in language.hasPrefix("en") ? trIn("en", "UntranslatedElement", key, args) : nil }
+
     for language in languages {
-      if let translation = trIn(language, table, key, args) {
+      if let translation = witly(language) ?? trIn(language, table, key, args) {
         return translation
       }
     }
-    return Bundle.app.developmentLocalization.flatMap { trIn($0, table, key, args) } ?? key
+    return Bundle.app.developmentLocalization.flatMap { witly($0) ?? trIn($0, table, key, args) } ?? key
   }
 
   private static func trIn(_ language: String, _ table: String, _ key: String, _ args: CVarArg...) -> String? {

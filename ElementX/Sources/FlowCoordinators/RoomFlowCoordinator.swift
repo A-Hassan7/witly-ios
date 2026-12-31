@@ -89,6 +89,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private var mediaEventsTimelineFlowCoordinator: MediaEventsTimelineFlowCoordinator?
     // periphery:ignore - used to avoid deallocation
     private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
+    // periphery:ignore - used to avoid deallocation
+    private var witlyInChatFlowCoordinator: WitlyInChatFlowCoordinator? // WITLY SEAM (in-chat)
     private var childRoomFlowCoordinator: RoomFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var spaceFlowCoordinator: SpaceFlowCoordinator?
@@ -104,6 +106,11 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private var timelineController: TimelineControllerProtocol?
+    
+    // WITLY SEAM (tabs): opened from Witly's search, on top of it. A child for the stack, but a chat of its own for the user, so it is
+    // used again like one in Chats. Cancelled, it doesn't show any more once it has loaded.
+    var witlyIsFoundChat = false
+    var witlyIsCancelled = false
     
     init(roomID: String,
          isChildFlow: Bool,
@@ -486,7 +493,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             case (.rolesAndPermissions, .dismissRolesAndPermissionsScreen, .roomDetails):
                 rolesAndPermissionsFlowCoordinator = nil
                 
-            case (.roomDetails, .presentMediaEventsTimeline, .mediaEventsTimeline):
+            case (.room, .presentMediaEventsTimeline, .mediaEventsTimeline), // WITLY SEAM (in-chat)
+                 (.roomDetails, .presentMediaEventsTimeline, .mediaEventsTimeline):
                 Task { await self.startMediaEventsTimelineFlow() }
                 
             case (.roomDetails, .presentSecurityAndPrivacyScreen, .securityAndPrivacy):
@@ -583,18 +591,26 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func presentRoom(fromState: State,
                              presentationAction: PresentationAction?,
                              animated: Bool) async {
+        guard !witlyIsCancelled else { return } // WITLY SEAM (tabs)
+        
         // If any sheets are presented dismiss them, rely on their dismissal callbacks to transition the state machine
         // through the correct states before presenting the room
         navigationStackCoordinator.setSheetCoordinator(nil)
         
         // Handle selecting the same room again
-        if !isChildFlow {
+        if !isChildFlow || witlyIsFoundChat { // WITLY SEAM (tabs)
             // First unwind the navigation stack
-            navigationStackCoordinator.popToRoot(animated: animated)
+            if !witlyIsFoundChat { // WITLY SEAM (tabs)
+                navigationStackCoordinator.popToRoot(animated: animated)
+            } else if let roomScreenCoordinator {
+                navigationStackCoordinator.pop(to: roomScreenCoordinator, animated: animated)
+            }
             
             // And then decide if the room actually needs to be presented again
             switch fromState {
             case .initial, .roomDetails(isRoot: true), .joinRoomScreen:
+                break
+            case .roomDetails where roomScreenCoordinator == nil: // WITLY SEAM (chat-info): still the first page, once a page on it was closed.
                 break
             default:
                 // The room is already on the stack, no need to present it again
@@ -603,6 +619,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 case .eventFocus(let focusedEvent):
                     roomScreenCoordinator?.focusOnEvent(focusedEvent)
                 case .share(.mediaFiles(_, _, let mediaFiles)):
+                    if witlySendAtOnce(mediaFiles) { // WITLY SEAM (send-at-once)
+                        break
+                    }
                     stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: mediaFiles.map(\.url), caption: nil),
                                           userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
                 case .share(.text(_, _, let text)):
@@ -649,6 +668,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         
         switch presentationAction {
         case .share(.mediaFiles(_, _, let mediaFiles)):
+            if witlySendAtOnce(mediaFiles) { // WITLY SEAM (send-at-once)
+                break
+            }
             stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: mediaFiles.map(\.url), caption: nil),
                                   userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
         case .thread(let rootEventID, let focusEvent):
@@ -658,6 +680,18 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         case .none:
             break
         }
+    }
+    
+    /// WITLY SEAM (send-at-once): what was sent with a button that names this chat. Element's preview doesn't come in between.
+    private func witlySendAtOnce(_ mediaFiles: [ShareExtensionMediaFile]) -> Bool {
+        guard let file = WitlySendAtOnce.take(mediaFiles.map(\.url)) else { return false }
+        let preprocessor = MediaUploadingPreprocessor(userSettings: userSession.userSettings)
+        Task { [timeline = roomProxy.timeline, userIndicatorController = flowParameters.userIndicatorController, weak screen = roomScreenCoordinator] in
+            await WitlySendAtOnce.deliver(file, to: timeline, preprocessor: preprocessor, userIndicatorController: userIndicatorController) {
+                screen?.showWitlyEnd()
+            }
+        }
+        return true
     }
     
     private func makeRoomScreenCoordinator(presentationAction: PresentationAction?, animated: Bool) -> RoomScreenCoordinator {
@@ -746,11 +780,56 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                     stateMachine.tryEvent(.startChildFlow(roomID: roomID,
                                                           via: via,
                                                           entryPoint: .room))
+                case .presentWitlyMenuItem(let item, let showIdeas): // WITLY SEAM (in-chat)
+                    present(item, showIdeas: showIdeas)
                 }
             }
             .store(in: &cancellables)
         
         return coordinator
+    }
+    
+    /// WITLY SEAM (in-chat): the pages stay in the room state, as nothing else can start from there. See PATCHES.md.
+    private func present(_ item: WitlyChatMenuItem, showIdeas: (() -> Void)?) {
+        switch item {
+        case .info:
+            stateMachine.tryEvent(.presentRoomDetails)
+        case .media:
+            stateMachine.tryEvent(.presentMediaEventsTimeline)
+        case .ask:
+            flowParameters.witlyAssistant.actions.send(.showConversation(.room(id: roomProxy.id)))
+        case .witly:
+            let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
+                                                             assistant: flowParameters.witlyAssistant,
+                                                             mediaProvider: userSession.mediaProvider,
+                                                             onShowIdeas: showIdeas.map { showIdeas in { _ in showIdeas() } },
+                                                             hasField: WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value))
+            witlyInChatFlowCoordinator = flowCoordinator
+            flowCoordinator.openChat(roomID: roomProxy.id)
+        }
+    }
+    
+    /// WITLY SEAM (chat-info): nil while an idea has nowhere to go in the chat.
+    private var witlyIdeasAction: (() -> Void)? {
+        let canTakeIdea = if let roomScreenCoordinator {
+            roomScreenCoordinator.witlySuggestionsViewModel.ideasAction != nil
+        } else { // Chat info was opened from the list, so there is no chat to ask yet.
+            WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value)
+        }
+        guard canTakeIdea else { return nil }
+        return { [weak self] in self?.showWitlyIdeas() }
+    }
+    
+    /// WITLY SEAM (chat-info): from "Witly in this chat", opened from chat info, back to the chat.
+    func showWitlyIdeas() {
+        if let roomScreenCoordinator {
+            navigationStackCoordinator.pop(to: roomScreenCoordinator)
+            roomScreenCoordinator.showWitlyIdeas()
+        } else { // Chat info was opened from the list, so the chat isn't there yet.
+            stateMachine.tryEvent(.presentRoom(presentationAction: nil))
+            // After the task in which the state machine presents it.
+            Task { roomScreenCoordinator?.showWitlyIdeas() }
+        }
     }
     
     private func presentThreadList(animated: Bool) async {
@@ -858,6 +937,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentJoinRoomScreen(via: [String], animated: Bool) {
+        guard !witlyIsCancelled else { return } // WITLY SEAM (tabs)
+        
         let coordinator = JoinRoomScreenCoordinator(parameters: .init(source: .generic(roomID: roomID, via: via),
                                                                       userSession: userSession,
                                                                       userIndicatorController: flowParameters.userIndicatorController))
@@ -956,11 +1037,21 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                             witlyHasKnowsNews: { [knows = flowParameters.witlyAssistant.knows, roomID = roomProxy.id] in
                                                                 await knows.hasNews(in: roomID)
                                                             },
+                                                            // WITLY SEAM (chat-info): stays in the room details state, as `presentWitlyKnows` does.
+                                                            witlyPush: { [weak self] in self?.navigationStackCoordinator.push($0) },
+                                                            witlyOpenInChat: { [weak self] in self?.present(.witly, showIdeas: self?.witlyIdeasAction) },
                                                             witlyChatSwitch: .init(roomID: roomProxy.id, // WITLY SEAM (off)
                                                                                    loader: flowParameters.witlyAssistant.knows.loader))
         let coordinator = RoomDetailsScreenCoordinator(parameters: params)
         coordinator.actions.sink { [weak self] action in
             guard let self else { return }
+            
+            // WITLY SEAM (quick taps): a second quick tap, on another row. Some events can start from any state, and from that of a sheet
+            // they would come back to it after the sheet is gone, where most rows do nothing.
+            switch action {
+            case .leftRoom, .transferOwnership, .presentWitlyKnows: break
+            default: guard case .roomDetails = stateMachine.state else { return }
+            }
             
             switch action {
             case .leftRoom:
@@ -1020,6 +1111,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (knows): stays in the room details state, as nothing else can start from there. See PATCHES.md.
     private func presentWitlyKnows() {
+        // A second quick tap. The page needs its coordinator for its rows, and to go when the lock closes.
+        guard witlyKnowsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                         knows: flowParameters.witlyAssistant.knows,
                                                         mediaProvider: userSession.mediaProvider)
@@ -1352,7 +1445,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func presentNotificationSettingsScreen() {
         let parameters = RoomNotificationSettingsScreenCoordinatorParameters(notificationSettingsProxy: userSession.clientProxy.notificationSettings,
                                                                              roomProxy: roomProxy,
-                                                                             displayAsUserDefinedRoomSettings: false)
+                                                                             displayAsUserDefinedRoomSettings: false,
+                                                                             witlyMediaProvider: userSession.mediaProvider) // WITLY SEAM (chat-info)
         
         let coordinator = RoomNotificationSettingsScreenCoordinator(parameters: parameters)
         coordinator.actions.sink { [weak self] actions in
@@ -1529,6 +1623,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func presentReportRoom() {
         let stackCoordinator = NavigationStackCoordinator()
         let coordinator = ReportRoomScreenCoordinator(parameters: .init(roomProxy: roomProxy,
+                                                                        clientProxy: userSession.clientProxy, // WITLY SEAM (report words)
                                                                         userIndicatorController: flowParameters.userIndicatorController))
         
         coordinator.actionsPublisher.sink { [weak self] action in

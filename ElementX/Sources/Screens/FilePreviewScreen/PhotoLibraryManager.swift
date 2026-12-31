@@ -21,6 +21,11 @@ protocol PhotoLibraryManagerProtocol {
 struct PhotoLibraryManager: PhotoLibraryManagerProtocol {
     func addResource(_ type: PHAssetResourceType, at url: URL) async -> Result<Void, PhotoLibraryManagerError> {
         do {
+            // WITLY SEAM (plus menu): the app also has a text for reading the photos now, so say that this only adds one.
+            let access = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard access == .authorized || access == .limited else {
+                return .failure(.notAuthorized)
+            }
             // @Sendable as PhotoKit runs the block on its own queue, so it must not inherit MainActor isolation.
             try await PHPhotoLibrary.shared().performChanges { @Sendable in
                 let request = PHAssetCreationRequest.forAsset()

@@ -18,53 +18,5 @@
 			<string>%d untranslated items</string>
 		</dict>
 	</dict>
-	<key>screen_witly_ask_references_messages</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@COUNT@</string>
-		<key>COUNT</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
-			<key>one</key>
-			<string>%d message</string>
-			<key>other</key>
-			<string>%d messages</string>
-		</dict>
-	</dict>
-	<key>screen_witly_ask_references_websites</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@COUNT@</string>
-		<key>COUNT</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
-			<key>one</key>
-			<string>%d website</string>
-			<key>other</key>
-			<string>%d websites</string>
-		</dict>
-	</dict>
-	<key>screen_witly_logout_unsent</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@COUNT@</string>
-		<key>COUNT</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
-			<key>one</key>
-			<string>%d unsent message. If you log out now, it'll be lost.</string>
-			<key>other</key>
-			<string>%d unsent messages. If you log out now, they'll be lost.</string>
-		</dict>
-	</dict>
 </dict>
 </plist>

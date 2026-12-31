@@ -6,6 +6,7 @@
 @testable import ElementX
 import Foundation
 import os
+import SwiftUI
 import Testing
 import UIKit
 
@@ -13,6 +14,8 @@ import UIKit
 @MainActor @Suite(.serialized)
 struct WitlyIdeasTests {
     private let end = Date(timeIntervalSince1970: 1_798_632_000) // 2026-12-30T12:00:00Z
+    private let start = Date.now
+    private let composer = ComposerToolbarViewModel.mock()
     
     init() {
         IdeasURLProtocol.server = .init()
@@ -23,11 +26,11 @@ struct WitlyIdeasTests {
     @Test
     func anIdeaHasItsWordsAndItsEnd() throws {
         let meme = try #require(WitlyIdea(Self.event(Self.meme("i1"))))
-        #expect(meme == .init(id: "i1", format: .meme, emoji: "👜", words: "Sam's gym bag. Never used.", expiresAt: end))
+        #expect(meme == .init(id: "i1", format: .meme, emoji: "👜", words: "Sam's gym bag. Never used.", expiresAt: end, scene: "A gym bag in a museum case"))
         
         // Nothing but the scene says what an image or video would show.
         let video = try #require(WitlyIdea(Self.event(#"{"index":1,"id":"i2","format":"video","scene":"A cat signs for a parcel"}"#)))
-        #expect(video == .init(id: "i2", format: .video, words: "A cat signs for a parcel"))
+        #expect(video == .init(id: "i2", format: .video, words: "A cat signs for a parcel", scene: "A cat signs for a parcel"))
     }
     
     @Test
@@ -50,7 +53,16 @@ struct WitlyIdeasTests {
         #expect(WitlyIdea(Self.event(#"{"id":"i1","format":"video","scene":"\#(scene)"}"#)) == nil)
     }
     
-    @Test(arguments: [#"{"id":"i1","format":"popular_gif","emoji":"👏","search":"standing ovation"}"#,
+    @Test("A popular one is the words to search for", arguments: [("popular_meme", WitlyIdea.Format.popularMeme, WitlyKlipyKind.meme),
+                                                                  ("popular_gif", .popularGIF, .gif)])
+    func popularIdea(name: String, format: WitlyIdea.Format, kind: WitlyKlipyKind) throws {
+        let idea = try #require(WitlyIdea(Self.event(#"{"id":"i1","format":"\#(name)","emoji":"👏","search":"standing ovation"}"#)))
+        #expect(idea == .init(id: "i1", format: format, emoji: "👏", words: "standing ovation"))
+        #expect(idea.format.popularKind == kind)
+        #expect(idea.format.kind == nil)
+    }
+    
+    @Test(arguments: [#"{"id":"i1","format":"popular_gif","emoji":"👏","scene":"standing ovation"}"#,
                       #"{"id":"i1","format":"hologram","emoji":"👏","scene":"A crowd"}"#,
                       #"{"id":"i1","format":"meme","emoji":"👏","scene":"A crowd"}"#,
                       #"{"id":"i1","format":"image","emoji":"👏"}"#,
@@ -80,6 +92,197 @@ struct WitlyIdeasTests {
         #expect(body == ["request_id": "r1", "refresh": true])
         #expect(viewModel.state.suggestions.map(\.text) == ["Reply"])
         #expect(viewModel.state.ideas.map(\.id) == ["i1"])
+    }
+    
+    @Test
+    func showingReplyIdeasKeepsThoseThatAreThere() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .ready)
+        
+        let untouched = makeViewModel()
+        untouched.showIdeas()
+        #expect(untouched.state.phase == .generating)
+    }
+    
+    /// Its newest message came in just now and would start a round by itself, or it had its turn long ago.
+    @Test(.timeLimit(.minutes(1)), arguments: [100, -100])
+    func aChatOpenedForItsReplyIdeasAsksOnceForWhatIsThere(newest: TimeInterval) async throws {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, debounce: .milliseconds(50))
+        #expect(viewModel.state.phase == .idle)
+        
+        update(timeline, [message("newest", at: newest)], isSwitchingTimelines: true)
+        #expect(viewModel.state.phase == .generating)
+        // The user scrolls up. Nothing of that is news, and it must not end the round.
+        update(timeline, [message("older", at: newest - 50), message("newest", at: newest)])
+        #expect(viewModel.state.phase == .generating)
+        
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == 2)
+        #expect(viewModel.state.phase == .ready)
+        
+        // Only the first time: replies cost credits.
+        #expect(makeViewModel(assistant: assistant).state.phase == .idle)
+    }
+    
+    @Test
+    func whatIsThereBeforeTheFirstUpdateIsAnsweredToo() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("newest", at: 100)]))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        #expect(viewModel.state.phase == .generating)
+        
+        update(timeline, [message("newest", at: 100)], isSwitchingTimelines: true)
+        #expect(viewModel.state.phase == .generating)
+        // Nor when the chat is opened the next time.
+        #expect(assistant.answeredMessages.date(for: "!a:b") == start.addingTimeInterval(100))
+        viewModel.stop()
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageThatArrivesLaterStartsAnotherRound() async throws {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, debounce: .milliseconds(50))
+        update(timeline, [message("newest", at: 100)], isSwitchingTimelines: true)
+        #expect(viewModel.state.phase == .generating)
+        
+        update(timeline, [message("newest", at: 100), message("later", at: 200)])
+        #expect(viewModel.state.phase == .idle)
+        try await waitUntil { viewModel.state.phase == .ready }
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageThatJustCameInIsNotAnsweredTwice() async throws {
+        let assistant = WitlyAssistant.inert()
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("old", at: 50)]))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, debounce: .milliseconds(50))
+        update(timeline, [message("old", at: 50), message("new", at: 100)])
+        #expect(viewModel.state.phase == .idle)
+        assistant.showIdeas(in: "!a:b")
+        #expect(viewModel.state.phase == .generating)
+        
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == 2)
+        #expect(viewModel.state.phase == .ready)
+    }
+    
+    @Test("A message starts a round by itself only where the user can write", .timeLimit(.minutes(1)), arguments: [true, false])
+    func aMessageInAChatOnlyForReading(hasField: Bool) async throws {
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timeline, ideaCard: .init(composer: composer.context, hasField: hasField), debounce: .milliseconds(50))
+        // The chat's own messages after opening it, and then a new one.
+        update(timeline, [message("first", at: 50)], isSwitchingTimelines: true)
+        update(timeline, [message("first", at: 50), message("new", at: 100)])
+        
+        try await waitForTheRoundOfAnotherChat()
+        if hasField { // On a busy Mac its own round can end after the other one.
+            try await waitUntil { viewModel.state.phase == .ready }
+        }
+        #expect(IdeasURLProtocol.server.rounds == (hasField ? 2 : 1))
+        #expect(viewModel.state.phase == (hasField ? .ready : .idle))
+    }
+    
+    @Test("Nothing that the user does starts a round in a chat only for reading", .timeLimit(.minutes(1)))
+    func askingInAChatOnlyForReading() async throws {
+        let assistant = WitlyAssistant.inert()
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("old", at: 50)]))
+        let card = WitlyIdeaCard(composer: composer.context, hasField: false)
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, ideaCard: card)
+        viewModel.regenerate()
+        viewModel.generate(customIntent: "Say yes")
+        viewModel.clearRequest()
+        viewModel.suggestReply(toEventID: "old")
+        viewModel.composerReplyChanged(eventID: nil)
+        viewModel.fieldMascotTapped()
+        viewModel.fieldMascotHeld()
+        viewModel.showIdeas()
+        assistant.showIdeas(in: "!a:b")
+        #expect(viewModel.state.phase == .idle)
+        #expect(viewModel.ideasAction == nil)
+        
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == 1)
+        
+        // The user may write again.
+        card.hasField = true
+        viewModel.regenerate()
+        #expect(viewModel.state.phase == .generating)
+        viewModel.stop()
+    }
+    
+    @Test
+    func replyIdeasWaitForSomethingToAnswer() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        let joined = StateRoomTimelineItem(id: .randomEvent, body: "Sam joined", timestamp: Date(timeIntervalSince1970: 10), isOutgoing: false,
+                                           isEditable: false, canBeRepliedTo: false, sender: .init(id: "@sam:b"))
+        update(timeline, [joined], isSwitchingTimelines: true)
+        #expect(viewModel.state.phase == .idle)
+        
+        // The user writes first, so there is nothing to answer any more.
+        let own = message("own", at: 60, isOutgoing: true)
+        update(timeline, [joined, own])
+        #expect(viewModel.state.phase == .idle)
+        viewModel.stop()
+    }
+    
+    @Test
+    func anOldRequestForReplyIdeasSpendsNothing() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b", now: end)
+        #expect(!assistant.takeIdeasRequest(for: "!a:b", now: end.addingTimeInterval(60)))
+        assistant.showIdeas(in: "!a:b", now: end)
+        #expect(assistant.takeIdeasRequest(for: "!a:b", now: end.addingTimeInterval(5)))
+    }
+    
+    @Test
+    func aChatThatIsOpenAlreadyShowsItsReplyIdeas() {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = makeViewModel(assistant: assistant)
+        assistant.showIdeas(in: "!other:b")
+        #expect(viewModel.state.phase == .idle)
+        
+        assistant.showIdeas(in: "!a:b")
+        #expect(viewModel.state.phase == .generating)
+        #expect(!assistant.takeIdeasRequest(for: "!a:b"))
+    }
+    
+    @Test
+    func anotherChatEndsTheRequestForReplyIdeas() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!other:b")
+        #expect(makeViewModel(assistant: assistant).state.phase == .idle)
+        #expect(!assistant.takeIdeasRequest(for: "!other:b"))
+    }
+    
+    @Test("Reply ideas wait for the first messages of a chat that was only just opened, and are made once")
+    func showingReplyIdeasInAnEmptyChat() async throws {
+        let timelineController = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .idle)
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: [], isSwitchingTimelines: false))
+        #expect(viewModel.state.phase == .idle)
+        
+        let update = {
+            timelineController.timelineItems = TimelineFixtures.default
+            timelineController.callbacks.send(.updatedTimelineItems(timelineItems: TimelineFixtures.default, isSwitchingTimelines: false))
+        }
+        update()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        
+        viewModel.turnedOff()
+        update()
+        #expect(viewModel.state.phase == .idle)
     }
     
     @Test
@@ -212,7 +415,484 @@ struct WitlyIdeasTests {
         #expect(viewModel.state.suggestions.count == 1)
     }
     
+    // MARK: - Beside the idea card
+    
+    @Test("Two ideas peek out beside the card, and go and come back with it")
+    func stickersBesideCard() async throws {
+        let viewModel = try await roundWithCard()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+        
+        viewModel.ideaCard?.putAway()
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+        
+        composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        #expect(viewModel.peekingIdeas.isEmpty)
+        composer.process(timelineAction: .setMode(mode: .default))
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+    }
+    
+    @Test("Where a quiet line leaves no room for two lines of the idea, they go with the card, and come back with it")
+    func stickersBesideNote() async throws {
+        let viewModel = try await roundWithCard()
+        let card = try #require(viewModel.ideaCard)
+        card.leastHeight = 83
+        card.leastHeightBesideNote = 146
+        card.fieldHeight = 60
+        card.roomHeight = 300
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 120
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+    }
+    
+    @Test("Without a reply there is no card, and nothing peeks out")
+    func stickersWithoutReply() async throws {
+        IdeasURLProtocol.server.replies = []
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        let viewModel = makeViewModelWithCard()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .failed && IdeasURLProtocol.server.ideaStreams == 1 }
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.isEmpty)
+        #expect(viewModel.frontIdea == nil)
+    }
+    
+    @Test("They never stand there without the card: once a reply was used and sent, both are over until the next round")
+    func stickersAfterSending() async throws {
+        let viewModel = try await roundWithCard()
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.fieldMascot == .rest)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.isEmpty)
+        #expect(viewModel.isMascotMenuPresented, "Without a card the mascot opens its menu")
+        viewModel.isMascotMenuPresented = false
+        
+        IdeasURLProtocol.server.ideas = [Self.meme("i3")]
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && !viewModel.state.ideas.isEmpty }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i3"])
+    }
+    
+    @Test("After a message of the user's own words, a tap on the mascot brings both back")
+    func stickersAfterOwnWords() async throws {
+        let viewModel = try await roundWithCard()
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+    }
+    
+    @Test("They go with the reply to one message")
+    func stickersAfterAnsweringOneMessage() async throws {
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("$1", at: 50)]))
+        let viewModel = makeViewModelWithCard(timelineController: timeline)
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        viewModel.suggestReply(toEventID: "$1")
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.state.ideas.count == 1 }
+        #expect(viewModel.state.replyTo?.eventID == "$1")
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        
+        // Sending ends the reply first.
+        viewModel.composerReplyChanged(eventID: nil)
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.state == .idle)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.peekingIdeas.isEmpty)
+    }
+    
+    @Test("The first idea has the first colour and the second the other, and each keeps its own until it goes")
+    func colourOfSticker() async throws {
+        let viewModel = try await roundWithCard()
+        #expect(viewModel.peekingIdeas.map(\.place) == [0, 1])
+        
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaToMake = nil
+        viewModel.ideaSheetClosed()
+        #expect(viewModel.frontIdea?.place == 1, "In front")
+        viewModel.removeIdea("i1")
+        #expect(viewModel.frontIdea?.place == 1, "And alone")
+        
+        // Also when the first one has gone before the second one comes.
+        var state = WitlyRoomSuggestionsState(phase: .ready)
+        state.add(.init(id: "i1", format: .image, words: "A cat"))
+        state.ideas.removeAll()
+        state.add(.init(id: "i2", format: .image, words: "A dog"))
+        #expect(state.ideas.map(\.place) == [1])
+    }
+    
+    @Test("A quiet line under the card doesn't cover the stickers", arguments: [WitlyIdeaCard.Note.failed, .outOfCredits, .nothing])
+    func stickersAboveNote(note: WitlyIdeaCard.Note) async throws {
+        let viewModel = try await roundWithCard()
+        let card = try #require(viewModel.ideaCard)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: VStack(spacing: 0) {
+            Color.white
+            WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            Color.white.frame(height: 60)
+        }
+        .ignoresSafeArea())
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let fieldTop = Int(window.bounds.height) - 60
+        try await waitUntil { abs(frontStickerEnd(in: window) - fieldTop) <= 2 }
+        
+        card.expectIdea()
+        card.roundEnded(with: note)
+        try await waitUntil { card.rowHeights[.note, default: 0] > 20 }
+        #expect(viewModel.isIdeaShowing)
+        let noteTop = try fieldTop - Int(#require(card.rowHeights[.note]))
+        try await waitUntil { abs(frontStickerEnd(in: window) - noteTop) <= 2 }
+        
+        card.clearNote()
+        try await waitUntil { abs(frontStickerEnd(in: window) - fieldTop) <= 2 }
+    }
+    
+    @Test("Nothing peeks out beside a warning about somebody's identity, or without the Make sheet")
+    func noStickers() async throws {
+        #expect(!WitlyIdeaCard(composer: composer.context).offersMaking)
+        
+        let viewModel = try await roundWithCard()
+        #expect(!viewModel.peekingIdeas.isEmpty)
+        viewModel.ideaCard?.hasWarning = true
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.ideaCard?.hasWarning = false
+        viewModel.ideaCard?.offersMaking = false
+        #expect(viewModel.peekingIdeas.isEmpty)
+        #expect(viewModel.isIdeaShowing)
+    }
+    
+    @Test("An idea of a kind that can't be made now doesn't peek out")
+    func stickerOfAnotherKind() async throws {
+        let kinds = #"{"creations": [], "kind_details": [{"kind": "image", "name": "Picture", "icon": "photo", "credits": 1000, "boxes": [], "# +
+            #""aspect_ratios": ["1:1"], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 4}]}"#
+        let list = try JSONDecoder().decode(WitlyCreationList.self, from: Data(kinds.utf8))
+        let assistant = makeAssistant(kinds: list.makeKinds)
+        let viewModel = try await roundWithCard([Self.meme("i1"), Self.picture("i2")], assistant: assistant)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"], "Not known yet")
+        
+        await assistant.creations.refresh()
+        #expect(assistant.creations.makeKinds?.map(\.id) == [.image])
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i2"])
+    }
+    
+    @Test("A tap opens the sheet for one idea, and a second tap changes nothing")
+    func tapSticker() async throws {
+        let counted = Counted()
+        let assistant = makeAssistant(counts: .init { _, event in await counted.add(event) })
+        let viewModel = try await roundWithCard(assistant: assistant)
+        let ideas = viewModel.peekingIdeas
+        #expect(viewModel.ideaToMake == nil)
+        
+        viewModel.openIdea(ideas[0])
+        #expect(viewModel.ideaToMake == ideas[0])
+        #expect(assistant.isPanelPresented)
+        viewModel.openIdea(ideas[1])
+        viewModel.openIdea(ideas[0])
+        #expect(viewModel.ideaToMake == ideas[0])
+        #expect(viewModel.state.ideas == ideas)
+        try await counted.waitForOne()
+        #expect(await counted.events == [.tapped])
+        #expect(assistant.creations.creations.isEmpty)
+    }
+    
+    @Test("When the sheet closes without making anything, the other idea comes to the front")
+    func otherSticker() async throws {
+        let viewModel = try await roundWithCard()
+        #expect(viewModel.frontIdea?.id == "i1")
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaToMake = nil
+        #expect(!viewModel.assistant.isPanelPresented)
+        #expect(viewModel.frontIdea?.id == "i1", "Not while the sheet still covers them")
+        viewModel.ideaSheetClosed()
+        #expect(viewModel.frontIdea?.id == "i2")
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+        
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        #expect(viewModel.ideaToMake?.id == "i2")
+        viewModel.ideaToMake = nil
+        viewModel.ideaSheetClosed()
+        #expect(viewModel.frontIdea?.id == "i1")
+        #expect(!viewModel.saysIdeaIsGone)
+    }
+    
+    @Test("With a single idea it stays in front")
+    func onlySticker() async throws {
+        let viewModel = try await roundWithCard([Self.meme("i1")])
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaToMake = nil
+        viewModel.ideaSheetClosed()
+        #expect(viewModel.frontIdea?.id == "i1")
+    }
+    
+    @Test("When the idea in the sheet has gone, the chat says so for a moment once the sheet has closed")
+    func ideaInSheetGone() async throws {
+        let viewModel = try await roundWithCard()
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaInSheetHasGone("i1")
+        viewModel.ideaToMake = nil
+        #expect(!viewModel.saysIdeaIsGone)
+        #expect(viewModel.frontIdea?.id == "i2")
+        
+        viewModel.ideaSheetClosed()
+        #expect(viewModel.saysIdeaIsGone)
+        #expect(UntranslatedL10n.screenWitlyCreateSheetIdeaGone == "That idea is gone.")
+        try await waitUntil { !viewModel.saysIdeaIsGone }
+        
+        // It is said once.
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaToMake = nil
+        viewModel.ideaSheetClosed()
+        #expect(!viewModel.saysIdeaIsGone)
+    }
+    
+    @Test("Both short notices stand at the top of the chat, over what is there", arguments: [DynamicTypeSize.large, .accessibility5])
+    func noticesAtTheTop(size: DynamicTypeSize) async throws {
+        let viewModel = try await roundWithCard()
+        // As large as the chat of an iPhone on its side. The white is the card, which can reach up to the top bar there.
+        let chat = Color.white
+            .frame(width: 800, height: 300)
+            .overlay {
+                WitlyIdeaStickersContainer(viewModel: viewModel, timelineContext: TimelineViewModel.mock.context, composerContext: composer.context,
+                                           hasWarning: false, edge: nil)
+            }
+            .environment(\.dynamicTypeSize, size)
+        #expect(try !hasNotice(chat))
+        
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaInSheetHasGone("i1")
+        viewModel.ideaToMake = nil
+        #expect(try !hasNotice(chat), "Not under the sheet")
+        viewModel.ideaSheetClosed()
+        #expect(try hasNotice(chat))
+        try await waitUntil { !viewModel.saysIdeaIsGone }
+        #expect(try !hasNotice(chat))
+        
+        viewModel.ideaCard?.creditsAreUsed()
+        #expect(try hasNotice(chat))
+        viewModel.ideaCard?.creditsAreNotUsed()
+        #expect(try !hasNotice(chat))
+    }
+    
+    @Test("An idea that goes while no sheet is open leaves without a word")
+    func stickerGoesQuietly() async throws {
+        let viewModel = try await roundWithCard()
+        viewModel.removeIdea("i1")
+        #expect(viewModel.frontIdea?.id == "i2")
+        #expect(!viewModel.saysIdeaIsGone)
+    }
+    
+    @Test("An idea that is being made, or that has gone, leaves, and the other stays")
+    func removeSticker() async throws {
+        let viewModel = try await roundWithCard()
+        try viewModel.openIdea(#require(viewModel.peekingIdeas.first))
+        viewModel.removeIdea("i1")
+        viewModel.ideaToMake = nil
+        viewModel.ideaSheetClosed()
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i2"])
+        #expect(viewModel.frontIdea?.id == "i2")
+        #expect(!viewModel.saysIdeaIsGone)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.suggestions.count == 1)
+    }
+    
+    @Test("A new round takes the stickers away, and leaves the open sheet alone")
+    func newRoundUnderSheet() async throws {
+        let viewModel = try await roundWithCard()
+        try viewModel.openIdea(#require(viewModel.peekingIdeas.first))
+        IdeasURLProtocol.server.ideasStatus = 204
+        viewModel.generate()
+        #expect(viewModel.peekingIdeas.isEmpty)
+        #expect(viewModel.ideaToMake?.id == "i1")
+        
+        viewModel.ideaToMake = nil
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.ideas.isEmpty)
+    }
+    
+    @Test("Going somewhere else from the sheet closes it, and so does leaving the chat")
+    func closeSheet() async throws {
+        let viewModel = try await roundWithCard()
+        try viewModel.openIdea(#require(viewModel.peekingIdeas.first))
+        viewModel.assistant.actions.send(.showCredits)
+        #expect(viewModel.ideaToMake == nil)
+        
+        try viewModel.openIdea(#require(viewModel.peekingIdeas.first))
+        #expect(viewModel.ideaToMake != nil)
+        viewModel.stop()
+        #expect(viewModel.ideaToMake == nil)
+    }
+    
+    // MARK: - Popular ones
+    
+    @Test("A popular idea shows only while the server has KLIPY on, and else takes no place from another", arguments: [true, false])
+    func popularSticker(isOn: Bool) async throws {
+        let assistant = makeAssistant(popular: .init(client: PopularFake(isOn: isOn)))
+        await assistant.popular.refresh()
+        let viewModel = makeViewModelWithCard(assistant: assistant)
+        IdeasURLProtocol.server.ideas = [Self.popularGIF("i0"), Self.meme("i1"), Self.meme("i2")]
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.peekingIdeas.count == 2 }
+        #expect(viewModel.peekingIdeas.map(\.id) == (isOn ? ["i0", "i1"] : ["i1", "i2"]))
+    }
+    
+    @Test("Without the idea card a popular idea is left out, as today's stickers can't open it")
+    func popularIdeaWithoutCard() async throws {
+        let assistant = makeAssistant(popular: .init(client: PopularFake()))
+        await assistant.popular.refresh()
+        IdeasURLProtocol.server.ideas = [Self.popularGIF("i0"), Self.meme("i1")]
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { !viewModel.state.ideas.isEmpty }
+        #expect(viewModel.state.ideas.map(\.id) == ["i1"])
+    }
+    
+    @Test("KLIPY hears nothing of a popular idea before the user taps it")
+    func popularIdeaIsSearchedAfterTap() async throws {
+        let klipy = PopularFake()
+        let assistant = makeAssistant(popular: .init(client: klipy))
+        await assistant.popular.refresh()
+        let viewModel = try await roundWithCard([Self.popularGIF("i0")], assistant: assistant)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i0"])
+        #expect(await klipy.asked.isEmpty)
+        
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        #expect(viewModel.ideaToMake?.id == "i0")
+        #expect(assistant.isPanelPresented)
+    }
+    
+    @Test("The sticker goes when KLIPY is switched off meanwhile")
+    func popularStickerGoesWhenOff() async throws {
+        let klipy = PopularFake()
+        let assistant = makeAssistant(popular: .init(client: klipy))
+        await assistant.popular.refresh()
+        let viewModel = try await roundWithCard([Self.popularGIF("i0"), Self.meme("i1")], assistant: assistant)
+        await klipy.fail(with: .unavailable)
+        _ = try? await assistant.popular.page(1, of: "", in: .gif)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1"])
+    }
+    
+    @Test("The menu of the mascot opens popular memes and GIFs, which close like the other sheets")
+    func popularFromMenu() {
+        let viewModel = makeViewModel()
+        viewModel.openMascotMenu()
+        viewModel.choose(.row(.popular))
+        #expect(!viewModel.isPopularPresented, "Not while the menu is still there")
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.isPopularPresented)
+        #expect(viewModel.assistant.isPanelPresented)
+        
+        viewModel.assistant.actions.send(.showCredits)
+        #expect(!viewModel.isPopularPresented)
+        viewModel.isPopularPresented = true
+        viewModel.stop()
+        #expect(!viewModel.isPopularPresented)
+    }
+    
     // MARK: - Helpers
+    
+    private actor Counted {
+        private(set) var events: [WitlyIdeaEvent] = []
+        
+        func add(_ event: WitlyIdeaEvent) {
+            events.append(event)
+        }
+        
+        func waitForOne() async throws {
+            for _ in 0..<500 where events.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+    }
+    
+    /// One the user asked for, so that its card shows, with the Make sheet switched on.
+    private func roundWithCard(_ ideas: [String] = [Self.meme("i1"), Self.picture("i2")], assistant: WitlyAssistant = .inert(),
+                               clock: Clock? = nil) async throws -> WitlyRoomSuggestionsViewModel {
+        IdeasURLProtocol.server.ideas = ideas
+        let viewModel = makeViewModelWithCard(clock: clock, assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.state.ideas.count == ideas.count }
+        return viewModel
+    }
+    
+    private func makeViewModelWithCard(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
+                                       timelineController: TimelineControllerMock = .init(.init())) -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel(clock: clock, assistant: assistant, timelineController: timelineController)
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.offersMaking = true
+        viewModel.ideaCard = card
+        return viewModel
+    }
+    
+    private func makeAssistant(kinds: [WitlyMakeKind]? = nil, counts: WitlyIdeaCounts = .init(), popular: WitlyPopular = .init()) -> WitlyAssistant {
+        WitlyAssistant(askService: WitlyPreviewAskService(),
+                       creationService: WitlyPreviewCreationService(creations: [], makeKinds: kinds),
+                       historyService: WitlyPreviewAskHistoryService(),
+                       loadCredits: { throw CancellationError() },
+                       sources: WitlyPreviewSourceLoader(),
+                       ideaCounts: counts,
+                       popular: popular)
+    }
+    
+    /// Where the yellow of the sticker in front ends, from the top of the window. 0 without one.
+    private func frontStickerEnd(in window: UIWindow) -> Int {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        // Left of its emoji, and of the card.
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: window.bounds.height), format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: -26, dy: 0), afterScreenUpdates: true)
+        }
+        return image.cgImage.map(Self.yellowEnd) ?? 0
+    }
+    
+    private static func yellowEnd(_ picture: CGImage) -> Int {
+        var pixels = [UInt8](repeating: 0, count: picture.width * picture.height * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        }
+        let last = Array(stride(from: 0, to: pixels.count, by: 4)).last { pixels[$0] > 230 && 190..<235 ~= pixels[$0 + 1] && pixels[$0 + 2] < 130 }
+        return last.map { $0 / 4 / picture.width + 1 } ?? 0
+    }
+    
+    /// Whether the dark pill is there, 8 from the top and in the middle.
+    private func hasNotice(_ chat: some View) throws -> Bool {
+        let picture = try #require(ImageRenderer(content: chat).uiImage?.cgImage)
+        try #require(picture.width == 800 && picture.height == 300)
+        /// Above the pill there is only its shadow, and its words begin 13 below its edge.
+        func isDark(row: Int) throws -> Bool {
+            let point = try #require(picture.cropping(to: CGRect(x: 400, y: row, width: 1, height: 1)))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return pixel[0] < 80
+        }
+        return try !isDark(row: 5) && isDark(row: 12)
+    }
+    
+    private static func picture(_ id: String) -> String {
+        #"{"index":1,"id":"\#(id)","format":"image","emoji":"🏆","scene":"A trophy for almost going"}"#
+    }
     
     private final class Clock {
         var now: Date
@@ -220,6 +900,10 @@ struct WitlyIdeasTests {
         init(now: Date) {
             self.now = now
         }
+    }
+    
+    private static func popularGIF(_ id: String) -> String {
+        #"{"index":0,"id":"\#(id)","format":"popular_gif","emoji":"👏","search":"standing ovation"}"#
     }
     
     private static func meme(_ id: String) -> String {
@@ -245,18 +929,43 @@ struct WitlyIdeasTests {
         return viewModel
     }
     
-    private func makeViewModel(clock: Clock? = nil) -> WitlyRoomSuggestionsViewModel {
+    /// - Parameter seconds: after the test began. Older messages count as answered (`WitlyAnsweredMessages`).
+    private func message(_ id: String, at seconds: TimeInterval, isOutgoing: Bool = false) -> TextRoomTimelineItem {
+        .init(id: .event(uniqueID: .init(id), eventOrTransactionID: .eventID(id)), timestamp: start.addingTimeInterval(seconds), isOutgoing: isOutgoing,
+              isEditable: false, canBeRepliedTo: true, sender: .init(id: isOutgoing ? "@me:b" : "@sam:b"), content: .init(body: id))
+    }
+    
+    private func update(_ timeline: TimelineControllerMock, _ items: [RoomTimelineItemProtocol], isSwitchingTimelines: Bool = false) {
+        timeline.timelineItems = items
+        timeline.callbacks.send(.updatedTimelineItems(timelineItems: items, isSwitchingTimelines: isSwitchingTimelines))
+    }
+    
+    /// A chat that nobody asked in, where a message starts a round after the same wait. Whatever began to wait before is over by then.
+    private func waitForTheRoundOfAnotherChat() async throws {
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("old", at: 50)]))
+        let viewModel = makeViewModel(timelineController: timeline, debounce: .milliseconds(100))
+        update(timeline, [message("old", at: 50), message("new", at: 100)])
+        try await waitUntil { viewModel.state.phase == .ready }
+    }
+    
+    private func makeViewModel(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
+                               timelineController: TimelineControllerMock = .init(.init()),
+                               ideaCard: WitlyIdeaCard? = nil,
+                               debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) -> WitlyRoomSuggestionsViewModel {
         let clock = clock ?? Clock(now: end.addingTimeInterval(-3600))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [IdeasURLProtocol.self]
         let urlSession = URLSession(configuration: configuration)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
-                                             timelineController: TimelineControllerMock(.init()),
+                                             timelineController: timelineController,
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),
-                                             styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
-                                             now: { clock.now })
+                                             styleControlsStore: WitlyStyleControlsStore(),
+                                             assistant: assistant,
+                                             ideaCard: ideaCard,
+                                             now: { clock.now },
+                                             debounce: debounce)
     }
 }
 
@@ -265,11 +974,14 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
     struct Server {
         var ideasStatus = 202
         var ideas: [String] = []
+        var replies = [#"{"index":0,"id":"r1:0","format":"text","text":"Reply"}"#]
         /// How long after the replies they come.
         var ideasDelay: TimeInterval = 0
         /// The bodies of `POST /ideas`.
         var asked: [Data] = []
         var ideaStreams = 0
+        /// How often replies were asked for.
+        var rounds = 0
     }
     
     private static let state = OSAllocatedUnfairLock(initialState: Server())
@@ -291,13 +1003,14 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         let server = Self.server
         switch request.url?.path() ?? "" {
         case let path where path.hasSuffix("/suggestions"):
+            Self.state.withLock { $0.rounds += 1 }
             answer(202, #"{"task_id":"t1","stream_key":"replies","request_id":"r1"}"#)
         case let path where path.hasSuffix("/ideas"):
             let body = Self.body(of: request)
             Self.state.withLock { $0.asked.append(body) }
             answer(server.ideasStatus, server.ideasStatus == 202 ? #"{"request_id":"r2","stream_key":"idea-cards"}"# : "")
         case let path where path.hasSuffix("/ai/stream/replies"):
-            answer(200, Self.stream([#"{"index":0,"id":"r1:0","format":"text","text":"Reply"}"#]))
+            answer(200, Self.stream(server.replies))
         case let path where path.hasSuffix("/ai/stream/idea-cards"):
             Self.state.withLock { $0.ideaStreams += 1 }
             Thread.sleep(forTimeInterval: server.ideasDelay)

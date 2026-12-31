@@ -50,6 +50,8 @@ struct TimelineItemMenu: View {
                     
                     viewsForActions(actions.secondaryActions)
                 }
+                // WITLY SEAM (slow scroll): or a slow scroll also presses the button it starts on, Apple's FB18927179.
+                .simultaneousGesture(TapGesture())
             }
         }
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)

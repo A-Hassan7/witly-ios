@@ -33,7 +33,7 @@ enum UserSessionFlowCoordinatorAction {
 }
 
 class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
-    enum HomeTab: Hashable { case chats, spaces, search }
+    enum HomeTab: Hashable { case chats, spaces, search, witlyAsk, witlyYou } // WITLY SEAM (tabs)
     
     private let navigationRootCoordinator: NavigationRootCoordinator
     private let navigationTabCoordinator: NavigationTabCoordinator<HomeTab>
@@ -57,6 +57,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let searchTabNavigationStackCoordinator: NavigationStackCoordinator?
     private let searchTabDetails: NavigationTabCoordinator<HomeTab>.TabDetails?
     
+    private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
+    private var witlyYouSubscription: AnyCancellable? // WITLY SEAM (tabs)
+    
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var secureBackupLogoutFlowCoordinator: SecureBackupLogoutFlowCoordinator?
@@ -76,30 +79,68 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
     private let witlyAcceptedDeletion: WitlyAcceptedDeletion
-    /// Over everything else while the app goes on with a deletion it was closed during.
-    private var witlyResumedDeletionCoordinator: WitlyAccountDeletionScreenCoordinator?
+    /// Over everything else: while the app goes on with a deletion it was closed during, and always with the bar.
+    private var witlyDeletionCoordinator: WitlyAccountDeletionScreenCoordinator?
+    /// From sending the request until the user has read how it ended.
+    private var witlyStaysOnDeletion: Bool {
+        witlyDeletionCoordinator != nil && witlyIsDeletingAccountSubject.value
+    }
     
     // WITLY SEAM (assistant): Ask Witly's sheet, and the ways from there into the app. See PATCHES.md.
     private lazy var witlyAssistantNavigator = WitlyAssistantNavigator(assistant: flowParameters.witlyAssistant,
                                                                        userSession: userSession,
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
-                                                                       diagnosticsURL: userSession.userSettings.app.bugReportSentryURL) { [weak self] route in
+                                                                       appMediator: flowParameters.appMediator,
+                                                                       diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
+                                                                       makeReport: witlyMakeReport,
+                                                                       askTab: witlyTabs?.askTab) { [weak self] route in
+        guard let self else { return }
         if case .share(let payload) = route, payload.roomID == nil {
-            self?.actionsSubject.send(.witlyShareWithoutRoom(payload))
-        } else {
-            self?.handleAppRoute(route, animated: true)
+            actionsSubject.send(.witlyShareWithoutRoom(payload))
+            return
         }
+        // WITLY SEAM (tabs): what belongs to the chat that is open over the search stays there. Its reply ideas are asked for in You.
+        if case .room(let roomID, _) = route {
+            _ = witlyTabs?.showFoundChat(roomID)
+        }
+        if navigationTabCoordinator.selectedTab == .search, witlyTabs?.foundChat?.handleOwn(route, animated: true) == true {
+            if case .event(_, let roomID, _) = route {
+                flowParameters.witlyAssistant.openedSourceInOpenChat(roomID)
+            }
+            return
+        }
+        if case .event(let eventID, let roomID, _) = route, witlyShowInOpenChat(eventID: eventID, roomID: roomID) {
+            return
+        }
+        handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)
-        self?.settingsFlowCoordinator?.presentWitlyAccountManagement()
+        self?.settingsFlowCoordinator?.presentWitlyCredits() // WITLY SEAM (board)
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
     }
     
-    /// WITLY SEAM (onboarding): the first pages after a sign-in, or a deletion the app goes on with, are over the chats.
+    /// WITLY SEAM (assistant): "Report a problem" in the sheet Connected apps over the inbox.
+    private var witlyMakeReport: ((NavigationStackCoordinator) -> BugReportFlowCoordinator)? {
+        guard userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled else { return nil }
+        return { [flowParameters] stackCoordinator in
+            BugReportFlowCoordinator(parameters: .init(flow: .userSession(flowParameters.userSession),
+                                                       presentationMode: .push(stackCoordinator),
+                                                       bugReportService: flowParameters.bugReportService,
+                                                       bugReportHook: flowParameters.userSession.userHooks.bugReportHook,
+                                                       userIndicatorController: flowParameters.userIndicatorController))
+        }
+    }
+    
+    /// WITLY SEAM (onboarding): the first pages after a sign-in, or a deletion that is under way, are over the chats.
     var witlyIsCovered: Bool {
-        navigationTabCoordinator.fullScreenCoverCoordinator != nil || witlyIsMakingRoom
+        guard !witlyIsMakingRoom else { return true }
+        // With the bar, a deletion that isn't sent yet makes room for a route, see `clearPresentedSheets`.
+        if witlyTabs != nil, witlyDeletionCoordinator != nil {
+            return witlyStaysOnDeletion
+        }
+        return navigationTabCoordinator.fullScreenCoverCoordinator != nil
     }
     
     /// WITLY SEAM (onboarding): the share sheet is closing, and the first pages come next.
@@ -136,7 +177,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
          navigationRootCoordinator: NavigationRootCoordinator,
          appLockService: AppLockServiceProtocol,
          flowParameters: CommonFlowParameters,
-         witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil) { // WITLY SEAM (account-deletion)
+         witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil, // WITLY SEAM (account-deletion)
+         witlyShowsBar: Bool = WitlyRedesign.showsBar) { // WITLY SEAM (tabs)
         self.navigationRootCoordinator = navigationRootCoordinator
         self.appLockService = appLockService
         self.flowParameters = flowParameters
@@ -148,8 +190,13 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                           userSettings: flowParameters.userSession.userSettings)
         
         navigationTabCoordinator = NavigationTabCoordinator()
+        witlyTabs = witlyShowsBar ? WitlyTabs(userSession: flowParameters.userSession,
+                                              assistant: flowParameters.witlyAssistant,
+                                              navigationTabCoordinator: navigationTabCoordinator) : nil
         
-        let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
+        let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: witlyShowsBar
+            ? WitlyEmptyChatCoordinator() // WITLY SEAM (tabs)
+            : PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
         chatsTabFlowCoordinator = ChatsTabFlowCoordinator(navigationSplitCoordinator: chatsSplitCoordinator,
                                                           flowParameters: flowParameters)
         chatsTabDetails = .init(tag: HomeTab.chats,
@@ -171,7 +218,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         spacesTabDetails.navigationSplitCoordinator = spacesSplitCoordinator
         
-        if flowParameters.userSession.userSettings.app.globalSearchEnabled {
+        if flowParameters.userSession.userSettings.app.globalSearchEnabled, witlyTabs == nil { // WITLY SEAM (tabs)
             let searchCoordinator = SearchScreenCoordinator(parameters: .init(roomSummaryProvider: flowParameters.userSession.clientProxy.globalSearchSummaryProvider,
                                                                               userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController))
@@ -208,7 +255,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             tabs.append(.init(coordinator: searchTabNavigationStackCoordinator, details: searchTabDetails))
         }
         
-        navigationTabCoordinator.setTabs(tabs)
+        navigationTabCoordinator.setTabs(witlyTabs?.tabs(chats: tabs[0]) ?? tabs) // WITLY SEAM (tabs)
         
         stateMachine = flowParameters.stateMachineFactory.makeUserSessionFlowStateMachine(state: .initial)
         configureStateMachine()
@@ -224,12 +271,20 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     func handleAppRoute(_ appRoute: AppRoute, animated: Bool) {
         MXLog.info("Handling app route: \(appRoute)")
         
+        guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        
         switch appRoute {
         case .authentication, .accountProvisioningLink, .oAuthCallback:
             break // We always ignore these flows when logged in.
         case .settings, .chatBackupSettings:
             witlyAssistantNavigator.dismissSheet(animated: false) // WITLY SEAM (assistant)
-            if ProcessInfo.processInfo.isiOSAppOnMac, flowParameters.windowManager.secondaryWindowsEnabled {
+            if let witlyTabs { // WITLY SEAM (tabs)
+                witlyCloseAccountDeletion()
+                witlyTabs.showYou()
+                if appRoute != .settings {
+                    settingsFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+                }
+            } else if ProcessInfo.processInfo.isiOSAppOnMac, flowParameters.windowManager.secondaryWindowsEnabled {
                 startSettingsFlow(detached: true)
             } else {
                 if stateMachine.state != .settingsScreen {
@@ -243,6 +298,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
              .roomDetails, .roomMemberDetails, .userProfile,
              .event, .eventOnRoomAlias, .childEvent, .childEventOnRoomAlias,
              .share, .transferOwnership, .thread:
+            if navigationTabCoordinator.selectedTab == .search, // WITLY SEAM (tabs)
+               witlyTabs?.foundChat?.handleLink(appRoute, animated: animated) == true {
+                return
+            }
             clearPresentedSheets(animated: animated) // Make sure the presented route is visible.
             chatsTabFlowCoordinator.handleAppRoute(appRoute, animated: animated)
             if navigationTabCoordinator.selectedTab != .chats {
@@ -250,14 +309,22 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
         case .search:
             // Switch to the dedicated search tab when it's available (flag enabled), otherwise ignore.
-            if searchTabNavigationStackCoordinator != nil {
+            if witlyTabs?.hasSearch == true { // WITLY SEAM (tabs)
+                clearPresentedSheets(animated: animated)
+                navigationTabCoordinator.selectedTab = .search
+            } else if searchTabNavigationStackCoordinator != nil {
                 navigationTabCoordinator.selectedTab = .search
             }
         }
     }
     
     func clearRoute(animated: Bool) {
+        guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        let witlyEndsSearch = witlyTabs?.isFoundChatInFront == true // WITLY SEAM (tabs)
         clearPresentedSheets(animated: animated)
+        if witlyEndsSearch { // WITLY SEAM (tabs): last, as what is open in the tab in front is closed too.
+            witlyTabs?.endSearch()
+        }
         chatsTabFlowCoordinator.clearRoute(animated: animated)
     }
     
@@ -269,6 +336,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     /// codify it all into the state machine.
     private func clearPresentedSheets(animated: Bool) {
         witlyAssistantNavigator.dismissSheet(animated: animated) // WITLY SEAM (assistant)
+        if let witlyTabs { // WITLY SEAM (tabs)
+            witlyCloseAccountDeletion()
+            witlyTabs.closePresented()
+        }
         switch stateMachine.state {
         case .initial, .tabBar:
             break
@@ -277,7 +348,44 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    /// WITLY SEAM (assistant): a message behind an answer, in the chat that is open in Chats. Only with the bottom bar.
+    /// - Returns: false if that is another chat, or none.
+    private func witlyShowInOpenChat(eventID: String, roomID: String) -> Bool {
+        guard witlyTabs != nil, !witlyStaysOnDeletion, chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID) else { return false }
+        flowParameters.witlyAssistant.openedSourceInOpenChat(roomID)
+        clearPresentedSheets(animated: true)
+        chatsTabFlowCoordinator.witlyShowInOpenChat(eventID: eventID, roomID: roomID, animated: true)
+        navigationTabCoordinator.selectedTab = .chats
+        return true
+    }
+    
+    /// WITLY SEAM (assistant): closes what is open over the tabs, as a chat does that opens. The chat picker is a sheet of the
+    /// root flow, which can't open over another.
+    /// - Returns: whether there was anything.
+    func witlyMakeRoom(animated: Bool) -> Bool {
+        let isTabCovered = switch navigationTabCoordinator.selectedTab {
+        case .witlyAsk, .witlyYou: witlyTabs?.isPageCovered() == true
+        case .chats, .spaces, .search, nil: false // What a chat has open closes by itself once a creation is sent.
+        }
+        guard isTabCovered || navigationTabCoordinator.sheetCoordinator != nil || navigationTabCoordinator.fullScreenCoverCoordinator != nil else {
+            return false
+        }
+        if witlyTabs?.isFoundChatInFront == true {
+            // The chat and the search go together once the picker opens, see `clearRoute`.
+            witlyAssistantNavigator.dismissSheet(animated: animated)
+            witlyCloseAccountDeletion()
+        } else {
+            clearPresentedSheets(animated: animated)
+        }
+        // One that a chat leaves open, such as the page about the backup before a log-out.
+        navigationTabCoordinator.setSheetCoordinator(nil, animated: animated)
+        return true
+    }
+    
     func isDisplayingRoomScreen(withRoomID roomID: String) -> Bool {
+        if navigationTabCoordinator.selectedTab == .search { // WITLY SEAM (tabs)
+            return witlyTabs?.foundChat?.isShowing(roomID: roomID) == true
+        }
         guard navigationTabCoordinator.selectedTab == .chats else { return false }
         return chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID)
     }
@@ -290,6 +398,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             
             chatsTabFlowCoordinator.start()
             spacesTabFlowCoordinator.start()
+            witlyStartTabs() // WITLY SEAM (tabs)
             witlyAssistantNavigator.start() // WITLY SEAM (assistant)
             witlyResumeAccountDeletion() // WITLY SEAM (account-deletion)
             attemptStartingOnboarding()
@@ -307,6 +416,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    // swiftlint:disable:next function_body_length
     private func setupObservers() {
         chatsTabFlowCoordinator.actionsPublisher
             .sink { [weak self] action in
@@ -353,16 +463,21 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator) // WITLY SEAM (no-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
-                           witlyIsDeletingAccountSubject.removeDuplicates()) // WITLY SEAM (account-deletion)
+                           witlyIsDeletingAccountSubject.removeDuplicates(), // WITLY SEAM (account-deletion)
+                           WitlyNoSignal.isShownByInbox.removeDuplicates()) // WITLY SEAM (no-signal)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount in
+            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlyInboxSaysSo in
                 MXLog.info("Homeserver reachability: \(homeserverReachability)")
                 
                 guard let self else { return }
                 switch (networkReachability, homeserverReachability) {
+                case (.unreachable, _) where witlyInboxSaysSo: // WITLY SEAM (no-signal)
+                    witlyDeletedAccountWatcher.homeserverRecovered()
+                    flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 case (.unreachable, _):
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
@@ -450,7 +565,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func attemptStartingOnboarding() {
         MXLog.info("Attempting to start onboarding")
         
-        guard witlyResumedDeletionCoordinator == nil else { return } // WITLY SEAM (account-deletion)
+        guard !witlyStaysOnDeletion else { return } // WITLY SEAM (account-deletion)
         
         if onboardingFlowCoordinator.shouldStart {
             guard !witlyMakeRoomForOnboarding() else { return } // WITLY SEAM (onboarding)
@@ -489,21 +604,33 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func witlyResumeAccountDeletion() {
         guard witlyAcceptedDeletion.date != nil else { return }
         WitlyLog.info("Going on with an accepted account deletion")
-        
+        witlyIsDeletingAccountSubject.send(true)
+        witlyShowAccountDeletion(isResumed: true)
+    }
+    
+    private func witlyCloseAccountDeletion() {
+        guard witlyDeletionCoordinator != nil else { return }
+        witlyDeletionCoordinator = nil
+        navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+        witlyIsDeletingAccountSubject.send(false)
+    }
+    
+    /// Covers the bar too, as nothing else may be reached until the user has read how it ended.
+    func witlyShowAccountDeletion(isResumed: Bool = false) { // Not private, for the tests.
         let session = WitlySession()
         let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
                                                                 acceptedDeletion: witlyAcceptedDeletion,
-                                                                windowManager: flowParameters.windowManager)
-        witlyResumedDeletionCoordinator = coordinator
-        witlyIsDeletingAccountSubject.send(true)
+                                                                windowManager: flowParameters.windowManager,
+                                                                hasCloseButton: !isResumed)
+        witlyDeletionCoordinator = coordinator
         
         coordinator.actionsPublisher
             .sink { [weak self] action in
                 switch action {
+                case .notDeleting where !isResumed:
+                    break // The page explains itself again.
                 case .close, .notDeleting:
-                    self?.navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
-                    self?.witlyResumedDeletionCoordinator = nil
-                    self?.witlyIsDeletingAccountSubject.send(false)
+                    self?.witlyCloseAccountDeletion()
                     self?.attemptStartingOnboarding()
                     self?.actionsSubject.send(.witlyCoverClosed) // WITLY SEAM (onboarding)
                 case .accountDeleted:
@@ -519,19 +646,46 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let navigationStackCoordinator = NavigationStackCoordinator()
         navigationStackCoordinator.setRootCoordinator(coordinator)
-        navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: false)
+        navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: !isResumed)
     }
     
     // MARK: - Settings
     
-    private func startSettingsFlow(detached: Bool) {
-        let navigationStackCoordinator = NavigationStackCoordinator()
+    /// WITLY SEAM (tabs): You has what Settings has, from the start and not as a sheet.
+    private func witlyStartTabs() {
+        guard let witlyTabs else { return }
+        witlyTabs.restartYou = { [weak self, weak youStack = witlyTabs.youStack] in
+            self?.startSettingsFlow(detached: false, witlyTab: youStack)
+        }
+        witlyTabs.restartYou()
+        witlyTabs.isPageCovered = { [weak self] in
+            self?.flowParameters.windowManager.mainWindow?.rootViewController?.presentedViewController != nil
+        }
+        witlyTabs.startSearch(flowParameters: flowParameters) { [weak self] userID in
+            self?.actionsSubject.send(.verifyUser(userID: userID))
+        } openInChats: { [weak self] route in
+            self?.handleAppRoute(route, animated: true)
+        } closeInChats: { [weak self] roomID in
+            guard let self, chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID) else { return }
+            chatsTabFlowCoordinator.clearRoute(animated: false)
+        }
+        chatsTabFlowCoordinator.witlySelectedRoomPublisher
+            .sink { [weak witlyTabs] roomID in
+                if let roomID, witlyTabs?.foundChat?.isShowing(roomID: roomID) == true {
+                    witlyTabs?.closeFoundChat()
+                }
+            }
+            .store(in: &cancellables)
+    }
+    
+    private func startSettingsFlow(detached: Bool, witlyTab: NavigationStackCoordinator? = nil) { // WITLY SEAM (tabs)
+        let navigationStackCoordinator = witlyTab ?? NavigationStackCoordinator()
         let coordinator = SettingsFlowCoordinator(appLockService: appLockService,
                                                   isInSecondaryWindow: detached,
                                                   navigationStackCoordinator: navigationStackCoordinator,
                                                   flowParameters: flowParameters)
         
-        coordinator.actions.sink { [weak self] action in
+        let subscription = coordinator.actions.sink { [weak self] action in
             guard let self else { return }
             
             switch action {
@@ -562,7 +716,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 actionsSubject.send(.witlySignOut(intent))
             }
         }
-        .store(in: &cancellables)
+        if witlyTab != nil { // WITLY SEAM (tabs): You starts over many times.
+            witlyYouSubscription = subscription
+            coordinator.witlyShowAccountDeletion = { [weak self] in self?.witlyShowAccountDeletion() }
+        } else {
+            subscription.store(in: &cancellables)
+        }
         
         coordinator.handleAppRoute(.settings, animated: false)
         
@@ -573,6 +732,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         } else {
             settingsFlowCoordinator = coordinator
             
+            guard witlyTab == nil else { return } // WITLY SEAM (tabs)
             navigationTabCoordinator.setSheetCoordinator(navigationStackCoordinator) { [weak self] in
                 self?.stateMachine.tryEvent(.dismissedSettingsScreen)
             }
@@ -580,6 +740,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func setupUnreadNotificationsObserver() {
+        guard witlyTabs == nil else { return } // WITLY SEAM (tabs): the design has no number on Chats.
         userSession.notificationService.badgeCountPublisher
             .removeDuplicates()
             .weakAssign(to: \.badgeCount, on: chatsTabDetails)
@@ -615,7 +776,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard secureBackupController.recoveryState.value == .enabled else {
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutRecoveryDisabledTitle,
-                                                               warning: L10n.screenSignoutRecoveryDisabledSubtitle,
+                                                               // WITLY SEAM (own-devices)
+                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
                                                                unsent: unsent, other: settings, logOut: logOut)
             return
         }
@@ -623,7 +785,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard isBackupWorking else { // WITLY SEAM (own-devices)
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutKeyBackupDisabledTitle,
-                                                               warning: L10n.screenSignoutKeyBackupDisabledSubtitle,
+                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
                                                                unsent: unsent, other: settings, logOut: logOut)
             return
         }

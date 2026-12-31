@@ -1,4 +1,4 @@
-// Generated using Sourcery 2.4.1 — https://github.com/krzysztofzablocki/Sourcery
+// Generated using Sourcery 2.3.0 — https://github.com/krzysztofzablocki/Sourcery
 // DO NOT EDIT
 
 // swiftlint:disable all
@@ -4240,6 +4240,38 @@ open class ClientSDKMock: MatrixRustSDK.Client, @unchecked Sendable {
         setPusherIdentifiersKindAppDisplayNameDeviceDisplayNameProfileTagLangAppendReceivedArguments = (identifiers: identifiers, kind: kind, appDisplayName: appDisplayName, deviceDisplayName: deviceDisplayName, profileTag: profileTag, lang: lang, append: append)
         setPusherIdentifiersKindAppDisplayNameDeviceDisplayNameProfileTagLangAppendReceivedInvocationsLock.withLock { setPusherIdentifiersKindAppDisplayNameDeviceDisplayNameProfileTagLangAppendUnderlyingReceivedInvocations.append((identifiers: identifiers, kind: kind, appDisplayName: appDisplayName, deviceDisplayName: deviceDisplayName, profileTag: profileTag, lang: lang, append: append)) }
         try await setPusherIdentifiersKindAppDisplayNameDeviceDisplayNameProfileTagLangAppendClosure?(identifiers, kind, appDisplayName, deviceDisplayName, profileTag, lang, append)
+    }
+
+    //MARK: - setSendQueueMaxWaitingAge
+
+    private let setSendQueueMaxWaitingAgeMaxAgeCallsCountLock = NSLock()
+    private var setSendQueueMaxWaitingAgeMaxAgeUnderlyingCallsCount = 0
+    open var setSendQueueMaxWaitingAgeMaxAgeCallsCount: Int {
+        get { setSendQueueMaxWaitingAgeMaxAgeCallsCountLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingCallsCount } }
+        set { setSendQueueMaxWaitingAgeMaxAgeCallsCountLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingCallsCount = newValue } }
+    }
+    open var setSendQueueMaxWaitingAgeMaxAgeCalled: Bool {
+        return setSendQueueMaxWaitingAgeMaxAgeCallsCount > 0
+    }
+    private let setSendQueueMaxWaitingAgeMaxAgeReceivedMaxAgeLock = NSLock()
+    private var setSendQueueMaxWaitingAgeMaxAgeUnderlyingReceivedMaxAge: TimeInterval?
+    open var setSendQueueMaxWaitingAgeMaxAgeReceivedMaxAge: TimeInterval? {
+        get { setSendQueueMaxWaitingAgeMaxAgeReceivedMaxAgeLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingReceivedMaxAge } }
+        set { setSendQueueMaxWaitingAgeMaxAgeReceivedMaxAgeLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingReceivedMaxAge = newValue } }
+    }
+    private let setSendQueueMaxWaitingAgeMaxAgeReceivedInvocationsLock = NSLock()
+    private var setSendQueueMaxWaitingAgeMaxAgeUnderlyingReceivedInvocations: [TimeInterval?] = []
+    open var setSendQueueMaxWaitingAgeMaxAgeReceivedInvocations: [TimeInterval?] {
+        get { setSendQueueMaxWaitingAgeMaxAgeReceivedInvocationsLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingReceivedInvocations } }
+        set { setSendQueueMaxWaitingAgeMaxAgeReceivedInvocationsLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingReceivedInvocations = newValue } }
+    }
+    open var setSendQueueMaxWaitingAgeMaxAgeClosure: ((TimeInterval?) -> Void)?
+
+    open override func setSendQueueMaxWaitingAge(maxAge: TimeInterval?) {
+        setSendQueueMaxWaitingAgeMaxAgeCallsCountLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingCallsCount += 1 }
+        setSendQueueMaxWaitingAgeMaxAgeReceivedMaxAge = maxAge
+        setSendQueueMaxWaitingAgeMaxAgeReceivedInvocationsLock.withLock { setSendQueueMaxWaitingAgeMaxAgeUnderlyingReceivedInvocations.append(maxAge) }
+        setSendQueueMaxWaitingAgeMaxAgeClosure?(maxAge)
     }
 
     //MARK: - setUserStatus

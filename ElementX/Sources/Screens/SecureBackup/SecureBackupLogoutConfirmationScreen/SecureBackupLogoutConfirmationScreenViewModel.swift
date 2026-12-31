@@ -42,7 +42,9 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         
         super.init(initialViewState: .init(learnMoreURL: userSession.userSettings.app.encryptionURL,
                                            mode: mode,
-                                           userProfile: userSession.clientProxy.userProfilePublisher.value),
+                                           userProfile: userSession.clientProxy.userProfilePublisher.value,
+                                           witlyMayHaveOtherDevice: WitlyOwnDevices.isGuess(userID: userSession.clientProxy.userID,
+                                                                                            deviceID: userSession.clientProxy.deviceID ?? "")),
                    mediaProvider: userSession.mediaProvider)
         
         userSession.clientProxy.userProfilePublisher

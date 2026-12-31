@@ -76,6 +76,64 @@ public class CompoundColors {
     /// `textOnSolidPrimary` can't be read on. `nil` keeps `textOnSolidPrimary`.
     public var _textOnActionPrimary: Color?
     
+    /// What stands on a fill, for a theme that has a colour for each. `nil` keeps `textOnSolidPrimary` and `iconOnSolidPrimary`.
+    public var _fillColors: FillColors?
+    
+    /// Whether the theme has page colours of its own. Compound sometimes uses the colour of one part for another, such as that
+    /// of a group for the lines in it, which works only with Compound's own.
+    public var _hasOwnPageColors: Bool {
+        _fillColors != nil
+    }
+    
+    public struct FillColors {
+        let onAccent: Color
+        let onCritical: Color
+        let onDisabled: Color
+        
+        public init(onAccent: Color, onCritical: Color, onDisabled: Color) {
+            self.onAccent = onAccent
+            self.onCritical = onCritical
+            self.onDisabled = onDisabled
+        }
+    }
+    
+    /// An icon or text on `bgActionPrimaryRest` or `bgAccentRest`.
+    public var _onAccentFill: Color {
+        _fillColors?.onAccent ?? self[dynamicMember: \.iconOnSolidPrimary]
+    }
+    
+    /// An icon or text on `bgCriticalPrimary`.
+    public var _onCriticalFill: Color {
+        _fillColors?.onCritical ?? self[dynamicMember: \.iconOnSolidPrimary]
+    }
+    
+    /// An icon or text on `bgActionPrimaryDisabled`.
+    public var _onDisabledFill: Color {
+        _fillColors?.onDisabled ?? self[dynamicMember: \.iconOnSolidPrimary]
+    }
+    
+    // A theme with page colours of its own keeps green for what is good, and writes what is chosen and what a row does in its accent.
+    
+    /// The tick of what is chosen in a multiple choice.
+    public var _iconMultiSelected: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.iconAccentPrimary] : self[dynamicMember: \.iconSuccessPrimary]
+    }
+    
+    /// The title of a row that does something, instead of opening a page or showing a value.
+    public var _textRowAction: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.textActionAccent] : self[dynamicMember: \.textPrimary]
+    }
+    
+    /// The icon of a row that does something.
+    public var _iconRowAction: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.iconAccentPrimary] : self[dynamicMember: \.iconTertiaryAlpha]
+    }
+    
+    /// The clock beside a chat's name, which says that new members see older messages.
+    public var _iconSharedHistory: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.iconSecondary] : self[dynamicMember: \.iconInfoPrimary]
+    }
+    
     // MARK: - Awaiting Semantic Tokens
     
     // swiftformat:disable numberFormatting

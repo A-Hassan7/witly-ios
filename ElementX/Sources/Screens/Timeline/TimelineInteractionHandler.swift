@@ -21,6 +21,8 @@ enum TimelineInteractionHandlerAction {
     
     case showActionMenu(TimelineItemActionMenuInfo)
     case showRedactConfirmation(itemID: TimelineItemIdentifier)
+    // WITLY SEAM (waiting-messages)
+    case witlyConfirmRemovingUnsent(itemID: TimelineItemIdentifier)
     case showDebugInfo(TimelineItemDebugInfo)
     
     case displayAudioRecorderPermissionError
@@ -30,7 +32,7 @@ enum TimelineInteractionHandlerAction {
     case displayThread(itemID: TimelineItemIdentifier)
     case showTranslation(text: String)
     // WITLY SEAM (create)
-    case makeSomething(from: ImageRoomTimelineItem)
+    case makeSomething(from: any EventBasedTimelineItemProtocol)
     // WITLY SEAM (suggestions)
     case suggestReply(eventID: String)
 }
@@ -130,12 +132,11 @@ class TimelineInteractionHandler {
     func handleTimelineItemMenuAction(_ action: TimelineItemMenuAction, itemID: TimelineItemIdentifier) {
         if case .redact = action {
             // An unsent message is only dropped from the send queue. No redaction event reaches
-            // the server, so there is nothing to attach a reason to, and asking for one would
-            // only delay the abort while the message might still go out.
+            // the server, so there is nothing to attach a reason to.
             if case .event(_, .eventID) = itemID {
                 actionsSubject.send(.showRedactConfirmation(itemID: itemID))
             } else {
-                redact(itemID, reason: nil)
+                actionsSubject.send(.witlyConfirmRemovingUnsent(itemID: itemID)) // WITLY SEAM (waiting-messages)
             }
             return
         }
@@ -235,8 +236,7 @@ class TimelineInteractionHandler {
         case .downloadMedia:
             break // Handled inline in the media preview screen.
         case .makeSomething: // WITLY SEAM (create)
-            guard let imageItem = timelineItem as? ImageRoomTimelineItem else { return }
-            actionsSubject.send(.makeSomething(from: imageItem))
+            actionsSubject.send(.makeSomething(from: eventTimelineItem))
         case .translate:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
             actionsSubject.send(.showTranslation(text: messageTimelineItem.body))

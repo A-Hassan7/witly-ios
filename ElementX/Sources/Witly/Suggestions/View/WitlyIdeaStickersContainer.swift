@@ -29,13 +29,17 @@ struct WitlyIdeaStickersContainer: View {
     }
     
     var body: some View {
-        let ideas = viewModel.isOff ? [] : viewModel.state.ideas
+        // With the idea card they are beside it, see `WitlyIdeaPeek`.
+        let ideas = viewModel.isOff || viewModel.ideaCard != nil ? [] : viewModel.state.ideas
         GeometryReader { geometry in
             if let edge {
                 let freeWidth = freeWidth(in: geometry.frame(in: .global))
                 let peek = peek(for: ideas.count, freeWidth: freeWidth)
                 WitlyIdeaStickersView(ideas: ideas, edge: geometry[edge].y, peek: peek ?? .full, freeWidth: freeWidth,
                                       isHidden: isHidden || peek == nil, isFannedOut: $isFannedOut)
+                    .onChange(of: isHidden || peek == nil ? [] : ideas, initial: true) { _, visible in
+                        viewModel.assistant.creations.counts.shown(visible)
+                    }
                     .onChange(of: peek == .raised && !isHidden && !ideas.isEmpty) { _, needsRoom in
                         if needsRoom {
                             setRoom(true)
@@ -48,6 +52,11 @@ struct WitlyIdeaStickersContainer: View {
                         }
                     }
             }
+        }
+        .overlay(alignment: .top) { WitlyTopNotices(viewModel: viewModel) }
+        .onChange(of: hasWarning, initial: true) { viewModel.ideaCard?.hasWarning = hasWarning }
+        .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
+            viewModel.ideaCard?.isChatAtBottom = isAtBottom
         }
         .task(id: newestID) {
             try? await Task.sleep(for: .milliseconds(500))
@@ -83,6 +92,36 @@ struct WitlyIdeaStickersContainer: View {
     private func setRoom(_ hasRoom: Bool) {
         guard viewModel.ideasHaveRoom != hasRoom else { return }
         withElementAnimation { viewModel.ideasHaveRoom = hasRoom }
+    }
+}
+
+/// The short notices of the idea card, at the top of the chat, so that they aren't in the way of the newest message. They are drawn over
+/// the card, which reaches up to there on an iPhone on its side with large text.
+struct WitlyTopNotices: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
+    
+    var body: some View {
+        let saysUsesCredits = viewModel.ideaCard?.saysUsesCredits == true
+        VStack(spacing: 0) {
+            if viewModel.saysIdeaIsGone {
+                notice(WitlyIdeaGoneNotice())
+            }
+            if saysUsesCredits {
+                notice(WitlyUsesCreditsNotice())
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: saysUsesCredits)
+        // They stand over the chat and the card, which can still be used there.
+        .allowsHitTesting(false)
+    }
+    
+    private func notice(_ notice: some View) -> some View {
+        notice
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
+            .transition(.opacity)
     }
 }
 

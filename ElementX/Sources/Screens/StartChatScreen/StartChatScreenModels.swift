@@ -21,6 +21,8 @@ enum StartChatScreenViewModelAction: Equatable {
 
 struct StartChatScreenViewState: BindableState {
     let userID: String
+    /// WITLY SEAM (no public rooms): "Room directory" and "Join room by address".
+    var witlyOffersPublicRooms = !WitlyRedesign.showsLook
     var bindings = StartChatScreenViewStateBindings()
     var usersSection: UserDiscoverySection = .init(type: .suggestions, users: [])
     

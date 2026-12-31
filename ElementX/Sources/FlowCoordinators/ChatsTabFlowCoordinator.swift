@@ -67,8 +67,19 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         stateMachine.processEvent(.start)
     }
     
+    /// WITLY SEAM (tabs): the chat that is opened here, told before it loads. Nil for none.
+    var witlySelectedRoomPublisher: AnyPublisher<String?, Never> {
+        selectedRoomSubject.eraseToAnyPublisher()
+    }
+    
     func isDisplayingRoomScreen(withRoomID roomID: String) -> Bool {
         stateMachine.isDisplayingRoomScreen(withRoomID: roomID)
+    }
+    
+    /// WITLY SEAM (assistant): goes to a message in the chat that is open, on the same screen. `handleAppRoute` opens the chat anew for that.
+    func witlyShowInOpenChat(eventID: String, roomID: String, animated: Bool) {
+        guard isDisplayingRoomScreen(withRoomID: roomID) else { return }
+        roomFlowCoordinator?.handleAppRoute(.event(eventID: eventID, roomID: roomID, via: []), animated: animated)
     }
     
     // MARK: - FlowCoordinatorProtocol
@@ -369,7 +380,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                                                          bugReportService: flowParameters.bugReportService,
                                                          selectedRoomPublisher: selectedRoomSubject.asCurrentValuePublisher(),
                                                          analyticsService: flowParameters.analytics,
-                                                         userIndicatorController: flowParameters.userIndicatorController)
+                                                         userIndicatorController: flowParameters.userIndicatorController,
+                                                         witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher) // WITLY SEAM (no-signal)
         let coordinator = HomeScreenCoordinator(parameters: parameters)
         
         coordinator.actions
@@ -396,10 +408,16 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.showSettings)
                 case .switchAccount(let userID):
                     actionsSubject.send(.switchAccount(userID: userID))
-                case .presentAskWitly: // WITLY SEAM (assistant)
-                    flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
-                case .presentWitlyConnectedApps: // WITLY SEAM (empty-inbox)
-                    flowParameters.witlyAssistant.actions.send(.showConnectedApps)
+                case .presentAskWitly(let question): // WITLY SEAM (assistant)
+                    if let question {
+                        flowParameters.witlyAssistant.ask(question)
+                    } else {
+                        flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
+                    }
+                case .presentWitlyConnectedApps(let step): // WITLY SEAM (empty-inbox)
+                    flowParameters.witlyAssistant.actions.send(.showConnectedApps(opening: step))
+                case .presentWitlyRequests(let coordinator): // WITLY SEAM (requests)
+                    sidebarNavigationStackCoordinator.push(coordinator)
                 case .presentFeedbackScreen:
                     stateMachine.processEvent(.feedbackScreen)
                 case .presentRecoveryKeyScreen:
@@ -430,6 +448,7 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         
         let navigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = ReportRoomScreenCoordinator(parameters: .init(roomProxy: roomProxy,
+                                                                        clientProxy: userSession.clientProxy, // WITLY SEAM (report words)
                                                                         userIndicatorController: flowParameters.userIndicatorController))
         coordinator.actionsPublisher.sink { [weak self] action in
             guard let self else { return }

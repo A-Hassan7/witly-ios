@@ -56,7 +56,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
         switch viewAction {
         case .copyKey:
             UIPasteboard.general.string = state.recoveryKey
-            userIndicatorController.submitIndicator(.init(title: "Copied recovery key"))
+            userIndicatorController.submitIndicator(.init(title: L10n.screenRecoveryKeyCopiedToClipboard)) // WITLY SEAM (element-words)
             state.doneButtonEnabled = true
         case .keySaved:
             state.doneButtonEnabled = true

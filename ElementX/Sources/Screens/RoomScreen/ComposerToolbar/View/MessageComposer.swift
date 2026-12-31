@@ -41,7 +41,8 @@ struct MessageComposer: View {
             }
             
             composerTextField
-                .messageComposerStyle(header: header)
+                // WITLY SEAM (message field): Element's `messageComposerStyle`, or the field with the mascot.
+                .witlyMessageFieldStyle(header: header, hint: placeholder)
                 // Explicitly disable all animations to fix weirdness with the header immediately
                 // appearing whilst the text field and keyboard are still animating up to it.
                 .animation(.noAnimation, value: mode)
@@ -145,6 +146,7 @@ struct MessageComposerReplyHeader: View {
                     CompoundIcon(\.close, size: .small, relativeTo: .compound.bodySMSemibold)
                         .foregroundColor(.compound.iconTertiary)
                         .padding(4.0)
+                        .witlyHeaderCloseArea(isInCorner: true) // WITLY SEAM (message field)
                 }
                 .accessibilityLabel(L10n.actionClose)
             }
@@ -174,6 +176,7 @@ private struct MessageComposerEditHeader: View {
                 CompoundIcon(\.close, size: .small, relativeTo: .compound.bodySMSemibold)
                     .foregroundColor(.compound.iconTertiary)
                     .padding([.leading, .vertical], 6.0)
+                    .witlyHeaderCloseArea() // WITLY SEAM (message field)
             }
             .accessibilityLabel(L10n.actionClose)
         }

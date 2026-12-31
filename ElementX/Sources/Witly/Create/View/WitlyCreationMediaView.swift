@@ -11,6 +11,8 @@ struct WitlyCreationMediaView: View {
     let creation: WitlyCreation
     let store: WitlyCreationStore
     var cornerRadius: CGFloat = 18
+    /// Off where the words are below it. The copy that is saved or sent always has the mark in it.
+    var showsMark = true
     
     @State private var image: UIImage?
     @State private var duration: Duration?
@@ -52,7 +54,9 @@ struct WitlyCreationMediaView: View {
                         }
                     }
                     .overlay(alignment: .bottomLeading) {
-                        WitlyCreationBadge(text: UntranslatedL10n.screenWitlyCreateMadeWithAi)
+                        if showsMark {
+                            WitlyCreationBadge(text: UntranslatedL10n.screenWitlyCreateMadeWithAi)
+                        }
                     }
                     .overlay(alignment: .bottomTrailing) {
                         if let duration {
@@ -63,7 +67,7 @@ struct WitlyCreationMediaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(creation.kind.medium == .image ? L10n.commonImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
+            .accessibilityLabel("\(creation.kind.medium == .image ? UntranslatedL10n.screenWitlyCreateKindImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
             .accessibilityHint(UntranslatedL10n.screenWitlyCreateFullScreen)
             .accessibilityAddTraits(.isButton)
         } else if hasFailed {
@@ -309,7 +313,10 @@ struct WitlyCreationStatusView: View {
     
     var body: some View {
         if let creation = assistant.creations.creation(id: id) {
-            if creation.isInProgress {
+            if WitlyRedesign.showsCreations {
+                WitlyInlineCreation(creation: creation, assistant: assistant, destination: destination(of: creation),
+                                    onOpenTool: onOpenTool, onRemoved: onRemoved)
+            } else if creation.isInProgress {
                 progress
             } else if case let .refusedByModel(refusal) = creation.problem {
                 WitlyModelRefusalCard(refusal: refusal, canChange: canOpenTool) { prompt in

@@ -1,0 +1,222 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
+
+/// Whether the finger scrolls or pulls instead of pressing. For a button in a sheet, which SwiftUI also presses when a scroll ends
+/// over it (Apple's FB18927179): give it `pressing` as its action, and the action itself as its `accessibilityAction`, for VoiceOver and
+/// others that need no finger. `WitlyFingerMoveWatch` has to be in the background of the page.
+final class WitlyFinger {
+    /// About where a list starts to scroll.
+    static let slack: CGFloat = 10
+    /// How long a press can come after the finger has lifted. Later ones have nothing to do with it, such as one from a keyboard.
+    static let time: Duration = .milliseconds(300)
+    
+    private var start: CGPoint?
+    private var hasMoved = false
+    private var hasHeld = false
+    private var liftedAt: ContinuousClock.Instant?
+    private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
+    private var touchedArea: WitlyHoldArea.AreaView?
+    
+    /// In any direction, also if it came back. Sideways too, or a finger that is drawn across a button would press it.
+    func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
+        hasMoved && isRecent(at: now)
+    }
+    
+    /// Whether it held a button. The button takes the lifting for a tap.
+    func isHolding(at now: ContinuousClock.Instant = .now) -> Bool {
+        hasHeld && isRecent(at: now)
+    }
+    
+    /// Asked once a button was pressed for long enough.
+    /// - Returns: whether the finger holds it. Not if it moved, and only once until it lifts.
+    func holds() -> Bool {
+        guard start != nil, !hasMoved, !hasHeld else { return false }
+        hasHeld = true
+        return true
+    }
+    
+    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`.
+    func pressing(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            guard !self.isScrolling(), !self.isHolding() else { return }
+            action()
+        }
+    }
+    
+    func touched(at y: CGFloat, x: CGFloat = 0) {
+        start = .init(x: x, y: y)
+        hasMoved = false
+        hasHeld = false
+        liftedAt = nil
+    }
+    
+    func moved(to y: CGFloat, x: CGFloat = 0) {
+        guard let start, max(abs(y - start.y), abs(x - start.x)) > Self.slack else { return }
+        hasMoved = true
+    }
+    
+    func lifted(at now: ContinuousClock.Instant = .now) {
+        start = nil
+        liftedAt = now
+        touchedArea?.lifted()
+        touchedArea = nil
+    }
+    
+    fileprivate func add(_ area: WitlyHoldArea.AreaView) {
+        areas.add(area)
+    }
+    
+    fileprivate func touched(_ touch: UITouch) {
+        let point = touch.location(in: nil)
+        touched(at: point.y, x: point.x)
+        touchedArea = areas.allObjects.first { $0.contains(touch) }
+        touchedArea?.touched(by: self)
+    }
+    
+    private func isRecent(at now: ContinuousClock.Instant) -> Bool {
+        liftedAt.map { now - $0 < Self.time } != false
+    }
+}
+
+/// Tells `WitlyFinger` of every touch on the screen, and takes none from anything else.
+struct WitlyFingerMoveWatch: UIViewRepresentable {
+    let finger: WitlyFinger
+    
+    func makeUIView(context: Context) -> WindowView {
+        WindowView()
+    }
+    
+    func updateUIView(_ view: WindowView, context: Context) {
+        view.recognizer.finger = finger
+    }
+    
+    /// On the window, which stays where it is while the finger pulls at the sheet. There it also has no part in what SwiftUI does with
+    /// a touch, as a gesture of the page would.
+    final class WindowView: UIView {
+        let recognizer = Recognizer(target: nil, action: nil)
+        
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            recognizer.view?.removeGestureRecognizer(recognizer)
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesEnded = false
+            window?.addGestureRecognizer(recognizer)
+        }
+    }
+    
+    final class Recognizer: UIGestureRecognizer {
+        var finger: WitlyFinger?
+        
+        /// The first one. Others don't count while it is down.
+        private var touch: UITouch?
+        
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard touch == nil, let first = touches.first else { return }
+            touch = first
+            finger?.touched(first)
+        }
+        
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard let touch, touches.contains(touch) else { return }
+            let point = touch.location(in: nil)
+            finger?.moved(to: point.y, x: point.x)
+        }
+        
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            end(touches)
+        }
+        
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            end(touches)
+        }
+        
+        override func reset() {
+            super.reset()
+            lift()
+        }
+        
+        /// A scroll or a pull at the sheet doesn't end it, and it ends neither.
+        override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+            false
+        }
+        
+        override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
+            false
+        }
+        
+        private func end(_ touches: Set<UITouch>) {
+            guard let touch, touches.contains(touch) else { return }
+            lift()
+            // It never recognizes anything.
+            state = .failed
+        }
+        
+        private func lift() {
+            guard touch != nil else { return }
+            touch = nil
+            finger?.lifted()
+        }
+    }
+}
+
+/// In the background of something with buttons inside that are Element's: a finger that rests anywhere on it holds it, also on these.
+/// Give each of them `pressing` of the same finger as its action, or it is also pressed when the finger lifts. For a single button
+/// there is `WitlyHoldButton`.
+struct WitlyHoldArea: UIViewRepresentable {
+    let finger: WitlyFinger
+    let onHold: () -> Void
+    
+    func makeUIView(context: Context) -> AreaView {
+        AreaView()
+    }
+    
+    func updateUIView(_ view: AreaView, context: Context) {
+        view.onHold = onHold
+        view.watch(finger)
+    }
+    
+    final class AreaView: UIView {
+        var onHold: () -> Void = { }
+        private(set) var hold: Task<Void, Never>?
+        
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+        
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("Not from a storyboard")
+        }
+        
+        func watch(_ finger: WitlyFinger) {
+            finger.add(self)
+        }
+        
+        /// Not what lies over the list, such as a bar or another page, and not a finger that stops the list.
+        func contains(_ touch: UITouch) -> Bool {
+            guard window != nil, bounds.contains(touch.location(in: self)) else { return false }
+            guard let list = sequence(first: self as UIView, next: \.superview).first(where: { $0 is UIScrollView }) as? UIScrollView else { return true }
+            return !list.isDecelerating && touch.view?.isDescendant(of: list) == true
+        }
+        
+        func touched(by finger: WitlyFinger) {
+            hold?.cancel()
+            hold = Task { [weak self] in
+                try? await Task.sleep(for: WitlyChatSwipe.holdTime)
+                guard !Task.isCancelled, let self, window != nil, finger.holds() else { return }
+                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                onHold()
+            }
+        }
+        
+        func lifted() {
+            hold?.cancel()
+        }
+    }
+}

@@ -25,8 +25,13 @@ final class WitlySendsInProgressTests {
     private let connection = AsyncStream<Void>.makeStream()
     private let hanging = AsyncStream<Void>.makeStream()
     
-    private var photo: URL { get throws { try resource("test_image.png") } }
-    private var video: URL { get throws { try resource("landscape_test_video.mov") } }
+    private var photo: URL {
+        get throws { try resource("test_image.png") }
+    }
+    
+    private var video: URL {
+        get throws { try resource("landscape_test_video.mov") }
+    }
     
     // MARK: Media
     
@@ -101,7 +106,9 @@ final class WitlySendsInProgressTests {
         let viewModel = try makeViewModel([photo, photo, photo], chats: chats, clientProxy: clientProxy)
         
         viewModel.context.send(viewAction: .send)
-        for await _ in hanging.stream { break }
+        for await _ in hanging.stream {
+            break
+        }
         #expect(timeline.sendImageParamsThumbnailSourceImageInfoCallsCount == 1)
         #expect(await clientProxy.witlyUnsentMessageCount() == 3 * chats)
         
@@ -156,6 +163,71 @@ final class WitlySendsInProgressTests {
         #expect(sends.count == 0, "The user was told that it failed.")
     }
     
+    // MARK: A button that names its chat
+    
+    /// The sheet closes and the chat opens first, then the picture is prepared, and then the queue of the chat hangs.
+    @Test(.timeLimit(.minutes(1)))
+    func aPictureThatIsSentAtOnceIsCountedFromTheTap() async throws {
+        let clientProxy = try await makeClientProxy()
+        let handle = SendAttachmentJoinHandleSDKMock()
+        handle.joinClosure = { [connection, hanging] in
+            hanging.continuation.yield()
+            for await _ in connection.stream { }
+        }
+        timeline.sendImageParamsThumbnailSourceImageInfoReturnValue = handle
+        var routes = [AppRoute]()
+        let assistant = WitlyAssistant.inert()
+        let navigator = makeNavigator(assistant, clientProxy: clientProxy) { routes.append($0) }
+        navigator.start()
+        let file = try photo
+        
+        let button = Task { await WitlySendAtOnce.send(file, to: "!a:b", through: assistant.actions) }
+        try await waitUntil { clientProxy.witlySends.count > 0 }
+        #expect(routes.isEmpty, "Its chat isn't open yet.")
+        #expect(await clientProxy.witlyUnsentMessageCount() == 1)
+        
+        try await waitUntil { !routes.isEmpty }
+        #expect(WitlySendAtOnce.take([file]) == file)
+        #expect(await clientProxy.witlyUnsentMessageCount() == 1)
+        
+        var countWhenPrepared: Int?
+        let delivery = Task {
+            await WitlySendAtOnce.deliver(file,
+                                          to: TimelineProxy(timeline: timeline, kind: .live, witlySends: clientProxy.witlySends),
+                                          preprocessor: MediaUploadingPreprocessor(userSettings: .mock()),
+                                          userIndicatorController: UserIndicatorControllerMock()) {
+                countWhenPrepared = clientProxy.witlySends.count
+            }
+        }
+        for await _ in hanging.stream {
+            break
+        }
+        #expect(countWhenPrepared == 1)
+        #expect(await clientProxy.witlyUnsentMessageCount() == 1, "Not once more for its timeline.")
+        
+        connection.continuation.finish()
+        await delivery.value
+        await button.value
+        #expect(timeline.sendImageParamsThumbnailSourceImageInfoCallsCount == 1)
+        #expect(await clientProxy.witlyUnsentMessageCount() == 0)
+    }
+    
+    /// Element's preview asks then, so nothing is sent by itself any more.
+    @Test(.timeLimit(.minutes(1)))
+    func aPictureWhoseChatDoesNotOpenInTimeIsNotCounted() async throws {
+        let client = ClientProxyMock(.init())
+        let assistant = WitlyAssistant.inert()
+        let navigator = makeNavigator(assistant, clientProxy: client) { _ in }
+        navigator.start()
+        
+        let file = URL(filePath: "/\(UUID().uuidString).jpg")
+        let button = Task { await WitlySendAtOnce.send(file, to: "!a:b", through: assistant.actions, atMost: .seconds(2)) }
+        try await waitUntil { client.witlySends.count == 1 }
+        await button.value
+        try await waitUntil { client.witlySends.count == 0 }
+        #expect(WitlySendAtOnce.take([file]) == nil)
+    }
+    
     // MARK: Several chats
     
     @Test(.timeLimit(.minutes(1)))
@@ -175,7 +247,9 @@ final class WitlySendsInProgressTests {
             await RoomSelectionScreenShareSender().send(text: "Hello", toRoomIDs: ["left", "one", "two"],
                                                         using: UserSessionMock(.init(clientProxy: client)))
         }
-        for await _ in hanging.stream { break }
+        for await _ in hanging.stream {
+            break
+        }
         #expect(sends.count == 2, "Without the chat that can't get it.")
         
         connection.continuation.finish()
@@ -234,6 +308,20 @@ final class WitlySendsInProgressTests {
     private func makeClientProxy() async throws -> ClientProxy {
         try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
                               userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+    }
+    
+    private func makeNavigator(_ assistant: WitlyAssistant, clientProxy: ClientProxyProtocol,
+                               openRoute: @escaping (AppRoute) -> Void) -> WitlyAssistantNavigator<Int> {
+        WitlyAssistantNavigator(assistant: assistant,
+                                userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                navigationTabCoordinator: NavigationTabCoordinator<Int>(),
+                                userIndicatorController: UserIndicatorControllerMock(),
+                                appMediator: AppMediatorMock(.init()),
+                                diagnosticsURL: nil,
+                                makeReport: nil,
+                                openRoute: openRoute,
+                                showCredits: { },
+                                forceLogout: { })
     }
     
     private func makeViewModel(_ media: [URL], chats: Int = 1, isGallery: Bool = false,

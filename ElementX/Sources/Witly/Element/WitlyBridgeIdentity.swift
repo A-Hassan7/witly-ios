@@ -22,6 +22,12 @@ nonisolated enum WitlyBridgeIdentity {
         return ghostLocalpartPrefixes.contains { localpart.hasPrefix($0) }
     }
     
+    /// The app that somebody with this `userID` is from, `unknown` if the ID doesn't say.
+    static func platform(ofGhost userID: String) -> WitlyPlatformIdentity {
+        guard let localpart = localpart(of: userID) else { return .unknown }
+        return WitlyPlatformIdentity.selectable.first { localpart.hasPrefix("\($0.rawValue)_") } ?? .unknown
+    }
+    
     /// True if `userID` is a recognised bridge bot account (e.g. `@whatsappbot:<server>` or `@whatsappbot-1a2b3c4d:<server>`), which —
     /// like ghosts — actually owns the megolm session for every message the bridge relays, including
     /// the double-puppeted messages it sends on behalf of the logged-in Witly user.
@@ -40,6 +46,21 @@ nonisolated enum WitlyBridgeIdentity {
     /// the room's member list) rather than re-derived per timeline item.
     static func isBridgedRoom(memberIDs: some Sequence<String>) -> Bool {
         memberIDs.contains { isBridgeIdentity(userID: $0) }
+    }
+    
+    // MARK: - People without a name
+    
+    /// What the bridges of Instagram and Messenger call somebody who has neither a name nor a user name, the last word of their
+    /// `displayname_template` (`infrastructure/bridges/instagram/config.yaml`). It isn't translated.
+    private static let placeholderName = "Unknown user"
+    private static let placeholderLocalpartPrefixes = ["instagram_", "messenger_"]
+    
+    /// The name, or nil if the bridge made it up. Somebody on Matrix may call themselves so, and then it is their name, as it is that
+    /// of a chat whose own ID is given.
+    static func knownName(_ name: String?, of userID: String) -> String? {
+        guard name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName, let localpart = localpart(of: userID),
+              placeholderLocalpartPrefixes.contains(where: { localpart.hasPrefix($0) }) else { return name }
+        return nil
     }
     
     private static func localpart(of userID: String) -> Substring? {

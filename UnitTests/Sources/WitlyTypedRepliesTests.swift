@@ -137,6 +137,155 @@ struct WitlyTypedRepliesTests {
         #expect(viewModel.state.suggestions.count == 1)
     }
     
+    // MARK: - The idea card
+    
+    @Test("The first card of a round shows above the field, until it ends")
+    func ideaCardUntilItEnds() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-60))
+        let composer = ComposerToolbarViewModel.mock()
+        let viewModel = try await finishedRound([Self.card(0, "First"), Self.card(1, "Second")], clock: clock, composer: composer)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .rest)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        
+        clock.now = end
+        returnFromBackground()
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
+    @Test("When the idea on the card ends, the card goes, and the next one waits for a tap")
+    func nextIdeaDoesNotTakeThePlace() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-60))
+        let viewModel = try await finishedRound([Self.card(0, "First"), #"{"index":1,"text":"Second"}"#], clock: clock, composer: .mock())
+        #expect(viewModel.isIdeaShowing)
+        
+        clock.now = end
+        returnFromBackground()
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.text == "Second")
+    }
+    
+    @Test("After an idea was used and sent, the mascot offers none, and a tap opens its menu to get a new one")
+    func ideaCardAfterSending() async throws {
+        let viewModel = try await finishedRound([Self.card(0, "First"), Self.card(1, "Second")], clock: .init(now: end.addingTimeInterval(-60)), composer: .mock())
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.idea == nil)
+        #expect(viewModel.fieldMascot == .rest)
+        
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isMascotMenuPresented)
+        #expect(viewModel.mascotMenuIdea == nil, "the menu says \"Get an idea\"")
+        #expect(!viewModel.isPanelPresented)
+    }
+    
+    @Test("A round that starts by itself without a message since the opening leaves its idea waiting")
+    func ideaCardAfterOpening() async throws {
+        let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: .init(now: .distantFuture), composer: .mock(), isAutomatic: true)
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
+    @Test("Asking for ideas shows the one that is there, and asks for no other")
+    func askForAnIdeaThatIsThere() async throws {
+        let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: .init(now: end), composer: .mock(), isAutomatic: true)
+        #expect(!viewModel.isIdeaShowing)
+        
+        viewModel.showIdeas()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.phase == .ready)
+        #expect(RepliesURLProtocol.requestCount == 2)
+    }
+    
+    @Test("Asking for ideas after one was used and sent makes new ones")
+    func askAfterSendingAnIdea() async throws {
+        let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: .init(now: end), composer: .mock())
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.idea == nil)
+        
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.isIdeaShowing }
+    }
+    
+    @Test("Only a message that comes in before the user's eyes brings the card up", arguments: [(1, false), (60, true)] as [(TimeInterval, Bool)])
+    func messageAfterOpening(secondsAfterOpening: TimeInterval, isShowing: Bool) async throws {
+        let clock = Clock(now: end)
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
+        
+        clock.now = end.addingTimeInterval(secondsAfterOpening)
+        // Its own time is from another clock, and doesn't count.
+        receive(at: .distantFuture, in: timelineController)
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing == isShowing)
+        #expect(viewModel.hasWaitingIdea == !isShowing)
+        viewModel.stop()
+    }
+    
+    @Test("An idea about the chat waits while the user replies to a message of their own, unless they asked for it then")
+    func replyToOwnMessage() async throws {
+        let clock = Clock(now: end)
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
+        clock.now = end.addingTimeInterval(60)
+        receive(at: .distantFuture, in: timelineController)
+        viewModel.generate(isAutomatic: true)
+        // Like one of their own, it has no reply target.
+        viewModel.composerReplyChanged(eventID: "$own")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.stop()
+    }
+    
+    @Test("Coming back to the app counts as opening the chat")
+    func messageAfterReturning() async throws {
+        let clock = Clock(now: end)
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
+        
+        clock.now = end.addingTimeInterval(60)
+        receive(at: .distantFuture, in: timelineController)
+        clock.now = end.addingTimeInterval(600)
+        returnFromBackground()
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.stop()
+    }
+    
+    @Test("A round without any card is no failure for the idea card")
+    func ideaCardWithoutCards() async throws {
+        let viewModel = try await finishedRound([], clock: .init(now: end), composer: .mock())
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.ideaCard?.note == .nothing)
+    }
+    
     // MARK: - Helpers
     
     private final class Clock {
@@ -171,17 +320,33 @@ struct WitlyTypedRepliesTests {
         try await finishedRound(cards, clock: .init(now: end.addingTimeInterval(-60))).state
     }
     
-    private func finishedRound(_ cards: [String], clock: Clock) async throws -> WitlyRoomSuggestionsViewModel {
+    private func finishedRound(_ cards: [String], clock: Clock,
+                               composer: ComposerToolbarViewModel? = nil, isAutomatic: Bool = false) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel(cards, clock: clock, composer: composer)
+        viewModel.generate(isAutomatic: isAutomatic)
+        try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
+        return viewModel
+    }
+    
+    /// Somebody writes to the chat.
+    private func receive(at date: Date, in timelineController: TimelineControllerMock) {
+        let item = TextRoomTimelineItem(id: .event(uniqueID: .init("$1"), eventOrTransactionID: .eventID("$1")), timestamp: date,
+                                        isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: "@sam:b"),
+                                        content: .init(body: "Keys?"))
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: [item], isSwitchingTimelines: false))
+    }
+    
+    private func makeViewModel(_ cards: [String], clock: Clock, composer: ComposerToolbarViewModel?,
+                               timelineController: TimelineControllerMock = .init(.init())) -> WitlyRoomSuggestionsViewModel {
         let urlSession = makeSession(cards)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
-                                                      timelineController: TimelineControllerMock(.init()),
+                                                      timelineController: timelineController,
                                                       apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                                       streamClient: .init(urlSession: urlSession),
-                                                      styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                                      styleControlsStore: WitlyStyleControlsStore(),
                                                       now: { clock.now })
-        viewModel.generate()
-        try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
+        viewModel.ideaCard = composer.map { WitlyIdeaCard(composer: $0.context) }
         return viewModel
     }
     

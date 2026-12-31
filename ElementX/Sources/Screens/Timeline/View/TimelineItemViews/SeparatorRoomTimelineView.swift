@@ -14,7 +14,7 @@ struct SeparatorRoomTimelineView: View {
     var body: some View {
         Text(timelineItem.timestamp.formattedDateSeparator())
             .font(.compound.bodySMSemibold)
-            .foregroundColor(.compound.textPrimary)
+            .foregroundColor(WitlyBubble.dateColor ?? .compound.textPrimary) // WITLY SEAM (chat look)
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 36.0)

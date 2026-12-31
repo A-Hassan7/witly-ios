@@ -53,7 +53,12 @@ struct WitlyCreationTests {
                       (429, "daily_limit", .dailyLimit),
                       (429, "total_limit", .totalLimit),
                       (402, "credit_exceeded", .outOfCredits),
+                      // Without the price there is nothing to show.
+                      (409, "price_first", .failed),
                       (503, nil, .unavailable),
+                      // Of one idea, and nothing about whether others can be made.
+                      (503, "try_again", .notNow),
+                      (404, "idea_gone", .ideaGone),
                       (500, nil, .failed)] as [(Int, String?, WitlyCreationProblem)])
     func errorsBecomeProblems(status: Int, code: String?, problem: WitlyCreationProblem) {
         #expect(WitlyCreationProblem(AGChatAPIError(status: status, detail: "", code: code)) == problem)
@@ -433,6 +438,14 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
         let creation = WitlyCreation(id: UUID().uuidString, kind: order.kind, status: .queued, prompt: order.prompt, createdAt: .now)
         made.append(creation)
         return creation
+    }
+    
+    func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
+        throw AGChatAPIError(status: 404, detail: "", code: "idea_gone")
+    }
+    
+    func cancel(id: String) async throws -> WitlyCreation {
+        try await creation(id: id)
     }
     
     func delete(id: String) async throws {

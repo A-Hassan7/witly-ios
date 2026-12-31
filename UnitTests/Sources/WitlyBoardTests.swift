@@ -1,0 +1,676 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Combine
+@testable import ElementX
+import os
+import SwiftUI
+import Testing
+
+@MainActor
+struct WitlyBoardTests {
+    // MARK: - What needs the user
+    
+    @Test
+    func nothingNeedsTheUserWhenAllIsWell() async {
+        let model = makeModel()
+        await model.refresh()
+        
+        #expect(model.needs.isEmpty)
+        #expect(model.appsText == "3 connected")
+        #expect(model.shownApps == [.whatsapp, .instagram, .slack])
+        #expect(model.privacyText == "Face ID · Saved")
+        #expect(model.creditsText == "99% left")
+        #expect(model.devicesText == "2 devices")
+    }
+    
+    @Test
+    func theRecoveryCodeComesBeforeStoppedApps() async {
+        let model = makeModel(platforms: .init([.whatsapp: .unfinished, .slack: .stopped]), recoveryState: .disabled)
+        await model.refresh()
+        
+        #expect(model.needs == [.saveCode, .reconnect(.slack), .finishSetup(.whatsapp)])
+        #expect(model.appsText == "Slack stopped")
+        #expect(model.privacyText == "Face ID · Code needed")
+        #expect(model.needs.map(\.setting) == [.recovery, .slack, .whatsapp])
+        #expect(model.needs.map(\.title) == ["Save recovery code", "Reconnect Slack", "Finish WhatsApp setup"])
+        #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code, Slack and 1 more")
+        #expect(WitlyBoardModel.Need.names([.saveCode, .reconnect(.slack)]) == "Your recovery code and Slack")
+        #expect(WitlyBoardModel.Need.names([.reconnect(.whatsapp), .reconnect(.slack)]) == "WhatsApp and Slack")
+    }
+    
+    /// Opening Slack's sign-in already starts it, and the user may leave it again.
+    @Test
+    func aStoppedAppStaysWhileItsSignInIsOpen() async {
+        let model = makeModel(platforms: .init(inTurn: [[.slack: .stopped], [.slack: .stoppedSigningIn]]))
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.slack)])
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.slack)])
+        #expect(model.appsText == "Slack stopped")
+    }
+    
+    @Test
+    func anAppThatDidNotFinishNeedsSetup() async {
+        let model = makeModel(platforms: .init([.whatsapp: .unfinished]))
+        await model.refresh()
+        
+        #expect(model.needs == [.finishSetup(.whatsapp)])
+        #expect(model.appsText == "Setup needed")
+    }
+    
+    @Test
+    func appsThatWereNeverConnectedNeedNothing() async {
+        let model = makeModel(platforms: .init([:]))
+        await model.refresh()
+        
+        #expect(model.needs.isEmpty)
+        #expect(model.shownApps.isEmpty)
+        #expect(model.appsText == "0 connected")
+    }
+    
+    // MARK: - Nothing is claimed that isn't known
+    
+    @Test
+    func beforeAnyAnswerNothingIsClaimed() {
+        let model = makeModel()
+        
+        #expect(model.needs.isEmpty)
+        #expect(model.appsText == UntranslatedL10n.screenWitlyPlatformsDescriptionChecking)
+        #expect(model.creditsText == nil)
+        #expect(model.devicesText == nil)
+    }
+    
+    @Test
+    func whenNothingAnswersValuesAreLeftOut() async {
+        let model = makeModel(platforms: .init(nil), credits: .failure(URLError(.timedOut)), devices: .failure(URLError(.timedOut)))
+        await model.refresh()
+        
+        #expect(model.needs.isEmpty)
+        #expect(model.appsText == UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown)
+        #expect(model.credits == .unavailable)
+        #expect(model.creditsText == nil)
+        #expect(model.devicesText == nil)
+    }
+    
+    @Test
+    func leavingWhileItLoadsClaimsNothing() async {
+        let model = makeModel(platforms: .init(nil), credits: .failure(URLError(.cancelled)))
+        let task = Task { await model.refresh() }
+        task.cancel()
+        await task.value
+        
+        #expect(model.apps == .checking)
+        #expect(model.credits == .loading)
+    }
+    
+    @Test
+    func anAppInAnUnknownStateIsNotCounted() async {
+        let model = makeModel(platforms: .init([.whatsapp: .connected, .slack: .unheardOf]))
+        await model.refresh()
+        
+        #expect(model.appsText == UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown)
+        #expect(model.shownApps == [.whatsapp])
+    }
+    
+    @Test(arguments: [(SessionVerificationState.verified, SecureBackupRecoveryState.unknown), (.verified, .settingUp), (.unverified, .disabled),
+                      (.unverified, .incomplete), (.unknown, .unknown)])
+    func anUnknownRecoveryCodeIsNotMentioned(verification: SessionVerificationState, recovery: SecureBackupRecoveryState) {
+        let model = makeModel(verificationState: verification, recoveryState: recovery)
+        
+        #expect(model.needs.isEmpty)
+        #expect(model.privacyText == "Face ID")
+    }
+    
+    @Test
+    func aPhoneWithoutTheExistingCodeIsAskedToEnterIt() {
+        let model = makeModel(recoveryState: .incomplete)
+        
+        #expect(model.needs == [.enterCode])
+        #expect(model.needs.map(\.title) == ["Enter recovery code"])
+        #expect(model.needs.map(\.setting) == [.recovery])
+        #expect(model.privacyText == "Face ID · Code needed")
+    }
+    
+    @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .settingUp, .unknown])
+    func aCodeThatMayNotBeSavedIsToBeChecked(recovery: SecureBackupRecoveryState) async {
+        let model = makeModel(platforms: .init([.slack: .stopped]), recoveryState: recovery, isCodeConfirmed: false)
+        #expect(model.privacyText == "Face ID · Code not confirmed")
+        #expect(model.needs == [.checkCode])
+        #expect(model.needs.map(\.title) == ["Check recovery code"])
+        #expect(model.needs.map(\.note) == ["We’re not sure it saved properly."])
+        #expect(model.needs.map(\.setting) == [.recovery])
+        
+        await model.refresh()
+        #expect(model.needs == [.checkCode, .reconnect(.slack)])
+        #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code and Slack")
+    }
+    
+    @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete])
+    func nothingIsSaidWhileWitlyFirstSetsTheCodeUp(recovery: SecureBackupRecoveryState) {
+        for isCodeConfirmed in [true, false] {
+            let model = makeModel(recoveryState: recovery, isCodeConfirmed: isCodeConfirmed, isOnFirstTry: true)
+            #expect(model.privacyText == "Face ID")
+            #expect(model.needs.isEmpty)
+        }
+    }
+    
+    // MARK: - Tiles
+    
+    @Test(arguments: [(UNAuthorizationStatus.authorized, true, "On"), (.provisional, true, "On"), (.denied, true, "Blocked"),
+                      (.notDetermined, true, "Off"), (.authorized, false, "Off"), (.denied, false, "Off")])
+    func notifications(status: UNAuthorizationStatus, isEnabled: Bool, text: String) async {
+        let model = makeModel(notifications: status, areNotificationsEnabled: isEnabled)
+        await model.refresh()
+        
+        #expect(model.notificationsText == text)
+    }
+    
+    @Test
+    func mutedChatsAreCounted() async {
+        let model = makeModel(clientProxy: WitlyMadeUp.clientProxy)
+        await model.refresh()
+        
+        #expect(model.notificationsText == "On · 1 muted")
+    }
+    
+    @Test
+    func theLock() {
+        #expect(makeModel(appLock: .mock(pinCode: nil)).lockName == "Off")
+        #expect(makeModel(appLock: .mock(biometryType: .none)).lockName == "PIN")
+        #expect(makeModel(appLock: .mock(biometryType: .touchID)).lockName == "Touch ID")
+        // The phone has Face ID, but the user doesn't unlock Witly with it.
+        let onlyPIN = AppLockServiceMock.mock(biometryType: .faceID)
+        onlyPIN.biometricUnlockEnabled = false
+        #expect(makeModel(appLock: onlyPIN).lockName == "PIN")
+    }
+    
+    @Test
+    func creditsThatANumberCannotTellAreInWords() async {
+        let cases: [(WitlyCreditsState, String?)] = [
+            (.noAllocation, UntranslatedL10n.screenWitlyAccountCreditsNoAllocation),
+            (.available(remaining: 0, allocated: 100), UntranslatedL10n.screenWitlyAccountCreditsExhausted),
+            (.available(remaining: 50, allocated: 100), nil)
+        ]
+        for (credits, note) in cases {
+            let model = makeModel(credits: .success(credits))
+            #expect(model.creditsNote == nil)
+            await model.refresh()
+            #expect(model.creditsNote == note)
+        }
+        let model = makeModel(credits: .failure(URLError(.timedOut)))
+        await model.retryCredits()
+        #expect(model.creditsNote == UntranslatedL10n.screenWitlyAccountCreditsUnavailable)
+    }
+    
+    @Test
+    func oneDevice() async {
+        let model = makeModel(devices: .success([.init(id: "1", name: "iPhone", lastActiveAt: nil, isThisDevice: true)]))
+        await model.refresh()
+        
+        #expect(model.devicesText == "1 device")
+    }
+    
+    // MARK: - Asking again
+    
+    @Test(.timeLimit(.minutes(1)))
+    func theBoardAsksAgainUntilAnAppIsKnown() async throws {
+        let platforms = FakePlatforms(inTurn: [[.slack: .unheardOf], [.slack: .unheardOf], [.slack: .stopped]])
+        let model = makeModel(platforms: platforms)
+        await model.refresh()
+        #expect(model.needs.isEmpty)
+        
+        let board = Task { await model.keepCurrent() }
+        try await waitUntil { model.needs == [.reconnect(.slack)] }
+        
+        // Now all is known, so it doesn't ask any more.
+        let askCount = platforms.askCount
+        #expect(askCount == 3)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(platforms.askCount == askCount)
+        board.cancel()
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func theBoardAsksAgainUntilThereIsAnAnswer() async throws {
+        let model = makeModel(platforms: .init(inTurn: [nil, nil, [.slack: .stopped]]))
+        await model.refresh()
+        #expect(model.apps == .unavailable)
+        
+        let board = Task { await model.keepCurrent() }
+        try await waitUntil { model.needs == [.reconnect(.slack)] }
+        board.cancel()
+    }
+    
+    /// What is known about the others stays when there is no answer.
+    @Test(.timeLimit(.minutes(1)))
+    func askingAgainInVainTakesNothingAway() async throws {
+        let platforms = FakePlatforms(inTurn: [[.whatsapp: .stopped, .slack: .unheardOf], nil])
+        let model = makeModel(platforms: platforms)
+        
+        let board = Task { await model.keepCurrent() }
+        try await waitUntil { platforms.askCount > 3 }
+        
+        #expect(model.needs == [.reconnect(.whatsapp)])
+        board.cancel()
+        await board.value
+        let askCount = platforms.askCount
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(platforms.askCount == askCount, "It asks only while the Board shows.")
+    }
+    
+    // MARK: - Where it leads
+    
+    /// The page of today that each setting opens, by the name of its action. The others open one of `WitlyYouPages`.
+    private static let actions: [WitlySetting: String] = [
+        .knows: "witlyKnows",
+        .connectedApps: "witlyPlatforms(opening: nil)", .slack: "witlyPlatforms(opening: nil)",
+        .whatsapp: "witlyPlatforms(opening: nil)", .instagram: "witlyPlatforms(opening: nil)",
+        .look: "witlyAppearance",
+        .blocked: "blockedUsers", .lock: "appLock", .recovery: "secureBackup",
+        .account: "witlyAccountManagement", .deleteAccount: "witlyAccountManagement", .devices: "witlyDevices",
+        .profile: "userDetails", .report: "bugReport", .developerOptions: "developerOptions"
+    ]
+    
+    @Test
+    func everySettingOpensItsPage() {
+        for setting in WitlySetting.allCases {
+            let parameters = WitlyMadeUp.boardParameters()
+            parameters.userSession.userSettings.app.witlyFlirtingEnabled = true
+            let board = WitlyBoardCoordinator(parameters: parameters)
+            parameters.navigationStackCoordinator.setRootCoordinator(board)
+            var actions = [String]()
+            let cancellable = board.actions.sink { actions.append("\($0)") }
+            
+            board.open(setting)
+            
+            let pages = parameters.navigationStackCoordinator.stackCoordinators
+            switch setting {
+            case .credits, .creations, .pastQuestions:
+                #expect(actions.isEmpty, "\(setting)")
+                #expect(pages.count == 1, "\(setting)")
+                #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .credits, "\(setting)")
+            case .rules, .flirting:
+                // Your rules is from What Witly knows, so that it is behind the lock.
+                #expect(actions.isEmpty)
+                #expect(pages.count == 1)
+                #expect(!(pages.first is WitlyBoardPageCoordinator))
+            case .notifications, .sound, .allChats, .privacy, .status, .help:
+                #expect(actions.isEmpty, "\(setting)")
+                #expect(pages.count == 1, "\(setting)")
+                #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .setting(setting), "\(setting)")
+            default:
+                #expect(actions.count == 1, "\(setting)")
+                #expect(actions.first == Self.actions[setting], "\(setting)")
+                #expect(pages.isEmpty, "\(setting)")
+            }
+            cancellable.cancel()
+        }
+    }
+    
+    @Test("A second quick tap on Your rules opens nothing more, also while the lock is open")
+    func rulesTappedTwice() {
+        let parameters = WitlyMadeUp.boardParameters()
+        let stack = parameters.navigationStackCoordinator
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        stack.setRootCoordinator(board)
+        parameters.assistant.knows.lock.open()
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        board.open(.rules)
+        board.open(.rules)
+        #expect(stack.stackCoordinators.count == 1)
+        
+        stack.pop(animated: false)
+        #expect(stack.stackCoordinators.isEmpty)
+        board.open(.rules)
+        #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
+    }
+    
+    @Test("A second quick tap on Flirting or Privacy opens nothing more", arguments: [WitlySetting.flirting, .privacy])
+    func pageTappedTwice(setting: WitlySetting) {
+        let parameters = WitlyMadeUp.boardParameters()
+        parameters.userSession.userSettings.app.witlyFlirtingEnabled = true
+        let stack = parameters.navigationStackCoordinator
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        stack.setRootCoordinator(board)
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        board.open(setting)
+        board.open(setting)
+        #expect(stack.stackCoordinators.count == 1)
+        
+        stack.pop(animated: false)
+        #expect(stack.stackCoordinators.isEmpty)
+        board.open(setting)
+        #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
+    }
+    
+    /// Each row names one app, so it leads there also when several stopped.
+    @Test
+    func reconnectOpensTheSignInOfTheAppItNames() async {
+        let model = makeModel(platforms: .init([.whatsapp: .stopped, .instagram: .unfinished, .slack: .stopped]))
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.whatsapp), .reconnect(.slack), .finishSetup(.instagram)])
+        
+        let board = WitlyBoardCoordinator(parameters: WitlyMadeUp.boardParameters())
+        var steps = [WitlyConnectedAppsStep?]()
+        let cancellable = board.actions.sink { action in
+            if case .witlyPlatforms(let step) = action {
+                steps.append(step)
+            }
+        }
+        for need in model.needs {
+            board.openNeed(need)
+        }
+        
+        // Setup is finished from the list.
+        #expect(steps == [.reconnect(.whatsapp), .reconnect(.slack), nil])
+        cancellable.cancel()
+    }
+    
+    @Test
+    func askingAboutAChatClosesTheSettingsFirst() async throws {
+        let parameters = WitlyMadeUp.boardParameters()
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        var steps = [String]()
+        let settings = board.actions.sink { steps.append("\($0)") }
+        let assistant = parameters.assistant.actions.sink { action in
+            if case .showConversation(let scope) = action {
+                steps.append(scope == .room(id: "!a:b") ? "ask" : "another chat")
+            }
+        }
+        
+        board.ask(about: "!a:b")
+        #expect(steps == ["dismiss"])
+        try await waitUntil { steps.count > 1 }
+        #expect(steps == ["dismiss", "ask"])
+        settings.cancel()
+        assistant.cancel()
+    }
+    
+    @Test("A past question chosen under AI credits shows in Ask Witly, and You is back on the credits")
+    func aPastQuestionOpensInAskWitly() {
+        let parameters = WitlyMadeUp.boardParameters()
+        let stack = parameters.navigationStackCoordinator
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        stack.setRootCoordinator(board)
+        var shown = [WitlyAskScope]()
+        let cancellable = parameters.assistant.actions.sink { action in
+            if case .showConversation(let scope) = action {
+                shown.append(scope)
+            }
+        }
+        defer { cancellable.cancel() }
+        func pages() -> [WitlyBoardPageCoordinator.Page] {
+            stack.stackCoordinators.compactMap { ($0 as? WitlyBoardPageCoordinator)?.page }
+        }
+        
+        board.open(.credits)
+        board.openPastQuestions()
+        // A second quick tap.
+        board.openPastQuestions()
+        #expect(pages() == [.credits, .pastQuestions])
+        
+        board.showPastQuestion()
+        #expect(pages() == [.credits])
+        #expect(shown == [.inbox])
+        
+        // The user went back before the question was loaded.
+        board.showPastQuestion()
+        #expect(pages() == [.credits])
+        #expect(shown == [.inbox])
+    }
+    
+    @Test
+    func settingsThatTheBuildDoesNotHaveAreHidden() {
+        let parameters = WitlyMadeUp.boardParameters()
+        let appSettings = parameters.userSession.userSettings.app
+        appSettings.witlyFlirtingEnabled = true
+        appSettings.developerOptionsEnabled = false
+        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.developerOptions, .flirting])
+        appSettings.developerOptionsEnabled = true
+        // Until "Witly in this chat" is switched on.
+        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.flirting])
+    }
+    
+    @Test("Flirting is found and opens only while Developer options show it, and that counts at once")
+    func flirtingIsHiddenUntilDeveloperOptionsShowIt() {
+        var parameters = WitlyMadeUp.boardParameters()
+        parameters.showsWitlyInChat = true
+        let appSettings = parameters.userSession.userSettings.app
+        appSettings.developerOptionsEnabled = true
+        let stack = parameters.navigationStackCoordinator
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        stack.setRootCoordinator(board)
+        
+        #expect(board.hiddenSettings == [.flirting])
+        #expect(WitlySetting.matching("Flirting", hidden: board.hiddenSettings).isEmpty)
+        board.open(.flirting)
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        appSettings.witlyFlirtingEnabled = true
+        #expect(board.hiddenSettings.isEmpty)
+        #expect(WitlySetting.matching("Flirting", hidden: board.hiddenSettings) == [.flirting])
+        board.open(.flirting)
+        #expect(stack.stackCoordinators.count == 1)
+        stack.pop(animated: false)
+        
+        appSettings.witlyFlirtingEnabled = false
+        #expect(board.hiddenSettings == [.flirting])
+        board.open(.flirting)
+        #expect(stack.stackCoordinators.isEmpty)
+    }
+    
+    @Test
+    func itIsOffUnlessADebugBuildAsksForIt() {
+        #expect(!WitlyRedesign.showsBoard)
+    }
+    
+    // MARK: - Your rules
+    
+    @Test
+    func theRulesAreLoadedOnceAndSaved() async throws {
+        let service = RulesService(text: "Keep it short")
+        let model = WitlyRulesModel(loader: .init(service: service, directory: WitlyPreviewKnowsDirectory()))
+        await model.load()
+        let editor = try #require(model.state.value)
+        #expect(editor.text == "Keep it short")
+        #expect(!editor.canGenerate)
+        #expect(!editor.canSave)
+        
+        editor.text = "Never agree to plans"
+        // The lock closed and opened again.
+        await model.load()
+        #expect(model.state.value === editor)
+        
+        #expect(await editor.save() == "Never agree to plans")
+        #expect(service.text == "Never agree to plans")
+        #expect(!editor.hasChanges)
+    }
+    
+    @Test
+    func rulesThatDoNotLoadCanBeTriedAgain() async {
+        let service = RulesService(text: "Keep it short", error: URLError(.notConnectedToInternet))
+        let model = WitlyRulesModel(loader: .init(service: service, directory: WitlyPreviewKnowsDirectory()))
+        await model.load()
+        guard case .offline = model.state else {
+            Issue.record("Should be offline")
+            return
+        }
+        
+        service.error = nil
+        await model.retry()
+        #expect(model.state.value?.text == "Keep it short")
+    }
+    
+    @Test
+    func rulesThatWereNotSavedStayInTheBox() async throws {
+        let service = RulesService(text: "Keep it short")
+        let model = WitlyRulesModel(loader: .init(service: service, directory: WitlyPreviewKnowsDirectory()))
+        await model.load()
+        let editor = try #require(model.state.value)
+        
+        editor.text = "Never agree to plans"
+        service.error = URLError(.notConnectedToInternet)
+        #expect(await editor.save() == nil)
+        
+        #expect(editor.saveProblem == .failed)
+        #expect(editor.text == "Never agree to plans")
+        #expect(editor.canSave)
+        #expect(service.text == "Keep it short")
+    }
+    
+    // MARK: - Helpers
+    
+    private func makeModel(platforms: FakePlatforms = .init([.whatsapp: .connected, .instagram: .connected, .slack: .connected]),
+                           credits: Result<WitlyCreditsState, Error> = .success(.available(remaining: 1_981_816, allocated: 2_000_000, resetDate: nil)),
+                           devices: Result<[WitlyDevice], Error> = .success([.init(id: "1", name: "iPhone", lastActiveAt: nil, isThisDevice: true),
+                                                                             .init(id: "2", name: "iPad", lastActiveAt: nil, isThisDevice: false)]),
+                           clientProxy: ClientProxyMock = .init(.init(deviceID: "PHONE")),
+                           verificationState: SessionVerificationState = .verified, recoveryState: SecureBackupRecoveryState = .enabled,
+                           isCodeConfirmed: Bool = true, isOnFirstTry: Bool = false,
+                           notifications: UNAuthorizationStatus = .authorized, areNotificationsEnabled: Bool = true,
+                           appLock: AppLockServiceMock = .mock()) -> WitlyBoardModel {
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: verificationState, recoveryState: recoveryState))
+            .asCurrentValuePublisher()
+        userSession.userSettings.account.enableNotifications = areNotificationsEnabled
+        let notificationCenter = UserNotificationCenterMock()
+        notificationCenter.authorizationStatusReturnValue = notifications
+        return .init(userSession: userSession, appLockService: appLock, notificationCenter: notificationCenter,
+                     platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
+                     appsInterval: .milliseconds(5),
+                     recoverySaveCheck: .init(clientProxy: clientProxy, storage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed),
+                                              isOnFirstTry: { isOnFirstTry })) { .works }
+    }
+}
+
+/// Without an answer it can't be reached.
+private nonisolated struct FakePlatforms: WitlyPlatformsService {
+    private let answers: [String?]
+    private let count = OSAllocatedUnfairLock(initialState: 0)
+    
+    var askCount: Int {
+        count.withLock { $0 }
+    }
+    
+    @MainActor
+    init(_ bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?) {
+        self.init(inTurn: [bridges])
+    }
+    
+    /// Answers in this order, and then with the last one again.
+    @MainActor
+    init(inTurn answers: [KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?]) {
+        self.answers = answers.map { $0.map(WitlyMadeUp.bridgesAnswer) }
+    }
+    
+    func bridgeList() async throws -> WitlyBridgeList {
+        let index = count.withLock { count in
+            count += 1
+            return count - 1
+        }
+        guard let answer = answers[min(index, answers.count - 1)] else { throw URLError(.timedOut) }
+        return try JSONDecoder().decode(WitlyBridgeList.self, from: Data(answer.utf8))
+    }
+    
+    func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
+        throw CancellationError()
+    }
+    
+    func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
+        throw CancellationError()
+    }
+}
+
+private nonisolated struct FakeAccount: WitlyAccountServiceProtocol {
+    let result: Result<WitlyCreditsState, Error>
+    
+    func identity() async throws -> WitlyAccountIdentity {
+        throw CancellationError()
+    }
+    
+    func credits() async throws -> WitlyCreditsState {
+        try result.get()
+    }
+}
+
+private nonisolated struct FakeDevices: WitlyDevicesService {
+    let result: Result<[WitlyDevice], Error>
+    
+    func devices() async throws -> [WitlyDevice] {
+        try result.get()
+    }
+    
+    func signOut(deviceID: String) async throws { }
+    
+    func signOutOtherDevices() async throws { }
+}
+
+/// Keeps the user's rules, and nothing else.
+private final nonisolated class RulesService: WitlyContextServiceProtocol {
+    private let stored: OSAllocatedUnfairLock<(text: String, error: URLError?)>
+    
+    var text: String {
+        stored.withLock { $0.text }
+    }
+    
+    var error: URLError? {
+        get { stored.withLock { $0.error } }
+        set { stored.withLock { $0.error = newValue } }
+    }
+    
+    init(text: String, error: URLError? = nil) {
+        stored = .init(initialState: (text, error))
+    }
+    
+    func notes() async throws -> [WitlyContextNote] {
+        if let error {
+            throw error
+        }
+        return [.init(kind: .instructions, text: text)]
+    }
+    
+    func save(_ note: WitlyContextNote) async throws {
+        if let error {
+            throw error
+        }
+        #expect(note.kind == .instructions)
+        stored.withLock { $0.text = note.text }
+    }
+    
+    func brief(roomID: String) async throws -> WitlyContextSections {
+        .init()
+    }
+    
+    func summary() async throws -> WitlyContextSections {
+        .init()
+    }
+    
+    func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
+        ""
+    }
+    
+    func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck {
+        .sample
+    }
+    
+    func forget(roomID: String, id: String?, code: String) async throws { }
+    
+    func offChats() async throws -> [String] {
+        []
+    }
+    
+    func offCheck(roomID: String) async throws -> WitlyForgetCheck {
+        .sample
+    }
+    
+    func turnOff(roomID: String, code: String) async throws { }
+    
+    func turnOn(roomID: String) async throws { }
+}
+#endif

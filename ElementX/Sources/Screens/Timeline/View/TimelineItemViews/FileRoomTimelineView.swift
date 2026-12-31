@@ -91,7 +91,7 @@ struct MediaFileRoomTimelineContent: View {
     func filePreview(isScanning: Bool) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 0) {
-                Text(filename)
+                WitlyAddressText(filename, isFileName: true) // WITLY SEAM (chat look)
                     .foregroundStyle(.compound.textPrimary)
                     .font(.compound.bodyLG)
                 Text(fileDescription)
@@ -104,6 +104,7 @@ struct MediaFileRoomTimelineContent: View {
         } icon: {
             FileTypeIconView(icon: icon, isScanning: isScanning)
         }
+        .witlyFileInBubble() // WITLY SEAM (chat look)
         .labelStyle(.custom(spacing: 8, alignment: .center))
         .padding(.horizontal, 4) // Add to the styler's padding of 8, as we use the default insets for the caption.
     }

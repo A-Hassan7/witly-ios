@@ -20,6 +20,7 @@ nonisolated struct EventTimelineItemSDKMockConfiguration {
     var isOwn = false
     var isEditable = false
     var canBeRepliedTo = false
+    var localSendState: EventSendState?
     var content: TimelineItemContent = .msgLike(content: .init(kind: .redacted,
                                                                inReplyTo: nil,
                                                                threadRoot: nil,
@@ -44,7 +45,7 @@ nonisolated extension EventTimelineItem {
                   reactions: [],
                   eventTypeRaw: nil,
                   timestamp: UInt64(Date.mock.timeIntervalSince1970 * 1000),
-                  localSendState: nil,
+                  localSendState: configuration.localSendState,
                   editSendState: nil,
                   redactionSendState: nil,
                   redactionReason: nil,

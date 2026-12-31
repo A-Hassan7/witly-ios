@@ -331,6 +331,8 @@ final class WitlyAIDeviceTests {
         #expect(try await actions.clearAccepted() == 2)
         #expect(try await actions.retryMessages() == 3)
         #expect(encryption.retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAge == 3600)
+        // The same limit holds for what waits behind a message that the user sends again or removes.
+        #expect(client.setSendQueueMaxWaitingAgeMaxAgeReceivedInvocations == [3600])
     }
     
     /// "Only confirmed devices" has a strategy of its own, which isn't ours.

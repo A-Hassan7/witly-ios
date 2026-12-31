@@ -109,6 +109,24 @@ struct TimelineControllerTests {
     
     // MARK: - Helpers
     
+    @Test("A message that couldn't be deleted is reported", arguments: [false, true])
+    func failedRedaction(fails: Bool) async throws {
+        let timeline = makeTimeline(eventIDs: ["$event"])
+        timeline.redactReasonReturnValue = fails ? .failure(.sdkError(ClientProxyMockError.generic)) : .success(())
+        let controller = makeController(liveTimeline: timeline)
+        try await waitForTimelineItems(controller)
+        
+        var failures = 0
+        let cancellable = controller.callbacks.sink { callback in
+            if case .witlyFailedRedacting = callback {
+                failures += 1
+            }
+        }
+        defer { cancellable.cancel() }
+        await controller.redact(.eventID("$event"), reason: nil)
+        #expect(failures == (fails ? 1 : 0))
+    }
+    
     private func file() -> MediaInfo {
         .file(fileURL: URL(filePath: "/tmp/file.pdf"), fileInfo: FileInfo(mimetype: "application/pdf", size: 1, thumbnailInfo: nil, thumbnailSource: nil))
     }

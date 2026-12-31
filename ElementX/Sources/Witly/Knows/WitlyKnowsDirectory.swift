@@ -16,6 +16,7 @@ protocol WitlyKnowsDirectoryProtocol {
 
 nonisolated struct WitlyKnowsMember: Equatable, Sendable {
     let id: String
+    /// Else the phone number, else "Unknown person". It is shown and read out, so never an ID.
     let name: String
     var avatarURL: URL?
 }
@@ -41,7 +42,7 @@ struct WitlyKnowsDirectory: WitlyKnowsDirectoryProtocol {
                 [.join, .invite].contains(member.membership) && member.userID != clientProxy.userID
                     && !member.isServiceMember && !WitlyBridgeIdentity.isBridgeBot(userID: member.userID)
             }
-            .map { .init(id: $0.userID, name: $0.displayName ?? $0.userID, avatarURL: $0.avatarURL) }
+            .map { .init(id: $0.userID, name: UserProfile(userID: $0.userID, displayName: $0.displayName).witlyName, avatarURL: $0.avatarURL) }
     }
     
     private static func chat(_ summary: RoomSummary) -> WitlyKnowsChat {

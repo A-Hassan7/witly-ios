@@ -1,0 +1,491 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import Foundation
+import os
+import Testing
+
+/// Ask Witly as a chat.
+@MainActor
+@Suite(.serialized)
+struct WitlyAskPageTests {
+    private let question = "When does Sam land?"
+    
+    // MARK: - Offline
+    
+    @Test
+    func aQuestionThatNeverLeftThePhoneIsOffline() async {
+        await #expect(throws: WitlyAskError.offline) { try await ask(takesQuestion: false) }
+    }
+    
+    /// Asking again costs credits again, so it may not look like the case above.
+    @Test
+    func losingTheConnectionAfterTheQuestionWasTakenIsAFailure() async {
+        await #expect(throws: WitlyAskError.failed) { try await ask(takesQuestion: true) }
+    }
+    
+    @Test
+    func anUnsentQuestionGoesBackIntoTheFieldAndCanBeSentAsItWas() async throws {
+        let service = SwitchableAskService(error: .offline)
+        let conversation = makeAssistant(service).conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        
+        conversation.takeBackUnsentQuestion()
+        #expect(conversation.text == question)
+        #expect(conversation.isEmpty)
+        #expect(conversation.isOffline)
+        
+        service.error = nil
+        conversation.send()
+        #expect(!conversation.isOffline)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(service.questions == [question, question])
+        #expect(conversation.text.isEmpty)
+        #expect(conversation.entries.count == 2)
+    }
+    
+    // MARK: - Words from a search
+    
+    @Test
+    func aReplacedDraftCanBeBroughtBack() {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.replaceText(with: "karoke")
+        // The field was empty, so nothing was lost.
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        #expect(conversation.text == "karoke")
+        #expect(conversation.replacedDraft == "What did Jonah")
+        // Other words right after it: the draft is still the user's own.
+        conversation.replaceText(with: "kofi")
+        #expect(conversation.replacedDraft == "What did Jonah")
+        
+        conversation.bringBackDraft()
+        #expect(conversation.text == "What did Jonah")
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.replaceText(with: "What did Jonah")
+        #expect(conversation.replacedDraft == nil)
+    }
+    
+    @Test
+    func typingOrSendingEndsTheWayBackToTheDraft() {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        // The field sets the same text again when it is tapped.
+        conversation.text = "karoke"
+        #expect(conversation.replacedDraft != nil)
+        conversation.text = "karoke?"
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.replaceText(with: "kofi")
+        conversation.send()
+        #expect(conversation.replacedDraft == nil)
+        #expect(conversation.text.isEmpty)
+    }
+    
+    @Test
+    func theWayBackToTheDraftEndsAfterAWhile() async {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        await conversation.forgetReplacedDraft(after: .milliseconds(10))
+        #expect(conversation.replacedDraft == nil)
+        #expect(conversation.text == "karoke")
+    }
+    
+    /// Closing Ask Witly cancels the wait. The conversation stays, and would show the notice again.
+    @Test(.timeLimit(.minutes(1)))
+    func closingAskWitlyEndsTheWayBackToTheDraft() async {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        let wait = Task { await conversation.forgetReplacedDraft(after: .seconds(600)) }
+        await Task.yield()
+        wait.cancel()
+        await wait.value
+        #expect(conversation.replacedDraft == nil)
+    }
+    
+    /// Other words from a search end the wait for the first ones too, and have a notice of their own.
+    @Test(.timeLimit(.minutes(1)))
+    func newWordsKeepTheirNotice() async {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        let wait = Task { await conversation.forgetReplacedDraft(after: .seconds(600)) }
+        // It has to know the first words.
+        await Task.yield()
+        conversation.replaceText(with: "kofi")
+        wait.cancel()
+        await wait.value
+        #expect(conversation.replacedDraft == "What did Jonah")
+    }
+    
+    // MARK: - Offline, with something typed meanwhile
+    
+    @Test
+    func whatWasTypedMeanwhileIsNotReplaced() async throws {
+        let conversation = makeAssistant(SwitchableAskService(error: .offline)).conversation(for: .inbox)
+        conversation.ask(question)
+        conversation.text = "And Priya?"
+        try await waitUntil { !conversation.isAnswering }
+        
+        conversation.takeBackUnsentQuestion()
+        #expect(conversation.text == "And Priya?")
+        #expect(conversation.entries.count == 2)
+        #expect(!conversation.isOffline)
+    }
+    
+    @Test
+    func aQuestionThatWasSentStaysInTheConversation() async throws {
+        let conversation = makeAssistant(SwitchableAskService(error: .failed)).conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        
+        conversation.takeBackUnsentQuestion()
+        #expect(conversation.text.isEmpty)
+        #expect(conversation.entries.count == 2)
+    }
+    
+    @Test
+    func anEmptyFieldHasNothingToTryAgain() async throws {
+        let assistant = makeAssistant(SwitchableAskService(error: .offline))
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        conversation.takeBackUnsentQuestion()
+        #expect(page(assistant).chips.isEmpty)
+        
+        conversation.text = "When does Sam"
+        #expect(conversation.isOffline)
+        conversation.text = " "
+        #expect(!conversation.isOffline)
+        #expect(!page(assistant).chips.isEmpty)
+        
+        // Typing something else doesn't bring it back.
+        conversation.text = "And Priya?"
+        #expect(!conversation.isOffline)
+    }
+    
+    @Test
+    func onlyOneMascotMoves() async throws {
+        let service = SwitchableAskService(error: .failed)
+        let assistant = makeAssistant(service)
+        let conversation = assistant.conversation(for: .inbox)
+        #expect(page(assistant).isNoticeAnimated)
+        
+        conversation.ask(question)
+        #expect(!page(assistant).isNoticeAnimated)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(!page(assistant).isNoticeAnimated)
+        
+        // It shows only as the notice itself.
+        service.error = .outOfCredits
+        conversation.tryAgain(conversation.entries[1].id)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(page(assistant).isNoticeAnimated)
+    }
+    
+    // MARK: - Make
+    
+    @Test
+    func theMakeSheetBelongsToTheAnswerAboveIt() async throws {
+        let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: .image, prompt: "A boat"))
+        let conversation = makeAssistant(SwitchableAskService(answer: answer)).conversation(for: .inbox)
+        conversation.ask("Make a picture of a boat")
+        try await waitUntil { !conversation.isAnswering }
+        
+        let tool = try #require(conversation.tool(after: conversation.entries[1].id))
+        #expect(tool.draft.prompt == "A boat")
+        #expect(conversation.entries.last?.id == tool.id)
+        #expect(conversation.tool(after: conversation.entries[0].id) == nil)
+        #expect(!conversation.isToolOnItsOwn(tool.id))
+        
+        // Once something was made, there is nothing left to edit.
+        conversation.toolMade(.init(id: "1", kind: .image, status: .queued, prompt: "A boat", createdAt: .now), in: tool.id)
+        #expect(conversation.tool(after: conversation.entries[1].id) == nil)
+    }
+    
+    @Test
+    func theMakeSheetOpensByItselfButNotWhileTyping() async throws {
+        let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: .image, prompt: "A boat"))
+        let assistant = makeAssistant(SwitchableAskService(answer: answer))
+        let conversation = assistant.conversation(for: .inbox)
+        assistant.shownScopes.insert(.inbox)
+        conversation.ask("Make a picture of a boat")
+        try await waitUntil { !conversation.isAnswering }
+        
+        #expect(page(assistant).toolToOpen(isTyping: false)?.draft.prompt == "A boat")
+        #expect(page(assistant).toolToOpen(isTyping: true) == nil)
+        // "Edit idea" is there in both cases.
+        #expect(conversation.tool(after: conversation.entries[1].id) != nil)
+        
+        // Nor over another page.
+        assistant.shownScopes.remove(.inbox)
+        #expect(page(assistant).toolToOpen(isTyping: false) == nil)
+    }
+    
+    @Test
+    func anAnswerWithoutAnIdeaOpensNothing() async throws {
+        let assistant = makeAssistant(SwitchableAskService())
+        let conversation = assistant.conversation(for: .inbox)
+        assistant.shownScopes.insert(.inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(page(assistant).toolToOpen(isTyping: false) == nil)
+    }
+    
+    @Test
+    func aToolWithoutAnAnswerShowsOnItsOwn() throws {
+        let conversation = makeAssistant(SwitchableAskService()).conversation(for: .inbox)
+        conversation.photo = .preview(.systemTeal)
+        conversation.send()
+        
+        let tool = try #require(conversation.entries.last)
+        guard case .tool = tool.content else {
+            Issue.record("The last entry isn't a tool")
+            return
+        }
+        #expect(conversation.isToolOnItsOwn(tool.id))
+    }
+    
+    // MARK: - Questions to start with
+    
+    @Test
+    func theQuestionsToStartWithGoOnceSomethingWasAsked() async throws {
+        let assistant = makeAssistant(SwitchableAskService())
+        let conversation = assistant.conversation(for: .inbox)
+        #expect(page(assistant).chips.count == 3)
+        
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(page(assistant).chips.isEmpty)
+    }
+    
+    @Test
+    func aGroupIsNotAskedAboutLikeAPerson() {
+        let assistant = makeAssistant(SwitchableAskService())
+        let person = page(assistant, room: .init(id: "!a:b", name: "Priya", isDirect: true)).chips
+        let group = page(assistant, room: .init(id: "!a:b", name: "Flat 4", isDirect: false)).chips
+        #expect(person.last?.contains("Priya") == true)
+        #expect(group.last?.contains("Flat 4") == false)
+        #expect(person.dropLast() == group.dropLast())
+    }
+    
+    @Test
+    func withoutCreditsTheFieldStaysOpenAndTheQuestionsGo() async {
+        let assistant = makeAssistant(SwitchableAskService(), credits: 0)
+        await assistant.credits.refresh()
+        #expect(page(assistant).chips.isEmpty)
+        #expect(page(assistant).fieldDisabledReason == nil)
+    }
+    
+    // MARK: - Scrolling to "No signal"
+    
+    @Test
+    func scrollsUntilTheNoticeIsInView() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        // Without its height the end only seems to be in view, and a scroll that is still going on isn't disturbed.
+        let withoutHeight = scroll.shouldScroll(hasNoticeHeight: false, isEndHidden: false, isIdle: true)
+        #expect(!withoutHeight)
+        let whileScrolling = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: false)
+        #expect(!whileScrolling)
+        // It stopped too early.
+        let stoppedEarly = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(stoppedEarly)
+        let stoppedEarlyAgain = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(stoppedEarlyAgain)
+    }
+    
+    @Test
+    func onceTheNoticeWasInViewTheUserScrolls() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        let whenInView = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: false, isIdle: true)
+        #expect(!whenInView)
+        // VoiceOver, or a tap on the top of the screen, moved away from it.
+        let afterMovingAway = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(!afterMovingAway)
+        
+        // The next time it comes the page scrolls again.
+        scroll.start()
+        let theNextTime = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(theNextTime)
+    }
+    
+    @Test
+    func aTouchEndsTheScrolling() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        scroll.stop()
+        let afterTouch = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(!afterTouch)
+    }
+    
+    @Test
+    func scrollingToTheNoticeHasALimit() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        var tries = 0
+        for _ in 0..<20 where scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true) {
+            tries += 1
+        }
+        #expect(tries == WitlyAskNoticeScroll.maxTries)
+    }
+    
+    // MARK: - Sources
+    
+    @Test
+    func sourcesAreNumberedOnlyWhenTheTextHasTheirNumbers() {
+        let source = WitlyAskSource(number: 1, roomID: "!priya:example.com", eventID: "$1")
+        #expect(WitlyAskAnswer(text: "Karaoke on Friday [1].", sources: [source]).hasSourceNumbers)
+        #expect(!WitlyAskAnswer(text: "Karaoke on Friday.", sources: [source]).hasSourceNumbers)
+        // It isn't shown as a number in the text either.
+        #expect(!WitlyAskAnswer(text: "Karaoke on Friday [2].", sources: [source]).hasSourceNumbers)
+    }
+    
+    @Test
+    func aSourceOpensItsOwnMessage() throws {
+        let assistant = makeAssistant(SwitchableAskService())
+        var opened: [String] = []
+        let subscription = assistant.actions.sink { action in
+            if case let .openMessage(roomID, eventID) = action {
+                opened.append("\(roomID) \(eventID)")
+            }
+        }
+        defer { subscription.cancel() }
+        
+        let source = try #require(WitlyAskAnswer.preview.sources.last)
+        assistant.open(source, from: .inbox)
+        #expect(opened == ["!trip:example.com $2"])
+        #expect(assistant.openedSource == .init(scope: .inbox, roomID: "!trip:example.com"))
+    }
+    
+    @Test
+    func aNumberInTheTextListsOnlyItsOwnMessage() {
+        let website = WitlyAskWebSource(number: 1, title: "A page", url: "https://example.com", site: "example.com")
+        let answer = WitlyAskAnswer(text: "Yes [1], and no [2].", sources: [.init(number: 1, roomID: "!a:b", eventID: "$1"), .init(number: 2, roomID: "!a:b", eventID: "$2")],
+                                    webSources: [website])
+        func sheet(_ references: WitlyAskReferences) -> WitlyAskSourcesSheet {
+            WitlyAskSourcesSheet(answer: answer, references: references, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
+        }
+        
+        #expect(sheet(.all).messages.map(\.eventID) == ["$1", "$2"])
+        #expect(sheet(.all).websites.map(\.site) == ["example.com"])
+        #expect(sheet(.one(2)).messages.map(\.eventID) == ["$2"])
+        #expect(sheet(.one(2)).websites.isEmpty)
+    }
+    
+    #if DEBUG
+    @Test
+    func everyMadeUpSourceIsAMessageOfAMadeUpChat() async {
+        let assistant = WitlyMadeUp.askAssistant()
+        for source in WitlyMadeUp.answer.sources + WitlyMadeUp.mixedAnswer.sources {
+            #expect(await assistant.sources.preview(for: source) != nil)
+        }
+    }
+    #endif
+    
+    // MARK: - Past questions
+    
+    @Test
+    func aPastQuestionHasADayWithoutATime() throws {
+        let calendar = Calendar.current
+        let year = calendar.component(.year, from: .now)
+        // Never today or yesterday, whenever the test runs.
+        let month = calendar.component(.month, from: .now) == 6 ? 9 : 6
+        let thisYear = try #require(calendar.date(from: .init(year: year, month: month, day: 15, hour: 18, minute: 42)))
+        let lastYear = try #require(calendar.date(from: .init(year: year - 1, month: 6, day: 15, hour: 18, minute: 42)))
+        
+        #expect(WitlyAskDate.day(of: thisYear) == thisYear.formatted(.dateTime.day().month(.abbreviated)))
+        #expect(!WitlyAskDate.day(of: thisYear).contains(String(year)))
+        #expect(WitlyAskDate.day(of: lastYear).contains(String(year - 1)))
+        let hasNumber = WitlyAskDate.day(of: .now).contains { $0.isNumber }
+        #expect(!hasNumber)
+        for date in [Date.now, thisYear, lastYear] {
+            #expect(!WitlyAskDate.day(of: date).contains(":"))
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func page(_ assistant: WitlyAssistant, room: WitlyAskRoom? = nil) -> WitlyAskPage {
+        WitlyAskPage(conversation: assistant.conversation(for: room.map { .room(id: $0.id) } ?? .inbox), assistant: assistant, room: room, mediaProvider: nil)
+    }
+    
+    private func makeAssistant(_ service: SwitchableAskService, credits: Int = 1_000_000) -> WitlyAssistant {
+        WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(), historyService: WitlyPreviewAskHistoryService(),
+                       loadCredits: { .init(tokensRemaining: credits, tokensAllocated: 2_000_000) }, sources: WitlyPreviewSourceLoader())
+    }
+    
+    /// Asks over a connection that is lost, before or after the question was taken.
+    private func ask(takesQuestion: Bool) async throws {
+        OfflineURLProtocol.takesQuestion.withLock { $0 = takesQuestion }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
+        let service = WitlyAskService(apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
+                                      streamClient: .init(urlSession: urlSession), reconnectDelay: .zero)
+        for try await _ in service.ask(question, roomID: nil, history: [], area: nil) { }
+    }
+}
+
+/// Fails with `error` while there is one, and answers otherwise.
+@MainActor
+private final class SwitchableAskService: WitlyAskServiceProtocol {
+    var error: WitlyAskError?
+    private(set) var questions: [String] = []
+    private let answer: WitlyAskAnswer
+    
+    init(answer: WitlyAskAnswer = .preview, error: WitlyAskError? = nil) {
+        self.answer = answer
+        self.error = error
+    }
+    
+    nonisolated func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task { @MainActor in
+                questions.append(question)
+                if error == nil {
+                    continuation.yield(.answer(answer))
+                }
+                continuation.finish(throwing: error)
+            }
+        }
+    }
+}
+
+private final nonisolated class OfflineURLProtocol: URLProtocol {
+    static let takesQuestion = OSAllocatedUnfairLock(initialState: false)
+    
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        guard Self.takesQuestion.withLock({ $0 }), let url = request.url, url.path() == "/ask",
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"stream_key": "key"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    override func stopLoading() { }
+}

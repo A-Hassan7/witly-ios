@@ -11,6 +11,7 @@ import SwiftUI
 
 struct RoomSelectionScreen: View {
     @ObservedObject var context: RoomSelectionScreenViewModel.Context
+    var witlyPicksOne = false // WITLY SEAM (send-at-once): "Send to", where a tap on a chat chooses it. There is nothing to share yet.
     
     var body: some View {
         ScrollView {
@@ -32,7 +33,7 @@ struct RoomSelectionScreen: View {
         .background(Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea())
         .toolbarBackground(Color.compound.bgSubtleSecondaryLevel0, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .navigationTitle(L10n.screenRoomlistMainSpaceTitle)
+        .navigationTitle(witlyPicksOne ? L10n.commonSendTo : L10n.screenRoomlistMainSpaceTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .roomSelectionSearch(query: $context.searchQuery)
@@ -105,7 +106,8 @@ struct RoomSelectionScreen: View {
                     RoomSelectionListRow(room: room,
                                          isSelected: isSelected,
                                          showsSeparator: room.id != context.viewState.rooms.last?.id,
-                                         mediaProvider: context.viewState.selectedAccount.mediaProvider) {
+                                         mediaProvider: context.viewState.selectedAccount.mediaProvider,
+                                         witlyShowsApp: witlyPicksOne) {
                         context.send(viewAction: .toggleRoom(roomID: room.id))
                     }
                     .disabled(!isSelected && context.viewState.isAtRoomSelectionLimit)
@@ -168,12 +170,14 @@ struct RoomSelectionScreen: View {
             }
         }
         
-        ToolbarItem(placement: .confirmationAction) {
-            ToolbarButton(role: .confirm(title: L10n.actionShare)) {
-                context.send(viewAction: .confirm)
+        if !witlyPicksOne { // WITLY SEAM (send-at-once)
+            ToolbarItem(placement: .confirmationAction) {
+                ToolbarButton(role: .confirm(title: L10n.actionShare)) {
+                    context.send(viewAction: .confirm)
+                }
+                .accessibilityIdentifier(A11yIdentifiers.roomSelectionScreen.share)
+                .disabled(context.viewState.selectedRooms.isEmpty)
             }
-            .accessibilityIdentifier(A11yIdentifiers.roomSelectionScreen.share)
-            .disabled(context.viewState.selectedRooms.isEmpty)
         }
     }
 }
@@ -186,16 +190,14 @@ private struct RoomSelectionListRow: View {
     let isSelected: Bool
     let showsSeparator: Bool
     let mediaProvider: MediaProviderProtocol?
+    let witlyShowsApp: Bool // WITLY SEAM (send-at-once)
     let action: () -> Void
     
     @ScaledMetric private var selectionIconSize = 24
     @ScaledMetric private var avatarSize = Avatars.Size.room(on: .roomSelection).value
     
     var body: some View {
-        ListRow(label: .avatar(title: room.title,
-                               description: room.description,
-                               icon: avatar),
-                kind: .multiSelection(isSelected: isSelected, action: action))
+        row
             .overlay(alignment: .bottom) {
                 if showsSeparator {
                     ListRowColor.separatorTint
@@ -205,15 +207,37 @@ private struct RoomSelectionListRow: View {
             }
             // Moves the swapped selection icon along with the row while the picked rooms slide in or out.
             .geometryGroup()
+            .accessibilityLabel(room.witlyLabel, isEnabled: witlyShowsApp)
             .accessibilityIdentifier(A11yIdentifiers.roomSelectionScreen.roomName(room.title))
     }
     
     @ViewBuilder
+    private var row: some View {
+        if witlyShowsApp, dynamicTypeSize.isAccessibilitySize {
+            WitlyLargeChatRow(room: room, isSelected: isSelected, action: action) {
+                if hasAvatar {
+                    avatar.frame(width: avatarSize)
+                }
+            }
+        } else {
+            ListRow(label: .avatar(title: room.title,
+                                   description: witlyShowsApp ? room.witlyDescription(isTextLarge: false) : room.description,
+                                   icon: avatar),
+                    kind: .multiSelection(isSelected: isSelected, action: action))
+        }
+    }
+    
+    private var hasAvatar: Bool {
+        dynamicTypeSize < .accessibility3
+    }
+    
+    @ViewBuilder
     private var avatar: some View {
-        if dynamicTypeSize < .accessibility3 {
+        if hasAvatar {
             RoomAvatarImage(avatar: room.avatar,
                             avatarSize: .room(on: .roomSelection),
                             mediaProvider: mediaProvider)
+                .witlyAppLogo(of: witlyShowsApp ? room.platform : .unknown, size: dynamicTypeSize.isAccessibilitySize ? 20 : 14, on: .compound.bgCanvasDefaultLevel1)
                 .dynamicTypeSize(dynamicTypeSize < .accessibility1 ? dynamicTypeSize : .accessibility1)
                 .accessibilityHidden(true)
         }
@@ -222,7 +246,7 @@ private struct RoomSelectionListRow: View {
     /// Where the row's text starts: after the selection circle, the row's padding and the avatar when it's shown.
     private var separatorInset: CGFloat {
         let textInset = ListRowPadding.horizontal + selectionIconSize + ListRowPadding.horizontal
-        return dynamicTypeSize < .accessibility3 ? textInset + avatarSize + ListRowPadding.labelIconSpacing : textInset
+        return hasAvatar ? textInset + avatarSize + ListRowPadding.labelIconSpacing : textInset
     }
 }
 

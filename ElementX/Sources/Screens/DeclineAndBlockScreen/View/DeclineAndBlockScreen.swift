@@ -11,6 +11,7 @@ import SwiftUI
 
 struct DeclineAndBlockScreen: View {
     @Bindable var context: DeclineAndBlockScreenViewModel.Context
+    var witlyFoot = WitlyReportWords.foot(platform: .unknown) // WITLY SEAM (report words)
     
     var body: some View {
         Form {
@@ -43,7 +44,7 @@ struct DeclineAndBlockScreen: View {
             ListRow(label: .plain(title: L10n.actionReportRoom),
                     kind: .toggle($context.shouldReport))
         } footer: {
-            Text(L10n.screenDeclineAndBlockReportUserOptionDescription)
+            Text(witlyFoot)
                 .compoundListSectionFooter()
         }
     }

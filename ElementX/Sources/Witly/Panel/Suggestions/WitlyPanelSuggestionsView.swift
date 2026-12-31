@@ -38,6 +38,7 @@ struct WitlyPanelSuggestionsView: View {
                         requestRow(request)
                     }
                     suggestionsSection
+                        .disabled(!viewModel.canStartRound)
                 }
                 .padding(16)
             }
@@ -46,6 +47,7 @@ struct WitlyPanelSuggestionsView: View {
             WitlyMessageField(text: $intentText, placeholder: UntranslatedL10n.screenWitlySuggestionsPlaceholder,
                               disabledReason: fieldDisabledReason, sendLabel: UntranslatedL10n.screenWitlySuggestionsAction,
                               isFocused: $isIntentFieldFocused, onSend: submitIntent)
+                .disabled(!viewModel.canStartRound)
                 .padding(.top, 8)
                 .padding(.leading, 16)
                 .padding(.trailing, 12)
@@ -131,6 +133,8 @@ struct WitlyPanelSuggestionsView: View {
                 .witlySuggestionCardBackground()
         }
         .buttonStyle(.plain)
+        // While a sent message is changed or a voice note is recorded, an idea has nowhere to go.
+        .disabled(viewModel.ideaCard?.isFieldFree == false)
         .accessibilityHint(UntranslatedL10n.screenWitlySuggestionsInsertHint)
     }
     

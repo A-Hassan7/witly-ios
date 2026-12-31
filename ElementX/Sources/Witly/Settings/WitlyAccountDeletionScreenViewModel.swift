@@ -393,6 +393,7 @@ struct WitlyAccountDeletionScreenCoordinatorParameters {
     let accountService: WitlyAccountServiceProtocol
     let deletionService: WitlyAccountDeletionServiceProtocol
     let acceptedDeletion: WitlyAcceptedDeletion
+    var hasCloseButton = false
 }
 
 enum WitlyAccountDeletionScreenCoordinatorAction {
@@ -406,6 +407,7 @@ enum WitlyAccountDeletionScreenCoordinatorAction {
 
 final class WitlyAccountDeletionScreenCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyAccountDeletionScreenViewModel
+    private let hasCloseButton: Bool
     private var cancellables = Set<AnyCancellable>()
     
     private let actionsSubject = PassthroughSubject<WitlyAccountDeletionScreenCoordinatorAction, Never>()
@@ -417,15 +419,17 @@ final class WitlyAccountDeletionScreenCoordinator: CoordinatorProtocol {
         viewModel = WitlyAccountDeletionScreenViewModel(accountService: parameters.accountService,
                                                         deletionService: parameters.deletionService,
                                                         acceptedDeletion: parameters.acceptedDeletion)
+        hasCloseButton = parameters.hasCloseButton
     }
     
-    convenience init(session: WitlySession, acceptedDeletion: WitlyAcceptedDeletion, windowManager: WindowManagerProtocol) {
+    convenience init(session: WitlySession, acceptedDeletion: WitlyAcceptedDeletion, windowManager: WindowManagerProtocol, hasCloseButton: Bool = false) {
         let deletionService = WitlyAccountDeletionService(session: session) { provider in
             await SupabaseOAuthPresenter(presentationAnchor: windowManager.mainWindow, prefersEphemeralSession: true).signIn(with: provider)
         }
         self.init(parameters: .init(accountService: WitlyAccountService(session: session),
                                     deletionService: deletionService,
-                                    acceptedDeletion: acceptedDeletion))
+                                    acceptedDeletion: acceptedDeletion,
+                                    hasCloseButton: hasCloseButton))
     }
     
     func start() {
@@ -451,6 +455,8 @@ final class WitlyAccountDeletionScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyAccountDeletionScreen(context: viewModel.context))
+        WitlyRedesign.showsBoard
+            ? AnyView(WitlyDeleteAccountScreen(context: viewModel.context, hasCloseButton: hasCloseButton))
+            : AnyView(WitlyAccountDeletionScreen(context: viewModel.context, hasCloseButton: hasCloseButton))
     }
 }

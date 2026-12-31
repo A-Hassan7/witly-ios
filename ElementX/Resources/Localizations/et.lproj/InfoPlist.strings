@@ -1,6 +1,5 @@
-"NSCameraUsageDescription" = "Pildistamiseks ja videote salvestamiseks sõnumite saatmise kontekstis vajab Element X ligipääsu kaamerale.";
-"NSFaceIDUsageDescription" = "Ligipääsu sinu rakendusele kaitseb Face ID";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Reaalajas asukoha vestlustesse jagamiseks vajab rakendus taustal töötamise ajal õigust asukoha tuvastamiseks.";
-"NSLocationWhenInUseUsageDescription" = "See võimaldab sul vestlustesse edastada oma praegust asukohta või lähedalasuvaid kohti.";
-"NSMicrophoneUsageDescription" = "Heli salvestamiseks sõnumite saatmise kontekstis vajab Element X ligipääsu mikrofonile.";
-"NSPhotoLibraryUsageDescription" = "Võimaldab salvestada fotosid ja videoid nutiseadme meediapanka.";
+"NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
+"NSFaceIDUsageDescription" = "Lets you unlock Witly, open What Witly knows and show your recovery code.";
+"NSLocationWhenInUseUsageDescription" = "Lets Ask Witly use your rough area for local answers, if you turn that on.";
+"NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
+"NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

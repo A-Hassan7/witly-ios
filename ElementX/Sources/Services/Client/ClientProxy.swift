@@ -405,12 +405,19 @@ class ClientProxy: ClientProxyProtocol {
     /// WITLY SEAM (own-devices)
     var witlyOwnDevices = WitlyOwnDevices()
     
+    /// WITLY SEAM (requests)
+    func witlyBridgeNotes(of roomIDs: [String]) async -> [String: WitlyBridgeNote] {
+        guard let session = try? client.session() else { return [:] }
+        return await WitlyBridgeNotes().notes(of: roomIDs, session: session)
+    }
+    
     func isOnlyDeviceLeft() async -> Result<Bool, ClientProxyError> {
         do {
             let result = try await client.encryption().isLastDevice()
             guard result else { // WITLY SEAM (own-devices): the SDK also counts the Witly AI device.
                 return try await .success(witlyOwnDevices.isOnlyDevice(client.session()))
             }
+            WitlyOwnDevices.setIsGuess(false, userID: userID, deviceID: deviceID ?? "") // WITLY SEAM (own-devices)
             return .success(result)
         } catch {
             MXLog.error("Failed checking isLastDevice with error: \(error)")
@@ -1159,12 +1166,16 @@ class ClientProxy: ClientProxyProtocol {
             Task { await self?.updateVerificationState(verificationState) }
         })
         
+        // WITLY SEAM (waiting-messages): before anything can be sent.
+        client.setSendQueueMaxWaitingAge(maxAge: WitlyAIDeviceKeeper.maxAgeToSendAgain)
+        
         sendQueueStatusListenerTaskHandle = client.subscribeToSendQueueStatus(listener: SDKListener.onMainActor { [weak self] roomID, error in
             MXLog.error("Send queue failed in room: \(roomID) with error: \(error)")
             self?.sendQueueStatusSubject.send(false)
         })
         
-        sendQueueUpdatesListenerTaskHandle = try? await client.subscribeToSendQueueUpdates(listener: SDKListener.onMainActor { [analyticsService] _, update in
+        sendQueueUpdatesListenerTaskHandle = try? await client.subscribeToSendQueueUpdates(listener: SDKListener.onMainActor { [analyticsService] roomID, update in
+            WitlySentFiles.heard(update, in: roomID) // WITLY SEAM (send-at-once)
             switch update {
             case .newLocalEvent(let transactionID):
                 analyticsService.signpost.startTransaction(.sendMessage(uuid: transactionID))

@@ -128,7 +128,7 @@ nonisolated struct WitlyAIStreamClient: Sendable {
         }
     }
     
-    private static func parse(_ event: WitlyAIRawStreamEvent) -> WitlyAIStreamEvent? {
+    static func parse(_ event: WitlyAIRawStreamEvent) -> WitlyAIStreamEvent? {
         guard let object = try? JSONSerialization.jsonObject(with: event.data) as? [String: Any] else {
             return nil
         }
@@ -143,7 +143,8 @@ nonisolated struct WitlyAIStreamClient: Sendable {
                 return nil
             }
             let expiresAt = (object["expires_at"] as? String).flatMap { try? Date($0, strategy: .iso8601) }
-            return .suggestion(.init(id: object["id"] as? String ?? "\(index)", text: text, tone: object["tone"] as? String, expiresAt: expiresAt))
+            return .suggestion(.init(id: object["id"] as? String ?? "\(index)", text: text, tone: object["tone"] as? String, expiresAt: expiresAt,
+                                     mood: WitlyMood(serverValue: object["mood"]), shape: WitlyReplyShape(serverValue: object["shape"])))
         case "done":
             let total = object["total"] as? Int ?? 0
             let tokensUsed = object["tokens_used"] as? Int ?? 0

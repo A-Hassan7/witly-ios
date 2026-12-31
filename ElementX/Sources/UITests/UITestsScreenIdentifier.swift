@@ -53,8 +53,10 @@ enum UITestsScreenIdentifier: String {
     case serverSelection
     case witlyOnboardingAuth
     #if DEBUG
+    case witlyDiagnosticsNotSent
     case witlyDiagnosticsSignUp
     case witlyDiagnosticsWhatsAppConnect
+    case witlyMadeUp
     #endif
     case sessionVerification
     case startChatFlow

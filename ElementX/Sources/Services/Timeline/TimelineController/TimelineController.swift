@@ -226,6 +226,7 @@ class TimelineController: TimelineControllerProtocol {
             MXLog.info("Finished redacting message")
         case .failure(let error):
             MXLog.error("Failed redacting message with error: \(error)")
+            callbacks.send(.witlyFailedRedacting) // WITLY SEAM (message-menu)
         }
     }
     
