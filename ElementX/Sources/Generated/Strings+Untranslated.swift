@@ -1883,9 +1883,9 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetAgreePhotos: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photos") }
     /// Confirm that everyone in the photos agrees.
     internal static var screenWitlyCreateSheetAgreePhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photos_missing") }
-    /// It finished before you could cancel. It’s in Your creations.
+    /// It finished before you could stop it. It’s in Your creations.
     internal static var screenWitlyCreateSheetAlreadyMadeMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_message") }
-    /// It finished before you could cancel, and it used AI credits. It’s in Your creations.
+    /// It finished before you could stop it, and it used AI credits. It’s in Your creations.
     internal static var screenWitlyCreateSheetAlreadyMadeMessageCharged: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_message_charged") }
     /// Already made
     internal static var screenWitlyCreateSheetAlreadyMadeTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_title") }
@@ -1943,7 +1943,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetNoSignal: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_signal") }
     /// It may still be made and use AI credits. Look in Your creations.
     internal static var screenWitlyCreateSheetNotCancelledMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_message") }
-    /// Couldn’t cancel
+    /// Couldn’t stop it
     internal static var screenWitlyCreateSheetNotCancelledTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_title") }
     /// Only you see the result.
     internal static var screenWitlyCreateSheetOnlyYou: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_only_you") }
@@ -2017,14 +2017,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_message") }
     /// Not available right now
     internal static var screenWitlyCreateUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_title") }
-    /// Cancel creation
-    internal static var screenWitlyCreationsCancel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel") }
-    /// This attempt still counts towards the daily limit.
-    internal static var screenWitlyCreationsCancelMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_message") }
-    /// Cancel creation?
-    internal static var screenWitlyCreationsCancelTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_title") }
-    /// Dismiss preview
-    internal static var screenWitlyCreationsCardDismiss: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_dismiss") }
     /// Tap to edit your description.
     internal static var screenWitlyCreationsCardEdit: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_edit") }
     /// You can keep chatting.
@@ -2038,6 +2030,18 @@ internal nonisolated enum UntranslatedL10n {
     /// %1$@ ready
     internal static func screenWitlyCreationsCardReady(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_ready", String(describing: p1))
+    }
+    /// %1$d ready · %2$d making
+    internal static func screenWitlyCreationsCardSeveralBoth(_ p1: Int, _ p2: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_both", p1, p2)
+    }
+    /// Making %1$d
+    internal static func screenWitlyCreationsCardSeveralMaking(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_making", p1)
+    }
+    /// %1$d ready
+    internal static func screenWitlyCreationsCardSeveralReady(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_ready", p1)
     }
     /// Saved or sent copies stay where they are.
     internal static var screenWitlyCreationsDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_delete_message") }
@@ -2123,6 +2127,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreationsStillMaking(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_still_making", String(describing: p1))
     }
+    /// Stop making
+    internal static var screenWitlyCreationsStop: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop") }
+    /// Keep going
+    internal static var screenWitlyCreationsStopKeep: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop_keep") }
+    /// This attempt still counts towards the daily limit.
+    internal static var screenWitlyCreationsStopMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop_message") }
+    /// Stop making this %1$@?
+    internal static func screenWitlyCreationsStopTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop_title", String(describing: p1))
+    }
     /// This week
     internal static var screenWitlyCreationsThisWeek: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_this_week") }
     /// Your creations
@@ -2130,6 +2144,16 @@ internal nonisolated enum UntranslatedL10n {
     /// Used %1$@ credits
     internal static func screenWitlyCreationsUsed(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_used", String(describing: p1))
+    }
+    /// Nothing was made, try again in Make
+    internal static var screenWitlyMakingFailedLabel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_failed_label") }
+    /// %1$@, open in Make
+    internal static func screenWitlyMakingOpen(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_open", String(describing: p1))
+    }
+    /// Making your %1$@
+    internal static func screenWitlyMakingTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_title", String(describing: p1))
     }
     /// Back to results
     internal static var screenWitlyPopularBack: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_back") }

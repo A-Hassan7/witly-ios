@@ -72,7 +72,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyBoardScreen(model: model, onOpen: { [weak self] in self?.open($0) }, onOpenNeed: { [weak self] in self?.openNeed($0) },
+        AnyView(WitlyBoardScreen(model: model, assistant: parameters.assistant, onOpen: { [weak self] in self?.open($0) }, onOpenNeed: { [weak self] in self?.openNeed($0) },
                                  onFind: { [weak self] in self?.find() }))
     }
     
