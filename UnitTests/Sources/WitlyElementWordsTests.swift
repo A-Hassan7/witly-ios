@@ -154,6 +154,7 @@ struct WitlyElementWordsTests {
         #expect(UntranslatedL10n.screenWitlyLogOutNoCode == "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.")
         #expect(WitlyBlockWords.message(platform: .whatsapp) == "You won’t see their messages in Witly. They can still message and call you on WhatsApp.")
         #expect(WitlyBlockWords.message(platform: .unknown) == "You won’t see their messages in Witly.")
+        #expect(WitlyBlockWords.unblockMessage(alsoIn: nil) == "You’ll see new messages from them again.")
         #expect(UntranslatedL10n.screenWitlyDeclineAndBlockMessage == "Are you sure you want to decline the invite to join this chat? You won’t see messages or invitations from this person.")
     }
     

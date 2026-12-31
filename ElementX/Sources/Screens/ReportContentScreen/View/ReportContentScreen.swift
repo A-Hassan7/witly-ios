@@ -25,6 +25,7 @@ struct ReportContentScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .interactiveDismissDisabled()
+        .alert(item: $context.witlyAlert) // WITLY SEAM (real block)
     }
     
     private var reasonSection: some View {
@@ -44,7 +45,7 @@ struct ReportContentScreen: View {
                     kind: .toggle($context.ignoreUser))
                 .accessibilityIdentifier(A11yIdentifiers.reportContent.ignoreUser)
         } footer: {
-            Text(L10n.screenReportContentBlockUserHint)
+            Text(context.viewState.witlyBlockHint) // WITLY SEAM (real block)
                 .compoundListSectionFooter()
         }
     }

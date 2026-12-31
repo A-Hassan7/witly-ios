@@ -55,6 +55,7 @@ struct RoomDetailsScreenViewState: BindableState {
     var hasMemberIdentityVerificationStateViolations = false
     
     var isProcessingIgnoreRequest = false
+    var witlyBlock = WitlyBlockState() // WITLY SEAM (real block)
     var canInviteUsers = false
     var canEditRoomName = false
     var canEditRoomTopic = false
@@ -147,6 +148,7 @@ struct RoomDetailsScreenViewStateBindings {
         
         let action: Action
         var witlyMessage = UntranslatedL10n.screenWitlyBlockMessage // WITLY SEAM (block words)
+        var witlyUnblockMessage = UntranslatedL10n.screenWitlyUnblockMessage // WITLY SEAM (block words)
         let cancelTitle = L10n.actionCancel
         
         var title: String {
@@ -166,7 +168,7 @@ struct RoomDetailsScreenViewStateBindings {
         var description: String {
             switch action {
             case .ignore: return witlyMessage
-            case .unignore: return L10n.screenDmDetailsUnblockAlertDescription
+            case .unignore: return witlyUnblockMessage // WITLY SEAM (block words)
             }
         }
         

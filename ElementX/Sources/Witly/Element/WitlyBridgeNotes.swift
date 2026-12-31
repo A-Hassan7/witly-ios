@@ -47,20 +47,49 @@ nonisolated struct WitlyBridgeNotes: Sendable {
         return notes
     }
     
-    private func answer(about roomIDs: [String], session: Session) async -> Answer? {
-        guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
+    /// When the bridge last noted that the person in this chat is blocked. Nil if the chat's newest notes don't show the change itself,
+    /// as the note is also written again for a new name or picture.
+    func blockedSince(in roomID: String, session: Session) async -> Date? {
+        guard let url = Self.url("_matrix/client/v3/rooms/\(roomID)/messages", session: session) else { return nil }
+        var request = makeRequest(to: url.appending(queryItems: [.init(name: "dir", value: "b"), .init(name: "limit", value: "100"),
+                                                                 .init(name: "filter", value: #"{"types":["m.bridge"]}"#)]), session: session)
+        request.httpMethod = "GET"
+        guard let history: History = await answer(to: request) else { return nil }
         
-        let url = homeserver.appending(path: "_matrix/client/unstable/org.matrix.simplified_msc3575/sync")
-        var request = URLRequest(url: url.appending(queryItems: [.init(name: "timeout", value: "0")]))
+        var since: Date?
+        // The newest first.
+        for event in history.events where event.isNote(ownUserID: session.userId) {
+            guard event.note.isBlocked else { return since }
+            since = Date(timeIntervalSince1970: Double(event.time) / 1000)
+        }
+        return nil
+    }
+    
+    private func answer(about roomIDs: [String], session: Session) async -> Answer? {
+        guard let url = Self.url("_matrix/client/unstable/org.matrix.simplified_msc3575/sync", session: session) else { return nil }
+        var request = makeRequest(to: url.appending(queryItems: [.init(name: "timeout", value: "0")]), session: session)
         request.httpMethod = "POST"
-        request.timeoutInterval = timeLimit
-        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONEncoder().encode(Question(roomIDs: roomIDs))
-        
+        return await answer(to: request)
+    }
+    
+    private static func url(_ path: String, session: Session) -> URL? {
+        guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
+        return homeserver.appending(path: path)
+    }
+    
+    private func makeRequest(to url: URL, session: Session) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = timeLimit
+        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+    
+    private func answer<Content: Decodable>(to request: URLRequest) async -> Content? {
         guard let (data, response) = try? await sendInTime(request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return try? JSONDecoder().decode(Answer.self, from: data)
+        return try? JSONDecoder().decode(Content.self, from: data)
     }
     
     /// The limit of a `URLRequest` starts again with every byte.
@@ -101,6 +130,14 @@ nonisolated struct WitlyBridgeNotes: Sendable {
         }
     }
     
+    private struct History: Decodable {
+        let events: [Answer.Event]
+        
+        enum CodingKeys: String, CodingKey {
+            case events = "chunk"
+        }
+    }
+    
     private struct Answer: Decodable {
         let rooms: [String: Chat]?
         
@@ -138,6 +175,11 @@ nonisolated struct WitlyBridgeNotes: Sendable {
                 time = (try? container.decode(Int.self, forKey: .time)) ?? 0
                 let channel = try? container.decode(Content.self, forKey: .content).channel
                 note = .init(isRequest: channel?.isRequest ?? false, isBlocked: channel?.isBlocked ?? false)
+            }
+            
+            /// Whether a bridge's bot on the user's own homeserver wrote it.
+            func isNote(ownUserID: String) -> Bool {
+                type == "m.bridge" && sender.map { WitlyBridgeIdentity.isOwnBridgeBot($0, ownUserID: ownUserID) } == true
             }
             
             enum CodingKeys: String, CodingKey {

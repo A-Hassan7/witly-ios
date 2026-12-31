@@ -406,9 +406,15 @@ class ClientProxy: ClientProxyProtocol {
     var witlyOwnDevices = WitlyOwnDevices()
     
     /// WITLY SEAM (requests)
-    func witlyBridgeNotes(of roomIDs: [String]) async -> [String: WitlyBridgeNote] {
+    func witlyBridgeNotes(of roomIDs: [String], timeLimit: TimeInterval = 10) async -> [String: WitlyBridgeNote] {
         guard let session = try? client.session() else { return [:] }
-        return await WitlyBridgeNotes().notes(of: roomIDs, session: session)
+        return await WitlyBridgeNotes(timeLimit: timeLimit).notes(of: roomIDs, session: session)
+    }
+    
+    /// WITLY SEAM (real block)
+    func witlyBlockedSince(in roomID: String) async -> Date? {
+        guard let session = try? client.session() else { return nil }
+        return await WitlyBridgeNotes().blockedSince(in: roomID, session: session)
     }
     
     func isOnlyDeviceLeft() async -> Result<Bool, ClientProxyError> {

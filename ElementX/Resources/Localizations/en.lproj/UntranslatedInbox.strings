@@ -95,4 +95,18 @@
 "screen_witly_block_message" = "You won’t see their messages in Witly.";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_block_message_app" = "You won’t see their messages in Witly. They can still message and call you on %1$@.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_block_also" = "Also blocks them on %1$@.";
+/* Only for WhatsApp, and only once the bridge has confirmed it. Calls weren’t tried on Instagram. */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_block_done_app" = "They won’t be able to message or call you on %1$@.";
+"screen_witly_block_only_witly_title" = "Blocked only in Witly";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_block_only_witly_message" = "You won’t see their messages in Witly. They may still be able to message and call you on %1$@.";
+"screen_witly_unblock_message" = "You’ll see new messages from them again.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_unblock_also" = "Also unblocks them on %1$@.";
+"screen_witly_unblock_only_witly_title" = "Unblocked only in Witly";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_unblock_only_witly_message" = "They may still be blocked on %1$@. You can try again in Blocked people.";
 "screen_witly_decline_and_block_message" = "Are you sure you want to decline the invite to join this chat? You won’t see messages or invitations from this person.";
