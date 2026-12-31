@@ -186,7 +186,8 @@ class TimelineTableViewController: UIViewController {
          floatingDate: Binding<Date?>,
          scrollToBottomPublisher: PassthroughSubject<Void, Never>,
          scrollToFirstItemForDatePublisher: PassthroughSubject<Void, Never>,
-         scrollToReadMarkerPublisher: PassthroughSubject<TimelineItemIdentifier.UniqueID, Never>) {
+         scrollToReadMarkerPublisher: PassthroughSubject<TimelineItemIdentifier.UniqueID, Never>,
+         witlyPageLoadedPublisher: PassthroughSubject<Void, Never>) {
         self.coordinator = coordinator
         _isScrolledToBottom = isScrolledToBottom
         _isReadMarkerVisible = isReadMarkerVisible
@@ -230,6 +231,13 @@ class TimelineTableViewController: UIViewController {
         scrollToReadMarkerPublisher
             .sink { [weak self] uniqueID in
                 self?.scrollToItem(uniqueID: uniqueID, animated: true)
+            }
+            .store(in: &cancellables)
+        
+        // WITLY SEAM (hidden rows): a page of only hidden rows changes nothing here, so check whether another one is needed.
+        witlyPageLoadedPublisher
+            .sink { [weak self] _ in
+                self?.paginatePublisher.send(())
             }
             .store(in: &cancellables)
         
