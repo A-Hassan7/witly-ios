@@ -898,10 +898,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var actionReportRoom: String { return UntranslatedL10n.tr("UntranslatedElement", "action_report_room") }
     /// Show in chat
     internal static var actionViewInTimeline: String { return UntranslatedL10n.tr("UntranslatedElement", "action_view_in_timeline") }
-    /// Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.
+    /// Use it to open old messages on a new phone. Keep it somewhere safe.
     internal static var bannerSetUpRecoveryContent: String { return UntranslatedL10n.tr("UntranslatedElement", "banner_set_up_recovery_content") }
     /// Get a recovery code
     internal static var bannerSetUpRecoverySubmit: String { return UntranslatedL10n.tr("UntranslatedElement", "banner_set_up_recovery_submit") }
+    /// Get a recovery code
+    internal static var bannerSetUpRecoveryTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "banner_set_up_recovery_title") }
     /// a photo
     internal static var commonAnImage: String { return UntranslatedL10n.tr("UntranslatedElement", "common_an_image") }
     /// Creating chat…
@@ -1000,7 +1002,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenCustomRecoveryKeyInputTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_input_title") }
     /// Loading recovery code requirements
     internal static var screenCustomRecoveryKeyLoadingA11y: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_loading_a11y") }
-    /// To change your recovery code, go to Settings → Encryption → Backup
+    /// To change your recovery code, go to Settings → Privacy and security → Recovery code
     internal static var screenCustomRecoveryKeySuccessNotice: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_success_notice") }
     /// You can use your recovery code to confirm new devices or restore your encrypted chats if you lose access to all your devices.
     internal static var screenCustomRecoveryKeySuccessSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_custom_recovery_key_success_subtitle") }
@@ -3054,6 +3056,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityNewCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_new_code") }
     /// A new code replaces the old one.
     internal static var screenWitlySecurityNewCodeFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_new_code_foot") }
+    /// To change your recovery code, go to You → Privacy and lock → Recovery code
+    internal static var screenWitlySecurityNewCodePlace: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_new_code_place") }
     /// We’re not sure your recovery code saved properly. Get a new one, so losing your phone doesn’t mean losing your chats.
     internal static var screenWitlySecurityNotConfirmedChange: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_not_confirmed_change") }
     /// We’re not sure your recovery code saved properly. Enter it to check, so losing your phone doesn’t mean losing your chats.

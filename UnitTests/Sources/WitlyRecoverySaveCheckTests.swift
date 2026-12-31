@@ -61,6 +61,40 @@ final class WitlyRecoverySaveCheckTests {
         try await expect(.show(.witlyStoragePending), in: inbox) { self.send(.disabled) }
     }
     
+    /// The card would offer to switch the backup on again, and once said that the chats are backed up.
+    @Test(arguments: [true, false])
+    func theBannerStaysAwayWhileTheUserHasSwitchedTheBackupOff(hasMark: Bool) async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown))
+        clientProxy.secureBackupController = controller
+        storage.isPending = hasMark
+        let shown = HomeScreenSecurityBannerMode.show(hasMark ? .witlyStoragePending : .setUpRecovery)
+        let inbox = makeInbox()
+        // Nobody can tell why there is no code.
+        try await expect(shown, in: inbox) { self.send(.disabled) }
+        
+        controller.witlyIsBackupSwitchedOff = true
+        try await expect(.none, in: inbox) { self.send(.disabled) }
+        controller.witlyIsBackupSwitchedOff = false
+        try await expect(shown, in: inbox) { self.send(.disabled) }
+    }
+    
+    /// A card that was put away stays away once the backup is on again.
+    @Test
+    func aDismissedBannerStaysDismissedWhenTheBackupIsSwitchedOff() async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        clientProxy.secureBackupController = controller
+        let inbox = makeInbox()
+        try await expect(.show(.setUpRecovery), in: inbox) { self.send(.disabled) }
+        try await expect(.dismissed, in: inbox) { inbox.context.send(viewAction: .skipRecoveryKeyConfirmation) }
+        
+        let failure = deferFailure(inbox.context.$viewState, timeout: .milliseconds(300)) { $0.securityBannerMode != .dismissed }
+        for isOff in [true, false] {
+            controller.witlyIsBackupSwitchedOff = isOff
+            send(.disabled)
+        }
+        try await failure.fulfill()
+    }
+    
     /// Nothing but the start of the try itself tells the inbox to look again.
     @Test
     func aBannerThatIsThereGoesWhenTheFirstTryStarts() async throws {

@@ -67,6 +67,16 @@ struct WitlyElementWordsTests {
         #expect(L10n.screenRecoveryKeySetupConfirmationDescription == text)
     }
     
+    /// The card in the list of chats also shows when nobody can tell whether there is a backup. Its text is that of the recovery page.
+    @Test
+    func theCardAboutACodeDoesNotSayThatChatsAreBackedUp() {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        #expect(L10n.bannerSetUpRecoveryTitle == "Get a recovery code")
+        #expect(L10n.bannerSetUpRecoveryContent == "Use it to open old messages on a new phone. Keep it somewhere safe.")
+        #expect(L10n.bannerSetUpRecoveryContent == UntranslatedL10n.screenWitlySecurityMessage)
+    }
+    
     /// The two that are left name a setting of Element's older app, on another phone.
     @Test
     func keyStorageIsCalledABackup() {

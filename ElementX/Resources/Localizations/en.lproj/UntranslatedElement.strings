@@ -4,7 +4,6 @@
 */
 
 /* "recovery code" for "recovery key". Nothing else changes in these. */
-"banner_set_up_recovery_content" = "Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.";
 "common_recovery_key" = "Recovery code";
 "confirm_recovery_key_banner_primary_button_title" = "Enter your recovery code";
 "confirm_recovery_key_banner_secondary_button_title" = "Forgot your recovery code?";
@@ -21,7 +20,7 @@
 "screen_custom_recovery_key_input_subtitle" = "Choose a recovery code that you can memorize.";
 "screen_custom_recovery_key_input_title" = "Enter a recovery code";
 "screen_custom_recovery_key_loading_a11y" = "Loading recovery code requirements";
-"screen_custom_recovery_key_success_notice" = "To change your recovery code, go to Settings → Encryption → Backup";
+"screen_custom_recovery_key_success_notice" = "To change your recovery code, go to Settings → Privacy and security → Recovery code";
 "screen_custom_recovery_key_success_subtitle" = "You can use your recovery code to confirm new devices or restore your encrypted chats if you lose access to all your devices.";
 "screen_encryption_reset_footer" = "Only reset your digital identity if you don't have access to another verified device and you don't have your recovery code.";
 "screen_encryption_reset_no_options_subtitle" = "You don’t have access to any other verified devices or a recovery code, so you’ll need to reset your digital identity to continue using the app.";
@@ -129,7 +128,9 @@
 "screen_select_account_permalink_room_subtitle" = "None of your accounts have joined this chat yet, choose which one to use.";
 
 /* The backup and what goes with it. */
+"banner_set_up_recovery_content" = "Use it to open old messages on a new phone. Keep it somewhere safe.";
 "banner_set_up_recovery_submit" = "Get a recovery code";
+"banner_set_up_recovery_title" = "Get a recovery code";
 "confirm_recovery_key_banner_message" = "Enter it to keep your backup and old messages.";
 "confirm_recovery_key_banner_title" = "Your backup needs your recovery code";
 /* Localazy: change %x$@ -> %x$s */
