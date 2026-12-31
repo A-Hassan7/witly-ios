@@ -121,6 +121,21 @@ final class WitlyMadeUpCreationNotMadeScreen: WitlyMadeUpCreationReadyScreen {
     }
 }
 
+/// "Your creation" over the inbox. Send opens its chat. Needs `WITLY_CREATIONS=1`.
+final class WitlyMadeUpAppCreationScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "app-creation"
+    }
+    
+    override var route: AppRoute? {
+        nil
+    }
+    
+    override var assistantAction: WitlyAssistantAction? {
+        .showCreation(creation.id)
+    }
+}
+
 // MARK: - The sheet
 
 /// The finished meme, as it opens from its card. Send closes it, and sends nothing.

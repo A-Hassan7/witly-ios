@@ -8,6 +8,7 @@
 
 import Combine
 @testable import ElementX
+import Foundation
 import MatrixRustSDKMocks
 import Testing
 
@@ -453,6 +454,40 @@ final class RoomFlowCoordinatorTests {
         let deferredPop = deferFulfillment(navigationStackCoordinator.observe(\.stackCoordinators.count)) { $0 == 0 }
         try await deferredPop.fulfill()
         #expect(navigationStackCoordinator.sheetCoordinator is MediaUploadPreviewScreenCoordinator)
+    }
+    
+    /// WITLY SEAM (send-at-once)
+    @Test("What was sent with a button that names the chat goes there once, without the preview, also in a chat that isn't open yet",
+          arguments: [true, false])
+    func sendAtOnceRoute(isOpen: Bool) async throws {
+        setupRoomFlowCoordinator()
+        let roomProxy = JoinedRoomProxyMock(.init(id: "1"))
+        clientProxy.roomForIdentifierClosure = { _ in .joined(roomProxy) }
+        let timeline = try #require(roomProxy.timeline as? TimelineProxyMock)
+        timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleReturnValue = .success(())
+        if isOpen {
+            try await processExpectingNewRootCoordinator(route: .room(roomID: "1", via: []))
+        }
+        
+        let file = URL.temporaryDirectory.appending(component: "\(UUID().uuidString).jpg")
+        try FileManager.default.copyItem(at: #require(Bundle.main.url(forResource: "preview_image", withExtension: "jpg")), to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let route = AppRoute.share(.mediaFiles(roomID: "1", mediaFiles: [.init(url: file, suggestedName: nil)]))
+        let actions = PassthroughSubject<WitlyAssistantAction, Never>()
+        actions
+            .sink { [roomFlowCoordinator] _ in roomFlowCoordinator?.handleAppRoute(route, animated: true) }
+            .store(in: &cancellables)
+        // Returns once the chat has it.
+        await WitlySendAtOnce.send(file, to: "1", through: actions)
+        
+        #expect(navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator)
+        #expect(navigationStackCoordinator.sheetCoordinator == nil)
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 1)
+        
+        // The same file any other way: Element's preview asks.
+        try await processExpectingSheet(route: route)
+        #expect(navigationStackCoordinator.sheetCoordinator is MediaUploadPreviewScreenCoordinator)
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 1)
     }
     
     @Test

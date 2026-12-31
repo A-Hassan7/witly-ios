@@ -47,7 +47,7 @@ struct WitlyDeliveryContainer: View {
         VStack(spacing: 4) {
             if let creation = store.delivery(in: viewModel.roomID) {
                 VStack(spacing: 4) {
-                    WitlyCreationCard(creation: creation, store: store, isBusy: handler.isBusy, isAnimated: sheet == nil,
+                    WitlyCreationCard(creation: creation, store: store, isBusy: handler.isBusy(with: creation), isAnimated: sheet == nil,
                                       onOpen: { sheet = .creation(creation.id) },
                                       onSend: { handler.send(creation, to: viewModel.roomID) },
                                       onCancel: { handler.cancel(creation) },
@@ -168,7 +168,8 @@ struct WitlyFinishedSheet: View {
     }
     
     private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
-        VStack(spacing: 0) {
+        let goal = handler.goal(of: creation, insteadOf: destination)
+        return VStack(spacing: 0) {
             Text(assistant.creations.name(of: creation.kind))
                 .font(WitlyTokens.Fonts.dialogTitle)
                 .foregroundStyle(WitlyTokens.ink)
@@ -186,18 +187,20 @@ struct WitlyFinishedSheet: View {
                 WitlyCreationFoot(expiresAt: result.expiresAt)
                     .padding(.top, 10)
             }
-            WitlyMainButton(title: destination.sendTitle, isBusy: handler.isBusy) { handler.send(creation, to: destination.namedRoomID) }
+            WitlyMainButton(title: goal.sendTitle, isBusy: handler.isBusy(with: creation)) { handler.send(creation, to: goal) }
+                .accessibilityIdentifier("witly-creation-send")
                 .padding(.top, 14)
             WitlyCreationNote(creation: creation, handler: handler) { assistant.actions.send(.showCreation(id)) }
                 .padding(.top, 6)
-            if destination.offersAnotherChat {
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.send(creation, to: nil) }
+            if goal.offersAnotherChat {
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.choosingID = creation.id }
             }
             // Below each other when large text needs the room.
             let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
             layout { quietButtons(creation, destination: destination) }
         }
-        .disabled(handler.isBusy)
+        .disabled(handler.isBusy(with: creation))
+        .witlyChoosesChat(for: handler, assistant: assistant)
     }
     
     @ViewBuilder

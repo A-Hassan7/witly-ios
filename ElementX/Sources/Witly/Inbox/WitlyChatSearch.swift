@@ -32,7 +32,8 @@ final class WitlyChatSearch {
         }
     }
     
-    /// From the tap on, and a moment longer than the chat, as the system may only close or empty the field once it is gone.
+    /// From when it opens, also while it loads, and a moment longer than the chat, as the system may only close or empty the field once it
+    /// is gone.
     var isBehindChat: Bool {
         isChatOpen() || chatClosedAt.map { ContinuousClock.now - $0 < .seconds(1) } == true
     }
@@ -69,6 +70,9 @@ final class WitlyChatSearch {
         /// The x in the field was tapped: the words go, and the cursor stays.
         case startsOver
     }
+    
+    /// Of the page, whose field opens for half a second after the page.
+    @ObservationIgnored let motion = WitlyPageMotion()
     
     @ObservationIgnored private var fieldTouchedAt: ContinuousClock.Instant?
     @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
@@ -151,6 +155,15 @@ final class WitlyChatSearch {
                 }
                 endWhenLeft()
             }
+        }
+    }
+    
+    /// Opens a chat once the field stands. iOS 27.0 loses one that comes before that: the app has it open, but the page stays in front, and
+    /// then no other tap opens one either. Doesn't open it if the page was left meanwhile.
+    func open(_ action: @escaping () -> Void) {
+        motion.whenOver { [weak self] in
+            guard let self, isShown, !isLeft else { return }
+            action()
         }
     }
     
@@ -261,8 +274,16 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
         self.onCancel = onCancel
     }
     
+    /// What the page calls for a tap on a chat.
+    func open(_ roomID: String, onOpened: @escaping () -> Void) {
+        search.open { [onOpen] in
+            onOpen(roomID)
+            onOpened()
+        }
+    }
+    
     func toPresentable() -> AnyView {
-        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: onOpen, onAskWitly: onAskWitly, onCancel: onCancel))
+        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: open, onAskWitly: onAskWitly, onCancel: onCancel))
     }
 }
 
@@ -270,7 +291,7 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
 struct WitlyChatSearchScreen: View {
     @Bindable var search: WitlyChatSearch
     let mediaProvider: MediaProviderProtocol?
-    let onOpen: (_ roomID: String) -> Void
+    let onOpen: (_ roomID: String, _ onOpened: @escaping () -> Void) -> Void
     /// Opens Ask Witly with the words that no chat has in its name.
     let onAskWitly: (_ question: String) -> Void
     let onCancel: () -> Void
@@ -298,6 +319,7 @@ struct WitlyChatSearchScreen: View {
         .background(WitlyTokens.paper)
         .background { WitlySearchFieldObserver(onClose: fieldClosed) }
         .background { WitlySearchFieldTouches { search.isFieldTouched = $0 } }
+        .background { WitlyPageMotionView(motion: search.motion) }
         .searchable(text: $search.typed, placement: .toolbarPrincipal, prompt: UntranslatedL10n.screenWitlyInboxFindPrompt)
         .searchFocused($isFocused)
         .autocorrectionDisabled()
@@ -354,9 +376,10 @@ struct WitlyChatSearchScreen: View {
     
     private func open(_ roomID: String) {
         search.isFieldTouched = false
-        onOpen(roomID)
-        // After that, as the search would end without a chat to open.
-        isFocused = false
+        onOpen(roomID) {
+            // Only then, as the search would end without a chat to open.
+            isFocused = false
+        }
     }
 }
 
