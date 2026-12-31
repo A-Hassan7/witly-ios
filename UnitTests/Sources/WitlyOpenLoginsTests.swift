@@ -85,7 +85,7 @@ private actor FakeBridge: WitlyBridgeLoginAPI {
     }
 }
 
-private nonisolated enum Way: CaseIterable {
+nonisolated enum Way: CaseIterable {
     case startOver
     case skip
     case leavePage
