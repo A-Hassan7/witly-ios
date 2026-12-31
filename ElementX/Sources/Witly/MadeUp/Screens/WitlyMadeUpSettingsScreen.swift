@@ -17,7 +17,7 @@ final class WitlyMadeUpSettingsScreen: WitlyMadeUpAppScreen {
     }
 }
 
-/// Developer options as they are before signing in, so that "Flirting" shows without scrolling.
+/// Developer options as they are without somebody signed in, so that "Flirting" shows without scrolling.
 final class WitlyMadeUpDeveloperOptionsScreen: WitlyMadeUpScreen {
     override class var name: String {
         "developer-options"

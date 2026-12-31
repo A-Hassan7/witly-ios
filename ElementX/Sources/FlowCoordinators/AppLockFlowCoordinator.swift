@@ -222,7 +222,8 @@ class AppLockFlowCoordinator: CoordinatorProtocol {
     
     /// Displays the unlock flow with the app's placeholder view to hide obscure the view hierarchy in the app switcher.
     private func showPlaceholder() {
-        navigationCoordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: appSettings.hideBrandChrome, hideGradientBackground: false), animated: false)
+        // WITLY SEAM (lock page): the empty page of the app's start, in place of Element's logo.
+        navigationCoordinator.setRootCoordinator(SplashScreenCoordinator(), animated: false)
         actionsSubject.send(.lockApp)
     }
     
