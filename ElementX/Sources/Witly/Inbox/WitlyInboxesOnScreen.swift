@@ -83,7 +83,7 @@ final class WitlyInboxesOnScreen {
     }
 }
 
-/// Where an inbox, or the name of an open chat, is in the window.
+/// Where an inbox, the name of an open chat, or the title of You or Ask Witly is in the window.
 final class WitlyInboxPlace {
     weak var view: UIView?
     /// Something in the page of the chat itself. After another page has opened over the chat, iOS can keep the name in the top bar's
@@ -139,7 +139,9 @@ final class WitlyInboxPlace {
         guard let view, let window = view.window, let root = window.rootViewController else { return false }
         let frame = view.convert(view.bounds, to: window)
         return Self.pages(over: root).contains { page in
-            guard Self.isPage(page), let pageView = page.viewIfLoaded, pageView.window === window else { return false }
+            guard Self.isPage(page), let pageView = page.viewIfLoaded, pageView.window === window,
+                  // You can be a sheet itself.
+                  !view.isDescendant(of: pageView) else { return false }
             return pageView.convert(pageView.bounds, to: window).contains(CGPoint(x: frame.midX, y: frame.midY))
         }
     }
