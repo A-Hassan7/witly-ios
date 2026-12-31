@@ -6,7 +6,7 @@
 import XCTest
 
 /// "Photos and files" of a chat on made-up data: a tap opens an item, and a hold only its details. `WitlySlowScrollUITests` scrolls
-/// the page slowly. Run it on an iPhone.
+/// the page slowly from a photo and a file, and this from a voice message. Run it on an iPhone.
 @MainActor
 final class WitlyChatMediaUITests: XCTestCase {
     func testHoldingAPhoto() {
@@ -37,6 +37,98 @@ final class WitlyChatMediaUITests: XCTestCase {
         }
     }
     
+    // MARK: - A voice message
+    
+    /// The parts of Element's player. VoiceOver has it as one, so they are found by their place.
+    private enum Part: String, CaseIterable {
+        case play, speed, length, wave
+        
+        @MainActor func place(on voice: XCUIElement) -> XCUICoordinate {
+            let (x, y): (CGFloat, CGFloat) = switch self {
+            case .play: (20, 0.5)
+            case .speed: (67, 0.25)
+            case .length: (67, 0.8)
+            case .wave: (180, 0.5)
+            }
+            return voice.coordinate(withNormalizedOffset: .init(dx: 0, dy: y)).withOffset(.init(dx: x, dy: 0))
+        }
+    }
+    
+    /// Its details open, and it looks as before: no other speed, no other place in it, and it doesn't play.
+    func testHoldingAVoiceMessage() {
+        for part in Part.allCases {
+            for duration in [1, 2.5] {
+                let app = open("chatFiles")
+                let voice = findVoiceMessage(in: app)
+                let before = look(of: voice)
+                part.place(on: voice).press(forDuration: duration)
+                let details = detailsBar(in: app)
+                XCTAssertTrue(details.waitForExistence(timeout: 5), "Holding the \(part) for \(duration) seconds didn't open the details")
+                Thread.sleep(forTimeInterval: 1.5)
+                attach(app, "Voice-Hold-\(part)-\(duration)")
+                close(details, in: app)
+                XCTAssertTrue(becomesTrue { voice.isHittable })
+                // A message that loads shows it after two seconds.
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssertTrue(becomesTrue { self.look(of: voice) == before }, "Holding the \(part) for \(duration) seconds also tapped it")
+            }
+        }
+    }
+    
+    /// Four taps, so that it ends with the speed from before.
+    func testTappingTheSpeed() {
+        let app = open("chatFiles")
+        let voice = findVoiceMessage(in: app)
+        let first = look(of: voice)
+        var last = first
+        for _ in 0..<4 {
+            Part.speed.place(on: voice).tap()
+            XCTAssertTrue(becomesTrue { self.look(of: voice) != last }, "A tap has to change the speed")
+            last = look(of: voice)
+        }
+        attach(app, "Voice-Speed")
+        XCTAssertEqual(last, first)
+        XCTAssertFalse(detailsBar(in: app).exists)
+    }
+    
+    /// The made-up message never comes, so its button shows that it loads.
+    func testTappingPlay() {
+        let app = open("chatFiles")
+        let voice = findVoiceMessage(in: app)
+        let before = look(of: voice)
+        Part.play.place(on: voice).tap()
+        XCTAssertTrue(becomesTrue { self.look(of: voice) != before }, "A tap has to play it")
+        attach(app, "Voice-Play")
+        XCTAssertFalse(detailsBar(in: app).exists)
+    }
+    
+    /// Longer than it takes to hold it. The page is short here and bounces back.
+    func testScrollingSlowlyFromAVoiceMessage() {
+        for part in Part.allCases {
+            let app = open("chatFiles")
+            let voice = findVoiceMessage(in: app)
+            let before = look(of: voice)
+            let start = part.place(on: voice)
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -60)), withVelocity: 40, thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 3)
+            attach(app, "Voice-Scroll-\(part)")
+            XCTAssertFalse(detailsBar(in: app).exists, "Scrolling from the \(part) opened the details")
+            XCTAssertTrue(becomesTrue { self.look(of: voice) == before }, "Scrolling from the \(part) also tapped it")
+        }
+    }
+    
+    private func findVoiceMessage(in app: XCUIApplication) -> XCUIElement {
+        let voice = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Voice message")).firstMatch
+        XCTAssertTrue(voice.waitForExistence(timeout: 20))
+        // Until the page stands.
+        Thread.sleep(forTimeInterval: 1.5)
+        return voice
+    }
+    
+    private func look(of voice: XCUIElement) -> Data {
+        voice.screenshot().pngRepresentation
+    }
+    
     // MARK: - Helpers
     
     private func checkHold(_ screen: String, on title: String, for duration: TimeInterval) {
@@ -50,15 +142,19 @@ final class WitlyChatMediaUITests: XCTestCase {
         attach(app, "\(screen)-Hold-\(duration)")
         XCTAssertTrue(details.exists)
         
-        details.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.98)))
-        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+        close(details, in: app)
         XCTAssertTrue(becomesTrue { item.isHittable }, "The page has to be there again, and not \(title) in full")
         
         // The next finger counts again.
         item.tap()
         XCTAssertTrue(becomesTrue { !(item.exists && item.isHittable) }, "\(title) did nothing after it was held")
         XCTAssertFalse(details.exists)
+    }
+    
+    private func close(_ details: XCUIElement, in app: XCUIApplication) {
+        details.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
     }
     
     private func detailsBar(in app: XCUIApplication) -> XCUIElement {

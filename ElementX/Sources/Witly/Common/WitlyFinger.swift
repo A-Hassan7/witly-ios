@@ -15,10 +15,13 @@ final class WitlyFinger {
     /// How long a press can come after the finger has lifted. Later ones have nothing to do with it, such as one from a keyboard.
     static let time: Duration = .milliseconds(300)
     
-    private var start: CGFloat?
+    private var start: CGPoint?
     private var hasMoved = false
+    private var hasMovedSideways = false
     private var hasHeld = false
     private var liftedAt: ContinuousClock.Instant?
+    private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
+    private var touchedArea: WitlyHoldArea.AreaView?
     
     /// Up or down, also if it came back.
     func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
@@ -31,14 +34,14 @@ final class WitlyFinger {
     }
     
     /// Asked once a button was pressed for long enough.
-    /// - Returns: whether the finger holds it. Not if it scrolled, and only once until it lifts.
+    /// - Returns: whether the finger holds it. Not if it moved, and only once until it lifts.
     func holds() -> Bool {
-        guard start != nil, !hasMoved, !hasHeld else { return false }
+        guard start != nil, !hasMoved, !hasMovedSideways, !hasHeld else { return false }
         hasHeld = true
         return true
     }
     
-    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton`.
+    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`.
     func pressing(_ action: @escaping () -> Void) -> () -> Void {
         {
             guard !self.isScrolling(), !self.isHolding() else { return }
@@ -46,21 +49,40 @@ final class WitlyFinger {
         }
     }
     
-    func touched(at y: CGFloat) {
-        start = y
+    func touched(at y: CGFloat, x: CGFloat = 0) {
+        start = .init(x: x, y: y)
         hasMoved = false
+        hasMovedSideways = false
         hasHeld = false
         liftedAt = nil
     }
     
-    func moved(to y: CGFloat) {
-        guard let start, abs(y - start) > Self.slack else { return }
-        hasMoved = true
+    func moved(to y: CGFloat, x: CGFloat = 0) {
+        guard let start else { return }
+        if abs(y - start.y) > Self.slack {
+            hasMoved = true
+        }
+        if abs(x - start.x) > Self.slack {
+            hasMovedSideways = true
+        }
     }
     
     func lifted(at now: ContinuousClock.Instant = .now) {
         start = nil
         liftedAt = now
+        touchedArea?.lifted()
+        touchedArea = nil
+    }
+    
+    fileprivate func add(_ area: WitlyHoldArea.AreaView) {
+        areas.add(area)
+    }
+    
+    fileprivate func touched(_ touch: UITouch) {
+        let point = touch.location(in: nil)
+        touched(at: point.y, x: point.x)
+        touchedArea = areas.allObjects.first { $0.contains(touch) }
+        touchedArea?.touched(by: self)
     }
     
     private func isRecent(at now: ContinuousClock.Instant) -> Bool {
@@ -103,12 +125,13 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             guard touch == nil, let first = touches.first else { return }
             touch = first
-            finger?.touched(at: first.location(in: nil).y)
+            finger?.touched(first)
         }
         
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
             guard let touch, touches.contains(touch) else { return }
-            finger?.moved(to: touch.location(in: nil).y)
+            let point = touch.location(in: nil)
+            finger?.moved(to: point.y, x: point.x)
         }
         
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -144,6 +167,63 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
             guard touch != nil else { return }
             touch = nil
             finger?.lifted()
+        }
+    }
+}
+
+/// In the background of something with buttons inside that are Element's: a finger that rests anywhere on it holds it, also on these.
+/// Give each of them `pressing` of the same finger as its action, or it is also pressed when the finger lifts. For a single button
+/// there is `WitlyHoldButton`.
+struct WitlyHoldArea: UIViewRepresentable {
+    let finger: WitlyFinger
+    let onHold: () -> Void
+    
+    func makeUIView(context: Context) -> AreaView {
+        AreaView()
+    }
+    
+    func updateUIView(_ view: AreaView, context: Context) {
+        view.onHold = onHold
+        view.watch(finger)
+    }
+    
+    final class AreaView: UIView {
+        var onHold: () -> Void = { }
+        private(set) var hold: Task<Void, Never>?
+        
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+        
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("Not from a storyboard")
+        }
+        
+        func watch(_ finger: WitlyFinger) {
+            finger.add(self)
+        }
+        
+        /// Not what lies over the list, such as a bar or another page, and not a finger that stops the list.
+        func contains(_ touch: UITouch) -> Bool {
+            guard window != nil, bounds.contains(touch.location(in: self)) else { return false }
+            guard let list = sequence(first: self as UIView, next: \.superview).first(where: { $0 is UIScrollView }) as? UIScrollView else { return true }
+            return !list.isDecelerating && touch.view?.isDescendant(of: list) == true
+        }
+        
+        func touched(by finger: WitlyFinger) {
+            hold?.cancel()
+            hold = Task { [weak self] in
+                try? await Task.sleep(for: WitlyChatSwipe.holdTime)
+                guard !Task.isCancelled, let self, window != nil, finger.holds() else { return }
+                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                onHold()
+            }
+        }
+        
+        func lifted() {
+            hold?.cancel()
         }
     }
 }
