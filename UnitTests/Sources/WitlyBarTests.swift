@@ -1389,6 +1389,10 @@ extension WitlyBarTests {
         app.tabs.selectedTab = .search
         let search = try app.search()
         try await waitUntil { search.isShown }
+        // Once the field stands, so that the chat wouldn't wait for it until the search has ended.
+        await withCheckedContinuation { continuation in
+            search.motion.whenOver { continuation.resume() }
+        }
         app.tabs.selectedTab = .chats
         // The search ends a moment after its tab was left.
         #expect(search.isLeft)
