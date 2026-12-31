@@ -1985,8 +1985,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_title") }
     /// Cancel creation
     internal static var screenWitlyCreationsCancel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel") }
-    /// Keep going
-    internal static var screenWitlyCreationsCancelKeep: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_keep") }
     /// This attempt still counts towards the daily limit.
     internal static var screenWitlyCreationsCancelMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_message") }
     /// Cancel creation?
@@ -2553,9 +2551,17 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPlatformsNotConnected: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_not_connected") }
     /// Remove from Witly
     internal static var screenWitlyPlatformsRemove: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove") }
+    /// Remove %1$@
+    internal static func screenWitlyPlatformsRemoveConfirm(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_confirm", String(describing: p1))
+    }
     /// Older chats may disappear from Witly. Your %1$@ account stays as it is.
     internal static func screenWitlyPlatformsRemoveFoot(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_foot", String(describing: p1))
+    }
+    /// Remove %1$@?
+    internal static func screenWitlyPlatformsRemoveQuestion(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_question", String(describing: p1))
     }
     /// Stopped
     internal static var screenWitlyPlatformsStopped: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_stopped") }
