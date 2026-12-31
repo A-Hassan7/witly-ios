@@ -59,7 +59,14 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
             }
             
             if dynamicTypeSize < .accessibility1 {
-                standardLayout
+                // WITLY SEAM (sheet height): only a background needs to know the scroll view. Two more view controllers stand around it for that,
+                // which are laid out with every step of a pull at a sheet.
+                if background == nil {
+                    standardLayout
+                } else {
+                    standardLayout
+                        .introspect(.scrollView, on: .supportedVersions, customize: updateBackgroundVisibility)
+                }
             } else {
                 accessibilityLayout
             }
@@ -95,7 +102,6 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                 .background(bottomContentBackgroundStyle ?? AnyShapeStyle(Color.clear))
             }
         }
-        .introspect(.scrollView, on: .supportedVersions, customize: updateBackgroundVisibility)
     }
     
     /// A continuously scrolling layout used for accessibility font sizes.
