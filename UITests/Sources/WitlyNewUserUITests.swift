@@ -53,6 +53,24 @@ final class WitlyNewUserUITests: XCTestCase {
         XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
     }
     
+    /// The account is gone completely, and its chats are still there.
+    func testAnAccountThatIsGoneStoppedOnBothPages() {
+        for appearance in Appearance.allCases {
+            var app = launch("boardSignedOut", appearance)
+            XCTAssertTrue(tile("connectedApps", saying: "WhatsApp stopped", in: app).waitForExistence(timeout: 20))
+            let reconnect = app.buttons["witly-board-needs"].firstMatch
+            XCTAssertTrue(reconnect.exists)
+            XCTAssertTrue(reconnect.label.contains("Reconnect WhatsApp"), reconnect.label)
+            attach(app, "boardSignedOut", appearance)
+            
+            app = launch("inbox_signed_out", appearance)
+            let stopped = app.buttons["witly-inbox-stopped"].firstMatch
+            XCTAssertTrue(stopped.waitForExistence(timeout: 20))
+            XCTAssertTrue(stopped.label.contains("WhatsApp stopped"), stopped.label)
+            attach(app, "inbox_signed_out", appearance)
+        }
+    }
+    
     func testChatsWithOnlyStoppedAppsOffersToReconnect() {
         for appearance in Appearance.allCases {
             let app = launch("inbox_stopped_three", appearance)
@@ -79,6 +97,8 @@ final class WitlyNewUserUITests: XCTestCase {
             let app = launch("logOutCodeChecked", appearance)
             let logOut = app.buttons["Log out"].firstMatch
             XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Your recovery code is ready"].exists)
+            XCTAssertTrue(app.staticTexts["You’ll need it to open your old messages when you sign in again."].exists)
             attach(app, "logOutCodeChecked", appearance)
             
             logOut.tap()

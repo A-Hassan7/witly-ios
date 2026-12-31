@@ -370,6 +370,17 @@ final class WitlyMadeUpInboxStoppedScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+/// The account of WhatsApp is gone completely, and its chats are still there.
+final class WitlyMadeUpInboxSignedOutScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_signed_out"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .signedOut]
+    }
+}
+
 final class WitlyMadeUpInboxTwoStoppedScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_stopped_two"
@@ -712,6 +723,7 @@ private struct WitlyMadeUpInboxView: View {
     
     @State private var viewModel: HomeScreenViewModel
     private let index: WitlyPlatformIndex
+    private let appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>
     private let listUpdates: AnyPublisher<Void, Never>
     private let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     private let requests: WitlyRequests
@@ -744,6 +756,7 @@ private struct WitlyMadeUpInboxView: View {
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(listsWaiting ? summaries : chats.map(\.summary))
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
+        appsWithChats = clientProxy.witlyAppsWithChats
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
         requests = WitlyMadeUp.requests(in: summaries, later: waitingLater.map { $0 + chats.map(\.summary) })
         newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher, requestIDs: requests.$requestIDs)
@@ -783,6 +796,7 @@ private struct WitlyMadeUpInboxView: View {
         ElementNavigationStack {
             WitlyInboxScreen(context: viewModel.context,
                              platformIndex: index.snapshotPublisher,
+                             appsWithChats: appsWithChats,
                              listUpdates: listUpdates,
                              newsUpdates: newsUpdates,
                              requests: requests,
