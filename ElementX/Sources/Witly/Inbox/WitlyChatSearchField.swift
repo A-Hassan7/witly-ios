@@ -8,6 +8,8 @@ import SwiftUI
 
 /// The field for a chat's name, on Find a chat and, before iOS 26, in Chats.
 struct WitlyChatSearchField: View {
+    @Environment(\.witlyAccent) private var accent
+    
     @Binding var text: String
     let prompt: String
     @FocusState.Binding var isFocused: Bool
@@ -22,6 +24,7 @@ struct WitlyChatSearchField: View {
             }
             .font(WitlyTokens.Fonts.body)
             .foregroundStyle(WitlyTokens.ink)
+            .tint(accent.text)
             .focused($isFocused)
             .autocorrectionDisabled()
             .submitLabel(.search)
@@ -43,6 +46,7 @@ struct WitlyChatSearchField: View {
         .padding(.leading, 14)
         .padding(.trailing, text.isEmpty ? 14 : 0)
         .background(WitlyTokens.field, in: .capsule)
+        .witlyFieldMark(isInUse: isFocused, in: .capsule)
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
     }

@@ -194,11 +194,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
         }
         .background(isEnabled ? WitlyTokens.Chat.field : WitlyTokens.soft, in: shape)
         .clipShape(WitlyChatFieldClip(cornerRadius: WitlyTokens.tapSize / 2, hasMascot: hasMascot))
-        .overlay {
-            if card.isFieldFocused {
-                shape.stroke(accent.text, lineWidth: 2)
-            }
-        }
+        .witlyFieldMark(isInUse: card.isFieldFocused, in: shape)
     }
     
     /// A single word gets smaller until it fits, as it must not be broken. A longer hint takes the lines it needs.

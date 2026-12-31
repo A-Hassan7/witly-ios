@@ -192,6 +192,7 @@ private struct WitlyDubHint: View {
                 .accessibilityHidden(true)
         }
         .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 24)))
+        .witlyFieldMark(isInUse: isFocused, in: .rect(cornerRadius: 24))
         .onAppear { isFocused = true }
         .onChange(of: isFocused) { card.isRowHintFocused = isFocused && card.row == .hint }
     }

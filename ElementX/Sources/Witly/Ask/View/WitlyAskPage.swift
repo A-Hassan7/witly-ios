@@ -718,11 +718,7 @@ private struct WitlyAskField: View {
             .padding(.trailing, 13)
             .frame(minHeight: WitlyTokens.tapSize)
             .background(WitlyTokens.field, in: field)
-            .overlay {
-                if isFocused.wrappedValue {
-                    field.stroke(accent.text, lineWidth: 2)
-                }
-            }
+            .witlyFieldMark(isInUse: isFocused.wrappedValue, in: field)
             // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,
             // below the field.
             .geometryGroup()
