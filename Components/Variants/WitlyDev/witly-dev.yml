@@ -16,10 +16,6 @@ settings:
 
 targets:
   ElementX:
-    # A file of its own, which isn't committed, so that generating Witly Dev never changes the normal app's.
-    info:
-      path: Info.plist
-      # TEST ONLY, never merge: without "voip", INStartCallIntent and the sentences that name calls, as the normal app.
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: WitlyDevAppIcon

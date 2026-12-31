@@ -32,7 +32,6 @@ build
 
 ## Project specific
 WitlyDev.xcodeproj
-Components/Variants/WitlyDev/Info.plist
 test_output
 
 # Only commit Pkl packages (there may be other caches in here).

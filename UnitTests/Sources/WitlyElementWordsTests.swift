@@ -148,7 +148,7 @@ struct WitlyElementWordsTests {
     // MARK: What iOS asks
     
     /// Approved by the owner, word for word, and in English in every language until they are translated. No language has the
-    /// two for calls in a file of its own, as Witly Dev has others: iOS then takes the one of the app.
+    /// two for the microphone and the camera in a file of its own: iOS then takes the one of the app.
     @Test(arguments: [("NSPhotoLibraryUsageDescription", "See your recent photos when you tap + in a chat. Only the ones you pick get sent.", true),
                       ("NSMicrophoneUsageDescription", "Lets you record voice messages and film videos with sound.", false),
                       ("NSCameraUsageDescription", "Lets you take photos and videos to send, and pictures for your profile and groups.", false),
