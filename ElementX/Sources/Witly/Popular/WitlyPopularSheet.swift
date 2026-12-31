@@ -575,31 +575,19 @@ private struct WitlyPopularItemPage: View {
     private var button: some View {
         if let sendTitle {
             if problem?.canTryAgain == true, !isLoaded, item.fileToSend != nil {
-                mainButton(L10n.actionTryAgain) {
+                WitlyMainButton(title: L10n.actionTryAgain) {
                     problem = nil
                     attempts += 1
                 }
             } else {
-                mainButton(sendTitle, action: confirm)
+                WitlyMainButton(title: sendTitle, isBusy: isBusy, action: confirm)
                     .disabled(!isLoaded || isBusy)
                     .accessibilityIdentifier("witly-popular-send")
             }
         } else {
-            mainButton(UntranslatedL10n.screenWitlyPopularReport, action: confirm)
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyPopularReport, isBusy: isBusy, action: confirm)
                 .disabled(isBusy)
         }
-    }
-    
-    private func mainButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if isBusy {
-                    ProgressView()
-                }
-                Text(title)
-            }
-        }
-        .buttonStyle(WitlyPopularMainButtonStyle())
     }
     
     private func confirm() {
@@ -619,27 +607,6 @@ private struct WitlyPopularItemPage: View {
 }
 
 // MARK: - Parts
-
-/// As high as Make's button. `WitlyMainButtonStyle` is lower, and an inactive one couldn't be seen on this sheet in dark.
-private struct WitlyPopularMainButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.witlyAccent) private var accent
-    
-    func makeBody(configuration: Configuration) -> some View {
-        let text = isEnabled ? accent.onFill : WitlyTokens.muted
-        configuration.label
-            .font(WitlyTokens.Fonts.bodyStrong)
-            .foregroundStyle(text)
-            .tint(text)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, minHeight: 53)
-            .background(isEnabled ? AnyShapeStyle(accent.fill) : AnyShapeStyle(WitlyPopularWell()), in: .rect(cornerRadius: 27))
-            .contentShape(.rect(cornerRadius: 27))
-            .opacity(configuration.isPressed ? 0.68 : 1)
-    }
-}
 
 /// The round × at the top right.
 private struct WitlyPopularCloseButton: View {
@@ -735,15 +702,18 @@ extension WitlyPopularMessage.Content {
         case .failed(let error):
             self.init(error: error, hasButton: true)
             button = error.canTryAgain ? .tryAgain : nil
-            mascot = isAlone ? WitlyMascotState.none : nil
+            mascot = isAlone ? (error == .noConnection ? .off : WitlyMascotState.none) : nil
         }
     }
     
     /// - Parameter hasButton: whether there is a "Try again" for it. Then the words don't say it too.
     init(error: WitlyKlipyError, hasButton: Bool) {
-        if error == .limitReached {
+        switch error {
+        case .limitReached:
             self.init(title: UntranslatedL10n.screenWitlyPopularLimitTitle, message: UntranslatedL10n.screenWitlyPopularLimitMessage)
-        } else {
+        case .noConnection where hasButton:
+            self.init(title: UntranslatedL10n.screenWitlyCreateSheetNoSignal)
+        case .noConnection, .failed, .unavailable:
             self.init(title: hasButton ? UntranslatedL10n.screenWitlyPopularFailed : UntranslatedL10n.screenWitlyInboxActionFailed)
         }
     }

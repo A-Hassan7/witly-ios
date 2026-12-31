@@ -223,9 +223,9 @@ struct WitlyPopularTests {
         #expect(shown?.button == (isSearch ? .clearSearch : nil))
     }
     
-    @Test("Every failure has the same words, except for the limit, and Try again is there only where it can help", arguments: [
+    @Test("Without a connection it says so, all other failures but the limit have the same words, and Try again is there only where it can help", arguments: [
         (WitlyKlipyError.failed, "That didn’t work", true),
-        (.noConnection, "That didn’t work", true),
+        (.noConnection, "No signal", true),
         (.unavailable, "That didn’t work", false),
         (.limitReached, "Limit reached", false)
     ])
@@ -238,7 +238,12 @@ struct WitlyPopularTests {
         #expect(shown?.title == title)
         #expect(shown?.message == (error == .limitReached ? "Try KLIPY again later." : nil))
         #expect(shown?.button == (canTryAgain ? .tryAgain : nil))
-        #expect(shown?.mascot == WitlyMascotState.none)
+        #expect(shown?.mascot == (error == .noConnection ? .off : WitlyMascotState.none))
+    }
+    
+    @Test("When sending fails one line says so, as the button is still the one that sends", arguments: [WitlyKlipyError.failed, .noConnection])
+    func sendingFailedMessage(error: WitlyKlipyError) {
+        #expect(WitlyPopularMessage.Content(error: error, hasButton: false) == .init(title: "That didn’t work. Try again."))
     }
     
     @Test("Below results that stay there is no mascot, and results by themselves need no words")

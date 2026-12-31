@@ -98,7 +98,7 @@ final class WitlyPopularUITests: XCTestCase {
     
     func testWhatItSaysWithoutResults() {
         for (screen, title) in [("popular-searching", "Searching…"), ("popular-nothing", "Nothing found"), ("popular-limit", "Limit reached"),
-                                ("popular-failed", "That didn’t work"), ("popular-offline", "That didn’t work")] {
+                                ("popular-failed", "That didn’t work"), ("popular-offline", "No signal")] {
             let app = open(screen)
             XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
             XCTAssertTrue(app.textFields["witly-popular-field"].exists)

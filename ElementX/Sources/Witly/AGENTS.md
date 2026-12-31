@@ -346,7 +346,7 @@ There is one per signed-in user, in `WitlyAssistant.popular`. What KLIPY gets, a
 - **The key** comes from our server (`GET /klipy`), once per start and again when KLIPY refuses it (a `404`). It stays in memory. The session has no
   cache and no cookies.
 - **It throws one of four `WitlyKlipyError`s:** `.unavailable` (switched off, or the key was refused and our server has no other: KLIPY isn't asked
-  again until the next start, so hide everything that needs it), `.limitReached`, `.noConnection` and `.failed`. The last two are worth another try. The page says "That didn’t work" for all but the limit. Nothing found is an empty page.
+  again until the next start, so hide everything that needs it), `.limitReached`, `.noConnection` and `.failed`. The last two are worth another try. The page says "No signal" for `.noConnection`, "Limit reached" for the limit and "That didn’t work" for the others. When sending fails the picture stays, with "That didn’t work. Try again." above the same button. Nothing found is an empty page.
 - **Never log a KLIPY address, a search word or an error from `URLSession`:** the address holds the key and the words, and the error holds the
   address. The log says only `klipy: 200 for gifs/search`. The addresses of pictures aren't logged either.
 - **Every call has the filter our server gave.** Without one KLIPY isn't asked. `customer_id` is never sent, and advertisements are left out.
@@ -367,8 +367,7 @@ screens and tests give it a search.
   its top and bottom can be cut off. The page after a tap shows it whole.
 - **It opens low**, with four whole rows, and goes up to its full height for a search, when the cursor is in the field, or with its own handle, "Expand" and
   "Collapse" for VoiceOver. On a phone lower than 716, on its side and from the largest usual text size it has only the full height (`isAlwaysFull`).
-- **In dark the sheet has the lighter `WitlyTokens.input`**, and what lies in it takes `WitlyPopularWell`. `WitlyMainButton` can't be seen there while it is
-  inactive, so the page has a style of its own.
+- **In dark the sheet has the lighter `WitlyTokens.input`**, and what lies in it takes `WitlyPopularWell`. The main button is the shared `WitlyMainButton`.
 - **A GIF moves only while it can be seen**, and never with Reduce Motion.
 - **What is sent is what the preview shows** (`WitlyKlipyItem.fileToSend`): a GIF as a GIF file, never as an MP4, which Instagram's bridge refuses.
   The largest up to 5 MB, else the smallest below 20 MB, else a still. It is sent at once like a creation (§13), and KLIPY hears "shared"
