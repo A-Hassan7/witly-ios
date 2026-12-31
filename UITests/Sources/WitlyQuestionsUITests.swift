@@ -58,8 +58,8 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
     }
     
-    /// On a hardware keyboard. By itself iOS presses the red button for Return.
-    func testReturnAndEscapeTakeTheWayOut() {
+    /// On a hardware keyboard. By itself iOS presses the red button for Return. Escape is not checked: a test can't send it to the simulator.
+    func testReturnAndCommandFullStopTakeTheWayOut() {
         var app = launch("creation-page", settings: ["WITLY_END": "1"])
         checkKeys(in: app, after: "Delete", question: "Delete this for good?")
         
@@ -80,7 +80,7 @@ final class WitlyQuestionsUITests: XCTestCase {
     }
     
     /// Three buttons, and a group whose removal can be seen as it never ends.
-    func testReturnAndEscapeNeitherLogOutNorRemove() {
+    func testReturnAndCommandFullStopNeitherLogOutNorRemove() {
         var app = launch("logOut", settings: ["WITLY_LOOK": "1", "WITLY_BAR": "1", "WITLY_BOARD": "1", "WITLY_LOG_OUT": "noCode"])
         let account = app.buttons["witly-board-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 20))
@@ -268,7 +268,9 @@ final class WitlyQuestionsUITests: XCTestCase {
         return app
     }
     
-    private static let keys = [XCUIKeyboardKey.return, .escape]
+    /// `XCUIKeyboardKey.return` and `.escape` don't reach an alert in the simulator. A line break is Return. Nothing stands for Escape, so it isn't
+    /// checked here, only Command and full stop, which cancels too.
+    private static let keys: [(name: String, key: String, flags: XCUIElement.KeyModifierFlags)] = [("Return", "\n", []), ("Command and full stop", ".", .command)]
     
     /// Both keys close the question, and what it asks about is still there.
     private func checkKeys(in app: XCUIApplication, after button: String, question title: String, line: UInt = #line) {
@@ -279,14 +281,14 @@ final class WitlyQuestionsUITests: XCTestCase {
         for key in Self.keys {
             opener.tap()
             press(key, on: app.alerts[title].firstMatch, in: app, line: line)
-            XCTAssertTrue(opener.exists, "\(title) \(key == .return ? "Return" : "Escape") changes nothing.", line: line)
+            XCTAssertTrue(opener.exists, "\(title) \(key.name) changes nothing.", line: line)
         }
     }
     
-    private func press(_ key: XCUIKeyboardKey, on question: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
+    private func press(_ key: (name: String, key: String, flags: XCUIElement.KeyModifierFlags), on question: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         XCTAssertTrue(question.waitForExistence(timeout: 20), line: line)
-        app.typeKey(key, modifierFlags: [])
-        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "\(key == .return ? "Return" : "Escape") closes it.", line: line)
+        app.typeKey(key.key, modifierFlags: key.flags)
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "\(key.name) closes it.", line: line)
         // For what the red button would do.
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(app.alerts.firstMatch.exists, line: line)
