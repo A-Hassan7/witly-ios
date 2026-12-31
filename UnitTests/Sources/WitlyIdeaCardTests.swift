@@ -759,8 +759,15 @@ struct WitlyIdeaCardRoundTests {
     @Test("Holding the mascot opens its menu and asks for nothing")
     func holdMascot() {
         viewModel.fieldMascotHeld()
-        #expect(viewModel.isMascotMenuPresented)
+        #expect(viewModel.ideaCard?.isMenuShown == true)
+        #expect(!viewModel.isMascotMenuPresented, "only a tap without an idea opens that")
+        #expect(viewModel.fieldMascot == .read)
+        #expect(viewModel.fieldMascotLabel == "Put away")
         #expect(viewModel.state.phase == .idle)
+        
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.ideaCard?.isMenuShown == false, "a tap closes it, and opens nothing")
+        #expect(!viewModel.isMascotMenuPresented)
     }
     
     @Test("Asking for ideas without credits says so, and asks the server for nothing")

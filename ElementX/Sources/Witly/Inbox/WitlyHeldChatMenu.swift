@@ -6,116 +6,157 @@
 import Compound
 import SwiftUI
 
-/// The menu of a chat that is held, over the blurred list.
+/// A chat as it was when it was held.
+struct WitlyHeldChat: Identifiable {
+    let room: HomeScreenRoom
+    /// In the coordinates of the window. Nil if it has just left the list.
+    let frame: CGRect?
+    /// The screen behind the menu.
+    let background: UIImage?
+    
+    var id: String {
+        room.id
+    }
+}
+
+/// Where a held chat and its menu stand, from the top of the window. The chat stays where it was, unless the two don't fit there.
+nonisolated struct WitlyHeldChatPlace: Equatable {
+    static let gap: CGFloat = 8
+    /// The menu keeps this much, also below a chat that is very high with large text.
+    private static let leastMenuHeight: CGFloat = 132
+    
+    let rowY: CGFloat
+    let menuY: CGFloat
+    let maxRowHeight: CGFloat
+    let maxMenuHeight: CGFloat
+    /// Below a chat low on the screen there is no room.
+    let isMenuAbove: Bool
+    
+    /// - Parameters:
+    ///   - rowY: where the chat was. Nil for as high as it can be.
+    ///   - height: of the window.
+    ///   - top: what is not to be used there, as `bottom`.
+    init(rowY: CGFloat?, rowHeight: CGFloat, menuHeight: CGFloat, height: CGFloat, top: CGFloat, bottom: CGFloat) {
+        let start = top + 8
+        let end = height - max(bottom, 10)
+        maxRowHeight = max(0, end - start - Self.gap - Self.leastMenuHeight)
+        let row = min(rowHeight, maxRowHeight)
+        maxMenuHeight = max(0, end - start - Self.gap - row)
+        let menu = min(menuHeight, maxMenuHeight)
+        let pair = row + Self.gap + menu
+        
+        let rowY = rowY ?? start
+        isMenuAbove = rowY + pair > end && rowY > height / 2
+        let y = max(start, min(end - pair, isMenuAbove ? rowY - menu - Self.gap : rowY))
+        self.rowY = isMenuAbove ? y + menu + Self.gap : y
+        menuY = isMenuAbove ? y : y + row + Self.gap
+    }
+}
+
+/// The menu of a chat that is held, over the blurred list. The chat itself stays to be seen.
 struct WitlyHeldChatMenu: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    let room: HomeScreenRoom
+    let held: WitlyHeldChat
     let mediaProvider: MediaProviderProtocol?
     let canReport: Bool
+    let slide: WitlyMenuSlide
     let onAction: (WitlyChatAction) -> Void
     let onClose: () -> Void
     
     @State private var isShown = false
-    @State private var listHeight = CGFloat.infinity
-    @State private var groupHeight: CGFloat = 0
+    @State private var rowHeight: CGFloat = 74
+    /// Nil until it is measured.
+    @State private var menuHeight: CGFloat?
     
-    private var actions: [WitlyChatAction] {
-        WitlyChatAction.all(for: room, canReport: canReport)
+    private var items: [WitlyMenuItem<WitlyChatAction>] {
+        WitlyChatAction.all(for: held.room, canReport: canReport).map { .init(id: $0, icon: .compound(icon(of: $0)), title: $0.title, isDanger: $0.isDanger) }
     }
     
     var body: some View {
-        ZStack {
-            Button(action: onClose) { Color.clear.contentShape(.rect) }
-                .buttonStyle(.plain)
-                .ignoresSafeArea()
-                // VoiceOver has "Cancel".
-                .accessibilityHidden(true)
-            card
-                .padding(WitlyTokens.Space.screenEdge)
+        GeometryReader { geometry in
+            let insets = geometry.safeAreaInsets
+            let place = WitlyHeldChatPlace(rowY: held.frame?.minY, rowHeight: rowHeight, menuHeight: menuHeight ?? 0,
+                                           height: geometry.size.height + insets.top + insets.bottom, top: insets.top, bottom: insets.bottom)
+            // On an iPad the list is only a part of the screen.
+            let x = (held.frame.map { max(0, $0.minX - insets.leading) } ?? 0) + WitlyMenuMetrics.edge
+            let width = max(0, min(held.frame?.width ?? .infinity, geometry.size.width) - 2 * WitlyMenuMetrics.edge)
+            
+            ZStack(alignment: .topLeading) {
+                backdrop
+                row
+                    .frame(width: width)
+                    .frame(maxHeight: place.maxRowHeight, alignment: .top)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .clipShape(.rect(cornerRadius: 20))
+                    .shadow(color: .black.opacity(0.09), radius: 15, y: 12)
+                    .offset(x: x, y: place.rowY - insets.top)
+                menu(place)
+                    .frame(width: width, alignment: .leading)
+                    .offset(x: x, y: place.menuY - insets.top)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // Turned, or in another window: nothing is where it was.
+            .onChange(of: geometry.size.width) { onClose() }
         }
-        // Only these two, not the height of the list, which is known at the same time.
-        .animation(reduceMotion ? nil : WitlyTokens.Motion.sheet) { content in
-            content
-                .opacity(isShown || reduceMotion ? 1 : 0)
-                .offset(y: isShown || reduceMotion ? 0 : WitlyTokens.Motion.sheetOffset)
-        }
+        // Not for the keyboard of a search, which goes at the same time.
+        .ignoresSafeArea(.keyboard)
         .onAppear { isShown = true }
         .accessibilityAction(.escape, onClose)
-        .presentationBackground {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(WitlyTokens.scrim)
-                .ignoresSafeArea()
-        }
+        .presentationBackground { background }
     }
     
-    private var card: some View {
-        VStack(spacing: 4) {
-            // With large text only this scrolls.
-            ScrollView {
-                VStack(spacing: 10) {
-                    title
-                    group
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { groupHeight = $0 }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: listHeight)
-            // One and a half rows, as in "Show chats from". The line below the rows counts as one.
-            .witlyFadesWhereCut(height: groupHeight / CGFloat(actions.count + 1) * 1.5)
-            WitlyTextButton(title: L10n.actionCancel, action: onClose)
-        }
-        .padding([.top, .horizontal], 14)
-        .padding(.bottom, 6)
-        .frame(maxWidth: 420)
-        .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.dialog))
-        // It is no sheet, but with large text a row is so high that a finger can move a lot and still lift over it.
-        .witlySteadyButtons()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.heldChat)
+    private var backdrop: some View {
+        Button(action: onClose) { Color.clear.contentShape(.rect) }
+            .buttonStyle(.plain)
+            .ignoresSafeArea()
+            .accessibilityLabel(L10n.actionClose)
+            // After the menu.
+            .accessibilitySortPriority(-1)
     }
     
-    private var group: some View {
-        WitlyRowGroup(footer: UntranslatedL10n.screenWitlyInboxOnlyWitly) {
-            ForEach(actions, id: \.self) { action in
-                WitlyBoardRow(icon: .compound(icon(of: action)),
-                              title: action.title,
-                              note: action == .report ? UntranslatedL10n.screenWitlyInboxReportNote : nil,
-                              isDanger: action.isDanger,
-                              leads: action == .showInfo) { onAction(action) }
-            }
-        }
+    /// Only to be seen. VoiceOver says which chat the menu is for.
+    private var row: some View {
+        WitlyInboxRow(room: held.room, mediaProvider: mediaProvider, isHeld: true) { }
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(held.room.name)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.heldRow)
     }
     
-    private var title: some View {
-        HStack(spacing: 14) {
-            WitlyInboxPicture(room: room, mediaProvider: mediaProvider, size: 54, background: WitlyTokens.paper)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(room.name)
-                    .font(WitlyTokens.Fonts.bodyStrong)
-                    .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(2)
-                // An unknown app isn't named.
-                if let app = room.platform.displayName {
-                    Text(app)
-                        .font(WitlyTokens.Fonts.note)
-                        .foregroundStyle(WitlyTokens.muted)
-                }
+    private func menu(_ place: WitlyHeldChatPlace) -> some View {
+        WitlyMenuCard(items: items, slide: slide, maxHeight: place.maxMenuHeight, identifier: WitlyInboxA11yIdentifiers.heldChat,
+                      onChoose: onAction, onClose: onClose)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
+            // Only these, not the place, which is known at the same time.
+            .animation(reduceMotion ? nil : WitlyTokens.Motion.menu) { content in
+                content.modifier(WitlyMenuUnfolding(isOpen: isShown || reduceMotion, anchor: place.isMenuAbove ? .bottomLeading : .topLeading))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(menuHeight == nil ? 0 : 1)
+    }
+    
+    private var background: some View {
+        ZStack {
+            if let picture = held.background {
+                Image(uiImage: picture)
+                    .resizable()
+                    .blur(radius: 3, opaque: true)
+            } else {
+                Rectangle().fill(.ultraThinMaterial)
+            }
+            WitlyTokens.scrim
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
     
     private func icon(of action: WitlyChatAction) -> KeyPath<CompoundIcons, Image> {
         switch action {
-        case .markAsRead: \.markAsRead
-        case .markAsUnread: \.markAsUnread
+        case .markAsRead: \.check
+        case .markAsUnread: \.chat
         case .favourite(true): \.favourite
         case .favourite(false): \.favouriteSolid
         case .mute(true): \.notificationsOff

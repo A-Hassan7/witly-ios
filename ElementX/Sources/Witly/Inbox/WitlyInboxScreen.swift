@@ -35,6 +35,7 @@ enum WitlyInboxA11yIdentifiers {
     static let swipeFavourite = "witly-inbox-swipe_favourite"
     static let swipeMute = "witly-inbox-swipe_mute"
     static let heldChat = "witly-inbox-held_chat"
+    static let heldRow = "witly-inbox-held_row"
 }
 
 /// For pictures: what a finger would have opened, and on which chat.
@@ -94,7 +95,11 @@ struct WitlyInboxScreen: View {
     @State private var place = WitlyInboxPlace()
     @State private var searchAnswer = WitlyChatSearchAnswer()
     @State private var swipe = WitlyChatSwipe()
-    @State private var heldChat: HomeScreenRoom?
+    /// The chats are looked up here, and the rows of the menu in `menuSlide`.
+    @State private var places = WitlyMenuPlaces()
+    @State private var finger = WitlyFinger()
+    @State private var menuSlide = WitlyMenuSlide()
+    @State private var heldChat: WitlyHeldChat?
     @State private var hasShownOpened = false
     /// Chosen in the menu of a held chat. It waits until the menu is gone, as some of it opens a page.
     @State private var chosen: (action: WitlyChatAction, roomID: String)?
@@ -138,7 +143,8 @@ struct WitlyInboxScreen: View {
     var body: some View {
         list
             .scrollDismissesKeyboard(.immediately)
-            .scrollDisabled(isLoading)
+            // The finger that holds a chat goes on to the menu.
+            .scrollDisabled(isLoading || heldChat != nil)
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
             .animation(.none, value: requests.requestIDs)
@@ -155,6 +161,7 @@ struct WitlyInboxScreen: View {
                 .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
             .background { WitlyInboxPlaceView(place: place) }
+            .background { WitlyFingerMoveWatch(finger: finger) }
             .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
@@ -166,9 +173,12 @@ struct WitlyInboxScreen: View {
                     isAppsMenuShown = false
                 }
             }
-            .fullScreenCover(item: $heldChat, onDismiss: actOnChosen) { room in
-                WitlyHeldChatMenu(room: room, mediaProvider: context.mediaProvider, canReport: context.viewState.reportRoomEnabled) { action in
-                    chosen = (action, room.id)
+            .fullScreenCover(item: $heldChat, onDismiss: actOnChosen) { held in
+                WitlyHeldChatMenu(held: held, mediaProvider: context.mediaProvider, canReport: context.viewState.reportRoomEnabled,
+                                  slide: menuSlide) { action in
+                    // Only the first: the menu can still be tapped while it goes.
+                    guard chosen == nil, heldChat != nil else { return }
+                    chosen = (action, held.id)
                     hold(nil)
                 } onClose: {
                     hold(nil)
@@ -340,7 +350,7 @@ struct WitlyInboxScreen: View {
                 Group {
                     // As drawn, a chat that was found can only be opened.
                     if room.type == .room, !isSearching {
-                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
+                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe, places: places) { act($0, on: room.id) } onHold: { hold(room) }
                     } else {
                         WitlyInboxListRow(room: room, context: context)
                     }
@@ -426,7 +436,12 @@ struct WitlyInboxScreen: View {
     private func hold(_ room: HomeScreenRoom?) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { heldChat = room }
+        withTransaction(transaction) {
+            heldChat = room.map { .init(room: $0, frame: places.frame(of: $0.id), background: places.picture(around: $0.id)) }
+        }
+        if room != nil, finger.holds() {
+            finger.follow(menuSlide)
+        }
     }
     
     private func actOnChosen() {
@@ -441,7 +456,12 @@ struct WitlyInboxScreen: View {
         switch opened.part {
         case .buttons: swipe.open(room.id)
         case .read: swipe.showRead(room.id)
-        case .menu: hold(room)
+        case .menu:
+            Task {
+                // Until the chat has its place.
+                try? await Task.sleep(for: .milliseconds(500))
+                hold(room)
+            }
         }
     }
     

@@ -210,6 +210,11 @@ struct WitlyFieldMascotButton: View {
     /// Among the buttons under the field, and not in it.
     var isInRow = false
     
+    @State private var finger = WitlyFinger()
+    /// Goes up each time it is held, for the phone to answer.
+    @State private var holds = 0
+    @AccessibilityFocusState private var isFocused: Bool
+    
     private var state: WitlyMascotState {
         viewModel.fieldMascot
     }
@@ -220,14 +225,39 @@ struct WitlyFieldMascotButton: View {
         WitlyMascotView(state, size: isInRow ? 34 : 28, isAnimated: state != .idea || card.movesForIdea)
             .frame(width: size, height: size)
             .contentShape(.rect)
-            .gesture(LongPressGesture().onEnded { _ in viewModel.fieldMascotHeld() }
+            .gesture(LongPressGesture(minimumDuration: WitlyChatSwipe.holdTime / Duration.seconds(1), maximumDistance: WitlyFinger.slack)
+                .onEnded { _ in held() }
                 .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
+            .background { WitlyFingerMoveWatch(finger: finger) }
+            .sensoryFeedback(.impact(weight: .light), trigger: holds)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { card.mascotX = $0 }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(viewModel.fieldMascotLabel)
             .accessibilityValue(value)
             .accessibilityAction(.default, viewModel.fieldMascotTapped)
-            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)
+            .accessibilityActions {
+                Button(UntranslatedL10n.screenWitlyShortcutsShow, action: viewModel.fieldMascotHeld)
+                ForEach(viewModel.mascotCardRows, id: \.self) { row in
+                    Button(row.title) { viewModel.openAndChoose(row) }
+                }
+            }
+            .accessibilityFocused($isFocused)
+            .onChange(of: card.isMenuShown) {
+                // Not while the user writes.
+                if !card.isMenuShown, !card.isFieldFocused {
+                    isFocused = true
+                }
+            }
+    }
+    
+    /// The finger is still down, and can go on to a row.
+    private func held() {
+        holds += 1
+        viewModel.fieldMascotHeld()
+        if card.isMenuShown, finger.holds() {
+            finger.follow(card.menuSlide)
+        }
     }
     
     private var value: String {

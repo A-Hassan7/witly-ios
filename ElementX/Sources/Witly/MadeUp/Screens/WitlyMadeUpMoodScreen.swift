@@ -31,9 +31,13 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
         case credits
         /// The mood was switched off meanwhile.
         case gone
-        /// The menu of the mascot, with an idea and without one.
+        /// "Reply ideas", with an idea and without one. In the app a tap on the mascot opens it, only without one.
         case menu
         case menuEmpty
+        /// The mascot was held: its menu, the same with the finger over a row, and with a hint.
+        case held
+        case heldSlide
+        case heldHint
     }
     
     fileprivate static let unknownMood = WitlyMood(id: "brand_new", name: "Brand new", emoji: "🪩")
@@ -148,6 +152,13 @@ private struct WitlyMadeUpMoodView: View {
             suggestions.refreshIdea()
         case .menu:
             suggestions.openMascotMenu()
+        case .held, .heldSlide, .heldHint:
+            suggestions.fieldMascotHeld()
+            if shown == .heldSlide {
+                suggestions.ideaCard?.menuSlide.show(WitlyMascotCardRow.chat)
+            } else if shown == .heldHint {
+                suggestions.ideaCard?.hint = "Keep it kind"
+            }
         }
     }
 }

@@ -665,6 +665,7 @@ final class WitlyMadeUpInboxSwipedReadScreen: WitlyMadeUpInboxSwipedScreen {
     }
 }
 
+/// A chat from Instagram, which can't be removed from Chats.
 class WitlyMadeUpInboxHeldScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_held"
@@ -683,6 +684,28 @@ final class WitlyMadeUpInboxHeldMutedScreen: WitlyMadeUpInboxHeldScreen {
     
     override var opened: WitlyInboxOpened? {
         .init(part: .menu, name: "Flat 4 (no drama)")
+    }
+}
+
+/// A chat from WhatsApp, at the top.
+final class WitlyMadeUpInboxHeldWhatsAppScreen: WitlyMadeUpInboxHeldScreen {
+    override class var name: String {
+        "inbox_held_whatsapp"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .menu, name: "Priya")
+    }
+}
+
+/// The last chat, whose menu has no room below it.
+final class WitlyMadeUpInboxHeldLastScreen: WitlyMadeUpInboxHeldScreen {
+    override class var name: String {
+        "inbox_held_last"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .menu, name: "Leila")
     }
 }
 

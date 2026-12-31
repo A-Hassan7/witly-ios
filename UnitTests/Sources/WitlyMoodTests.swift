@@ -1286,7 +1286,7 @@ struct WitlyMoodTests {
     @Test("The menu refreshes the idea in its mood, and only once")
     func menuRefresh() async throws {
         let viewModel = try await finishedRound()
-        viewModel.fieldMascotHeld()
+        viewModel.openMascotMenu()
         #expect(viewModel.isMascotMenuPresented)
         viewModel.choose(.row(.idea))
         viewModel.choose(.hint("Second tap"))
@@ -1790,6 +1790,79 @@ extension WitlyMoodTests {
             return scroller
         }
         return view.subviews.lazy.compactMap { scroller(in: $0) }.first
+    }
+}
+
+// MARK: - The menus
+
+extension WitlyMoodTests {
+    @Test("A hint in the menu of a held mascot makes a new round too. Without words it only opens the field, and costs nothing")
+    func heldMenuHint() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.fieldMascotHeld()
+        card.hint = "  "
+        viewModel.sendHint()
+        #expect(card.isMenuShown)
+        #expect(card.isHintFocused)
+        #expect(viewModel.state.phase == .ready)
+        
+        card.hint = " Tell him yes "
+        viewModel.sendHint()
+        #expect(!card.isMenuShown)
+        #expect(viewModel.state.phase == .generating)
+        viewModel.sendHint()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        let request = try #require(requests().last)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
+    }
+    
+    @Test("The rows of a held mascot lead to their pages at once, only the first counts, and none costs anything")
+    func heldMenuPages() {
+        let viewModel = makeViewModel()
+        var opened: [WitlyChatMenuItem] = []
+        viewModel.onMenuItem = { opened.append($0) }
+        for row in [WitlyMascotCardRow.chat, .ask] {
+            viewModel.fieldMascotHeld()
+            viewModel.choose(row)
+            viewModel.choose(WitlyMascotCardRow.popular)
+        }
+        #expect(opened == [.witly, .ask])
+        #expect(!viewModel.isPopularPresented)
+        
+        viewModel.fieldMascotHeld()
+        viewModel.choose(WitlyMascotCardRow.make)
+        #expect(viewModel.isMakePresented)
+        #expect(viewModel.assistant.isPanelPresented)
+        viewModel.stop()
+        #expect(!viewModel.isMakePresented)
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Only one menu is open at a time, and leaving the chat closes it")
+    func oneMenu() {
+        let viewModel = makeViewModel()
+        var opened: [WitlyChatMenuItem] = []
+        viewModel.onMenuItem = { opened.append($0) }
+        viewModel.fieldMascotHeld()
+        viewModel.openChatMenu()
+        #expect(viewModel.isChatMenuShown)
+        #expect(viewModel.ideaCard?.isMenuShown == false)
+        viewModel.fieldMascotHeld()
+        #expect(!viewModel.isChatMenuShown)
+        #expect(viewModel.ideaCard?.isMenuShown == true)
+        viewModel.closeMenus()
+        #expect(viewModel.ideaCard?.isMenuShown == false)
+        
+        viewModel.openChatMenu()
+        viewModel.choose(WitlyChatMenuItem.media)
+        viewModel.choose(WitlyChatMenuItem.info)
+        #expect(opened == [.media])
+        viewModel.openChatMenu()
+        viewModel.stop()
+        #expect(!viewModel.isChatMenuShown)
     }
 }
 

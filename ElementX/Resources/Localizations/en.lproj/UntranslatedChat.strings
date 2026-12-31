@@ -84,6 +84,10 @@
 "screen_witly_ideas_popular_meme_label" = "Popular meme idea";
 "screen_witly_ideas_popular_gif_label" = "Popular GIF idea";
 "screen_witly_ideas_mascot" = "Reply ideas";
+/* The menu of the mascot in the message field. VoiceOver opens it with "show". */
+"screen_witly_shortcuts_show" = "Show shortcuts";
+"screen_witly_shortcuts_hint" = "Give Witly a hint";
+"screen_witly_shortcuts_send_hint" = "Get ideas with this hint";
 "screen_witly_ideas_ready" = "idea ready";
 "screen_witly_ideas_put_away" = "Put away";
 "screen_witly_ideas_nothing" = "Got nothing. This one’s all you.";

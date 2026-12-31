@@ -96,9 +96,15 @@ final class WitlyIdeaCard {
     var hasWarning = false
     /// Not in a chat that is only for reading or was replaced. No round starts there, as it costs credits and an idea has nowhere
     /// to go. Set by `witlyMessageField(_:hasField:isShown:)` too, as it can change.
-    var hasField = true
+    var hasField = true {
+        didSet { closeMenuWithoutField() }
+    }
+    
     /// Not while messages are selected. Set by `witlyMessageField(_:hasField:isShown:)`.
-    var isFieldShown = true
+    var isFieldShown = true {
+        didSet { closeMenuWithoutField() }
+    }
+    
     /// Other rows between the chat and the message field.
     enum Row {
         /// About somebody's identity.
@@ -199,6 +205,27 @@ final class WitlyIdeaCard {
         roomWithoutNote.map { $0 - noteHeight >= leastHeight + Self.spaceAbove + Self.spaceBelow } ?? true
     }
     
+    /// Around the menu of the mascot.
+    static let spaceAboveMenu: CGFloat = 10
+    static let spaceBelowMenu: CGFloat = 14
+    /// Of the chat, as long as the whole menu fits under it.
+    private static let chatAboveMenu: CGFloat = 88
+    /// With all its rows and the field, at the usual text size.
+    private static let wholeMenuHeight: CGFloat = 270
+    /// Its field and a few rows, which scroll.
+    private static let leastMenuHeight: CGFloat = 180
+    /// Its field alone.
+    private static let hintHeight: CGFloat = 58
+    
+    /// Its rows scroll when it would be higher. The message field stays whole.
+    var maxMenuHeight: CGFloat? {
+        menuRoom.map { max($0 - Self.chatAboveMenu, min($0, Self.wholeMenuHeight), Self.hintHeight) }
+    }
+    
+    private var menuRoom: CGFloat? {
+        roomWithoutNote.map { $0 - Self.spaceAboveMenu - Self.spaceBelowMenu }
+    }
+    
     private var leastHeightNow: CGFloat {
         guard note != nil, hasRoomForNote else { return leastHeight }
         return leastHeightBesideNote ?? leastHeight
@@ -246,6 +273,15 @@ final class WitlyIdeaCard {
     
     /// "New idea · Uses AI credits", for a moment after a tap that costs some.
     private(set) var saysUsesCredits = false
+    
+    /// Whether the menu of the mascot is there, in place of the card. An idea that comes meanwhile waits.
+    private(set) var isMenuShown = false
+    let menuSlide = WitlyMenuSlide()
+    /// The middle of the mascot on the screen, for the tip of its menu.
+    var mascotX: CGFloat?
+    /// What is in the field of the menu. It goes with the menu.
+    var hint = ""
+    var isHintFocused = false
     
     /// The card comes up, by itself or after a tap.
     @ObservationIgnored var onOpen: (() -> Void)?
@@ -315,6 +351,7 @@ final class WitlyIdeaCard {
                     isFieldFocused = state.bindings.composerFocused
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
+                        closeMenu()
                     }
                 }
             }
@@ -397,7 +434,7 @@ final class WitlyIdeaCard {
         isAsked = false
         guard !isAnswered else { return }
         movesForIdea = field.isEmpty
-        if isForField, canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
+        if isForField, canTakeIdea, !isMenuShown, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
             open()
         } else {
             isWaiting = true
@@ -427,7 +464,7 @@ final class WitlyIdeaCard {
     func oneMoreArrived(isForField: Bool) {
         isAsked = false
         guard !isOpen, !isAnswered else { return }
-        if isForField, canTakeIdea, isExpected {
+        if isForField, canTakeIdea, !isMenuShown, isExpected {
             open()
         } else {
             movesForIdea = field.isEmpty
@@ -523,6 +560,31 @@ final class WitlyIdeaCard {
     
     func putAway() {
         WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.putAway) { close() }
+    }
+    
+    /// Takes the place of the card. The idea on it is still there, and the next tap on the mascot shows it. The keyboard goes only where
+    /// it leaves too little room.
+    func openMenu() {
+        guard !isMenuShown else { return }
+        close()
+        hint = ""
+        if isFieldFocused, let menuRoom, menuRoom < Self.leastMenuHeight {
+            putKeyboardAway()
+        }
+        isMenuShown = true
+    }
+    
+    /// Without a movement.
+    func closeMenu() {
+        guard isMenuShown else { return }
+        isMenuShown = false
+        isHintFocused = false
+    }
+    
+    private func closeMenuWithoutField() {
+        if !hasField || !isFieldShown {
+            closeMenu()
+        }
     }
     
     nonisolated enum Swipe {
@@ -678,6 +740,7 @@ final class WitlyIdeaCard {
         guard !isInserting else { return }
         if new.text != old.text || new.isFormatted != old.isFormatted {
             if !isLastCorrection(new) {
+                closeMenu()
                 closeForTyping()
             }
             // After an edit, or once it was sent, there is nothing left to undo.
@@ -685,6 +748,7 @@ final class WitlyIdeaCard {
             offerUndo(nil)
         } else if new.isFree != old.isFree {
             close()
+            closeMenu()
         }
     }
     
@@ -759,7 +823,9 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// The mascot in the message field. It has three states there.
     var fieldMascot: WitlyMascotState {
-        if moodInProgress != nil {
+        if ideaCard?.isMenuShown == true {
+            .read
+        } else if moodInProgress != nil {
             .think
         } else if isIdeaShowing || hasWaitingIdea {
             .idea
@@ -770,7 +836,9 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// For VoiceOver: what a tap on the mascot does.
     var fieldMascotLabel: String {
-        if ideaCard?.hasWaitingNote == true || (hasWaitingIdea && ideaCard?.canGetRoom == true) {
+        if ideaCard?.isMenuShown == true {
+            UntranslatedL10n.screenWitlyIdeasPutAway
+        } else if ideaCard?.hasWaitingNote == true || (hasWaitingIdea && ideaCard?.canGetRoom == true) {
             UntranslatedL10n.screenWitlyChatPageIdeas
         } else if isIdeaShowing {
             UntranslatedL10n.screenWitlyIdeasPutAway
@@ -779,10 +847,13 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
-    /// Shows the card or puts it away. A note that waits for room comes first. Without an idea, or where the card can't get room, it opens the menu. It never spends credits.
+    /// Shows the card or puts it away. A note that waits for room comes first. Without an idea, or where the card can't get room, it opens the sheet
+    /// "Reply ideas". It never spends credits. While the menu of a held mascot is there it only closes that.
     func fieldMascotTapped() {
         guard let ideaCard else { return }
-        if isIdeaShowing {
+        if ideaCard.isMenuShown {
+            ideaCard.closeMenu()
+        } else if isIdeaShowing {
             ideaCard.putAway()
         } else if ideaCard.hasWaitingNote {
             ideaCard.showNote()
@@ -794,7 +865,7 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     func fieldMascotHeld() {
-        openMascotMenu()
+        openMascotCard()
     }
 }
 

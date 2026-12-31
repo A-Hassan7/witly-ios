@@ -107,6 +107,8 @@ nonisolated enum WitlyTokens {
     static let destroy = Color(witlyHex: 0xB9202C)
     /// The fill of a switch that is off.
     static let switchOff = Color(witlyHex: 0x888A92).opacity(0.47)
+    /// The line around a menu.
+    static let menuEdge = Color(witlyHex: 0x888888).opacity(0.13)
     /// Behind an open sheet.
     static let scrim = Color(witlyHex: 0x11131A).opacity(0.32)
     
@@ -233,6 +235,8 @@ nonisolated enum WitlyTokens {
         static let sheet = Animation.easeOut(duration: 0.19)
         static let sheetOffset: CGFloat = 20
         static let toggle = Animation.easeInOut(duration: 0.18)
+        /// A menu unfolds from what was tapped or held.
+        static let menu = Animation.easeOut(duration: 0.2)
         /// One loop of the "z" of the dozing mascot.
         static let doze: TimeInterval = 3.7
         /// One loop of a dot of the thinking mascot. Each starts `thinkingDotDelay` after the one before.
