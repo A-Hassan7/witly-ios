@@ -109,6 +109,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
             VStack(alignment: alignment, spacing: -8) {
                 if !timelineItem.isOutgoing, !isDM {
                     header
+                        .witlyMessagePart() // WITLY SEAM (background tap)
                         .zIndex(1)
                 }
                 
@@ -120,6 +121,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         
                         messageBubbleWithReactions
                             .witlyNewestBubble(timelineItem, in: context) // WITLY SEAM (ideas)
+                            .witlyMessagePart() // WITLY SEAM (background tap)
                     }
                     .padding(timelineItem.isOutgoing ? .leading : .trailing, WitlyBubble.farSide(isOutgoing: timelineItem.isOutgoing) ?? 48) // Additional padding to differentiate alignment.
                     
@@ -129,6 +131,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         }
                         TimelineItemStatusView(timelineItem: timelineItem, adjustedDeliveryStatus: adjustedDeliveryStatus)
                             .environmentObject(context)
+                            .witlyMessagePart() // WITLY SEAM (background tap)
                             .padding(.top, 8)
                             .padding(.bottom, 3)
                     }
