@@ -412,6 +412,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatVoiceSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_send") }
     /// Stop and review recording
     internal static var screenWitlyChatVoiceStop: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_stop") }
+    /// This message will be sent once you send or remove the earlier one that wasn't sent.
+    internal static var screenWitlyChatWaitingMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_waiting_message") }
     /// Add topic
     internal static var screenWitlyDetailsAddTopic: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_add_topic") }
     /// Change picture
@@ -2036,14 +2038,22 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesUnconfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unconfirmed") }
     /// Unnamed device
     internal static var screenWitlyDevicesUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unnamed") }
+    /// Log out anyway
+    internal static var screenWitlyLogoutAnyway: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_anyway") }
     /// You’ll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.
     internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_message") }
     /// Log out of Witly?
     internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_title") }
+    /// You may have unsent messages. If you log out now, they’ll be lost.
+    internal static var screenWitlyLogoutMaybeUnsent: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_maybe_unsent") }
     /// We couldn’t confirm the sign-out with Witly’s servers.
     internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unconfirmed_message") }
     /// Signed out on this device
     internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unconfirmed_title") }
+    /// Plural format key: "%#@COUNT@"
+    internal static func screenWitlyLogoutUnsent(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unsent", p1)
+    }
     /// Colour
     internal static var screenWitlyLookColour: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_colour") }
     /// Blue

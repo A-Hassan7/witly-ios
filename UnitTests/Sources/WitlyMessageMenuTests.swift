@@ -403,8 +403,8 @@ struct WitlyMessageMenuTests {
         #expect(sent == action)
     }
     
-    @Test("Deleting still asks first, and what never left the phone is removed at once")
-    func delete() async {
+    @Test("Deleting asks first, also for what never left the phone")
+    func delete() {
         let own = text(isOutgoing: true)
         let ownTimeline = TimelineControllerMock(.init(timelineItems: [own]))
         #expect(handledActions(of: .redact(isMedia: false), on: own, timelineController: ownTimeline).contains {
@@ -417,11 +417,14 @@ struct WitlyMessageMenuTests {
         #expect(!ownTimeline.redactReasonCalled)
         
         let failedTimeline = TimelineControllerMock(.init(timelineItems: [failedText]))
-        await waitForConfirmation { confirmation in
-            failedTimeline.redactReasonClosure = { _, _ in confirmation() }
-            #expect(handledActions(of: .redact(isMedia: false), on: failedText, timelineController: failedTimeline).isEmpty)
-        }
-        #expect(failedTimeline.redactReasonReceivedArguments?.eventOrTransactionID == .transactionID("failed"))
+        #expect(handledActions(of: .redact(isMedia: false), on: failedText, timelineController: failedTimeline).contains {
+            if case .witlyConfirmRemovingUnsent(let id) = $0 {
+                id == failedText.id
+            } else {
+                false
+            }
+        })
+        #expect(!failedTimeline.redactReasonCalled)
     }
     
     @Test("Report opens Element's page")

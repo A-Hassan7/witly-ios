@@ -22,6 +22,7 @@
 "screen_witly_chat_report_leave_failed_message" = "Your report was submitted successfully, but we couldn't leave the chat. Please try again.";
 "screen_witly_chat_report_leave_failed_title" = "Unable to leave chat";
 "screen_witly_chat_unsupported_call" = "Unsupported call. Ask the caller to try again using the latest version of the app.";
+"screen_witly_chat_waiting_message" = "This message will be sent once you send or remove the earlier one that wasn't sent.";
 "screen_witly_chat_replaced_action" = "Jump to new chat";
 "screen_witly_chat_replaced_message" = "This chat has been replaced and is no longer active";
 "screen_witly_suggestions_title" = "Suggestions";

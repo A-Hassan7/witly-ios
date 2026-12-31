@@ -559,6 +559,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     }
                 case .showRedactConfirmation(let itemID):
                     state.bindings.redactConfirmationInfo = .init(id: itemID)
+                case .witlyConfirmRemovingUnsent(let itemID): // WITLY SEAM (waiting-messages)
+                    displayAlert(.witlyRemoveUnsent(itemID))
                 case .showDebugInfo(let debugInfo):
                     state.bindings.debugInfo = debugInfo
                 case .viewInRoomTimeline(let eventID):
@@ -781,7 +783,13 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             fatalError("Only events can have send info.")
         }
         
-        if case let .sendingFailed(.unknown(reason)) = eventTimelineItem.properties.deliveryStatus {
+        // WITLY SEAM (waiting-messages)
+        if state.timelineState.witlyWaitingItemIDs.contains(itemID) {
+            displayAlert(.witlyWaiting)
+            return
+        }
+        
+        if case let .sendingFailed(.unknown(reason, _)) = eventTimelineItem.properties.deliveryStatus {
             // A missing target only costs the retry/remove actions, the reason is still worth showing.
             displayAlert(.sendingFailed(reason: reason, itemID: itemID, target: timelineController.pendingSendTarget(for: itemID)))
         } else if case let .sendingFailed(.verifiedUser(failure)) = eventTimelineItem.properties.deliveryStatus {
@@ -970,6 +978,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         
         state.timelineState.itemsDictionary = timelineItemsDictionary
         state.timelineState.recomputeReadMarkerUniqueID()
+        
+        // WITLY SEAM (waiting-messages): only when it changes, as every bubble observes the state.
+        let witlyWaitingItemIDs = WitlyWaitingMessages.ids(in: timelineItems)
+        if state.timelineState.witlyWaitingItemIDs != witlyWaitingItemIDs {
+            state.timelineState.witlyWaitingItemIDs = witlyWaitingItemIDs
+        }
     }
     
     private func updateViewState(item: RoomTimelineItemProtocol, groupStyle: TimelineGroupStyle) -> RoomTimelineItemViewState {
@@ -1168,6 +1182,20 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                              secondaryButton: .init(title: L10n.actionLearnMore) { [weak self] in
                                                  guard let self else { return }
                                                  appMediator.open(userSettings.app.historySharingDetailsURL)
+                                             })
+        case .witlyWaiting: // WITLY SEAM (waiting-messages)
+            state.bindings.alertInfo = .init(id: type,
+                                             title: UntranslatedL10n.screenWitlyChatWaitingMessage,
+                                             primaryButton: .init(title: L10n.actionOk, action: nil))
+        case .witlyRemoveUnsent(let itemID): // WITLY SEAM (waiting-messages)
+            state.bindings.alertInfo = .init(id: type,
+                                             title: L10n.screenRoomConfirmRemovalTitle,
+                                             primaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil),
+                                             secondaryButton: .init(title: L10n.actionRemove, role: .destructive) { [weak self] in
+                                                 guard let self else { return }
+                                                 // It may have been sent meanwhile, and then has another ID.
+                                                 let currentID = timelineController.timelineItems.first { $0.id.uniqueID == itemID.uniqueID }?.id
+                                                 timelineInteractionHandler.redact(currentID ?? itemID, reason: nil)
                                              })
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,

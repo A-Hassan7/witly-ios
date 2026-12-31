@@ -12,6 +12,7 @@ import ElementCall
 import Foundation
 import MatrixRustSDK
 import OrderedCollections
+import os
 
 // swiftlint:disable:next type_body_length
 class ClientProxy: ClientProxyProtocol {
@@ -421,6 +422,29 @@ class ClientProxy: ClientProxyProtocol {
             MXLog.error("Failed checking isLastDevice with error: \(error)")
             return .failure(.sdkError(error))
         }
+    }
+    
+    /// WITLY SEAM (unsent-messages)
+    var witlyUnsentMessagesTimeout = Duration.seconds(3)
+    
+    /// WITLY SEAM (unsent-messages): before the SDK returns the subscription, it reports everything that is in the queues as new.
+    /// It waits for a queue that is busy, for over a minute on a bad connection. The question before a log-out can't.
+    func witlyUnsentMessageCount() async -> Int? {
+        let unsent = OSAllocatedUnfairLock(initialState: [String: Set<String>]())
+        let count = ExpiringTaskRunner { [client] in
+            let subscription = try await client.subscribeToSendQueueUpdates(listener: SDKListener { roomID, update in
+                guard case .newLocalEvent(let transactionID) = update else { return }
+                unsent.withLock { _ = $0[roomID, default: []].insert(transactionID) }
+            })
+            subscription.cancel()
+        }
+        do {
+            try await count.run(timeout: witlyUnsentMessagesTimeout)
+        } catch {
+            MXLog.error("Failed looking for unsent messages with error: \(error)")
+            return nil
+        }
+        return unsent.withLock { $0 }.filter { hasJoinedRoom($0.key) }.values.map(\.count).reduce(0, +)
     }
     
     func hasDevicesToVerifyAgainst() async -> Result<Bool, ClientProxyError> {
@@ -1123,6 +1147,9 @@ class ClientProxy: ClientProxyProtocol {
         verificationStateListenerTaskHandle = client.encryption().verificationStateListener(listener: SDKListener { [weak self] verificationState in
             Task { await self?.updateVerificationState(verificationState) }
         })
+        
+        // WITLY SEAM (waiting-messages): before anything can be sent.
+        client.setSendQueueMaxWaitingAge(maxAge: WitlyAIDeviceKeeper.maxAgeToSendAgain)
         
         sendQueueStatusListenerTaskHandle = client.subscribeToSendQueueStatus(listener: SDKListener.onMainActor { [weak self] roomID, error in
             MXLog.error("Send queue failed in room: \(roomID) with error: \(error)")

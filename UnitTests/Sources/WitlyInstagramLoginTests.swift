@@ -47,7 +47,7 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     }
     
     func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
-                               data: [String: String]) async throws -> LoginStep {
+                               txnId: String?, data: [String: String]) async throws -> LoginStep {
         submitted.append((stepType, data))
         submittedTargets.append((loginId, stepId))
         return try submits.removeFirst().get()
@@ -172,6 +172,8 @@ struct WitlyInstagramLoginTests {
         ("FI.MAU.META_ACCOUNT_SUSPENDED", .accountSuspended),
         ("FI.MAU.META_AFAD_STOPPED", .expired),
         ("M_NOT_FOUND", .expired),
+        ("M_BAD_STATE", .expired),
+        ("FI.MAU.BRIDGE.LOGIN_TIMED_OUT", .expired),
         ("FI.MAU.META_CAA_FAILED", .stepFailed),
         ("FI.MAU.META_WEB_CHECKPOINT_FAILED", .stepFailed)
     ])

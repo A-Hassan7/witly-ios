@@ -358,6 +358,8 @@ nonisolated struct LoginStepCookies: Sendable, Codable {
 nonisolated struct LoginStep: Sendable, Codable {
     let loginId: String?
     let stepId: String
+    /// The bridge's own mark of this one step. Sent along with a repeated request it tells which step that is about.
+    var txnId: String?
     let type: String // "user_input" | "display_and_wait" | "cookies" | "complete"
     let instructions: String?
     let displayAndWait: LoginStepDisplayAndWait?
@@ -367,6 +369,7 @@ nonisolated struct LoginStep: Sendable, Codable {
     enum CodingKeys: String, CodingKey {
         case loginId = "login_id"
         case stepId = "step_id"
+        case txnId = "txn_id"
         case type
         case instructions
         case displayAndWait = "display_and_wait"
@@ -553,13 +556,22 @@ nonisolated struct AGChatAPIClient: Sendable {
     }
     
     /// Submit data for the current step and advance the flow. `data: [:]` for `display_and_wait`, which
-    /// long-polls server-side for up to 230s until the user completes the action on their device.
+    /// long-polls server-side for up to 230s until the user completes the action on their device. With the
+    /// step's `txnId`, a bridge that has moved on by one step meanwhile answers with the step it is at now.
     func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
-                               data: [String: String]) async throws -> LoginStep {
+                               txnId: String?, data: [String: String]) async throws -> LoginStep {
         let timeout: TimeInterval = stepType == "display_and_wait" ? 235 : 30
         return try await request("/bridges/\(service.rawValue)/login/\(Self.pathComponent(loginId))/step", method: "POST",
-                                 body: ["step_id": stepId, "step_type": stepType, "data": data] as [String: Any],
+                                 body: Self.loginStepBody(stepId: stepId, stepType: stepType, txnId: txnId, data: data),
                                  timeout: timeout)
+    }
+    
+    static func loginStepBody(stepId: String, stepType: String, txnId: String?, data: [String: String]) -> [String: Any] {
+        var body: [String: Any] = ["step_id": stepId, "step_type": stepType, "data": data]
+        if let txnId, !txnId.isEmpty {
+            body["txn_id"] = txnId
+        }
+        return body
     }
     
     /// A server-provided ID as one path segment: it can never add segments or break the URL.
