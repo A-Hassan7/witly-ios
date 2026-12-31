@@ -16,8 +16,6 @@ struct WitlyCreationPage: View {
     /// Opens the list of all.
     let onCreations: () -> Void
     let onOpenTool: (WitlyCreationDraft) -> Void
-    /// "Stop" didn't stop it. True if whoever opened the page says so to the user, false if the page has to.
-    let onNotStopped: WitlyCreationHandler.NotStopped?
     /// For pictures of the question.
     let asksAtOnce: Bool
     
@@ -37,16 +35,15 @@ struct WitlyCreationPage: View {
     
     init(id: WitlyCreation.ID, assistant: WitlyAssistant, place: WitlyAssistant.Destination, onClose: @escaping () -> Void,
          onCreations: @escaping () -> Void, onOpenTool: @escaping (WitlyCreationDraft) -> Void,
-         onNotStopped: WitlyCreationHandler.NotStopped? = nil, asksAtOnce: Bool = false) {
+         handler: WitlyCreationHandler? = nil, asksAtOnce: Bool = false) {
         self.id = id
         self.assistant = assistant
         self.place = place
         self.onClose = onClose
         self.onCreations = onCreations
         self.onOpenTool = onOpenTool
-        self.onNotStopped = onNotStopped
         self.asksAtOnce = asksAtOnce
-        _handler = State(initialValue: .init(assistant: assistant))
+        _handler = State(initialValue: handler ?? .init(assistant: assistant))
     }
     
     var body: some View {
@@ -63,7 +60,7 @@ struct WitlyCreationPage: View {
         .navigationTitle(UntranslatedL10n.screenWitlyCreationsOneTitle)
         .navigationBarTitleDisplayMode(.inline)
         .witlyStopQuestion(about: $creationToStop, named: { store.name(of: $0.kind).lowercased() }, onStop: { creation in
-            handler.cancel(creation, onStopped: onClose, onNotStopped: onNotStopped)
+            handler.cancel(creation, onStopped: onClose)
         })
         .onChange(of: store.creation(id: id)?.isInProgress) { _, isInProgress in
             // There is nothing left to stop.

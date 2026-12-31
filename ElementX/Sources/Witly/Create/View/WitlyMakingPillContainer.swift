@@ -41,9 +41,6 @@ struct WitlyMakingPillContainer: View {
         WitlyMakingPill.height + 2 * paddingVertical
     }
     
-    /// Between the pill and what stands below it.
-    private static let gap: CGFloat = 6
-    
     private static var paddingVertical: CGFloat {
         isShort ? 3 : 6
     }
@@ -69,15 +66,8 @@ struct WitlyMakingPillContainer: View {
         chat ?? .init()
     }
     
-    /// Only in its own chat, where its page was.
-    private var notStopped: (notice: WitlyMakeForm.Notice, creation: WitlyCreation)? {
-        guard let roomID = chat?.roomID, let notStopped = assistant.making.notStopped, store.roomID(of: notStopped.creation) == roomID else { return nil }
-        return notStopped
-    }
-    
     var body: some View {
         let content = hasRoom == false ? nil : assistant.making.content
-        let notStopped = notStopped
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
@@ -88,23 +78,9 @@ struct WitlyMakingPillContainer: View {
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -6).combined(with: .opacity),
                                                                       removal: .offset(y: -18).combined(with: .opacity)))
             }
-            if let notStopped {
-                WitlyMakeNotice(notice: notStopped.notice, kind: notStopped.creation.kind, onCreations: {
-                    assistant.making.forgetNotStopped()
-                    sheet = .all
-                }, fill: WitlyTokens.input)
-                    .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
-                    .padding(.top, Self.gap - Self.paddingVertical)
-                    .padding(.bottom, Self.gap)
-                    .padding(.horizontal, 12)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("witly-not-stopped")
-                    .transition(.opacity)
-            }
         }
         .frame(maxWidth: .infinity, minHeight: hasRoom == true ? Self.height : nil)
         .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: content == nil)
-        .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: notStopped?.notice)
         .sheet(item: $sheet) { page(of: $0) }
         .onChange(of: sheet == nil) { _, isGone in onPresented(!isGone) }
         .onReceive(assistant.actions) { _ in sheet = nil }
@@ -182,11 +158,6 @@ struct WitlyMakingPillContainer: View {
                 if case .making(id) = sheet {
                     sheet = .make(draft)
                 }
-            }, onNotStopped: { notice, creation in
-                // Back to where the pill is, which says it.
-                guard case .making(id) = sheet, assistant.making.couldNotStop(notice, creation) else { return false }
-                sheet = nil
-                return true
             })
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -210,8 +181,7 @@ extension View {
                     }
                     .background(alignment: .bottom) {
                         // Its drawings go on in the list below.
-                        // High enough for the pill and the notice below it with the largest text.
-                        WitlyChatWallpaper().frame(height: WitlyWallpaper.tileSize.height * 8)
+                        WitlyChatWallpaper().frame(height: WitlyWallpaper.tileSize.height)
                     }
                     .clipped()
                     .witlyRowAboveCard(.making, viewModel.ideaCard)

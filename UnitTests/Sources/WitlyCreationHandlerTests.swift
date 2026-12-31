@@ -129,27 +129,6 @@ struct WitlyCreationHandlerTests {
         #expect(handler.note(about: ready) == .cancel(.alreadyMade(isCharged: true)))
     }
     
-    @Test("Whoever opened the page can say it, and then the page doesn't")
-    func aLateCancelIsSaidOnce() async throws {
-        let server = MakingServer()
-        let assistant = makeAssistant(server)
-        let creation = try await make(in: assistant)
-        await server.finish()
-        let handler = WitlyCreationHandler(assistant: assistant)
-        for isTold in [true, false] {
-            var notices: [WitlyMakeForm.Notice] = []
-            handler.cancel(creation, onNotStopped: { notice, made in
-                #expect(made.id == creation.id)
-                notices.append(notice)
-                return isTold
-            })
-            try await waitUntil { !handler.isBusy }
-            #expect(notices == [.alreadyMade(isCharged: true)])
-            let ready = try #require(assistant.creations.creation(id: creation.id))
-            #expect((handler.note(about: ready) == nil) == isTold)
-        }
-    }
-    
     @Test
     func aFailedCancelSaysSoUntilItIsReady() async throws {
         let server = MakingServer()

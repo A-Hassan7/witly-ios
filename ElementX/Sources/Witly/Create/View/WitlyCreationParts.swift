@@ -16,9 +16,6 @@ final class WitlyCreationHandler {
         case cancel(WitlyMakeForm.Notice)
     }
     
-    /// Is told that one wasn't stopped, and why. Returns whether it tells the user.
-    typealias NotStopped = (WitlyMakeForm.Notice, WitlyCreation) -> Bool
-    
     /// The chat picker is open for this one.
     var choosingID: WitlyCreation.ID?
     private(set) var isBusy = false
@@ -115,24 +112,17 @@ final class WitlyCreationHandler {
     }
     
     /// Stops one that is being made. One that was done by then has been paid for, so it stays and shows as ready.
-    func cancel(_ creation: WitlyCreation, onStopped: @escaping () -> Void = { }, onNotStopped: NotStopped? = nil) {
+    func cancel(_ creation: WitlyCreation, onStopped: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             do {
                 if let made = try await assistant.creations.stop(creation) {
-                    let notice = WitlyMakeForm.Notice.alreadyMade(isCharged: made.credits ?? 0 > 0)
-                    // Before the pill hears that it is ready.
-                    let isTold = onNotStopped?(notice, made) ?? false
                     await assistant.creations.refresh()
-                    if !isTold {
-                        self?.say(.cancel(notice), about: made)
-                    }
+                    self?.say(.cancel(.alreadyMade(isCharged: made.credits ?? 0 > 0)), about: made)
                 } else {
                     onStopped()
                 }
             } catch {
-                if onNotStopped?(.notCancelled, creation) != true {
-                    self?.say(.cancel(.notCancelled), about: creation)
-                }
+                self?.say(.cancel(.notCancelled), about: creation)
             }
         }
     }
@@ -181,7 +171,8 @@ final class WitlyCreationHandler {
         said = (note, creation.id, creation.isInProgress)
         let text = switch note {
         case .error(let message): message
-        case .cancel(let notice): WitlyMakeNotice.spoken(notice)
+        case .cancel(let notice):
+            [WitlyMakeNotice.texts(of: notice).title, WitlyMakeNotice.texts(of: notice).message].compactMap(\.self).joined(separator: ". ")
         }
         AccessibilityNotification.Announcement(text).post()
     }

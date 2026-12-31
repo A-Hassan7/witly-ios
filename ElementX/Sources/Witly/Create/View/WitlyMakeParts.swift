@@ -268,16 +268,8 @@ struct WitlyMakeNotice: View {
     var action: Action?
     /// Opens "Your creations", which the text names.
     var onCreations: (() -> Void)?
-    /// In a chat it stands on the wallpaper.
-    var fill = WitlyTokens.soft
     
     @Environment(\.witlyAccent) private var accent
-    
-    /// For VoiceOver, once it shows.
-    static func spoken(_ notice: WitlyMakeForm.Notice) -> String {
-        let texts = Self.texts(of: notice)
-        return [texts.title, texts.message].compactMap(\.self).joined(separator: ". ")
-    }
     
     static func texts(of notice: WitlyMakeForm.Notice, kind: WitlyCreationKind = .image) -> (title: String, message: String?) {
         switch notice {
@@ -319,7 +311,7 @@ struct WitlyMakeNotice: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(fill, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+        .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
     }
     
     // MARK: - Private

@@ -35,15 +35,8 @@ final class WitlyMakingStatus {
         }
     }
     
-    /// What came of "Stop", if it didn't stop it.
-    private struct NotStopped {
-        let notice: WitlyMakeForm.Notice
-        let id: WitlyCreation.ID
-    }
-    
     /// Said in words just now.
     private(set) var newID: WitlyCreation.ID?
-    private var lastNotStopped: NotStopped?
     
     @ObservationIgnored private var openedIDs: [WitlyCreation.ID] = []
     @ObservationIgnored private var words: Task<Void, Never>?
@@ -98,14 +91,6 @@ final class WitlyMakingStatus {
         return .words(shown, title: title, opens: subject)
     }
     
-    /// "Already made" or "Couldn’t stop it", and what it is about. Nil once the pill doesn't show that one any more, or once one that
-    /// couldn't be stopped is over.
-    var notStopped: (notice: WitlyMakeForm.Notice, creation: WitlyCreation)? {
-        guard let lastNotStopped, let creation = waiting.first(where: { $0.id == lastNotStopped.id }), !isBehindFailed,
-              lastNotStopped.notice != .notCancelled || creation.isInProgress else { return nil }
-        return (lastNotStopped.notice, creation)
-    }
-    
     /// Whether anything is being made, also something that was put away. The mascot in the message field thinks meanwhile.
     var isMaking: Bool {
         isOn && store.creations.contains { $0.isInProgress && store.memory.isOwn($0.id) }
@@ -137,28 +122,9 @@ final class WitlyMakingStatus {
         }
     }
     
-    /// "Stop" on the page that opened from the pill didn't stop it. Then that page closes, and this says so below the pill.
-    /// - Returns: false if the pill doesn't have it any more, so that the page has to say it.
-    func couldNotStop(_ notice: WitlyMakeForm.Notice, _ creation: WitlyCreation) -> Bool {
-        guard waiting.contains(where: { $0.id == creation.id && $0.isInProgress }) else { return false }
-        // It is still there while it closes, and mustn't take the pill along if it hears that this one is ready.
-        openedIDs.removeAll { $0 == creation.id }
-        lastNotStopped = .init(notice: notice, id: creation.id)
-        announce(WitlyMakeNotice.spoken(notice))
-        return true
-    }
-    
-    /// The user went where it leads to.
-    func forgetNotStopped() {
-        lastNotStopped = nil
-    }
-    
     /// Its page is on the screen, from wherever it was opened. One that is over doesn't have to be told any more.
     func pageOpened(_ id: WitlyCreation.ID) {
         openedIDs.append(id)
-        if lastNotStopped?.id == id {
-            lastNotStopped = nil
-        }
         if let creation = store.creation(id: id), !creation.isInProgress {
             store.putAway([creation])
         }
@@ -208,21 +174,9 @@ final class WitlyMakingStatus {
         creation.problem != nil
     }
     
-    /// The pill says that another one wasn't made, and nothing of the rest.
-    private var isBehindFailed: Bool {
-        if case .failed = content {
-            true
-        } else {
-            false
-        }
-    }
-    
     private func gotReady(_ creation: WitlyCreation) {
         guard store.memory.isAwaited(creation.id) else { return }
-        // "Already made" has said it.
-        if lastNotStopped?.id != creation.id || lastNotStopped?.notice == .notCancelled {
-            announce(title(of: creation))
-        }
+        announce(title(of: creation))
         guard !openedIDs.contains(creation.id) else {
             store.putAway([creation])
             return

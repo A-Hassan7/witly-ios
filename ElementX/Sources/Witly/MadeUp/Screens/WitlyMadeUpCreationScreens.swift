@@ -484,7 +484,7 @@ private struct WitlyMadeUpCreationAskView: View {
     }
 }
 
-/// "Stop" was tapped, and it was done by then: the pill with "Already made" below it. Needs `WITLY_CREATIONS=1`, as does the next.
+/// "Stop" was tapped, and it was done by then: its page says "Already made".
 class WitlyMadeUpCreationCancelLateScreen: WitlyMadeUpScreen {
     override class var name: String {
         "creation-cancel-late"
@@ -501,7 +501,7 @@ class WitlyMadeUpCreationCancelLateScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpNotStoppedView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+        AnyView(WitlyMadeUpStoppingView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy), isStopped: true))
     }
 }
 
@@ -513,30 +513,6 @@ final class WitlyMadeUpCreationCancelFailedScreen: WitlyMadeUpCreationCancelLate
     
     override var made: WitlyCreation? {
         nil
-    }
-}
-
-private struct WitlyMadeUpNotStoppedView: View {
-    let assistant: WitlyAssistant
-    
-    @State private var handler: WitlyCreationHandler
-    
-    init(assistant: WitlyAssistant) {
-        self.assistant = assistant
-        _handler = State(initialValue: .init(assistant: assistant))
-    }
-    
-    var body: some View {
-        WitlyTokens.Chat.wall
-            .ignoresSafeArea()
-            .overlay(alignment: .top) {
-                WitlyMakingPillContainer(assistant: assistant, chat: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name))
-            }
-            .task {
-                await assistant.refresh()
-                // As the page does that opens from the pill.
-                handler.cancel(WitlyMadeUp.runningPicture, onNotStopped: assistant.making.couldNotStop)
-            }
     }
 }
 
@@ -668,14 +644,23 @@ final class WitlyMadeUpCreationStopQuestionScreen: WitlyMadeUpCreationsScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpStopQuestionView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+        AnyView(WitlyMadeUpStoppingView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy), isStopped: false))
     }
 }
 
-private struct WitlyMadeUpStopQuestionView: View {
+private struct WitlyMadeUpStoppingView: View {
     let assistant: WitlyAssistant
+    /// "Stop" was tapped. Otherwise the question is open.
+    let isStopped: Bool
     
     @State private var isPresented = false
+    @State private var handler: WitlyCreationHandler
+    
+    init(assistant: WitlyAssistant, isStopped: Bool) {
+        self.assistant = assistant
+        self.isStopped = isStopped
+        _handler = State(initialValue: .init(assistant: assistant))
+    }
     
     var body: some View {
         WitlyTokens.paper
@@ -688,7 +673,12 @@ private struct WitlyMadeUpStopQuestionView: View {
                 ElementNavigationStack {
                     WitlyCreationPage(id: WitlyMadeUp.runningPicture.id, assistant: assistant,
                                       place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name),
-                                      onClose: { isPresented = false }, onCreations: { }, onOpenTool: { _ in }, asksAtOnce: true)
+                                      onClose: { isPresented = false }, onCreations: { }, onOpenTool: { _ in }, handler: handler, asksAtOnce: !isStopped)
+                        .task {
+                            if isStopped {
+                                handler.cancel(WitlyMadeUp.runningPicture)
+                            }
+                        }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 ToolbarButton(role: .close) { isPresented = false }
