@@ -123,9 +123,14 @@ final class WitlyAskUITests: XCTestCase {
     func testAnAnswerSurvivesClosingTheApp() {
         let app = launch("askClosed")
         openPastQuestion(in: app)
+        // It waits for 15 seconds, and has to say so.
+        XCTAssertTrue(text("Thinking", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text("You can close this and come back.", in: app).exists)
+        let answer = text("Nobody has told Jonah yet", in: app)
+        XCTAssertFalse(answer.exists)
         attach(app, "Opened-Again")
-        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nobody has told Jonah yet'")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 40))
+        XCTAssertFalse(text("Thinking", in: app).exists)
         XCTAssertFalse(failure(in: app).exists)
         attach(app, "Answer-After-Closing")
     }
@@ -136,6 +141,27 @@ final class WitlyAskUITests: XCTestCase {
         openPastQuestion(in: app)
         XCTAssertTrue(failure(in: app).waitForExistence(timeout: 20))
         attach(app, "Too-Late")
+    }
+    
+    /// An answer that is still to come can be about any chat, so the page closes its conversation.
+    func testAChatSwitchedOffElsewhereEndsTheQuestion() {
+        let app = launch("askOffElsewhere")
+        ask(in: app)
+        XCTAssertTrue(text("Thinking", in: app).waitForExistence(timeout: 10))
+        attach(app, "Off-Elsewhere-Before")
+        
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        app.activate()
+        XCTAssertTrue(text("Thinking", in: app).waitForNonExistence(timeout: 10))
+        XCTAssertFalse(text("When is karaoke?", in: app).exists)
+        XCTAssertFalse(failure(in: app).exists)
+        XCTAssertTrue(field("Message Witly", in: app).exists, "The page is empty again")
+        attach(app, "Off-Elsewhere-After")
+    }
+    
+    private func text(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
     
     private func openPastQuestion(in app: XCUIApplication) {
@@ -265,6 +291,65 @@ final class WitlyAskUITests: XCTestCase {
                       "A button on the page still works while the keyboard is open")
     }
     
+    /// The page is the same one as before, and its field had the keyboard before the answer.
+    func testTheKeyboardGoesAfterBackToAnswer() {
+        let app = launch("askTab")
+        ask(in: app)
+        let sources = app.buttons["Sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 20))
+        sources.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch.tapWhenThere()
+        app.buttons["Back to answer"].firstMatch.tapWhenThere()
+        XCTAssertTrue(sources.waitForExistence(timeout: 10))
+        // The tab has to be in place.
+        Thread.sleep(forTimeInterval: 1)
+        
+        checkKeyboardGoes(in: app, from: "Ask a follow-up", name: "Back-To-Answer")
+        checkBarWorks(in: app)
+    }
+    
+    /// The first pull closes the keyboard and nothing else, however long it is. The next one closes the sheet.
+    func testALongPullClosesTheKeyboardBeforeTheSheet() {
+        executionTimeAllowance = 240
+        let app = launch("chat")
+        openAsk(in: app)
+        let field = field("Message Witly", in: app)
+        let keyboard = app.keyboards.firstMatch
+        let back = app.buttons["Back to Priya"].firstMatch
+        let title = title(in: app)
+        field.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The simulator needs its own keyboard, without a hardware one")
+        field.typeText("Who else")
+        
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let end = origin.withOffset(.init(dx: app.frame.midX, dy: app.frame.maxY - 40))
+        let starts: [(name: String, start: () -> CGPoint)] = [
+            ("Title", { .init(x: title.frame.midX, y: title.frame.midY) }),
+            ("Page", { .init(x: app.frame.midX, y: field.frame.minY - 160) })
+        ]
+        for (name, start) in starts {
+            for velocity in [XCUIGestureVelocity.default, .fast] {
+                if !keyboard.exists {
+                    field.tap()
+                    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+                }
+                Thread.sleep(forTimeInterval: 1)
+                let point = start()
+                origin.withOffset(.init(dx: point.x, dy: point.y))
+                    .press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
+                XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(name): the keyboard goes")
+                Thread.sleep(forTimeInterval: 1.5)
+                attach(app, "Long-Pull-\(name)-\(velocity == .fast ? "Fast" : "Usual")")
+                XCTAssertTrue(back.exists && back.isHittable, "\(name): the sheet stays open")
+                XCTAssertEqual(field.value as? String, "Who else", "\(name): what was typed stays")
+            }
+        }
+        
+        let point = starts[0].start()
+        origin.withOffset(.init(dx: point.x, dy: point.y)).press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "Without the keyboard a pull closes the sheet")
+    }
+    
     /// Types something, and puts the keyboard away in each way. What was typed has to stay.
     private func checkKeyboardGoes(in app: XCUIApplication, from fieldName: String, name: String) {
         let field = field(fieldName, in: app)
@@ -281,6 +366,11 @@ final class WitlyAskUITests: XCTestCase {
             ("Tap-On-The-Page", { origin.withOffset(.init(dx: middle, dy: $0.minY - 40)).tap() }),
             ("Tap-At-The-Edge", { origin.withOffset(.init(dx: 5, dy: $0.minY - 120)).tap() }),
             ("Tap-Beside-The-Field", { origin.withOffset(.init(dx: 3, dy: $0.midY)).tap() }),
+            // From the title, where nothing scrolls.
+            ("Drag-On-The-Title", { _ in
+                let title = self.title(in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+                title.press(forDuration: 0.05, thenDragTo: title.withOffset(.init(dx: 0, dy: 90)), withVelocity: 200, thenHoldForDuration: 0.3)
+            }),
             // It ends well above the keyboard.
             ("Drag-On-The-Page", { field in
                 let start = origin.withOffset(.init(dx: middle, dy: field.minY - 160))
@@ -317,6 +407,16 @@ final class WitlyAskUITests: XCTestCase {
         field.tapWhenThere()
         field.typeText("When is karaoke?")
         app.buttons["Send question"].firstMatch.tapWhenThere()
+    }
+    
+    /// The one at the top of the page. The tab has the same name.
+    private func title(in app: XCUIApplication) -> XCUIElement {
+        let titles = app.staticTexts.matching(identifier: "Ask Witly").allElementsBoundByIndex
+        guard let title = titles.min(by: { $0.frame.minY < $1.frame.minY }) else {
+            XCTFail("The page has no title")
+            return app.staticTexts["Ask Witly"].firstMatch
+        }
+        return title
     }
     
     /// Once the page is there.

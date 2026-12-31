@@ -3679,6 +3679,7 @@
                     { "path": "WitlyFormScrollView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyHoldButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyIndeterminateBar.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyKeyboardFirst.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMainButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyQuietButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySheetHeader.swift", "target-membership": [ "ElementX/compile-sources" ] },

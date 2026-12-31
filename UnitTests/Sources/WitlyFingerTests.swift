@@ -22,6 +22,28 @@ struct WitlyFingerTests {
         #expect(finger.isScrolling(at: now) == isScrolling)
     }
     
+    @Test("Only a finger that goes down pulls, and a page hears where it started",
+          arguments: [(10, false), (11, true), (-60, false), (150, true)] as [(CGFloat, Bool)])
+    func pulls(by distance: CGFloat, isPull: Bool) {
+        var starts = [CGFloat]()
+        finger.onPull = { starts.append($0) }
+        finger.touched(at: 400)
+        finger.moved(to: 400 + distance, x: 60)
+        #expect(starts == (isPull ? [400] : []))
+    }
+    
+    @Test("A page hears when the finger has lifted")
+    func lifts() {
+        var isDownAtLift: Bool?
+        finger.onLift = { [finger] in isDownAtLift = finger.isDown }
+        #expect(!finger.isDown)
+        finger.touched(at: 400)
+        #expect(finger.isDown)
+        #expect(isDownAtLift == nil)
+        finger.lifted(at: now)
+        #expect(isDownAtLift == false)
+    }
+    
     @Test("Many small steps count together")
     func movedSlowly() {
         finger.touched(at: 400)
