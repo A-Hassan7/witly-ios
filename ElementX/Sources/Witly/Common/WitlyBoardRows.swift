@@ -282,7 +282,7 @@ struct WitlyBoardRow: View {
     
     var body: some View {
         if let action {
-            Button(action: action) { content }
+            WitlySteadyButton(action: action) { content }
                 .buttonStyle(WitlyBoardPressedStyle())
                 .disabled(isBusy)
                 .accessibilityValue(Text(L10n.commonLoading), isEnabled: isBusy)

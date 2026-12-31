@@ -130,6 +130,7 @@ struct WitlyInboxAppsSheet: View {
             ScrollView {
                 choices
                     .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
+                    .witlySteadyButtons()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choicesHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -204,7 +205,7 @@ struct WitlyInboxAppsSheet: View {
                      isOn: Bool = false,
                      action: @escaping () -> Void,
                      @ViewBuilder icon: () -> some View = { EmptyView() }) -> some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 11) {
                 icon()
                 Text(title)
