@@ -5279,6 +5279,7 @@
             { "path": "StartChatTests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "UserSessionScreenTests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyAskUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyChatInfoUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyChatMediaUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyConnectedAppsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDevSwitchesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
