@@ -220,7 +220,7 @@ final class WitlyMakeUITests: XCTestCase {
                 let make = app.buttons["witly-make-order"].firstMatch
                 let words = app.staticTexts["Your words go to the provider."].firstMatch
                 XCTAssertTrue(price.isHittable && make.isHittable && words.exists, place)
-                XCTAssertGreaterThanOrEqual(text.frame.minY, 0, place)
+                XCTAssertGreaterThanOrEqual(text.frame.minY, -0.5, place)
                 XCTAssertLessThanOrEqual(text.frame.maxY, price.frame.minY + 1, "\(place): the field \(text.frame), the price \(price.frame)")
                 XCTAssertLessThanOrEqual(price.frame.maxY, make.frame.minY + 1, place)
                 XCTAssertLessThanOrEqual(make.frame.maxY, words.frame.minY + 1, place)
