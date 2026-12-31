@@ -148,7 +148,8 @@ final class WitlyRoomTimelineWatcher {
             out.append(WitlyContextMessage(senderID: message.sender.id,
                                            isOwn: message.isOutgoing,
                                            body: message.body,
-                                           senderDisplayName: message.sender.displayName,
+                                           // Not "Unknown person", which would be one name for several.
+                                           senderDisplayName: WitlyPersonName.known(message.sender.displayName, of: message.sender.id),
                                            timestamp: Int(message.timestamp.timeIntervalSince1970 * 1000)))
             if out.count >= limit {
                 break

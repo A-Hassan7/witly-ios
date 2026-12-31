@@ -17,6 +17,7 @@ enum TimelineControllerCallback {
     case messageSentOrEdited
     case fullyReadEventID(String?)
     case witlyFailedRedacting // WITLY SEAM (message-menu)
+    case witlyReactionFailed(words: String, question: TimelineAlertInfoType? = nil) // WITLY SEAM (bridge notices): asks if it can be removed once more
 }
 
 enum TimelineControllerAction {

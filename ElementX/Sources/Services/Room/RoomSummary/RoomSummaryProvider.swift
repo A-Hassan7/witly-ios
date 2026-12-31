@@ -353,7 +353,11 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             return .placeholder(room: room)
         }
         
-        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect)
+        let witlyPlatform = WitlyPlatformIdentity.classify(creators: roomInfo.creators ?? [],
+                                                           serviceMembers: roomInfo.serviceMembers,
+                                                           isSpace: roomInfo.isSpace,
+                                                           ownUserID: room.ownUserId())
+        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect, platform: witlyPlatform)
         
         var attributedLastMessage: AttributedString?
         var lastMessageDate: Date?
@@ -376,7 +380,10 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 }
             case .remote(let timestamp, let senderID, let isOwn, let profile, let content):
                 let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
-                attributedLastMessage = eventStringBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
+                // WITLY SEAM: a message that can't be read counts for the order, but has nothing to show.
+                if !content.witlyIsUnreadable {
+                    attributedLastMessage = eventStringBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
+                }
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):
                 if let senderID {
@@ -420,7 +427,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                            id: roomInfo.id,
                            joinRequestType: joinRequestType,
                            isJoined: roomInfo.membership == .joined,
-                           name: roomInfo.displayName ?? roomInfo.id,
+                           name: roomInfo.witlyDisplayName ?? roomInfo.id, // WITLY SEAM (person names)
                            isDirect: roomInfo.isDirect,
                            isSpace: roomInfo.isSpace,
                            avatarURL: roomInfo.avatarUrl.flatMap(URL.init(string:)),
@@ -440,10 +447,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                            isMarkedUnread: roomInfo.isMarkedUnread,
                            isFavourite: roomInfo.isFavourite,
                            isTombstoned: roomInfo.successorRoom != nil,
-                           platform: .classify(creators: roomInfo.creators ?? [],
-                                               serviceMembers: roomInfo.serviceMembers,
-                                               isSpace: roomInfo.isSpace,
-                                               ownUserID: room.ownUserId()),
+                           platform: witlyPlatform,
                            serviceRoom: WitlyServiceRoom.classify(creators: roomInfo.creators ?? [],
                                                                   serviceMembers: roomInfo.serviceMembers,
                                                                   memberIDs: roomInfo.heroes.map(\.userId),
