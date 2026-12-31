@@ -106,12 +106,16 @@ struct WitlyFormReachTests {
         }
     }
     
-    /// The form can't go down any further then.
+    /// The form can't go down any further then, so the first lines of the field go out at the top. As on an iPhone SE with large text.
     @Test
-    func aNoteThatCannotBeLeftOutShowsAsMuchAsFits() {
-        let field = CGRect(x: 0, y: 20, width: 300, height: 60)
-        let start = WitlyFormReach.start(now: 0, room: 200, length: 800, field: field, note: .init(x: 0, y: 150, width: 300, height: 90), gap: 12)
-        #expect(start == 20)
+    func aNoteThatCannotBeLeftOutComesWithTheLineWithTheCursor() {
+        let note = CGRect(x: 0, y: 150, width: 300, height: 90)
+        let last = start(line: 60...80, note: note)
+        #expect(last == 52, "to 12 below the note")
+        #expect(!WitlyFormReach.isCut(note, at: last + 200))
+        #expect(start(line: 52...72, note: note) == 52, "it just fits")
+        #expect(start(now: 90, line: 60...80, note: note) == 60, "back to the line")
+        #expect(start(line: 40...60, note: note) == 20, "Without room for the line either, as much of the note as fits.")
     }
     
     @Test
@@ -120,8 +124,14 @@ struct WitlyFormReachTests {
         #expect(start(now: 0, room: 400, length: 335, note: 250...330) == 0)
     }
     
+    /// Of a field from 20 to 80, with 200 above the keyboard.
+    private func start(now: CGFloat = 0, line: ClosedRange<CGFloat>, note: CGRect) -> CGFloat {
+        WitlyFormReach.start(now: now, room: 200, length: 800, field: .init(x: 0, y: 20, width: 300, height: 60),
+                             line: .init(x: 0, y: line.lowerBound, width: 2, height: line.upperBound - line.lowerBound), note: note, gap: 12)
+    }
+    
     private func start(now: CGFloat, room: CGFloat, length: CGFloat = 800, note: ClosedRange<CGFloat>) -> CGFloat {
-        WitlyFormReach.start(now: now, room: room, length: length, field: field,
+        WitlyFormReach.start(now: now, room: room, length: length, field: field, line: field,
                              note: .init(x: 0, y: note.lowerBound, width: 300, height: note.upperBound - note.lowerBound), gap: 12)
     }
 }
@@ -136,6 +146,18 @@ struct WitlyFormNoteTests {
         #expect(shown.isNoteCut, "it is before anything is typed")
         shown.field.insertText("a")
         try await shown.wait { !shown.isNoteCut && shown.note.maxY <= shown.visible.maxY && shown.isFieldInSight }
+    }
+    
+    /// The note is too near to the top to be left out.
+    @Test
+    func theFirstLinesGiveWayToTheNote() async throws {
+        let shown = try await ShownNote(above: 20, between: 50, text: (1...9).map { "Line \($0)" }.joined(separator: "\n"))
+        defer { shown.close() }
+        shown.field.selectedRange = .init(location: (shown.field.text as NSString).length, length: 0)
+        #expect(shown.isNoteCut, "it is before anything is typed")
+        shown.field.insertText("a")
+        try await shown.wait { !shown.isNoteCut && shown.note.maxY <= shown.visible.maxY && shown.isCursorInSight }
+        #expect(!shown.isFieldInSight)
     }
     
     @Test
@@ -157,10 +179,10 @@ private final class ShownNote {
     private let between: CGFloat
     private let window: UIWindow
     
-    init(between: CGFloat) async throws {
+    init(above: CGFloat = 100, between: CGFloat, text: String = "Words") async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: NoteForm(between: between))
+        window.rootViewController = UIHostingController(rootView: NoteForm(above: above, between: between, text: text))
         window.makeKeyAndVisible()
         self.window = window
         self.between = between
@@ -201,6 +223,12 @@ private final class ShownNote {
         fieldFrame.minY >= visible.minY - 1 && fieldFrame.maxY <= visible.maxY + 1
     }
     
+    var isCursorInSight: Bool {
+        guard let end = field.selectedTextRange?.end else { return false }
+        let cursor = field.convert(field.caretRect(for: end), to: form)
+        return cursor.minY >= visible.minY - 1 && cursor.maxY <= visible.maxY + 1
+    }
+    
     func wait(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
         for _ in 0..<300 where !condition() {
             try await Task.sleep(for: .milliseconds(10))
@@ -225,15 +253,16 @@ private final class ShownNote {
 private struct NoteForm: View {
     static let noteHeight: CGFloat = 80
     
+    let above: CGFloat
     let between: CGFloat
     
-    @State private var text = "Words"
+    @State var text: String
     @FocusState private var isFocused: Bool
     
     var body: some View {
         WitlyFormScrollView {
             VStack(spacing: 0) {
-                Color.clear.frame(height: 100)
+                Color.clear.frame(height: above)
                 TextField("", text: $text, axis: .vertical)
                     .focused($isFocused)
                     .witlyKeepsAboveKeyboard(text: text, isFocused: isFocused)

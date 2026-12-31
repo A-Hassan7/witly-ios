@@ -107,7 +107,46 @@ final class WitlyMakeUITests: XCTestCase {
         }
     }
     
+    /// A scene of several lines and a price that takes several too, just below the accessibility sizes. For an iPhone SE.
+    func testMakeIsNeverWholeWhileThePriceIsCut() throws {
+        for (size, name) in [("UICTContentSizeCategoryL", "L"), ("UICTContentSizeCategoryXL", "XL"), ("UICTContentSizeCategoryXXL", "XXL"),
+                             ("UICTContentSizeCategoryXXXL", "XXXL")] {
+            let app = open("make-scene", textSize: size)
+            let scene = app.textFields["Meme scene"].firstMatch
+            XCTAssertTrue(scene.waitForExistence(timeout: 10), name)
+            scene.tap()
+            try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            scene.typeText("a")
+            Thread.sleep(forTimeInterval: 1.5)
+            checkPrice(app, "\(name)-Typed")
+            attach(app, "Make-Scene-\(name)-Typed")
+            
+            // By hand, a little at a time, through every place where the keyboard could cut it.
+            for step in 1...8 {
+                let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: keyboardTop(app) - 30))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -35)), withVelocity: .slow, thenHoldForDuration: 0.3)
+                checkPrice(app, "\(name), step \(step)")
+            }
+            attach(app, "Make-Scene-\(name)-Scrolled")
+            
+            let picture = app.buttons["Picture"].firstMatch
+            guard picture.exists, picture.frame.midY < keyboardTop(app) - 10, picture.isHittable else { continue }
+            picture.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            checkPrice(app, "\(name)-Picture")
+            attach(app, "Make-Scene-\(name)-Picture")
+        }
+    }
+    
     // MARK: - Helpers
+    
+    private func checkPrice(_ app: XCUIApplication, _ place: String, line: UInt = #line) {
+        let price = app.buttons["witly-make-price"].firstMatch
+        let make = app.buttons["Make"].firstMatch
+        guard price.exists, make.exists, app.keyboards.firstMatch.exists else { return XCTFail("\(place): something is missing", line: line) }
+        let top = keyboardTop(app)
+        XCTAssertFalse(make.frame.maxY <= top && price.frame.maxY > top + 1, "\(place): the price \(price.frame), Make \(make.frame), the keyboard from \(top)", line: line)
+    }
     
     /// With the row of words above the keys, which isn't a part of the keyboard for a test.
     private func keyboardTop(_ app: XCUIApplication) -> CGFloat {

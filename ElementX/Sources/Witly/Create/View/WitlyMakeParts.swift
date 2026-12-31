@@ -102,7 +102,6 @@ struct WitlyMakePrice: View {
         let kind: WitlyCreationKind
         let price: WitlyCreationPrice
         let balance: WitlyMakeForm.Balance
-        let showsSum: Bool
     }
     
     let form: WitlyMakeForm
@@ -142,7 +141,7 @@ struct WitlyMakePrice: View {
             }
             .multilineTextAlignment(alignment == .center ? .center : .leading)
             // It has to be read before Make is tapped.
-            .witlyFormNote(news: News(kind: kind.id, price: price, balance: form.balance, showsSum: form.showsSum))
+            .witlyFormNote(news: News(kind: kind.id, price: price, balance: form.balance), isOpen: form.showsSum)
         }
     }
     
@@ -180,6 +179,31 @@ struct WitlyMakePrice: View {
                 : UntranslatedL10n.screenWitlyCreateSheetLeft(left.formatted(), (left - price.credits).formatted())
         }
         return [cost, left].compactMap(\.self).joined(separator: "\n")
+    }
+}
+
+/// The price with Make beside it, or below it in large text, where the price needs the whole width.
+///
+/// Make never ends above the price. So whatever is scrolled, the keyboard can't cut the price while Make is whole.
+struct WitlyMakePriceRow<Price: View, Make: View>: View {
+    @ViewBuilder let price: Price
+    @ViewBuilder let make: Make
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    private var isBelow: Bool {
+        dynamicTypeSize >= .xxLarge
+    }
+    
+    var body: some View {
+        let layout = isBelow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 10))
+        layout {
+            price
+                // At least as high as the button, so that a short price stays level with its top.
+                .frame(maxWidth: .infinity, minHeight: isBelow ? nil : 48, alignment: .topLeading)
+            make
+                .frame(width: isBelow ? nil : 138)
+        }
     }
 }
 

@@ -428,15 +428,13 @@ private struct WitlyMakeCompactView: View {
     }
     
     private var priceAndMake: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-        return layout {
+        WitlyMakePriceRow {
             WitlyMakePrice(form: form, kind: kind)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        } make: {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, isBusy: form.isStarting) {
                 focus = nil
                 onMake()
             }
-            .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 138)
             .disabled(!form.canMake)
         }
     }

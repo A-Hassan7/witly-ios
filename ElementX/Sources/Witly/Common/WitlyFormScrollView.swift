@@ -17,14 +17,16 @@ extension EnvironmentValues {
 }
 
 /// The note of a form that must never be half behind the keyboard, such as the price, and what scrolls it.
-/// Not observed, as nothing is drawn from it.
+@Observable
 final class WitlyFormNote {
     nonisolated static let space = "witly-form"
     
-    /// In the content of the form.
-    var frame: CGRect?
+    /// How often it said something else.
+    fileprivate var changes = 0
+    /// In the content of the form. Nothing is drawn from it.
+    @ObservationIgnored fileprivate var frame: CGRect?
     /// Known once a field of the form had the keyboard.
-    weak var form: UIScrollView?
+    @ObservationIgnored fileprivate weak var form: UIScrollView?
 }
 
 /// A form with a text field that can grow, which stays above the keyboard with `witlyKeepsAboveKeyboard`. With a `witlyFormNote` its content
@@ -61,9 +63,11 @@ extension View {
     
     /// What has to be read before the form is sent, below its fields. It comes into view together with the field that is typed in. If there
     /// is no room for both, the field stays and the note is behind the keyboard, whole.
-    /// - Parameter news: what it says. If that changes while it is half behind the keyboard, it comes into view.
-    func witlyFormNote(news: some Equatable) -> some View {
-        modifier(WitlyFormNoteModifier(news: news))
+    /// - Parameters:
+    ///   - news: what it says, and what moves it. If that changes, the same counts again.
+    ///   - isOpen: whether a tap on it made it say more. Then it comes into view itself, as that is what was asked for.
+    func witlyFormNote(news: some Equatable, isOpen: Bool = false) -> some View {
+        modifier(WitlyFormNoteModifier(news: news, isOpen: isOpen))
     }
 }
 
@@ -73,8 +77,9 @@ nonisolated enum WitlyFormReach {
     ///   - now: where the part of the form that is in sight starts.
     ///   - room: the height of that part, which has to be enough for the field.
     ///   - length: of the whole form.
+    ///   - line: the one with the cursor, in the field.
     /// - Returns: where that part should start. The same as now if nothing has to move.
-    static func start(now: CGFloat, room: CGFloat, length: CGFloat, field: CGRect, note: CGRect, gap: CGFloat) -> CGFloat {
+    static func start(now: CGFloat, room: CGFloat, length: CGFloat, field: CGRect, line: CGRect, note: CGRect, gap: CGFloat) -> CGFloat {
         let last = max(0, length - room)
         // No further than it takes.
         func scrolled(toShow top: CGFloat, to bottom: CGFloat) -> CGFloat {
@@ -87,8 +92,13 @@ nonisolated enum WitlyFormReach {
         let start = scrolled(toShow: field.minY, to: field.maxY + gap)
         guard isCut(note, at: start + room) else { return start }
         let startWithoutNote = note.minY - room
-        // Too near to the top to be left out: then as much of it as there is room for.
-        return startWithoutNote >= 0 ? startWithoutNote : min(field.minY, last)
+        guard startWithoutNote < 0 else { return startWithoutNote }
+        // Too near to the top to be left out. Then the other lines of the field give way to it.
+        if note.maxY + gap - line.minY <= room {
+            return scrolled(toShow: line.minY, to: note.maxY + gap)
+        }
+        // As much of it as there is room for.
+        return min(field.minY, last)
     }
     
     static func isCut(_ note: CGRect, at bottom: CGFloat) -> Bool {
@@ -98,6 +108,7 @@ nonisolated enum WitlyFormReach {
 
 private struct WitlyFormNoteModifier<News: Equatable>: ViewModifier {
     let news: News
+    let isOpen: Bool
     
     @Environment(\.witlyFormNote) private var note
     
@@ -106,11 +117,19 @@ private struct WitlyFormNoteModifier<News: Equatable>: ViewModifier {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { note?.frame = $0 }
             .onDisappear { note?.frame = nil }
             .task(id: news) {
-                // It has its new place first.
-                try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled, let frame = note?.frame else { return }
+                guard await hasNewPlace() else { return }
+                note?.changes += 1
+            }
+            .task(id: isOpen) {
+                guard isOpen, await hasNewPlace(), let frame = note?.frame else { return }
                 note?.form?.witlyShowIfCut(frame, gap: WitlyKeepsAboveKeyboardModifier.gap)
             }
+    }
+    
+    /// Only then is it known whether the keyboard cuts it. False if there is something newer.
+    private func hasNewPlace() async -> Bool {
+        try? await Task.sleep(for: .milliseconds(50))
+        return !Task.isCancelled
     }
 }
 
@@ -153,13 +172,23 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
                     scroll()
                 }
             }
+            .onChange(of: note?.changes) {
+                if let note, let noteFrame = note.frame, note.form?.witlyCuts(noteFrame) == true {
+                    scroll()
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in scroll() }
-            .task(id: isFocused && isTooHigh ? text : nil) { await followCursor() }
+            .task(id: isFocused && canLoseCursor ? text : nil) { await followCursor() }
     }
     
     /// Then the line that is typed in has to be in sight, and not the whole field.
     private var isTooHigh: Bool {
         height + Self.gap > room
+    }
+    
+    /// With a note some lines of a lower field can go out of sight too.
+    private var canLoseCursor: Bool {
+        isTooHigh || note?.frame != nil
     }
     
     private func scroll() {
@@ -176,7 +205,7 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
         Task {
             guard let field = UITextView.witlyFocused(with: text), !field.witlyScrollToCursor(gap: Self.gap), isFocused,
                   let cursor = field.witlyCursor(), let form = field.witlyForm else { return }
-            show(cursor, in: form)
+            show(cursor, line: cursor, in: form)
         }
     }
     
@@ -186,24 +215,24 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
     
     private func scrollWithNote() {
         guard isFocused else { return }
-        guard let form = UITextView.witlyFocused(with: text)?.witlyForm else {
+        guard let field = UITextView.witlyFocused(with: text), let form = field.witlyForm else {
             scrollToField()
             return
         }
-        show(frame, in: form)
+        show(frame, line: field.witlyCursor() ?? frame, in: form)
     }
     
     /// - Parameter typed: the field, or the line with the cursor in one that is higher than the room.
-    private func show(_ typed: CGRect, in form: UIScrollView) {
+    private func show(_ typed: CGRect, line: CGRect, in form: UIScrollView) {
         guard let note, let noteFrame = note.frame else { return }
         note.form = form
-        form.witlyShow(typed, note: noteFrame, gap: Self.gap)
+        form.witlyShow(typed, line: line, note: noteFrame, gap: Self.gap)
     }
     
     /// The arrow keys, or a finger on the space bar, move the cursor without typing. iOS scrolls along to the left and right, but not
     /// up and down. SwiftUI's field says nothing about it, so this looks. It starts anew with each other text.
     private func followCursor() async {
-        guard isFocused, isTooHigh else { return }
+        guard isFocused, canLoseCursor else { return }
         var field: UITextView?
         var last = NSRange()
         var isStartMoving = false
@@ -246,15 +275,19 @@ private extension UIScrollView {
         bounds.inset(by: adjustedContentInset)
     }
     
-    func witlyShow(_ field: CGRect, note: CGRect, gap: CGFloat) {
+    func witlyShow(_ field: CGRect, line: CGRect, note: CGRect, gap: CGFloat) {
         let visible = witlyVisible
-        witlyStart(at: WitlyFormReach.start(now: visible.minY, room: visible.height, length: contentSize.height, field: field, note: note, gap: gap))
+        witlyStart(at: WitlyFormReach.start(now: visible.minY, room: visible.height, length: contentSize.height, field: field, line: line, note: note, gap: gap))
     }
     
-    /// Only while the keyboard is up, and if it isn't behind it anyway.
+    /// Whether the keyboard does.
+    func witlyCuts(_ note: CGRect) -> Bool {
+        adjustedContentInset.bottom > Self.witlyLeastKeyboard && WitlyFormReach.isCut(note, at: witlyVisible.maxY)
+    }
+    
     func witlyShowIfCut(_ note: CGRect, gap: CGFloat) {
         let visible = witlyVisible
-        guard adjustedContentInset.bottom > Self.witlyLeastKeyboard, note.height + gap <= visible.height, WitlyFormReach.isCut(note, at: visible.maxY) else { return }
+        guard witlyCuts(note), note.height + gap <= visible.height else { return }
         witlyStart(at: min(note.maxY + gap, contentSize.height) - visible.height)
     }
     

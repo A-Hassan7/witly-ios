@@ -5099,6 +5099,7 @@
             { "path": "WitlyMadeUpTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeFormTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeIdeaTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyMakePriceRowTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMessageMenuTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMoodTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyOnboardingAuthViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
