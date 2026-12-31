@@ -23,6 +23,7 @@ struct WitlyFindSettingScreen: View {
     let onOpen: (WitlySetting) -> Void
     
     @State private var query: String
+    @State private var hasAppeared = false
     @FocusState private var isFocused: Bool
     
     init(query: String = "", styleControls: WitlyStyleControlsStore = .init(), hidden: @escaping () -> Set<WitlySetting>,
@@ -54,6 +55,13 @@ struct WitlyFindSettingScreen: View {
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .navigationTitle(UntranslatedL10n.screenWitlySettingsFind)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            // Not on the way back from a setting, where the keyboard would cover what was found.
+            guard !hasAppeared else { return }
+            hasAppeared = true
+            // A moment later, as the field has to be on the screen.
+            Task { isFocused = true }
+        }
     }
     
     private var field: some View {
@@ -98,7 +106,11 @@ struct WitlyFindSettingScreen: View {
         WitlyWrappingRow(spacing: 8) {
             // Not one that finds nothing.
             ForEach(Self.words.filter { !WitlySetting.matching($0, hidden: hidden).isEmpty }, id: \.self) { word in
-                Button { query = word } label: {
+                Button {
+                    query = word
+                    // Nothing more to type, so all that was found can be seen.
+                    isFocused = false
+                } label: {
                     Text(word)
                         .font(WitlyTokens.Fonts.heading)
                         .foregroundStyle(accent.text)
@@ -133,8 +145,11 @@ struct WitlyFindSettingScreen: View {
     }
     
     private func row(_ setting: WitlySetting, note: String? = nil) -> some View {
-        WitlyBoardRow(icon: setting.icon, title: setting.title, note: note) { onOpen(setting) }
-            .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(setting))
+        WitlyBoardRow(icon: setting.icon, title: setting.title, note: note) {
+            isFocused = false
+            onOpen(setting)
+        }
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(setting))
     }
 }
 

@@ -6,7 +6,8 @@
 import XCTest
 
 /// The new inbox: "Show all chats" with the largest text, where it starts below the end of the screen, a search without
-/// a match, "No signal", what waits beside the title, and swiping and holding a chat.
+/// a match, "No signal", what waits beside the title, drafts, no favourites, the end of the list on its side, and swiping and holding
+/// a chat.
 @MainActor
 final class WitlyInboxUITests: XCTestCase {
     /// 44 points, less half a one: a frame can be 43.99999999999997 high.
@@ -361,6 +362,91 @@ final class WitlyInboxUITests: XCTestCase {
         try XCTSkipUnless(checkTheEndStays(hasLargeText: false, name: "End"), "All chats fit on this screen. Run it on an iPhone SE.")
     }
     
+    /// The floating bar lies over the list. Run it on an iPhone Pro Max too, which has the list in a column on its side.
+    func testOnItsSideTheLastChatScrollsClearOfTheBar() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "On an iPad the bar is at the top")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch("app", hasBar: true, hasLargeText: false)
+        let first = row("Priya", in: app)
+        let last = row("Leila", in: app)
+        let isTurned = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
+        wait(for: [isTurned], timeout: 10)
+        Thread.sleep(forTimeInterval: 2)
+        let start = first.frame.minY
+        
+        // To the end of the list, with the finger on a chat.
+        for _ in 0..<5 {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: first.frame.midX, dy: app.frame.height * 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: first.frame.midX, dy: app.frame.height * 0.3)))
+        }
+        // It has to stay there once the finger is gone.
+        Thread.sleep(forTimeInterval: 2)
+        // Of the whole screen, as a picture of the app is cut while the phone is on its side.
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Side-End"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.exists)
+        XCTAssertFalse(first.exists && abs(first.frame.minY - start) < 1, "The list has to scroll")
+        XCTAssertLessThanOrEqual(last.frame.maxY, bar.frame.minY + 0.5, "The last chat is at \(last.frame), the bar at \(bar.frame)")
+    }
+    
+    // MARK: - Drafts and favourites
+    
+    /// Element's mocks keep no draft, so the made-up app does. The chat has a new message, whose count stays.
+    func testADraftTakesThePlaceOfTheLastMessageUntilItIsEmptied() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "On an iPad the open chat stands beside the list, and its draft in its field")
+        let app = launch("app", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app, isFirstWord: true)
+        let (label, frame) = (kofi.label, kofi.frame)
+        XCTAssertTrue(label.contains("always"))
+        
+        let draft = "Nine works for me"
+        kofi.tap()
+        let field = app.textViews[A11yIdentifiers.roomScreen.messageComposer].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText(draft)
+        app.navigationBars.buttons.firstMatch.tap()
+        wait(for: kofi, toSay: "Draft: \(draft)")
+        attach(app, "Draft")
+        XCTAssertEqual(kofi.label, label.replacingOccurrences(of: "always", with: "Draft: \(draft)"), "Only the last message has changed")
+        XCTAssertEqual(kofi.frame.minY, frame.minY, accuracy: 1, "The chat doesn't move up")
+        
+        kofi.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        // Behind the last word.
+        field.coordinate(withNormalizedOffset: .init(dx: 0.95, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: draft.count))
+        app.navigationBars.buttons.firstMatch.tap()
+        wait(for: kofi, toSay: "always")
+        XCTAssertEqual(kofi.label, label)
+    }
+    
+    /// Pictures: with new messages, muted and read, also with the largest text.
+    func testPicturesOfDrafts() {
+        for (isDark, hasLargeText) in [(false, false), (true, false), (false, true)] {
+            let app = launch("inbox_drafts", hasBar: true, hasLargeText: hasLargeText, settings: ["WITLY_LOOK": "1", "WITLY_DARK": isDark ? "1" : "0"])
+            wait(for: row("Priya", in: app), toSay: "Draft: i’ll tell him if you")
+            attach(app, "Drafts\(isDark ? "-Dark" : "")\(hasLargeText ? "-Large" : "")")
+        }
+    }
+    
+    func testWithoutFavouritesItSaysHowToGetOne() {
+        let app = launch("inbox_favourites", hasBar: true, hasLargeText: false)
+        let title = app.staticTexts["No favourites yet"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Hold a chat, then tap Favourite."].firstMatch.exists)
+        let showAll = app.buttons["witly-inbox-show_all"].firstMatch
+        XCTAssertEqual(showAll.label, "Show all chats")
+        attach(app, "No-Favourites")
+        showAll.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        _ = row("Kofi", in: app)
+    }
+    
     // MARK: - The buttons of an iPad window
     
     /// With a made-up width, as a test can't make the window smaller. That the system reports the real one has to be seen on an iPad.
@@ -622,10 +708,16 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertTrue(isSaidByChats || app.staticTexts["Offline"].firstMatch.exists, name)
     }
     
-    private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+    /// - Parameter isFirstWord: whether it is the chat's own name, and not that of somebody who wrote in another one.
+    private func row(_ name: String, in app: XCUIApplication, isFirstWord: Bool = false) -> XCUIElement {
+        let row = app.buttons.matching(NSPredicate(format: isFirstWord ? "label BEGINSWITH %@" : "label CONTAINS %@", name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         return row
+    }
+    
+    private func wait(for row: XCUIElement, toSay text: String) {
+        let says = expectation(for: NSPredicate(format: "exists == true AND label CONTAINS %@", text), evaluatedWith: row)
+        wait(for: [says], timeout: 10)
     }
     
     /// How many points right of `edge` are coral, and how many have another colour. Black, white and grey don't count.

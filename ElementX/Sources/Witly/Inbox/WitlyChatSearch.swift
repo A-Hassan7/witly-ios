@@ -11,7 +11,7 @@ import SwiftUI
 final class WitlyChatSearch {
     /// Without what the page Requests has, until something is typed. The same as in the inbox.
     var chats: [HomeScreenRoom] {
-        name.isEmpty ? found.witlyInboxRows(requestIDs: requestIDs, isSearching: false) : invitations.filter(hasName) + found
+        drafts.shown(name.isEmpty ? found.witlyInboxRows(requestIDs: requestIDs, isSearching: false) : invitations.filter(hasName) + found)
     }
     
     var query = "" {
@@ -44,6 +44,8 @@ final class WitlyChatSearch {
     
     /// Whether the chats are those for the words in the field, or still those from before.
     @ObservationIgnored let answer: WitlyChatSearchAnswer
+    
+    @ObservationIgnored let drafts: WitlyDrafts
     
     /// Of the page, which a chat has to wait for.
     @ObservationIgnored let motion = WitlyPageMotion()
@@ -86,6 +88,7 @@ final class WitlyChatSearch {
         self.isAskOpen = isAskOpen
         self.isSelected = isSelected
         answer = .init(listUpdates: roomSummaryProvider.witlyListUpdates)
+        drafts = .init(of: roomSummaryProvider)
         cancellable = roomSummaryProvider.roomListPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.show($0) }
@@ -253,7 +256,7 @@ struct WitlyChatSearchScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     WitlyChatSearchResults(chats: search.chats, query: search.query, answer: search.answer, mediaProvider: mediaProvider,
-                                           onOpen: open, onReachedEnd: search.reachedEnd, height: resultsHeight) { search.query = "" }
+                                           onOpen: open, onShown: search.drafts.look, onReachedEnd: search.reachedEnd, height: resultsHeight) { search.query = "" }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

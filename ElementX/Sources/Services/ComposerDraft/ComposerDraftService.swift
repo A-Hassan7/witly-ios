@@ -26,6 +26,7 @@ final class ComposerDraftService: ComposerDraftServiceProtocol {
         switch await roomProxy.saveDraft(draft.toRust, threadRootEventID: threadRootEventID) {
         case .success:
             MXLog.info("Successfully saved draft")
+            witlyDraftChanged(to: draft.witlyListText) // WITLY SEAM (drafts)
             return .success(())
         case .failure(let error):
             MXLog.info("Failed to save draft: \(error)")
@@ -60,6 +61,7 @@ final class ComposerDraftService: ComposerDraftServiceProtocol {
         switch await roomProxy.clearDraft(threadRootEventID: threadRootEventID) {
         case .success:
             MXLog.info("Successfully cleared draft")
+            witlyDraftChanged(to: nil) // WITLY SEAM (drafts)
             return .success(())
         case .failure(let error):
             MXLog.info("Failed to clear draft: \(error)")
@@ -77,5 +79,11 @@ final class ComposerDraftService: ComposerDraftServiceProtocol {
     
     func clearVolatileDraft() {
         volatileDraft = nil
+    }
+    
+    /// WITLY SEAM (drafts): the lists of chats show it. A thread isn't in them.
+    private func witlyDraftChanged(to text: String?) {
+        guard threadRootEventID == nil else { return }
+        WitlyDrafts.changes.send(.init(roomID: roomProxy.id, text: text))
     }
 }

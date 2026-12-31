@@ -66,6 +66,33 @@ final class WitlyYouUITests: XCTestCase {
         }
     }
     
+    /// In the whole app, as the page has to slide in first. The words are typed without a tap on the field.
+    func testFindASettingOpensWithTheKeyboard() {
+        for appearance in Appearance.allCases {
+            let app = launch("settings", appearance, ["WITLY_BAR": "1"])
+            let find = app.buttons["witly-board-find"].firstMatch
+            XCTAssertTrue(find.waitForExistence(timeout: 20))
+            find.tap()
+            let field = app.textFields["witly-board-search"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            attach(app, "find", appearance)
+            app.typeText("mute")
+            XCTAssertEqual(field.value as? String, "mute")
+            let found = button("notifications", in: app)
+            XCTAssertTrue(found.waitForExistence(timeout: 5))
+            
+            // Back from what was found, the words are still there, and the keyboard doesn't cover the rest.
+            found.tap()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            attach(app, "find-back", appearance)
+            XCTAssertEqual(field.value as? String, "mute")
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+        }
+    }
+    
     /// One tile in each row, from the top and from the end of the page. Look at the pictures: no word may break.
     func testLargeText() {
         for (name, size) in [("large", "AccessibilityM"), ("largest", "AccessibilityXXXL")] {
