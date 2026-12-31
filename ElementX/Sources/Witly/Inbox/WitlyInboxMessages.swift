@@ -77,11 +77,13 @@ private struct WitlyInboxMessageButtons: Layout {
 /// No chat fits the filters, or there are only requests.
 struct WitlyInboxNoMatchView: View {
     let reason: WitlyInboxNoMatch
+    /// Whether the chats that are being brought in wait for the phone.
+    var isWaitingForPhone = false
     let onShowAll: () -> Void
     let onShowRequests: () -> Void
     
     var body: some View {
-        WitlyInboxMessage(title: reason.title, message: reason.message) {
+        WitlyInboxMessage(title: reason.title, message: isWaitingForPhone && reason == .bringingInChatsOfApp ? WitlyPhoneWait.text : reason.message) {
             WitlyMascotView(reason.mascot, size: 98, isAnimated: true)
         } buttons: {
             if case .noChatsButRequests = reason {
@@ -127,6 +129,8 @@ struct WitlyEmptyInboxPageView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let page: WitlyEmptyInboxPage
+    /// Whether the chats that are being brought in wait for the phone.
+    var isWaitingForPhone = false
     var isRetrying = false
     /// Whether Witly can take reports.
     var canReport = true
@@ -134,7 +138,7 @@ struct WitlyEmptyInboxPageView: View {
     
     var body: some View {
         let pageButtons = page.buttons(canReport: canReport)
-        WitlyInboxMessage(title: page.title, message: page.message) {
+        WitlyInboxMessage(title: page.title, message: isWaitingForPhone && page == .bringingIn ? WitlyPhoneWait.text : page.message) {
             if page == .connectFirst {
                 WitlyAppsAroundMascot(state: page.mascot, size: 96)
             } else {

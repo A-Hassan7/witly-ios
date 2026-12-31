@@ -1441,6 +1441,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxUnfavourite: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unfavourite") }
     /// We can't check your apps right now.
     internal static var screenWitlyInboxUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unknown_message") }
+    /// Waiting for WhatsApp. Opening it on your phone may help.
+    internal static var screenWitlyInboxWaitingForPhone: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_waiting_for_phone") }
     /// Answer
     internal static var screenWitlyRequestsAnswer: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer") }
     /// A reply accepts the request on %1$@.
