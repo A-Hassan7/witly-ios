@@ -100,6 +100,8 @@ struct WitlyInboxScreen: View {
     @State private var hasShownOpened = false
     /// Chosen in the menu of a held chat. It waits until the menu is gone, as some of it opens a page.
     @State private var chosen: (action: WitlyChatAction, roomID: String)?
+    /// Of the chat that the user is asked about.
+    @State private var removal: WitlyChatRemoval?
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
@@ -158,6 +160,7 @@ struct WitlyInboxScreen: View {
             .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
+            .witlyFindsWindowButtons()
             // For the way back from a chat.
             .navigationTitle(title)
             .sheet(isPresented: $isAppsMenuShown, onDismiss: appsMenuClosed) {
@@ -179,6 +182,7 @@ struct WitlyInboxScreen: View {
             .sensoryFeedback(.impact(weight: .light), trigger: swipe.ticks)
             // The page Requests shows them while it is open: a screen that isn't on top can't.
             .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
+            .modifier(WitlyInboxRemoveQuestion(context: context, removal: removal))
             .track(screen: .Home)
             .onAppear {
                 isOnScreen = true
@@ -420,6 +424,9 @@ struct WitlyInboxScreen: View {
         switch action {
         case .showInfo: context.send(viewAction: .showRoomDetails(roomIdentifier: roomID))
         case .report: context.send(viewAction: .reportRoom(roomIdentifier: roomID))
+        case .remove(let removal):
+            self.removal = removal
+            context.send(viewAction: .leaveRoom(roomIdentifier: roomID))
         case .markAsRead, .markAsUnread, .favourite, .mute: Task { await chatActions.perform(action, roomID: roomID) }
         }
     }
@@ -534,5 +541,33 @@ private struct WitlyInboxSearchField: View {
         }
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
+    }
+}
+
+/// Element's view model asks before a chat goes, here in the words of chat info.
+private struct WitlyInboxRemoveQuestion: ViewModifier {
+    @ObservedObject var context: HomeScreenViewModel.Context
+    let removal: WitlyChatRemoval?
+    
+    private var question: Binding<WitlyLeaveQuestion?> {
+        Binding(get: { context.leaveRoomAlertItem.map { WitlyLeaveQuestion($0, removal: removal) } },
+                set: { question in
+                    if question == nil {
+                        context.leaveRoomAlertItem = nil
+                    }
+                })
+    }
+    
+    func body(content: Content) -> some View {
+        content
+            .alert(item: question) { question in
+                Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
+                Button(question.confirmTitle, role: .destructive) {
+                    context.send(viewAction: .confirmLeaveRoom(roomIdentifier: question.roomID, witlyRemoval: question.removal))
+                }
+            } message: { question in
+                Text(question.message)
+            }
     }
 }

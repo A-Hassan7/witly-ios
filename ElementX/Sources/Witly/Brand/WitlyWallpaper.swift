@@ -11,13 +11,15 @@ struct WitlyWallpaper: View {
     
     /// An open chat has its own, `WitlyTokens.Chat.wall`.
     var color = WitlyTokens.wall
+    /// How far from the left the drawings start. They go on to the left of it.
+    var start: CGFloat = 0
     
     var body: some View {
         color.overlay {
             Canvas { context, size in
                 var row: CGFloat = 0
                 while row < size.height {
-                    var column: CGFloat = 0
+                    var column = Self.firstColumn(start: start)
                     while column < size.width {
                         context.stroke(Self.tile.offsetBy(dx: column, dy: row), with: .color(WitlyTokens.ink), style: .witlyRound(3))
                         column += Self.tileSize.width
@@ -28,6 +30,12 @@ struct WitlyWallpaper: View {
             .opacity(colorScheme == .dark ? 0.07 : 0.055)
         }
         .accessibilityHidden(true)
+    }
+    
+    /// Where the first drawing begins, at the left edge or before it.
+    static func firstColumn(start: CGFloat) -> CGFloat {
+        let rest = start.truncatingRemainder(dividingBy: tileSize.width)
+        return rest > 0 ? rest - tileSize.width : rest
     }
     
     /// After this its drawings repeat.

@@ -81,17 +81,26 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - A message
     
-    /// The same page of Element's in both looks.
+    /// The new menu asks in an alert, whose buttons are beside each other.
+    func testDeleteForEveryone() {
+        checkSlowDrag(Self.deletion, from: "Delete")
+        checkSlowDrag(Self.deletion, from: "Cancel")
+    }
+    
+    func testDeleteForEveryoneTap() {
+        checkTap(Self.deletion, on: "Delete")
+        checkTap(Self.deletion, on: "Cancel")
+    }
+    
+    /// Today's menu keeps the page of Element's.
     func testRemoveMessage() {
-        for sheet in [removal(isToday: false), removal(isToday: true)] {
-            checkSlowDrag(sheet, from: "Remove")
-            checkSlowDrag(sheet, from: "Cancel")
-        }
+        checkSlowDrag(Self.removal, from: "Remove")
+        checkSlowDrag(Self.removal, from: "Cancel")
     }
     
     func testRemoveMessageTap() {
-        checkTap(removal(isToday: false), on: "Remove")
-        checkTap(removal(isToday: false), on: "Cancel")
+        checkTap(Self.removal, on: "Remove")
+        checkTap(Self.removal, on: "Cancel")
     }
     
     // MARK: - Questions of Element's
@@ -208,10 +217,10 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private func removal(isToday: Bool) -> Sheet {
-        .init(screen: "message", title: "Remove message?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": isToday ? "0" : "1"],
-              opener: isToday ? "Remove message" : "Delete for everyone")
-    }
+    private static let deletion = Sheet(screen: "message", title: "Delete for everyone?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "1"],
+                                        opener: "Delete for everyone")
+    private static let removal = Sheet(screen: "message", title: "Remove message?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "0"],
+                                       opener: "Remove message")
     
     /// Every way takes a second. A tap gesture stops only those of half a second or less.
     private func checkSlowDrag(_ sheet: Sheet, from title: String) {

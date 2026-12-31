@@ -361,6 +361,7 @@ struct RoomDetailsScreen: View {
     @ViewBuilder
     private func leaveRoomAlertActions(_ item: LeaveRoomAlertItem) -> some View {
         Button(item.cancelTitle, role: .cancel) { }
+            .keyboardShortcut(.defaultAction) // WITLY SEAM (question-cancel)
         Button(item.confirmationTitle, role: .destructive) {
             context.send(viewAction: .confirmLeave)
         }
@@ -373,6 +374,7 @@ struct RoomDetailsScreen: View {
     @ViewBuilder
     private func blockUserAlertActions(_ item: RoomDetailsScreenViewStateBindings.IgnoreUserAlertItem) -> some View {
         Button(item.cancelTitle, role: .cancel) { }
+            .keyboardShortcut(item.action == .ignore ? .defaultAction : nil) // WITLY SEAM (question-cancel)
         Button(item.confirmationTitle,
                role: item.action == .ignore ? .destructive : nil) {
             context.send(viewAction: item.viewAction)
