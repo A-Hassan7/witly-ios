@@ -42,7 +42,7 @@ struct WitlyBlockedPeopleScreen: View {
     /// The name, else the phone number, else nil: never an ID.
     static func name(of person: UserProfile) -> String? {
         let localpart = person.id.dropFirst().prefix { $0 != ":" }
-        if let name = person.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, name != person.id, name != localpart {
+        if let name = WitlyBridgeIdentity.knownName(person.displayName, of: person.id)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, name != person.id, name != localpart {
             // The bridge may also have put the number there.
             return name.hasPrefix("+") ? WitlyContactText.phone(name) : name
         }

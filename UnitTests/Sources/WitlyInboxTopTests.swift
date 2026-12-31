@@ -62,6 +62,44 @@ struct WitlyWaitingRequestsTests {
     }
     
     @Test
+    func whatABridgeCallsSomebodyWithoutANameIsNoName() throws {
+        let nameless = WitlyMadeUp.Person(name: "Unknown user", id: "@instagram_1001:example.com")
+        let request = try waiting([chat(with: nameless).summary])
+        #expect(request.faces.map(\.name) == [nil])
+        #expect(request.faces.map(\.colorID) == [nameless.id])
+        #expect(request.accessibilityLabel == "1 request")
+        #expect(try waiting([WitlyMadeUp.waiting[0], chat(with: nameless).summary]).accessibilityLabel == "2 requests")
+        
+        let invitation = try waiting([WitlyMadeUp.invitation(to: "Unknown user", from: nameless, isDirect: true)])
+        #expect(invitation.faces.map(\.name) == [nil])
+        #expect(invitation.accessibilityLabel == "1 request")
+        
+        let group = try waiting([WitlyMadeUp.invitation(to: "Park run", from: nameless)])
+        #expect(group.faces.map(\.name) == ["Park run"])
+        #expect(group.accessibilityLabel == "1 request")
+        
+        // Somebody elsewhere may have chosen it, and the bridge may learn the name later.
+        for person in [WitlyMadeUp.Person(name: "Unknown user", id: "@slack_t01-u1234:example.com"), .init(name: "Nina", id: nameless.id)] {
+            let known = try waiting([chat(with: person).summary])
+            #expect(known.faces.map(\.name) == [person.name])
+            #expect(known.accessibilityLabel == "1 request, from \(person.name)")
+        }
+    }
+    
+    @Test("A chat with a photo comes without its people, and its own ID doesn't say which app it is from, so its title stays")
+    func aRequestWithAPhotoKeepsTheTitleOfTheChat() throws {
+        let url = try #require(URL(string: "mxc://example.com/photo"))
+        let room = HomeScreenRoom(summary: chat(with: .init(name: "Unknown user", id: "@instagram_1001:example.com")).summary)
+        let withPhoto = HomeScreenRoom(id: room.id, roomID: room.roomID, type: .room, badges: room.badges, name: room.name, isDirect: true,
+                                       isHighlighted: false, isFavourite: false, timestamp: nil, lastMessage: nil, lastMessageState: nil,
+                                       avatar: .room(id: room.id, name: room.name, avatarURL: url), statusEmoji: nil, canonicalAlias: nil,
+                                       isTombstoned: false, platform: room.platform)
+        let waiting = try #require(WitlyWaitingRequests([withPhoto]))
+        #expect(waiting.faces == [.init(id: room.id, colorID: room.id, name: "Unknown user", avatarURL: url)])
+        #expect(waiting.accessibilityLabel == "1 request, from Unknown user")
+    }
+    
+    @Test
     func aHiddenPictureOfAnInvitationStaysHidden() throws {
         let url = try #require(URL(string: "mxc://example.com/nina"))
         let nina = HomeScreenRoom(summary: WitlyMadeUp.invitation(to: "Nina", from: WitlyMadeUp.nina, isDirect: true))
@@ -72,6 +110,11 @@ struct WitlyWaitingRequestsTests {
                                   platform: nina.platform)
         #expect(WitlyWaitingRequests([room])?.faces.map(\.avatarURL) == [url])
         #expect(WitlyWaitingRequests([room], hidesInviteAvatars: true)?.faces.map(\.avatarURL) == [nil])
+    }
+    
+    private func chat(with person: WitlyMadeUp.Person) -> WitlyMadeUp.Chat {
+        .init(id: "!request-1001:example.com", name: person.name, platform: .instagram, people: [person],
+              messages: [.init(id: "$request-1001", sender: person, text: "Hi", time: "18:50")], unread: 1)
     }
     
     private func waiting(_ summaries: [RoomSummary]) throws -> WitlyWaitingRequests {

@@ -211,6 +211,11 @@ struct WitlyYouSafetyPagesTests {
                       // WhatsApp hides the number: this is no number, and never shown.
                       ("@whatsapp_lid-1002:made.up", nil, nil),
                       ("@instagram_17841400000:made.up", nil, nil),
+                      // What a bridge calls somebody without a name. On Matrix it is a name.
+                      ("@instagram_17841400000:made.up", "Unknown user", nil),
+                      ("@messenger_1001:made.up", " Unknown user ", nil),
+                      ("@robin:made.up", "Unknown user", "Unknown user"),
+                      ("@instagram_1001:made.up", "Unknown user 2", "Unknown user 2"),
                       ("@slack_t1-u2:made.up", "@slack_t1-u2:made.up", nil)] as [(String, String?, String?)])
     func aBlockedPersonHasANameOrANumberButNeverAnID(id: String, name: String?, shown: String?) {
         #expect(WitlyBlockedPeopleScreen.name(of: .init(userID: id, displayName: name)) == shown)

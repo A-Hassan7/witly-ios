@@ -314,8 +314,32 @@ struct WitlyRequestsTests {
         let chat = WitlyInvitation(room: .init(summary: WitlyMadeUp.invitation(to: "Empty room", from: WitlyMadeUp.nina, isDirect: true)))
         #expect([chat.name, chat.message, chat.question, chat.inviter] == ["Nina", "Invited you to chat", "Chat with Nina?", "Invitation from Nina."])
         
+        // From somebody whose name the bridge doesn't know.
+        let inviter = RoomMemberProxyMock(with: .init(userID: "@instagram_1001:example.com", displayName: "Unknown user", membership: .join))
+        let known = HomeScreenRoom(summary: WitlyMadeUp.invitation(to: "Park run", from: WitlyMadeUp.nina))
+        let nameless = WitlyInvitation(room: .init(id: known.id, roomID: known.roomID, type: .invite(inviterDetails: .init(member: inviter)), badges: known.badges,
+                                                   name: known.name, isDirect: false, isHighlighted: false, isFavourite: false, timestamp: nil, lastMessage: nil,
+                                                   lastMessageState: nil, avatar: known.avatar, statusEmoji: nil, canonicalAlias: nil, isTombstoned: false,
+                                                   platform: known.platform))
+        #expect(nameless.name == "Park run")
+        #expect(nameless.message == nil)
+        #expect(nameless.inviter == nil)
+        
         #expect(WitlyInvitation.heading(count: 1) == "Invitation")
         #expect(WitlyInvitation.heading(count: 2) == "Invitations")
+    }
+    
+    @Test
+    func anInvitationSaysTheNameOnceTheBridgeHasLearnedIt() async throws {
+        let id = "@instagram_1001:example.com"
+        let bridge = Bridge()
+        let requests = bridge.makeRequests(chats: [WitlyMadeUp.invitation(to: "Park run", from: .init(name: "Unknown user", id: id))])
+        try await expect(requests) { $0.count == 1 }
+        let nameless = try #require(requests.invitations.first)
+        #expect(WitlyInvitation(room: nameless).message == nil)
+        
+        bridge.chats.send([WitlyMadeUp.invitation(to: "Park run", from: .init(name: "Nina", id: id))])
+        try await expect(requests) { $0.invitations.first.map { WitlyInvitation(room: $0).message } == "Nina invited you" }
     }
     
     @Test
