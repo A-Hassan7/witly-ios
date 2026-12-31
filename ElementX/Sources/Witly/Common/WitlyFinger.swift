@@ -8,7 +8,7 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// Whether the finger scrolls or pulls instead of pressing. For a button in a sheet, which SwiftUI also presses when a scroll ends
 /// over it (Apple's FB18927179): give it `pressing` as its action, and the action itself as its `accessibilityAction`, for VoiceOver and
-/// others that need no finger. `WitlyFingerWatch` has to be in the background of the page.
+/// others that need no finger. `WitlyFingerMoveWatch` has to be in the background of the page.
 final class WitlyFinger {
     /// About where a list starts to scroll.
     static let slack: CGFloat = 10
@@ -50,7 +50,7 @@ final class WitlyFinger {
 }
 
 /// Tells `WitlyFinger` of every touch on the screen, and takes none from anything else.
-struct WitlyFingerWatch: UIViewRepresentable {
+struct WitlyFingerMoveWatch: UIViewRepresentable {
     let finger: WitlyFinger
     
     func makeUIView(context: Context) -> WindowView {

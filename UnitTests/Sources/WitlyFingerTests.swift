@@ -93,7 +93,7 @@ struct WitlyFingerTests {
     
     @Test("The first finger counts, and a second one neither starts again nor lifts it")
     func touches() {
-        let recognizer = WitlyFingerWatch.Recognizer(target: nil, action: nil)
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
         recognizer.finger = finger
         let first = Touch(y: 400)
         let second = Touch(y: 100)
@@ -114,7 +114,7 @@ struct WitlyFingerTests {
     
     @Test("A touch that the system takes away has lifted too")
     func cancelledTouch() {
-        let recognizer = WitlyFingerWatch.Recognizer(target: nil, action: nil)
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
         recognizer.finger = finger
         let touch = Touch(y: 400)
         recognizer.touchesBegan([touch], with: .init())
@@ -128,7 +128,7 @@ struct WitlyFingerTests {
     func window() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let view = WitlyFingerWatch.WindowView()
+        let view = WitlyFingerMoveWatch.WindowView()
         window.addSubview(view)
         #expect(window.gestureRecognizers?.contains(view.recognizer) == true)
         #expect(!view.recognizer.cancelsTouchesInView)

@@ -65,7 +65,7 @@ struct WitlyMessageMenu: View {
             // and others that need no finger don't: they have an action of their own.
             // `WitlyMessageMenuUITests` shows whether both are still needed.
             .simultaneousGesture(TapGesture())
-            .background { WitlyFingerWatch(finger: finger) }
+            .background { WitlyFingerMoveWatch(finger: finger) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)

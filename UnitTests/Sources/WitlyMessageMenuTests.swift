@@ -640,7 +640,7 @@ struct WitlyMessageMenuTests {
     }
     
     private func finger(watchedIn window: UIWindow) -> WitlyFinger? {
-        window.gestureRecognizers?.lazy.compactMap { ($0 as? WitlyFingerWatch.Recognizer)?.finger }.first
+        window.gestureRecognizers?.lazy.compactMap { ($0 as? WitlyFingerMoveWatch.Recognizer)?.finger }.first
     }
     
     /// The first one whose label starts so, as VoiceOver finds it.
