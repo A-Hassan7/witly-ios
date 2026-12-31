@@ -93,11 +93,17 @@
 "screen_witly_dub_use" = "Use reply, %1$@";
 "screen_witly_dub_next" = "Next reply";
 "screen_witly_dub_previous" = "Previous reply";
+/* Beside the reply, under an arrow to the side */
+"screen_witly_dub_swipe" = "Swipe";
+/* For VoiceOver, on a reply with others behind it */
+"screen_witly_dub_swipe_hint" = "Swipe left or right for another reply";
 "screen_witly_dub_back" = "Back to Make and Suggestions";
 "screen_witly_dub_back_to_moods" = "Back to moods";
 "screen_witly_dub_all" = "All";
 /* In place of "All" when the ideas have no moods */
 "screen_witly_dub_more" = "More";
+/* The same for VoiceOver */
+"screen_witly_dub_more_suggestions" = "More suggestions";
 "screen_witly_dub_all_moods" = "New ideas in all moods";
 "screen_witly_dub_hint" = "Hint";
 "screen_witly_dub_hint_field" = "Give Witly a hint";

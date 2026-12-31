@@ -16,6 +16,9 @@ final class WitlyFinger {
     /// How long a press can come after the finger has lifted. Later ones have nothing to do with it, such as one from a keyboard.
     static let time: Duration = .milliseconds(300)
     
+    /// At the start of every touch on the screen.
+    var onTouch: (() -> Void)?
+    
     private var start: CGPoint?
     private var hasMoved = false
     private var hasHeld = false
@@ -73,6 +76,7 @@ final class WitlyFinger {
     }
     
     fileprivate func touched(_ touch: UITouch) {
+        onTouch?()
         let point = touch.location(in: nil)
         touched(at: point.y, x: point.x)
         touchedArea = areas.allObjects.first { $0.contains(touch) }

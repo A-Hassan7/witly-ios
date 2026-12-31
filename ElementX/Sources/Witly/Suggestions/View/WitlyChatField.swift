@@ -210,10 +210,6 @@ struct WitlyFieldMascotButton: View {
     /// Among the buttons under the field, and not in it.
     var isInRow = false
     
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Each tap, for the hop.
-    @State private var taps = 0
-    
     private var state: WitlyMascotState {
         viewModel.fieldMascot
     }
@@ -222,42 +218,16 @@ struct WitlyFieldMascotButton: View {
         let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
         WitlyMascotView(state, size: isInRow ? 34 : 28, isAnimated: state != .idea || card.movesForIdea)
-            .keyframeAnimator(initialValue: WitlyDubHop(), trigger: taps) { view, hop in
-                view
-                    .scaleEffect(x: hop.width, y: hop.height, anchor: .bottom)
-                    .offset(y: hop.lift)
-            } keyframes: { _ in
-                KeyframeTrack(\.width) {
-                    CubicKeyframe(1.12, duration: 0.085)
-                    CubicKeyframe(1, duration: 0.136)
-                }
-                KeyframeTrack(\.height) {
-                    CubicKeyframe(0.85, duration: 0.085)
-                    CubicKeyframe(1, duration: 0.136)
-                }
-                KeyframeTrack(\.lift) {
-                    CubicKeyframe(0, duration: 0.085)
-                    CubicKeyframe(-5, duration: 0.136)
-                    CubicKeyframe(0, duration: 0.119)
-                }
-            }
             .frame(width: size, height: size)
             .contentShape(.rect)
             .gesture(LongPressGesture().onEnded { _ in viewModel.fieldMascotHeld() }
-                .exclusively(before: TapGesture().onEnded(tapped)))
+                .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(viewModel.fieldMascotLabel)
             .accessibilityValue(value)
             .accessibilityAction(.default, viewModel.fieldMascotTapped)
             .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)
-    }
-    
-    private func tapped() {
-        if !reduceMotion {
-            taps += 1
-        }
-        viewModel.fieldMascotTapped()
     }
     
     private var value: String {
@@ -267,11 +237,4 @@ struct WitlyFieldMascotButton: View {
             viewModel.hasWaitingIdea ? UntranslatedL10n.screenWitlyIdeasReady : ""
         }
     }
-}
-
-/// The mascot hops when it is tapped: it gets flat, jumps and settles.
-private nonisolated struct WitlyDubHop {
-    var width: CGFloat = 1
-    var height: CGFloat = 1
-    var lift: CGFloat = 0
 }

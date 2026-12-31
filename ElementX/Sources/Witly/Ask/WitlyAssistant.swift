@@ -36,6 +36,8 @@ final class WitlyAssistant {
     @ObservationIgnored let knows: WitlyKnows
     /// How the replies sound, one for all chats, so that every page and an open chat agree.
     @ObservationIgnored let styleControls: WitlyStyleControlsStore
+    /// Of the hint that a reply can be swiped, one for all chats.
+    @ObservationIgnored let swipeHintMemory: WitlySwipeHintMemory
     @ObservationIgnored let area: WitlyAskArea
     @ObservationIgnored let answeredMessages: WitlyAnsweredMessages
     @ObservationIgnored let thumbnails: WitlyAskThumbnailLoaderProtocol
@@ -74,6 +76,7 @@ final class WitlyAssistant {
          historyService: WitlyAskHistoryServiceProtocol,
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
          lowCreditsMemory: WitlyLowCreditsMemory = .init(),
+         swipeHintMemory: WitlySwipeHintMemory = .init(),
          sources: WitlyAskSourceLoaderProtocol,
          knows: WitlyKnows = .inert(),
          styleControls: WitlyStyleControlsStore = .init(),
@@ -91,6 +94,7 @@ final class WitlyAssistant {
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
+        self.swipeHintMemory = swipeHintMemory
         self.area = area
         self.answeredMessages = answeredMessages
         self.thumbnails = thumbnails
@@ -145,6 +149,7 @@ final class WitlyAssistant {
                   historyService: WitlyAskHistoryService(apiClient: apiClient),
                   loadCredits: { try await apiClient.getCredits() },
                   lowCreditsMemory: WitlyLowCreditsMemory(userID: clientProxy.userID, defaults: .standard),
+                  swipeHintMemory: WitlySwipeHintMemory(userID: clientProxy.userID, defaults: .standard),
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings),
                   knows: WitlyKnows(userSession: userSession, appLockService: appLockService),
                   styleControls: WitlyStyleControlsStore(clientProxy: clientProxy,

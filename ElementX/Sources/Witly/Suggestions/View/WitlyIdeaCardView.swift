@@ -43,6 +43,12 @@ struct WitlyIdeaCardView: View {
     let onPutAway: () -> Void
     /// To the next idea with 1, and back with -1.
     var onStep: ((Int) -> Void)?
+    /// What shows now that the reply can be swiped.
+    var swipeHint = WitlySwipeHint.Phase.hidden
+    /// Of the next idea, for that.
+    var nextEmoji: String?
+    /// The user swiped to another idea with a finger. Comes before `onStep`.
+    var onSwiped: (() -> Void)?
     
     private let shape = UnevenRoundedRectangle(topLeadingRadius: WitlyTokens.Radius.group,
                                                bottomLeadingRadius: WitlyTokens.Radius.group,
@@ -116,13 +122,15 @@ struct WitlyIdeaCardView: View {
             .contentShape(shape)
             .onTapGesture(perform: use)
             .witlySwipeBeforeBack(isExclusive: true, onChange: swiped)
+            .modifier(WitlySwipeHintLook(phase: swipeHint, emoji: nextEmoji))
             .offset(dragged)
             .modifier(WitlyNextIdea(id: place?.id, offset: reduceMotion || isThinking ? nil : arrivalOffset))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenText)
-            .accessibilityHint(isThinking ? "" : UntranslatedL10n.screenWitlySuggestionsInsertHint)
+            .accessibilityHint(spokenHint)
             .accessibilityAddTraits(isThinking ? [] : .isButton)
             .accessibilityAction(.default, use)
+            .accessibilityAction(.escape, onPutAway)
             .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, onPutAway)
             .accessibilityActions {
                 if hasOthers {
@@ -169,6 +177,12 @@ struct WitlyIdeaCardView: View {
     
     private var spokenText: String {
         isThinking ? UntranslatedL10n.screenWitlyAskStepThinking : UntranslatedL10n.screenWitlyDubUse(text)
+    }
+    
+    private var spokenHint: String {
+        guard !isThinking else { return "" }
+        let use = UntranslatedL10n.screenWitlySuggestionsInsertHint
+        return hasOthers ? "\(use). \(UntranslatedL10n.screenWitlyDubSwipeHint)" : use
     }
     
     /// Says which idea of the round it is, for UI tests.
@@ -226,9 +240,11 @@ struct WitlyIdeaCardView: View {
             case .next where hasOthers:
                 // The next one comes in instead of this one going back.
                 dragged = .zero
+                onSwiped?()
                 onStep?(1)
             case .previous where hasPrevious:
                 dragged = .zero
+                onSwiped?()
                 onStep?(-1)
             default:
                 springBack()

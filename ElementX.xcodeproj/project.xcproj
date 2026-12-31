@@ -4183,6 +4183,7 @@
                     { "path": "WitlyRoomTimelineWatcher.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySuggestionModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySuggestionsService.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlySwipeHint.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     {
                       "kind": "group",
                       "path": "View",
@@ -4203,6 +4204,7 @@
                         { "path": "WitlySuggestionsBarContainer.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySuggestionsBarView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySwipeBeforeBack.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlySwipeHintLook.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyWholeLines.swift", "target-membership": [ "ElementX/compile-sources" ] },
                       ],
                     },
@@ -5149,6 +5151,7 @@
             { "path": "WitlySettingsQuickTapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySteadyButtonTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTestAutomation.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlySwipeHintTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWaitingMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

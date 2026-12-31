@@ -464,6 +464,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDubHintSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_hint_send") }
     /// More
     internal static var screenWitlyDubMore: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_more") }
+    /// More suggestions
+    internal static var screenWitlyDubMoreSuggestions: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_more_suggestions") }
     /// Next reply
     internal static var screenWitlyDubNext: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_next") }
     /// Previous reply
@@ -472,6 +474,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDubPutAway: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_put_away") }
     /// Dub, show reply ideas
     internal static var screenWitlyDubShow: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_show") }
+    /// Swipe
+    internal static var screenWitlyDubSwipe: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_swipe") }
+    /// Swipe left or right for another reply
+    internal static var screenWitlyDubSwipeHint: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_swipe_hint") }
     /// Use reply, %1$@
     internal static func screenWitlyDubUse(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_use", String(describing: p1))

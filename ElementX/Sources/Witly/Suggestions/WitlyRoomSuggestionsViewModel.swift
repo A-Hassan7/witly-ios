@@ -186,6 +186,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         assistant.knows.loader.chatsOff.isOff(roomID)
     }
     
+    /// Says once in a while that a reply can be swiped.
+    private(set) lazy var swipeHint = WitlySwipeHint(memory: assistant.swipeHintMemory)
     /// "Witly in this chat", in the panel's Settings.
     lazy var chatSwitch = WitlyChatSwitch(roomID: roomID, loader: assistant.knows.loader)
     

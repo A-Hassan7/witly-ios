@@ -7,7 +7,7 @@ import Compound
 import SwiftUI
 
 /// The moods of a round in the row under its idea card, any number of them. It takes the width that is left, and scrolls when they don't fit, with
-/// the chosen one in view.
+/// the chosen one in view. A single one takes no more than it needs.
 struct WitlyMoodRow: View {
     let moods: [WitlyMood]
     /// Nil while the idea on the card has no mood.
@@ -25,21 +25,19 @@ struct WitlyMoodRow: View {
     
     var body: some View {
         ScrollViewReader { scroller in
-            ScrollView(.horizontal) {
-                HStack(spacing: 2) {
-                    ForEach(moods) { mood in
-                        WitlyMoodButton(touch: touch, isHoldToRead: isHoldToRead, mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
-                                        isInProgress: mood.id == moodInProgress,
-                                        maxWidth: width.map { max(WitlyTokens.tapSize, $0 - WitlyMoodButton.roomBeside) }) { onTap(mood) }
-                            .id(mood.id)
+            Group {
+                if moods.count == 1 {
+                    buttons
+                } else {
+                    ScrollView(.horizontal) {
+                        buttons
+                            // The chosen one is wider than the others, so where it is isn't known before.
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in reveal(with: scroller) }
                     }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 }
-                .padding(2)
-                // The chosen one is wider than the others, so where it is isn't known before.
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in reveal(with: scroller) }
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .clipShape(shape)
             .contentShape(shape)
             .witlySwipeBeforeBack(isExclusive: false, onTouch: { touch.began() }, onTouchEnd: { touch.ended() },
@@ -57,6 +55,18 @@ struct WitlyMoodRow: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(UntranslatedL10n.screenWitlyIdeasMoods)
+    }
+    
+    private var buttons: some View {
+        HStack(spacing: 2) {
+            ForEach(moods) { mood in
+                WitlyMoodButton(touch: touch, isHoldToRead: isHoldToRead, mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
+                                isInProgress: mood.id == moodInProgress, isAlone: moods.count == 1,
+                                maxWidth: width.map { max(WitlyTokens.tapSize, $0 - WitlyMoodButton.roomBeside) }) { onTap(mood) }
+                    .id(mood.id)
+            }
+        }
+        .padding(2)
     }
     
     private var shape: RoundedRectangle {
@@ -124,6 +134,8 @@ private struct WitlyMoodButton: View {
     let isChosen: Bool
     let canMakeMore: Bool
     let isInProgress: Bool
+    /// Not in something that scrolls, so that the row itself says how wide it may be.
+    let isAlone: Bool
     let maxWidth: CGFloat?
     let action: () -> Void
     
@@ -137,25 +149,12 @@ private struct WitlyMoodButton: View {
                 action()
             }
         } label: {
-            WitlyAtMostWide(maxWidth: maxWidth) {
-                HStack(spacing: 6) {
-                    Text(mood.emoji)
-                        .font(.system(size: emojiSize))
-                        .fixedSize()
-                    if isChosen {
-                        Text(mood.name)
-                            .font(WitlyTokens.Fonts.mood)
-                            .multilineTextAlignment(.center)
-                            // A longer one ends with "…". VoiceOver says it whole, and holding it at the accessibility text sizes shows it whole.
-                            .lineLimit(2)
-                            .padding(.vertical, 5)
-                    }
-                    if asksForMore {
-                        CompoundIcon(\.restart, size: .custom(15), relativeTo: WitlyTokens.Fonts.mood)
-                    }
+            Group {
+                if isAlone {
+                    words
+                } else {
+                    WitlyAtMostWide(maxWidth: maxWidth) { words }
                 }
-                .padding(.leading, isChosen ? 9 : 2)
-                .padding(.trailing, isChosen ? 10 : 2)
             }
             .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
             .foregroundStyle(accent.text)
@@ -171,6 +170,27 @@ private struct WitlyMoodButton: View {
         // Without the emoji, which iOS shows as a grey dot there.
         .accessibilityShowsLargeContentViewer { Text(mood.name) }
         .accessibilityIdentifier("witly-mood-\(mood.id)")
+    }
+    
+    private var words: some View {
+        HStack(spacing: 6) {
+            Text(mood.emoji)
+                .font(.system(size: emojiSize))
+                .fixedSize()
+            if isChosen {
+                Text(mood.name)
+                    .font(WitlyTokens.Fonts.mood)
+                    .multilineTextAlignment(.center)
+                    // A longer one ends with "…". VoiceOver says it whole, and holding it at the accessibility text sizes shows it whole.
+                    .lineLimit(2)
+                    .padding(.vertical, 5)
+            }
+            if asksForMore {
+                CompoundIcon(\.restart, size: .custom(15), relativeTo: WitlyTokens.Fonts.mood)
+            }
+        }
+        .padding(.leading, isChosen ? 9 : 2)
+        .padding(.trailing, isChosen ? 10 : 2)
     }
 }
 
@@ -217,6 +237,7 @@ struct WitlyMoodRow_Previews: PreviewProvider {
             }
             WitlyMoodRow(moods: moods, chosen: "dry", endedMoods: ["dry"]) { _ in }
             WitlyMoodRow(moods: moods, chosen: nil) { _ in }
+            WitlyMoodRow(moods: Array(moods.prefix(1)), chosen: "dry") { _ in }
         }
         .padding()
         .background(WitlyTokens.Chat.wall)

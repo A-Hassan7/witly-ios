@@ -835,6 +835,21 @@ extension WitlyRoomSuggestionsViewModel {
         return moodInProgress != nil && moodInProgress == idea.mood?.id
     }
     
+    /// The reply on the card, while it is right to say that it can be swiped: it is done, others in more than one mood are behind it, and the
+    /// user does nothing else with the row or the message field.
+    var ideaToSwipe: WitlySuggestion.ID? {
+        guard let ideaCard, state.phase == .ready, isIdeaShowing, isRowUp(isOnSide: ideaCard.isOnSide), !isCardThinking, ideaCard.row == .makeAndSuggestions,
+              state.moods.count > 1, nextIdea?.mood != nil, ideaCard.needsHint, !ideaCard.isFieldFocused, ideaCard.note == nil else { return nil }
+        return idea?.id
+    }
+    
+    /// What a swipe goes to.
+    var nextIdea: WitlySuggestion? {
+        let cards = state.cards
+        guard cards.count > 1, let index = cards.firstIndex(where: { $0.id == idea?.id }) else { return nil }
+        return cards[(index + 1) % cards.count]
+    }
+    
     /// One that the user hasn't seen, or that has no room.
     var hasWaitingIdea: Bool {
         guard let ideaCard, !isIdeaShowing, idea != nil else { return false }

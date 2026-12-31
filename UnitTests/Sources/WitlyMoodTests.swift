@@ -1758,6 +1758,36 @@ extension WitlyMoodTests {
         #expect(card.row == .makeAndSuggestions)
     }
     
+    @Test("Only a reply that rests with Make and Suggestions, with other moods behind it, may say that it can be swiped")
+    func replyToSwipe() async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        try await waitUntil { viewModel.isCardUp }
+        #expect(viewModel.ideaToSwipe == viewModel.idea?.id)
+        let next = try #require(viewModel.nextIdea)
+        #expect(next.mood?.id != viewModel.idea?.mood?.id)
+        
+        viewModel.openMoods()
+        #expect(viewModel.ideaToSwipe == nil)
+        card.show(.makeAndSuggestions)
+        #expect(viewModel.ideaToSwipe != nil)
+        viewModel.stepIdea(by: 1)
+        #expect(viewModel.idea?.id == next.id)
+        #expect(viewModel.ideaToSwipe == next.id, "each reply has its own wait")
+        
+        composer.context.plainComposerText = .init(string: "My own words")
+        #expect(viewModel.ideaToSwipe == nil)
+    }
+    
+    @Test("A single mood has nothing to swipe to")
+    func oneMoodToSwipe() async throws {
+        MoodURLProtocol.server.repliesEvents = "event: suggestion\ndata: \(Self.card("r1:0", "First", mood: "dry"))\n\n"
+        let viewModel = try await finishedRound()
+        try await waitUntil { viewModel.isCardUp }
+        #expect(viewModel.nextIdea == nil)
+        #expect(viewModel.ideaToSwipe == nil)
+    }
+    
     @Test("\"All\" makes one new round without the last hint, and not for the second of two quick taps on Suggestions")
     func allMoods() async throws {
         let viewModel = try await finishedRound()

@@ -62,15 +62,13 @@ struct WitlyDubRow: View {
             WitlyMoodRow(moods: moods, chosen: viewModel.idea?.mood?.id, endedMoods: viewModel.state.deck.endedMoods,
                          moodInProgress: viewModel.moodInProgress, isHoldToRead: dynamicTypeSize.isAccessibilitySize, onTap: viewModel.moodTapped)
                 .disabled(viewModel.idea == nil)
-        } else {
-            Spacer(minLength: 0)
         }
         // Ideas from an older server have no moods, and then there is nothing that it could be all of.
         let hasNoMoods = moods.isEmpty && !viewModel.isRoundInProgress
         WitlyDubRowButton(title: hasNoMoods ? UntranslatedL10n.screenWitlyDubMore : UntranslatedL10n.screenWitlyDubAll, icon: \.restart, iconSize: 17, spacing: 5,
                           sides: isNarrow ? 10 : 12, action: viewModel.refreshAllMoods)
             .disabled(viewModel.isRoundInProgress || viewModel.moodInProgress != nil)
-            .accessibilityLabel(hasNoMoods ? UntranslatedL10n.screenWitlyDubMore : UntranslatedL10n.screenWitlyDubAllMoods)
+            .accessibilityLabel(hasNoMoods ? UntranslatedL10n.screenWitlyDubMoreSuggestions : UntranslatedL10n.screenWitlyDubAllMoods)
             .accessibilityIdentifier("witly-dub-all")
             .fixedSize(horizontal: true, vertical: false)
     }

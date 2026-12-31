@@ -26,6 +26,10 @@ class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
         case hint
         /// The user put it away again.
         case away
+        /// It says that the reply can be swiped. It comes sooner and stays, for pictures. On `dubReply` it comes and goes as in the app.
+        case swipe
+        /// The same with Reduce Motion.
+        case swipeStill
     }
     
     override class var name: String {
@@ -168,6 +172,26 @@ final class WitlyMadeUpDubAwayScreen: WitlyMadeUpDubScreen {
     }
 }
 
+final class WitlyMadeUpDubSwipeScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubSwipe"
+    }
+    
+    override var shown: Case {
+        .swipe
+    }
+}
+
+final class WitlyMadeUpDubSwipeStillScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubSwipeStill"
+    }
+    
+    override var shown: Case {
+        .swipeStill
+    }
+}
+
 /// The credits are running low, which it says once the round is there.
 final class WitlyMadeUpDubLowScreen: WitlyMadeUpDubMoodsScreen {
     override class var name: String {
@@ -220,12 +244,17 @@ private struct WitlyMadeUpDubView: View {
             card.roundStarted(isAsked: false, isForNews: true)
             card.ideaArrived()
             return
+        case .swipe, .swipeStill:
+            suggestions.swipeHint.times.wait = .seconds(1)
+            suggestions.swipeHint.times.stay = .seconds(600)
+            suggestions.swipeHint.isAlwaysStill = shown == .swipeStill
+            suggestions.fieldMascotTapped()
         default:
             suggestions.fieldMascotTapped()
         }
         await waitForRound()
         switch shown {
-        case .resting, .reply, .arrived, .thinking:
+        case .resting, .reply, .arrived, .thinking, .swipe, .swipeStill:
             break
         case .moods:
             suggestions.openMoods()

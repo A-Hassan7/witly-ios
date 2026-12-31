@@ -12,12 +12,15 @@ struct WitlyIdeaCardArea: View {
     @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric private var emojiSize = WitlyIdeaCardView.emojiSize
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and every swipe.
     @State private var touches = 0
     @State private var width: CGFloat?
+    /// Any touch in the chat ends the hint that the reply can be swiped.
+    @State private var finger = WitlyFinger()
     
     var body: some View {
         VStack(spacing: 0) {
@@ -35,6 +38,10 @@ struct WitlyIdeaCardArea: View {
             .witlyRowAboveCard(.note, card)
         }
         .background { ruler }
+        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
+        .onAppear { finger.onTouch = { [weak viewModel = viewModel] in viewModel?.swipeHint.cancel() } }
+        .onDisappear { viewModel.swipeHint.cancel() }
+        .onChange(of: ideaToSwipe, initial: true) { offerSwipeHint() }
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
         .onChange(of: leastNoteHeights, initial: true) { card.leastNoteHeights = leastNoteHeights }
@@ -77,21 +84,27 @@ struct WitlyIdeaCardArea: View {
                                   isNarrow: isNarrow,
                                   maxHeight: hasRow ? card.maxHeightAboveMoods(isOnSide: isOnSide) : card.maxHeight(isOnSide: isOnSide),
                                   place: idea.map(place),
-                                  onHint: hasRow && card.row == .moods ? { card.show(.hint) } : nil) {
-                    guard let idea else { return }
-                    touches += 1
-                    viewModel.insertSuggestion(idea)
-                } onPutAway: {
-                    touches += 1
-                    card.putAway()
-                } onStep: { direction in
-                    touches += 1
-                    viewModel.stepIdea(by: direction)
-                }
-                .padding(.top, WitlyIdeaCard.spaceAbove)
-                .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                .padding(.bottom, WitlyIdeaCard.spaceBelow)
-                .transition(transition(hasRow: hasRow))
+                                  onHint: hasRow && card.row == .moods ? { card.show(.hint) } : nil,
+                                  onUse: {
+                                      guard let idea else { return }
+                                      touches += 1
+                                      viewModel.insertSuggestion(idea)
+                                  },
+                                  onPutAway: {
+                                      touches += 1
+                                      card.putAway()
+                                  },
+                                  onStep: { direction in
+                                      touches += 1
+                                      viewModel.stepIdea(by: direction)
+                                  },
+                                  swipeHint: viewModel.swipeHint.phase,
+                                  nextEmoji: viewModel.nextIdea?.mood?.emoji,
+                                  onSwiped: viewModel.swipeHint.swiped)
+                    .padding(.top, WitlyIdeaCard.spaceAbove)
+                    .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                    .padding(.bottom, WitlyIdeaCard.spaceBelow)
+                    .transition(transition(hasRow: hasRow))
             }
             
             if hasRow {
@@ -107,6 +120,19 @@ struct WitlyIdeaCardArea: View {
         .frame(maxWidth: .infinity)
         // "Hint" comes and goes with the moods, and the card makes room for it.
         .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: card.row)
+    }
+    
+    /// Nil while nothing should say that it can be swiped. Each reply starts the wait anew.
+    private var ideaToSwipe: WitlySuggestion.ID? {
+        scenePhase == .active ? viewModel.ideaToSwipe : nil
+    }
+    
+    private func offerSwipeHint() {
+        guard let id = ideaToSwipe else { return viewModel.swipeHint.cancel() }
+        viewModel.swipeHint.offer(isStill: reduceMotion) { [weak viewModel = viewModel] in
+            guard let viewModel else { return false }
+            return viewModel.ideaToSwipe == id && viewModel.ideaCard?.isChatAtBottom == true && !viewModel.assistant.isPanelPresented
+        }
     }
     
     private func place(of idea: WitlySuggestion) -> WitlyIdeaCardView.Place {

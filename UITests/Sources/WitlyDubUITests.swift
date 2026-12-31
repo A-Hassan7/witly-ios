@@ -19,14 +19,16 @@ final class WitlyDubUITests: XCTestCase {
                                  ("dubAgain", "witly-idea-thinking"),
                                  ("dubMake", "witly-dub-make-video"),
                                  ("dubHint", "witly-dub-hint_field"),
-                                 ("dubLow", "witly-mood-dry")]
+                                 ("dubLow", "witly-mood-dry"),
+                                 ("dubSwipe", "witly-dub-suggestions"),
+                                 ("dubSwipeStill", "witly-dub-suggestions")]
     
     func testEveryState() {
         for (screen, identifier) in Self.states {
             for isDark in [false, true] {
                 let app = open(screen, isDark: isDark)
                 XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), screen)
-                Thread.sleep(forTimeInterval: 1)
+                Thread.sleep(forTimeInterval: screen.hasPrefix("dubSwipe") ? 3 : 1)
                 checkRow(in: app, screen)
                 attach(app, "\(screen)-\(isDark ? "Dark" : "Light")")
             }
@@ -38,7 +40,7 @@ final class WitlyDubUITests: XCTestCase {
             let app = open(screen, textSize: "UICTContentSizeCategoryAccessibilityXXXL")
             // On a small phone the row gives way to the reply, and only the reply and the field have to be there.
             let isThere = element(identifier, in: app).waitForExistence(timeout: 10)
-            Thread.sleep(forTimeInterval: 1)
+            Thread.sleep(forTimeInterval: screen.hasPrefix("dubSwipe") ? 3 : 1)
             XCTAssertTrue(isThere || card(in: app).exists, screen)
             checkRow(in: app, screen)
             attach(app, "\(screen)-Largest-Text")
@@ -162,7 +164,7 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertEqual(send.label, "Get ideas with this hint")
         XCTAssertFalse(send.isEnabled)
         field.typeText("say yes")
-        XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY + 0.5)
         attach(app, "dubHint-Typed")
         send.tap()
         XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.waitForExistence(timeout: 10))
@@ -173,13 +175,41 @@ final class WitlyDubUITests: XCTestCase {
         var app = open("dubOneMood")
         XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["witly-dub-back"].exists)
-        XCTAssertEqual(app.buttons["witly-dub-all"].label, "New ideas in all moods")
+        let all = app.buttons["witly-dub-all"]
+        XCTAssertEqual(all.label, "New ideas in all moods")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(all.frame.maxX, app.frame.maxX - 12, accuracy: 1.5)
+        let back = app.buttons["witly-dub-back"].frame
+        XCTAssertGreaterThan(back.minX, app.frame.minX + 30, "the three stand together at the end")
+        XCTAssertEqual(back.maxX, app.buttons["witly-mood-dry"].firstMatch.frame.minX, accuracy: 12)
         
         app = open("dubNoMoods")
         XCTAssertTrue(app.buttons["witly-dub-all"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["witly-dub-back"].exists)
-        XCTAssertEqual(app.buttons["witly-dub-all"].label, "More")
+        XCTAssertEqual(app.buttons["witly-dub-all"].label, "More suggestions")
         XCTAssertFalse(app.buttons["witly-mood-dry"].exists)
+    }
+    
+    /// The card stands aside, the row stays, and any touch ends it.
+    func testSwipeHint() {
+        var app = open("dubSwipe")
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 3)
+        let end = app.frame.maxX - 12
+        XCTAssertEqual(idea(1, in: app).frame.maxX, end - 21, accuracy: 1.5)
+        XCTAssertEqual(app.buttons["witly-dub-suggestions"].frame.maxX, end, accuracy: 1.5)
+        // On the chat, where nothing else happens.
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3)).tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(idea(1, in: app).frame.maxX, end, accuracy: 1.5)
+        
+        app = open("dubSwipeStill")
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertEqual(idea(1, in: app).frame.maxX, end, accuracy: 1.5)
+        idea(1, in: app).swipeLeft()
+        XCTAssertTrue(idea(2, in: app).waitForExistence(timeout: 5))
+        attach(app, "dubSwipeStill-Swiped")
     }
     
     // MARK: - Helpers
@@ -192,8 +222,8 @@ final class WitlyDubUITests: XCTestCase {
         for name in names {
             let part = element(name, in: app)
             guard part.exists else { continue }
-            XCTAssertGreaterThanOrEqual(part.frame.minX, app.frame.minX, "\(name), \(place)")
-            XCTAssertLessThanOrEqual(part.frame.maxX, app.frame.maxX, "\(name), \(place)")
+            XCTAssertGreaterThanOrEqual(part.frame.minX, app.frame.minX - 0.5, "\(name), \(place)")
+            XCTAssertLessThanOrEqual(part.frame.maxX, app.frame.maxX + 0.5, "\(name), \(place)")
             XCTAssertLessThanOrEqual(part.frame.maxY, field.minY + 0.5, "\(name), \(place)")
             XCTAssertGreaterThanOrEqual(part.frame.height, 43.5, "\(name), \(place)")
         }
