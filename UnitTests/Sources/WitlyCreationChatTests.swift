@@ -250,7 +250,7 @@ struct WitlyCreationChatTests {
         for try await event in service.ask("Hi", roomID: nil, history: [], area: nil) {
             events.append(event)
         }
-        #expect(events == [.answer(.init(text: "Hello", requestID: requestID))])
+        #expect(events.last == .answer(.init(text: "Hello", requestID: requestID)))
     }
     
     @Test

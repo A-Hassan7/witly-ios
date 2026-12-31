@@ -10,6 +10,10 @@ import Observation
 extension WitlyRedesign {
     /// Chat info in the new look, with its pages. Off in the normal app. A debug build can be started with `WITLY_CHAT_INFO=1`.
     static let showsChatInfo = isOn("WITLY_CHAT_INFO")
+    
+    /// "Who can read this chat?" at the top of "Security and privacy". Off until its texts are approved, also in Witly Dev,
+    /// where a tester can switch it on. A debug build can be started with `WITLY_CHAT_READERS=1`.
+    static let showsChatReaders = isOn("WITLY_CHAT_READERS")
 }
 
 enum WitlyChatInfoA11yIdentifiers {
@@ -53,6 +57,8 @@ final class WitlyChatInfoModel {
     let alerts: WitlyChatAlerts
     /// Only says whether Witly is on. It is turned on and off on the page "Witly in this chat".
     let chatSwitch: WitlyChatSwitch?
+    /// Whether "Security and privacy" says who can read the chat.
+    let showsReaders: Bool
     /// Whether What Witly knows has something that the user hasn't seen.
     let hasNews: (() async -> Bool)?
     
@@ -95,14 +101,15 @@ final class WitlyChatInfoModel {
     /// Who can read the chat, for "Security and privacy".
     var readers: [String] {
         // PLACEHOLDERS, NOT APPROVED: all of these texts wait for the owner's review of what Witly tells its users. They say
-        // less than Witly's help does. Don't switch chat info on before.
+        // less than Witly's help does. Don't switch `showsChatReaders` on before.
         let servers = platform.displayName.map { UntranslatedL10n.screenWitlyChatSecurityServers($0) } ?? UntranslatedL10n.screenWitlyChatSecurityServersNoApp
         // Left out only when the server has said that Witly is off: another device may have switched it on since.
         let isOff = isSwitchConfirmed && chatSwitch?.isOn == false
         return isOff ? [servers] : [servers, UntranslatedL10n.screenWitlyChatSecurityAi]
     }
     
-    init(parameters: RoomDetailsScreenCoordinatorParameters, opener: WitlyAppOpener = .current) {
+    init(parameters: RoomDetailsScreenCoordinatorParameters, opener: WitlyAppOpener = .current, showsReaders: Bool = WitlyRedesign.showsChatReaders) {
+        self.showsReaders = showsReaders
         roomProxy = parameters.roomProxy
         userSession = parameters.userSession
         platform = parameters.userSession.clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
@@ -121,12 +128,18 @@ final class WitlyChatInfoModel {
             .store(in: &cancellables)
     }
     
+    /// Whether "Security and privacy" has something that isn't on chat info itself, as "Witly in this chat" is. Else there is no row
+    /// for it, as in a chat between two while the page doesn't say who can read it.
+    func hasSecurity(_ state: RoomDetailsScreenViewState) -> Bool {
+        showsReaders || state.witlySharedLink != nil
+    }
+    
     /// "Security and privacy", which Element doesn't have.
     func openSecurity(context: RoomDetailsScreenViewModel.Context) {
         openPage { push(WitlyChatSecurityCoordinator(context: context, model: self)) }
     }
     
-    /// For `readers`, each time "Security and privacy" shows.
+    /// For `readers` and the row "Witly in this chat", each time "Security and privacy" shows.
     func confirmSwitch() async {
         isSwitchConfirmed = await chatSwitch?.refresh() ?? false
     }
