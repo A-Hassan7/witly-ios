@@ -54,6 +54,12 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
         return briefs[roomID] ?? .init()
     }
     
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        try await check()
+        let notIncluded = stuckBriefs.union(brokenBriefs.keys)
+        return .init(briefs: briefs.filter { !notIncluded.contains($0.key) }, notIncluded: notIncluded)
+    }
+    
     func summary() async throws -> WitlyContextSections {
         try await check()
         return summary

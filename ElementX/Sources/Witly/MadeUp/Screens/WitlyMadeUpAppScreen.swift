@@ -252,6 +252,8 @@ extension WitlyMadeUp {
         for (roomID, sections) in briefs {
             all["GET /context/brief?room_id=\(roomID)"] = .init(#"{"brief": {"sections": \#(sections)}}"#)
         }
+        let allBriefs = briefs.map { #"{"room_id": "\#($0.key)", "brief": {"sections": \#($0.value)}}"# }
+        all["GET /context/briefs"] = .init(#"{"briefs": [\#(allBriefs.joined(separator: ", "))], "not_included": []}"#)
         return all
     }
     
