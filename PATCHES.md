@@ -51,6 +51,14 @@ published on 2026-12-17 (fixed in its 0.20.1).
 - Every account in the keychain is restored at the start (`UserSessionManager.restoreSessions`). Before, it was only the first one. Witly has one account at a time, so this
   only matters if an earlier account was left behind.
 
+### Copies of Element's code
+
+A merge changes nothing in these and reports no conflict, so compare them by hand with what Element X changed.
+
+| Ours | Copied from | What differs |
+|---|---|---|
+| `ElementX/Sources/Witly/ChatInfo/View/WitlyChatVoiceRow.swift` (about 50 lines around `VoiceMessageRoomPlaybackView`) | `VoiceMessageRoomTimelineContent` in `ElementX/Sources/Screens/Timeline/View/TimelineItemViews/VoiceMessageRoomTimelineView.swift` (the content scanner, and what play, speed, wave and pulling do) and `ElementX/Sources/Screens/MediaEventsTimelineScreen/View/TimelineViews/VoiceMessageMediaEventsTimelineView.swift` (the bubble) | Its actions do nothing after a finger has held or scrolled, and `WitlyHoldArea` lies behind it, so that a voice message in "Photos and files" can be held anywhere |
+
 ## AppHooks (the preferred attach point — no core edit)
 
 `ElementX/Sources/AppHooks/AppHooks.swift` is Element's own fork-extension seam: a set of `@AppHook`
