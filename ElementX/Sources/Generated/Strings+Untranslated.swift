@@ -664,6 +664,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var actionMinimize: String { return UntranslatedL10n.tr("UntranslatedElement", "action_minimize") }
     /// Report chat
     internal static var actionReportRoom: String { return UntranslatedL10n.tr("UntranslatedElement", "action_report_room") }
+    /// Show in chat
+    internal static var actionViewInTimeline: String { return UntranslatedL10n.tr("UntranslatedElement", "action_view_in_timeline") }
     /// Your chats are automatically backed up with end-to-end encryption. To restore this backup and retain your digital identity when you lose access to all your devices, you will need your recovery code.
     internal static var bannerSetUpRecoveryContent: String { return UntranslatedL10n.tr("UntranslatedElement", "banner_set_up_recovery_content") }
     /// Get a recovery code
@@ -828,6 +830,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenMediaBrowserFilesEmptyStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_browser_files_empty_state_subtitle") }
     /// Photos and videos from this chat will be shown here.
     internal static var screenMediaBrowserMediaEmptyStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_browser_media_empty_state_subtitle") }
+    /// Sent by
+    internal static var screenMediaDetailsUploadedBy: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_details_uploaded_by") }
+    /// Sent on
+    internal static var screenMediaDetailsUploadedOn: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_details_uploaded_on") }
     /// Draw on photo
     internal static var screenMediaUploadPreviewA11yMarkupOpen: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_media_upload_preview_a11y_markup_open") }
     /// Optimise photo quality

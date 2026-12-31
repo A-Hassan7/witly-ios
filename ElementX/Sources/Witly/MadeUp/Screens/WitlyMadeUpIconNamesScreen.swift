@@ -29,13 +29,21 @@ final class WitlyMadeUpIconNamesScreen: WitlyMadeUpScreen {
     private lazy var map = LocationSharingScreenViewModel.mock(type: .staticPinLocation)
 }
 
-/// The viewer for photos and files.
+/// The viewer for photos and files. Without `WITLY_SENDER`, which is `number` or `unknown`, the sender has a name.
 private struct WitlyMadeUpViewer: View {
     @State private var viewModel: TimelineMediaPreviewViewModel?
     
     /// - Parameter isOwn: whether the user sent it, and so can delete it.
     init(isOwn: Bool) {
-        _viewModel = State(initialValue: TimelineMediaPreviewModifier_Previews.makeViewModel(isOutgoing: isOwn))
+        _viewModel = State(initialValue: TimelineMediaPreviewModifier_Previews.makeViewModel(isOutgoing: isOwn, sender: Self.sender))
+    }
+    
+    private static var sender: TimelineItemSender {
+        switch ProcessInfo.witlySetting("WITLY_SENDER") {
+        case "number": .init(id: "@whatsapp_447700900123:example.com")
+        case "unknown": .init(id: "@instagram_1001:example.com", displayName: "Unknown user")
+        default: .init(id: "@whatsapp_447700900456:example.com", displayName: "Sally Sanderson")
+        }
     }
     
     var body: some View {
