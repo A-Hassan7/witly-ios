@@ -140,6 +140,21 @@ final class WitlyMadeUpStickerFailedScreen: WitlyMadeUpStickersScreen {
     }
 }
 
+/// Witly thought of a popular GIF, and a tap searches for it. It has the row for popular ones in the menu of the mascot too.
+final class WitlyMadeUpPopularStickerScreen: WitlyMadeUpStickersScreen {
+    override class var name: String {
+        "stickers-popular"
+    }
+    
+    override var ideas: [WitlyIdea] {
+        [WitlyIdea(id: "idea-popular", format: .popularGIF, emoji: "👏", words: "karaoke"), WitlyMadeUp.ideas[0]]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.popularAnswers) { $1 }
+    }
+}
+
 // MARK: - The sheet
 
 /// The Make sheet as a tap on a sticker opens it.
@@ -154,10 +169,6 @@ class WitlyMadeUpMakeIdeaScreen: WitlyMadeUpMakeScreen {
     
     override var draft: WitlyCreationDraft {
         .init(idea: idea, scope: .room(id: WitlyMadeUp.chats[0].id))
-    }
-    
-    override var hasPopularLink: Bool {
-        false
     }
 }
 
@@ -208,7 +219,7 @@ extension WitlyMadeUp {
                                        "expires_at": Date.now.addingTimeInterval(24 * 60 * 60).formatted(.iso8601)]
             card["emoji"] = idea.emoji
             card["scene"] = idea.scene
-            card[idea.format == .meme ? "lettering" : "short_description"] = idea.words
+            card[idea.format.popularKind != nil ? "search" : idea.format == .meme ? "lettering" : "short_description"] = idea.words
             return "event: suggestion\ndata: \(json(card))\n\n"
         }
         var answers: [String: WitlyMadeUpAnswer] = [
@@ -216,7 +227,8 @@ extension WitlyMadeUp {
             "GET /ai/stream/made-up-stickers": .init(events.joined() + "event: done\ndata: {}\n\n")
         ]
         for idea in ideas {
-            let creation = WitlyCreation(id: "creation-\(idea.id)", kind: idea.format.kind, status: .running, prompt: idea.prompt,
+            guard let kind = idea.format.kind else { continue }
+            let creation = WitlyCreation(id: "creation-\(idea.id)", kind: kind, status: .running, prompt: idea.prompt,
                                          lettering: idea.format == .meme ? idea.lettering : nil, roomID: chats[0].id, ideaID: idea.id, createdAt: .now)
             answers["POST /create/ideas/\(idea.id)"] = .init(json(object(creation)))
             answers["GET /create/\(creation.id)"] = .init(json(object(creation)))

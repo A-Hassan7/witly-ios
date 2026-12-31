@@ -43,6 +43,37 @@ nonisolated struct WitlyKlipyItem: Identifiable, Equatable, Sendable {
     }
 }
 
+nonisolated extension WitlyKlipyItem {
+    /// Chat apps refuse larger ones.
+    static let maxBytes = 20 * 1024 * 1024
+    /// A larger one takes long on a slow connection, so a smaller size of it is better.
+    private static let goodBytes = 5 * 1024 * 1024
+    
+    /// What is sent, and the same in the preview: a GIF as a GIF file, which moves on WhatsApp and Instagram, or a still one if every GIF
+    /// file is too large, and a meme as a picture. Nil if there is none that a chat app takes.
+    var fileToSend: (file: File, format: Format)? {
+        let formats: [Format] = kind == .gif ? [.gif, .jpg] : [.png, .jpg, .webp]
+        for format in formats {
+            let files = [Size.hd, .md, .sm, .xs].compactMap { file($0, format) }.filter { $0.size < Self.maxBytes }.sorted { $0.size > $1.size }
+            if let file = files.first(where: { $0.size <= Self.goodBytes }) ?? files.last {
+                return (file, format)
+            }
+        }
+        return nil
+    }
+    
+    /// For the list, where it is about half as wide as the phone.
+    var fileForList: File? {
+        let formats: [Format] = kind == .gif ? [.gif] : [.webp, .png, .jpg]
+        for size in [Size.sm, .md, .xs, .hd] {
+            if let file = formats.lazy.compactMap({ file(size, $0) }).first {
+                return file
+            }
+        }
+        return nil
+    }
+}
+
 /// Results in KLIPY's order, which has to be kept.
 nonisolated struct WitlyKlipyPage: Equatable, Sendable {
     var items: [WitlyKlipyItem] = []
@@ -63,7 +94,24 @@ nonisolated enum WitlyKlipyError: Error, Equatable {
     case unavailable
     /// Too many requests for now.
     case limitReached
+    /// The phone reached nobody.
+    case noConnection
     case failed
+    
+    /// For a request that got no answer.
+    init(noAnswer error: Error) {
+        let codes: [URLError.Code] = [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+                                      .dataNotAllowed, .internationalRoamingOff, .callIsActive]
+        self = (error as? URLError).map { codes.contains($0.code) } ?? false ? .noConnection : .failed
+    }
+    
+    /// Whether another try can help at once.
+    var canTryAgain: Bool {
+        switch self {
+        case .noConnection, .failed: true
+        case .unavailable, .limitReached: false
+        }
+    }
 }
 
 /// What `GET /klipy` hands out. The key stays in memory, and is left out when this is printed.
@@ -76,6 +124,11 @@ nonisolated struct WitlyKlipyAccess: Equatable, Sendable, Decodable, CustomStrin
         case isEnabled = "enabled"
         case key = "api_key"
         case contentFilter = "content_filter"
+    }
+    
+    /// Not without the filter.
+    var canBeUsed: Bool {
+        isEnabled && key?.isEmpty == false && contentFilter?.isEmpty == false
     }
     
     var description: String {

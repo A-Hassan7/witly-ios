@@ -67,6 +67,17 @@ final class WitlySlowScrollUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [hasCursor], timeout: 5), .completed)
     }
     
+    // MARK: - Popular memes and GIFs
+    
+    /// Longer than it takes to hold one, which would open the report.
+    func testPopularFromAMeme() {
+        checkSlowScroll("popular", from: "Preview Just one song")
+    }
+    
+    func testPopularTap() {
+        checkTap("popular", on: "Preview Just one song")
+    }
+    
     // MARK: - A finished creation
     
     /// Opened from its card in a chat. This one goes on to sending it there.

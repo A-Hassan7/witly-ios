@@ -55,6 +55,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// Popular memes and GIFs, from the menu of the mascot.
+    @Published var isPopularPresented = false {
+        didSet { sheetsChanged() }
+    }
+    
     /// Done once the menu is off the screen.
     var mascotMenuChoice: WitlyMascotMenuChoice?
     /// The idea that was there when the menu came up, which its words and "Refresh this idea" are for.
@@ -251,6 +256,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 mascotMenuChoice = nil
                 photoToMakeFrom = nil
                 ideaToMake = nil
+                isPopularPresented = false
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
                 }
@@ -273,6 +279,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         mascotMenuChoice = nil
         photoToMakeFrom = nil
         ideaToMake = nil
+        isPopularPresented = false
         ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
         if !isMakingWayForSource || assistant.openedSource?.isInOpenChat == true {
@@ -806,6 +813,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 for try await idea in ideasService.ideas(besideReplies: repliesID, isRefresh: isRefresh) {
                     guard !Task.isCancelled, let self else { return }
                     WitlyLog.info("ideas: received a \(idea.format)")
+                    guard canShow(idea) else { continue }
                     latestRound.add(idea)
                     hideEndedCards()
                 }
@@ -814,6 +822,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 WitlyLog.warning("ideas: failed: \(type(of: error))")
             }
         }
+    }
+    
+    /// One that is never shown would take the place of another.
+    private func canShow(_ idea: WitlyIdea) -> Bool {
+        idea.format.popularKind == nil || (ideaCard?.offersMaking == true && assistant.popular.isAvailable)
     }
     
     private func read(_ events: AsyncThrowingStream<WitlyAIStreamEvent, Error>) async throws {
@@ -913,7 +926,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || ideaToMake != nil || isCreationPresented
+        assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || ideaToMake != nil || isPopularPresented
+            || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in

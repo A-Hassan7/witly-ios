@@ -7,8 +7,9 @@ import SwiftUI
 
 extension View {
     /// For a scroll view above something that stays, such as "Cancel", or in a sheet that can be lower than what is in it: it fades at its end while there is more below.
-    func witlyFadesWhereCut(height: CGFloat) -> some View {
-        modifier(WitlyFadeWhereCut(height: height))
+    /// - Parameter alsoAtTop: whether it fades in the same way at its start once it is scrolled, below something else that stays.
+    func witlyFadesWhereCut(height: CGFloat, alsoAtTop: Bool = false) -> some View {
+        modifier(WitlyFadeWhereCut(height: height, alsoAtTop: alsoAtTop))
     }
     
     /// For a scroll view that fills a low sheet with a grabber: nothing scrolls under the grabber, and what is scrolled fades out below it.
@@ -57,16 +58,25 @@ private struct WitlyFadeWhereCut: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     let height: CGFloat
+    let alsoAtTop: Bool
     
     @State private var hasMoreBelow = false
+    @State private var hasMoreAbove = false
     
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: Bool.self) { $0.witlyHasMoreBelow } action: { _, isMoreBelow in
                 withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreBelow = isMoreBelow }
             }
+            .onScrollGeometryChange(for: Bool.self) { alsoAtTop && $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, isMoreAbove in
+                withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreAbove = isMoreAbove }
+            }
             .mask {
                 VStack(spacing: 0) {
+                    if alsoAtTop {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                            .frame(maxHeight: hasMoreAbove ? height : 0)
+                    }
                     Rectangle()
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                         .frame(maxHeight: hasMoreBelow ? height : 0)
