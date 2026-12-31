@@ -37,6 +37,8 @@ struct TimelineItemStatusView: View {
     @ViewBuilder
     var deliveryStatusBadge: some View {
         switch adjustedDeliveryStatus {
+        case .sending where context.viewState.timelineState.witlyWaitingItemIDs.contains(timelineItem.id):
+            witlyWaitingLabel
         case .sending:
             TimelineDeliveryStatusView(deliveryStatus: .sending)
         case .sent, .none:
@@ -48,6 +50,18 @@ struct TimelineItemStatusView: View {
             // Bubbles handle the case internally
             EmptyView()
         }
+    }
+    
+    /// WITLY SEAM (waiting-messages)
+    private var witlyWaitingLabel: some View {
+        Button { context.send(viewAction: .itemSendInfoTapped(itemID: timelineItem.id)) } label: {
+            Text(L10n.commonWaiting)
+                .font(.compound.bodyXS)
+                .foregroundStyle(.compound.textSecondary)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("witly-chat-waiting")
     }
     
     var readReceipts: some View {

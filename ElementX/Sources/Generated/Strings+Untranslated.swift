@@ -330,6 +330,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_reported_and_left") }
   /// Unsupported call. Ask the caller to try again using the latest version of the app.
   internal static var screenWitlyChatUnsupportedCall: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_unsupported_call") }
+  /// This message will be sent once you send or remove the earlier one that wasn't sent.
+  internal static var screenWitlyChatWaitingMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_waiting_message") }
   /// Add photo
   internal static var screenWitlyCreateAddPhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_add_photo") }
   /// Send this one when either of them is done.

@@ -21,6 +21,8 @@ enum TimelineInteractionHandlerAction {
     
     case showActionMenu(TimelineItemActionMenuInfo)
     case showRedactConfirmation(itemID: TimelineItemIdentifier)
+    // WITLY SEAM (waiting-messages)
+    case witlyConfirmRemovingUnsent(itemID: TimelineItemIdentifier)
     case showDebugInfo(TimelineItemDebugInfo)
     
     case displayAudioRecorderPermissionError
@@ -130,12 +132,11 @@ class TimelineInteractionHandler {
     func handleTimelineItemMenuAction(_ action: TimelineItemMenuAction, itemID: TimelineItemIdentifier) {
         if case .redact = action {
             // An unsent message is only dropped from the send queue. No redaction event reaches
-            // the server, so there is nothing to attach a reason to, and asking for one would
-            // only delay the abort while the message might still go out.
+            // the server, so there is nothing to attach a reason to.
             if case .event(_, .eventID) = itemID {
                 actionsSubject.send(.showRedactConfirmation(itemID: itemID))
             } else {
-                redact(itemID, reason: nil)
+                actionsSubject.send(.witlyConfirmRemovingUnsent(itemID: itemID)) // WITLY SEAM (waiting-messages)
             }
             return
         }
