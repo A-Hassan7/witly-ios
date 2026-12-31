@@ -118,6 +118,29 @@ final class WitlyYouUITests: XCTestCase {
         }
     }
     
+    /// The address stands beside its label, then below it, and breaks only if it is longer than the row. Run it on an iPhone SE, which
+    /// has the least room. Look at the pictures too, those with the largest text most of all: nothing may be cut.
+    func testTheAddressBreaksOnlyWhenItMust() {
+        func rows(_ email: String, _ appearance: Appearance = .light, size: String = "L") -> (method: CGRect, email: CGRect) {
+            let app = launch("account", appearance, ["WITLY_EMAIL": email], size: size)
+            let row = app.descendants(matching: .any)["witly-account-email"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            attach(app, "account-email-\(email)-\(size)", appearance)
+            return (app.descendants(matching: .any)["witly-account-sign_in_method"].firstMatch.frame, row.frame)
+        }
+        
+        for appearance in Appearance.allCases {
+            let usual = rows("usual", appearance)
+            XCTAssertEqual(usual.email.height, usual.method.height, accuracy: 0.5, "It fits beside the label")
+        }
+        let wide = rows("wide")
+        let long = rows("long")
+        XCTAssertGreaterThan(long.email.height, wide.email.height + 10, "It is longer than the row, so it has to break")
+        for email in ["short", "usual", "wide", "long"] {
+            _ = rows(email, size: "AccessibilityXXXL")
+        }
+    }
+    
     /// Look at the pictures: what uses credits is four lines without a card, as nothing there can be tapped.
     func testWhatUsesCreditsIsNoButton() {
         for appearance in Appearance.allCases {

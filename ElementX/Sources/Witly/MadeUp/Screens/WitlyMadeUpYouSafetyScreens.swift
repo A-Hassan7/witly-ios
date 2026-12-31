@@ -516,9 +516,25 @@ final class WitlyMadeUpBlockedNobodyScreen: WitlyMadeUpScreen {
 
 // MARK: - Account and devices
 
+/// `WITLY_EMAIL` gives it a longer address: `usual`, `wide` or `long`.
 final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
+    /// For the width of an iPhone SE, at the usual text size.
+    nonisolated static let emails = [
+        // Beside the label, though it takes more than half of the row.
+        "usual": "christopher@example.com",
+        // On a line of its own.
+        "wide": "christopher.fernsby@mail.example.com",
+        // On several.
+        "long": "christopher.fernsby.karaoke.nights@madeupbakery.example.com"
+    ]
+    
     override class var name: String {
         "account"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        guard let email = ProcessInfo.witlySetting("WITLY_EMAIL").flatMap({ Self.emails[$0] }) else { return super.answers }
+        return super.answers.merging(["GET /auth/v1/user": .init(WitlyMadeUp.userAnswer(email: email))]) { $1 }
     }
     
     override var view: AnyView {

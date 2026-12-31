@@ -5,7 +5,7 @@
 
 #if DEBUG
 @testable import ElementX
-import Foundation
+import SwiftUI
 import Testing
 
 /// What the pages of the redesign say that remove, block and sign out. What they do is tested with today's view models.
@@ -216,6 +216,32 @@ struct WitlyYouSafetyPagesTests {
         let breakable = WitlyContactText.breakable(address)
         #expect(breakable.replacingOccurrences(of: WitlyContactText.lineEnd, with: "|") == shown)
         #expect(breakable.replacingOccurrences(of: WitlyContactText.lineEnd, with: "") == address)
+    }
+    
+    @Test("A value stands beside the title if it fits there on one line, or in half of the row beside a title that takes several",
+          arguments: [(40 as CGFloat, 183 as CGFloat, true), (40, 231, true), (40, 232, false), (40, 400, false), (250, 135, true), (250, 136, false), (900, 60, true)])
+    func whereTheValueOfARowStands(title: CGFloat, value: CGFloat, isBeside: Bool) {
+        #expect(WitlyRowTextLayout.fitsBeside(title: title, value: value, in: 279) == isBeside)
+    }
+    
+    /// Laid out as wide as each address needs, so that this doesn't depend on a font or a phone.
+    @Test(arguments: ["sam@example.com"] + WitlyMadeUpAccountScreen.emails.values.sorted(), [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility5])
+    func anAddressBreaksOnlyIfItIsLongerThanTheRow(email: String, textSize: DynamicTypeSize) {
+        func size(_ view: some View, width: CGFloat = 5000) -> CGSize {
+            UIHostingController(rootView: view.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: width, height: 5000))
+        }
+        let row = WitlyBoardRowText(title: "Email", value: email)
+        let title = size(Text("Email").font(WitlyTokens.Fonts.body))
+        let address = size(Text(WitlyContactText.breakable(email)).font(WitlyTokens.Fonts.preview))
+        let onTwoLines = title.height + WitlyRowTextLayout.below + address.height
+        let room = title.width + WitlyRowTextLayout.beside + address.width
+        
+        if !textSize.isAccessibilitySize {
+            #expect(abs(size(row, width: room + 1).height - max(title.height, address.height)) <= 1, "Beside the title")
+            #expect(abs(size(row, width: room - 2).height - onTwoLines) <= 1, "Below it, on one line")
+        }
+        #expect(abs(size(row, width: address.width + 1).height - onTwoLines) <= 1, "Below it, on one line")
+        #expect(size(row, width: address.width - 2).height > onTwoLines + address.height / 2, "It has to break here.")
     }
     
     // MARK: - Account and devices
