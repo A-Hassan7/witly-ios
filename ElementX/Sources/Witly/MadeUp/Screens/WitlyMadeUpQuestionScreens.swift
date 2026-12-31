@@ -22,6 +22,20 @@ final class WitlyMadeUpInviteQuestionScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The same for somebody whom the user has no chat with yet.
+final class WitlyMadeUpInviteNewContactQuestionScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "question-invite-new"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSheet { close in
+            SendInviteConfirmationView(userToInvite: .init(user: .init(userID: "@nina:example.com", displayName: "Nina", avatarURL: nil), isUnknown: true),
+                                       mediaProvider: nil, onInvite: close)
+        })
+    }
+}
+
 /// Before a photo or a file is removed.
 final class WitlyMadeUpRemoveFileQuestionScreen: WitlyMadeUpScreen {
     private let viewModel = TimelineMediaPreviewRedactConfirmationView_Previews.makeViewModel(contentType: .jpeg)

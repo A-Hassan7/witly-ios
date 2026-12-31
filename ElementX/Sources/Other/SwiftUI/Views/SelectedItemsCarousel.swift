@@ -20,12 +20,13 @@ struct SelectedItemsCarousel: View {
         
         let id: String
         let title: String
+        var witlyID: String? // WITLY SEAM (groups): below the name of somebody on Matrix who is invited.
         let avatar: Avatar
         /// Removes the item from the selection, or `nil` when the item can't be removed.
         let removeAction: (() -> Void)?
     }
     
-    private let items: [Item]
+    let items: [Item] // WITLY SEAM (groups): not private, for the tests.
     private let mediaProvider: MediaProviderProtocol?
     
     @ScaledMetric private var cellWidth: CGFloat = 80
@@ -38,6 +39,7 @@ struct SelectedItemsCarousel: View {
         let items = users.map { user in
             Item(id: user.id,
                  title: user.witlyNameFromAnotherApp ?? user.displayName ?? user.id, // WITLY SEAM (groups)
+                 witlyID: user.displayName == nil || user.witlyNameFromAnotherApp != nil ? nil : user.id, // WITLY SEAM (groups)
                  avatar: .user(url: user.avatarURL, name: user.displayName, contentID: user.id),
                  removeAction: isRemovable(user) ? { removeAction(user) } : nil)
         }
@@ -86,7 +88,7 @@ struct SelectedItemsCarousel: View {
     
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
+            HStack(alignment: .top, spacing: 16) { // WITLY SEAM (groups): only some have an ID below the name.
                 ForEach(items) { item in
                     SelectedItemsCarouselCell(item: item, mediaProvider: mediaProvider)
                         .frame(width: cellWidth)
@@ -125,6 +127,16 @@ private struct SelectedItemsCarouselCell: View {
                 .font(.compound.bodySM)
                 .foregroundStyle(.compound.textSecondary)
                 .lineLimit(1)
+            
+            if let witlyID = item.witlyID { // WITLY SEAM (groups)
+                Text(witlyID)
+                    .font(.compound.bodyXS)
+                    .foregroundStyle(.compound.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityActions {

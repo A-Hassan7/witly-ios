@@ -69,7 +69,18 @@ final class WitlyMadeUpInvitePeopleScreen: WitlyMadeUpPeopleScreen {
     }
     
     override var page: AnyView {
-        AnyView(group.invite)
+        AnyView(group.invite())
+    }
+}
+
+/// The same after two were chosen, one from WhatsApp and one on Matrix.
+final class WitlyMadeUpInvitePeopleChosenScreen: WitlyMadeUpPeopleScreen {
+    override class var name: String {
+        "invitePeopleChosen"
+    }
+    
+    override var page: AnyView {
+        AnyView(group.invite(isChosen: true))
     }
 }
 
@@ -356,19 +367,24 @@ struct WitlyMadeUpGroup {
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     
-    var invite: some View {
+    func invite(isChosen: Bool = false) -> some View {
+        let ines = UserProfile(userID: "@ines:example.com", displayName: "Ines")
+        let priya = UserProfile(userID: WitlyMadeUp.priyaOnWhatsApp.id, displayName: WitlyMadeUp.priyaOnWhatsApp.name)
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.recentConversationCounterpartsReturnValue = [
-            .init(userID: WitlyMadeUp.priyaOnWhatsApp.id, displayName: WitlyMadeUp.priyaOnWhatsApp.name),
+            priya,
             .init(userID: "@whatsapp_447700900142:example.com"),
             .init(userID: "@whatsapp_lid-1234:example.com"),
             .init(userID: "@instagram_1001:example.com", displayName: "Robin Vale"),
-            .init(userID: "@ines:example.com", displayName: "Ines"),
+            ines,
             .init(userID: "@omar:example.com")
         ]
         let viewModel = InviteUsersScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), roomType: .existingRoom(roomProxy: roomProxy),
                                                    isSkippable: false, userDiscoveryService: UserDiscoveryServiceMock(),
                                                    userIndicatorController: UserIndicatorControllerMock())
+        if isChosen {
+            [priya, ines].forEach { viewModel.context.send(viewAction: .toggleUser($0)) }
+        }
         return InviteUsersScreen(context: viewModel.context)
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }

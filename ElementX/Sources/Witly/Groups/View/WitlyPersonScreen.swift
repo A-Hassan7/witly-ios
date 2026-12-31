@@ -54,7 +54,7 @@ struct WitlyPersonScreen: View {
         .task(id: state.memberDetails?.id) {
             if let person { await model.loadManage(person) }
         }
-        .modifier(WitlyPersonQuestions(context: context, name: person?.witlyName))
+        .modifier(WitlyPersonQuestions(context: context, name: person?.name))
         .background {
             if let manage = model.manage?.context {
                 WitlyManageQuestions(context: manage)
@@ -242,6 +242,7 @@ struct WitlyPersonScreen: View {
 /// What Element asks on its page, word for word as in `RoomMemberDetailsScreen`.
 private struct WitlyPersonQuestions: ViewModifier {
     @ObservedObject var context: RoomMemberDetailsScreenViewModel.Context
+    /// The newest one, which Element's page may not have yet.
     let name: String?
     
     func body(content: Content) -> some View {
@@ -255,7 +256,7 @@ private struct WitlyPersonQuestions: ViewModifier {
             .alert(item: $context.alertInfo)
             .sheet(item: $context.inviteConfirmationUser) { user in
                 SendInviteConfirmationView(userToInvite: user, mediaProvider: context.mediaProvider,
-                                           witlyName: name ?? user.user.witlyName) { context.send(viewAction: .createDirectChat) }
+                                           witlyName: name) { context.send(viewAction: .createDirectChat) }
             }
             .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
     }

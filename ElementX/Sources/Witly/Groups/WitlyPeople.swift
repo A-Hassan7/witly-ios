@@ -38,6 +38,11 @@ extension UserProfile {
     var witlyNameFromAnotherApp: String? {
         WitlyBridgeIdentity.isBridgeIdentity(userID: id) ? witlyName : nil
     }
+    
+    /// For a sentence about the person: with the ID in brackets on Matrix, and the ID alone without a name there.
+    var witlyInvitedName: String {
+        witlyNameFromAnotherApp ?? displayName.map { L10n.commonNameAndId($0, id) } ?? id
+    }
 }
 
 extension RoomMemberDetailsScreenViewState {
