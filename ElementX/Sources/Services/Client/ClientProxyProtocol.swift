@@ -264,6 +264,9 @@ protocol ClientProxyProtocol: AnyObject {
     /// `nil` when that can't be found out.
     func witlyUnsentMessageCount() async -> Int?
     
+    /// What is on its way into a send queue. // WITLY SEAM (unsent-messages)
+    var witlySends: WitlySendsInProgress { get }
+    
     /// Whether the homeserver confirmed it. // WITLY SEAM (sign-out)
     func logout() async -> Bool
     
