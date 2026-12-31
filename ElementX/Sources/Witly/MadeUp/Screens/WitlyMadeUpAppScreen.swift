@@ -179,6 +179,8 @@ extension WitlyMadeUp {
                                        // Off unless the screen has an answer for `GET /klipy`.
                                        popular: .init(client: WitlyKlipyClient()),
                                        keptQuestions: .init(questions: keptQuestions))
+        // As the app does: at the start, and when it comes to the front.
+        knows.loader.chatsOff.keepCurrent()
         // For a page by itself. In the whole app `WitlyAssistantNavigator` sets the app's own.
         assistant.makeChatPicker = {
             .picker(userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock())), appMediator: AppMediatorMock(.init()),

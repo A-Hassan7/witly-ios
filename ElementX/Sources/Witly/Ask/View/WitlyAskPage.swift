@@ -57,6 +57,7 @@ struct WitlyAskPage: View {
     @State private var isEndHidden = false
     @State private var scrollPhase = ScrollPhase.idle
     @FocusState private var isFocused: Bool
+    @State private var footTop: CGFloat = 0
     @Environment(\.openURL) private var openURL
     
     /// Not without credits: questions about Witly itself are free, and only the server can tell them apart.
@@ -64,9 +65,9 @@ struct WitlyAskPage: View {
         conversation.isUnavailable ? UntranslatedL10n.screenWitlyAskFieldUnavailable : nil
     }
     
-    /// Questions to start with. They all need credits.
+    /// Questions to start with. They all need credits. Not over something the user typed, as a tap on one takes its place.
     var chips: [String] {
-        guard conversation.isEmpty, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
+        guard conversation.isEmpty, !conversation.hasText, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
         return WitlyAskIntroduction.examples(for: room)
     }
     
@@ -79,10 +80,10 @@ struct WitlyAskPage: View {
         }
     }
     
-    /// The Make sheet that opens by itself after an answer. Not while the user types or is elsewhere: "Edit idea" under the
-    /// answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
+    /// The Make sheet that opens by itself after an answer. Not while the user types, also with the keyboard put away in the middle of a
+    /// question, or is elsewhere: "Edit idea" under the answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
     func toolToOpen(isTyping: Bool) -> (id: WitlyAskConversation.Entry.ID, draft: WitlyCreationDraft)? {
-        guard !isTyping, assistant.shownScopes.contains(conversation.scope) else { return nil }
+        guard !isTyping, !conversation.hasText, assistant.shownScopes.contains(conversation.scope) else { return nil }
         return conversation.latestTool
     }
     
@@ -95,7 +96,14 @@ struct WitlyAskPage: View {
             }
             messages
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+        // A tap anywhere above the field puts the keyboard away, which covers the bottom bar. Together with what else is tapped there, so
+        // buttons, links and holding the text of an answer work as before.
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { isFocused = false })
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            foot.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { footTop = $0 }
+        }
+        .witlyKeyboardGoesFirst(isFocused: $isFocused, fieldTop: footTop)
         .background(WitlyTokens.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .witlyFindsWindowButtons()
@@ -204,7 +212,8 @@ struct WitlyAskPage: View {
                 .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
-            .scrollDismissesKeyboard(.interactively)
+            // With `.interactively` the finger has to come down as far as the keyboard first.
+            .scrollDismissesKeyboard(.immediately)
             // A conversation that is opened again shows its latest answer.
             .onAppear { showLatest(proxy) }
             .onChange(of: conversation.entries.last?.id) {
@@ -400,7 +409,12 @@ struct WitlyAskPage: View {
         .padding(.top, 4)
         .padding(.bottom, 8)
         // Also behind the keyboard, where the conversation would show through.
-        .background { WitlyTokens.paper.ignoresSafeArea() }
+        .background {
+            WitlyTokens.paper.ignoresSafeArea()
+                // Beside the field too. Not around all of it: a tap on the field has to open the keyboard.
+                .onTapGesture { isFocused = false }
+                .accessibilityHidden(true)
+        }
     }
     
     private func add() {
