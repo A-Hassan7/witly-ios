@@ -30,6 +30,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     private var hasAppeard = false
     
+    var witlyHasNewLook = WitlyRedesign.chatAccent() != nil // WITLY SEAM (person names): can be set by a test.
+    
     private let actionsSubject: PassthroughSubject<ComposerToolbarViewModelAction, Never> = .init()
     var actions: AnyPublisher<ComposerToolbarViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -295,7 +297,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             if let htmlText, context.composerFormattingEnabled {
                 set(text: htmlText)
             } else {
-                set(text: plainText)
+                set(text: witlyHasNewLook ? WitlyMentionText.restoringMentions(in: plainText, from: htmlText) : plainText) // WITLY SEAM (person names)
             }
             
             if state.composerMode.isEdit {
@@ -564,7 +566,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             }
             
             if context.composerFormattingEnabled {
-                wysiwygViewModel.setMention(url: url.absoluteString, name: user.id, mentionType: .user)
+                wysiwygViewModel.setMention(url: url.absoluteString, name: witlyHasNewLook ? WitlyMentionText.text(user.displayName ?? user.id) : user.id, mentionType: .user) // WITLY SEAM (person names)
             } else {
                 let attributedString = NSMutableAttributedString(attributedString: state.bindings.plainComposerText)
                 mentionBuilder.handleUserMention(for: attributedString, in: suggestion.range, url: url, userID: user.id, userDisplayName: user.displayName)

@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// A made-up chat in Element's own screen for one, as `RoomScreenCoordinator` puts it together.
@@ -18,14 +19,16 @@ final class WitlyMadeUpOpenChat {
     ///   - items: In place of the chat's own messages.
     ///   - showsIdeaCard: The card and the new message field, whatever the switch says.
     ///   - hasMapKey: Without one, whatever this build has.
+    ///   - typing: Who is typing, by what the line calls them.
     ///   - hasCall: Whether a call is running in it, which the user hasn't joined.
     ///   - suggestions: In place of the chat's own ideas, with the card for `composer` if it has one.
     init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
-         hasMapKey: Bool = true, hasCall: Bool = false,
+         hasMapKey: Bool = true, hasCall: Bool = false, typing: [String] = [],
          composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil) {
         self.composer = composer
         let roomProxy = chat.roomProxy
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.hasRoomCall = hasCall
+        roomProxy.typingMembersPublisher = CurrentValueSubject(typing).asCurrentValuePublisher()
         let clientProxy = WitlyMadeUp.clientProxy
         let userSettings = UserSettings.mock()
         if !hasMapKey {

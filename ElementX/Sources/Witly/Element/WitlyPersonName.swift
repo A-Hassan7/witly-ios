@@ -23,6 +23,14 @@ nonisolated enum WitlyPersonName {
         known(name, of: userID) ?? unknown
     }
     
+    /// The same in an open chat, where somebody's entry may still be loading. Between people on Matrix the ID stays for somebody
+    /// without a name, as there is nothing else to know them by, but only once it is sure that there is no name.
+    /// - Parameter isLoaded: Whether `name` is final, also if it is nil.
+    static func inChat(_ name: String?, of userID: String, isLoaded: Bool, platform: WitlyPlatformIdentity) -> String {
+        guard isLoaded, platform == .unknown, !WitlyBridgeIdentity.isFromAnotherApp(userID: userID) else { return shown(name, of: userID) }
+        return name ?? userID
+    }
+    
     /// What Element's models hold as the name of a person. Only people from other apps change: on Matrix a person without a name
     /// stays without one, as Element's pages for writing to somebody new need to know that.
     static func modelName(_ name: String?, of userID: String) -> String? {
@@ -110,7 +118,7 @@ nonisolated struct WitlyListedPerson: Equatable {
     let name: String
     /// The ID, for the second line: only between people on Matrix, and only if two have the same name.
     let address: String?
-    /// The same line where the user has to choose one of two people: the ID, or the phone number of somebody from another app.
+    /// The same line where the user has to choose one of two people: the ID, or the phone number of somebody in a chat from WhatsApp.
     let distinction: String?
     
     /// - Parameters:
@@ -121,7 +129,7 @@ nonisolated struct WitlyListedPerson: Equatable {
         let isFromAnotherApp = platform != .unknown || WitlyBridgeIdentity.isFromAnotherApp(userID: id)
         self.name = isFromAnotherApp ? WitlyPersonName.shown(name, of: id) : name ?? id
         address = hasSameName && !isFromAnotherApp && name != nil ? id : nil
-        let number = WitlyPersonName.number(from: id)
+        let number = platform == .whatsapp ? WitlyPersonName.number(from: id) : nil
         distinction = hasSameName && isFromAnotherApp && number != self.name ? number : address
     }
 }
@@ -137,5 +145,32 @@ extension [RoomMemberProxyProtocol] {
     /// The names that more than one of them has, also of people from other apps.
     var witlySameNames: Set<String> {
         Set(Dictionary(grouping: compactMap(\.displayName)) { $0 }.filter { $0.value.count > 1 }.keys)
+    }
+}
+
+extension [RoomMemberProxyProtocol] {
+    /// The app first has only the people that are stored on the phone.
+    func witlyIsEverybody(in roomInfo: RoomInfoProxyProtocol) -> Bool {
+        let joined = count { $0.membership == .join }
+        return joined > 0 && joined >= roomInfo.joinedMembersCount
+    }
+}
+
+extension TimelineViewState {
+    /// The text of a mention in the new look, nil in today's. Somebody who isn't in a chat on Matrix can be mentioned by their ID there,
+    /// and keeps it.
+    func witlyMention(of userID: String) -> String? {
+        guard witlyHasNewLook else { return nil }
+        let member = members[userID]
+        if member == nil, userID == ownUserID {
+            return PillUtilities.userPillDisplayText(username: L10n.commonYou, userID: userID)
+        }
+        let name = WitlyPersonName.inChat(member?.displayName, of: userID, isLoaded: member != nil || witlyKnowsEverybody, platform: witlyPlatform)
+        return PillUtilities.userPillDisplayText(username: name == userID ? nil : name, userID: userID)
+    }
+    
+    /// Who has read a message, for VoiceOver: in the new look as in the list "Seen by".
+    func witlyReader(_ userID: String) -> String {
+        witlyHasNewLook ? WitlySeenBySheet.name(of: userID, in: members) : members[userID]?.displayName ?? userID
     }
 }

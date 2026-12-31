@@ -129,6 +129,9 @@ struct WitlyPersonNameTests {
         .init(id: "@robin:made.up", name: "Robin", platform: .slack, expected: ["Robin", nil, nil]),
         .init(id: "@robin:made.up", name: nil, platform: .whatsapp, expected: ["Unknown person", nil, nil]),
         .init(id: "@instagram_1001:made.up", name: "Robin", platform: .unknown, expected: ["Robin", nil, nil]),
+        // The number belongs to a chat from WhatsApp.
+        .init(id: "@whatsapp_447700900142:made.up", name: "Robin", platform: .unknown, expected: ["Robin", nil, nil]),
+        .init(id: "@whatsapp_447700900142:made.up", name: "Robin", platform: .slack, expected: ["Robin", nil, nil]),
         .init(id: "@robin:made.up", name: "Robin", platform: .unknown, expected: ["Robin", "@robin:made.up", "@robin:made.up"]),
         .init(id: "@robin:made.up", name: nil, platform: .unknown, expected: ["@robin:made.up", nil, nil])
     ] as [Listed])
@@ -142,23 +145,103 @@ struct WitlyPersonNameTests {
         #expect(only.distinction == nil)
     }
     
+    @Test("Somebody whose entry hasn't loaded has a number or \"Unknown person\", and an ID only on Matrix once it is sure that there is no name", arguments: [
+        .init(id: "@whatsapp_lid-1002:made.up", name: nil, platform: .whatsapp, expected: ["Unknown person", "Unknown person"]),
+        .init(id: "@whatsapp_447700900142:made.up", name: nil, platform: .whatsapp, expected: ["+44 7700 900142", "+44 7700 900142"]),
+        .init(id: "@robin:made.up", name: nil, platform: .slack, expected: ["Unknown person", "Unknown person"]),
+        .init(id: "@instagram_1001:made.up", name: nil, platform: .unknown, expected: ["Unknown person", "Unknown person"]),
+        .init(id: "@robin:made.up", name: nil, platform: .unknown, expected: ["Unknown person", "@robin:made.up"]),
+        .init(id: "@robin:made.up", name: "Robin", platform: .unknown, expected: ["Robin", "Robin"])
+    ] as [Listed])
+    func inAnOpenChat(_ listed: Listed) {
+        let names: [String?] = [false, true].map { WitlyPersonName.inChat(listed.name, of: listed.id, isLoaded: $0, platform: listed.platform) }
+        #expect(names == listed.expected, "While it loads, and after")
+    }
+    
+    @Test("A mention and VoiceOver's words for who has read a message have no ID while the people load, and then the name. Today's look keeps the ID")
+    func whileThePeopleLoad() throws {
+        let kofi = "@whatsapp_lid-1002:example.com"
+        var state = try timeline(members: [], creators: ["@whatsappbot:example.com"]).state
+        state.witlyHasNewLook = false
+        #expect(state.witlyMention(of: kofi) == nil, "Element's own text")
+        #expect(state.witlyReader(kofi) == kofi)
+        
+        state.witlyHasNewLook = true
+        #expect(state.witlyMention(of: kofi) == "@Unknown person")
+        #expect(state.witlyReader(kofi) == "Unknown person")
+        #expect(state.witlyMention(of: "@me:example.com") == "@You")
+        
+        state.members[kofi] = .init(displayName: "Kofi", avatarURL: nil, status: .init())
+        #expect(state.witlyMention(of: kofi) == "@Kofi")
+        #expect(state.witlyReader(kofi) == "Kofi")
+    }
+    
+    @Test("Somebody who isn't in a chat between people on Matrix keeps the ID in a mention, once everybody has loaded")
+    func mentionOfSomebodyOutside() throws {
+        let tess = RoomMemberProxyMock(with: .init(userID: "@tess:example.com", displayName: "Tess", membership: .join))
+        var state = try timeline(members: [tess], creators: ["@tess:example.com"]).state
+        state.witlyHasNewLook = true
+        #expect(state.witlyKnowsEverybody)
+        #expect(state.witlyMention(of: "@omar:example.com") == "@omar:example.com")
+        
+        state.witlyKnowsEverybody = false
+        #expect(state.witlyMention(of: "@omar:example.com") == "@Unknown person")
+    }
+    
+    @Test("The page of an invitation has no ID for somebody from another app, and keeps it for somebody on Matrix and in today's look", arguments: [
+        ("@whatsapp_447700900142:made.up", true, false),
+        ("@whatsapp_447700900142:made.up", false, true),
+        ("@robin:made.up", true, true)
+    ])
+    func invitedBy(id: String, isNewLook: Bool, showsID: Bool) {
+        let inviter = RoomMemberProxyMock(with: .init(userID: id, displayName: "Robin", membership: .join))
+        var state = JoinRoomScreenViewState(roomID: "!flat:made.up")
+        state.witlyHasNewLook = isNewLook
+        state.mode = .invited(isDM: true)
+        state.roomDetails = .init(name: nil, topic: nil, canonicalAlias: nil, avatar: nil, memberCount: nil, heroes: [], inviter: .init(member: inviter),
+                                  isDirect: true, isSpace: false, childrenCount: nil, spaceVisibility: nil)
+        #expect(state.title == "Robin")
+        #expect(state.witlyInviterID == (showsID ? id : nil))
+        #expect(state.subtitle == (showsID ? id : nil))
+    }
+    
+    @Test("The banner for somebody who asks to join has the name alone in the new look, as the page behind it")
+    func askingToJoin() {
+        let ines = KnockRequestInfo(displayName: "Ines", avatarURL: nil, userID: "@ines:made.up", reason: nil, eventID: "$1")
+        #expect(ines.witlyShownName(isNewLook: true) == "Ines")
+        #expect(ines.witlyShownID(isNewLook: true) == nil)
+        #expect(ines.witlyShownID(isNewLook: false) == "@ines:made.up")
+        
+        let omar = KnockRequestInfo(displayName: nil, avatarURL: nil, userID: "@omar:made.up", reason: nil, eventID: "$2")
+        #expect(omar.witlyShownName(isNewLook: true) == "Unknown person")
+        #expect(omar.witlyShownName(isNewLook: false) == "@omar:made.up")
+        #expect(omar.witlyShownID(isNewLook: false) == nil)
+    }
+    
+    @Test("A name in the text of a mention can't be read as HTML", arguments: [
+        ("Tess", "Tess"), ("<b>Tess</b>", "bTess/b"), ("&lt;b&gt;", "& lt;b& gt;"), ("Tom & Jerry", "Tom & Jerry"), ("Tess\nVale", "Tess Vale"), ("<>", "Unknown person")
+    ])
+    func mentionText(name: String, text: String) {
+        #expect(WitlyMentionText.text(name) == text)
+    }
+    
+    @Test("A message with a mention by name can be edited in the plain field without losing the mention", arguments: [
+        ("Tess is here, ask Tess", #"Tess is here, ask <a href="https://matrix.to/#/@tess:made.up">Tess</a>"#, "Tess is here, ask [Tess](https://matrix.to/#/@tess:made.up)"),
+        ("R& D: Tess", #"R&amp; D: <a href="matrix:u/tess:made.up">Tess</a>"#, "R& D: [Tess](matrix:u/tess:made.up)"),
+        ("[Tess](https://matrix.to/#/@tess:made.up)", #"<a href="https://matrix.to/#/@tess:made.up">Tess</a>"#, "[Tess](https://matrix.to/#/@tess:made.up)"),
+        ("@tess:made.up", #"<a href="https://matrix.to/#/@tess:made.up">@tess:made.up</a>"#, "@tess:made.up"),
+        ("Tess", #"<a href="https://made.up">Tess</a>"#, "Tess")
+    ])
+    func editedMention(plainText: String, html: String, expected: String) {
+        #expect(WitlyMentionText.restoringMentions(in: plainText, from: html) == expected)
+        #expect(WitlyMentionText.restoringMentions(in: plainText, from: nil) == plainText)
+    }
+    
     @Test("The list of who reacted knows the app of the chat, and whose name somebody else has too")
     func membersOfTheTimeline() throws {
         let tess = RoomMemberProxyMock(with: .init(userID: "@tess:example.com", displayName: "Tess", isNameAmbiguous: true, membership: .join))
         let kofi = RoomMemberProxyMock(with: .init(userID: "@kofi:example.com", displayName: "Kofi", membership: .join))
-        let roomProxy = JoinedRoomProxyMock(.init(name: "Flat 4", members: [tess, kofi], ownUserID: "@me:example.com"))
-        try #require(roomProxy.infoPublisher.value as? RoomInfoProxyMock).creators = ["@slackbot:example.com"]
-        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@me:example.com"))))
-        let viewModel = TimelineViewModel(roomProxy: roomProxy,
-                                          timelineController: TimelineControllerMock(.init()),
-                                          userSession: userSession,
-                                          mediaPlayerProvider: MediaPlayerProviderMock(),
-                                          userIndicatorController: UserIndicatorControllerMock(),
-                                          appMediator: AppMediatorMock(.init()),
-                                          analyticsService: AnalyticsServiceMock(.init()),
-                                          emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
-                                          timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        let viewModel = try timeline(members: [tess, kofi], creators: ["@slackbot:example.com"])
         #expect(viewModel.state.witlyPlatform == .slack)
         #expect(viewModel.state.members["@tess:example.com"]?.witlyHasSameName == true)
         #expect(viewModel.state.members["@kofi:example.com"]?.witlyHasSameName == false)
@@ -204,6 +287,22 @@ struct WitlyPersonNameTests {
     private func member(_ id: String, _ name: String?, isAmbiguous: Bool = false) -> RoomMember {
         RoomMember(userId: id, displayName: name, avatarUrl: nil, status: nil, call: nil, membership: .join, isNameAmbiguous: isAmbiguous,
                    powerLevel: .value(value: 0), isIgnored: false, suggestedRoleForPowerLevel: .user, membershipChangeReason: nil, isServiceMember: false)
+    }
+    
+    private func timeline(members: [RoomMemberProxyMock], creators: [String]) throws -> TimelineViewModel {
+        let roomProxy = JoinedRoomProxyMock(.init(name: "Flat 4", members: members, ownUserID: "@me:example.com"))
+        try #require(roomProxy.infoPublisher.value as? RoomInfoProxyMock).creators = creators
+        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@me:example.com"))))
+        return TimelineViewModel(roomProxy: roomProxy,
+                                 timelineController: TimelineControllerMock(.init()),
+                                 userSession: userSession,
+                                 mediaPlayerProvider: MediaPlayerProviderMock(),
+                                 userIndicatorController: UserIndicatorControllerMock(),
+                                 appMediator: AppMediatorMock(.init()),
+                                 analyticsService: AnalyticsServiceMock(.init()),
+                                 emojiProvider: EmojiProvider(userSettings: .mock()),
+                                 linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                 timelineControllerFactory: TimelineControllerFactoryMock(.init()))
     }
     
     /// Somebody in a list, with the name, the line for who reacted, and the line after "@" if somebody else has the name too.

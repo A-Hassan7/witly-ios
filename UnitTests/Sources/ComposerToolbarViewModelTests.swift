@@ -196,6 +196,17 @@ final class ComposerToolbarViewModelTests {
         }
     }
     
+    @Test("In the new look a mention in the formatting editor has the name as its text, and still goes to the person by the ID")
+    func mentionByNameInRTE() {
+        viewModel.witlyHasNewLook = true
+        let userID = "@whatsapp_lid-1001:example.com"
+        let suggestion = SuggestionItem(suggestionType: .user(.init(id: userID, displayName: "Tess <Vale>", avatarURL: nil)), range: .init(), rawSuggestionText: "")
+        viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
+        
+        #expect(wysiwygViewModel.content.html.contains(">Tess Vale</a>"))
+        #expect(wysiwygViewModel.getMentionsState().userIds == [userID])
+    }
+    
     @Test
     func roomMentionPillInRTE() async {
         viewModel.context.send(viewAction: .composerAppeared)
