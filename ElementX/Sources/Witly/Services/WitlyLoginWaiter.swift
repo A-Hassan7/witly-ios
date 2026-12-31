@@ -11,7 +11,8 @@ import Foundation
 /// The request for that answer often breaks off while the login itself goes on: iOS suspends Witly as soon as
 /// the other app is in front, the connection drops, or the server stops waiting after 230 seconds. The bridge
 /// keeps the login for 30 minutes and runs each step only once, so sending the same request again joins the
-/// step that is already running. It never starts a second login.
+/// step that is already running. It never starts a second login. If the bridge has moved on by one step in the
+/// meantime, the step's `txnId` in the request makes it answer with the step it is at now.
 ///
 /// One waiter is for one wait. Cancelling the task that awaits `answer` ends it.
 final class WitlyLoginWaiter {
@@ -54,7 +55,6 @@ final class WitlyLoginWaiter {
     func answer<Answer: Sendable>(to request: @escaping @Sendable () async throws -> Answer,
                                   status: @escaping @Sendable () async throws -> BridgeStatusResponse) async throws -> Answer? {
         let startedAt = now()
-        var hasBrokenOff = false
         var pause = timing.firstPause
         var serverFailures = 0
         
@@ -67,16 +67,13 @@ final class WitlyLoginWaiter {
                 
                 if isAskingAgain, Self.isCancellation(error) {
                     isAskingAgain = false
-                    hasBrokenOff = true
                 } else {
                     guard let interruption = Interruption(error) else {
-                        if hasBrokenOff, Self.isLoginGone(error), try await hasFinished(status, checks: timing.statusChecks) {
+                        if Self.isLoginGone(error), try await hasFinished(status, checks: timing.statusChecks) {
                             return nil
                         }
                         throw error
                     }
-                    hasBrokenOff = true
-                    
                     if now().timeIntervalSince(askedAt) >= timing.realWait {
                         pause = timing.firstPause
                         serverFailures = 0

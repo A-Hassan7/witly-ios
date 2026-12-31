@@ -365,6 +365,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     /// `WitlyLoginWaiter`'s to repeat.
     private func waitForPairing(generation: Int, startedAt: Date) {
         guard state.phase == .pairing, let loginId, let stepId = currentStep?.stepId else { return }
+        let txnId = currentStep?.txnId
         let login = whatsAppLogin
         let waiter = makeLoginWaiter()
         pairingTask?.cancel()
@@ -373,7 +374,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             do {
                 result = try await .success(waiter.answer {
                     try await login.submitBridgeLoginStep(service: .whatsapp, loginId: loginId,
-                                                          stepId: stepId, stepType: "display_and_wait", data: [:])
+                                                          stepId: stepId, stepType: "display_and_wait", txnId: txnId, data: [:])
                 } status: {
                     try await login.bridgeStatus(service: .whatsapp)
                 })

@@ -47,7 +47,7 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     }
     
     func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
-                               data: [String: String]) async throws -> LoginStep {
+                               txnId: String?, data: [String: String]) async throws -> LoginStep {
         submitted.append((stepType, data))
         submittedTargets.append((loginId, stepId))
         return try submits.removeFirst().get()

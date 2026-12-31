@@ -18,6 +18,7 @@ private actor FakeWaitingAPI: WitlyBridgeLoginAPI {
     
     private(set) var starts = 0
     private(set) var waits: [(loginID: String, stepID: String)] = []
+    private(set) var txnIDs: [String?] = []
     private(set) var openWaits = 0
     private(set) var statusReads = 0
     
@@ -43,9 +44,10 @@ private actor FakeWaitingAPI: WitlyBridgeLoginAPI {
     }
     
     func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
-                               data: [String: String]) async throws -> LoginStep {
+                               txnId: String?, data: [String: String]) async throws -> LoginStep {
         guard stepType == "display_and_wait" else { return afterFirst }
         waits.append((loginId, stepId))
+        txnIDs.append(txnId)
         guard replies.isEmpty else { return try replies.removeFirst().get() }
         
         openWaits += 1
@@ -80,21 +82,25 @@ private nonisolated let credentialsStep = step("""
                            {"type": "password", "id": "password", "name": "Password"}]}}
 """)
 private nonisolated let approvalStep = step("""
-{"login_id": "l1", "type": "display_and_wait", "step_id": "approve", "display_and_wait": {"type": "nothing"}}
+{"login_id": "l1", "type": "display_and_wait", "step_id": "approve", "txn_id": "t1", "display_and_wait": {"type": "nothing"}}
 """)
 private nonisolated let phoneStep = step("""
 {"login_id": "l1", "type": "user_input", "step_id": "phone",
  "user_input": {"fields": [{"type": "phone_number", "id": "phone_number", "name": "Phone number"}]}}
 """)
 private nonisolated let pairingStep = step("""
-{"login_id": "l1", "type": "display_and_wait", "step_id": "pair", "display_and_wait": {"type": "code", "data": "ABCD-EFGH"}}
+{"login_id": "l1", "type": "display_and_wait", "step_id": "pair", "txn_id": "t2", "display_and_wait": {"type": "code", "data": "ABCD-EFGH"}}
+""")
+private nonisolated let codeStep = step("""
+{"login_id": "l1", "type": "user_input", "step_id": "code", "txn_id": "t3",
+ "user_input": {"fields": [{"type": "2fa_code", "id": "code", "name": "Code"}]}}
 """)
 private nonisolated let completeStep = step("""
 {"login_id": "l1", "type": "complete", "step_id": "done"}
 """)
 
-private let gone = AGChatAPIError(status: 400, detail: "x", code: "M_NOT_FOUND")
-private let dropped = URLError(.networkConnectionLost)
+private nonisolated let gone = AGChatAPIError(status: 400, detail: "x", code: "M_NOT_FOUND")
+private nonisolated let dropped = URLError(.networkConnectionLost)
 
 private func quickTiming(limit: TimeInterval = 60, serverFailures: Int = 10, statusChecks: Int = 3,
                          freshRequest: TimeInterval = 0) -> WitlyLoginWaiter.Timing {
@@ -119,7 +125,7 @@ struct WitlyLoginWaiterTests {
                         waiter: WitlyLoginWaiter? = nil) async throws -> LoginStep? {
         try await (waiter ?? WitlyLoginWaiter(timing: timing)).answer {
             try await api.submitBridgeLoginStep(service: .instagram, loginId: "l1", stepId: "approve",
-                                                stepType: "display_and_wait", data: [:])
+                                                stepType: "display_and_wait", txnId: "t1", data: [:])
         } status: {
             try await api.bridgeStatus(service: .instagram)
         }
@@ -141,6 +147,16 @@ struct WitlyLoginWaiterTests {
         #expect(await api.starts == 0)
     }
     
+    @Test("The request names the step by the bridge's own mark, if the bridge gave one", arguments: [("t1", "t1"), ("", nil), (nil, nil)] as [(String?, String?)])
+    func requestBody(txnID: String?, sent: String?) {
+        let body = AGChatAPIClient.loginStepBody(stepId: "approve", stepType: "display_and_wait", txnId: txnID, data: [:])
+        
+        #expect(body["txn_id"] as? String == sent)
+        #expect(body["step_id"] as? String == "approve")
+        #expect(body["step_type"] as? String == "display_and_wait")
+        #expect(body.count == (sent == nil ? 3 : 4))
+    }
+    
     @Test("An answer of the bridge is never asked for again", arguments: [
         AGChatAPIError(status: 400, detail: "x", code: "FI.MAU.META_AFAD_STOPPED"),
         AGChatAPIError(status: 400, detail: "x"),
@@ -155,9 +171,9 @@ struct WitlyLoginWaiterTests {
         #expect(await api.waits.count == 1)
     }
     
-    @Test("A login that finished while nobody listened counts as connected")
-    func finishedUnheard() async throws {
-        let api = FakeWaitingAPI(replies: [.failure(dropped), .failure(gone)], statuses: ["LOGGING_IN", "CONNECTED"])
+    @Test("A login that is gone but connected has finished", arguments: [[.failure(dropped), .failure(gone)], [.failure(gone)]] as [[Result<LoginStep, any Error>]])
+    func finishedUnheard(replies: [Result<LoginStep, any Error>]) async throws {
+        let api = FakeWaitingAPI(replies: replies, statuses: ["LOGGING_IN", "CONNECTED"])
         
         #expect(try await answer(from: api) == nil)
         #expect(await api.statusReads == 2)
@@ -169,14 +185,6 @@ struct WitlyLoginWaiterTests {
         
         await #expect(throws: AGChatAPIError.self) { try await answer(from: api) }
         #expect(await api.statusReads == reads)
-    }
-    
-    @Test("A login that is gone at the first request isn't looked up")
-    func goneAtOnce() async {
-        let api = FakeWaitingAPI(replies: [.failure(gone)])
-        
-        await #expect(throws: AGChatAPIError.self) { try await answer(from: api) }
-        #expect(await api.statusReads == 0)
     }
     
     @Test("A server that keeps failing ends it")
@@ -300,6 +308,43 @@ struct WitlyLoginWaitingPageTests {
         #expect(await api.waits.count == 4)
     }
     
+    @Test("Instagram asked for a code while nobody listened: the page shows that step, in the same login")
+    func movedOn() async {
+        let api = FakeWaitingAPI(first: credentialsStep, replies: [.failure(dropped)])
+        let viewModel = makeViewModel(api)
+        await waitForApproval(viewModel, api)
+        
+        await api.addReply(.success(codeStep))
+        viewModel.process(viewAction: .enteredBackground)
+        viewModel.process(viewAction: .becameActive)
+        
+        #expect(await eventually {
+            if case .instagramVerification(let prompt) = viewModel.state.phase {
+                prompt.stepId == "code"
+            } else {
+                false
+            }
+        })
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(await api.txnIDs == ["t1", "t1", "t1"])
+        #expect(await api.starts == 1)
+    }
+    
+    @Test("Instagram moved on too far: the login has to be started again")
+    func movedOnTooFar() async {
+        let api = FakeWaitingAPI(first: credentialsStep)
+        let viewModel = makeViewModel(api)
+        await waitForApproval(viewModel, api)
+        
+        await api.addReply(.failure(AGChatAPIError(status: 502, detail: "x", code: "M_BAD_STATE")))
+        viewModel.process(viewAction: .enteredBackground)
+        viewModel.process(viewAction: .becameActive)
+        
+        #expect(await eventually { viewModel.state.phase == .instagramLogin })
+        #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .expired, verifying: false))
+        #expect(await api.starts == 1)
+    }
+    
     @Test("Without the background nothing is sent again")
     func becomingActiveAlone() async {
         let api = FakeWaitingAPI(first: credentialsStep)
@@ -376,6 +421,7 @@ struct WitlyLoginWaitingPageTests {
         #expect(await eventually { viewModel.state.phase == .connected })
         #expect(await api.starts == 1)
         #expect(await api.waits.map(\.stepID) == ["pair", "pair", "pair"])
+        #expect(await api.txnIDs == ["t2", "t2", "t2"])
     }
     
     @Test("WhatsApp giving up on the code is still an error")
