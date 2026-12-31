@@ -1354,6 +1354,64 @@ extension WitlyBarTests {
     }
 }
 
+// MARK: - A quick tap in the search
+
+extension WitlyBarTests {
+    /// Before the field has opened, which takes half a second. iOS 27.0 lost the chat then, and later ones too.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test(arguments: [0, 100, 200, 400])
+    func aChatThatIsTappedWhileTheSearchOpensShows(milliseconds: Int) async throws {
+        let app = App()
+        let window = try await app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        try await Task.sleep(for: .milliseconds(milliseconds))
+        
+        try app.searchCoordinator().open("1") { }
+        
+        try await waitUntil { app.searchStack?.stackCoordinators.last is RoomScreenCoordinator }
+        try await waitUntil { window.rootViewController.map(pageCount) == 2 }
+        // It stays.
+        try await Task.sleep(for: .seconds(1))
+        #expect(window.rootViewController.map(pageCount) == 2)
+        #expect(search.isShown)
+    }
+    
+    /// Such as for a notification in the same moment as the tap.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func aChatDoesNotOpenOnceTheSearchWasLeft() async throws {
+        let app = App()
+        let window = try await app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        // Once the field stands, so that the chat wouldn't wait for it until the search has ended.
+        await withCheckedContinuation { continuation in
+            search.motion.whenOver { continuation.resume() }
+        }
+        app.tabs.selectedTab = .chats
+        // The search ends a moment after its tab was left.
+        #expect(search.isLeft)
+        
+        var hasOpened = false
+        try app.searchCoordinator().open("1") { hasOpened = true }
+        
+        try await Task.sleep(for: .seconds(1))
+        #expect(!hasOpened)
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+    }
+    
+    /// How many pages lie on top of each other on the screen, whatever the app thinks is open.
+    private func pageCount(in controller: UIViewController) -> Int {
+        let children = (controller as? UITabBarController)?.selectedViewController.map { [$0] } ?? controller.children
+        return max((controller as? UINavigationController)?.viewControllers.count ?? 0, children.map(pageCount).max() ?? 0)
+    }
+}
+
 extension WitlyBarTests {
     /// A new screen under Witly's sheets, which are still closing then, stayed empty.
     @Test(arguments: [false, true])

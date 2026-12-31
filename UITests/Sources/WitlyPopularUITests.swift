@@ -163,12 +163,20 @@ final class WitlyPopularUITests: XCTestCase {
         let send = app.buttons["witly-popular-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
-        send.tap()
-        XCTAssertTrue(send.waitForNonExistence(timeout: 10), "The sheet goes, for the preview of the chat.")
-        attach(app, "Popular-Sent-To-Preview")
+        send.doubleTap()
+        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
+        attach(app, "Popular-Sent")
+        
+        // Two that were meant count as two, so one that was sent twice would as well.
+        // Below a message of the user's own no idea shows by itself, so the mascot is asked.
+        app.buttons["Reply ideas"].tap()
+        XCTAssertTrue(sticker.waitForExistence(timeout: 10))
+        sendFromTheMakeSheet(app)
+        WitlySendAtOnceUITests.assertAreSent(2, in: app)
+        attach(app, "Popular-Two-Sent")
     }
     
-    /// The page is over the Make sheet then, and both have to go for the preview of the chat.
+    /// The page is over the Make sheet then, and both have to go for the chat.
     func testSendingFromTheMakeSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
         let sticker = app.buttons["witly-idea-peek"]
@@ -177,6 +185,39 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.textFields["witly-popular-field"].waitForExistence(timeout: 10))
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.textFields["witly-popular-field"].waitForNonExistence(timeout: 5))
+        sendFromTheMakeSheet(app)
+        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
+        attach(app, "Popular-Sent-From-Make")
+    }
+    
+    /// The name comes from the picked chat, and only the second tap on Send sends.
+    func testChoosingAChatFirst() {
+        let app = open("popular-no-chat")
+        let item = app.buttons["Preview Just one song"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        assertBecomesTrue { send.isEnabled }
+        XCTAssertEqual(send.label, "Send to a chat")
+        send.tap()
+        
+        let chat = WitlySendAtOnceUITests.chatToPick("Priya", in: app)
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons[A11yIdentifiers.roomSelectionScreen.share].exists)
+        attach(app, "Popular-Choose-Chat")
+        chat.tap()
+        XCTAssertTrue(chat.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Just one song"].exists, "The same one is still open.")
+        assertBecomesTrue { send.label == "Send to Priya" && send.isHittable }
+        attach(app, "Popular-Chat-Chosen")
+    }
+    
+    // MARK: - Helpers
+    
+    /// From the idea for a meme to make, once the one for a popular GIF is behind it or gone.
+    private func sendFromTheMakeSheet(_ app: XCUIApplication) {
+        let sticker = app.buttons["witly-idea-peek"]
         // The other idea comes to the front: a meme to make.
         assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
         sticker.tap()
@@ -193,11 +234,7 @@ final class WitlyPopularUITests: XCTestCase {
         send.tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
         XCTAssertTrue(title.waitForNonExistence(timeout: 5), "The Make sheet goes too.")
-        XCTAssertTrue(app.buttons[A11yIdentifiers.mediaUploadPreviewScreen.send].waitForExistence(timeout: 10), "The chat's preview opens.")
-        attach(app, "Popular-Sent-From-Make")
     }
-    
-    // MARK: - Helpers
     
     private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryL", switches: [String] = []) -> XCUIApplication {
         continueAfterFailure = false

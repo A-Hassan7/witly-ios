@@ -122,8 +122,10 @@ extension WitlyMadeUp {
         factory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _, _ in
             let hasFiles = roomProxy.id == chats[0].id && ProcessInfo.witlySetting("WITLY_CHAT") == "files"
             let items = hasFiles ? messagesWithFiles : chats.first { $0.id == roomProxy.id }?.timelineItems ?? []
-            return TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items,
-                                                paginationState: .init(backward: .endReached, forward: .endReached)))
+            let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items,
+                                                                  paginationState: .init(backward: .endReached, forward: .endReached)))
+            showSentPictures(of: roomProxy, in: timelineController)
+            return timelineController
         }
         factory.buildPinnedEventsTimelineControllerRoomProxyTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _ in
             let items = chats.first { $0.id == roomProxy.id }.map(pinnedItems) ?? []
@@ -133,6 +135,25 @@ extension WitlyMadeUp {
             .success(timelineController(kind: .media(.mediaFilesScreen), items: types.contains(.image) ? mediaItems : fileItems, roomProxy: roomProxy))
         }
         return factory
+    }
+    
+    /// A picture that is sent shows at the end of its chat. With `WITLY_SEND=failed` it says "Not sent".
+    private static func showSentPictures(of roomProxy: JoinedRoomProxyProtocol, in timelineController: TimelineControllerMock) {
+        let isFailed = ProcessInfo.witlySetting("WITLY_SEND") == "failed"
+        timelineController.pendingSendTargetForReturnValue = .event
+        let timeline = roomProxy.timeline as? TimelineProxyMock
+        timeline?.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleClosure = { [weak timelineController] url, _, imageInfo, _, _ in
+            guard let timelineController, let source = try? MediaSourceProxy(url: .mockMXCImage, mimeType: "image/jpeg") else { return .success(()) }
+            let id = "sent-\(timelineController.timelineItems.count)"
+            let item = ImageRoomTimelineItem(id: .event(uniqueID: .init(id), eventOrTransactionID: isFailed ? .transactionID(id) : .eventID("$\(id)")),
+                                             timestamp: .now, isOutgoing: true, isEditable: false, canBeRepliedTo: !isFailed,
+                                             sender: .init(id: me.id, displayName: me.name),
+                                             content: .init(filename: url.lastPathComponent, source: source, imageInfo: imageInfo),
+                                             properties: .init(deliveryStatus: isFailed ? .sendingFailed(.unknown(reason: nil)) : .sent))
+            timelineController.timelineItems.append(item)
+            timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
+            return .success(())
+        }
     }
 }
 #endif

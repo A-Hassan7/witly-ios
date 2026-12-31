@@ -91,6 +91,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        userSession: userSession,
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
+                                                                       appMediator: flowParameters.appMediator,
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
                                                                        makeReport: witlyMakeReport,
                                                                        askTab: witlyTabs?.askTab) { [weak self] route in
