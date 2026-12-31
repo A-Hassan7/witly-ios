@@ -11,16 +11,15 @@ import SwiftUI
 /// Compound tokens. The whole card — including blank trailing space — is the tap target.
 struct WitlyAuthChoiceCard: View {
     enum Layout {
-        /// Centered icon + name (Google/Apple/Microsoft).
+        /// Centered icon + name (Google/Apple).
         case provider
-        /// Leading icon, name and a trailing chevron (Email & password, Mobile number, Passkey).
+        /// Leading icon, name and a trailing chevron (Email & password, Mobile number).
         case entry
     }
     
     enum Icon {
         case google
         case apple
-        case microsoft
         case system(String)
     }
     
@@ -98,7 +97,6 @@ private struct WitlyAuthChoiceIcon: View {
     
     @ScaledMetric(relativeTo: .body) private var slotSize: CGFloat = 24
     @ScaledMetric(relativeTo: .body) private var googleSize: CGFloat = 20
-    @ScaledMetric(relativeTo: .body) private var microsoftSize: CGFloat = 22
     @ScaledMetric(relativeTo: .body) private var appleSize: CGFloat = 22
     @ScaledMetric(relativeTo: .body) private var systemSize: CGFloat = 20
     
@@ -113,8 +111,6 @@ private struct WitlyAuthChoiceIcon: View {
         switch icon {
         case .google:
             logo("WitlyGoogleMark", size: googleSize)
-        case .microsoft:
-            logo("WitlyMicrosoftMark", size: microsoftSize)
         case .apple:
             Image(systemName: "apple.logo")
                 .resizable()
@@ -142,7 +138,6 @@ struct WitlyAuthChoiceCard_Previews: PreviewProvider, TestablePreview {
         VStack(spacing: 8) {
             WitlyAuthChoiceCard(title: "Continue with Google", icon: .google, layout: .provider) { }
             WitlyAuthChoiceCard(title: "Continue with Apple", icon: .apple, layout: .provider, isAvailable: false) { }
-            WitlyAuthChoiceCard(title: "Continue with Microsoft", icon: .microsoft, layout: .provider) { }
             WitlyAuthChoiceCard(title: "Email & password", icon: .system("envelope"), layout: .entry) { }
         }
         .padding(20)

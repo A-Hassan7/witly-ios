@@ -50,6 +50,7 @@ struct SendInviteConfirmationView: View {
                 header
                 actions
             }
+            .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
             .readHeight($sheetHeight)
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -84,7 +85,7 @@ struct SendInviteConfirmationView: View {
     
     private var actions: some View {
         VStack(spacing: 16) {
-            Button {
+            WitlySteadyButton { // WITLY SEAM (slow scroll)
                 dismiss()
                 onInvite()
             } label: {
@@ -95,7 +96,7 @@ struct SendInviteConfirmationView: View {
             }
             .buttonStyle(.compound(.primary))
             
-            Button {
+            WitlySteadyButton { // WITLY SEAM (slow scroll)
                 dismiss()
             } label: {
                 Text(L10n.actionCancel)

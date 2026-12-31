@@ -31,8 +31,8 @@ struct WitlyOnboardingConnectScreen: View {
                 instagramVerification(prompt)
             case .instagramWaiting(let wait):
                 instagramWaiting(wait)
-            case .instagramWebChallenge:
-                instagramWebChallenge
+            case .instagramWebChallenge(let challenge):
+                instagramWebChallenge(challenge)
             case .slackEmail:
                 slackEmail
             case .slackEmailCode:
@@ -199,13 +199,11 @@ struct WitlyOnboardingConnectScreen: View {
     private var preparing: some View {
         FullscreenDialog {
             VStack(spacing: 16) {
-                if context.viewState.platform == .instagram {
-                    instagramMark(size: 44)
-                } else if context.viewState.platform == .slack {
-                    slackMark(size: 44)
-                } else {
-                    Text("🟢").font(.system(size: 40))
-                }
+                Image(context.viewState.platform.settingsPlatform.markAssetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
                 
                 if let errorMessage = context.viewState.errorMessage {
                     Text("That didn't work")
@@ -245,12 +243,11 @@ struct WitlyOnboardingConnectScreen: View {
                         .font(.compound.headingMDBold)
                         .foregroundColor(.compound.textPrimary)
                         .multilineTextAlignment(.center)
-                    Text("We're preparing your connection. Here's what you'll do next.")
+                    Text("We’re preparing your connection. Here’s what you’ll do next.")
                         .font(.compound.bodyMD)
                         .foregroundColor(.compound.textSecondary)
                         .multilineTextAlignment(.center)
                     
-                    whatsAppTutorialPlaceholder
                     whatsAppStepsSummary
                     
                     if context.viewState.phase == .preparing {
@@ -270,29 +267,10 @@ struct WitlyOnboardingConnectScreen: View {
         }
     }
     
-    private var whatsAppTutorialPlaceholder: some View {
-        VStack(spacing: 6) {
-            Text("How connecting WhatsApp works")
-                .font(.compound.bodyXSSemibold)
-                .foregroundColor(.compound.textSecondary)
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color.compound.bgSubtleSecondaryLevel0)
-                .frame(height: 140)
-                .overlay {
-                    VStack(spacing: 6) {
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.compound.iconAccentTertiary)
-                        Text("Tutorial preview")
-                            .font(.compound.bodyXS)
-                            .foregroundColor(.compound.textSecondary)
-                    }
-                }
-        }
-    }
-    
     private var whatsAppStepsSummary: some View {
         VStack(alignment: .leading, spacing: 6) {
+            Text("How connecting WhatsApp works")
+                .font(.compound.bodyXSSemibold)
             Text("1. Open WhatsApp")
             Text("2. Go to Linked Devices")
             Text("3. Enter the code we give you")
@@ -409,7 +387,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text("Use the same username and password you use on Instagram. Your password is sent securely to Instagram and isn't saved on this device.")
+                Text("Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.")
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
                     .multilineTextAlignment(.center)
@@ -556,7 +534,7 @@ struct WitlyOnboardingConnectScreen: View {
         }
     }
     
-    private var instagramWebChallenge: some View {
+    private func instagramWebChallenge(_ challenge: WitlyWebChallenge) -> some View {
         FullscreenDialog {
             VStack(spacing: 16) {
                 instagramMark(size: 44)
@@ -565,7 +543,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text("Instagram needs to confirm it's you. Complete the check in the secure window. Witly never sees your password, and only receives the session needed to link your chats.")
+                Text(challenge.kind.explanation)
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
                     .multilineTextAlignment(.center)
@@ -577,7 +555,7 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button(context.viewState.isLoading ? "Just a sec…" : "Reopen verification") {
+                Button(context.viewState.isLoading ? "Just a sec…" : "Open the check again") {
                     context.send(viewAction: .reopenWebChallenge)
                 }
                 .buttonStyle(.compound(.primary))
