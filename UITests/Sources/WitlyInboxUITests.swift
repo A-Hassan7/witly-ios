@@ -581,8 +581,10 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertTrue(filter.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 2)
         let start = try chatsInView(of: app)
-        app.swipeUp()
-        app.swipeUp()
+        // To the end of the list.
+        for _ in 0..<6 {
+            app.swipeUp()
+        }
         Thread.sleep(forTimeInterval: 2)
         let before = try chatsInView(of: app)
         XCTAssertGreaterThanOrEqual(before.count, 2)
