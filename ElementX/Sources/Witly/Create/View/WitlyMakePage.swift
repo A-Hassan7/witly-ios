@@ -111,7 +111,7 @@ struct WitlyMakePage: View {
             closeIfGone()
         }
         .onChange(of: creationToStop == nil) { _, isAnswered in
-            // VoiceOver goes back to the button. After "Stop" there is none.
+            // VoiceOver goes back to the button. Once it is stopped there is none.
             isStopFocused = isAnswered
         }
         .onChange(of: selectedID) { old, new in
@@ -209,15 +209,12 @@ struct WitlyMakePage: View {
     private func actions(_ creation: WitlyCreation) -> some View {
         VStack(spacing: 0) {
             if creation.isInProgress {
-                // One or the other: it was tried, and it can't be tried again from here.
-                if handler.note(about: creation) == nil {
-                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop, isQuiet: true) { creationToStop = creation }
-                        .accessibilityIdentifier("witly-creation-stop")
-                        .accessibilityFocused($isStopFocused)
-                        .witlyAsksToStop()
-                } else {
-                    note(about: creation)
-                }
+                // If stopping failed it says so, and can be tried again.
+                note(about: creation)
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop, isQuiet: true) { creationToStop = creation }
+                    .accessibilityIdentifier("witly-creation-stop")
+                    .accessibilityFocused($isStopFocused)
+                    .witlyAsksToStop()
             } else if creation.problem != nil {
                 if store.canStartNew {
                     WitlyMainButton(title: L10n.actionTryAgain, isBusy: isPreparing) { tryAgain(creation) }
