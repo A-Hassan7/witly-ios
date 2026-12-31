@@ -222,6 +222,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
     /// Back online
     internal static var screenWitlyChatBackOnline: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_back_online") }
+    /// This call can’t be opened in Witly.
+    internal static var screenWitlyChatCallNotSupported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_call_not_supported") }
     /// This chat is a continuation of another chat
     internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_continuation_message") }
     /// Crop
@@ -824,6 +826,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenLabsEnableKnockingDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_labs_enable_knocking_description") }
     /// Try out our latest ideas in development. These features are not finalised; they may be unstable, may change.
     internal static var screenLabsHeaderDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_labs_header_description") }
+    /// You can’t sign in with a QR code. On the new device, sign in the usual way.
+    internal static var screenLinkNewDeviceErrorNotSupportedSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_link_new_device_error_not_supported_subtitle") }
     /// Matrix is an open network for secure, decentralised communication.
     internal static var screenLoginSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_login_subtitle") }
     /// This file will be removed from the chat, and nobody in it can open it any more.
@@ -848,6 +852,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenNotificationSettingsShowAllActivityTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_notification_settings_show_all_activity_title") }
     /// If you encounter the same problem, try a different Wi-Fi network or use your mobile data instead of Wi-Fi
     internal static var screenQrCodeLoginConnectionNoteSecureStateListItem2: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_connection_note_secure_state_list_item_2") }
+    /// This account doesn’t work with %1$@.
+    internal static func screenQrCodeLoginErrorSlidingSyncNotSupportedSubtitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_error_sliding_sync_not_supported_subtitle", String(describing: p1))
+    }
+    /// This doesn’t work with every account.
+    internal static var screenQrCodeLoginInitialStateSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_initial_state_subtitle") }
+    /// You may be asked for this code to confirm it’s you.
+    internal static var screenQrCodeLoginVerifyCodeSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_qr_code_login_verify_code_subtitle") }
     /// Get a new recovery code if you've lost your existing one. After changing your recovery code, your old one will no longer work.
     internal static var screenRecoveryKeyChangeDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_change_description") }
     /// Generate a new recovery code
@@ -2899,6 +2911,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsReportLogsFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_logs_foot") }
     /// Remove screenshot
     internal static var screenWitlySettingsReportRemoveScreenshot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_remove_screenshot") }
+    /// Unlock first if you want to save them.
+    internal static var screenWitlySettingsRulesDiscardMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_discard_message") }
+    /// Discard changes?
+    internal static var screenWitlySettingsRulesDiscardTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_discard_title") }
     /// Up to 2,000 characters. Applies in every chat.
     internal static var screenWitlySettingsRulesFooter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_footer") }
     /// What should Witly always do or never do?

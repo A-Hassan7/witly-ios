@@ -58,6 +58,7 @@ struct PinnedItemsBannerView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 5)
+                .witlyTapArea() // WITLY SEAM (tap area)
         }
         .disabled(state.isLoading)
         .accessibilityLabel(L10n.screenRoomPinnedBannerViewAllButtonTitle)

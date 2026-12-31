@@ -3637,6 +3637,12 @@
                   ],
                 }, {
                   "kind": "group",
+                  "path": "Calls",
+                  "children": [
+                    { "path": "WitlyCallWords.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                  ],
+                }, {
+                  "kind": "group",
                   "path": "Chat",
                   "children": [
                     { "path": "WitlyAddressText.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3686,6 +3692,7 @@
                     { "path": "WitlySheetHeader.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySteadyButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySyncingBanner.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyTapArea.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTestingNote.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTextButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUndoNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5072,6 +5079,7 @@
             { "path": "WitlyBoardTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyBridgeNotesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyButtonRowTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyCallWordsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCanonicalAccountTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyChatInfoTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyChatLookTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5159,6 +5167,7 @@
             { "path": "WitlySettingSearchTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySettingsQuickTapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySteadyButtonTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyTapAreaTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTestAutomation.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTimelineRulesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5308,6 +5317,7 @@
             { "path": "WitlyIconNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyInboxUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyKnowsForgetUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyKnowsLockUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyKnowsWordsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyLogOutUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyMakeUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
@@ -5322,6 +5332,7 @@
             { "path": "WitlySendAtOnceUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySlowDragUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySlowScrollUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyTapAreaUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyWallpaperUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
           ],
         }, {
