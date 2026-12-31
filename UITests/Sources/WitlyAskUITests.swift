@@ -357,8 +357,18 @@ final class WitlyAskUITests: XCTestCase {
         let app = launch("askTab", textSize: Self.largestText)
         let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 20))
-        checkSlowScroll(app, from: recent, isAtEnd: false)
-        checkSlowScroll(app, from: recent, isAtEnd: false, afterResting: 1.2)
+        let field = field("Message Witly", in: app)
+        // On a small iPhone hardly any of the question shows above the field at first.
+        for _ in 0..<3 {
+            let missing = Self.fingerSize - recent.frame.intersection(startPage(in: app, above: field)).height
+            guard missing > 0 else { break }
+            // In the margin, where there is no button. The first points of a drag don't scroll.
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: startPage(in: app, above: field).maxY - 20))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -missing - 20)), withVelocity: .slow, thenHoldForDuration: 0.5)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        checkSlowScroll(app, from: recent, isAtEnd: false) { self.startPage(in: app, above: field) }
+        checkSlowScroll(app, from: recent, isAtEnd: false, afterResting: 1.2) { self.startPage(in: app, above: field) }
     }
     
     // MARK: - Slow scrolls in the sheet of a chat
@@ -667,6 +677,7 @@ final class WitlyAskUITests: XCTestCase {
     // MARK: - Helpers
     
     private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    private static let fingerSize: CGFloat = 40
     
     private func askTab(in app: XCUIApplication) -> XCUIElement {
         tab("Ask Witly", identifier: "witly-tabs-ask", in: app)
@@ -697,8 +708,17 @@ final class WitlyAskUITests: XCTestCase {
         app.buttons["Delete"].firstMatch
     }
     
+    /// What scrolls on the start page: below the header and above the field, whose background begins 15 points above its text.
+    private func startPage(in app: XCUIApplication, above field: XCUIElement) -> CGRect {
+        let top = app.buttons["New question"].firstMatch.frame.maxY
+        let bottom = min(field.frame.minY, app.buttons["Send question"].firstMatch.frame.minY) - 16
+        return .init(x: 0, y: top, width: app.frame.width, height: max(0, bottom - top))
+    }
+    
     /// Moves the finger slowly, in one and a half seconds. Either button shows something over the page when it is pressed.
-    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool, afterResting rest: TimeInterval = 0.05) {
+    /// - Parameter page: where the button shows, if something can cover a part of it. The finger then starts in the middle of what shows of it.
+    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool, afterResting rest: TimeInterval = 0.05,
+                                 in page: (() -> CGRect)? = nil) {
         for distance in [34, 60] as [CGFloat] {
             // Quickly, which presses nothing. The other way it would close the sheet.
             for _ in 0..<4 where isAtEnd {
@@ -711,7 +731,16 @@ final class WitlyAskUITests: XCTestCase {
                 return
             }
             let before = button.frame.minY
-            let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            var start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            if let page {
+                let shown = button.frame.intersection(page())
+                guard shown.height >= Self.fingerSize else {
+                    attach(app, "Slow-Scroll-Covered")
+                    XCTFail("Too little of \(button) shows for a finger")
+                    return
+                }
+                start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: shown.midX, dy: shown.midY))
+            }
             start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
                         withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
             Thread.sleep(forTimeInterval: 1.5)
