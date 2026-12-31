@@ -739,7 +739,7 @@ The new look is built step by step on the branch `redesign`; pull requests go in
 5. Add a file to `MadeUp/Screens/` so that it can be shown on made-up data, and take pictures of it in light and dark.
 6. Test what it does with a server that doesn't have its part yet.
 
-**A question that deletes, removes or logs out** is an `alert` with a Cancel that can be seen, never a red button alone. Don't use `confirmationDialog` for it: iOS 26 shows that one as a small bubble and leaves its Cancel out. If something else helps, such as Settings before a log-out, it is a third button and doesn't take the place of Cancel. Only what deletes, removes or logs out is red. One question has another word for Cancel: "Cancel creation?" has "Keep going", as two buttons with "Cancel" could be mixed up. `WitlyQuestionsUITests` tries them.
+**A question that deletes, removes or logs out** is an `alert` with a Cancel that can be seen, never a red button alone. Don't use `confirmationDialog` for it: iOS 26 shows that one as a small bubble and leaves its Cancel out. If something else helps, such as Settings before a log-out, it is a third button and doesn't take the place of Cancel. Only what deletes, removes or logs out is red. `WitlyQuestionsUITests` tries them.
 
 Two pull requests often meet in generated files: the project, `Untranslated*.swift` and the mocks. Never merge these by hand. Take either side and generate them again.
 

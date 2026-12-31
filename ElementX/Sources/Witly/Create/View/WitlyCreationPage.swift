@@ -99,7 +99,7 @@ struct WitlyCreationPage: View {
                 .padding(.top, 4)
                 .alert(UntranslatedL10n.screenWitlyCreationsCancelTitle, isPresented: $asksToCancel) {
                     Button(UntranslatedL10n.screenWitlyCreationsCancel, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
-                    Button(UntranslatedL10n.screenWitlyCreationsCancelKeep, role: .cancel) { }
+                    Button(L10n.actionCancel, role: .cancel) { }
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsCancelMessage)
                 }
