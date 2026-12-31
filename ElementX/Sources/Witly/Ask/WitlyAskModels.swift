@@ -190,6 +190,8 @@ nonisolated enum WitlyAskStep: String, Sendable, Decodable {
 }
 
 nonisolated enum WitlyAskEvent: Equatable, Sendable {
+    /// The same question is sent once more, so it can still arrive for a while from here on.
+    case sentAgain(at: Date)
     /// The server has the question, so it can be charged from here on.
     case taken(WitlyAskRequest)
     case step(WitlyAskStep)
@@ -197,6 +199,8 @@ nonisolated enum WitlyAskEvent: Equatable, Sendable {
     /// The question is finished, and the stream is gone. If it was answered, the answer is in its saved conversation. Otherwise
     /// `orElse` is what went wrong.
     case saved(orElse: WitlyAskError)
+    /// The server doesn't know the question: it never arrived, or it was so long ago that only its conversation is left.
+    case unknown
     
     /// Returns nil for an event this app doesn't know. Throws for an answer it can't read and for `error`.
     init?(_ event: WitlyAIRawStreamEvent) throws {
@@ -255,7 +259,7 @@ nonisolated enum WitlyAskError: Error, Equatable {
 /// question twice, however often it is sent.
 nonisolated struct WitlyAskIDs: Equatable, Sendable {
     let conversationID: String
-    /// A new one for every question, also for one that is asked again.
+    /// A new one for every question, also for one that is asked again. Only one that never got to the server keeps its own.
     var questionID = UUID().uuidString.lowercased()
 }
 

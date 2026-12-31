@@ -6,7 +6,7 @@
 import Foundation
 @preconcurrency import KeychainAccess
 
-/// A question that was sent, whose answer isn't here and saved yet.
+/// A question whose answer isn't here and saved yet, or that never got to the server.
 nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomStringConvertible {
     /// Nil until the server has said that it took the question.
     var request: WitlyAskRequest?
@@ -18,6 +18,10 @@ nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomString
     var questionID: String?
     /// Nil for the same ones.
     var sentAt: Date?
+    /// When the same question was last sent once more. Nil if it was sent once.
+    var lastSentAt: Date?
+    /// It never got to the server, so there is no answer to look for. Its text waits for room in the field, and only the user sends it again.
+    var isUnsent: Bool?
     
     var askedAt: Date {
         sentAt ?? request?.askedAt ?? .distantPast
@@ -35,6 +39,12 @@ nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomString
         return question
     }
     
+    func unsent() -> WitlyKeptQuestion {
+        var question = self
+        question.isUnsent = true
+        return question
+    }
+    
     /// Also once the server has taken it.
     func isSame(as other: WitlyKeptQuestion) -> Bool {
         questionID == nil ? self == other : questionID == other.questionID
@@ -47,11 +57,12 @@ nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomString
 }
 
 /// The questions whose answers are still to come, so that closing the app or losing the connection doesn't lose an answer that
-/// was charged. The past conversations themselves are on the server.
+/// was charged. And those that never got to the server, so that the user finds them again. The past conversations themselves are
+/// on the server.
 ///
 /// It is one entry per account in the keychain of this iPhone only: encrypted, in no backup and not synced. A question
 /// leaves it once its answer is saved, once there is none, and when the user makes Witly forget, deletes the conversation or
-/// signs out.
+/// signs out. One that wasn't sent leaves it once its text is in the field: from there on `WitlyAskDrafts` keeps it.
 final class WitlyKeptQuestions {
     nonisolated static var keychain: Keychain {
         Keychain(service: "\(InfoPlistReader.main.baseBundleIdentifier).witly.keptQuestions")
@@ -108,6 +119,18 @@ final class WitlyKeptQuestions {
         questions.removeAll { $0.conversationID == question.conversationID }
         questions.append(question)
         save()
+    }
+    
+    func sentAgain(_ question: WitlyKeptQuestion, at date: Date) {
+        guard var sent = questions.first(where: { $0.isSame(as: question) }) else { return }
+        sent.lastSentAt = date
+        keep(sent)
+    }
+    
+    /// It never got to the server. One that was forgotten or deleted meanwhile doesn't come back.
+    func keepUnsent(_ question: WitlyKeptQuestion) {
+        guard isKept(question) else { return }
+        keep(question.unsent())
     }
     
     func remove(_ question: WitlyKeptQuestion) {
