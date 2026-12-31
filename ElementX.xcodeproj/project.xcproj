@@ -4636,6 +4636,7 @@
             { "path": "WitlyRoomTimelineWatcherTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySavedRecoveryCodeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyScopedLogoutTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlySendsInProgressTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyServiceRoomTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
