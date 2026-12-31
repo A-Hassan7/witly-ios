@@ -132,6 +132,63 @@ struct WitlyKnowsTests {
         #expect(await lock.check() == .refused)
         #expect(!lock.isOpen)
         #expect(events == [.refused])
+        #expect(lock.canAskAgain)
+    }
+    
+    @Test("The cover offers to ask again only once the iPhone's question is gone")
+    func unlockWaitsForTheQuestionToGo() async {
+        let service = makeAppLock(.cancelled)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        #expect(!lock.canAskAgain, "Nobody was asked yet")
+        
+        var couldAskAgain = false
+        service.verifyDeviceOwnerReasonClosure = { [center] _ in
+            center.post(name: UIApplication.willResignActiveNotification, object: nil)
+            couldAskAgain = lock.canAskAgain
+            return .cancelled
+        }
+        _ = await lock.check()
+        #expect(!couldAskAgain)
+        #expect(!lock.canAskAgain, "Face ID is still in front")
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(lock.canAskAgain)
+        
+        // While it asks again there is no button either.
+        await lock.askAgain()
+        #expect(!couldAskAgain)
+        #expect(service.verifyDeviceOwnerReasonCallsCount == 2)
+        
+        lock.startOver()
+        #expect(!lock.canAskAgain, "Another page asks by itself")
+    }
+    
+    @Test
+    func unlockOpensIt() async {
+        let service = makeAppLock(.cancelled)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        _ = await lock.check()
+        
+        service.verifyDeviceOwnerReasonReturnValue = .verified
+        await lock.askAgain()
+        #expect(lock.isOpen)
+        #expect(!lock.isCovered)
+        #expect(!lock.canAskAgain)
+    }
+    
+    /// The passcode was turned off meanwhile. Opening the page again asks for the PIN, or to set one.
+    @Test(arguments: [AppLockDeviceOwnerResult.appLockPINRequired, .unavailable])
+    func unlockWithoutAPasscodeClosesTheScreens(result: AppLockDeviceOwnerResult) async {
+        let service = makeAppLock(.cancelled)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        _ = await lock.check()
+        var events = [WitlyKnowsLock.Event]()
+        let cancellable = lock.events.sink { events.append($0) }
+        defer { cancellable.cancel() }
+        
+        service.verifyDeviceOwnerReasonReturnValue = result
+        await lock.askAgain()
+        #expect(events == [.closeScreens])
+        #expect(!lock.isOpen)
     }
     
     @Test
@@ -189,7 +246,7 @@ struct WitlyKnowsTests {
     }
     
     @Test
-    func comingBackWithoutPassingClosesTheScreens() async throws {
+    func comingBackWithoutPassingKeepsTheCover() async throws {
         let lock = makeLock(.cancelled)
         var isClosing = false
         let cancellable = lock.events.sink { event in
@@ -202,8 +259,27 @@ struct WitlyKnowsTests {
         lock.screenAppeared()
         
         leaveAndReturn()
-        try await waitUntil { isClosing }
+        #expect(!lock.canAskAgain, "It asks by itself first")
+        try await waitUntil { lock.canAskAgain }
         #expect(lock.isCovered)
+        #expect(!isClosing)
+    }
+    
+    /// Back stays above the cover, and "Save changes?" can open from it.
+    @Test
+    func nothingIsSavedWhileTheLockIsClosed() {
+        let lock = makeLock(.cancelled)
+        lock.open()
+        let editor = WitlyKnowsEditor(note: .init(kind: .instructions), saved: "Keep it short", loader: makeLoader())
+        #expect(!editor.canSave(behind: lock), "Nothing has changed")
+        editor.text = "Keep it long"
+        #expect(editor.canSave(behind: lock))
+        
+        leaveAndReturn()
+        #expect(!editor.canSave(behind: lock))
+        #expect(editor.hasChanges, "What was typed is still there")
+        lock.open()
+        #expect(editor.canSave(behind: lock))
     }
     
     @Test
@@ -365,9 +441,16 @@ struct WitlyKnowsTests {
         // The screen with the padlock.
         #expect(refused.stack.stackCoordinators.count == 1)
         #expect(refused.lock.isCovered)
-        try await waitUntil { refused.stack.stackCoordinators.isEmpty }
+        // It stays covered, with "Unlock".
+        try await waitUntil { refused.lock.canAskAgain }
+        #expect(refused.stack.stackCoordinators.count == 1)
         #expect(refused.service.verifyDeviceOwnerReasonCallsCount == 1)
-        #expect(!refused.lock.isOpen)
+        #expect(refused.lock.isCovered)
+        
+        refused.service.verifyDeviceOwnerReasonReturnValue = .verified
+        await refused.lock.askAgain()
+        #expect(!refused.lock.isCovered)
+        #expect(refused.stack.stackCoordinators.count == 1)
         
         let passed = makeFlow(.verified)
         passed.flow.open(.card(.chat(roomID: sam)))
@@ -410,13 +493,115 @@ struct WitlyKnowsTests {
     }
     
     @Test
-    func theScreensGoWhenTheUserComesBackWithoutPassing() async throws {
+    func theScreensGoWhenNobodyCanBeAskedOverThem() async throws {
         let flow = makeFlow(.verified)
         flow.flow.open(.list)
         try await waitUntil { flow.lock.isOpen }
         
         flow.lock.events.send(.closeScreens)
         #expect(flow.stack.stackCoordinators.isEmpty)
+    }
+    
+    @Test("A page that was open is covered when the user comes back and refuses, and is the only one there")
+    func aLoadedPageIsRefused() async throws {
+        let flow = makeFlow(.verified)
+        let window = try await show(flow.stack.toPresentable())
+        defer { window.isHidden = true }
+        flow.flow.open(.card(.chat(roomID: sam)))
+        try await waitUntil { flow.lock.isOpen }
+        // Its view counts as a screen to ask over.
+        try await waitUntil { titles(in: window).count == 2 }
+        try await Task.sleep(for: .milliseconds(500))
+        
+        flow.service.verifyDeviceOwnerReasonReturnValue = .cancelled
+        leaveAndReturn()
+        #expect(flow.lock.isCovered)
+        try await waitUntil { flow.lock.canAskAgain }
+        #expect(flow.lock.isCovered)
+        #expect(flow.stack.stackCoordinators.count == 1)
+        #expect(flow.service.verifyDeviceOwnerReasonCallsCount == 2)
+        
+        flow.service.verifyDeviceOwnerReasonReturnValue = .verified
+        await flow.lock.askAgain()
+        #expect(!flow.lock.isCovered)
+        #expect(flow.stack.stackCoordinators.count == 1)
+    }
+    
+    /// The rows of a list stay in the accessibility tree when they are only hidden from it, so the whole list has to go. Most pages of
+    /// today's look are one.
+    @Test(arguments: [("list", false), ("card", false), ("everything", false), ("topic", false), ("trace", false), ("topic", true)])
+    func theCoverTakesThePageAway(page: String, isNewLook: Bool) async throws {
+        let lock = makeLock(.cancelled)
+        lock.open()
+        let loader = makeLoader()
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: loader)
+        await model.load()
+        let screen = switch page {
+        case "list": AnyView(WitlyKnowsListScreen(model: .init(loader: loader), lock: lock, mediaProvider: nil, onOpen: { _ in }))
+        case "card": AnyView(WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: nil, onOpenEverything: { }, onOpenTopic: { _ in }))
+        case "everything": AnyView(WitlyKnowsTopicsScreen(model: model, lock: lock) { _ in })
+        case "trace": AnyView(WitlyKnowsTraceScreen(model: .init(subject: .replies(roomID: sam), loader: loader), lock: lock, mediaProvider: nil, onOpen: { _ in }))
+        default: AnyView(WitlyKnowsTopicScreen(model: model, kind: .jokes, lock: lock, mediaProvider: nil, sources: nil, onOpen: { _ in }, onOpenMessage: { _ in }))
+        }
+        let window = try await show(AnyView(ElementNavigationStack { screen }.environment(\.witlyShowsNewKnows, isNewLook)))
+        defer { window.isHidden = true }
+        try await waitUntil { hasList(in: window) }
+        
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        #expect(lock.isCovered)
+        try await waitUntil { !hasList(in: window) }
+        
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try await waitUntil { hasList(in: window) }
+    }
+    
+    /// Holding Back lists the titles of the pages below, also while the lock is closed.
+    @Test
+    func noTitleSaysAName() async throws {
+        let flow = makeFlow(.verified)
+        let window = try await show(flow.stack.toPresentable())
+        defer { window.isHidden = true }
+        flow.flow.open(.card(.chat(roomID: sam)))
+        try await waitUntil { flow.lock.isOpen }
+        flow.flow.open(.list)
+        try await waitUntil { titles(in: window).count == 3 }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(Set(titles(in: window).dropFirst()) == ["What Witly knows"])
+        
+        let loader = makeLoader()
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: loader)
+        await model.load()
+        let name = try #require(model.chat?.name)
+        #expect(WitlyKnowsTopic.Kind.me.title(for: model.chat).contains(name), "The bar says it")
+        let topic = WitlyKnowsTopicScreen(model: model, kind: .me, lock: flow.lock, mediaProvider: nil, sources: nil, onOpen: { _ in }, onOpenMessage: { _ in })
+        let topicWindow = try await show(AnyView(ElementNavigationStack { topic }))
+        defer { topicWindow.isHidden = true }
+        try await waitUntil { titles(in: topicWindow) == ["What Witly knows"] }
+    }
+    
+    /// The cover stays for a moment after the lock has opened, for the padlock to open too.
+    @Test
+    func aPageLeftWhileThePadlockOpensHasItsTitle() async throws {
+        let flow = makeFlow(.cancelled)
+        let window = try await show(flow.stack.toPresentable())
+        defer { window.isHidden = true }
+        flow.flow.open(.card(.chat(roomID: sam)))
+        try await waitUntil { flow.lock.canAskAgain && titles(in: window).count == 2 }
+        // Until the page has come in.
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(titles(in: window).last == "", "Nothing shows while it is covered")
+        
+        flow.service.verifyDeviceOwnerReasonReturnValue = .verified
+        await flow.lock.askAgain()
+        flow.flow.open(.list)
+        try await waitUntil { titles(in: window).count == 3 }
+        // Until the page below is off the screen and the padlock would have opened.
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(Array(titles(in: window).dropFirst()) == ["What Witly knows", "What Witly knows"])
+        
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        #expect(flow.lock.isCovered)
+        try await waitUntil { titles(in: window).last == "" }
     }
     
     /// Another tab of the bottom bar is shown, so nobody is asked, and covered screens would have no way out.
@@ -453,6 +638,18 @@ struct WitlyKnowsTests {
         
         settings.presentWitlyKnows()
         #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
+    }
+    
+    @Test("Nothing on the cover moves when Unlock comes", arguments: [DynamicTypeSize.large, .accessibility5], [false, true])
+    func unlockHasItsRoom(textSize: DynamicTypeSize, isNewLook: Bool) {
+        func height(canUnlock: Bool) -> CGFloat {
+            let button = WitlyKnowsUnlockButton(canUnlock: canUnlock) { }
+                .environment(\.witlyShowsNewKnows, isNewLook)
+                .dynamicTypeSize(textSize)
+            return UIHostingController(rootView: button).sizeThatFits(in: .init(width: 390, height: 1000)).height
+        }
+        #expect(height(canUnlock: false) >= 48)
+        #expect(abs(height(canUnlock: false) - height(canUnlock: true)) < 0.5)
     }
     
     @Test("The words of the lock make room only for a list of chats that lies over the page")
@@ -576,6 +773,32 @@ struct WitlyKnowsTests {
                                                   witlyAssistant: .inert(knows: knows))
         return SettingsFlowCoordinator(appLockService: appLockService, isInSecondaryWindow: false,
                                        navigationStackCoordinator: stack, flowParameters: flowParameters)
+    }
+    
+    /// Returns once it has appeared, as SwiftUI empties a navigation stack that is filled before.
+    private func show(_ view: AnyView) async throws -> UIWindow {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        let controller = AppearanceController(rootView: view)
+        window.rootViewController = controller
+        window.isHidden = false
+        try await waitUntil { controller.hasAppeared }
+        return window
+    }
+    
+    private func hasList(in view: UIView) -> Bool {
+        view is UICollectionView || view.subviews.contains { hasList(in: $0) }
+    }
+    
+    /// Those of all pages in the window's navigation stack, from the first one.
+    private func titles(in window: UIWindow) -> [String] {
+        var controllers = window.rootViewController.map { [$0] } ?? []
+        while let controller = controllers.popLast() {
+            if let stack = controller as? UINavigationController {
+                return stack.viewControllers.map { $0.navigationItem.title ?? "" }
+            }
+            controllers += controller.children
+        }
+        return []
     }
     
     private func leaveAndReturn() {
