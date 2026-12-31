@@ -334,6 +334,35 @@ final class CreateRoomScreenViewModelTests {
         #expect(context.viewState.canSelectSpace)
     }
     
+    /// Witly's hook, in both looks.
+    @Test
+    func witlyMakesOnlyPrivateGroups() async throws {
+        setup(userHooks: WitlyUserSessionHook().makeUserHooks(for: ClientProxyMock(.init())), isKnockingEnabled: false)
+        #expect(context.selectedAccessType == .private)
+        #expect(context.viewState.availableAccessTypes == [.private])
+        
+        clientProxy.createRoomReturnValue = .success("1")
+        let created = deferFulfillment(viewModel.actions) { action in
+            guard case .createdRoom = action else { return false }
+            return true
+        }
+        context.send(viewAction: .updateRoomName("Hiking"))
+        context.send(viewAction: .createRoom)
+        try await created.fulfill()
+        
+        let parameters = try #require(clientProxy.createRoomReceivedParameters)
+        #expect(parameters.isEncrypted)
+        #expect(parameters.visibility == .private)
+        #expect(parameters.preset == .privateChat)
+    }
+    
+    /// "Ask to join" is Element's experiment in Labs, which is off unless somebody turns it on.
+    @Test
+    func witlyLeavesAskToJoinToLabs() {
+        setup(userHooks: WitlyUserSessionHook().makeUserHooks(for: ClientProxyMock(.init())))
+        #expect(context.viewState.availableAccessTypes == [.askToJoin, .private])
+    }
+    
     @Test
     func cameraPickerOpensWhenTheCameraIsAvailable() async throws {
         setup()
@@ -361,15 +390,16 @@ final class CreateRoomScreenViewModelTests {
         #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.errorCameraUnavailable)
     }
     
-    private func setup(isSpace: Bool = false, spacesSelectionMode: CreateRoomScreenSpaceSelectionMode = .editableSpacesList(preSelectedSpace: nil)) {
+    private func setup(isSpace: Bool = false, spacesSelectionMode: CreateRoomScreenSpaceSelectionMode = .editableSpacesList(preSelectedSpace: nil),
+                       userHooks: UserHooks = .init(), isKnockingEnabled: Bool = true) {
         spaceService = SpaceServiceProxyMock(.init(editableSpaces: .mockJoinedSpaces2,
                                                    spaceRoomLists: ["1": .init()]))
         clientProxy = ClientProxyMock(.init(userIDServerName: "matrix.org",
                                             userID: "@a:b.com"))
         clientProxy.spaceService = spaceService
         clientProxy.roomForIdentifierClosure = { roomID in .joined(JoinedRoomProxyMock(.init(id: roomID))) }
-        userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))
-        userSettings.app.knockingEnabled = true
+        userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings, userHooks: userHooks))
+        userSettings.app.knockingEnabled = isKnockingEnabled
         userIndicatorController = UserIndicatorControllerMock()
         appMediator = AppMediatorMock(.init())
         let viewModel = CreateRoomScreenViewModel(isSpace: isSpace,

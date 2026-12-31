@@ -47,7 +47,7 @@ nonisolated struct WitlyPhotoFile {
     let data: Data
     
     /// What every app that Witly bridges takes. The iPhone's own HEIC isn't among them, and Element sends a photo as it is once
-    /// "Optimise image upload quality" is off.
+    /// "Optimise photo upload quality" is off.
     private static let typesThatArrive: [UTType] = [.jpeg, .png, .gif, .webP]
     
     /// Anything else becomes a JPEG in its full size. Not on the main thread, as that takes a moment.

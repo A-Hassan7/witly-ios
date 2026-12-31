@@ -7,7 +7,7 @@ import Compound
 import SwiftUI
 
 /// Where the menu of a held message puts Element's actions. Every one that Element offers is there once, as it is, except
-/// editing when the app doesn't allow it any more.
+/// editing and deleting when the app doesn't allow it any more.
 struct WitlyMessageMenuPlan: Equatable {
     /// The buttons beside each other.
     let quick: [TimelineItemMenuAction]
@@ -20,10 +20,12 @@ struct WitlyMessageMenuPlan: Equatable {
     ///   - actions: what Element offers.
     ///   - hasFailedToSend: whether the message wasn't sent. It has rows alone.
     ///   - canEdit: whether the app still allows an edit.
-    init(actions: TimelineItemMenuActions, hasFailedToSend: Bool, canEdit: Bool) {
+    ///   - canDelete: whether the app still deletes it for everyone.
+    init(actions: TimelineItemMenuActions, hasFailedToSend: Bool, canEdit: Bool, canDelete: Bool) {
         let all = actions.actions + actions.secondaryActions
         let offered = all
             .filter { canEdit || !$0.witlyIsEdit }
+            .filter { canDelete || !$0.witlyIsDelete }
             .sorted { $0.witlyPlace < $1.witlyPlace }
         isEditOver = !canEdit && all.contains(where: \.witlyIsEdit)
         quick = hasFailedToSend ? [] : offered.filter(\.witlyIsQuick)
@@ -38,6 +40,14 @@ extension TimelineItemMenuAction {
         switch self {
         case .edit, .addCaption, .editCaption, .removeCaption, .editPoll: true
         default: false
+        }
+    }
+    
+    fileprivate var witlyIsDelete: Bool {
+        if case .redact = self {
+            true
+        } else {
+            false
         }
     }
     

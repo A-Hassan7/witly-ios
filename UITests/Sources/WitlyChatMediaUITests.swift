@@ -10,12 +10,12 @@ import XCTest
 @MainActor
 final class WitlyChatMediaUITests: XCTestCase {
     func testHoldingAPhoto() {
-        checkHold("chatMedia", on: "Image", for: 1)
+        checkHold("chatMedia", on: "Photo", for: 1)
     }
     
     /// However long, it doesn't open when the finger lifts.
     func testHoldingAPhotoForLong() {
-        checkHold("chatMedia", on: "Image", for: 2.5)
+        checkHold("chatMedia", on: "Photo", for: 2.5)
     }
     
     func testHoldingAFile() {
@@ -27,7 +27,7 @@ final class WitlyChatMediaUITests: XCTestCase {
     }
     
     func testTapping() {
-        for (screen, title) in [("chatMedia", "Image"), ("chatFiles", "Friday set list.pdf")] {
+        for (screen, title) in [("chatMedia", "Photo"), ("chatFiles", "Friday set list.pdf")] {
             let app = open(screen)
             let item = findItem(title, in: app)
             item.tap()
@@ -39,8 +39,8 @@ final class WitlyChatMediaUITests: XCTestCase {
     
     /// The finger lifts on the same photo, on the next one, and on the same file.
     func testDrawingAFingerSideways() {
-        checkSideways("chatMedia", from: "Image", by: 45)
-        checkSideways("chatMedia", from: "Image", by: 140)
+        checkSideways("chatMedia", from: "Photo", by: 45)
+        checkSideways("chatMedia", from: "Photo", by: 140)
         checkSideways("chatFiles", from: "Friday set list.pdf", by: 80)
     }
     

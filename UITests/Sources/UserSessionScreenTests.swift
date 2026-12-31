@@ -155,22 +155,16 @@ class UserSessionScreenTests: XCTestCase {
         app.buttons[A11yIdentifiers.roomScreen.attachmentPickerDocuments].tap()
     }
     
-    func testLocationSharing() {
+    // WITLY SEAM (no-location): Element's test opened its map from the Location row.
+    func testLocationIsNotOffered() {
         let app = Application.launch(.userSessionScreen)
         
         app.buttons[A11yIdentifiers.homeScreen.roomName(firstRoomName)].tap()
         XCTAssert(app.buttons[firstRoomName].waitForExistence(timeout: 5.0))
         
         app.buttons[A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions].tap()
-        app.buttons[A11yIdentifiers.roomScreen.attachmentPickerLocation].tap()
-        
-        allowLocationPermissionOnce()
-        
-        // Handle map loading errors (missing credentials)
-        let alertOkButton = app.alerts.firstMatch.buttons["OK"].firstMatch
-        if alertOkButton.waitForExistence(timeout: 10.0) {
-            alertOkButton.tap(.center)
-        }
+        XCTAssert(app.buttons[A11yIdentifiers.roomScreen.attachmentPickerDocuments].waitForExistence(timeout: 5.0))
+        XCTAssertFalse(app.buttons[A11yIdentifiers.roomScreen.attachmentPickerLocation].exists)
     }
     
     func testSpaceExploration() async throws {
@@ -197,7 +191,7 @@ class UserSessionScreenTests: XCTestCase {
         
         // iOS 27 doesn't expose accessibility identifiers on menu items, so find them by their label.
         app.buttons[A11yIdentifiers.spaceScreen.moreMenu].tap()
-        app.collectionViews.buttons["Create room"].tap()
+        app.collectionViews.buttons["Create group"].tap()
         XCTAssertTrue(app.buttons[A11yIdentifiers.createRoomScreen.cancel].waitForExistence(timeout: 5.0))
         try await Task.sleep(for: .seconds(1))
         try await app.assertScreenshot(step: Step.createSpaceRoomScreen)
@@ -385,14 +379,6 @@ class UserSessionScreenTests: XCTestCase {
         app.buttons[A11yIdentifiers.startChatScreen.createRoom].tap()
         
         tapOnBackButton("Start chat", app)
-    }
-    
-    private func allowLocationPermissionOnce() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let notificationAlertAllowButton = springboard.buttons["Allow Once"].firstMatch
-        if notificationAlertAllowButton.waitForExistence(timeout: 10.0) {
-            notificationAlertAllowButton.tap(.center)
-        }
     }
     
     /// Taps on a back button that the system configured with a label but no identifier.

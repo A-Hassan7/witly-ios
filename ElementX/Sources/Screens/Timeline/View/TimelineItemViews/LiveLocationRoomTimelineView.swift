@@ -11,6 +11,7 @@ import SwiftUI
 
 struct LiveLocationRoomTimelineView: View {
     @Environment(\.timelineContext) private var context: TimelineViewModel.Context!
+    @Environment(\.openURL) private var openURL // WITLY SEAM (received-location)
     @State private var hasExpired: Bool
     let timelineItem: LiveLocationRoomTimelineItem
     
@@ -64,9 +65,9 @@ struct LiveLocationRoomTimelineView: View {
             }
         }
         .onTapGesture {
-            guard context.viewState.mapTilerConfiguration.isEnabled,
-                  timelineItem.content.lastGeoURI != nil,
-                  isLive else {
+            guard let geoURI = timelineItem.content.lastGeoURI, isLive else { return }
+            guard context.viewState.mapTilerConfiguration.isEnabled else {
+                openURL(WitlyReceivedLocation.appleMapsURL(for: geoURI)) // WITLY SEAM (received-location)
                 return
             }
             context.send(viewAction: .mediaTapped(itemID: timelineItem.id))

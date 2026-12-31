@@ -32,6 +32,28 @@ final class WitlyLogoutCheck {
         return !letGo.isBackupUncertain(userID: clientProxy.userID, deviceID: clientProxy.deviceID ?? "")
     }
     
+    /// What a user loses who logs out without a working recovery. "This is your only device" is only said when that is known.
+    static func message(_ clientProxy: ClientProxyProtocol?, isOnlyDevice: Bool) -> String {
+        let isGuess = clientProxy.map { WitlyOwnDevices.isGuess(userID: $0.userID, deviceID: $0.deviceID ?? "") } ?? true
+        return if clientProxy?.secureBackupController.recoveryState.value == .disabled {
+            UntranslatedL10n.screenWitlyLogOutNoCode
+        } else if isOnlyDevice, !isGuess {
+            L10n.screenSignoutKeyBackupDisabledSubtitle
+        } else {
+            L10n.screenSignoutOtherVerifiedDeviceDialogContent
+        }
+    }
+    
+    /// `false` while that isn't known, such as offline.
+    private func isOnlyDevice() async -> Bool {
+        guard clientProxy?.secureBackupController.recoveryState.value != .disabled else { return false } // Its message doesn't depend on it.
+        let check = ExpiringTaskRunner { @MainActor [weak self] in
+            await self?.clientProxy?.isOnlyDeviceLeft()
+        }
+        guard case .success(true)? = try? await check.run(timeout: min(backupTimeout, .seconds(3))) else { return false }
+        return true
+    }
+    
     /// Whether the keys of the newest messages are on the server. With none left to send that is known at once, also offline.
     private func isBackedUp() async -> Bool {
         let wait = ExpiringTaskRunner { @MainActor [weak self] in
@@ -48,7 +70,7 @@ final class WitlyLogoutCheck {
         let title, message: String
         if losesMessages { // Asked again, as the last upload can show that the backup is gone.
             title = L10n.screenSignoutRecoveryDisabledTitle
-            message = L10n.screenSignoutRecoveryDisabledSubtitle
+            message = await Self.message(clientProxy, isOnlyDevice: isOnlyDevice())
         } else if !isUploaded {
             let isOffline = clientProxy?.homeserverReachabilityPublisher.value != .reachable
             title = isOffline ? L10n.screenSignoutKeyBackupOfflineTitle : L10n.screenSignoutKeyBackupOngoingTitle

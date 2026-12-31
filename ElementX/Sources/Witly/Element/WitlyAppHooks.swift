@@ -15,6 +15,7 @@
 enum WitlyAppHooks {
     static func install(into appHooks: AppHooks) {
         appHooks.registerAppCoordinatorHook(WitlyCompoundHook())
+        appHooks.registerUserSessionHook(WitlyUserSessionHook())
         // appSettingsHook / clientFactoryHook land in iP1 (session handoff + rebrand config).
     }
 }

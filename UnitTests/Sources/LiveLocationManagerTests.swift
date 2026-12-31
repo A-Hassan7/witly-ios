@@ -193,7 +193,7 @@ final class LiveLocationManagerTests {
                        accuracyAuthorization: CLAccuracyAuthorization = .fullAccuracy) {
         locationManagerMock = CLLocationManagerMock(.init(authorizationStatus: authorizationStatus, accuracyAuthorization: accuracyAuthorization))
         appSettings = AppSettings.volatile()
-        manager = LiveLocationManager(appSettings: appSettings, locationManager: locationManagerMock)
+        manager = LiveLocationManager(appSettings: appSettings, witlyIsOffered: true, locationManager: locationManagerMock)
     }
     
     private func makeService(userID: String,
