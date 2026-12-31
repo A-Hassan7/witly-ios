@@ -138,7 +138,6 @@ struct WitlyAuthChoiceCard_Previews: PreviewProvider, TestablePreview {
         VStack(spacing: 8) {
             WitlyAuthChoiceCard(title: "Continue with Google", icon: .google, layout: .provider) { }
             WitlyAuthChoiceCard(title: "Continue with Apple", icon: .apple, layout: .provider, isAvailable: false) { }
-            WitlyAuthChoiceCard(title: "Continue with Microsoft", icon: .microsoft, layout: .provider) { }
             WitlyAuthChoiceCard(title: "Email & password", icon: .system("envelope"), layout: .entry) { }
         }
         .padding(20)
