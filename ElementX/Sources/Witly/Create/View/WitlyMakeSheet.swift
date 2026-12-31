@@ -152,6 +152,11 @@ struct WitlyMakeSheet: View {
                 .padding(.top, 6)
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, isCompact: true, action: showCredits)
                 .padding(.top, 18)
+            // Sending one costs no credits.
+            if assistant.popular.isAvailable {
+                WitlyMakePopularLink { showsPopular = true }
+                    .padding(.top, 8)
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -237,7 +242,7 @@ private struct WitlyMakeCompactView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 9)
             if kind.id == .meme, let onPopular {
-                popularLink(onPopular)
+                WitlyMakePopularLink(onOpen: onPopular)
                     // Sending one closes this sheet, and with it what is known about an open order.
                     .disabled(form.isLocked)
                     .padding(.top, 8)
@@ -445,9 +450,15 @@ private struct WitlyMakeCompactView: View {
             Text(sentences.joined(separator: "\n"))
         }
     }
+}
+
+private struct WitlyMakePopularLink: View {
+    let onOpen: () -> Void
     
-    private func popularLink(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        Button(action: onOpen) {
             HStack(spacing: 10) {
                 WitlyMakeSymbol(image: Image(systemName: "face.smiling"))
                 Text(UntranslatedL10n.screenWitlyCreateSheetPopular)

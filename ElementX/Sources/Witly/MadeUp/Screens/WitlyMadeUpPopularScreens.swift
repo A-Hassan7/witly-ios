@@ -113,6 +113,21 @@ final class WitlyMadeUpPopularMoreScreen: WitlyMadeUpPopularScreen {
     }
 }
 
+/// KLIPY doesn't take a report.
+final class WitlyMadeUpPopularReportFailedScreen: WitlyMadeUpPopularScreen {
+    override class var name: String {
+        "popular-report-failed"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var answers = super.answers
+        for call in answers.keys where call.contains("/report/") {
+            answers[call] = .init("{}", status: 503)
+        }
+        return answers
+    }
+}
+
 private struct WitlyMadeUpPopularView: View {
     let screen: WitlyMadeUpPopularScreen
     let assistant: WitlyAssistant

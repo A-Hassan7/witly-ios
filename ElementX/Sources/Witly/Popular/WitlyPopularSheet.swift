@@ -24,7 +24,8 @@ struct WitlyPopularSheet: View {
     
     @State private var search: WitlyPopularSearch
     @State private var opened: Opened?
-    @State private var saysReported = false
+    /// What came of a report.
+    @State private var notice: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -52,8 +53,8 @@ struct WitlyPopularSheet: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if saysReported {
-                WitlyUndoNotice(text: L10n.commonReportSubmitted)
+            if let notice {
+                WitlyUndoNotice(text: notice)
                     .padding(.bottom, 60)
                     .transition(.opacity)
             }
@@ -66,11 +67,11 @@ struct WitlyPopularSheet: View {
         .presentationBackground(WitlyTokens.paper)
         .onAppear { search.start() }
         .onDisappear { search.stop() }
-        .task(id: saysReported) {
-            guard saysReported else { return }
+        .task(id: notice) {
+            guard notice != nil else { return }
             try? await Task.sleep(for: WitlyTokens.Stay.shortMessage)
             guard !Task.isCancelled else { return }
-            saysReported = false
+            notice = nil
         }
     }
     
@@ -97,9 +98,17 @@ struct WitlyPopularSheet: View {
     
     private func confirm(_ opened: Opened) async throws {
         if opened.isReport {
-            try await assistant.popular.report(opened.item)
+            notice = nil
+            var words = UntranslatedL10n.screenWitlyPopularReported
+            do {
+                try await assistant.popular.report(opened.item)
+            } catch {
+                words = UntranslatedL10n.screenWitlyInboxActionFailed
+            }
+            // The user may have gone back meanwhile, and opened another one.
+            try Task.checkCancellation()
             close()
-            saysReported = true
+            notice = words
         } else {
             // This also closes the sheet, as every way out of one of Witly's sheets does.
             try await assistant.popular.send(opened.item, foundWith: opened.words, to: destination.namedRoomID, through: assistant.actions, onSent: onSent)

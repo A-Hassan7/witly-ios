@@ -1692,6 +1692,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPopularReportGif: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_report_gif") }
     /// Report this meme?
     internal static var screenWitlyPopularReportMeme: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_report_meme") }
+    /// Reported to KLIPY
+    internal static var screenWitlyPopularReported: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_reported") }
     /// Search KLIPY
     internal static var screenWitlyPopularSearch: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_search") }
     /// Searching…

@@ -37,9 +37,22 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertFalse(app.buttons["witly-popular-send"].exists)
         attach(app, "Popular-Report")
         app.buttons["Report to KLIPY"].tap()
-        XCTAssertTrue(app.staticTexts["Report submitted"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Reported to KLIPY"].waitForExistence(timeout: 5))
         attach(app, "Popular-Reported")
         XCTAssertTrue(item.exists, "Results are never taken out.")
+    }
+    
+    func testReportThatFails() {
+        let app = open("popular-report-failed")
+        let item = app.buttons["Preview Just one song"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        item.press(forDuration: 1.2)
+        let report = app.buttons["Report to KLIPY"]
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
+        report.tap()
+        XCTAssertTrue(app.staticTexts["That didn’t work. Try again."].waitForExistence(timeout: 5))
+        attach(app, "Popular-Report-Failed")
+        XCTAssertFalse(app.staticTexts["Report this meme?"].exists, "The results are back.")
     }
     
     func testNothingIsSearchedBeforeSearchIsTapped() {
@@ -111,6 +124,17 @@ final class WitlyPopularUITests: XCTestCase {
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(item.waitForNonExistence(timeout: 5))
         XCTAssertTrue(link.exists)
+    }
+    
+    /// Sending one costs none.
+    func testTheLinkWithoutCredits() {
+        let app = open("make-credits")
+        let link = app.buttons["Popular memes and GIFs"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["See credits"].exists)
+        attach(app, "Make-Without-Credits")
+        link.tap()
+        XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
     }
     
     func testTheStickerSearchesForItsWords() {
