@@ -27,8 +27,12 @@ final class WitlyLivelyDirector {
             } else if hasIdea {
                 .wink
             } else {
-                hasDraft ? .soft : .rest
+                faceWithoutIdea
             }
+        }
+        
+        var faceWithoutIdea: WitlyLivelyFace {
+            hasDraft ? .soft : .rest
         }
     }
     
@@ -73,6 +77,8 @@ final class WitlyLivelyDirector {
     @ObservationIgnored private var isFast = false
     @ObservationIgnored private var isPressed = false
     @ObservationIgnored private var hasDozed = false
+    /// In place of the last face of the movement.
+    @ObservationIgnored private var lastFace: WitlyLivelyFace?
     @ObservationIgnored private var pressedAt: Date?
     @ObservationIgnored private var lastArrival = Date.distantPast
     @ObservationIgnored private var lastEdit = Date.distantPast
@@ -248,10 +254,11 @@ final class WitlyLivelyDirector {
     }
     
     /// Goes on from where the press is. Without a finger, as with VoiceOver, it is all of the movement.
-    func tapped() {
+    /// - Parameter putsAway: The tap takes the idea away. Then the mascot doesn't wink, and rests.
+    func tapped(putsAway: Bool = false) {
         let pressed = pressedAt.map { now().timeIntervalSince($0) } ?? 0
         pressedAt = nil
-        play(.tap, from: min(max(0, pressed), times.press))
+        play(.tap, from: min(max(0, pressed), times.press), lastFace: putsAway ? situation.faceWithoutIdea : nil)
     }
     
     /// The menu opens now. Call it before that, as a menu can cover the chat.
@@ -298,19 +305,21 @@ final class WitlyLivelyDirector {
     }
     
     private func score(_ moment: WitlyLivelyMoment) -> WitlyLivelyScore {
-        lively?.scores[moment] ?? .init(keys: [])
+        let score = lively?.scores[moment] ?? .init(keys: [])
+        return lastFace.map(score.ending) ?? score
     }
     
     /// In place of the movement, with Reduce Motion.
     private func stillFace(_ moment: WitlyLivelyMoment) -> WitlyLivelyFace {
         guard !isWorking else { return .dots }
-        return lively?.stillFaces[moment] ?? .rest
+        return lastFace ?? lively?.stillFaces[moment] ?? .rest
     }
     
     /// Takes the place of what moves now.
-    private func play(_ moment: WitlyLivelyMoment, from offset: TimeInterval = 0, until end: TimeInterval? = nil) {
+    private func play(_ moment: WitlyLivelyMoment, from offset: TimeInterval = 0, until end: TimeInterval? = nil, lastFace: WitlyLivelyFace? = nil) {
         guard isThere else { return }
         stop()
+        self.lastFace = lastFace
         if moment != .quiet {
             waitForQuiet()
         }
@@ -336,8 +345,8 @@ final class WitlyLivelyDirector {
     /// The last face stays until something else happens, unless it would say something that isn't so.
     private func ended(_ moment: WitlyLivelyMoment) {
         let stays = switch moment {
-        case .arrival, .tap, .quiet: true
-        case .ready: situation.hasIdea
+        case .arrival, .quiet: true
+        case .ready, .tap: situation.hasIdea
         case .hold: situation.isMenuShown
         case .entry, .typing, .thinking, .sent: false
         }
@@ -373,6 +382,7 @@ final class WitlyLivelyDirector {
         liftTask?.cancel()
         isPressed = false
         hasDozed = false
+        lastFace = nil
     }
     
     private func surroundingsChanged() {

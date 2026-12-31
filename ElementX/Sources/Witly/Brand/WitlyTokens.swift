@@ -216,6 +216,8 @@ nonisolated enum WitlyTokens {
         /// From the moment the mascot gets the idea to that of all that comes with it: the card, its moods, the stickers and the room for them.
         /// The mascot is at the top of its hop then. `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
         static let cardDelay: TimeInterval = 0.29
+        /// The same after a tap on the mascot, from when the finger lifts. That hop is shorter. With Reduce Motion the card waits for neither.
+        static let cardDelayAfterTap: TimeInterval = 0.14
         /// The idea card grows out of the mascot. It starts while the mascot still winks.
         static let cardGrows = Animation.timingCurve(0.3, 1.35, 0.5, 1, duration: 0.55)
         /// The card goes from the accent to the colour of the page meanwhile.

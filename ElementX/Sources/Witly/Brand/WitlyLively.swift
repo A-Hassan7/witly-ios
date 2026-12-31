@@ -68,6 +68,14 @@ nonisolated struct WitlyLivelyScore: Sendable {
         keys.last?.pose ?? .init(.rest)
     }
     
+    /// The same with another face at its end.
+    func ending(in face: WitlyLivelyFace) -> WitlyLivelyScore {
+        guard let last = keys.last else { return self }
+        var pose = last.pose
+        pose.face = face
+        return .init(keys: keys.dropLast() + [(at: last.at, pose: pose)])
+    }
+    
     /// Slow at both ends of each part. The face changes in the middle of it.
     func pose(at time: TimeInterval) -> WitlyLivelyPose {
         let time = time * 1000

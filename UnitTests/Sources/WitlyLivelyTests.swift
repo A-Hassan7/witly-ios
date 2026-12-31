@@ -279,6 +279,50 @@ final class WitlyLivelyDirectorTests {
         #expect(abs(start - offset) < 0.0001)
     }
     
+    @Test("A tap that shows an idea ends in a wink that stays")
+    func tapShows() async throws {
+        let director = openedDirector()
+        director.tapped()
+        director.changed(to: .init(hasIdea: true))
+        try await waitUntil { !director.isMoving }
+        #expect(face(of: director) == .wink)
+        #expect(director.pose(at: date + 60).face == .wink)
+    }
+    
+    @Test("A tap that puts it away ends at rest, without a wink on the way", arguments: [(false, WitlyLivelyFace.rest), (true, .soft)])
+    func tapPutsAway(hasDraft: Bool, last: WitlyLivelyFace) async throws {
+        let director = openedDirector(in: .init(hasIdea: true, hasDraft: hasDraft))
+        director.tapped(putsAway: true)
+        #expect(director.pose(at: date + 0.235).face == .happy)
+        #expect(director.pose(at: date + 0.5).face == last)
+        director.changed(to: .init(hasDraft: hasDraft))
+        try await waitUntil { !director.isMoving }
+        #expect(face(of: director) == last)
+        
+        director.reducesMotion = true
+        director.tapped(putsAway: true)
+        #expect(face(of: director) == last)
+        director.tapped()
+        #expect(face(of: director) == .wink, "the next one has its own face")
+    }
+    
+    @Test("It moves again as soon as the chat is back at its end")
+    func backAtTheEnd() {
+        let director = openedDirector()
+        director.isReading = true
+        director.messageSent()
+        #expect(!director.isMoving)
+        director.isReading = false
+        director.messageSent()
+        #expect(moment(of: director) == .sent)
+        
+        director.isReading = true
+        director.changed(to: .init(jobs: ["round"]))
+        #expect(!director.isMoving)
+        director.isReading = false
+        #expect(director.isMoving, "the dots go on at once")
+    }
+    
     @Test("Without a finger the tap has all of its movement")
     func tapWithoutFinger() {
         let director = openedDirector()

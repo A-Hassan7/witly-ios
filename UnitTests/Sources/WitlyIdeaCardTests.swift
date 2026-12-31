@@ -867,7 +867,7 @@ struct WitlyIdeaCardMovementTests {
     @Test("The card comes a moment after the mascot has its idea")
     func comesAfterWink() async throws {
         let card = makeCard(cardDelay: .seconds(0.3))
-        card.open()
+        card.open(isNew: true)
         #expect(card.isOpen, "the mascot hops now")
         #expect(!card.isUp)
         try await Task.sleep(for: .seconds(0.1))
@@ -878,9 +878,55 @@ struct WitlyIdeaCardMovementTests {
     @Test("The delay is that of the design")
     func delay() {
         #expect(WitlyTokens.Motion.cardDelay == 0.29)
+        #expect(WitlyTokens.Motion.cardDelayAfterTap == 0.14)
     }
     
-    @Test("An idea that waited comes with the tap, as the mascot has hopped already")
+    @Test("After a tap on the mascot it has a wait of its own, also beside a draft and for an idea that waited", arguments: [false, true], [false, true])
+    func comesAfterTap(hasDraft: Bool, isWaiting: Bool) async throws {
+        let card = makeCard(cardDelay: .seconds(3600), cardDelayAfterTap: .seconds(0.3))
+        if hasDraft {
+            composer.context.plainComposerText = .init(string: "My own words")
+        }
+        if isWaiting {
+            card.roundStarted(isAsked: false, isForNews: false)
+            card.ideaArrived()
+        }
+        card.mascotTapped { card.openWithRoom() }
+        #expect(card.isOpen)
+        try await Task.sleep(for: .seconds(0.1))
+        #expect(!card.isUp)
+        try await waitUntil { card.isUp }
+    }
+    
+    @Test("With Reduce Motion it waits for nothing", arguments: [false, true])
+    func reduceMotion(isTapped: Bool) async throws {
+        let card = makeCard(cardDelay: .seconds(3600), cardDelayAfterTap: .seconds(3600), reducesMotion: true)
+        if isTapped {
+            card.mascotTapped { card.openWithRoom() }
+        } else {
+            card.open(isNew: true)
+        }
+        try await waitUntil { card.isUp }
+    }
+    
+    @Test("One more idea moves the mascot only if the user asked for it")
+    func oneMore() {
+        let card = makeCard()
+        card.lively.appeared(.dub, in: .init())
+        let before = card.lively.show
+        card.oneMoreArrived(isForField: true)
+        #expect(card.isWaiting)
+        #expect(card.lively.show == before)
+        
+        card.expectIdea()
+        card.oneMoreArrived(isForField: true)
+        guard case .moving(.ready, _, _) = card.lively.show else {
+            Issue.record("the mascot doesn't hop")
+            return
+        }
+    }
+    
+    @Test("An idea that waited comes at once without a tap on the mascot, as that has hopped already")
     func waitingIdea() async throws {
         let card = makeCard(cardDelay: .seconds(3600))
         card.roundStarted(isAsked: false, isForNews: false)
@@ -1043,8 +1089,10 @@ struct WitlyIdeaCardMovementTests {
         }
     }
     
-    private func makeCard(cardDelay: Duration = .zero, keyboardWait: Duration = .seconds(3600)) -> WitlyIdeaCard {
-        .init(composer: composer.context, undoStay: .seconds(3600), cardDelay: cardDelay, keyboardWait: keyboardWait,
+    private func makeCard(cardDelay: Duration = .zero, cardDelayAfterTap: Duration = .zero, reducesMotion: Bool = false,
+                          keyboardWait: Duration = .seconds(3600)) -> WitlyIdeaCard {
+        .init(composer: composer.context, undoStay: .seconds(3600), cardDelay: cardDelay, cardDelayAfterTap: cardDelayAfterTap,
+              reducesMotion: { reducesMotion }, keyboardWait: keyboardWait,
               notificationCenter: notificationCenter)
     }
     

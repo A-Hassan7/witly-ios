@@ -341,8 +341,12 @@ final class WitlyIdeaCard {
     @ObservationIgnored private let cardDelay: Duration
     @ObservationIgnored private let keyboardWait: Duration
     @ObservationIgnored private let notificationCenter: NotificationCenter
-    /// The mascot gets its idea with this opening. It has the face already for one that waited, and doesn't move beside a draft.
-    @ObservationIgnored private var isWinking = false
+    @ObservationIgnored private let cardDelayAfterTap: Duration
+    @ObservationIgnored private let reducesMotion: () -> Bool
+    /// The mascot hops for an idea that has just come. It doesn't move beside a draft.
+    @ObservationIgnored private var isHopping = false
+    /// The user has just tapped the mascot, which hops for that too.
+    @ObservationIgnored private var isTapped = false
     @ObservationIgnored private var upTask: Task<Void, Never>?
     @ObservationIgnored private var keptRoomTask: Task<Void, Never>?
     @ObservationIgnored private var keyboardCancellables = Set<AnyCancellable>()
@@ -354,16 +358,22 @@ final class WitlyIdeaCard {
     ///   - undoStay: How long Undo is offered.
     ///   - lowCreditsStay: How long it says that the credits are running low. As long as with Undo, as it has a button too.
     ///   - cardDelay: From the moment the mascot gets the idea to that of the card.
+    ///   - cardDelayAfterTap: The same from a tap on the mascot, when the finger lifts.
+    ///   - reducesMotion: Then the card waits for neither.
     ///   - keyboardWait: How long the messages stay where they are when no keyboard comes, as with one of hardware.
     ///   - notificationCenter: Where the keyboard says that it comes.
     init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo,
          lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
+         cardDelayAfterTap: Duration = .seconds(WitlyTokens.Motion.cardDelayAfterTap),
+         reducesMotion: @escaping () -> Bool = { UIAccessibility.isReduceMotionEnabled },
          keyboardWait: Duration = .seconds(0.7), notificationCenter: NotificationCenter = .default) {
         self.composer = composer
         self.hasField = hasField
         self.undoStay = undoStay
         self.lowCreditsStay = lowCreditsStay
         self.cardDelay = cardDelay
+        self.cardDelayAfterTap = cardDelayAfterTap
+        self.reducesMotion = reducesMotion
         self.keyboardWait = keyboardWait
         self.notificationCenter = notificationCenter
         
@@ -439,7 +449,7 @@ final class WitlyIdeaCard {
     /// Shows at once that the idea the user asked for is being made.
     func openToThink() {
         guard canTakeIdea, isExpected else { return }
-        isWinking = false
+        isHopping = false
         onOpen?()
         isOpen = true
         isThinking = true
@@ -483,7 +493,7 @@ final class WitlyIdeaCard {
         guard !isAnswered else { return }
         moveForIdea()
         if isForField, canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
-            open()
+            open(isNew: true)
         } else {
             if isOpen {
                 isOpen = false
@@ -507,7 +517,7 @@ final class WitlyIdeaCard {
     /// The note comes first, and a card that waits comes with it where both fit. Else that waits for the next tap on the mascot.
     private func comeUpBesideNote() {
         if isWaiting {
-            isWinking = false
+            isHopping = false
             isOpen = true
         }
     }
@@ -516,11 +526,15 @@ final class WitlyIdeaCard {
     /// since they asked.
     /// - Parameter isForField: false when the user has begun or ended a reply meanwhile.
     func oneMoreArrived(isForField: Bool) {
+        // One that comes by itself, as after the user was away, only gives the mascot the face.
+        let wasAsked = isAsked
         isAsked = false
-        moveForIdea()
+        if wasAsked {
+            moveForIdea()
+        }
         guard !isOpen, !isAnswered else { return }
         if isForField, canTakeIdea, isExpected {
-            open()
+            open(isNew: true)
         } else {
             isWaiting = true
         }
@@ -597,9 +611,10 @@ final class WitlyIdeaCard {
     
     // MARK: - The user
     
-    func open() {
+    /// - Parameter isNew: The idea has just come, and the mascot hops for it.
+    func open(isNew: Bool = false) {
         clearNote()
-        isWinking = !isWaiting && field.isEmpty
+        isHopping = isNew && field.isEmpty
         if hasRoom {
             forgetWaiting()
         } else {
@@ -607,6 +622,13 @@ final class WitlyIdeaCard {
         }
         onOpen?()
         isOpen = true
+    }
+    
+    /// Everything that a tap on the mascot does goes through this, so that a card that it brings comes at the top of the hop.
+    func mascotTapped(_ action: () -> Void) {
+        isTapped = true
+        action()
+        isTapped = false
     }
     
     /// After a tap on the mascot. Where the card doesn't fit above the keyboard, the keyboard goes. What the user has typed stays.
@@ -702,11 +724,17 @@ final class WitlyIdeaCard {
     /// Long enough for SwiftUI to have drawn what changed before. In one go with that, the movement would be lost.
     private static let nextFrame: Duration = .milliseconds(30)
     
+    private var delay: Duration {
+        guard !reducesMotion() else { return Self.nextFrame }
+        if isTapped {
+            return cardDelayAfterTap
+        }
+        return isHopping ? cardDelay : Self.nextFrame
+    }
+    
     private func comeUp() {
         goesAtOnce = false
-        // With Reduce Motion there is no hop and no movement, but the same wait: the other ideas of the round come within it. Without it the
-        // card would be there first, and then its moods, with a jump of the messages for each.
-        upTask = Task { [weak self, delay = isWinking ? cardDelay : Self.nextFrame] in
+        upTask = Task { [weak self, delay] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom) { self?.isUp = true }
@@ -952,6 +980,10 @@ extension WitlyRoomSuggestionsViewModel {
     /// Shows the card or puts it away. A note that waits for room comes first. Without an idea it asks for one, which uses AI credits. Where the
     /// card can't get room it opens the menu.
     func fieldMascotTapped() {
+        ideaCard?.mascotTapped(tapMascot)
+    }
+    
+    private func tapMascot() {
         guard let ideaCard else { return }
         if isDubShowing {
             ideaCard.putAway()
