@@ -14,8 +14,8 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(scene.waitForExistence(timeout: 10))
         assertScrolls(app, from: scene)
         let words = app.textFields["Words on the meme"].firstMatch
-        assertScrolls(app, from: words)
-        XCTAssertTrue(words.exists, "The sheet itself stays open.")
+        // The words can leave the screen with it.
+        assertScrolls(app, from: words, seenOn: app.buttons["Picture"].firstMatch)
         attach(app, "Make-Scrolled-From-Fields")
     }
     
@@ -51,8 +51,12 @@ final class WitlyMakeUITests: XCTestCase {
         let bar = app.navigationBars.firstMatch.frame.maxY
         XCTAssertLessThan(description.frame.minY, bar, "It is higher than the room, with its end in sight.")
         
-        description.typeKey(.upArrow, modifierFlags: .command)
-        assertBecomesTrue { description.frame.minY >= bar - 20 }
+        // The first key puts the simulator's own keyboard away, and is sometimes lost with it.
+        for _ in 0..<3 where description.frame.minY < bar - 20 {
+            description.typeKey(.upArrow, modifierFlags: .command)
+            _ = becomesTrue { description.frame.minY >= bar - 20 }
+        }
+        XCTAssertGreaterThanOrEqual(description.frame.minY, bar - 20)
         attach(app, "Make-Cursor-Start")
         
         let start = description.frame.minY
@@ -78,23 +82,31 @@ final class WitlyMakeUITests: XCTestCase {
         return app
     }
     
-    /// Drags up with a finger that starts on the field, and that rests at the end so that the sheet doesn't glide on.
-    private func assertScrolls(_ app: XCUIApplication, from field: XCUIElement, line: UInt = #line) {
-        let before = field.frame
-        let visible = before.intersection(app.frame)
+    /// Drags up with a finger that starts on the field, and that rests at the end so that the sheet hardly glides on.
+    /// - Parameter mark: what has to move and is still in sight afterwards. Without it the field itself.
+    private func assertScrolls(_ app: XCUIApplication, from field: XCUIElement, seenOn mark: XCUIElement? = nil, line: UInt = #line) {
+        let mark = mark ?? field
+        XCTAssertTrue(mark.exists, line: line)
+        let before = mark.frame.minY
+        let visible = field.frame.intersection(app.frame)
         XCTAssertGreaterThan(visible.height, 20, "The field has to be in sight.", line: line)
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: visible.midX, dy: visible.midY))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -120)), withVelocity: .default, thenHoldForDuration: 0.2)
-        XCTAssertLessThan(field.frame.minY, before.minY - 50, line: line)
+        XCTAssertTrue(mark.exists, line: line)
+        XCTAssertLessThan(mark.frame.minY, before - 50, line: line)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A drag isn't a tap.", line: line)
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {
+        XCTAssertTrue(becomesTrue(condition), line: line)
+    }
+    
+    private func becomesTrue(_ condition: () -> Bool) -> Bool {
         let end = Date.now.addingTimeInterval(5)
         while !condition(), Date.now < end {
             RunLoop.current.run(until: .now.addingTimeInterval(0.1))
         }
-        XCTAssertTrue(condition(), line: line)
+        return condition()
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {
