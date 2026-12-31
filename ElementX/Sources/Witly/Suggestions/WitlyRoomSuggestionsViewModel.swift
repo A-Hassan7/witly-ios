@@ -232,6 +232,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             hasNews = self.now().timeIntervalSince(openedAt) >= Self.catchingUp
             // Invalidate immediately — don't wait for the debounce to also clear stale cards.
             invalidateForNewMessage()
+            if hasNews {
+                self.ideaCard?.lively.messageArrived()
+            }
         }
         watcher.onNewOwnMessage = { [weak self] in
             guard let self else { return }
@@ -245,6 +248,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             // An automatic round that waits for the credits would be too late.
             creditsTask?.cancel()
             self.ideaCard?.userAnswered()
+            // The chat's last message is also new to the phone when it was just opened.
+            if self.now().timeIntervalSince(openedAt) >= Self.catchingUp || self.ideaCard?.hasJustSent == true {
+                self.ideaCard?.lively.messageSent()
+            }
         }
         watcher.onShouldGenerate = { [weak self] in
             // The user is busy with one message, and these would be about the whole chat.

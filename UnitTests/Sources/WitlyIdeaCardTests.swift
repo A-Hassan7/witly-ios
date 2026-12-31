@@ -879,8 +879,10 @@ struct WitlyIdeaCardMovementTests {
     
     @Test("The delay is that of the design")
     func delay() {
-        #expect(WitlyTokens.Motion.cardDelay == 0.42)
-        #expect(WitlyTokens.Motion.cardDelay < WitlyTokens.Motion.wink)
+        #expect(WitlyTokens.Motion.cardDelay == 0.29)
+        // For a mascot that only winks.
+        #expect(WitlyTokens.Motion.cardDelayAfterWink == 0.42)
+        #expect(WitlyTokens.Motion.cardDelayAfterWink < WitlyTokens.Motion.wink)
     }
     
     @Test("An idea that waited comes with the tap, as the mascot has winked already")

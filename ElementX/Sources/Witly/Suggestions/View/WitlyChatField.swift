@@ -178,7 +178,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
             .padding(.trailing, hasMascot ? 6 : 15)
         }
         .background(isEnabled ? WitlyTokens.Chat.field : WitlyTokens.soft, in: shape)
-        .clipShape(shape)
+        .clipShape(WitlyChatFieldClip(cornerRadius: WitlyTokens.tapSize / 2, hasMascot: hasMascot))
         .overlay {
             if card.isFieldFocused {
                 shape.stroke(accent.text, lineWidth: 2)
@@ -200,6 +200,21 @@ private struct WitlyChatField<Header: View, Content: View>: View {
     }
 }
 
+/// Everything stays inside the field but the mascot, which can hop a little above it.
+nonisolated struct WitlyChatFieldClip: Shape {
+    let cornerRadius: CGFloat
+    let hasMascot: Bool
+    
+    func path(in rect: CGRect) -> Path {
+        let field = Path(roundedRect: rect, cornerRadius: cornerRadius, style: .continuous)
+        guard hasMascot else { return field }
+        // As far as the round corner under it. Nothing else is there.
+        let width = min(rect.width, WitlyTokens.tapSize + 6)
+        return field.union(Path(CGRect(x: rect.maxX - width, y: rect.minY - WitlyLivelyDrawing.margin,
+                                       width: width, height: WitlyLivelyDrawing.margin + rect.height / 2)))
+    }
+}
+
 /// The mascot that shows the idea card and puts it away.
 struct WitlyFieldMascotButton: View {
     /// As large as the round buttons there.
@@ -211,6 +226,10 @@ struct WitlyFieldMascotButton: View {
     var isInRow = false
     
     @Environment(\.witlyMascot) private var mascot
+    /// Goes away by itself when the phone takes the touch.
+    @GestureState private var isPressed = false
+    /// Goes up each time it is held, for the phone to answer.
+    @State private var holds = 0
     
     private var state: WitlyMascotState {
         viewModel.fieldMascot
@@ -219,17 +238,54 @@ struct WitlyFieldMascotButton: View {
     var body: some View {
         let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
-        WitlyMascotView(state, size: isInRow ? 34 : 28, isAnimated: state != .idea || card.movesForIdea)
+        picture
             .frame(width: size, height: size)
             .contentShape(.rect)
-            .gesture(LongPressGesture().onEnded { _ in viewModel.fieldMascotHeld() }
-                .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
+            .gesture(LongPressGesture(minimumDuration: WitlyLivelyDirector.holdTime, maximumDistance: WitlyLivelyDirector.holdDistance).onEnded { _ in held() }
+                .exclusively(before: TapGesture().onEnded(tapped)))
+            // Only tells the mascot about the finger. What a touch does is up to the two above.
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .updating($isPressed) { _, isPressed, _ in isPressed = true }
+                .onChanged { touch in
+                    if hypot(touch.translation.width, touch.translation.height) > WitlyLivelyDirector.holdDistance {
+                        card.lively.pressCancelled()
+                    }
+                })
+            .onChange(of: isPressed) {
+                if isPressed {
+                    card.lively.fingerDown()
+                } else {
+                    card.lively.fingerLifted()
+                }
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: holds)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(viewModel.fieldMascotLabel(mascot))
             .accessibilityValue(value)
-            .accessibilityAction(.default, viewModel.fieldMascotTapped)
-            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)
+            .accessibilityAction(.default, tapped)
+            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, held)
+    }
+    
+    @ViewBuilder
+    private var picture: some View {
+        let size: CGFloat = isInRow ? 34 : 28
+        if let lively = mascot.lively {
+            WitlyLivelyMascotView(lively: lively, director: card.lively, situation: viewModel.livelySituation, isShown: card.isFieldShown, size: size)
+        } else {
+            WitlyMascotView(state, size: size, isAnimated: state != .idea || card.movesForIdea)
+        }
+    }
+    
+    private func tapped() {
+        card.lively.tapped()
+        viewModel.fieldMascotTapped()
+    }
+    
+    private func held() {
+        holds += 1
+        card.lively.held()
+        viewModel.fieldMascotHeld()
     }
     
     private var value: String {

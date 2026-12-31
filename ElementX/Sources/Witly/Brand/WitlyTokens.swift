@@ -213,9 +213,11 @@ nonisolated enum WitlyTokens {
     enum Motion {
         /// Once, when the mascot gets an idea.
         static let wink: TimeInterval = 0.5
-        /// From the start of the wink to that of all that comes with the idea: the card, its moods, the stickers and the room for them.
-        /// `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
-        static let cardDelay: TimeInterval = 0.42
+        /// From the moment the mascot gets the idea to that of all that comes with it: the card, its moods, the stickers and the room for them.
+        /// The mascot is at the top of its hop then. `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
+        static let cardDelay: TimeInterval = 0.29
+        /// The same with a mascot that only winks, see `WitlyMascot.cardDelay`.
+        static let cardDelayAfterWink: TimeInterval = 0.42
         /// The idea card grows out of the mascot. It starts while the mascot still winks.
         static let cardGrows = Animation.timingCurve(0.3, 1.35, 0.5, 1, duration: 0.55)
         /// The card goes from the accent to the colour of the page meanwhile.

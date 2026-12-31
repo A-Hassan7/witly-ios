@@ -94,7 +94,7 @@ final class WitlyIdeaCard {
     @ObservationIgnored private(set) var isThinking = false
     
     /// Whether the card, its moods and the stickers stand there, and the messages make room for them. All of that starts together, a moment
-    /// after the card was opened: the mascot winks first.
+    /// after the card was opened: the mascot moves first.
     private(set) var isUp = false
     /// Whether the card goes without shrinking into the mascot, as its words are in the field now.
     @ObservationIgnored private(set) var goesAtOnce = false
@@ -304,8 +304,21 @@ final class WitlyIdeaCard {
     @ObservationIgnored var onOpen: (() -> Void)?
     
     /// The card moves the chat up, which must not happen while the user reads further up. Set by `WitlyIdeaStickersContainer`.
-    @ObservationIgnored var isChatAtBottom = true
+    @ObservationIgnored var isChatAtBottom = true {
+        didSet { lively.isReading = !isChatAtBottom }
+    }
     
+    /// How the mascot in the field moves.
+    @ObservationIgnored let lively = WitlyLivelyDirector()
+    /// Whether there is anything in the field, also a space.
+    private(set) var hasDraft = false
+    
+    /// The words left the field a moment ago.
+    var hasJustSent: Bool {
+        emptiedAt.map { $0.duration(to: .now) < .seconds(2) } ?? false
+    }
+    
+    @ObservationIgnored private var emptiedAt: ContinuousClock.Instant?
     /// For as long as it can be brought back.
     private var replacedDraft: Draft?
     @ObservationIgnored private var replacedDraftTask: Task<Void, Never>?
@@ -327,7 +340,7 @@ final class WitlyIdeaCard {
     @ObservationIgnored private let undoStay: Duration
     @ObservationIgnored private let lowCreditsStay: Duration
     @ObservationIgnored private var lowCreditsTask: Task<Void, Never>?
-    @ObservationIgnored private let cardDelay: Duration
+    @ObservationIgnored private let cardDelay: Duration?
     @ObservationIgnored private let keyboardWait: Duration
     @ObservationIgnored private let notificationCenter: NotificationCenter
     /// The mascot gets its idea with this opening. It has the face already for one that waited, and doesn't move beside a draft.
@@ -342,11 +355,11 @@ final class WitlyIdeaCard {
     ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
     ///   - undoStay: How long Undo is offered.
     ///   - lowCreditsStay: How long it says that the credits are running low. As long as with Undo, as it has a button too.
-    ///   - cardDelay: From the start of the wink to that of the card.
+    ///   - cardDelay: From the moment the mascot gets the idea to that of the card. Nil for that of the mascot the user chose.
     ///   - keyboardWait: How long the messages stay where they are when no keyboard comes, as with one of hardware.
     ///   - notificationCenter: Where the keyboard says that it comes.
     init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo,
-         lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
+         lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo, cardDelay: Duration? = nil,
          keyboardWait: Duration = .seconds(0.7), notificationCenter: NotificationCenter = .default) {
         self.composer = composer
         self.hasField = hasField
@@ -368,6 +381,7 @@ final class WitlyIdeaCard {
                     isFieldFocused = state.bindings.composerFocused
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
+                        lively.somethingHappened()
                     }
                 }
             }
@@ -470,6 +484,7 @@ final class WitlyIdeaCard {
         isThinking = false
         guard !isAnswered else { return }
         movesForIdea = field.isEmpty
+        moveForIdea()
         if isForField, canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
             open()
         } else {
@@ -505,12 +520,20 @@ final class WitlyIdeaCard {
     /// - Parameter isForField: false when the user has begun or ended a reply meanwhile.
     func oneMoreArrived(isForField: Bool) {
         isAsked = false
+        moveForIdea()
         guard !isOpen, !isAnswered else { return }
         if isForField, canTakeIdea, isExpected {
             open()
         } else {
             movesForIdea = field.isEmpty
             isWaiting = true
+        }
+    }
+    
+    /// Beside a draft only the face changes.
+    private func moveForIdea() {
+        if field.isEmpty, !isAnswered {
+            lively.suggestionsArrived()
         }
     }
     
@@ -659,6 +682,7 @@ final class WitlyIdeaCard {
         }
         insertedText = field.text
         hasUsedIdea = true
+        lively.suggestionUsed()
         offerUndo(draft)
         return true
     }
@@ -687,7 +711,7 @@ final class WitlyIdeaCard {
         goesAtOnce = false
         // With Reduce Motion there is no wink and no movement, but the same wait: the other ideas of the round come within it. Without it the
         // card would be there first, and then its moods, with a jump of the messages for each.
-        upTask = Task { [weak self, delay = isWinking ? cardDelay : Self.nextFrame] in
+        upTask = Task { [weak self, delay = isWinking ? cardDelay ?? .seconds(WitlyLook.shared.mascot.cardDelay) : Self.nextFrame] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom) { self?.isUp = true }
@@ -759,8 +783,16 @@ final class WitlyIdeaCard {
         if self.needsHint != needsHint {
             self.needsHint = needsHint
         }
+        if hasDraft == new.text.isEmpty {
+            hasDraft = !new.text.isEmpty
+        }
         
         guard !isInserting else { return }
+        // Not when an edit of a sent message begins or ends.
+        if new.text != old.text, new.isFree, old.isFree {
+            lively.textChanged(isFirst: old.text.isEmpty, isEmpty: new.text.isEmpty)
+            emptiedAt = new.text.isEmpty ? .now : nil
+        }
         if new.text != old.text || new.isFormatted != old.isFormatted {
             if !isLastCorrection(new) {
                 closeForTyping()
@@ -895,6 +927,20 @@ extension WitlyRoomSuggestionsViewModel {
         } else {
             state.phase == .generating ? .think : .rest
         }
+    }
+    
+    /// What the mascot in the field stands for, for one that has its own movements there.
+    var livelySituation: WitlyLivelyDirector.Situation {
+        var jobs = Set(assistant.creations.creations
+            .filter { $0.isInProgress && assistant.creations.roomID(of: $0) == roomID }
+            .map { "creation \($0.id)" })
+        if state.phase == .generating {
+            jobs.insert("round")
+        }
+        if let moodInProgress {
+            jobs.insert("mood \(moodInProgress)")
+        }
+        return .init(jobs: jobs, isMenuShown: isMascotMenuPresented, hasIdea: isIdeaShowing || hasWaitingIdea, hasDraft: ideaCard?.hasDraft == true)
     }
     
     /// For VoiceOver: what a tap on the mascot does.
