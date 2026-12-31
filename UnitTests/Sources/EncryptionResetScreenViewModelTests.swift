@@ -33,6 +33,8 @@ struct EncryptionResetScreenViewModelTests {
         #expect(!clientProxy.resetIdentityCalled)
         let alert = try #require(viewModel.context.alertInfo)
         #expect(alert.primaryButton.title == L10n.screenResetEncryptionConfirmationAlertAction)
+        #expect(alert.secondaryButton?.title == L10n.actionCancel)
+        #expect(alert.secondaryButton?.role == .cancel)
         
         let deferred = deferFulfillment(viewModel.actionsPublisher) {
             if case .resetFinished = $0 {

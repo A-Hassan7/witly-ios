@@ -194,9 +194,10 @@ struct WitlyCreationPage: View {
                 }
             }
             row(L10n.actionDelete, icon: "trash", isDanger: true) { asksToDelete = true }
-                // On the row, as the question points at the view it belongs to.
-                .confirmationDialog(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $asksToDelete, titleVisibility: .visible) {
+                .alert(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $asksToDelete) {
                     Button(L10n.actionDelete, role: .destructive) { handler.delete(creation, onDeleted: onClose) }
+                    Button(L10n.actionCancel, role: .cancel) { }
+                        .keyboardShortcut(.defaultAction)
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsDeleteMessage)
                 }

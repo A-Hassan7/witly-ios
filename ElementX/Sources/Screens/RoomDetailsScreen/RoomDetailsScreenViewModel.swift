@@ -445,7 +445,9 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     private static let leaveRoomLoadingID = "LeaveRoomLoading"
     
     private func leaveRoom() async {
-        userIndicatorController.submitIndicator(UserIndicator(id: Self.leaveRoomLoadingID, type: .modal, title: UntranslatedL10n.screenWitlyChatInfoLeavingIndicator,
+        // WITLY SEAM (chat-info)
+        let title = state.witlyLeavingText(userSession.clientProxy.roomSummaryForIdentifier(roomProxy.id)?.platform ?? .unknown)
+        userIndicatorController.submitIndicator(UserIndicator(id: Self.leaveRoomLoadingID, type: .modal, title: title,
                                                               persistent: true))
         let result = await roomProxy.leaveRoom()
         userIndicatorController.retractIndicatorWithId(Self.leaveRoomLoadingID)

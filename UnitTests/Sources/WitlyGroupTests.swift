@@ -248,6 +248,16 @@ struct WitlyGroupTests {
         #expect(KnockRequestProxyMock(.init(eventID: "$1", userID: "@ines:example.com")).witlyName == "Unknown person")
     }
     
+    @Test("Who sent a photo or file goes by the name alone, else by the number, and never by an ID",
+          arguments: [("@whatsapp_447700900142:example.com", "Maya", "Maya"), ("@whatsapp_447700900142:example.com", nil, "+44 7700 900142"),
+                      ("@instagram_1001:example.com", "Unknown user", "Unknown person"), ("@ines:example.com", nil, "Unknown person")] as [(String, String?, String)])
+    func nameOfASender(id: String, displayName: String?, shown: String) {
+        // Element puts the ID beside a name that two people have.
+        for isAmbiguous in [false, true] {
+            #expect(TimelineItemSender(id: id, displayName: displayName, isDisplayNameAmbiguous: isAmbiguous).witlyName == shown)
+        }
+    }
+    
     @Test("Only a name gives a letter for the picture; a number and somebody unknown get the sign for a person", arguments: [
         ("Priya", "@priya:example.com", true), ("Unknown", "@instagram_1001:example.com", true),
         ("+44 7700 900142", "@whatsapp_447700900142:example.com", false), ("Unknown person", "@ines:example.com", false),

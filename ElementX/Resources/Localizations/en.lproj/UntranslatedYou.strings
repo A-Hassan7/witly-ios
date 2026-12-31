@@ -320,6 +320,10 @@
 /* After "Check again". */
 "screen_witly_platforms_checked" = "Checked just now";
 "screen_witly_platforms_remove" = "Remove from Witly";
+/* Asks before an app is removed. Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_question" = "Remove %1$@?";
+/* The button below that question. Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_confirm" = "Remove %1$@";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_remove_foot" = "Older chats may disappear from Witly. Your %1$@ account stays as it is.";
 "screen_witly_settings_lock_title" = "Witly is locked";
