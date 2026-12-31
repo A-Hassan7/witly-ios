@@ -53,7 +53,16 @@ struct WitlyIdeasTests {
         #expect(WitlyIdea(Self.event(#"{"id":"i1","format":"video","scene":"\#(scene)"}"#)) == nil)
     }
     
-    @Test(arguments: [#"{"id":"i1","format":"popular_gif","emoji":"👏","search":"standing ovation"}"#,
+    @Test("A popular one is the words to search for", arguments: [("popular_meme", WitlyIdea.Format.popularMeme, WitlyKlipyKind.meme),
+                                                                  ("popular_gif", .popularGIF, .gif)])
+    func popularIdea(name: String, format: WitlyIdea.Format, kind: WitlyKlipyKind) throws {
+        let idea = try #require(WitlyIdea(Self.event(#"{"id":"i1","format":"\#(name)","emoji":"👏","search":"standing ovation"}"#)))
+        #expect(idea == .init(id: "i1", format: format, emoji: "👏", words: "standing ovation"))
+        #expect(idea.format.popularKind == kind)
+        #expect(idea.format.kind == nil)
+    }
+    
+    @Test(arguments: [#"{"id":"i1","format":"popular_gif","emoji":"👏","scene":"standing ovation"}"#,
                       #"{"id":"i1","format":"hologram","emoji":"👏","scene":"A crowd"}"#,
                       #"{"id":"i1","format":"meme","emoji":"👏","scene":"A crowd"}"#,
                       #"{"id":"i1","format":"image","emoji":"👏"}"#,
@@ -728,6 +737,72 @@ struct WitlyIdeasTests {
         #expect(viewModel.ideaToMake == nil)
     }
     
+    // MARK: - Popular ones
+    
+    @Test("A popular idea shows only while the server has KLIPY on, and else takes no place from another", arguments: [true, false])
+    func popularSticker(isOn: Bool) async throws {
+        let assistant = makeAssistant(popular: .init(client: PopularFake(isOn: isOn)))
+        await assistant.popular.refresh()
+        let viewModel = makeViewModelWithCard(assistant: assistant)
+        IdeasURLProtocol.server.ideas = [Self.popularGIF("i0"), Self.meme("i1"), Self.meme("i2")]
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.peekingIdeas.count == 2 }
+        #expect(viewModel.peekingIdeas.map(\.id) == (isOn ? ["i0", "i1"] : ["i1", "i2"]))
+    }
+    
+    @Test("Without the idea card a popular idea is left out, as today's stickers can't open it")
+    func popularIdeaWithoutCard() async throws {
+        let assistant = makeAssistant(popular: .init(client: PopularFake()))
+        await assistant.popular.refresh()
+        IdeasURLProtocol.server.ideas = [Self.popularGIF("i0"), Self.meme("i1")]
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { !viewModel.state.ideas.isEmpty }
+        #expect(viewModel.state.ideas.map(\.id) == ["i1"])
+    }
+    
+    @Test("KLIPY hears nothing of a popular idea before the user taps it")
+    func popularIdeaIsSearchedAfterTap() async throws {
+        let klipy = PopularFake()
+        let assistant = makeAssistant(popular: .init(client: klipy))
+        await assistant.popular.refresh()
+        let viewModel = try await roundWithCard([Self.popularGIF("i0")], assistant: assistant)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i0"])
+        #expect(await klipy.asked.isEmpty)
+        
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        #expect(viewModel.ideaToMake?.id == "i0")
+        #expect(assistant.isPanelPresented)
+    }
+    
+    @Test("The sticker goes when KLIPY is switched off meanwhile")
+    func popularStickerGoesWhenOff() async throws {
+        let klipy = PopularFake()
+        let assistant = makeAssistant(popular: .init(client: klipy))
+        await assistant.popular.refresh()
+        let viewModel = try await roundWithCard([Self.popularGIF("i0"), Self.meme("i1")], assistant: assistant)
+        await klipy.fail(with: .unavailable)
+        _ = try? await assistant.popular.page(1, of: "", in: .gif)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1"])
+    }
+    
+    @Test("The menu of the mascot opens popular memes and GIFs, which close like the other sheets")
+    func popularFromMenu() {
+        let viewModel = makeViewModel()
+        viewModel.openMascotMenu()
+        viewModel.choose(.row(.popular))
+        #expect(!viewModel.isPopularPresented, "Not while the menu is still there")
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.isPopularPresented)
+        #expect(viewModel.assistant.isPanelPresented)
+        
+        viewModel.assistant.actions.send(.showCredits)
+        #expect(!viewModel.isPopularPresented)
+        viewModel.isPopularPresented = true
+        viewModel.stop()
+        #expect(!viewModel.isPopularPresented)
+    }
+    
     // MARK: - Helpers
     
     private actor Counted {
@@ -763,13 +838,14 @@ struct WitlyIdeasTests {
         return viewModel
     }
     
-    private func makeAssistant(kinds: [WitlyMakeKind]? = nil, counts: WitlyIdeaCounts = .init()) -> WitlyAssistant {
+    private func makeAssistant(kinds: [WitlyMakeKind]? = nil, counts: WitlyIdeaCounts = .init(), popular: WitlyPopular = .init()) -> WitlyAssistant {
         WitlyAssistant(askService: WitlyPreviewAskService(),
                        creationService: WitlyPreviewCreationService(creations: [], makeKinds: kinds),
                        historyService: WitlyPreviewAskHistoryService(),
                        loadCredits: { throw CancellationError() },
                        sources: WitlyPreviewSourceLoader(),
-                       ideaCounts: counts)
+                       ideaCounts: counts,
+                       popular: popular)
     }
     
     /// Where the yellow of the sticker in front ends, from the top of the window. 0 without one.
@@ -821,6 +897,10 @@ struct WitlyIdeasTests {
         init(now: Date) {
             self.now = now
         }
+    }
+    
+    private static func popularGIF(_ id: String) -> String {
+        #"{"index":0,"id":"\#(id)","format":"popular_gif","emoji":"👏","search":"standing ovation"}"#
     }
     
     private static func meme(_ id: String) -> String {
