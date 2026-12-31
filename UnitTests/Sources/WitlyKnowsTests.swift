@@ -351,13 +351,17 @@ struct WitlyKnowsTests {
         #expect(model.entries.filter(\.isFailed).map(\.chat.name) == ["Priya", "Mum"])
         
         // Still broken: what was there stays.
-        await model.checkAgain()
+        model.checkAgain()
+        #expect(model.isCheckingAgain)
+        await model.load()
         #expect(model.remainder == .tryAgain(isMissingChats: false))
         #expect(!model.isCheckingAgain)
         #expect(model.entries.count == 5)
         
         service.current = .samples
-        await model.checkAgain()
+        model.checkAgain()
+        #expect(model.isCheckingAgain)
+        await model.load()
         #expect(model.remainder == nil)
         #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
         #expect(!model.entries.contains(where: \.isFailed))
@@ -442,6 +446,81 @@ struct WitlyKnowsTests {
         service.release(["!jo:example.com"])
         await load.value
         #expect(model.entries.count == 5)
+    }
+    
+    @Test
+    func nothingThatWasLoadingIsKeptOnceTheLockHasClosed() async throws {
+        let chats = Self.manyChats
+        let service = SteppedContextService(Self.manyKnown, held: Set(chats.dropFirst(5).map(\.id)))
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory(chats: chats))
+        let model = WitlyKnowsListModel(loader: loader)
+        model.showsAll = true
+        // Not cancelled, so that only the lock can stop it.
+        let load = Task { await model.load() }
+        let card = Task { try await loader.card(for: .chat(roomID: chats[7].id)) }
+        try await waitUntil { model.entries.count == 5 && service.asked == 16 }
+        
+        loader.forget()
+        service.release(Set(chats.map(\.id)))
+        await load.value
+        await #expect(throws: CancellationError.self) { try await card.value }
+        // It asked for no more, showed no more, and says nothing about the chats.
+        #expect(service.asked == 16)
+        #expect(model.entries.count == 5)
+        #expect(!model.entries.contains(where: \.isFailed))
+        
+        // Nothing was kept: all are asked for, once each.
+        await model.load()
+        #expect(service.asked == 216)
+        #expect(model.entries.count == 200)
+        #expect(model.remainder == nil)
+    }
+    
+    @Test
+    func whatWasForgottenGoesAtOnceAndNoOlderAnswerBringsItBack() async throws {
+        let mum = "!mum:example.com", jo = "!jo:example.com"
+        let service = SteppedContextService(.samples)
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        let model = WitlyKnowsListModel(loader: loader)
+        model.showsAll = true
+        await model.load()
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
+        
+        // It loads again, and both answers are from before the Forget.
+        loader.forget()
+        service.hold([mum, jo])
+        let load = Task { await model.load() }
+        defer { load.cancel() }
+        try await waitUntil { service.asked == 12 }
+        let old = service.current
+        service.answersHeldWith(old)
+        service.current.briefs[mum] = nil
+        await loader.forgot(roomID: mum)
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Jo"])
+        #expect(model.remainder == .loading)
+        
+        service.release([mum, jo])
+        await load.value
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Jo"])
+        #expect(model.remainder == nil)
+        // The old answer didn't count, so it was asked for once more.
+        #expect(service.asked == 13)
+    }
+    
+    @Test
+    func aForgottenLineIsGoneAlsoWhenLoadingAgainFails() async {
+        let service = SteppedContextService(.samples)
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        let model = WitlyKnowsListModel(loader: loader)
+        await model.load()
+        
+        // The user's own words stay.
+        await loader.forgot(roomID: sam)
+        await loader.forgot(roomID: "!priya:example.com")
+        service.current.error = AGChatAPIError(status: 500, detail: "")
+        await model.load()
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Mum", "Jo"])
+        #expect(model.remainder == .tryAgain(isMissingChats: true))
     }
     
     @Test
@@ -754,6 +833,8 @@ private final nonisolated class SteppedContextService: WitlyContextServiceProtoc
     private struct State {
         var current: WitlyPreviewContextService
         var held: Set<String>
+        /// What the chats answer that are held now.
+        var older: [String: WitlyPreviewContextService] = [:]
         var asked = 0
     }
     
@@ -777,6 +858,15 @@ private final nonisolated class SteppedContextService: WitlyContextServiceProtoc
         state.withLockUnchecked { $0.held.formUnion(roomIDs) }
     }
     
+    /// Those that are held were asked before what comes now, so they still answer with this.
+    func answersHeldWith(_ service: WitlyPreviewContextService) {
+        state.withLockUnchecked { state in
+            for roomID in state.held {
+                state.older[roomID] = service
+            }
+        }
+    }
+    
     func release(_ roomIDs: Set<String>) {
         state.withLockUnchecked { $0.held.subtract(roomIDs) }
     }
@@ -794,7 +884,8 @@ private final nonisolated class SteppedContextService: WitlyContextServiceProtoc
         while state.withLockUnchecked({ $0.held.contains(roomID) }) {
             try await Task.sleep(for: .milliseconds(2))
         }
-        return try await current.brief(roomID: roomID)
+        let older = state.withLockUnchecked { $0.older.removeValue(forKey: roomID) }
+        return try await (older ?? current).brief(roomID: roomID)
     }
     
     func summary() async throws -> WitlyContextSections {

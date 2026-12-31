@@ -12,6 +12,8 @@ final class WitlyKnowsListModel {
     private(set) var state: WitlyKnowsState<WitlyKnowsOverview> = .loading
     /// While the chats that couldn't be checked are tried again.
     private(set) var isCheckingAgain = false
+    /// How often the user asked to try again. The screen loads each time, in the one task that ends with the lock.
+    private(set) var tryCount = 0
     var query = ""
     var showsAll = false
     
@@ -55,7 +57,7 @@ final class WitlyKnowsListModel {
     
     var remainder: Remainder? {
         guard let overview = state.value else { return nil }
-        if overview.isLoading, !isCheckingAgain {
+        if overview.isLoading || hasOutdatedEntries, !isCheckingAgain {
             return .loading
         }
         return overview.isIncomplete || isCheckingAgain ? .tryAgain(isMissingChats: overview.isMissingChats) : nil
@@ -64,7 +66,7 @@ final class WitlyKnowsListModel {
     /// Whether to say that nobody was found, or that there is nobody yet.
     var saysNobody: Bool {
         guard entries.isEmpty, offChats.isEmpty, let overview = state.value else { return false }
-        return !overview.isLoading && !overview.isMissingChats
+        return !overview.isLoading && !overview.isMissingChats && !hasOutdatedEntries
     }
     
     /// The chats Witly is switched off in, those of them that are in the inbox.
@@ -73,7 +75,16 @@ final class WitlyKnowsListModel {
     }
     
     private var shownEntries: [WitlyKnowsEntry] {
-        (state.value?.entries ?? []).filter { !loader.chatsOff.isOff($0.id) }
+        (state.value?.entries ?? []).filter { !loader.chatsOff.isOff($0.id) && isCurrent($0) }
+    }
+    
+    /// Not when its line is from before a Forget. It goes at once, and what is left comes with the load that follows.
+    private func isCurrent(_ entry: WitlyKnowsEntry) -> Bool {
+        entry.version.map { $0 == loader.version(of: entry.id) } ?? true
+    }
+    
+    private var hasOutdatedEntries: Bool {
+        state.value?.entries.contains { !loader.chatsOff.isOff($0.id) && !isCurrent($0) } == true
     }
     
     private func matches(_ chat: WitlyKnowsChat) -> Bool {
@@ -91,6 +102,11 @@ final class WitlyKnowsListModel {
     func load() async {
         loadCount += 1
         let load = loadCount
+        defer {
+            if load == loadCount {
+                isCheckingAgain = false
+            }
+        }
         do {
             let overview = try await loader.overview { part in
                 if load == loadCount, !losesChats(part) {
@@ -102,9 +118,11 @@ final class WitlyKnowsListModel {
         } catch {
             guard load == loadCount else { return }
             state = await state.updated { throw error }
-            // Nothing more comes. When the screen went away, it loads again once it is back.
-            if !Task.isCancelled, var overview = state.value, overview.isLoading {
+            // Nothing more comes. When the screen went away or the lock closed, it loads again once it is back.
+            if !Task.isCancelled, !(error is CancellationError), var overview = state.value, overview.isLoading || hasOutdatedEntries {
                 overview.isLoading = false
+                overview.isMissingChats = overview.isMissingChats || hasOutdatedEntries
+                overview.entries = overview.entries.filter(isCurrent)
                 state = .loaded(overview)
             }
         }
@@ -113,20 +131,18 @@ final class WitlyKnowsListModel {
     /// Whether chats on the screen would go away until their answers are in, as after the lock has closed.
     private func losesChats(_ part: WitlyKnowsOverview) -> Bool {
         guard part.isMissingChats, let shown = state.value else { return false }
-        return !Set(part.entries.map(\.id)).isSuperset(of: shown.entries.map(\.id))
+        return !Set(part.entries.map(\.id)).isSuperset(of: shown.entries.filter(isCurrent).map(\.id))
     }
     
-    func retry() async {
+    func retry() {
         state = .loading
-        await load()
+        tryCount += 1
     }
     
     /// Tries the chats that couldn't be checked. What is on the screen stays.
-    func checkAgain() async {
-        guard !isCheckingAgain else { return }
+    func checkAgain() {
         isCheckingAgain = true
-        defer { isCheckingAgain = false }
-        await load()
+        tryCount += 1
     }
 }
 
@@ -162,7 +178,8 @@ struct WitlyKnowsListScreen: View {
         }
         .witlyKnowsPrivacy(lock)
         // Also runs when coming back from a page, once something was saved there, and once the lock opens.
-        .task(id: lock.isOpen ? model.changeCount : nil) {
+        // A new one ends the one before, and so do leaving and the lock.
+        .task(id: lock.isOpen ? [model.changeCount, model.tryCount] : nil) {
             guard lock.isOpen else { return }
             await model.load()
         }
@@ -184,7 +201,7 @@ struct WitlyKnowsListScreen: View {
                 }
             } else {
                 WitlyKnowsStatusSection(state: model.state, hasAvatars: true) {
-                    Task { await model.retry() }
+                    model.retry()
                 }
             }
         }
@@ -306,7 +323,7 @@ struct WitlyKnowsListScreen: View {
             Section {
                 ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart),
                         details: model.isCheckingAgain ? .isWaiting(true) : nil,
-                        kind: .button { Task { await model.checkAgain() } })
+                        kind: .button { model.checkAgain() })
                     .disabled(model.isCheckingAgain)
                     .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.listTryAgain)
             } footer: {

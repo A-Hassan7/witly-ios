@@ -32,7 +32,7 @@ struct WitlyKnowsListPage: View {
                 }
             } else {
                 WitlyKnowsPageStatus(state: model.state) {
-                    Task { await model.retry() }
+                    model.retry()
                 }
             }
         }
@@ -89,7 +89,7 @@ struct WitlyKnowsListPage: View {
                     WitlyKnowsGroupFooter(text: UntranslatedL10n.screenRoomlistPlatformsPartial)
                 }
                 WitlyTextButton(title: L10n.actionTryAgain, isSmall: true) {
-                    Task { await model.checkAgain() }
+                    model.checkAgain()
                 }
                 .disabled(model.isCheckingAgain)
                 .padding(.horizontal, 12)

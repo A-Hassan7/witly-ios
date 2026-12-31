@@ -105,6 +105,8 @@ struct WitlyKnowsEntry: Identifiable, Equatable {
     let firstLine: String
     /// It couldn't be loaded, and `firstLine` says so.
     var isFailed = false
+    /// Which state of the chat the line is from (`WitlyKnowsLoader.version(of:)`). Nil when it isn't one that Witly wrote.
+    var version: Int?
     
     var id: String {
         chat.id
