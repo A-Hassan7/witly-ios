@@ -48,9 +48,10 @@ struct WitlyGrabberStrip: ViewModifier {
 
 nonisolated extension ScrollGeometry {
     /// Whether something of the content is below what is shown. The room for the home indicator doesn't count: it is in the insets, but
-    /// not in the size of the container. The offset starts below zero where there is an inset at the top.
+    /// not in the size of the container. The offset starts below zero where there is an inset at the top. Pulled down further than its
+    /// start, a list that fits has no more than before.
     var witlyHasMoreBelow: Bool {
-        contentOffset.y + contentInsets.top + containerSize.height < contentSize.height - 1
+        max(0, contentOffset.y + contentInsets.top) + containerSize.height < contentSize.height - 1
     }
 }
 

@@ -55,7 +55,7 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
 }
 
 extension WitlyRoomSuggestionsViewModel {
-    /// Holding the mascot in the message field.
+    /// Tapping the mascot in the message field where the card can't get room. Holding it opens `WitlyMascotCard`.
     func openMascotMenu() {
         mascotMenuChoice = nil
         mascotMenuIdea = idea
@@ -93,7 +93,7 @@ extension WitlyRoomSuggestionsViewModel {
     }
 }
 
-/// "Reply ideas", the menu of the mascot in the message field.
+/// "Reply ideas", for a tap on the mascot in the message field where the card can't get room.
 struct WitlyMascotMenu: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     

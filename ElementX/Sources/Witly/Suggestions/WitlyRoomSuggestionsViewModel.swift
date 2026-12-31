@@ -72,6 +72,19 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// Making something for this chat, from the menu of the mascot.
+    @Published var isMakePresented = false {
+        didSet { sheetsChanged() }
+    }
+    
+    /// The menu of ⋯, see `WitlyChatMenu`.
+    @Published var isChatMenuShown = false
+    let chatMenuSlide = WitlyMenuSlide()
+    /// The middle of ⋯ on the screen.
+    @Published var chatMenuX: CGFloat?
+    /// The picture of the chat, from its top bar.
+    var avatar: RoomAvatar?
+    
     /// Done once the menu is off the screen.
     var mascotMenuChoice: WitlyMascotMenuChoice?
     /// The idea that was there when the menu came up, which its words and "Refresh this idea" are for.
@@ -305,6 +318,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 ideaToMake = nil
                 draftToMake = nil
                 isPopularPresented = false
+                isMakePresented = false
+                closeMenus()
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
                 }
@@ -334,6 +349,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         draftToMake = nil
         isPopularPresented = false
         moodsTask?.cancel()
+        isMakePresented = false
+        closeMenus()
         ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
         if !isMakingWayForSource || assistant.openedSource?.isInOpenChat == true {
@@ -343,6 +360,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         endOfCardsTask?.cancel()
         styleControlsLoadTask?.cancel()
         watcher.stop()
+    }
+    
+    /// Those over the chat, which are no sheets.
+    func closeMenus() {
+        closeChatMenu()
+        ideaCard?.closeMenu()
     }
     
     /// User-initiated regenerate or retry, for the same request if there was one. Always allowed, regardless of
@@ -657,6 +680,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         cancelRound()
         latestRound = .idle
         ideaCard?.close()
+        ideaCard?.closeMenu()
         offerUndo(nil)
     }
     
@@ -1346,7 +1370,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     private func sheetsChanged() {
         assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || ideaToMake != nil || draftToMake != nil || isPopularPresented
-            || isCreationPresented
+            || isMakePresented || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in

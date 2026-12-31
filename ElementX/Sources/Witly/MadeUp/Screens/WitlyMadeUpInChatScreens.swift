@@ -191,16 +191,45 @@ final class WitlyMadeUpInChatTurnOffScreen: WitlyMadeUpScreen {
     }
 }
 
-/// What ⋯ in a chat opens.
-final class WitlyMadeUpChatMenuScreen: WitlyMadeUpScreen {
+/// Priya's chat with the menu of ⋯ open. With `WITLY_LOOK=1` it has the picture of the chat, as in the app.
+class WitlyMadeUpChatMenuScreen: WitlyMadeUpScreen {
     override class var name: String {
         "chat-menu"
     }
     
+    fileprivate var highlighted: WitlyChatMenuItem? {
+        nil
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpSheet(background: WitlyTokens.wall) { close in
-            WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in close() }
-        })
+        AnyView(WitlyMadeUpChatMenuView(highlighted: highlighted))
+    }
+}
+
+/// The same with the finger that held ⋯ over a row.
+final class WitlyMadeUpChatMenuSlideScreen: WitlyMadeUpChatMenuScreen {
+    override class var name: String {
+        "chat-menu-slide"
+    }
+    
+    override fileprivate var highlighted: WitlyChatMenuItem? {
+        .media
+    }
+}
+
+private struct WitlyMadeUpChatMenuView: View {
+    let highlighted: WitlyChatMenuItem?
+    @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
+    
+    var body: some View {
+        chat.screen
+            .task {
+                await chat.waitUntilOpen()
+                chat.suggestions.openChatMenu()
+                if let highlighted {
+                    chat.suggestions.chatMenuSlide.show(highlighted)
+                }
+            }
     }
 }
 #endif

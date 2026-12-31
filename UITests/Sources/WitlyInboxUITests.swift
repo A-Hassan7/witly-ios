@@ -504,28 +504,26 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Unread"].firstMatch.isHittable)
     }
     
-    /// With the largest text the lines of the menu scroll, and "Cancel" stays below them.
-    func testCancelClosesTheMenuOfAChat() {
+    /// With the largest text the rows of the menu scroll, and the chat stays above them.
+    func testATapBesideItClosesTheMenuOfAChat() {
         for hasLargeText in [false, true] {
             let app = launch("inbox_held", hasBar: false, hasLargeText: hasLargeText)
             let menu = app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 20))
-            let cancel = app.buttons["Cancel"].firstMatch
-            XCTAssertTrue(cancel.isHittable)
-            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.frame.maxY + 0.5)
-            attach(app, "Hold-Cancel\(hasLargeText ? "-Large" : "")")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Hold-Open\(hasLargeText ? "-Large" : "")")
             
             if hasLargeText {
-                let frame = cancel.frame
-                for _ in 0..<3 {
+                let info = app.buttons["Chat info"].firstMatch
+                for _ in 0..<3 where !info.isHittable {
                     app.swipeUp()
                 }
                 Thread.sleep(forTimeInterval: 1)
-                attach(app, "Hold-Cancel-Large-End")
-                XCTAssertTrue(app.staticTexts["Mute and favourite only change Witly."].firstMatch.isHittable)
-                XCTAssertEqual(cancel.frame.minY, frame.minY, accuracy: 1)
+                attach(app, "Hold-Open-Large-End")
+                XCTAssertTrue(info.isHittable)
             }
-            cancel.tap()
+            // The edge of the screen, which neither the chat nor its menu reaches.
+            app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 5, dy: 0)).tap()
             XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
         }
     }

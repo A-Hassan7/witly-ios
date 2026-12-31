@@ -232,6 +232,25 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Sources"].firstMatch.exists, "Holding doesn't open the question")
     }
     
+    /// A usual scroll starts long before the menu would come, also if the finger rests afterwards.
+    func testScrollingFromAPastQuestionOpensNoMenu() {
+        let app = launch("chat", textSize: Self.largestText)
+        openAsk(in: app)
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        
+        let question = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        let before = question.frame.minY
+        let start = question.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -60)), withVelocity: 400, thenHoldForDuration: 1)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Scroll-From-A-Past-Question")
+        XCTAssertFalse(menuItem(in: app).exists)
+        XCTAssertTrue(question.exists && question.isHittable, "The question was opened")
+        XCTAssertGreaterThan(abs(question.frame.minY - before), 5, "It has to scroll, or this proves nothing")
+    }
+    
     /// Also for a film: the hint comes back while the field goes down with the keyboard, and has to be in it all the way. VoiceOver has
     /// the hint as the name of the field, so nothing here can say where it stands: look at the film for that.
     func testTheHintComesBackAfterSending() {

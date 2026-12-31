@@ -60,7 +60,7 @@ final class WitlyLivelyUITests: XCTestCase {
         let dub = app.buttons["Dub, show reply ideas"]
         XCTAssertTrue(dub.waitForExistence(timeout: 20))
         
-        let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Get an idea")).firstMatch
+        let menu = app.descendants(matching: .any)["witly-shortcuts"].firstMatch
         
         // A finger that moves away before the menu opens does nothing.
         let middle = dub.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))

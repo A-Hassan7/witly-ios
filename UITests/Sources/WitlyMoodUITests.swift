@@ -126,7 +126,7 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
-    /// The menu is a sheet, and iOS may open the keyboard again when it closes.
+    /// The hint is written on a keyboard too, which has to go with the menu, or there would be no room for the new idea.
     func testAskingOnItsSidePutsTheKeyboardAway() {
         defer { XCUIDevice.shared.orientation = .portrait }
         for mood in ["first", "credits"] {
@@ -147,14 +147,18 @@ final class WitlyMoodUITests: XCTestCase {
             field(in: app).typeText("ok")
             
             app.buttons["Dub, show reply ideas"].press(forDuration: 1)
-            let refresh = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Refresh this idea")).firstMatch
-            XCTAssertTrue(refresh.waitForExistence(timeout: 5))
-            refresh.tap()
-            let answer = mood == "first" ? idea(2, of: 6, in: app) : credits
+            let hint = app.textFields["witly-shortcuts-hint"].firstMatch
+            XCTAssertTrue(hint.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the menu has no room beside the keyboard")
+            hint.tap()
+            hint.typeText("keep it kind")
+            app.buttons["Get ideas with this hint"].firstMatch.tap()
+            let answer = mood == "first" ? idea(1, of: 5, in: app) : credits
             XCTAssertTrue(answer.waitForExistence(timeout: 10), mood)
+            XCTAssertFalse(hint.exists, mood)
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), mood)
             XCTAssertEqual((field(in: app).value as? String)?.lowercased(), "ok", "what was typed stays")
-            checkNothingIsCovered(in: app, "after asking, \(mood)", note: "See credits")
+            checkNothingIsCovered(in: app, "after a hint, \(mood)", note: "See credits")
         }
     }
     

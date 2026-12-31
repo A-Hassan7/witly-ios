@@ -648,6 +648,12 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// These permissions apply in Witly only.
     internal static var screenWitlyRolesOnlyWitlyNoApp: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_roles_only_witly_no_app") }
+    /// Give Witly a hint
+    internal static var screenWitlyShortcutsHint: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_shortcuts_hint") }
+    /// Get ideas with this hint
+    internal static var screenWitlyShortcutsSendHint: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_shortcuts_send_hint") }
+    /// Show shortcuts
+    internal static var screenWitlyShortcutsShow: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_shortcuts_show") }
     /// Suggest replies
     internal static var screenWitlySuggestionsAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_action") }
     /// Back to suggestions for this chat
@@ -1079,6 +1085,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxAppsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_apps_title") }
     /// They'll appear here as they arrive. This takes a few minutes.
     internal static var screenWitlyInboxBringingInMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_bringing_in_message") }
+    /// Chat actions
+    internal static var screenWitlyInboxChatActions: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_chat_actions") }
     /// Connect another app
     internal static var screenWitlyInboxConnectAnother: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_connect_another") }
     /// Connect an app
@@ -1175,8 +1183,6 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// No unread chats
     internal static var screenWitlyInboxOnlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_requests_title") }
-    /// Mute and favourite only change Witly.
-    internal static var screenWitlyInboxOnlyWitly: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_witly") }
     /// Open Connected apps
     internal static var screenWitlyInboxOpenConnectedApps: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_open_connected_apps") }
     /// Reconnect
@@ -1185,8 +1191,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxReconnecting(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_reconnecting", String(describing: p1))
     }
-    /// Goes to your private server. It might not get read.
-    internal static var screenWitlyInboxReportNote: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_report_note") }
     /// %1$@ setup didn't finish
     internal static func screenWitlyInboxSetupUnfinished(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_setup_unfinished", String(describing: p1))

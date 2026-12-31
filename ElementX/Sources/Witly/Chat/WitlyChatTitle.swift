@@ -44,6 +44,8 @@ struct WitlyChatTitle: View {
             }
             .lineLimit(1)
         }
+        // The menu of the chat shows it too.
+        .onChange(of: avatar, initial: true) { viewModel.avatar = avatar }
         // The bar doesn't grow with the text, so holding it shows the text large.
         .dynamicTypeSize(.large)
         .accessibilityShowsLargeContentViewer {

@@ -32,6 +32,14 @@ struct WitlyIdeaStickersContainer: View {
         // With the idea card they are beside it, see `WitlyIdeaPeek`.
         let ideas = viewModel.isOff || viewModel.ideaCard != nil ? [] : viewModel.state.ideas
         GeometryReader { geometry in
+            if let edge, let card = viewModel.ideaCard, card.isMenuShown {
+                // A tap on the chat closes the menu of the mascot, which starts at the edge.
+                Color.clear
+                    .contentShape(.rect)
+                    .frame(height: max(0, geometry[edge].y))
+                    .onTapGesture(perform: card.closeMenu)
+                    .accessibilityHidden(true)
+            }
             if let edge {
                 let freeWidth = freeWidth(in: geometry.frame(in: .global))
                 let peek = peek(for: ideas.count, freeWidth: freeWidth)
@@ -54,6 +62,8 @@ struct WitlyIdeaStickersContainer: View {
             }
         }
         .overlay(alignment: .top) { WitlyTopNotices(viewModel: viewModel) }
+        .overlay { WitlyChatMenu(viewModel: viewModel) }
+        .onDisappear(perform: viewModel.closeMenus)
         .onChange(of: hasWarning, initial: true) { viewModel.ideaCard?.hasWarning = hasWarning }
         .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
             viewModel.ideaCard?.isChatAtBottom = isAtBottom

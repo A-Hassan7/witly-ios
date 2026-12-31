@@ -81,7 +81,7 @@ struct WitlyIdeaCardArea: View {
     
     private var noteRow: some View {
         Group {
-            if let note = card.note, card.canTakeIdea, card.hasRoomForNote, !viewModel.isOff {
+            if let note = card.note, card.canTakeIdea, !card.isMenuShown, card.hasRoomForNote, !viewModel.isOff {
                 WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
                               onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
             }
@@ -206,7 +206,7 @@ struct WitlyIdeaCardArea: View {
     
     /// Undo would change a field that is used for something else.
     private var hasNotice: Bool {
-        card.hasReplacedDraft && card.canTakeIdea
+        card.hasReplacedDraft && card.canTakeIdea && !card.isMenuShown
     }
     
     private func transition(hasRow: Bool) -> AnyTransition {

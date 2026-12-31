@@ -230,15 +230,42 @@ struct WitlyFieldMascotButton: View {
     @GestureState private var isPressed = false
     /// Goes up each time it is held, for the phone to answer.
     @State private var holds = 0
+    /// Goes on from the hold to a row of the menu.
+    @State private var finger = WitlyFinger()
+    @AccessibilityFocusState private var isFocused: Bool
     
     private var state: WitlyMascotState {
         viewModel.fieldMascot
     }
     
     var body: some View {
+        picture
+            .background { WitlyFingerMoveWatch(finger: finger) }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { card.mascotX = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(viewModel.fieldMascotLabel(mascot))
+            .accessibilityValue(value)
+            .accessibilityAction(.default, tapped)
+            .accessibilityActions {
+                Button(UntranslatedL10n.screenWitlyShortcutsShow, action: held)
+                ForEach(viewModel.mascotCardRows, id: \.self) { row in
+                    Button(row.title) { viewModel.openAndChoose(row) }
+                }
+            }
+            .accessibilityFocused($isFocused)
+            .onChange(of: card.isMenuShown) {
+                // Not while the user writes.
+                if !card.isMenuShown, !card.isFieldFocused {
+                    isFocused = true
+                }
+            }
+    }
+    
+    private var picture: some View {
         let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
-        WitlyLivelyMascotView(director: card.lively, situation: viewModel.livelySituation, isShown: card.isFieldShown, size: isInRow ? 34 : 28)
+        return WitlyLivelyMascotView(director: card.lively, situation: viewModel.livelySituation, isShown: card.isFieldShown, size: isInRow ? 34 : 28)
             .frame(width: size, height: size)
             .contentShape(.rect)
             .gesture(LongPressGesture(minimumDuration: WitlyLivelyDirector.holdTime, maximumDistance: WitlyLivelyDirector.holdDistance).onEnded { _ in held() }
@@ -259,23 +286,23 @@ struct WitlyFieldMascotButton: View {
                 }
             }
             .sensoryFeedback(.impact(weight: .light), trigger: holds)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(viewModel.fieldMascotLabel(mascot))
-            .accessibilityValue(value)
-            .accessibilityAction(.default, tapped)
-            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, held)
     }
     
     private func tapped() {
-        card.lively.tapped(showsIdea: viewModel.idea != nil && !viewModel.isDubShowing)
+        // A tap that closes the menu brings no idea, but one can wait.
+        let showsIdea = card.isMenuShown ? viewModel.hasWaitingIdea : viewModel.idea != nil && !viewModel.isDubShowing
+        card.lively.tapped(showsIdea: showsIdea)
         viewModel.fieldMascotTapped()
     }
     
+    /// The finger is still down, and can go on to a row.
     private func held() {
         holds += 1
         card.lively.held()
         viewModel.fieldMascotHeld()
+        if card.isMenuShown, finger.holds() {
+            finger.follow(card.menuSlide)
+        }
     }
     
     private var value: String {
