@@ -28,6 +28,11 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     // MARK: - Public
     
     func buildTimelineItem(for eventItemProxy: EventTimelineItemProxy, isDM: Bool) -> RoomTimelineItemProtocol? {
+        // WITLY SEAM (hidden rows)
+        if WitlyTimelineRules(ownUserID: userID).hides(eventItemProxy.content, from: eventItemProxy.sender.id, isDM: isDM) {
+            return nil
+        }
+        
         let isOutgoing = eventItemProxy.isOwn
         
         switch eventItemProxy.content {
