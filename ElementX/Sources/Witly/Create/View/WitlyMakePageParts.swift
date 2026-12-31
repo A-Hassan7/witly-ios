@@ -165,13 +165,16 @@ struct WitlyMakingBackdrop: View {
     @State private var blurred: (photo: UIImage, picture: CGImage)?
     
     var body: some View {
-        colors
+        Color.clear
             .overlay {
+                // Never both: at round corners the lower one shines through, as a thin line.
                 if let blurred, blurred.photo === photo {
                     Image(decorative: blurred.picture, scale: 1)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFill()
+                } else {
+                    colors
                 }
             }
             .clipped()

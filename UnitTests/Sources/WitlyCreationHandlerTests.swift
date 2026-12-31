@@ -287,6 +287,40 @@ struct WitlyCreationHandlerTests {
         #expect(picture[119, 87].allSatisfy { $0 > 240 }, "White at the bottom right.")
     }
     
+    /// On white, everything of a blue photo is as red as it is green. All of the colours are redder.
+    @Test
+    func theColoursDoNotShineThroughAtTheCornersOfThePhoto() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.preferredRange = .standard
+        let photo = UIGraphicsImageRenderer(size: .init(width: 40, height: 30), format: format).image { context in
+            UIColor.blue.setFill()
+            context.fill(.init(x: 0, y: 0, width: 40, height: 30))
+        }
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = .init(x: 20, y: 200, width: 140, height: 110)
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(rootView: WitlyMakingBackdrop(photo: photo)
+            .clipShape(.rect(cornerRadius: 13))
+            .padding(10)
+            .background(.white)
+            .ignoresSafeArea())
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        
+        func draw() throws -> Pixels {
+            let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            return try Pixels(#require(picture.cgImage))
+        }
+        // Until the photo is there.
+        try await waitUntil { (try? draw()).map { $0[$0.width / 2, $0.height / 2][0] < 10 } ?? false }
+        let picture = try draw()
+        #expect(picture[2, 2].allSatisfy { $0 > 245 }, "White around it.")
+        #expect(picture.largestRedness <= 4)
+    }
+    
     /// Red, green and blue of a picture.
     private struct Pixels {
         let width: Int
@@ -308,6 +342,11 @@ struct WitlyCreationHandlerTests {
         subscript(x: Int, y: Int) -> [Int] {
             let start = (y * width + x) * 4
             return bytes[start..<start + 3].map(Int.init)
+        }
+        
+        /// By how much a pixel is redder than it is green at most.
+        var largestRedness: Int {
+            stride(from: 0, to: bytes.count, by: 4).map { Int(bytes[$0]) - Int(bytes[$0 + 1]) }.max() ?? 0
         }
         
         /// By how much two pixels beside or below each other differ at most, in any of the three.
