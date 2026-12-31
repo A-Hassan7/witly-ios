@@ -308,13 +308,13 @@ struct WitlyMessageMenuTests {
         defer { window.isHidden = true }
         
         // SwiftUI tells of its buttons only if something asks for them.
-        let automation = try Automation()
+        let automation = try WitlyTestAutomation()
         defer { automation.end() }
         // The button can be found before the finger is watched, so it waits for both.
-        try await waitUntil { finger(watchedIn: window) != nil }
-        try await waitUntil { button(label, in: window) != nil }
-        let finger = try #require(finger(watchedIn: window))
-        let button = try #require(button(label, in: window))
+        try await waitUntil { window.watchedFinger != nil }
+        try await waitUntil { window.accessibleButton(label) != nil }
+        let finger = try #require(window.watchedFinger)
+        let button = try #require(window.accessibleButton(label))
         
         finger.touched(at: 400)
         finger.moved(to: 340)
@@ -646,40 +646,6 @@ struct WitlyMessageMenuTests {
     }
     
     // MARK: - Helpers
-    
-    /// Turns on what XCUITest turns on as well, so that SwiftUI tells of its buttons. Only Apple's own library can do that.
-    private struct Automation {
-        private let set: @convention(c) (Int32) -> Void
-        private let wasOn: Int32
-        
-        init() throws {
-            let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-            let library = try #require(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
-            let get = try unsafeBitCast(#require(dlsym(library, "_AXSAutomationEnabled")), to: (@convention(c) () -> Int32).self)
-            set = try unsafeBitCast(#require(dlsym(library, "_AXSSetAutomationEnabled")), to: (@convention(c) (Int32) -> Void).self)
-            wasOn = get()
-            set(1)
-        }
-        
-        func end() {
-            set(wasOn)
-        }
-    }
-    
-    private func finger(watchedIn window: UIWindow) -> WitlyFinger? {
-        window.gestureRecognizers?.lazy.compactMap { ($0 as? WitlyFingerMoveWatch.Recognizer)?.finger }.first
-    }
-    
-    /// The first one whose label starts so, as VoiceOver finds it.
-    private func button(_ label: String, in element: NSObject) -> NSObject? {
-        if element.accessibilityTraits.contains(.button), element.accessibilityLabel?.hasPrefix(label) == true {
-            return element
-        }
-        let count = element.accessibilityElementCount()
-        let elements = count == NSNotFound ? [] : (0..<count).compactMap { element.accessibilityElement(at: $0) as? NSObject }
-        let views = (element as? UIView)?.subviews ?? []
-        return (elements + views).lazy.compactMap { button(label, in: $0) }.first
-    }
     
     private var failedText: TextRoomTimelineItem {
         var item = text(id: .event(uniqueID: .init("failed"), eventOrTransactionID: .transactionID("failed")), isOutgoing: true)

@@ -103,7 +103,7 @@ struct WitlySignOutQuestion: View {
                         .foregroundStyle(WitlyTokens.danger)
                 }
                 VStack(spacing: 4) {
-                    Button(role: .destructive) {
+                    WitlySteadyButton(role: .destructive) {
                         context.send(viewAction: .confirmSignOut)
                     } label: {
                         if context.viewState.isSigningOut {
@@ -124,6 +124,7 @@ struct WitlySignOutQuestion: View {
             .padding(.horizontal, 22)
             .padding(.top, 28)
             .padding(.bottom, 8)
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)

@@ -85,49 +85,49 @@ struct SecureBackupLogoutConfirmationScreen: View {
         VStack(spacing: 16) {
             switch mode {
             case .confirmationOnly:
-                Button(L10n.actionRemove, role: .destructive) {
+                WitlySteadyButton(L10n.actionRemove, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
                 
-                Button(L10n.actionCancel) {
+                WitlySteadyButton(L10n.actionCancel) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .cancel)
                 }
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
-                Button(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
                 
-                Button(L10n.screenSignoutSaveRecoveryKeyActionCheck) {
+                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .checkRecoveryKey)
                 }
                 .buttonStyle(.compound(.secondary))
                 
-                Button(L10n.screenSignoutSaveRecoveryKeyActionGenerate) {
+                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .generateRecoveryKey)
                 }
                 .buttonStyle(.compound(.tertiary))
             case .noRecovery:
                 // WITLY SEAM (log-out question)
-                Button {
+                WitlySteadyButton { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .generateRecoveryKey)
                 } label: {
                     Label(L10n.bannerSetUpRecoverySubmit, icon: \.key)
                 }
                 .buttonStyle(.compound(.primary))
                 
-                Button(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) {
+                WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.tertiary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             case .waitingToStart, .backupOngoing, .offline:
-                Button(L10n.actionSignout, role: .destructive) {
+                WitlySteadyButton(L10n.actionSignout, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
