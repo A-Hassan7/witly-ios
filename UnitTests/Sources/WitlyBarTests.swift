@@ -1302,9 +1302,36 @@ struct WitlyCreditsVisitTests {
         app.assistant.actions.send(.showCredits)
         let page = try #require(app.you.stackCoordinators.last)
         app.assistant.actions.send(.showCredits)
-        try await waitUntil { app.you.stackCoordinators.last !== page }
+        // Longer than it waits for sheets, and before it opens a page in place of another.
+        try await Task.sleep(for: .seconds(2))
         #expect(app.tabs.selectedTab == .witlyYou)
         #expect(app.you.stackCoordinators.count == 1)
+        #expect(app.you.stackCoordinators.last === page)
+        
+        app.you.pop()
+        #expect(app.tabs.selectedTab == .witlyAsk)
+    }
+    
+    /// "See credits" in a sheet that the page of the credits shows by itself, such as "Your creations". The sheet only goes with that page,
+    /// and You shows its first page in between: in the place of another page the new one can stay empty.
+    @Test
+    func creditsAskedForInASheetOverThemOpenAMomentLater() async throws {
+        let app = App()
+        let window = try await app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .witlyAsk
+        app.assistant.actions.send(.showCredits)
+        try await waitUntil { app.you.stackCoordinators.count == 1 }
+        let page = try #require(app.you.stackCoordinators.last)
+        window.rootViewController?.present(UIViewController(), animated: false)
+        try await waitUntil { window.rootViewController?.presentedViewController != nil }
+        
+        app.assistant.actions.send(.showCredits)
+        try await waitUntil { app.you.stackCoordinators.isEmpty }
+        #expect(app.tabs.selectedTab == .witlyYou)
+        try await waitUntil { !app.you.stackCoordinators.isEmpty }
+        #expect(app.you.stackCoordinators.count == 1)
+        #expect(app.you.stackCoordinators.last !== page)
         
         app.you.pop()
         #expect(app.tabs.selectedTab == .witlyAsk)
@@ -1367,6 +1394,63 @@ struct WitlyCreditsVisitTests {
         app.you.pop()
         #expect(app.tabs.selectedTab == .search)
         #expect(app.searchStack?.stackCoordinators.last is RoomScreenCoordinator)
+    }
+}
+
+// MARK: - A page of You while another is open
+
+extension WitlyBarTests {
+    /// The page Account stays under it. In its place the new page once stayed empty.
+    @Test
+    func theRecoveryCodeOpensOnTopOfTheLogOut() async throws {
+        let app = App()
+        app.clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        app.tabs.selectedTab = .witlyYou
+        let account = BlankCoordinator()
+        app.you.push(account)
+        await app.flow.runLogoutFlow()
+        let button = try #require(app.root.alertInfo?.verticalButtons?.first)
+        #expect(button.title == "Get a recovery code")
+        button.action?()
+        
+        #expect(app.tabs.selectedTab == .witlyYou)
+        #expect(app.you.stackCoordinators.count == 2)
+        #expect(app.you.stackCoordinators.first === account)
+        #expect(app.you.stackCoordinators.last is SecureBackupScreenCoordinator)
+        
+        app.you.pop()
+        #expect(app.you.stackCoordinators.last === account)
+    }
+    
+    /// On an iPad a page of You can still be open behind another tab. You shows its first page before the new one opens.
+    @Test
+    func theRecoveryCodeNeverTakesThePlaceOfAnotherPage() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        app.tabs.selectedTab = .chats
+        
+        app.flow.handleAppRoute(.chatBackupSettings, animated: true)
+        #expect(app.tabs.selectedTab == .witlyYou)
+        #expect(app.you.stackCoordinators.isEmpty)
+        try await waitUntil { !app.you.stackCoordinators.isEmpty }
+        #expect(app.you.stackCoordinators.count == 1)
+        #expect(app.you.stackCoordinators.last is SecureBackupScreenCoordinator)
+    }
+    
+    /// While You waits to open a page, the user is faster.
+    @Test
+    func aPageThatWaitsDoesNotOpenOverAnother() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        app.flow.handleAppRoute(.chatBackupSettings, animated: true)
+        let page = BlankCoordinator()
+        app.you.push(page)
+        
+        try await Task.sleep(for: .seconds(1))
+        #expect(app.you.stackCoordinators.count == 1)
+        #expect(app.you.stackCoordinators.last === page)
     }
 }
 

@@ -126,6 +126,13 @@ struct WitlyOwnDevicesTests {
             flow.root.alertInfo?.verticalButtons?.first?.action?()
             #expect(flow.showsBackupSettings)
         }
+        // While the backup is off the page offers no code.
+        for backup in [SecureBackupKeyBackupState.unknown, .enabling, .disabling] {
+            let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(recoveryState: .disabled, keyBackupState: backup))
+            await flow.coordinator.runLogoutFlow()
+            #expect(flow.root.alertInfo?.message == Self.noCode)
+            #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"], "\(backup)")
+        }
         let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(keyBackupState: .unknown))
         await flow.coordinator.runLogoutFlow()
         #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)

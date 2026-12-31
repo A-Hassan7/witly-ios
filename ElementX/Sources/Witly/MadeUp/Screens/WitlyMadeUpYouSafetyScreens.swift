@@ -530,7 +530,7 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 }
 
 /// The app with You open. Log out on its page Account looks for unsent messages for as long as it ever does, and then asks.
-/// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code.
+/// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code. With `noBackup` the backup is off as well.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -543,8 +543,9 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
         clientProxy.isOnlyDeviceLeftReturnValue = .success(false)
-        guard ProcessInfo.witlySetting("WITLY_LOG_OUT") != "noCode" else {
-            clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        let setting = ProcessInfo.witlySetting("WITLY_LOG_OUT")
+        guard setting != "noCode", setting != "noBackup" else {
+            clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: setting == "noCode" ? .enabled : .unknown))
             return clientProxy
         }
         clientProxy.secureBackupController = SecureBackupControllerMock(.init())

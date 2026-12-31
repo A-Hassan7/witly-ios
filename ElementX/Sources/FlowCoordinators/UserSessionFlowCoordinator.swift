@@ -283,9 +283,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             witlyAssistantNavigator.dismissSheet(animated: false) // WITLY SEAM (assistant)
             if let witlyTabs { // WITLY SEAM (tabs)
                 witlyCloseAccountDeletion()
-                witlyTabs.showYou()
-                if appRoute != .settings {
-                    settingsFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+                witlyTabs.showYou { [weak self] in
+                    if appRoute != .settings {
+                        self?.settingsFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+                    }
                 }
             } else if ProcessInfo.processInfo.isiOSAppOnMac, flowParameters.windowManager.secondaryWindowsEnabled {
                 startSettingsFlow(detached: true)
@@ -671,8 +672,16 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard !witlyStaysOnDeletion else { return }
         witlyAssistantNavigator.dismissSheet(animated: false)
         witlyCloseAccountDeletion()
-        witlyTabs.visitYou()
-        settingsFlowCoordinator?.presentWitlyCredits { [weak witlyTabs] in witlyTabs?.visitEnded() }
+        witlyTabs.visitYou { [weak self, weak witlyTabs] in
+            self?.settingsFlowCoordinator?.presentWitlyCredits { witlyTabs?.visitEnded() }
+        }
+    }
+    
+    /// WITLY SEAM (logout-confirm): in You on top of the page Account, where the question before a log-out was, and Back leads there.
+    /// The route would start You over.
+    private func witlyShowRecovery() {
+        guard witlyTabs?.isYouInFront == true else { return handleAppRoute(.chatBackupSettings, animated: true) }
+        settingsFlowCoordinator?.handleAppRoute(.chatBackupSettings, animated: true)
     }
     
     /// WITLY SEAM (tabs): You has what Settings has, from the start and not as a sheet.
@@ -787,11 +796,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         let logOut: () -> Void = { [weak self] in self?.actionsSubject.send(.logout) }
-        // WITLY SEAM (logout-confirm): without a code, the page behind this button offers one.
+        // WITLY SEAM (logout-confirm): without a code, the page behind this button offers one, but only while the backup is on.
         // It stays "Settings" when there is a code that this device doesn't have, or when that isn't known.
-        let hasNoCode = secureBackupController.recoveryState.value == .disabled
-        let settings = AlertInfoButton(title: hasNoCode ? L10n.bannerSetUpRecoverySubmit : L10n.commonSettings) { [weak self] in
-            self?.handleAppRoute(.chatBackupSettings, animated: true)
+        let offersCode = secureBackupController.recoveryState.value == .disabled && secureBackupController.keyBackupState.value == .enabled
+        let settings = AlertInfoButton(title: offersCode ? L10n.bannerSetUpRecoverySubmit : L10n.commonSettings) { [weak self] in
+            self?.witlyShowRecovery()
         }
         
         // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.

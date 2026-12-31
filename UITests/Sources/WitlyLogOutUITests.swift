@@ -47,29 +47,65 @@ final class WitlyLogOutUITests: XCTestCase {
         for isDark in [false, true] {
             let appearance = isDark ? "dark" : "light"
             let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": "noCode"])
-            let account = app.buttons["witly-board-account"].firstMatch
-            XCTAssertTrue(account.waitForExistence(timeout: 20))
-            if account.frame.midY > app.frame.midY {
-                // Away from the bar at the bottom.
-                app.swipeUp()
-            }
-            account.tap()
-            let logOut = app.buttons["witly-account-logout"].firstMatch
-            XCTAssertTrue(logOut.waitForExistence(timeout: 10))
-            logOut.tap()
-            
-            let warning = app.alerts.firstMatch
-            XCTAssertTrue(warning.waitForExistence(timeout: 20))
+            let warning = openWarning(in: app)
             XCTAssertTrue(warning.buttons["Log out"].exists)
             XCTAssertTrue(warning.buttons["Cancel"].exists)
             XCTAssertFalse(warning.buttons["Settings"].exists)
             attach(app, "Warning-no-code-\(appearance)")
             
             warning.buttons["Get a recovery code"].firstMatch.tap()
-            XCTAssertTrue(app.staticTexts["Save your recovery code"].firstMatch.waitForExistence(timeout: 10))
-            XCTAssertTrue(app.buttons["Get my code"].firstMatch.exists)
+            let title = app.staticTexts["Save your recovery code"].firstMatch
+            // The page once stayed empty but for its title in the bar. The picture is there then too.
+            let isThere = title.waitForExistence(timeout: 10)
             attach(app, "Save-your-recovery-code-\(appearance)")
+            XCTAssertTrue(isThere, "The page is empty")
+            XCTAssertTrue(app.buttons["Get my code"].firstMatch.exists)
+            XCTAssertTrue(app.switches["Back up my chats"].firstMatch.exists)
+            checkBackLeadsToAccount(from: title, in: app)
         }
+    }
+    
+    /// Without a backup there is no code to get, so the button doesn't promise one.
+    func testWithoutABackupTheWarningSaysSettings() {
+        let app = launch("logOut", settings: ["WITLY_LOG_OUT": "noBackup"])
+        let warning = openWarning(in: app)
+        XCTAssertFalse(warning.buttons["Get a recovery code"].exists)
+        attach(app, "Warning-no-backup")
+        
+        warning.buttons["Settings"].firstMatch.tap()
+        let backup = app.switches["Back up my chats"].firstMatch
+        let isThere = backup.waitForExistence(timeout: 10)
+        attach(app, "No-backup")
+        XCTAssertTrue(isThere, "The page is empty")
+        XCTAssertFalse(app.buttons["Get my code"].firstMatch.exists)
+        checkBackLeadsToAccount(from: backup, in: app)
+    }
+    
+    // MARK: - Helpers
+    
+    /// The question of Log out on the page Account, with something to do before it.
+    private func openWarning(in app: XCUIApplication) -> XCUIElement {
+        let account = app.buttons["witly-board-account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 20))
+        if account.frame.midY > app.frame.midY {
+            // Away from the bar at the bottom.
+            app.swipeUp()
+        }
+        account.tap()
+        let logOut = app.buttons["witly-account-logout"].firstMatch
+        XCTAssertTrue(logOut.waitForExistence(timeout: 10))
+        logOut.tap()
+        
+        let warning = app.alerts.firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 20))
+        return warning
+    }
+    
+    /// - Parameter element: something on the page Recovery code.
+    private func checkBackLeadsToAccount(from element: XCUIElement, in app: XCUIApplication) {
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["witly-account-logout"].firstMatch.waitForExistence(timeout: 5), "Back leads to the page Account")
+        XCTAssertTrue(element.waitForNonExistence(timeout: 5))
     }
     
     private func launch(_ screen: String, isDark: Bool = false, settings: [String: String] = [:]) -> XCUIApplication {
