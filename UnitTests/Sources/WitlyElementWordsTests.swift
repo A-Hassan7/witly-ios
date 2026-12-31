@@ -75,12 +75,17 @@ struct WitlyElementWordsTests {
         #expect(L10n.commonImage != UntranslatedL10n.screenWitlyCreateKindImage)
     }
     
-    /// Nobody in Witly knows of an account provider. The other sentences with one show nowhere, or only on Element's own sign-in.
+    /// Nobody in Witly knows of an account provider. The two that are left show nowhere.
     @Test
-    func linkingADeviceNamesWitly() {
+    func signingInWithAQRCodeNamesNoAccountProvider() {
         let shown = element.merging(ours) { $1 }
-        #expect(shown["screen_link_new_device_error_not_supported_subtitle"] == "Witly doesn’t support signing into a new device with a QR code.")
-        let left = shown.filter { $0.key.hasPrefix("screen_link_new_device") && $0.value.localizedCaseInsensitiveContains("account provider") }
+        #expect(shown["screen_link_new_device_error_not_supported_subtitle"] == "You can’t sign in with a QR code. On the new device, sign in the usual way.")
+        #expect(shown["screen_qr_code_login_initial_state_subtitle"] == "This doesn’t work with every account.")
+        #expect(shown["screen_qr_code_login_verify_code_subtitle"] == "You may be asked for this code to confirm it’s you.")
+        #expect(shown["screen_qr_code_login_error_sliding_sync_not_supported_subtitle"] == "This account doesn’t work with %1$@.")
+        let left = shown.filter { key, text in
+            (key.hasPrefix("screen_link_new_device") || key.hasPrefix("screen_qr_code_login")) && text.localizedCaseInsensitiveContains("account provider")
+        }
         #expect(left.keys.sorted() == ["screen_link_new_device_error_app_not_supported_subtitle", "screen_link_new_device_wrong_number_subtitle"])
     }
     

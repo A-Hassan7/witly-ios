@@ -6,20 +6,23 @@
 import Foundation
 import WebKit
 
-/// Element's page for a call is a web page, and some of its errors show the address of the user's own server, with the ID in it, and a code
-/// such as `MISSING_MATRIX_RTC_TRANSPORT`. They say what to do instead. The page's own title stays, and the code goes to the log.
+/// Element's page for a call is a web page, and some of its errors show the address of the user's own server, with the ID in it, and a code.
+/// They get words of ours. The page's own title stays, and the code goes to the log.
 enum WitlyCallWords {
     static var userScript: WKUserScript {
-        WKUserScript(source: script(words: UntranslatedL10n.screenWitlyInboxActionFailed), injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        WKUserScript(source: script(notSupported: UntranslatedL10n.screenWitlyChatCallNotSupported, other: UntranslatedL10n.screenWitlyInboxActionFailed),
+                     injectionTime: .atDocumentEnd, forMainFrameOnly: true)
     }
     
     /// A paragraph with a code among other words is one of those errors. A name in a call that only looks like a code stands alone.
-    static func script(words: String) -> String {
-        // As JSON it is a literal of JavaScript, whatever is in it.
-        let words = (try? JSONEncoder().encode(words)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
-        return """
+    /// - Parameters:
+    ///   - notSupported: Under "Call is not supported": the server has no calls, so trying again doesn't help.
+    ///   - other: For every other error with a code.
+    static func script(notSupported: String, other: String) -> String {
+        """
         (function() {
-            const words = \(words);
+            const notSupported = \(literal(notSupported));
+            const other = \(literal(other));
             const code = /\\b[A-Z0-9]+(?:_[A-Z0-9]+)+\\b/;
             function replace() {
                 for (const paragraph of document.querySelectorAll('p')) {
@@ -27,7 +30,7 @@ enum WitlyCallWords {
                     const found = text.match(code);
                     if (found && found[0] !== text) {
                         console.error('The page shows an error: ' + found[0]);
-                        paragraph.textContent = words;
+                        paragraph.textContent = found[0] === 'MISSING_MATRIX_RTC_TRANSPORT' ? notSupported : other;
                     }
                 }
             }
@@ -35,5 +38,10 @@ enum WitlyCallWords {
             replace();
         })();
         """
+    }
+    
+    /// As JSON it is a literal of JavaScript, whatever is in it.
+    private static func literal(_ words: String) -> String {
+        (try? JSONEncoder().encode(words)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "\"\""
     }
 }

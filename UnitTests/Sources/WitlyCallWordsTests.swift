@@ -14,15 +14,15 @@ struct WitlyCallWordsTests {
     private static let error = "The server is not configured to work with Element Call. (Domain: hs-0.example.com, Error Code: MISSING_MATRIX_RTC_TRANSPORT)."
     
     @Test
-    func anErrorWithAnIDSaysWhatToDo() async throws {
+    func aServerWithoutCallsShowsNoID() async throws {
         let page = try await makePage("<h1>Call is not supported</h1><p>\(Self.error)</p><button>Close</button>")
         #expect(try await page.text("h1") == "Call is not supported")
-        #expect(try await page.text("p") == "That didn’t work. Try again.")
+        #expect(try await page.text("p") == "This call can’t be opened in Witly.")
         #expect(try await page.text("button") == "Close")
     }
     
     @Test
-    func alsoWhenItComesLater() async throws {
+    func anyOtherErrorSaysToTryAgain() async throws {
         let page = try await makePage("<div></div>")
         _ = try await page.evaluateJavaScript("document.querySelector('div').innerHTML = '<p>An error (<b>Error Code:</b> <code>OPEN_ID_ERROR</code>).</p>'; true")
         // The page is told of it right after.
