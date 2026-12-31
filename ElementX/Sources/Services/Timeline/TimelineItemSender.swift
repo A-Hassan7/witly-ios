@@ -24,8 +24,8 @@ nonisolated struct TimelineItemSender: Identifiable, Hashable {
          avatarURL: URL? = nil,
          status: UserStatus = .init()) {
         self.id = id
-        self.displayName = displayName
-        self.isDisplayNameAmbiguous = isDisplayNameAmbiguous
+        self.displayName = WitlyPersonName.modelName(displayName, of: id) // WITLY SEAM (person names)
+        self.isDisplayNameAmbiguous = false // WITLY SEAM (person names): no ID beside a name that two people have.
         self.avatarURL = avatarURL
         self.status = status
     }

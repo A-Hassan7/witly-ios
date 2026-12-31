@@ -36,8 +36,8 @@ struct RoomEventStringBuilderTests {
         let ambiguousMessageString = stringBuilder.buildAttributedString(for: makeMessageItem(senderID: "@charlie:matrix.org",
                                                                                               senderDisplayName: "Charlie",
                                                                                               senderDisplayNameAmbiguous: true))
-        #expect(ambiguousMessageString?.string == "Charlie (@charlie:matrix.org): Hello, World!",
-                "Messages from senders with ambiguous display names should include their user ID in the prefix.")
+        #expect(ambiguousMessageString?.string == "Charlie: Hello, World!",
+                "WITLY SEAM (person names): no ID beside a name that two people have.")
         
         let ownEmoteString = stringBuilder.buildAttributedString(for: makeMessageItem(senderID: ownUserID,
                                                                                       senderDisplayName: "Alice",

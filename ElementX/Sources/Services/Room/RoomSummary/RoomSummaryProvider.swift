@@ -420,7 +420,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                            id: roomInfo.id,
                            joinRequestType: joinRequestType,
                            isJoined: roomInfo.membership == .joined,
-                           name: roomInfo.displayName ?? roomInfo.id,
+                           name: roomInfo.witlyDisplayName ?? roomInfo.id, // WITLY SEAM (person names)
                            isDirect: roomInfo.isDirect,
                            isSpace: roomInfo.isSpace,
                            avatarURL: roomInfo.avatarUrl.flatMap(URL.init(string:)),

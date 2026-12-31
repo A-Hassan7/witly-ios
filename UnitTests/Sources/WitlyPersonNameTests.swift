@@ -1,0 +1,121 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import Foundation
+import MatrixRustSDK
+import Testing
+
+struct WitlyPersonNameTests {
+    private let hidden = "@whatsapp_lid-1002:made.up"
+    private let robin = "@whatsapp_447700900142:made.up"
+    
+    @Test("A person has a name or a number, but never an ID",
+          arguments: [("@instagram_1001:made.up", "Robin Vale", "Robin Vale"),
+                      // On Matrix the first part of the ID may be the name. From another app it is only the ID.
+                      ("@robin:made.up", "robin", "robin"),
+                      ("@robin:made.up", "@robin:made.up", nil),
+                      ("@robin:made.up", nil, nil),
+                      ("@instagram_1001:made.up", "instagram_1001", nil),
+                      ("@messenger_1001:made.up", "messenger_1001", nil),
+                      ("@slack_t1-u2:made.up", "slack_t1-u2", nil),
+                      ("@whatsapp_447700900142:made.up", "  ", "+44 7700 900142"),
+                      ("@whatsapp_447700900142:made.up", "", "+44 7700 900142"),
+                      ("@whatsapp_447700900142:made.up", nil, "+44 7700 900142"),
+                      ("@whatsapp_447700900142:made.up", "whatsapp_447700900142", "+44 7700 900142"),
+                      ("@whatsapp_447700900142:made.up", "+447700900142", "+44 7700 900142"),
+                      // WhatsApp hides the number: this is no number, and never shown.
+                      ("@whatsapp_lid-1002:made.up", nil, nil),
+                      ("@whatsapp_lid-1002:made.up", "", nil),
+                      ("@whatsapp_lid-1002:made.up", "whatsapp_lid-1002", nil),
+                      // It may show a part of the number.
+                      ("@whatsapp_lid-1002:made.up", "+4∙∙∙∙∙∙42", "+4∙∙∙∙∙∙42"),
+                      ("@instagram_17841400000:made.up", nil, nil),
+                      // What a bridge calls somebody without a name. On Matrix it is a name.
+                      ("@instagram_17841400000:made.up", "Unknown user", nil),
+                      ("@messenger_1001:made.up", " Unknown user ", nil),
+                      ("@robin:made.up", "Unknown user", "Unknown user"),
+                      ("@instagram_1001:made.up", "Unknown user 2", "Unknown user 2"),
+                      // What Witly calls them, when a name comes by again.
+                      ("@instagram_1001:made.up", "Unknown person", nil),
+                      ("@slack_t1-u2:made.up", "@slack_t1-u2:made.up", nil)] as [(String, String?, String?)])
+    func rule(id: String, name: String?, expected: String?) {
+        #expect(WitlyPersonName.known(name, of: id) == expected)
+        #expect(WitlyPersonName.shown(name, of: id) == expected ?? "Unknown person")
+        #expect(WitlyPersonName.shown(WitlyPersonName.shown(name, of: id), of: id) == expected ?? "Unknown person", "A second time changes nothing")
+    }
+    
+    @Test("A number is no name, also with a part of it hidden", arguments: [
+        ("Robin Vale", true), ("Robin 2", true), ("🙂", true), ("+44 7700 900142", false), ("+4∙∙∙∙∙∙42", false), ("4∙∙∙∙∙∙42", false),
+        ("07700 900142", false), ("Unknown person", false), ("", false), (nil, false)
+    ] as [(String?, Bool)])
+    func isName(name: String?, expected: Bool) {
+        #expect(WitlyPersonName.isName(name, of: hidden) == expected)
+    }
+    
+    // MARK: - Where names come in
+    
+    @Test("Element's models hold the name that is shown for people from other apps, and leave those on Matrix as they are")
+    func models() {
+        for (id, name, expected) in [(hidden, nil, "Unknown person"), (hidden, "whatsapp_lid-1002", "Unknown person"), (robin, nil, "+44 7700 900142"),
+                                     (robin, "Robin Vale", "Robin Vale"), ("@ines:made.up", nil, nil), ("@ines:made.up", "ines", "ines")] as [(String, String?, String?)] {
+            #expect(TimelineItemSender(id: id, displayName: name).displayName == expected)
+            #expect(TimelineItemSender(senderID: id, senderProfile: .pending).displayName == (id == "@ines:made.up" ? nil : WitlyPersonName.shown(nil, of: id)))
+            #expect(RoomMemberProxy(member: member(id, name)).displayName == expected)
+            #expect(UserProfile(rustRoomHero: .init(userId: id, displayName: name, avatarUrl: nil, status: nil, call: nil)).displayName == expected)
+        }
+        #expect(!UserProfile(userID: hidden).isVerified, "An ID that somebody typed isn't a person yet")
+    }
+    
+    @Test("Two people with the same name have no ID beside it")
+    func sameName() {
+        let sender = TimelineItemSender(id: robin, displayName: "Robin", isDisplayNameAmbiguous: true)
+        #expect(sender.disambiguatedDisplayName == "Robin")
+        #expect(!sender.isDisplayNameAmbiguous, "A bubble shows the ID by this")
+        #expect(RoomMemberProxy(member: member(robin, "Robin", isAmbiguous: true)).disambiguatedDisplayName == "Robin")
+    }
+    
+    @Test("Somebody who leaves is called by the same rule")
+    func memberWhoLeaves() {
+        let text = RoomStateEventStringBuilder(userID: "@me:made.up").buildString(for: .left, reason: nil, memberUserID: hidden, memberDisplayName: "whatsapp_lid-1002",
+                                                                                  sender: .init(id: hidden), isOutgoing: false)
+        #expect(text == L10n.stateEventRoomLeave("Unknown person"))
+    }
+    
+    // MARK: - Chats
+    
+    @Test("A chat with one person goes by that person, by the best name there is", arguments: [
+        (nil, nil, "Unknown person"), ("whatsapp_lid-1002", nil, "Unknown person"), ("", "", "Unknown person"),
+        ("whatsapp_lid-1002", "Robin Vale", "Robin Vale"), ("+447700900142", "Robin Vale", "Robin Vale"), ("+447700900142", nil, "+44 7700 900142"),
+        ("Robin from work", "Robin Vale", "Robin from work")
+    ] as [(String?, String?, String)])
+    func directChat(rawName: String?, personName: String?, expected: String) {
+        #expect(WitlyPersonName.chatName(rawName ?? "whatsapp_lid-1002", rawName: rawName, isDirect: true, people: [(hidden, personName)]) == expected)
+    }
+    
+    @Test("A group without a name of its own is called after its people, and the rest of the words stay")
+    func groupWithoutName() {
+        let longer = "@whatsapp_lid-10021:made.up"
+        let people = [(id: hidden, name: nil), (id: longer, name: nil), (id: robin, name: "+447700900142"), (id: "@ines:made.up", name: "Ines")] as [(id: String, name: String?)]
+        #expect(WitlyPersonName.chatName("+447700900142, Ines, whatsapp_lid-1002, whatsapp_lid-10021, and 3 others", rawName: nil, isDirect: false, people: people)
+            == "+44 7700 900142, Ines, Unknown person, Unknown person, and 3 others")
+        #expect(WitlyPersonName.chatName(", ", rawName: "", isDirect: false, people: [(hidden, ""), (longer, "")]) == "Unknown person, Unknown person")
+        #expect(WitlyPersonName.chatName("", rawName: nil, isDirect: false, people: [(hidden, "")]) == "Unknown person")
+    }
+    
+    @Test("A name that somebody chose for a group stays, and so does a chat on Matrix")
+    func chosenNames() {
+        #expect(WitlyPersonName.chatName("Flat 4", rawName: "Flat 4", isDirect: false, people: [(hidden, nil)]) == "Flat 4")
+        #expect(WitlyPersonName.chatName("ines", rawName: nil, isDirect: true, people: [("@ines:made.up", "ines")]) == "ines")
+        #expect(WitlyPersonName.chatName(nil, rawName: nil, isDirect: false, people: []) == nil)
+    }
+    
+    // MARK: - Helpers
+    
+    private func member(_ id: String, _ name: String?, isAmbiguous: Bool = false) -> RoomMember {
+        RoomMember(userId: id, displayName: name, avatarUrl: nil, status: nil, call: nil, membership: .join, isNameAmbiguous: isAmbiguous,
+                   powerLevel: .value(value: 0), isIgnored: false, suggestedRoleForPowerLevel: .user, membershipChangeReason: nil, isServiceMember: false)
+    }
+}

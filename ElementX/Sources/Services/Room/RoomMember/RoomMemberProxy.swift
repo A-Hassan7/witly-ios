@@ -21,15 +21,11 @@ final nonisolated class RoomMemberProxy: RoomMemberProxyProtocol {
     }
     
     var displayName: String? {
-        member.displayName
+        WitlyPersonName.modelName(member.displayName, of: userID) // WITLY SEAM (person names)
     }
     
     var disambiguatedDisplayName: String? {
-        guard let displayName else {
-            return nil
-        }
-        
-        return member.isNameAmbiguous ? "\(displayName) (\(userID))" : displayName
+        displayName // WITLY SEAM (person names): no ID beside a name that two people have.
     }
     
     var avatarURL: URL? {

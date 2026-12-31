@@ -41,6 +41,11 @@ nonisolated enum WitlyBridgeIdentity {
         isBridgeGhost(userID: userID) || isBridgeBot(userID: userID)
     }
     
+    /// True for everybody whose name comes from a bridge. Also for Messenger, which isn't in the lists above until it is switched on.
+    static func isFromAnotherApp(userID: String) -> Bool {
+        isBridgeIdentity(userID: userID) || hasPlaceholderName(userID)
+    }
+    
     /// True if any of `memberIDs` (a room's member list) is a recognised bridge identity — i.e.
     /// this room is managed by a mautrix bridge. Intended to be computed once per room (e.g. from
     /// the room's member list) rather than re-derived per timeline item.
@@ -58,9 +63,14 @@ nonisolated enum WitlyBridgeIdentity {
     /// The name, or nil if the bridge made it up. Somebody on Matrix may call themselves so, and then it is their name, as it is that
     /// of a chat whose own ID is given.
     static func knownName(_ name: String?, of userID: String) -> String? {
-        guard name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName, let localpart = localpart(of: userID),
-              placeholderLocalpartPrefixes.contains(where: { localpart.hasPrefix($0) }) else { return name }
+        guard name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName, hasPlaceholderName(userID) else { return name }
         return nil
+    }
+    
+    /// True if the person's bridge has a name for people without one.
+    private static func hasPlaceholderName(_ userID: String) -> Bool {
+        guard let localpart = localpart(of: userID) else { return false }
+        return placeholderLocalpartPrefixes.contains { localpart.hasPrefix($0) }
     }
     
     private static func localpart(of userID: String) -> Substring? {

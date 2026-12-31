@@ -322,7 +322,7 @@ extension WitlyMessageMenu {
     
     /// What VoiceOver says for the message: who wrote it and when as well, which the eye finds in the chat behind the menu.
     static func spokenQuote(of item: EventBasedTimelineItemProtocol) -> String {
-        let name = WitlyBlockedPeopleScreen.name(of: .init(userID: item.sender.id, displayName: item.sender.displayName))
+        let name = WitlyPersonName.known(item.sender.displayName, of: item.sender.id)
         return [name ?? (item.isOutgoing ? L10n.commonYou : UntranslatedL10n.screenWitlySettingsBlockedUnknown), item.witlyQuote, item.timestamp.formattedTime()]
             .joined(separator: ", ")
     }
