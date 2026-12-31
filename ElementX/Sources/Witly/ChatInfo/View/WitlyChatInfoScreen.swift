@@ -49,7 +49,7 @@ struct WitlyChatInfoScreen: View {
                 topic
                 quickButtons
                 openAppNote
-                WitlyChatPageFoot(text: WitlyFavouriteWords.onlyWitly)
+                WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyChatInfoOnlyWitly)
                 openAppRow
                 tiles
                 moreRows
@@ -209,7 +209,7 @@ struct WitlyChatInfoScreen: View {
     }
     
     private var favouriteButton: some View {
-        quickButton(context.isFavourite ? WitlyFavouriteWords.unfavourite : L10n.commonFavourite,
+        quickButton(context.isFavourite ? UntranslatedL10n.screenWitlyChatInfoUnfavourite : L10n.commonFavourite,
                     icon: context.isFavourite ? \.favouriteSolid : \.favourite, isOn: context.isFavourite) {
             context.isFavourite.toggle()
             context.send(viewAction: .toggleFavourite(isFavourite: context.isFavourite))

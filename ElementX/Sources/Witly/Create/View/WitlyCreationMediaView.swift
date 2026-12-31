@@ -67,7 +67,7 @@ struct WitlyCreationMediaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(creation.kind.medium == .image ? L10n.commonImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
+            .accessibilityLabel("\(creation.kind.medium == .image ? UntranslatedL10n.screenWitlyCreateKindImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
             .accessibilityHint(UntranslatedL10n.screenWitlyCreateFullScreen)
             .accessibilityAddTraits(.isButton)
         } else if hasFailed {

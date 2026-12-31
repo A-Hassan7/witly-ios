@@ -448,6 +448,7 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         
         let navigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = ReportRoomScreenCoordinator(parameters: .init(roomProxy: roomProxy,
+                                                                        clientProxy: userSession.clientProxy, // WITLY SEAM (report words)
                                                                         userIndicatorController: flowParameters.userIndicatorController))
         coordinator.actionsPublisher.sink { [weak self] action in
             guard let self else { return }

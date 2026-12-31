@@ -151,11 +151,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         
         setupInvitesSubscription()
         
-        userSettings.app.hasSeenNewSoundBannerPublisher
-            .sink { [weak self] hasSeenNewSoundBanner in
-                self?.state.shouldShowNewSoundBanner = !hasSeenNewSoundBanner
-            }
-            .store(in: &cancellables)
+        // WITLY SEAM (no-sound-banner): Element's notice about its new sounds never shows, so nothing sets `shouldShowNewSoundBanner`.
         
         availableSessionsPublisher
             .combineLatest(userSettings.app.hasSeenMultiAccountGestureBannerPublisher)

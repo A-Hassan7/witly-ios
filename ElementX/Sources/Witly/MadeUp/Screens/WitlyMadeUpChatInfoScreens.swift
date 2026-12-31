@@ -118,7 +118,7 @@ final class WitlyMadeUpChatSecurityOffScreen: WitlyMadeUpChatInfoOffScreen {
     }
 }
 
-/// Of a group of Witly's own, from no other app. So it also has "Access".
+/// Of a group of Witly's own, from no other app.
 final class WitlyMadeUpChatSecurityGroupScreen: WitlyMadeUpChatInfoGroupScreen {
     override class var name: String {
         "chatSecurityGroup"

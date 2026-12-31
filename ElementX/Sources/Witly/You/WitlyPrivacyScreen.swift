@@ -9,10 +9,8 @@ import SwiftUI
 /// Privacy and lock. The switches are those of `WitlyPrivacySecurityScreen` and `AnalyticsSettingsScreen`, through the same
 /// view models, and the rows lead to the same pages.
 struct WitlyPrivacyScreen: View {
-    @Environment(\.openURL) private var openURL
     let context: WitlyPrivacySecurityScreenViewModel.Context
     let analytics: AnalyticsSettingsScreenViewModel.Context
-    let analyticsURL: URL?
     let model: WitlyBoardModel
     let onOpen: (WitlySetting) -> Void
     
@@ -36,11 +34,6 @@ struct WitlyPrivacyScreen: View {
                     WitlyToggleRow(icon: .compound(\.chart), title: UntranslatedL10n.screenWitlyPrivacySecurityShareAnalytics,
                                    note: UntranslatedL10n.screenWitlyPrivacyAnalyticsNote,
                                    isOn: Binding { analytics.enableAnalytics } set: { _ in analytics.send(viewAction: .toggleAnalytics) })
-                    if let analyticsURL {
-                        WitlyBoardRow(icon: .compound(\.popOut), title: UntranslatedL10n.screenWitlyPrivacyAboutAnalytics, leads: false) {
-                            openURL(analyticsURL)
-                        }
-                    }
                 }
                 WitlyBoardRow(icon: .compound(\.info), title: L10n.commonPrivacyPolicy, leads: false) { isTestingNotePresented = true }
             }

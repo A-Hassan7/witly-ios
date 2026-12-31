@@ -28,10 +28,8 @@ struct WitlyAppSummary: Equatable {
     /// Where its row in the list leads.
     let rowTarget: Target
     
-    /// - Parameters:
-    ///   - opensReport: whether "Report a problem" can be opened from here.
-    ///   - reportsInSettings: whether that is in Settings instead. False where Witly can't take reports at all.
-    init(row: WitlyPlatformRow, isConnectable: Bool, opensReport: Bool = false, reportsInSettings: Bool = false) {
+    /// - Parameter opensReport: whether "Report a problem" can be opened from here. False where Witly can't take reports.
+    init(row: WitlyPlatformRow, isConnectable: Bool, opensReport: Bool = false) {
         let name = row.platform.name
         let presentation = WitlyPlatformPresentation(row: row, isConnectable: isConnectable)
         let status = row.removal == .idle || row.removal == .removed ? row.status : nil
@@ -61,11 +59,8 @@ struct WitlyAppSummary: Equatable {
             title = UntranslatedL10n.screenWitlyPlatformsUnfinished
             message = if !isBeyondRetry {
                 UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
-            } else if reportsInSettings, !opensReport {
-                // Also says where to report it.
-                presentation.note
             } else {
-                UntranslatedL10n.screenWitlyPlatformsFailed(name)
+                presentation.note
             }
         default:
             // Something is under way, or isn't known.
@@ -131,16 +126,13 @@ struct WitlyAppScreen: View {
     let context: WitlyPlatformsViewModelType.Context
     /// Nil where problems can't be reported.
     var onReport: (() -> Void)?
-    /// Whether Settings has "Report a problem", and this page, over the inbox, doesn't.
-    var reportsInSettings = false
     
     private var row: WitlyPlatformRow {
         context.viewState.rows.first { $0.platform == platform } ?? WitlyPlatformRow(platform: platform)
     }
     
     var body: some View {
-        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform),
-                                      opensReport: onReport != nil, reportsInSettings: reportsInSettings)
+        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform), opensReport: onReport != nil)
         WitlyPage(title: platform.name) {
             WitlyPageHero(title: summary.title, message: summary.message) {
                 WitlyAppLogo(platform: platform.identity, size: 72)

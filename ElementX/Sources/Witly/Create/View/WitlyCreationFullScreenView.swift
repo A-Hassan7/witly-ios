@@ -29,7 +29,7 @@ struct WitlyCreationFullScreenView: View {
                     WitlyZoomableImage(image: image)
                         .ignoresSafeArea()
                         .accessibilityElement()
-                        .accessibilityLabel("\(L10n.commonImage), \(creation.prompt ?? "")")
+                        .accessibilityLabel("\(UntranslatedL10n.screenWitlyCreateKindImage), \(creation.prompt ?? "")")
                         .accessibilityAddTraits(.isImage)
                 } else {
                     Image(uiImage: image)

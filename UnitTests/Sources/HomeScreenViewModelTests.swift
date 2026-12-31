@@ -380,18 +380,13 @@ final class HomeScreenViewModelTests {
         try await deferredAction.fulfill()
     }
     
-    @Test("The new sound banner shows until it's dismissed")
+    @Test("The new sound banner never shows in Witly")
     func newSoundBanner() {
         userSettings.app.hasSeenNewSoundBanner = false
         
         setupViewModel()
-        #expect(context.viewState.shouldShowBanner)
-        #expect(context.viewState.shouldShowNewSoundBanner)
-        
-        context.send(viewAction: .dismissNewSoundBanner)
         #expect(!context.viewState.shouldShowBanner)
         #expect(!context.viewState.shouldShowNewSoundBanner)
-        #expect(userSettings.app.hasSeenNewSoundBanner)
     }
     
     @Test("The multi-account gesture banner shows with several accounts until it's dismissed")

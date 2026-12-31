@@ -51,9 +51,13 @@ struct StartChatScreen: View {
     @ViewBuilder
     private var mainContent: some View {
         createRoomSection
-        roomDirectorySearch
+        if context.viewState.witlyOffersPublicRooms { // WITLY SEAM (no public rooms)
+            roomDirectorySearch
+        }
         inviteFriendsSection
-        joinRoomByAddressSection
+        if context.viewState.witlyOffersPublicRooms { // WITLY SEAM (no public rooms)
+            joinRoomByAddressSection
+        }
         usersSection
     }
     

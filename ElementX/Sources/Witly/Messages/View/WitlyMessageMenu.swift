@@ -88,7 +88,8 @@ struct WitlyMessageMenu: View {
     
     private func content(at date: Date) -> some View {
         let left = editLimit?.left(sentAt: item.timestamp, now: date, editCount: item.properties.isEdited ? editCount : 0)
-        let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: editLimit == nil || left != nil)
+        let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: editLimit == nil || left != nil,
+                                        canDelete: WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date))
         return VStack(alignment: .leading, spacing: WitlyTokens.Space.betweenGroups) {
             if !actions.reactions.isEmpty {
                 reactionButtons

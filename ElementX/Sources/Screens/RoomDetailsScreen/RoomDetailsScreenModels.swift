@@ -146,6 +146,7 @@ struct RoomDetailsScreenViewStateBindings {
         }
         
         let action: Action
+        var witlyMessage = UntranslatedL10n.screenWitlyBlockMessage // WITLY SEAM (block words)
         let cancelTitle = L10n.actionCancel
         
         var title: String {
@@ -164,7 +165,7 @@ struct RoomDetailsScreenViewStateBindings {
         
         var description: String {
             switch action {
-            case .ignore: return L10n.screenDmDetailsBlockAlertDescription
+            case .ignore: return witlyMessage
             case .unignore: return L10n.screenDmDetailsUnblockAlertDescription
             }
         }

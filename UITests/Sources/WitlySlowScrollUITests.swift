@@ -104,7 +104,7 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     /// It isn't in a sheet, but a finger that rests there opens the details.
     func testPhotosAndFilesFromAPhoto() {
-        checkSlowScroll("chatMedia", from: "Image")
+        checkSlowScroll("chatMedia", from: "Photo")
     }
     
     func testPhotosAndFilesFromAFile() {
@@ -112,7 +112,7 @@ final class WitlySlowScrollUITests: XCTestCase {
     }
     
     func testPhotosAndFilesTap() {
-        checkTap("chatMedia", on: "Image")
+        checkTap("chatMedia", on: "Photo")
         checkTap("chatFiles", on: lastFile, start: .end)
     }
     

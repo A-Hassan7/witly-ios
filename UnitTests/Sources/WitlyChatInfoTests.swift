@@ -201,14 +201,13 @@ struct WitlyChatInfoTests {
         #expect(state.witlyTopic == nil)
     }
     
-    @Test("The words around Favourite have the spelling of Element's own", arguments: ["en", "en-US"])
+    @Test("Favourite has the British spelling on every phone in English", arguments: ["en", "en-US"])
     func favouriteWords(language: String) {
         Bundle.overrideLocalizations = [language]
         defer { Bundle.overrideLocalizations = nil }
-        let word = language == "en-US" ? "Favorite" : "Favourite"
-        #expect(L10n.commonFavourite == word)
-        #expect(WitlyFavouriteWords.unfavourite == "Un\(word.lowercased())")
-        #expect(WitlyFavouriteWords.onlyWitly == "Mute and \(word.lowercased()) only change Witly.")
+        #expect(L10n.commonFavourite == "Favourite")
+        #expect(UntranslatedL10n.screenWitlyChatInfoUnfavourite == "Unfavourite")
+        #expect(UntranslatedL10n.screenWitlyChatInfoOnlyWitly == "Mute and favourite only change Witly.")
     }
     
     @Test
