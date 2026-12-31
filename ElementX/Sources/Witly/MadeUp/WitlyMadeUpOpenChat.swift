@@ -76,6 +76,11 @@ final class WitlyMadeUpOpenChat {
         }
     }
     
+    /// As a tap on what stands in place of the time of a message, such as "Edit not sent".
+    func tapSendInfo(of itemID: TimelineItemIdentifier) {
+        timeline.context.send(viewAction: .itemSendInfoTapped(itemID: itemID))
+    }
+    
     /// With the card, returns once the message field is there.
     func waitUntilOpen() async {
         while suggestions.ideaCard?.fieldHeight == 0, !Task.isCancelled {

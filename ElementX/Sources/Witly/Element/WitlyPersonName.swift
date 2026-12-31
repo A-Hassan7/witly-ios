@@ -94,3 +94,12 @@ nonisolated extension RoomInfo {
         WitlyPersonName.chatName(displayName, rawName: rawName, isDirect: isDirect, people: heroes.map { ($0.userId, $0.displayName) })
     }
 }
+
+nonisolated extension TimelineItemSender {
+    /// In a chat from another app nobody has an ID beside the name, not even the user, who is on Matrix like the people whose ID says
+    /// nothing about an app. In any other chat the ID stays where two people have the same name.
+    func witlyNamed(in platform: WitlyPlatformIdentity) -> TimelineItemSender {
+        guard isDisplayNameAmbiguous, platform != .unknown else { return self }
+        return .init(id: id, displayName: displayName, avatarURL: avatarURL, status: status)
+    }
+}

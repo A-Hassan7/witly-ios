@@ -82,6 +82,44 @@ struct WitlyPersonNameTests {
         #expect(RoomMemberProxy(member: member(id, "Robin")).disambiguatedDisplayName == "Robin")
     }
     
+    @Test("In a chat from another app nobody has an ID beside the name, not even the user or somebody on Matrix",
+          arguments: [(WitlyPlatformIdentity.whatsapp, "Tess"), (.instagram, "Tess"), (.slack, "Tess"), (.unknown, "Tess (@tess:example.com)")])
+    func sameNameInAChat(platform: WitlyPlatformIdentity, shown: String) throws {
+        let profile = ProfileDetails.ready(displayName: "Tess", displayNameAmbiguous: true, avatarUrl: nil, status: nil, call: nil)
+        let message = MessageContent(msgType: .text(content: .init(body: "hi", formatted: nil)), body: "hi", isEdited: false, mentions: nil)
+        func event(_ content: TimelineItemContent, isOwn: Bool = false) -> TimelineItemProxy {
+            .event(.init(item: .init(configuration: .init(eventID: "$1", sender: "@tess:example.com", senderProfile: profile, isOwn: isOwn, content: content)),
+                         uniqueID: .init("1")))
+        }
+        let quoted = SentReply(.ready(content: .msgLike(content: .init(kind: .message(content: message), inReplyTo: nil, threadRoot: nil, threadSummary: nil)),
+                                      sender: "@tess:example.com", senderProfile: profile, timestamp: 0, eventOrTransactionId: .eventId(eventId: "$0")))
+        let reply = TimelineItemContent.msgLike(content: .init(kind: .message(content: message), inReplyTo: quoted, threadRoot: nil, threadSummary: nil))
+        
+        for isOwn in [false, true] {
+            let row = try #require(WitlyMadeUp.rows(of: [event(reply, isOwn: isOwn)], in: platform).first as? TextRoomTimelineItem)
+            #expect(row.sender.disambiguatedDisplayName == shown)
+            #expect(row.sender.isDisplayNameAmbiguous == (platform == .unknown), "A bubble shows the ID by this")
+            guard case .loaded(let sender, _, _) = row.properties.replyDetails else {
+                Issue.record("The quote is there")
+                return
+            }
+            #expect(sender.disambiguatedDisplayName == shown)
+        }
+        
+        // The lines in the inbox, in the list of threads and of a pinned message.
+        let sender = TimelineItemSender(senderID: "@tess:example.com", senderProfile: profile)
+        let builder = RoomEventStringBuilder.pinnedEventStringBuilder(userID: "@me:example.com", permalinkBuilder: .mock)
+            .witlyPreviewBuilder(isDirect: false, platform: platform)
+        let renamed = TimelineItemContent.state(stateKey: "", content: .roomName(name: "Flat 4"))
+        #expect(builder.buildAttributedString(for: renamed, sender: sender, isOutgoing: false)?.string == L10n.stateEventRoomNameChanged(shown, "Flat 4"))
+        
+        // What a search finds.
+        var room = WitlyMadeUp.chats[0].summary
+        room.platform = platform
+        let result = SearchServiceResult(roomID: room.id, eventID: "$1", sender: sender, content: .message(.text(.init(body: "hi"))), timestamp: .mock)
+        #expect(SearchScreenMessage(result, roomSummary: room, isOutgoing: false).senderName == shown)
+    }
+    
     @Test("Somebody who leaves is called by the same rule")
     func memberWhoLeaves() {
         let text = RoomStateEventStringBuilder(userID: "@me:made.up").buildString(for: .left, reason: nil, memberUserID: hidden, memberDisplayName: "whatsapp_lid-1002",
@@ -122,5 +160,27 @@ struct WitlyPersonNameTests {
     private func member(_ id: String, _ name: String?, isAmbiguous: Bool = false) -> RoomMember {
         RoomMember(userId: id, displayName: name, avatarUrl: nil, status: nil, call: nil, membership: .join, isNameAmbiguous: isAmbiguous,
                    powerLevel: .value(value: 0), isIgnored: false, suggestedRoleForPowerLevel: .user, membershipChangeReason: nil, isServiceMember: false)
+    }
+}
+
+/// What a made-up message quotes.
+private final nonisolated class SentReply: InReplyToDetails, @unchecked Sendable {
+    private let quoted: EmbeddedEventDetails
+    
+    init(_ quoted: EmbeddedEventDetails) {
+        self.quoted = quoted
+        super.init(noHandle: .init())
+    }
+    
+    required init(unsafeFromHandle handle: UInt64) {
+        fatalError("Only for made-up events")
+    }
+    
+    override func eventId() -> String {
+        "$0"
+    }
+    
+    override func event() -> EmbeddedEventDetails {
+        quoted
     }
 }
