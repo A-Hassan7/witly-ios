@@ -13,6 +13,9 @@ nonisolated enum WitlyDevOnly {
     /// Developer options, and the seven taps on the version that show them. In a debug build of the normal app with
     /// `WITLY_DEVELOPER_OPTIONS=1`.
     static let showsDeveloperOptions = isOn("WITLY_DEVELOPER_OPTIONS")
+    /// The rows for a privacy policy and terms, until Witly has its own to show. In a debug build of the normal app with
+    /// `WITLY_POLICIES=1`.
+    static let showsPolicies = isOn("WITLY_POLICIES")
     
     private static func isOn(_ variable: String) -> Bool {
         #if WITLY_DEV

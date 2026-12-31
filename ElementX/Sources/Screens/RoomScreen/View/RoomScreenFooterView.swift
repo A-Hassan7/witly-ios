@@ -117,35 +117,25 @@ struct RoomScreenFooterView: View {
     
     private func pinViolationDescriptionWithLearnMoreLink(displayName: String?, userID: String, url: URL) -> AttributedString {
         let userIDPlaceholder = "{mxid}"
-        let linkPlaceholder = "{link}"
         let displayName = displayName ?? fallbackDisplayName(userID)
-        var description = AttributedString(L10n.cryptoIdentityChangePinViolationNew(displayName, userIDPlaceholder, linkPlaceholder))
+        // WITLY SEAM (no Element links)
+        var description = AttributedString(WitlyWithoutLink.sentence { L10n.cryptoIdentityChangePinViolationNew(displayName, userIDPlaceholder, $0) })
         
         var userIDString = AttributedString(L10n.cryptoIdentityChangePinViolationNewUserId(userID))
         userIDString.bold()
         description.replace(userIDPlaceholder, with: userIDString)
-        
-        var linkString = AttributedString(L10n.actionLearnMore)
-        linkString.link = url
-        linkString.bold()
-        description.replace(linkPlaceholder, with: linkString)
         return description
     }
     
     private func verificationViolationDescriptionWithLearnMoreLink(displayName: String?, userID: String, url: URL) -> AttributedString {
         let userIDPlaceholder = "{mxid}"
-        let linkPlaceholder = "{link}"
         let displayName = displayName ?? fallbackDisplayName(userID)
-        var description = AttributedString(L10n.cryptoIdentityChangeVerificationViolationNew(displayName, userIDPlaceholder, linkPlaceholder))
+        // WITLY SEAM (no Element links)
+        var description = AttributedString(WitlyWithoutLink.sentence { L10n.cryptoIdentityChangeVerificationViolationNew(displayName, userIDPlaceholder, $0) })
         
         var userIDString = AttributedString(L10n.cryptoIdentityChangePinViolationNewUserId(userID))
         userIDString.bold()
         description.replace(userIDPlaceholder, with: userIDString)
-        
-        var linkString = AttributedString(L10n.actionLearnMore)
-        linkString.link = url
-        linkString.bold()
-        description.replace(linkPlaceholder, with: linkString)
         return description
     }
     

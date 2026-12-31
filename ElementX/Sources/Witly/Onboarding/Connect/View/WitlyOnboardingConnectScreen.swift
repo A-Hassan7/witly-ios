@@ -31,8 +31,8 @@ struct WitlyOnboardingConnectScreen: View {
                 instagramVerification(prompt)
             case .instagramWaiting(let wait):
                 instagramWaiting(wait)
-            case .instagramWebChallenge:
-                instagramWebChallenge
+            case .instagramWebChallenge(let challenge):
+                instagramWebChallenge(challenge)
             case .slackEmail:
                 slackEmail
             case .slackEmailCode:
@@ -248,7 +248,6 @@ struct WitlyOnboardingConnectScreen: View {
                         .foregroundColor(.compound.textSecondary)
                         .multilineTextAlignment(.center)
                     
-                    whatsAppTutorialPlaceholder
                     whatsAppStepsSummary
                     
                     if context.viewState.phase == .preparing {
@@ -268,29 +267,10 @@ struct WitlyOnboardingConnectScreen: View {
         }
     }
     
-    private var whatsAppTutorialPlaceholder: some View {
-        VStack(spacing: 6) {
-            Text("How connecting WhatsApp works")
-                .font(.compound.bodyXSSemibold)
-                .foregroundColor(.compound.textSecondary)
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color.compound.bgSubtleSecondaryLevel0)
-                .frame(height: 140)
-                .overlay {
-                    VStack(spacing: 6) {
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.compound.iconAccentTertiary)
-                        Text("Tutorial preview")
-                            .font(.compound.bodyXS)
-                            .foregroundColor(.compound.textSecondary)
-                    }
-                }
-        }
-    }
-    
     private var whatsAppStepsSummary: some View {
         VStack(alignment: .leading, spacing: 6) {
+            Text("How connecting WhatsApp works")
+                .font(.compound.bodyXSSemibold)
             Text("1. Open WhatsApp")
             Text("2. Go to Linked Devices")
             Text("3. Enter the code we give you")
@@ -554,7 +534,7 @@ struct WitlyOnboardingConnectScreen: View {
         }
     }
     
-    private var instagramWebChallenge: some View {
+    private func instagramWebChallenge(_ challenge: WitlyWebChallenge) -> some View {
         FullscreenDialog {
             VStack(spacing: 16) {
                 instagramMark(size: 44)
@@ -563,7 +543,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text("Instagram wants to check it’s you. What you type in the window that opens goes straight to Instagram. From this check, Witly only gets the sign-in that connects your chats.")
+                Text(challenge.kind.explanation)
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
                     .multilineTextAlignment(.center)
@@ -575,7 +555,7 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button(context.viewState.isLoading ? "Just a sec…" : "Reopen verification") {
+                Button(context.viewState.isLoading ? "Just a sec…" : "Open the check again") {
                     context.send(viewAction: .reopenWebChallenge)
                 }
                 .buttonStyle(.compound(.primary))

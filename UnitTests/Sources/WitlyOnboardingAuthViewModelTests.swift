@@ -9,7 +9,7 @@ import Testing
 import UIKit
 
 /// Covers the sign-up chooser's routing (mode transitions, back navigation) and its honest gating of
-/// Apple/Microsoft while their corresponding `WitlyConfig` capability flags are off. Apple is enabled
+/// Apple while its `WitlyConfig` capability flag is off. Apple is enabled
 /// in this build, so its disabled-path tests turn the flag off themselves. None of these tests
 /// perform real network calls: every path exercised here returns from a capability `guard` or a pure
 /// state transition before any `Task` touching `SupabaseAuthService`/`SupabaseOAuthPresenter` would run.
@@ -35,13 +35,6 @@ struct WitlyOnboardingAuthViewModelTests {
         #expect(viewModel.state.mode == .mobileNumber)
     }
     
-    @Test
-    func tappedUnsupportedProviderShowsExplanationWithoutAuthenticating() {
-        let viewModel = makeViewModel()
-        viewModel.process(viewAction: .tappedUnsupportedProvider(.passkey))
-        #expect(viewModel.state.mode == .unsupportedProvider(.passkey))
-    }
-    
     // MARK: - Back navigation (each mode returns to exactly where it came from)
     
     @Test
@@ -63,7 +56,7 @@ struct WitlyOnboardingAuthViewModelTests {
     @Test
     func goBackFromUnsupportedProviderReturnsToChooser() {
         let viewModel = makeViewModel()
-        viewModel.process(viewAction: .tappedUnsupportedProvider(.apple))
+        viewModel.state.mode = .unsupportedProvider(.apple)
         viewModel.process(viewAction: .goBack)
         #expect(viewModel.state.mode == .chooser)
     }
@@ -86,7 +79,7 @@ struct WitlyOnboardingAuthViewModelTests {
         #expect(viewModel.state.mode == .mobileNumber)
     }
     
-    // MARK: - Disabled provider status (Apple/Microsoft capability flag off)
+    // MARK: - Disabled provider status (Apple's capability flag off)
     
     @Test
     func continueWithAppleRoutesToUnsupportedWhenCapabilityDisabled() {
@@ -99,18 +92,8 @@ struct WitlyOnboardingAuthViewModelTests {
     }
     
     @Test
-    func continueWithMicrosoftRoutesToUnsupportedWhenCapabilityDisabled() {
-        let viewModel = makeViewModel()
-        #expect(viewModel.state.capabilities.isMicrosoftSignInEnabled == false)
-        
-        viewModel.process(viewAction: .continueWithMicrosoft)
-        
-        #expect(viewModel.state.mode == .unsupportedProvider(.microsoft))
-    }
-    
-    @Test
     func disabledProvidersNeverRouteToGoogle() {
-        // Regression guard: an unsupported Apple/Microsoft tap must never fall back to `.chooser`
+        // Regression guard: an unsupported Apple tap must never fall back to `.chooser`
         // staying put (which would look like a silent no-op) nor to any Google-shaped mode — it
         // always lands on its own honest explanation.
         let viewModel = makeViewModel()
