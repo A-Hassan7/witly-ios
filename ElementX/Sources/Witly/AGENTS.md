@@ -886,6 +886,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 - Movements work, except `Animation.elementDefault`, which Element turns off in its UI test mode.
 - Light or dark: `xcrun simctl ui <simulator> appearance dark`.
 - Another mascot or colour, on every screen: `SIMCTL_CHILD_WITLY_MASCOT=mochi1` (`dubB`, `bloom`, `dub1`, `mochi1`) and `SIMCTL_CHILD_WITLY_COLOUR=blue` (`coral`, `violet`, `blue`, `mint`). With `SIMCTL_CHILD_WITLY_LOOK=1` Element's screens and Compound's parts take the colour too.
+- `WITLY_DARK=1` shows any of them dark and `WITLY_DARK=0` light, whatever the simulator is set to. Use it for pictures in a UI test: `XCUIDevice.shared.appearance` didn't switch on every Mac, and the test passed all the same.
 - In a simulator the same names also work as launch arguments (`UI_TESTS_SCREEN=witlyMadeUp WITLY_SCREEN=chat`), for one that takes no environment. They count only when `UI_TESTS_SCREEN=witlyMadeUp` is among them, so they can't change the app of somebody who is signed in. To read a switch, use `WitlyRedesign.isOn` or, inside `#if DEBUG`, `ProcessInfo.witlySetting`. The second doesn't exist in a release build, so a use of it outside breaks that build.
 - A preview that uses this data must not be a `TestablePreview`: the generated list of those is in release builds too, and this data isn't.
 

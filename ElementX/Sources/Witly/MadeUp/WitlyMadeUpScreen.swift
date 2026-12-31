@@ -69,6 +69,14 @@ class WitlyMadeUpScreen {
         return screen.start(in: context)
     }
     
+    /// With `WITLY_DARK=1` the screen is dark and with `WITLY_DARK=0` light, whatever the simulator is set to.
+    static func setAppearance(of windows: [UIWindow]) {
+        guard ProcessInfo.showsWitlyMadeUp, let isDark = ProcessInfo.witlySetting("WITLY_DARK") else { return }
+        for window in windows {
+            window.overrideUserInterfaceStyle = isDark == "1" ? .dark : .light
+        }
+    }
+    
     private static func isScreen(_ candidate: AnyClass) -> Bool {
         var next: AnyClass? = class_getSuperclass(candidate)
         while let current = next {
