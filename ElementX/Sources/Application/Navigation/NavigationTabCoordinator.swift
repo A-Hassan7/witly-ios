@@ -130,6 +130,15 @@ import SwiftUI
         }
     }
     
+    /// WITLY SEAM (bar): the selected tab for the bar, which sets it on every tap, also on the tab that is selected.
+    var witlyBarSelection: Tag? {
+        get { selectedTab }
+        set {
+            tabModules.first { $0.details.tag == newValue }?.details.witly?.onTap?()
+            selectedTab = newValue
+        }
+    }
+    
     /// The tab that was selected before the current one, used to return to it (e.g. cancelling search).
     private(set) var previousTab: Tag?
     
@@ -324,7 +333,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
     }
     
     var tabViewLayout: some View {
-        TabView(selection: $navigationTabCoordinator.selectedTab) {
+        TabView(selection: $navigationTabCoordinator.witlyBarSelection) { // WITLY SEAM (bar)
             ForEach(navigationTabCoordinator.tabModules) { module in
                 Tab(value: module.details.tag, role: module.details.isSearch ? .search : nil) {
                     module.coordinator?.toPresentable()
