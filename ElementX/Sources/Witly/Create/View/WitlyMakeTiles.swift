@@ -36,8 +36,9 @@ struct WitlyMakeTiles: View {
     
     @ViewBuilder
     private var tiles: some View {
-        ForEach(ideas) { idea in
-            tile(idea.caption, isSelected: isChosen(idea)) { onChoose(idea) } picture: {
+        // By place, so that one that takes the place of another fades in there, and VoiceOver stays on it.
+        ForEach(Array(ideas.enumerated()), id: \.offset) { _, idea in
+            tile(idea.caption, pictureID: idea.id, isSelected: isChosen(idea)) { onChoose(idea) } picture: {
                 switch idea {
                 case .witly(let idea):
                     WitlyTokens.Make.grounds[idea.place % WitlyTokens.Make.grounds.count]
@@ -48,7 +49,7 @@ struct WitlyMakeTiles: View {
             }
         }
         if let onPopular {
-            tile(UntranslatedL10n.screenWitlyCreateSheetPopularShort, action: onPopular) {
+            tile(UntranslatedL10n.screenWitlyCreateSheetPopularShort, pictureID: "popular", action: onPopular) {
                 drawing(Asset.witlyPrintCup, saturation: 0.42)
             }
             .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetPopular)
@@ -60,13 +61,14 @@ struct WitlyMakeTiles: View {
         !(dynamicTypeSize.isAccessibilitySize && room.isShort)
     }
     
-    private func tile(_ caption: String, isSelected: Bool = false, action: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
+    private func tile(_ caption: String, pictureID: String, isSelected: Bool = false, action: @escaping () -> Void,
+                      @ViewBuilder picture: () -> some View) -> some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 8))
         return WitlySteadyButton(action: action) {
             layout {
                 if showsPictures {
-                    picture()
+                    ZStack { picture().id(pictureID).transition(.opacity) }
                         .frame(width: isLarge ? 104 : nil, height: room.isShort ? 64 : 86)
                         .frame(maxWidth: isLarge ? nil : .infinity)
                         .clipShape(.rect(cornerRadius: 16))
@@ -80,6 +82,7 @@ struct WitlyMakeTiles: View {
                         .accessibilityHidden(true)
                 }
                 Text(caption)
+                    .contentTransition(.opacity)
                     .font((room.isNarrow ? WitlyTokens.Fonts.smallest : WitlyTokens.Fonts.note).weight(.medium))
                     .foregroundStyle(WitlyTokens.ink)
                     .underline(isSelected && !showsPictures)

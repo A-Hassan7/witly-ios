@@ -120,8 +120,8 @@ final class WitlyIdeaCard {
     private(set) var isFieldFocused = false
     /// Whether the row under the card has "Make". Only with the Make sheet: today's tool has no field for the words of a meme.
     var offersMaking = WitlyRedesign.showsMakeSheet
-    /// Whether ideas for pictures peek out beside the card. The row has their place now, so they show only on made-up data, and the server
-    /// isn't asked for any.
+    /// Whether ideas for pictures peek out beside the card. The row has their place now, so there they show only on made-up data. The server is
+    /// still asked for them, for the Make sheet.
     var showsStickers = WitlyIdeaCard.newCardsShowStickers
     /// Changed only by the made-up app with stickers, which can't reach the card of its chat.
     static var newCardsShowStickers = false

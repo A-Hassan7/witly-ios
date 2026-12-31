@@ -857,7 +857,26 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         return kinds.filter { kind in known.contains { $0.id == kind } }
     }
     
-    /// Opens the Make sheet, empty. Nothing is made or charged before Make there.
+    /// Witly's ideas for the Make sheet, the best first. Unlike `peekingIdeas` they are there without the card too, as the sheet is also opened
+    /// from a menu. They stay and go with the replies of their round.
+    var ideasToMake: [WitlyIdea] {
+        guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, !ideaCard.isDone, !isRoundOver, !isOff else { return [] }
+        return state.ideas.filter { canBeMade($0) }
+    }
+    
+    /// What the Make sheet is filled in with for this kind. Nil if Witly has no such idea for this chat.
+    func ideaToFillIn(for kind: WitlyCreationKind) -> WitlyIdea? {
+        ideasToMake.first { $0.format.kind == kind }
+    }
+    
+    func canBeMade(_ idea: WitlyIdea) -> Bool {
+        // Without one it is for a popular meme or GIF, and those show nowhere.
+        guard let kind = idea.format.kind else { return false }
+        // Not one of a kind that the server is known not to make now.
+        return assistant.creations.makeKinds?.contains { $0.id == kind } ?? true
+    }
+    
+    /// Opens the Make sheet, filled in with an idea for that kind if there is one. Nothing is made or charged before Make there.
     func make(_ kind: WitlyCreationKind) {
         guard draftToMake == nil else { return }
         draftToMake = .init(scope: .room(id: roomID), kind: kind)
@@ -1243,7 +1262,8 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// Beside the replies, which never wait for this. When it fails there are simply no ideas.
     private func lookForIdeas(besideReplies repliesID: String, isRefresh: Bool) {
-        guard ideaCard?.showsStickers != false else { return }
+        // Without the Make sheet the new look has no place for them, and beside a warning they show nowhere.
+        guard ideaCard?.offersMaking != false, ideaCard?.hasWarning != true else { return }
         ideasTask = Task { [weak self, ideasService] in
             do {
                 for try await idea in ideasService.ideas(besideReplies: repliesID, isRefresh: isRefresh) {

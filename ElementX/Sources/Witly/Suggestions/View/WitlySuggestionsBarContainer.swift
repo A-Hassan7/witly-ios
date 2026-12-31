@@ -39,18 +39,20 @@ struct WitlySuggestionsBarContainer: View {
                             hasNoCredits: viewModel.assistant.credits.isUsedUp, onChoose: viewModel.choose)
         }
         .sheet(isPresented: $viewModel.isMakePresented) {
-            WitlyCreateScreen(assistant: viewModel.assistant, recipientName: viewModel.room.name, onMade: { _ in },
+            WitlyCreateScreen(assistant: viewModel.assistant, recipientName: viewModel.room.name, ideas: viewModel.ideasToMake,
+                              onIdeaOver: { viewModel.removeIdea($0) }, onMade: { _ in },
                               draft: .init(scope: .room(id: viewModel.roomID)))
         }
         .sheet(isPresented: $viewModel.isPopularPresented) {
             WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID)
         }
         .sheet(item: $viewModel.draftToMake) { draft in
-            WitlyMakeSheet(assistant: viewModel.assistant, draft: draft) { _ in viewModel.ideaCard?.show(.makeAndSuggestions) }
+            WitlyMakeSheet(assistant: viewModel.assistant, draft: draft, chosenIdea: viewModel.ideaToFillIn(for: draft.kind), ideas: viewModel.ideasToMake,
+                           onIdeaOver: { viewModel.removeIdea($0) }) { _ in viewModel.ideaCard?.show(.makeAndSuggestions) }
         }
         .sheet(item: $viewModel.photoToMakeFrom) { photo in
             if photo.quote != nil {
-                WitlyMakeFromMessageSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, message: photo, ideas: viewModel.peekingIdeas,
+                WitlyMakeFromMessageSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, message: photo, ideas: viewModel.ideasToMake,
                                           onIdeaOver: { viewModel.removeIdea($0) })
             } else {
                 WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,

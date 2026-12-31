@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Observation
 
 /// What the first two pictures of the Make sheet fill in: ideas of Witly for this chat and, where there are none, two that are the same
 /// for everybody. None of them costs anything before Make.
@@ -70,5 +71,32 @@ enum WitlyMakeIdea: Identifiable, Equatable, Sendable {
             guard let idea = usable.dropFirst(place).first, !gone.contains(idea.id) else { return usual }
             return .witly(idea)
         }
+    }
+}
+
+/// Witly's ideas on a Make sheet that is open. Those that come later are taken in only until the user does something there, so that
+/// nothing changes under the finger.
+@Observable
+final class WitlyMakeSheetIdeas {
+    /// The best first.
+    private(set) var ideas: [WitlyIdea]
+    @ObservationIgnored private(set) var isSettled = false
+    
+    init(_ ideas: [WitlyIdea]) {
+        self.ideas = ideas
+    }
+    
+    /// Fills only the places that Witly had no idea for. One that is there stays, also if it isn't among the latest any more.
+    func take(_ latest: [WitlyIdea]) {
+        guard !isSettled, ideas.count < WitlyMakeIdea.count else { return }
+        let new = latest.filter { idea in !ideas.contains { $0.id == idea.id } }.prefix(WitlyMakeIdea.count - ideas.count)
+        if !new.isEmpty {
+            ideas += new
+        }
+    }
+    
+    /// The user has tapped or typed.
+    func settle() {
+        isSettled = true
     }
 }
