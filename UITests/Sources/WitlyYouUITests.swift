@@ -27,6 +27,7 @@ final class WitlyYouUITests: XCTestCase {
             XCTAssertFalse(app.buttons["witly-board-needs"].exists)
             XCTAssertFalse(app.buttons["witly-board-profile"].exists, "The profile is on Account.")
             XCTAssertEqual(button("knows", in: app).label, "What Witly knows, Locked")
+            wait(for: button("privacy", in: app), toSay: "Code saved")
             attach(app, "board", appearance)
         }
     }
@@ -36,6 +37,7 @@ final class WitlyYouUITests: XCTestCase {
             let app = launch("boardNeeds", appearance)
             XCTAssertTrue(app.buttons["witly-board-needs"].firstMatch.waitForExistence(timeout: 20))
             wait(for: button("needs", in: app), toSay: "2 things need you")
+            wait(for: button("privacy", in: app), toSay: "Code needed")
             checkOrder(["account", "rules", "needs", "connectedApps", "look", "knows"], in: app)
             attach(app, "boardNeeds", appearance)
         }
