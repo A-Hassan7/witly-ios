@@ -48,7 +48,8 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
                                              primaryButton: .init(title: L10n.screenResetEncryptionConfirmationAlertAction, role: .destructive) { [weak self] in
                                                  guard let self else { return }
                                                  Task { await self.startResetFlow() }
-                                             })
+                                             },
+                                             secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil)) // WITLY SEAM (question-cancel)
         case .cancel:
             actionsSubject.send(.cancel)
         case .signOut:

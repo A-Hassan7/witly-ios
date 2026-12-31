@@ -90,6 +90,21 @@ final class JoinRoomScreenViewModelTests {
         #expect(userSettings.account.seenInvites.isEmpty, "The after declining an invite the invite should be forgotten in case another invite is received.")
     }
     
+    /// WITLY SEAM (decline-words)
+    @Test("A decline that fails says so and stays on the screen")
+    func failedDecline() async throws {
+        let indicators = UserIndicatorControllerMock()
+        setupViewModel(mode: .invited, declineFails: true, userIndicatorController: indicators)
+        try await deferFulfillment(viewModel.context.$viewState) { $0.mode == .invited(isDM: false) }.fulfill()
+        context.send(viewAction: .declineInvite)
+        
+        let stays = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { $0 == .dismiss }
+        context.alertInfo?.secondaryButton?.action?()
+        try await stays.fulfill()
+        
+        #expect(indicators.submitIndicatorDelayReceivedInvocations.map(\.indicator.title).last == "That didn’t work. Try again.")
+    }
+    
     @Test("A knocked room shows the knocked mode without registering a seen invite")
     func knockedState() async throws {
         #expect(userSettings.account.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
@@ -208,7 +223,8 @@ final class JoinRoomScreenViewModelTests {
     
     // MARK: - Helpers
     
-    private func setupViewModel(throwing: Bool = false, mode: TestMode = .joined) {
+    private func setupViewModel(throwing: Bool = false, mode: TestMode = .joined, declineFails: Bool = false,
+                                userIndicatorController: UserIndicatorControllerMock = .init()) {
         clientProxy = ClientProxyMock(.init())
         
         roomListSubject = .init([])
@@ -238,7 +254,7 @@ final class JoinRoomScreenViewModelTests {
             clientProxy.roomPreviewForIdentifierViaReturnValue = .success(RoomPreviewProxyMock.invited())
             clientProxy.roomForIdentifierClosure = { _ in
                 let roomProxy = InvitedRoomProxyMock(.init())
-                roomProxy.rejectInvitationReturnValue = .success(())
+                roomProxy.rejectInvitationReturnValue = declineFails ? .failure(.sdkError(ClientProxyMockError.generic)) : .success(())
                 return .invited(roomProxy)
             }
         case .banned:
@@ -259,7 +275,7 @@ final class JoinRoomScreenViewModelTests {
         
         viewModel = JoinRoomScreenViewModel(source: .generic(roomID: "1", via: []),
                                             userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings)),
-                                            userIndicatorController: UserIndicatorControllerMock())
+                                            userIndicatorController: userIndicatorController)
     }
 }
 
