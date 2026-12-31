@@ -187,14 +187,7 @@ struct WitlyInboxPicture: View {
         RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(size), mediaProvider: mediaProvider)
             // The words need the room when they are large.
             .dynamicTypeSize(.large)
-            .overlay(alignment: .bottomTrailing) {
-                if room.platform != .unknown {
-                    WitlyAppLogo(platform: room.platform, size: 20)
-                        .padding(2)
-                        .background(background, in: .circle)
-                        .offset(x: 3, y: 2)
-                }
-            }
+            .witlyAppLogo(of: room.platform, on: background)
             .accessibilityHidden(true)
     }
 }

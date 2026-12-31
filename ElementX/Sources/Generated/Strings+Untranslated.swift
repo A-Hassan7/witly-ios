@@ -416,7 +416,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatSecurityAi: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_ai") }
     /// Share private link
     internal static var screenWitlyChatSecurityLink: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_link") }
-    /// This link works only for you.
+    /// Only opens for you.
     internal static var screenWitlyChatSecurityLinkNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_link_note") }
     /// You and the people in it. Witly connects to %1$@ for you, so messages pass through Witly’s servers on the way here.
     internal static func screenWitlyChatSecurityServers(_ p1: Any) -> String {

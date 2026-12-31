@@ -92,7 +92,7 @@ struct WitlySendAtOnceTests {
     
     // MARK: - Really sent
     
-    // These have no `await`, as the sign-outs of other tests forget all files, and each has a chat of its own.
+    // Each has a chat of its own, as all tests share the list of files.
     
     @Test("Other messages of the chat and the same moment in another chat don't count for the file")
     func onlyItsOwnMessage() {
@@ -168,7 +168,6 @@ struct WitlySendAtOnceTests {
         var isCounted = false
         await WitlySendAtOnce.deliver(file, to: sender, preprocessor: preprocessor, userIndicatorController: indicators) {
             countWhenSending = sender.sent.count
-            // Only now, as the sign-outs of other tests forget all files.
             WitlySentFiles.whenInItsChat(file) { isCounted = true }
         }
         #expect(countWhenSending == 0, "The chat goes to its end before the picture is there")
@@ -198,6 +197,22 @@ struct WitlySendAtOnceTests {
             let nameless = WitlyAssistant.Destination(chosen: .init(id: "!a:b", title: title, description: "", avatar: .room(id: "!a:b", name: nil, avatarURL: nil)))
             #expect(nameless.namedRoomID == "!a:b")
         }
+    }
+    
+    @Test("Two chats with the same person differ by their app, also with large text")
+    func appsInTheList() {
+        func room(_ platform: WitlyPlatformIdentity, description: String = "") -> RoomSelectionRoom {
+            .init(id: "!a:b", title: "Priya", description: description, avatar: .room(id: "!a:b", name: "Priya", avatarURL: nil), platform: platform)
+        }
+        #expect(room(.whatsapp).witlyLabel == "Priya, WhatsApp")
+        #expect(room(.instagram).witlyLabel == "Priya, Instagram")
+        #expect(room(.slack, description: "Tess, Kofi").witlyLabel == "Priya, Slack, Tess, Kofi")
+        #expect(room(.unknown).witlyLabel == "Priya")
+        
+        #expect(room(.whatsapp).witlyDescription(isTextLarge: false) == nil, "An empty line would push the name up")
+        #expect(room(.whatsapp).witlyDescription(isTextLarge: true) == "WhatsApp")
+        #expect(room(.slack, description: "Tess, Kofi").witlyDescription(isTextLarge: false) == "Tess, Kofi")
+        #expect(room(.unknown).witlyDescription(isTextLarge: true) == nil)
     }
     
     // MARK: - Helpers
