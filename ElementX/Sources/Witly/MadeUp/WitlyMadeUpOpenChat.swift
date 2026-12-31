@@ -17,15 +17,23 @@ final class WitlyMadeUpOpenChat {
     ///   - chat: Who it is with.
     ///   - items: In place of the chat's own messages.
     ///   - showsIdeaCard: The card and the new message field, whatever the switch says.
+    ///   - hasMapKey: Without one, whatever this build has.
     ///   - hasCall: Whether a call is running in it, which the user hasn't joined.
     ///   - suggestions: In place of the chat's own ideas, with the card for `composer` if it has one.
-    init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard, hasCall: Bool = false,
+    init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
+         hasMapKey: Bool = true, hasCall: Bool = false,
          composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil) {
         self.composer = composer
         let roomProxy = chat.roomProxy
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.hasRoomCall = hasCall
         let clientProxy = WitlyMadeUp.clientProxy
-        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
+        let userSettings = UserSettings.mock()
+        if !hasMapKey {
+            let maps = userSettings.account.mapTilerConfiguration
+            let own = maps.publisher.value
+            maps.applyRemoteValue(.init(baseURL: own.baseURL, apiKey: nil, lightStyleID: own.lightStyleID, darkStyleID: own.darkStyleID))
+        }
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))
         let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items ?? chat.timelineItems,
                                                               paginationState: .init(backward: .endReached, forward: .endReached)))
         room = RoomScreenViewModel.mock(roomProxyMock: roomProxy, userSession: userSession)

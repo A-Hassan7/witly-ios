@@ -1,6 +1,5 @@
 "NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "Face ID:tä käytetään suojaamaan pääsyä tilillesi.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Jotta voit jakaa reaaliaikaisen sijaintisi keskusteluissa, sijaintilupaa tarvitaan, kun sovellus on taustalla.";
-"NSLocationWhenInUseUsageDescription" = "Tämän avulla voit lähettää nykyisen sijaintisi tai lähellä olevia paikkoja keskusteluissa.";
+"NSLocationWhenInUseUsageDescription" = "Lets Ask Witly use your rough area for local answers, if you turn that on.";
 "NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
 "NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

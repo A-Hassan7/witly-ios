@@ -85,7 +85,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         
         super.init(initialViewState: ComposerToolbarViewState(wysiwygViewModel: wysiwygViewModel,
                                                               isRoomEncrypted: roomProxy.infoPublisher.value.isEncrypted,
-                                                              isLocationSharingEnabled: userSettings.account.mapTilerConfiguration.publisher.value.isEnabled,
+                                                              // WITLY SEAM (no-location)
+                                                              isLocationSharingEnabled: userSettings.account.mapTilerConfiguration.publisher.value.witlyInChats.isEnabled,
                                                               bindings: .init()),
                    mediaProvider: mediaProvider)
         

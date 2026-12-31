@@ -139,7 +139,7 @@ private struct WitlyMadeUpPlusView: View {
         WitlyWallpaper(color: WitlyTokens.Chat.wall)
             .ignoresSafeArea()
             .sheet(isPresented: $isPresented) {
-                WitlyPlusSheet(chat: chat, choices: WitlyPlusChoice.offered(in: chat, takesLocation: true, hasStickers: hasStickers),
+                WitlyPlusSheet(chat: chat, choices: WitlyPlusChoice.offered(in: chat, takesLocation: WitlyLocationSharing.isOffered, hasStickers: hasStickers),
                                photos: photos) { _ in isPresented = false }
             }
     }

@@ -3882,6 +3882,13 @@
                   ],
                 }, {
                   "kind": "group",
+                  "path": "Location",
+                  "children": [
+                    { "path": "WitlyLocationSharing.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyReceivedLocation.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                  ],
+                }, {
+                  "kind": "group",
                   "path": "MadeUp",
                   "children": [
                     { "path": "WitlyMadeUp.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3919,6 +3926,7 @@
                         { "path": "WitlyMadeUpInboxScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpInChatScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpKnowsScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyMadeUpLocationScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpLookScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpMakeScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpMascotsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5063,6 +5071,7 @@
             { "path": "WitlyKnowsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyKnowsTopicsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyKnowsTraceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyLocationSharingTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyLookTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMadeUpTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeFormTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5081,6 +5090,7 @@
             { "path": "WitlyPlusMenuTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPopularTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPrivacySecurityScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyReceivedLocationTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyRecoveryBootstrapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyRecoveryCodeEligibilityGateTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyRecoveryCodeKeptTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
