@@ -14,6 +14,8 @@ nonisolated struct RoomMemberProxyMockConfiguration {
     var displayName: String?
     var avatarURL: URL?
     var status = UserStatus()
+    /// WITLY SEAM (person names): whether somebody else has the name too. Element's mock always put the ID beside it.
+    var isNameAmbiguous = false
     
     var membership: MembershipState
     var isIgnored = false
@@ -27,7 +29,7 @@ extension RoomMemberProxyMock {
         
         userID = configuration.userID
         displayName = configuration.displayName
-        disambiguatedDisplayName = configuration.displayName.map { "\($0) (\(userID))" }
+        disambiguatedDisplayName = configuration.displayName.map { configuration.isNameAmbiguous ? "\($0) (\(userID))" : $0 }
         avatarURL = configuration.avatarURL
         status = configuration.status
         

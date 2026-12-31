@@ -42,7 +42,6 @@ struct WitlyPhotoUseView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .background(Color.compound.bgCanvasDefault)
         .presentationDetents([.medium, .large])

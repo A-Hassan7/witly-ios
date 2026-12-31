@@ -127,6 +127,34 @@ final class WitlyInboxUITests: XCTestCase {
         }
     }
     
+    /// VoiceOver skips the mascot, so its colour has to tell it from Element's logo, which has no red.
+    func testTheEmptySideOfAWideIPhoneShowsTheMascot() throws {
+        continueAfterFailure = false
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for isDark in [false, true] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = XCUIApplication()
+            app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "app",
+                                     "WITLY_REDESIGN": "1", "WITLY_DARK": isDark ? "1" : "0"]
+            app.launch()
+            let priya = row("Priya", in: app)
+            Thread.sleep(forTimeInterval: 2)
+            try XCTSkipUnless(app.frame.width > 900, "Only an iPhone Pro Max on its side has room for a chat beside the list")
+            
+            // The one of the app is broken on a phone on its side with iOS 27.0.
+            let screenshot = XCUIScreen.main.screenshot()
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = "Empty-Side-\(isDark ? "Dark" : "Light")"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            
+            // The mascot has about 5100 points of coral, the logo 8600 of other colours.
+            let points = try colouredPoints(of: screenshot, screen: app.frame.size, rightOf: priya.frame.maxX + 2)
+            XCTAssertGreaterThan(points.coral, 3000, "The mascot isn't there")
+            XCTAssertLessThan(points.other, 300, "Something else is there, such as Element's logo")
+        }
+    }
+    
     // MARK: - Requests
     
     /// It opens a page, so a tap doesn't choose it.
@@ -433,13 +461,68 @@ final class WitlyInboxUITests: XCTestCase {
         attach(app, "Swipe-Muted-Turned-Back")
     }
     
-    func testASwipeToTheRightDoesNotOpenTheChat() {
+    func testASwipeToTheRightOffersFavouriteWhoseStarShowsAtOnce() {
+        let app = launch("inbox", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.3, to: 0.55)
+        let favourite = app.buttons["witly-inbox-swipe_favourite"].firstMatch
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["witly-inbox-swipe_read"].firstMatch.isHittable)
+        XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists, "that one is on the other side")
+        attach(app, "Swipe-Right-Buttons")
+        // A tap on the chat only closes the buttons.
+        kofi.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.5)).tap()
+        XCTAssertTrue(favourite.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Unread"].firstMatch.isHittable)
+        
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertEqual(favourite.label, "Favourite")
+        favourite.tap()
+        XCTAssertTrue(favourite.waitForNonExistence(timeout: 5))
+        attach(app, "Swipe-Favourite")
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertEqual(favourite.label, "Unfavourite", "the chat has its star")
+    }
+    
+    func testASwipeFromAnOpenButtonDoesNotPressIt() {
+        let app = launch("inbox", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.3, to: 0.55)
+        let favourite = app.buttons["witly-inbox-swipe_favourite"].firstMatch
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        let start = favourite.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: -80, dy: 0)))
+        XCTAssertTrue(favourite.waitForNonExistence(timeout: 5), "the swipe closes the buttons")
+        
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        attach(app, "Swipe-From-Button")
+        XCTAssertEqual(favourite.label, "Favourite", "the chat got no star")
+    }
+    
+    func testAStarThatFailsGoesAgain() {
+        let app = launch("inbox_failing", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.3, to: 0.55)
+        let favourite = app.buttons["witly-inbox-swipe_favourite"].firstMatch
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        favourite.tap()
+        XCTAssertTrue(app.staticTexts["That didn’t work. Try again."].firstMatch.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Favourite-Failed")
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertEqual(favourite.label, "Favourite")
+    }
+    
+    func testAFullSwipeToTheRightDoesNotOpenTheChat() {
         let app = launch("app", hasBar: true, hasLargeText: false)
-        drag(row("Kofi", in: app), from: 0.3, to: 0.8)
+        drag(row("Kofi", in: app), from: 0.15, to: 0.95)
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Swipe-Right")
         XCTAssertTrue(app.buttons["Unread"].firstMatch.isHittable)
-        XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["witly-inbox-swipe_read"].firstMatch.exists, "it is done, and no button stays")
     }
     
     func testScrollingFromAChatDoesNotSwipeIt() {
@@ -541,6 +624,38 @@ final class WitlyInboxUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         return row
+    }
+    
+    /// How many points right of `edge` are coral, and how many have another colour. Black, white and grey don't count.
+    private func colouredPoints(of screenshot: XCUIScreenshot, screen: CGSize, rightOf edge: CGFloat) throws -> (coral: Int, other: Int) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        XCTAssertGreaterThan(screenshot.image.size.width, screenshot.image.size.height, "The picture isn't on its side")
+        let image = UIGraphicsImageRenderer(size: screen, format: format).image { _ in screenshot.image.draw(in: .init(origin: .zero, size: screen)) }
+        let (width, height) = (Int(screen.width), Int(screen.height))
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        try context.draw(XCTUnwrap(image.cgImage), in: .init(x: 0, y: 0, width: width, height: height))
+        let data = try XCTUnwrap(context.data)
+        
+        var points = (coral: 0, other: 0)
+        // The bytes are the context's.
+        withExtendedLifetime(context) {
+            let bytes = UnsafeRawBufferPointer(start: data, count: width * height * 4)
+            for y in 0..<height {
+                for x in Int(edge)..<width {
+                    let start = (y * width + x) * 4
+                    let (red, green, blue) = (Int(bytes[start]), Int(bytes[start + 1]), Int(bytes[start + 2]))
+                    if red - max(green, blue) > 40 {
+                        points.coral += 1
+                    } else if max(red, green, blue) - min(red, green, blue) > 40 {
+                        points.other += 1
+                    }
+                }
+            }
+        }
+        return points
     }
     
     private func checkSame(_ frame: CGRect, _ before: CGRect, _ name: String) {

@@ -77,15 +77,15 @@ private struct SingleKnockRequestBannerContent: View {
                                 avatarSize: .user(on: .knockingUserBanner), mediaProvider: mediaProvider)
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 0) {
-                    Text(L10n.screenRoomSingleKnockRequestTitle(request.displayName ?? request.userID))
+                    Text(L10n.screenRoomSingleKnockRequestTitle(request.witlyShownName())) // WITLY SEAM (person names)
                         .lineLimit(2)
                         .font(.compound.bodyMDSemibold)
                         .foregroundStyle(.compound.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     KnockRequestsBannerDismissButton(onDismiss: onDismiss)
                 }
-                if request.displayName != nil {
-                    Text(request.userID)
+                if let userID = request.witlyShownID() { // WITLY SEAM (person names)
+                    Text(userID)
                         .lineLimit(2)
                         .font(.compound.bodySM)
                         .foregroundStyle(.compound.textSecondary)
@@ -102,6 +102,7 @@ private struct SingleKnockRequestBannerContent: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.compound(.secondary, size: .medium))
+            .witlyTapArea(around: onViewAll) // WITLY SEAM (tap area)
             
             if let onAccept {
                 Button { onAccept(request.eventID) } label: {
@@ -109,6 +110,7 @@ private struct SingleKnockRequestBannerContent: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.compound(.primary, size: .medium))
+                .witlyTapArea { onAccept(request.eventID) } // WITLY SEAM (tap area)
             }
         }
         .padding(.top, request.reason == nil ? 0 : 2)
@@ -133,7 +135,7 @@ private struct MultipleKnockRequestsBannerContent: View {
             return ""
         }
         
-        let string = first.displayName ?? first.userID
+        let string = first.witlyShownName() // WITLY SEAM (person names)
         return L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", string, avatars.count - 1)
     }
     
@@ -157,6 +159,7 @@ private struct MultipleKnockRequestsBannerContent: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.compound(.primary, size: .medium))
+            .witlyTapArea(around: onViewAll) // WITLY SEAM (tap area)
         }
     }
 }
@@ -170,6 +173,7 @@ private struct KnockRequestsBannerDismissButton: View {
         } label: {
             CompoundIcon(\.close, size: .medium, relativeTo: .compound.bodySMSemibold)
                 .foregroundColor(.compound.iconTertiary)
+                .witlyTapArea() // WITLY SEAM (tap area)
         }
         .accessibilityLabel(L10n.actionClose) // WITLY SEAM (icon names)
         .alignmentGuide(.top) { _ in

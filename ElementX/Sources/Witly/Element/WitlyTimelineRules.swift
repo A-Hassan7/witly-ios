@@ -8,8 +8,8 @@ import MatrixRustSDK
 
 /// Which events of Matrix a chat doesn't show, as no other chat app has them. The timeline and the preview in the inbox ask the same.
 ///
-/// Only events are ever hidden, never a message or a bridge's notice. What somebody must see always stays: a person who leaves or is
-/// removed, and encryption that is switched on.
+/// Never hides what a person wrote. What somebody must see always stays: a person who leaves or is removed, and encryption that is
+/// switched on.
 nonisolated struct WitlyTimelineRules {
     /// Rows that stay until the owner decides otherwise. To hide one, add it to `alsoHidden`.
     enum OpenRow {
@@ -35,7 +35,9 @@ nonisolated struct WitlyTimelineRules {
         case .failedToParseState(let eventType, _, _):
             // Its row only says "Unsupported event". Somebody may have been removed, so that one stays.
             eventType != "m.room.member"
-        case .msgLike, .failedToParseMessageLike, .callInvite, .rtcNotification:
+        case .msgLike(let message):
+            hides(message, from: senderID)
+        case .failedToParseMessageLike, .callInvite, .rtcNotification:
             false
         }
     }
@@ -74,6 +76,18 @@ nonisolated struct WitlyTimelineRules {
     
     // MARK: - Private
     
+    /// What a bridge says that shows elsewhere or not at all. It takes back a notice that isn't true any more, which isn't "Message removed".
+    private func hides(_ message: MsgLikeContent, from senderID: String) -> Bool {
+        switch message.kind {
+        case .redacted:
+            isOwnBridgeBot(senderID)
+        case .message(let content):
+            if case .other(let type, _) = content.msgType { WitlyNotice.hasNoRow(type: type) } else { false }
+        default:
+            false
+        }
+    }
+    
     private func hides(_ state: OtherState, from senderID: String) -> Bool {
         switch state {
         case .roomCreate:
@@ -104,13 +118,12 @@ nonisolated struct WitlyTimelineRules {
         }
     }
     
-    /// Only a bot on the user's own server is one of theirs. Anybody can take such a name on another server, and must not join unseen.
+    /// Nobody else's bot, as it must not join unseen.
     private func isOwnBridgeBot(_ userID: String) -> Bool {
-        isOnOwnServer(userID) && WitlyBridgeIdentity.isBridgeBot(userID: userID)
+        WitlyBridgeIdentity.isOwnBridgeBot(userID, ownUserID: ownUserID)
     }
     
     private func isOnOwnServer(_ userID: String) -> Bool {
-        guard let server = WitlyPlatformIdentity.server(of: ownUserID) else { return false }
-        return WitlyPlatformIdentity.server(of: userID) == server
+        WitlyBridgeIdentity.isOnOwnServer(userID, ownUserID: ownUserID)
     }
 }

@@ -28,13 +28,26 @@ enum WitlyGroupsA11yIdentifiers {
 extension UserProfile {
     /// The name, else the phone number, else "Unknown person". Never an ID.
     var witlyName: String {
-        WitlyBlockedPeopleScreen.name(of: self) ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        WitlyPersonName.shown(displayName, of: id)
     }
 }
 
 extension TimelineItemSender {
     var witlyName: String {
         UserProfile(sender: self).witlyName
+    }
+}
+
+extension UserProfile {
+    /// Where somebody is invited or a chat with them is started. Nil for people on Matrix, who keep their ID there: anybody can take
+    /// another person's name, so only the ID tells two of them apart.
+    var witlyNameFromAnotherApp: String? {
+        WitlyBridgeIdentity.isFromAnotherApp(userID: id) ? witlyName : nil
+    }
+    
+    /// For a sentence about the person: with the ID in brackets on Matrix, and the ID alone without a name there.
+    var witlyInvitedName: String {
+        witlyNameFromAnotherApp ?? displayName.map { L10n.commonNameAndId($0, id) } ?? id
     }
 }
 
@@ -52,7 +65,18 @@ extension KnockRequestProxyProtocol {
     
     /// The name, else the phone number, else nil.
     var witlyKnownName: String? {
-        WitlyBlockedPeopleScreen.name(of: UserProfile(userID: userID, displayName: displayName))
+        WitlyPersonName.known(displayName, of: userID)
+    }
+}
+
+/// The banner in a group for those who ask to join. In the new look it says what the page behind it says, and no ID.
+extension KnockRequestInfo {
+    func witlyShownName(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String {
+        isNewLook ? WitlyPersonName.shown(displayName, of: userID) : displayName ?? userID
+    }
+    
+    func witlyShownID(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String? {
+        isNewLook || displayName == nil ? nil : userID
     }
 }
 

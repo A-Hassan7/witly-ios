@@ -62,6 +62,27 @@ struct JoinedRoomProxyTests {
         #expect(try await typingMembers.fulfill() == ["@bob:matrix.org", "@carol:matrix.org"])
     }
     
+    /// WITLY SEAM (person names)
+    @Test("In the new look somebody who types while the members load has no ID, and the name as soon as it is there")
+    func typingBeforeTheNameLoads() async throws {
+        let userID = "@instagram_1001:matrix.org"
+        let subscribedRoom = try await makeSubscribedRoom(members: [.mock(userID: "@bob:matrix.org", displayName: nil)])
+        subscribedRoom.proxy.witlyHasNewLook = { true }
+        
+        let unknown = deferFulfillment(subscribedRoom.proxy.typingMembersPublisher) { $0 == ["Unknown person", "@bob:matrix.org"] }
+        subscribedRoom.typingListener.call(typingUserIds: [userID, "@bob:matrix.org"])
+        try await unknown.fulfill()
+        
+        setMembers([.mock(userID: userID, displayName: "Robin"), .mock(userID: "@bob:matrix.org", displayName: "Bob")])
+        let named = deferFulfillment(subscribedRoom.proxy.typingMembersPublisher) { $0 == ["Robin", "Bob"] }
+        subscribedRoom.membersUpdatesListener.onUpdate()
+        try await named.fulfill()
+        
+        let nobody = deferFulfillment(subscribedRoom.proxy.typingMembersPublisher) { $0.isEmpty }
+        subscribedRoom.typingListener.call(typingUserIds: [])
+        try await nobody.fulfill()
+    }
+    
     @Test("Room permalinks are generated as the configured permalink type",
           arguments: [(PermalinkType.matrixTo, "https://matrix.to/#/!room:matrix.org"),
                       (.uri, "matrix:roomid/room:matrix.org")])
@@ -107,6 +128,7 @@ struct JoinedRoomProxyTests {
         
         setMembers(members)
         room.idReturnValue = "!room:matrix.org"
+        room.ownUserIdReturnValue = "@me:matrix.org"
         room.roomInfoReturnValue = .mock(id: "!room:matrix.org")
         room.timelineWithConfigurationConfigurationReturnValue = makeTimeline()
         room.membersNoSyncReturnValue = membersIterator
@@ -182,7 +204,7 @@ private extension RoomMember {
     }
 }
 
-private extension RoomInfo {
+extension RoomInfo {
     static func mock(id: String) -> RoomInfo {
         RoomInfo(id: id,
                  encryptionState: .notEncrypted,

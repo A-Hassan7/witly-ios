@@ -30,11 +30,26 @@ struct WitlyInboxTests {
     func activeChipHidesIncompatibleChipsAndClearRestoresAll() {
         var state = RoomListFiltersState(userSettings: .mock())
         state.activateFilter(.favourites)
-        #expect(state.activeFilters.elements.filter(WitlyInbox.isFilterVisible) == [.favourites])
+        #expect(state.activeFilters.elements.filter { WitlyInbox.isFilterVisible($0, hasInvites: state.hasInvites) } == [.favourites])
         #expect(visibleAvailable(state) == [.unreads, .rooms])
         
         state.clearFilters()
         #expect(!state.isFiltering)
+        #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
+    }
+    
+    @Test
+    func invitesChipComesFirstWhileAnInvitationWaits() {
+        var state = RoomListFiltersState(hasInvites: true, userSettings: .mock())
+        #expect(visibleAvailable(state) == [.invites, .unreads, .favourites, .rooms])
+        
+        state.activateFilter(.invites)
+        #expect(visibleAvailable(state).isEmpty)
+        
+        // The last one was answered: the chip can still be switched off, and then it is gone.
+        state.hasInvites = false
+        #expect(state.activeFilters.elements.filter { WitlyInbox.isFilterVisible($0, hasInvites: state.hasInvites) } == [.invites])
+        state.deactivateFilter(.invites)
         #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
     }
     
@@ -55,9 +70,10 @@ struct WitlyInboxTests {
         let settings = AppSettings.volatile()
         #expect(settings.fuzzyRoomListSearchEnabled)
         #expect(!settings.globalSearchEnabled, "It would add a Search tab")
+        #expect(settings.prominentInvitesFilterEnabled)
     }
     
-    /// It would ask the user's homeserver for more, and nobody has measured how much.
+    /// It would ask the user's homeserver for more, and nobody has measured how much. Only the last message of a chat is looked for, with a limit.
     @Test
     func olderMessagesAreNotLoadedByThemselves() async throws {
         let builder = ClientBuilderSDKMock(.init())
@@ -73,6 +89,14 @@ struct WitlyInboxTests {
         _ = try await factory.makeAppClient(credentials: .init(userID: session.userId, restorationToken: token),
                                             clientSessionDelegate: KeychainControllerMock(), appSettings: .volatile(), appHooks: AppHooks())
         #expect(builder.enableAutomaticBackPaginationEnableAutomaticBackPaginationReceivedInvocations == [false, false])
+        #expect(builder.latestEventBackPaginationLimitLimitReceivedInvocations == [5, 5])
+        
+        // Which notices of a bridge count as a message.
+        let notices = builder.restrictedMessageTypesPrefixCountedReceivedInvocations
+        #expect(notices.map(\.prefix) == ["com.witly.notice.", "com.witly.notice."])
+        #expect(notices.allSatisfy { $0.counted == WitlyLastMessage.countedNotices })
+        #expect(WitlyLastMessage.countedNotices.contains("media_failed"))
+        #expect(!WitlyLastMessage.countedNotices.contains("not_delivered"))
     }
     
     @Test
@@ -98,6 +122,6 @@ struct WitlyInboxTests {
     
     // The same predicate `HomeScreenContent` passes to `RoomListFiltersView`.
     private func visibleAvailable(_ state: RoomListFiltersState) -> [RoomListFilter] {
-        state.availableFilters.filter(WitlyInbox.isFilterVisible)
+        state.availableFilters.filter { WitlyInbox.isFilterVisible($0, hasInvites: state.hasInvites) }
     }
 }

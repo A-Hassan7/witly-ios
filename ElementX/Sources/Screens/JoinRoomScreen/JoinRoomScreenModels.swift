@@ -62,6 +62,14 @@ struct JoinRoomScreenViewState: BindableState {
     
     var hideInviteAvatars = false
     
+    // WITLY SEAM (person names)
+    var witlyHasNewLook = WitlyRedesign.showsInbox
+    /// The ID of who invited the user, below the name. On Matrix it stays: anybody can take another person's name.
+    var witlyInviterID: String? {
+        guard let inviter = roomDetails?.inviter else { return nil }
+        return witlyHasNewLook && WitlyBridgeIdentity.isFromAnotherApp(userID: inviter.id) ? nil : inviter.id
+    }
+    
     var bindings = JoinRoomScreenViewStateBindings()
     
     var shouldHideAvatars: Bool {
@@ -83,7 +91,7 @@ struct JoinRoomScreenViewState: BindableState {
             switch mode {
             case .invited(isDM: true):
                 if let inviter = roomDetails?.inviter {
-                    return inviter.displayName != nil ? inviter.id : nil
+                    return inviter.displayName != nil ? witlyInviterID : nil // WITLY SEAM (person names)
                 }
                 return nil
             case .loading, .unknown, .knocked:

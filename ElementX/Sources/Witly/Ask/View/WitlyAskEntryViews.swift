@@ -149,20 +149,20 @@ struct WitlyAskAnswerView: View {
             }
             
             // The tool below follows from what the user asked, not from their messages.
-            if answer.create == nil, hasReferences || answer.showsNotFromChatsNote || onKnows != nil {
+            if answer.create == nil, hasReferences || answer.note != nil || onKnows != nil {
                 footer
             }
         }
         .witlyAnswerBubble()
     }
     
-    /// One quiet line: what the answer is based on, or that it isn't based on the chats.
+    /// One quiet line: what the answer is based on, or that it is from Witly's help or not from the chats.
     private var footer: some View {
         HStack(spacing: 16) {
             if hasReferences {
                 referencesButton
-            } else if answer.showsNotFromChatsNote {
-                Text(UntranslatedL10n.screenWitlyAskNotFromChats)
+            } else if let note = answer.note {
+                Text(note.text)
                     .font(.compound.bodySM)
                     .foregroundStyle(.compound.textSecondary)
             }
@@ -401,6 +401,7 @@ struct WitlyBackToAnswerButton: View {
             .frame(minHeight: 42)
             .background(WitlyBrand.colorScheme.accent, in: Capsule())
             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .witlyTapArea()
         }
         .buttonStyle(.plain)
     }

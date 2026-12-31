@@ -76,7 +76,7 @@ struct ManageRoomMemberSheetView: View {
             }
         }
         .compoundList()
-        .scrollBounceBehavior(.basedOnSize)
+        .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
         .presentationDetents([.large, .fraction(0.67)]) // Maybe find a way to use the ideal height somehow?
         .alert(item: $context.alertInfo)

@@ -105,3 +105,16 @@ custom_rules:
     severity: error
     included: "ElementX/Sources/.*\\.swift"
     excluded: "NativeCallAnalytics.swift"
+
+  witly_sheet_bounce: # WITLY SEAM (sheet height)
+    regex: "\\.basedOnSize\\b(?!,\\s*axes:\\s*\\.horizontal\\s*\\))"
+    excluded_match_kinds: [comment, doccomment]
+    message: "In a sheet this can stop the app for good on iOS 27.3 (PATCHES.md, sheet height). Leave it out, and use witlySheetHeight. Only where no sheet can ever have it, disable this rule for the line."
+    severity: error
+    included: "ElementX/Sources/.*\\.swift"
+    excluded: # Element's, and never in a sheet. The last one only scrolls sideways.
+      - "AuthenticationStartScreen.swift"
+      - "HomeScreenContent.swift"
+      - "NavigationTabCoordinator.swift"
+      - "TimelineMediaPreviewController.swift"
+      - "TimelineItemDebugView.swift"

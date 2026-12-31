@@ -366,7 +366,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 return false
             }
             
-            return item.sender.id == roomProxy.ownUserID && item.isEditable
+            return item.sender.id == roomProxy.ownUserID && item.witlyCanBeEdited
         }) else {
             return
         }
@@ -445,10 +445,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     }
     
     private func updateMembers(_ members: [RoomMemberProxyProtocol]) {
+        state.witlyKnowsEverybody = members.witlyIsEverybody(in: roomProxy.infoPublisher.value) // WITLY SEAM (person names)
         state.members = members.reduce(into: [String: RoomMemberState]()) { dictionary, member in
             dictionary[member.userID] = RoomMemberState(displayName: member.displayName,
                                                         avatarURL: member.avatarURL,
-                                                        status: member.status)
+                                                        status: member.status,
+                                                        witlyHasSameName: member.witlyHasSameName) // WITLY SEAM (person names)
             if member.userID == roomProxy.ownUserID {
                 currentUserProxy = member
             }
@@ -458,6 +460,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private func updateRoomInfo(_ roomInfo: RoomInfoProxyProtocol) {
         state.pinnedEventIDs = roomInfo.pinnedEventIDs
         state.isDM = roomInfo.isDM
+        // WITLY SEAM (person names)
+        state.witlyPlatform = .ofRoom(roomProxy)
+        state.witlyKnowsEverybody = roomProxy.membersPublisher.value.witlyIsEverybody(in: roomInfo)
         state.linkPreviewsMode = LinkPreviewMode(roomInfo: roomInfo, userSettings: userSettings)
         
         if let powerLevels = roomInfo.powerLevels {
@@ -503,9 +508,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 case .fullyReadEventID(let eventID):
                     witlyUpdateFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
                 case .witlyFailedRedacting: // WITLY SEAM (message-menu)
-                    if WitlyRedesign.showsMessageMenu {
-                        displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
-                    }
+                    witlySayDeletingFailed()
+                case .witlyReactionFailed(let words, let question): // WITLY SEAM (bridge notices)
+                    question.map(displayAlert) ?? displayErrorToast(words)
                 }
             }
             .store(in: &cancellables)
@@ -816,6 +821,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayResolveSendFailure(failure: failure,
                                                            sendHandle: sendHandle))
             
+        } else if let undelivered = eventTimelineItem.properties.witlyUndelivered { // WITLY SEAM (bridge notices)
+            displayAlert(.witlyUndelivered(undelivered, itemID: itemID))
         } else if let forwarderMessage = eventTimelineItem.properties.encryptionForwarder?.message {
             displayAlert(.encryptionForwarder(forwarderMessage))
         } else if let authenticityMessage =
@@ -1116,10 +1123,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 .map { viewState -> PillViewState in
                     if let profile = viewState.members[id] {
                         .mention(isOwnMention: isOwnMention,
-                                 displayText: PillUtilities.userPillDisplayText(username: profile.displayName, userID: id),
+                                 displayText: viewState.witlyMention(of: id) ?? PillUtilities.userPillDisplayText(username: profile.displayName, userID: id), // WITLY SEAM (person names)
                                  statusEmoji: profile.status.displayed?.emoji)
                     } else {
-                        .mention(isOwnMention: isOwnMention, displayText: id, statusEmoji: nil)
+                        .mention(isOwnMention: isOwnMention, displayText: viewState.witlyMention(of: id) ?? id, statusEmoji: nil) // WITLY SEAM (person names)
                     }
                 }
                 .removeDuplicates()
@@ -1221,6 +1228,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.bindings.alertInfo = .witlyDelete(id: type, on: state.witlyMessageChat?.platform() ?? .unknown) { [weak self] in
                 self?.timelineInteractionHandler.redact(itemID, reason: nil)
             }
+        case .witlyUndelivered(var undelivered, let itemID): // WITLY SEAM (bridge notices)
+            if state.witlyMessageChat?.wasSentAgain(undelivered) == true { undelivered.mayRetry = false }
+            state.bindings.alertInfo = .init(id: type,
+                                             title: undelivered.title,
+                                             message: undelivered.explanation,
+                                             primaryButton: .init(title: undelivered.canTryAgain ? L10n.actionCancel : L10n.actionOk, role: .cancel, action: nil),
+                                             verticalButtons: undelivered.canTryAgain ? [.init(title: L10n.actionTryAgain) { [weak self] in
+                                                 self?.witlyResend(undelivered, itemID: itemID)
+                                             }] : nil)
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,
@@ -1234,6 +1250,28 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .unknown:
             state.bindings.alertInfo = .init(id: .unknown, title: L10n.commonError)
         }
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    private func witlyResend(_ undelivered: WitlyUndelivered, itemID: TimelineItemIdentifier) {
+        // While the question was open, the bridge may have taken its notice back or a newer edit may have taken its place.
+        guard timelineController.timelineItems.contains(where: {
+            guard let properties = ($0 as? EventBasedTimelineItemProtocol)?.properties else { return false }
+            return properties.witlyUndelivered?.failedEventID == undelivered.failedEventID
+                || properties.witlyKeptReactions.values.contains { $0.failedEventID == undelivered.failedEventID }
+        }) else { return }
+        let event = timelineController.debugInfo(for: itemID)
+        Task { [weak self] in
+            guard let self, let resend = state.witlyMessageChat?.resend,
+                  await !resend(undelivered, event.originalJSON, event.latestEditJSON) else { return }
+            displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+        }
+    }
+    
+    /// WITLY SEAM (message-menu)
+    private func witlySayDeletingFailed() {
+        guard WitlyRedesign.showsMessageMenu else { return }
+        displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
     }
     
     private func displayErrorToast(_ title: String) {

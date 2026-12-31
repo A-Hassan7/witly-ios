@@ -184,7 +184,8 @@ struct WitlyPhotosOffPage: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.page = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
-        .presentationDetents(height.detents)
+        // It has a close button, and on its side its words need all of the height.
+        .witlySheetHeight(height.needed, or: height.others, standsLowOnItsSide: false)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.Chat.paper)
@@ -204,7 +205,6 @@ struct WitlyPhotosOffPage: View {
             ScrollView {
                 WitlyPhotosOffWords(isOnItsSide: isOnItsSide)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .witlyFadesWhereCut(height: 24)
             WitlyPhotosOffButton(isOnItsSide: isOnItsSide, bottomInset: bottomInset, action: openSettings)
         }
@@ -231,9 +231,14 @@ struct WitlyPhotosOffHeight {
     /// It stays so, as the sheet is higher from then on.
     private var needsMoreThanHalf = false
     
-    /// iOS makes a sheet as high as the screen allows if it asks for more.
-    var detents: Set<PresentationDetent> {
-        needsMoreThanHalf ? [.height((header + content).rounded(.up) + Self.spare), .large] : [.medium, .large]
+    /// Nil while half the screen is enough.
+    var needed: CGFloat? {
+        needsMoreThanHalf ? (header + content).rounded(.up) + Self.spare : nil
+    }
+    
+    /// What the sheet can be pulled to as well.
+    var others: Set<PresentationDetent> {
+        needsMoreThanHalf ? [.large] : [.medium, .large]
     }
     
     private mutating func compare() {

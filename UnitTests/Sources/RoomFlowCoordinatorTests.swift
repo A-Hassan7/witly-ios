@@ -71,7 +71,7 @@ final class RoomFlowCoordinatorTests {
     }
     
     /// WITLY SEAM (chat-info)
-    @Test("What Witly knows opens from chat info only behind the lock, and goes again when the check isn't passed")
+    @Test("What Witly knows opens from chat info only behind the lock, and stays covered when the check isn't passed")
     func witlyKnowsFromRoomDetails() async throws {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         appLockService.verifyDeviceOwnerReasonReturnValue = .cancelled
@@ -84,9 +84,10 @@ final class RoomFlowCoordinatorTests {
         detailsCoordinator.viewModel.context.send(viewAction: .processTapWitlyKnows)
         #expect(navigationStackCoordinator.stackCoordinators.count == 1)
         #expect(lock.isCovered)
-        try await waitUntil { navigationStackCoordinator.stackCoordinators.isEmpty }
+        try await waitUntil { lock.canAskAgain }
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
         #expect(appLockService.verifyDeviceOwnerReasonCallsCount == 1)
-        #expect(!lock.isOpen)
+        #expect(lock.isCovered)
     }
     
     /// WITLY SEAM (chat-info)

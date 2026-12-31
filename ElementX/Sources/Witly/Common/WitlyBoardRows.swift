@@ -447,7 +447,7 @@ struct WitlyChoiceRow: View {
     }
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Group {
                 if let emoji {
                     WitlyBoardRowLayout {

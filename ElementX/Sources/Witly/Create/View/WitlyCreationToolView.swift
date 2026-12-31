@@ -43,7 +43,7 @@ struct WitlyCreationToolView: View {
                     WitlySteadyButton(action: onClose) {
                         CompoundIcon(\.close, size: .small, relativeTo: .compound.bodyMDSemibold)
                             .foregroundStyle(.compound.iconSecondary)
-                            .contentShape(Rectangle().inset(by: -12))
+                            .witlyTapArea()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.actionClose)

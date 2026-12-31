@@ -13,8 +13,6 @@ extension WitlyRedesign {
 
 extension EnvironmentValues {
     @Entry var witlyShowsNewKnows = WitlyRedesign.showsKnows
-    /// Whether the lock's cover, which has a mascot that moves, is over the screen.
-    @Entry var witlyKnowsIsCovered = false
     /// How wide the list of chats beside or over this page is on an iPad. 0 while it is closed, and where there is none.
     @Entry var witlyChatListWidth: CGFloat = 0
     
@@ -435,11 +433,9 @@ struct WitlyKnowsHero<Action: View>: View {
     var spaceBelow: CGFloat = 14
     @ViewBuilder let action: Action
     
-    @Environment(\.witlyKnowsIsCovered) private var isCovered
-    
     var body: some View {
         VStack(spacing: 10) {
-            WitlyMascotView(mascot, size: size, isAnimated: !isCovered)
+            WitlyMascotView(mascot, size: size, isAnimated: true)
             VStack(spacing: 10) {
                 Text(title)
                     .font(WitlyTokens.Fonts.message)

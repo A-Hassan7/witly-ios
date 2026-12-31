@@ -79,9 +79,8 @@ struct WitlyPlusSheet: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .witlyScrollsBelowGrabber(on: WitlyTokens.Chat.paper)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.Chat.paper)
