@@ -97,6 +97,24 @@ final class WitlyMenusUITests: XCTestCase {
         XCTAssertFalse(send.exists)
     }
     
+    /// The field is only as high as its text, and the room above and below it has to work too.
+    func testATapAtTheEdgesOfTheHintPutsTheCursorIn() {
+        // Of the 44 points around the middle. Each time anew, as nothing but the menu puts this keyboard away.
+        for distance in [CGFloat(-21), 21] {
+            let app = launch("chat-moods", environment: ["WITLY_MOOD": "held"])
+            let field = app.textFields["witly-shortcuts-hint"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertFalse(keyboard.exists)
+            let frame = field.frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: frame.midX, dy: frame.midY + distance)).tap()
+            let hasCursor = XCTNSPredicateExpectation(predicate: .init(format: "hasKeyboardFocus == true"), object: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [hasCursor], timeout: 5), .completed, "\(Int(distance)) points from the middle")
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        }
+    }
+    
     // MARK: - ⋯
     
     func testTheThreeDots() {
@@ -172,9 +190,10 @@ final class WitlyMenusUITests: XCTestCase {
         }
     }
     
-    /// Of the card with an idea.
+    /// Any reply, also while it is being made.
     private func card(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Idea 1 of '")).firstMatch
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'witly-idea-' AND identifier != 'witly-idea-peek'")).firstMatch
     }
     
     /// A place on the screen, for when the element isn't there yet.
