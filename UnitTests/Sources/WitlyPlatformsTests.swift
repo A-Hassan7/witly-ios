@@ -19,12 +19,16 @@ private actor FakePlatformsService: WitlyPlatformsService {
     
     private var loads: [Load]
     private var removals: [Result<BridgeRemovalOutcome, Error>]
+    /// The last one answers every further request too.
+    private var logins: [Result<[WitlyBridgeLogins.Login], Error>]
     private(set) var loadCount = 0
     private(set) var removedServices: [BridgeService] = []
     
-    init(loads: [Load], removals: [Result<BridgeRemovalOutcome, Error>] = []) {
+    init(loads: [Load], removals: [Result<BridgeRemovalOutcome, Error>] = [],
+         logins: [Result<[WitlyBridgeLogins.Login], Error>] = [.success([.init(name: nil, profile: .init(phone: "+447700900123"))])]) {
         self.loads = loads
         self.removals = removals
+        self.logins = logins
     }
     
     func bridgeList() async throws -> WitlyBridgeList {
@@ -42,7 +46,7 @@ private actor FakePlatformsService: WitlyPlatformsService {
     }
     
     func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
-        WitlyBridgeLogins(logins: [.init(name: nil, profile: .init(phone: "+447700900123"))])
+        try WitlyBridgeLogins(logins: (logins.count > 1 ? logins.removeFirst() : logins[0]).get())
     }
 }
 
@@ -904,6 +908,57 @@ struct WitlyPlatformsTests {
         
         viewModel.context.send(viewAction: .detailClosed)
         #expect(viewModel.state.accounts.isEmpty)
+    }
+    
+    /// The removal failed, but its account is gone. The bridge still names it.
+    @Test
+    func aPageThatSaysNotConnectedNamesNoAccount() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp", login: "DISCONNECTED", remote: "BAD_CREDENTIALS"))),
+                                                   .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))],
+                                           removals: [.failure(Outage())])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        viewModel.context.send(viewAction: .openDetail(.whatsapp))
+        await viewModel.loadAccounts()
+        #expect(viewModel.state.shownAccounts == ["+447700900123"])
+        
+        await viewModel.remove(.whatsapp)
+        #expect(status(.whatsapp, in: viewModel) == .readyToLink)
+        #expect(viewModel.state.detailPlatform == .whatsapp)
+        #expect(viewModel.state.shownAccounts.isEmpty)
+    }
+    
+    /// It was connected on this page before, so the page says "Disconnected".
+    @Test
+    func afterARemovalThePageAsksAgainWhoIsLoggedIn() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                                   .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))],
+                                           removals: [.failure(Outage())],
+                                           logins: [.success([.init(name: nil, profile: .init(phone: "+447700900123"))]), .success([])])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        viewModel.context.send(viewAction: .openDetail(.whatsapp))
+        await viewModel.loadAccounts()
+        #expect(viewModel.state.shownAccounts == ["+447700900123"])
+        
+        await viewModel.remove(.whatsapp)
+        #expect(status(.whatsapp, in: viewModel) == .disconnected)
+        #expect(viewModel.state.shownAccounts.isEmpty)
+    }
+    
+    @Test
+    func withoutAnAnswerAfterARemovalThePageKeepsTheAccount() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))), .init(result: .failure(Outage()))],
+                                           removals: [.failure(Outage())],
+                                           logins: [.success([.init(name: nil, profile: .init(phone: "+447700900123"))]), .failure(Outage())])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        viewModel.context.send(viewAction: .openDetail(.whatsapp))
+        await viewModel.loadAccounts()
+        
+        await viewModel.remove(.whatsapp)
+        #expect(row(.whatsapp, in: viewModel).removal == .failed)
+        #expect(viewModel.state.shownAccounts == ["+447700900123"])
     }
     
     // MARK: - The page of an app in the redesign

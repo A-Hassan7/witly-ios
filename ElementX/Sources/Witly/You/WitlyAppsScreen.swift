@@ -149,9 +149,9 @@ struct WitlyAppScreen: View {
                     WitlyMainButton(title: action.title) { context.send(viewAction: action.viewAction(for: platform)) }
                 }
             }
-            if !context.viewState.accounts.isEmpty {
+            if !context.viewState.shownAccounts.isEmpty {
                 WitlyBoardGroup {
-                    ForEach(context.viewState.accounts, id: \.self) { account in
+                    ForEach(context.viewState.shownAccounts, id: \.self) { account in
                         WitlyBoardRow(icon: .compound(\.user), title: platform.accountLabel,
                                       value: platform == .whatsapp ? WitlyContactText.phone(account) : account)
                     }

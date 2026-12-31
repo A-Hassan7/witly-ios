@@ -249,6 +249,14 @@ struct WitlyPlatformsViewState: BindableState {
     var accounts: [String] = []
     var bindings = WitlyPlatformsViewStateBindings()
     
+    /// The accounts that the page names. None once the app is known to have none, even if they were loaded before that.
+    var shownAccounts: [String] {
+        switch rows.first(where: { $0.platform == detailPlatform })?.status {
+        case .notConfigured, .readyToLink: []
+        default: accounts
+        }
+    }
+    
     /// Something on screen is expected to change by itself, so it's worth asking the server again.
     var isWaitingForServer: Bool {
         rows.contains { row in

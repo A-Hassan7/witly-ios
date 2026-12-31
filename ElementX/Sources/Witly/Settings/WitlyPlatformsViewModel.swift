@@ -38,7 +38,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     private var lastEvent: [WitlyPlatform: Int] = [:]
     /// Platforms seen connected on this screen: lets a later LOGGED_OUT read as "Disconnected".
     private var previouslyConnected: Set<WitlyPlatform> = []
-    /// Bumped whenever an app's page opens or closes, so a late answer is never shown.
+    /// Bumped whenever an app's page opens, closes or asks for its accounts, so a late answer is never shown.
     private var detailGeneration = 0
     /// The page of an app that was never connected stays, as that is where it can be.
     private var closesDetailOnceGone = false
@@ -154,15 +154,20 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         
         // Whatever the outcome, the server's own status has the final word.
         await refresh()
+        // Its page is still open if it wasn't removed, but the account may be gone.
+        if state.detailPlatform == platform {
+            await loadAccounts()
+        }
     }
     
-    /// Asks the bridge who is logged in. Anything missing or failing just leaves the row out.
+    /// Asks the bridge who is logged in. Without an answer the page keeps what it has, which is nothing when it opens.
     func loadAccounts() async {
         guard let platform = state.detailPlatform else { return }
+        detailGeneration += 1
         let generation = detailGeneration
         let logins = try? await service.bridgeLogins(service: platform.service)
-        guard generation == detailGeneration else { return }
-        state.accounts = logins?.accounts(for: platform) ?? []
+        guard generation == detailGeneration, let logins else { return }
+        state.accounts = logins.accounts(for: platform)
     }
     
     // MARK: - Private

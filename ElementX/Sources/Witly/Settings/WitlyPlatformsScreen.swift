@@ -86,9 +86,9 @@ struct WitlyPlatformDetailScreen: View {
             }
             .listRowBackground(Color.clear)
             
-            if !context.viewState.accounts.isEmpty {
+            if !context.viewState.shownAccounts.isEmpty {
                 Section {
-                    ForEach(context.viewState.accounts, id: \.self) { account in
+                    ForEach(context.viewState.shownAccounts, id: \.self) { account in
                         accountRow(account)
                     }
                 }
