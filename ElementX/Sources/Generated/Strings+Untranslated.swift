@@ -2277,8 +2277,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreationsUsed(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_used", String(describing: p1))
     }
-    /// Back to results
-    internal static var screenWitlyPopularBack: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_back") }
+    /// Clear search
+    internal static var screenWitlyPopularClear: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_clear") }
+    /// Collapse
+    internal static var screenWitlyPopularCollapse: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_collapse") }
+    /// Expand
+    internal static var screenWitlyPopularExpand: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_expand") }
     /// That didn’t work
     internal static var screenWitlyPopularFailed: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_failed") }
     /// GIF
@@ -2291,8 +2295,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPopularLimitTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_limit_title") }
     /// Loading more…
     internal static var screenWitlyPopularLoadingMore: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_loading_more") }
-    /// Powered by KLIPY
-    internal static var screenWitlyPopularMark: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_mark") }
     /// Memes
     internal static var screenWitlyPopularMemes: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_memes") }
     /// Try different words or clear the search.
@@ -2315,8 +2317,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPopularSearch: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_search") }
     /// Searching…
     internal static var screenWitlyPopularSearching: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_searching") }
-    /// Popular
-    internal static var screenWitlyPopularTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_title") }
     /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
     internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_not_sent_message") }
     /// Diagnostics not sent

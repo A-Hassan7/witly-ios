@@ -896,9 +896,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
     }
     
-    /// One that is never shown would take the place of another.
+    /// One that is never shown would take the place of another. Witly's ideas for popular memes and GIFs show nowhere for now, so that no
+    /// word chosen by Witly goes to KLIPY.
     private func canShow(_ idea: WitlyIdea) -> Bool {
-        idea.format.popularKind == nil || (ideaCard?.offersMaking == true && assistant.popular.isAvailable)
+        idea.format.popularKind == nil
     }
     
     private func read(_ events: AsyncThrowingStream<WitlyAIStreamEvent, Error>) async throws {
