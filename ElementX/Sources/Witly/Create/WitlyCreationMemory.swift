@@ -19,6 +19,8 @@ final class WitlyCreationMemory {
         var date: Date
         /// Asked for on this phone, and neither sent nor put away since.
         var isAwaited = false
+        /// Asked for on this phone, also after it was put away. Nil in what was saved before this was.
+        var isOwn: Bool?
         var rating: Rating?
         var counted: Set<WitlyIdeaEvent> = []
     }
@@ -65,8 +67,16 @@ final class WitlyCreationMemory {
         entries[id]?.isAwaited ?? false
     }
     
+    /// Whether it was asked for on this phone, also one that was put away while it was being made.
+    func isOwn(_ id: WitlyCreation.ID) -> Bool {
+        isAwaited(id) || entries[id]?.isOwn == true
+    }
+    
     func asked(for id: WitlyCreation.ID) {
-        change(id) { $0.isAwaited = true }
+        change(id) {
+            $0.isAwaited = true
+            $0.isOwn = true
+        }
     }
     
     /// It isn't shown in its chat any more.

@@ -20,7 +20,7 @@ struct WitlyCreationPage: View {
     @State private var handler: WitlyCreationHandler
     @State private var height: CGFloat = 700
     @State private var asksToDelete = false
-    @State private var asksToCancel = false
+    @State private var asksToStop = false
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Grows with the text, as the faces of Good and Not funny do.
@@ -91,16 +91,19 @@ struct WitlyCreationPage: View {
     }
     
     private func making(_ creation: WitlyCreation) -> some View {
-        let title = UntranslatedL10n.screenWitlyCreationsMakingTitle(store.name(of: creation.kind).lowercased())
+        let name = store.name(of: creation.kind).lowercased()
+        let title = UntranslatedL10n.screenWitlyCreationsMakingTitle(name)
         let hint = creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint
         return WitlyCreationMessage(mascot: .think, isAnimated: true, title: title, message: hint) {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onCreations)
-            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsCancel) { asksToCancel = true }
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop) { asksToStop = true }
+                .accessibilityIdentifier("witly-creation-stop")
                 .padding(.top, 4)
-                .confirmationDialog(UntranslatedL10n.screenWitlyCreationsCancelTitle, isPresented: $asksToCancel, titleVisibility: .visible) {
-                    Button(UntranslatedL10n.screenWitlyCreationsCancel, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
+                .alert(UntranslatedL10n.screenWitlyCreationsStopTitle(name), isPresented: $asksToStop) {
+                    Button(L10n.actionStop, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
+                    Button(UntranslatedL10n.screenWitlyCreationsStopKeep, role: .cancel) { }
                 } message: {
-                    Text(UntranslatedL10n.screenWitlyCreationsCancelMessage)
+                    Text(UntranslatedL10n.screenWitlyCreationsStopMessage)
                 }
             WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
         }

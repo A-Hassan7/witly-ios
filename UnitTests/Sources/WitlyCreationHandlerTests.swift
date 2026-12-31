@@ -178,6 +178,12 @@ struct WitlyCreationHandlerTests {
         #expect(assistant.isShownInItsChat(ready))
         // One that another phone asked for has no card here.
         #expect(!assistant.isShownInItsChat(other))
+        
+        // The card of several shows it too, whichever is the newest.
+        let next = try await make(in: assistant)
+        #expect(assistant.isShownInItsChat(ready))
+        assistant.creations.putAway([ready, next])
+        #expect(!assistant.isShownInItsChat(ready))
     }
     
     @Test

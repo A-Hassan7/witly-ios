@@ -234,6 +234,95 @@ struct WitlyCreationDeliveryTests {
         #expect(defaults.data(forKey: "witly.creations.@me:example.com") == nil)
     }
     
+    // MARK: - Several in one chat, and putting them away
+    
+    @Test
+    func theCrossStopsAndDeletesNothing() async throws {
+        let server = MakingServer()
+        let store = makeStore(server)
+        let creation = try await make(in: store, for: sam)
+        store.putAway(store.deliveries(in: sam))
+        #expect(store.deliveries(in: sam).isEmpty)
+        #expect(store.creation(id: creation.id)?.isInProgress == true)
+        
+        // It goes on, is in "Your creations", and counts as made.
+        await server.finish()
+        try await waitUntil { store.creation(id: creation.id)?.status == .done }
+        #expect(await server.stopCount == 0)
+        #expect(store.creations(madeFor: sam).map(\.id) == [creation.id])
+        #expect(WitlyCreationShelf.shelves(of: store.creations).map(\.id) == [.justMade])
+        #expect(store.deliveries(in: sam).isEmpty)
+        try await expectCounted(["meme made"])
+    }
+    
+    @Test
+    func whatThePhoneRememberedBeforeCanStillBeRead() {
+        let old = #"{"1": {"date": \#(Date.now.timeIntervalSinceReferenceDate), "isAwaited": true, "counted": []}}"#
+        defaults.set(Data(old.utf8), forKey: "witly.creations.@me:example.com")
+        let memory = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults)
+        #expect(memory.isAwaited("1"))
+        #expect(memory.isOwn("1"))
+    }
+    
+    @Test
+    func anOpinionDoesNotMakeItOneOfThisPhone() {
+        let memory = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults)
+        memory.rate(.good, "1")
+        #expect(!memory.isOwn("1"))
+    }
+    
+    @Test
+    func severalShareOneLine() async throws {
+        let server = MakingServer()
+        let store = makeStore(server)
+        let first = try await make(in: store, for: sam)
+        #expect(store.deliveries(in: sam).map(\.id) == [first.id])
+        try await make(in: store, for: gym)
+        let second = try await make(in: store, for: sam)
+        #expect(store.deliveries(in: sam).map(\.id) == [second.id, first.id])
+        #expect(WitlySeveralCreationsCard.title(of: store.deliveries(in: sam)) == "Making 2")
+        
+        await server.finish(first.id)
+        try await waitUntil { store.creation(id: first.id)?.status == .done }
+        #expect(WitlySeveralCreationsCard.title(of: store.deliveries(in: sam)) == "1 ready · 1 making")
+        await server.finish(second.id)
+        try await waitUntil { store.creation(id: second.id)?.status == .done }
+        #expect(WitlySeveralCreationsCard.title(of: store.deliveries(in: sam)) == "2 ready")
+        
+        // One that is sent leaves the other on a line of its own.
+        try store.sent(#require(store.creation(id: second.id)))
+        #expect(store.deliveries(in: sam).map(\.id) == [first.id])
+    }
+    
+    @Test
+    func theCrossOfSeveralPutsAwayOnlyThoseItShows() async throws {
+        let store = makeStore(MakingServer())
+        try await make(in: store, for: sam)
+        try await make(in: store, for: sam)
+        let elsewhere = try await make(in: store, for: gym)
+        store.putAway(store.deliveries(in: sam))
+        #expect(store.deliveries(in: sam).isEmpty)
+        #expect(store.deliveries(in: gym).map(\.id) == [elsewhere.id])
+        #expect(store.creations.count == 3)
+        
+        let next = try await make(in: store, for: sam)
+        #expect(store.deliveries(in: sam).map(\.id) == [next.id])
+    }
+    
+    /// Its reason has to be read, so it is never only a number.
+    @Test
+    func oneOfSeveralThatFailedShowsByItself() async throws {
+        let server = MakingServer()
+        let store = makeStore(server)
+        let first = try await make(in: store, for: sam)
+        let second = try await make(in: store, for: sam)
+        await server.fail(second.id)
+        try await waitUntil { store.creation(id: second.id)?.status == .failed }
+        #expect(store.deliveries(in: sam).map(\.id) == [second.id])
+        store.putAway(store.deliveries(in: sam))
+        #expect(store.deliveries(in: sam).map(\.id) == [first.id])
+    }
+    
     // MARK: - Counting
     
     @Test
@@ -460,6 +549,8 @@ actor MakingServer: WitlyCreationServiceProtocol {
     private var isOffline = false
     private let picture: Data
     private(set) var isAskedForList = false
+    /// How often something was to be cancelled or deleted.
+    private(set) var stopCount = 0
     
     init(_ made: [WitlyCreation] = [], picture: Data = Data()) {
         self.made = made
@@ -521,6 +612,7 @@ actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func cancel(id: String) async throws -> WitlyCreation {
+        stopCount += 1
         guard !isOffline else { throw URLError(.notConnectedToInternet) }
         guard let index = made.firstIndex(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
         if made[index].isInProgress {
@@ -531,6 +623,7 @@ actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func delete(id: String) async throws {
+        stopCount += 1
         made.removeAll { $0.id == id }
     }
     

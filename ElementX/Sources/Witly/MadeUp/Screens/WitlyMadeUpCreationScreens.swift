@@ -10,7 +10,7 @@ extension WitlyMadeUp {
     /// As if these had been asked for on this phone, so that their chat shows them.
     static var creationMemory: WitlyCreationMemory {
         let memory = WitlyCreationMemory()
-        for creation in [readyMeme, runningPicture, failedPicture] {
+        for creation in [readyMeme, runningPicture, runningVideo, failedPicture] {
             memory.asked(for: creation.id)
         }
         return memory
@@ -20,6 +20,8 @@ extension WitlyMadeUp {
     static let tallPicture = finished("creation-tall", .image, prompt: "Jonah as a lighthouse", height: 1536, roomID: chats[0].id)
     static let runningPicture = WitlyCreation(id: "creation-making", kind: .image, status: .running, prompt: "Jonah on stage at karaoke",
                                               roomID: chats[0].id, createdAt: .now)
+    static let runningVideo = WitlyCreation(id: "creation-making-video", kind: .video, status: .running, prompt: "Jonah takes a bow",
+                                            roomID: chats[0].id, createdAt: .now.addingTimeInterval(-20))
     static let failedPicture = WitlyCreation(id: "creation-not-made", kind: .image, status: .failed, reason: "model_error",
                                              prompt: "Jonah on stage at karaoke", roomID: chats[0].id, createdAt: .now)
     
@@ -92,12 +94,39 @@ class WitlyMadeUpCreationReadyScreen: WitlyMadeUpAppScreen {
         WitlyMadeUp.readyMeme
     }
     
+    /// What was made for the chat, if there is more than one.
+    var creations: [WitlyCreation] {
+        [creation]
+    }
+    
     override var route: AppRoute? {
         .room(roomID: WitlyMadeUp.chats[0].id, via: [])
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(WitlyMadeUp.answers(with: [creation])) { $1 }
+        super.answers.merging(WitlyMadeUp.answers(with: creations)) { $1 }
+    }
+}
+
+/// Two are being made for the chat.
+final class WitlyMadeUpCreationsMakingScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "creationsMaking"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningPicture, WitlyMadeUp.runningVideo]
+    }
+}
+
+/// One is ready, and one is still being made.
+final class WitlyMadeUpCreationsReadyScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "creationsReady"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningVideo, WitlyMadeUp.readyMeme]
     }
 }
 
@@ -299,7 +328,7 @@ private struct WitlyMadeUpCreationCancelView: View {
         ScrollView {
             if let creation = assistant.creations.creation(id: WitlyMadeUp.runningPicture.id) {
                 VStack(spacing: 4) {
-                    WitlyCreationCard(creation: creation, store: assistant.creations, onOpen: { }, onSend: { }, onCancel: { }, onPutAway: { })
+                    WitlyCreationCard(creation: creation, store: assistant.creations, onOpen: { }, onSend: { }, onPutAway: { })
                     WitlyCreationNote(creation: creation, handler: handler) { }
                 }
                 .padding(10)

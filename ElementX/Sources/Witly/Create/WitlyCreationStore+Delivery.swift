@@ -19,14 +19,34 @@ extension WitlyCreationStore {
     /// Of several, the one that got ready last, so that it isn't hidden by one that is still being made or that failed. Only
     /// one that was ordered after that comes before it: the user has just asked for it, and has to know when it failed.
     func delivery(in roomID: String) -> WitlyCreation? {
-        let waiting = creations.filter { creation in
+        let waiting = waiting(in: roomID)
+        let readyDate = { (creation: WitlyCreation) in creation.finishedAt ?? creation.createdAt }
+        guard let ready = waiting.filter({ $0.status == .done }).max(by: { readyDate($0) < readyDate($1) }) else { return waiting.first }
+        return waiting.first { $0.status != .done && $0.createdAt > readyDate(ready) } ?? ready
+    }
+    
+    /// What the card of a chat shows: the one above, or everything that is being made or ready, if that is more than one.
+    /// Newest first. One that failed is never one of several: it shows by itself if it is the one above, else after the others.
+    func deliveries(in roomID: String) -> [WitlyCreation] {
+        guard let first = delivery(in: roomID) else { return [] }
+        guard first.problem == nil else { return [first] }
+        let several = waiting(in: roomID).filter { $0.problem == nil }
+        return several.count > 1 ? several : [first]
+    }
+    
+    /// Asked for on this phone for that chat, and neither sent nor put away.
+    private func waiting(in roomID: String) -> [WitlyCreation] {
+        creations.filter { creation in
             memory.isAwaited(creation.id) && self.roomID(of: creation) == roomID
                 // Not one that is gone, or that was cancelled on another phone.
                 && creation.problem != .expired && creation.reason != "cancelled" && creation.result.map { $0.expiresAt > .now } != false
         }
-        let readyDate = { (creation: WitlyCreation) in creation.finishedAt ?? creation.createdAt }
-        guard let ready = waiting.filter({ $0.status == .done }).max(by: { readyDate($0) < readyDate($1) }) else { return waiting.first }
-        return waiting.first { $0.status != .done && $0.createdAt > readyDate(ready) } ?? ready
+    }
+    
+    /// The cross of the card. It only hides these in their chat: what is being made goes on, and is in "Your creations" once it is
+    /// ready. One that is asked for later shows again.
+    func putAway(_ creations: [WitlyCreation]) {
+        creations.forEach { memory.putAway($0.id) }
     }
     
     /// What was made for this chat only, or everything.
@@ -72,9 +92,9 @@ extension WitlyCreationStore {
         count(rating == .good ? .good : .notFunny, of: creation)
     }
     
-    /// Also those that got ready while the app was closed. One that another phone asked for is counted there.
+    /// Also those that got ready while the app was closed, or after their card was put away. One that another phone asked for is counted there.
     func countMade() {
-        for creation in creations where creation.status == .done && memory.isAwaited(creation.id) {
+        for creation in creations where creation.status == .done && memory.isOwn(creation.id) {
             count(.made, of: creation)
         }
     }

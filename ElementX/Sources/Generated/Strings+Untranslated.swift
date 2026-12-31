@@ -1947,12 +1947,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_message") }
     /// Not available right now
     internal static var screenWitlyCreateUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_title") }
-    /// Cancel creation
-    internal static var screenWitlyCreationsCancel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel") }
-    /// This attempt still counts towards the daily limit.
-    internal static var screenWitlyCreationsCancelMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_message") }
-    /// Cancel creation?
-    internal static var screenWitlyCreationsCancelTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_title") }
     /// Dismiss preview
     internal static var screenWitlyCreationsCardDismiss: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_dismiss") }
     /// Tap to edit your description.
@@ -1968,6 +1962,18 @@ internal nonisolated enum UntranslatedL10n {
     /// %1$@ ready
     internal static func screenWitlyCreationsCardReady(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_ready", String(describing: p1))
+    }
+    /// %1$d ready · %2$d making
+    internal static func screenWitlyCreationsCardSeveralBoth(_ p1: Int, _ p2: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_both", p1, p2)
+    }
+    /// Making %1$d
+    internal static func screenWitlyCreationsCardSeveralMaking(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_making", p1)
+    }
+    /// %1$d ready
+    internal static func screenWitlyCreationsCardSeveralReady(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_ready", p1)
     }
     /// Saved or sent copies stay where they are.
     internal static var screenWitlyCreationsDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_delete_message") }
@@ -2052,6 +2058,16 @@ internal nonisolated enum UntranslatedL10n {
     /// Still making your %1$@
     internal static func screenWitlyCreationsStillMaking(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_still_making", String(describing: p1))
+    }
+    /// Stop making
+    internal static var screenWitlyCreationsStop: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop") }
+    /// Keep going
+    internal static var screenWitlyCreationsStopKeep: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop_keep") }
+    /// This attempt still counts towards the daily limit.
+    internal static var screenWitlyCreationsStopMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop_message") }
+    /// Stop making this %1$@?
+    internal static func screenWitlyCreationsStopTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop_title", String(describing: p1))
     }
     /// This week
     internal static var screenWitlyCreationsThisWeek: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_this_week") }
