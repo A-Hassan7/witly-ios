@@ -209,7 +209,7 @@ struct JoinRoomScreen: View {
                     bottomErrorMessage(title: L10n.screenJoinRoomBanMessage, subtitle: nil)
                 }
                 
-                Button(L10n.screenJoinRoomForgetAction) {
+                WitlySteadyButton(L10n.screenJoinRoomForgetAction) { // WITLY SEAM (slow scroll): it asks nothing.
                     context.send(viewAction: .forget)
                 }
                 .buttonStyle(.compound(.primary))

@@ -12,6 +12,7 @@ import XCTest
 final class WitlySlowDragUITests: XCTestCase {
     private enum Size: String {
         case usual = "UICTContentSizeCategoryL"
+        case extraLarge = "UICTContentSizeCategoryXL"
         /// The largest that isn't an accessibility size.
         case largest = "UICTContentSizeCategoryXXXL"
         /// The smallest accessibility size, where Element's question before a log-out has its buttons in what scrolls.
@@ -128,6 +129,20 @@ final class WitlySlowDragUITests: XCTestCase {
         let sheet = Sheet(screen: "logOutOnlyDevice", title: "Do you have your recovery code?", size: .accessibility)
         checkSlowDrag(sheet, from: "Log out")
         checkTap(sheet, on: "Log out")
+    }
+    
+    /// At the usual size the buttons scroll only on an iPhone as small as the SE.
+    func testLogOutAtUsualSizes() {
+        for size in [Size.usual, .extraLarge] {
+            checkSlowDrag(.init(screen: "logOutOnlyDevice", title: "Do you have your recovery code?", size: size), from: "Log out")
+        }
+    }
+    
+    /// It asks once more, over the page.
+    func testResetOfTheEncryption() {
+        for size in [Size.usual, .extraLarge] {
+            checkSlowDrag(.init(screen: "encryptionReset", title: "Can't confirm?", size: size), from: "Continue")
+        }
     }
     
     // MARK: - Your creation
