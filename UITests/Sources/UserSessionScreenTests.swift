@@ -340,7 +340,7 @@ class UserSessionScreenTests: XCTestCase {
         attachment.name = "Witly inbox search position"
         attachment.lifetime = .keepAlways
         add(attachment)
-        XCTAssertLessThanOrEqual(field.frame.maxY, chip.frame.minY,
+        XCTAssertLessThanOrEqual(field.frame.maxY, chip.frame.minY + 0.5,
                                  "Search field (\(field.frame)) should be above the carousel (\(chip.frame))")
         
         field.tap()

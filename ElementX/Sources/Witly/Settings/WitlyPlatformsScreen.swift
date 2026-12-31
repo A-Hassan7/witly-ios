@@ -42,7 +42,39 @@ struct WitlyPlatformsScreen: View {
     }
 }
 
-/// One connected app: who is logged in, what its chats are doing, and removal.
+/// What today's page of one app says under its status, which is never repeated here, and the button for what can be done.
+struct WitlyPlatformPageSummary: Equatable {
+    var title: String?
+    var message: String?
+    let action: WitlyPlatformPresentation.Action?
+    
+    /// Nil if there is nothing to add to the status.
+    init?(row: WitlyPlatformRow, presentation: WitlyPlatformPresentation) {
+        let newMessages = "New \(row.platform.name) messages appear in your inbox."
+        action = presentation.action
+        message = presentation.note
+        if row.removal == .idle || row.removal == .removed {
+            switch row.status {
+            case .connected:
+                title = "Your chats are up to date"
+                message = newMessages
+            case .connectedImportingHistory:
+                // The status above already says what is happening.
+                title = UntranslatedL10n.screenWitlySyncingDuration
+                message = "\(UntranslatedL10n.screenWitlySyncingOlderChats) \(newMessages)"
+            case .disconnected where action != nil:
+                message = UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect
+            default:
+                break
+            }
+        }
+        if message == nil, action == nil {
+            return nil
+        }
+    }
+}
+
+/// One app that is connected or stopped: who is logged in, what its chats are doing, and removal.
 struct WitlyPlatformDetailScreen: View {
     let platform: WitlyPlatform
     @Bindable var context: WitlyPlatformsViewModelType.Context
@@ -96,7 +128,7 @@ struct WitlyPlatformDetailScreen: View {
     }
     
     private var canRemove: Bool {
-        row.status.isConnected && !row.removal.isInFlight
+        row.status.allowsRemoval && !row.removal.isInFlight
     }
     
     private var header: some View {
@@ -116,24 +148,8 @@ struct WitlyPlatformDetailScreen: View {
         .frame(maxWidth: .infinity)
     }
     
-    /// A title and a line under it. The status above is never repeated here.
-    private var summary: (title: String?, message: String)? {
-        let newMessages = "New \(platform.name) messages appear in your inbox."
-        if row.removal == .idle || row.removal == .removed {
-            switch row.status {
-            case .connected:
-                return ("Your chats are up to date", newMessages)
-            case .connectedImportingHistory:
-                // The status above already says what is happening.
-                return (UntranslatedL10n.screenWitlySyncingDuration,
-                        "\(UntranslatedL10n.screenWitlySyncingOlderChats) \(newMessages)")
-            case .disconnected where presentation.action != nil:
-                return (nil, UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect)
-            default:
-                break
-            }
-        }
-        return presentation.note.map { (nil, $0) }
+    private var summary: WitlyPlatformPageSummary? {
+        .init(row: row, presentation: presentation)
     }
     
     private func accountRow(_ account: String) -> some View {
@@ -157,22 +173,24 @@ struct WitlyPlatformDetailScreen: View {
         })
     }
     
-    private func summaryRow(_ summary: (title: String?, message: String)) -> some View {
+    private func summaryRow(_ summary: WitlyPlatformPageSummary) -> some View {
         ListRow(kind: .custom {
             VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let title = summary.title {
-                        Text(title)
-                            .font(.compound.bodyLGSemibold)
-                            .foregroundColor(.compound.textPrimary)
+                if let message = summary.message {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let title = summary.title {
+                            Text(title)
+                                .font(.compound.bodyLGSemibold)
+                                .foregroundColor(.compound.textPrimary)
+                        }
+                        Text(message)
+                            .font(.compound.bodyMD)
+                            .foregroundColor(.compound.textSecondary)
                     }
-                    Text(summary.message)
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textSecondary)
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
                 
-                if let action = presentation.action {
+                if let action = summary.action {
                     Button(action.title) { context.send(viewAction: action.viewAction(for: platform)) }
                         .buttonStyle(WitlyPillButtonStyle())
                         .accessibilityLabel("\(action.title) \(platform.name)")
@@ -251,18 +269,28 @@ private struct WitlyPlatformRowView: View {
     let row: WitlyPlatformRow
     let context: WitlyPlatformsViewModelType.Context
     
+    private var presentation: WitlyPlatformPresentation {
+        WitlyPlatformPresentation(row: row, isConnectable: context.viewState.connectablePlatforms.contains(row.platform))
+    }
+    
+    /// Whether it has a page, which has the account and removal.
+    private var opens: Bool {
+        row.status.allowsRemoval && !row.removal.isInFlight
+    }
+    
     var body: some View {
         ListRow(kind: .custom {
             Group {
-                if row.status.isConnected, !row.removal.isInFlight {
-                    Button {
-                        context.send(viewAction: .openDetail(row.platform))
-                    } label: {
-                        content.contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows the account and removal")
-                    .accessibilityIdentifier("witlyPlatformOpen.\(row.platform.name)")
+                if opens, presentation.action == nil {
+                    Button(action: open) { content.contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Shows the account and removal")
+                        .accessibilityIdentifier("witlyPlatformOpen.\(row.platform.name)")
+                } else if opens {
+                    // Not a button, as "Reconnect" in it is one.
+                    content
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: open)
                 } else {
                     content
                 }
@@ -270,36 +298,34 @@ private struct WitlyPlatformRowView: View {
         })
     }
     
+    private func open() {
+        context.send(viewAction: .openDetail(row.platform))
+    }
+    
     private var content: some View {
-        let presentation = WitlyPlatformPresentation(row: row,
-                                                     isConnectable: context.viewState.connectablePlatforms.contains(row.platform))
-        return WitlyAppRowLayout {
+        WitlyAppRowLayout {
             Image(row.platform.markAssetName)
                 .resizable()
                 .scaledToFit()
                 .frame(width: 32, height: 32)
                 .accessibilityHidden(true)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.platform.name)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                WitlyPlatformStatusLabel(presentation: presentation)
-                    .accessibilityIdentifier("witlyPlatformStatus.\(row.platform.name)")
-                if let note = presentation.note {
-                    Text(note)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textSecondary)
-                }
+            if opens, presentation.action != nil {
+                words
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Shows the account and removal")
+                    .accessibilityAction(.default, open)
+            } else {
+                words
             }
-            .accessibilityElement(children: .combine)
         } trailing: {
             if let action = presentation.action {
                 Button(action.title) { context.send(viewAction: action.viewAction(for: row.platform)) }
                     .buttonStyle(WitlyPillButtonStyle())
                     .accessibilityLabel("\(action.title) \(row.platform.name)")
                     .accessibilityIdentifier("witlyPlatformAction.\(row.platform.name)")
-            } else if row.status.isConnected, !row.removal.isInFlight, !dynamicTypeSize.isAccessibilitySize {
+            }
+            if opens, !dynamicTypeSize.isAccessibilitySize {
                 CompoundIcon(\.chevronRight, size: .small, relativeTo: .compound.bodyLG)
                     .foregroundColor(.compound.iconTertiary)
                     .accessibilityHidden(true)
@@ -308,9 +334,25 @@ private struct WitlyPlatformRowView: View {
         .padding(.horizontal, ListRowPadding.horizontal)
         .padding(.vertical, 14)
     }
+    
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.platform.name)
+                .font(.compound.bodyLGSemibold)
+                .foregroundColor(.compound.textPrimary)
+            WitlyPlatformStatusLabel(presentation: presentation)
+                .accessibilityIdentifier("witlyPlatformStatus.\(row.platform.name)")
+            if let note = presentation.note {
+                Text(note)
+                    .font(.compound.bodySM)
+                    .foregroundColor(.compound.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
 }
 
-/// Logo, text, then the button or chevron. At accessibility text sizes the button moves under the text.
+/// Logo, text, then the button, the chevron or both. At accessibility text sizes the button moves under the text.
 struct WitlyAppRowLayout<Logo: View, Content: View, Trailing: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
