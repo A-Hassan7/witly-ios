@@ -32,15 +32,19 @@ final class WitlyMadeUpNotificationsQuestionScreen: WitlyMadeUpScreen {
 }
 
 /// Log out on the only device, with a recovery code.
-final class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
-    private let viewModel: SecureBackupLogoutConfirmationScreenViewModel = {
+class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
+    private lazy var viewModel: SecureBackupLogoutConfirmationScreenViewModel = {
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.secureBackupController = SecureBackupControllerMock(.init())
-        return .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey)
+        return .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode)
     }()
     
     override class var name: String {
         "logOutOnlyDevice"
+    }
+    
+    var mode: SecureBackupLogoutConfirmationScreenViewMode {
+        .saveRecoveryKey
     }
     
     override var view: AnyView {
@@ -49,6 +53,17 @@ final class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
                 SecureBackupLogoutConfirmationScreen(context: viewModel.context)
             }
         })
+    }
+}
+
+/// The same without a recovery code.
+final class WitlyMadeUpLogOutNoCodeScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
+    override class var name: String {
+        "logOutNoCode"
+    }
+    
+    override var mode: SecureBackupLogoutConfirmationScreenViewMode {
+        .noRecovery
     }
 }
 
@@ -101,6 +116,50 @@ private struct WitlyMadeUpSlackStartOverView: View {
     
     var body: some View {
         WitlyOnboardingConnectScreen(context: viewModel.context)
+    }
+}
+
+/// While WhatsApp is being prepared, before anything is asked. No request is sent.
+class WitlyMadeUpPreparingWhatsAppScreen: WitlyMadeUpScreen {
+    private lazy var viewModel: WitlyOnboardingConnectViewModel = {
+        let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession())
+        viewModel.state.platform = platform
+        viewModel.state.phase = .preparing
+        return viewModel
+    }()
+    
+    override class var name: String {
+        "preparingWhatsApp"
+    }
+    
+    var platform: WitlyConnectPlatform {
+        .whatsapp
+    }
+    
+    override var view: AnyView {
+        AnyView(ElementNavigationStack { [viewModel] in
+            WitlyOnboardingConnectScreen(context: viewModel.context)
+        })
+    }
+}
+
+final class WitlyMadeUpPreparingInstagramScreen: WitlyMadeUpPreparingWhatsAppScreen {
+    override class var name: String {
+        "preparingInstagram"
+    }
+    
+    override var platform: WitlyConnectPlatform {
+        .instagram
+    }
+}
+
+final class WitlyMadeUpPreparingSlackScreen: WitlyMadeUpPreparingWhatsAppScreen {
+    override class var name: String {
+        "preparingSlack"
+    }
+    
+    override var platform: WitlyConnectPlatform {
+        .slack
     }
 }
 #endif

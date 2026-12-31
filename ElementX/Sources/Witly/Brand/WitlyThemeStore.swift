@@ -24,6 +24,7 @@ extension Notification.Name {
 /// touch more than one of those three concerns by hand.
 ///
 /// With the redesign's Look page switched on, the choice is made and kept in `WitlyLook`, and this only follows it.
+/// While that page is off, `WitlyLook` follows the theme that is chosen here.
 @MainActor
 @Observable
 final class WitlyThemeStore {
@@ -34,12 +35,16 @@ final class WitlyThemeStore {
     private static let storageKey = "witly.theme.id"
     
     @ObservationIgnored private let defaults: UserDefaults
+    /// Follows today's themes. Nil with the Look page, where it is the other way round.
+    @ObservationIgnored private let follower: WitlyLook?
     
     init(look: WitlyLook = .shared, showsLook: Bool = WitlyRedesign.showsLook, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        follower = showsLook ? nil : look
         let savedID = defaults.string(forKey: Self.storageKey)
         let initial = showsLook ? WitlyColorScheme(look.accent) : WitlyColorScheme.all.first { $0.id == savedID } ?? .violet
         current = initial
+        follower?.follow(initial)
         WitlyCompoundHook.apply(initial, colors: Color.compound, uiColors: UIColor.compound)
         
         if showsLook {
@@ -62,6 +67,7 @@ final class WitlyThemeStore {
     
     private func show(_ scheme: WitlyColorScheme) {
         current = scheme
+        follower?.follow(scheme)
         WitlyCompoundHook.apply(scheme, colors: Color.compound, uiColors: UIColor.compound)
         NotificationCenter.default.post(name: .witlyThemeDidChange, object: scheme)
     }

@@ -123,7 +123,7 @@ struct WitlyIdeaCardView: View {
         // VoiceOver may be on a mood below it.
         .onChange(of: place?.id) { AccessibilityNotification.Announcement(spokenText).post() }
         .onAppear {
-            withElementAnimation(reduceMotion ? nil : WitlyTokens.Motion.cardColour) { hasGrown = true }
+            WitlyTokens.Motion.play(reduceMotion ? nil : WitlyTokens.Motion.cardColour) { hasGrown = true }
         }
     }
     
@@ -268,6 +268,8 @@ struct WitlyIdeaCardLayout: Layout {
 
 /// Grows out of the mascot in the message field and shrinks back into it.
 struct WitlyIdeaCardTransition: Transition {
+    /// Says whether it goes at once. That isn't known yet when the card comes.
+    let card: WitlyIdeaCard
     let isRightToLeft: Bool
     /// Of all that is under the card, when the mascot is in the row of buttons at the end of that.
     var fieldHeight: CGFloat?
@@ -284,7 +286,8 @@ struct WitlyIdeaCardTransition: Transition {
         case .identity: 1
         case .didDisappear: 0.06
         }
-        let opacity: Double = phase == .didDisappear ? 0.5 : 1
+        let goesAtOnce = phase == .didDisappear && card.goesAtOnce
+        let opacity: Double = goesAtOnce ? 0 : phase == .didDisappear ? 0.5 : 1
         return content
             .visualEffect { view, geometry in
                 let side = geometry.size.width > 0 ? fromSide / geometry.size.width : 0
@@ -293,6 +296,6 @@ struct WitlyIdeaCardTransition: Transition {
                     .scaleEffect(scale, anchor: .init(x: isAtLeft ? side : 1 - side, y: 1 + bottom))
                     .opacity(opacity)
             }
-            .animation(phase == .didDisappear ? WitlyTokens.Motion.putAway : WitlyTokens.Motion.cardGrows, value: phase)
+            .animation(goesAtOnce ? nil : phase == .didDisappear ? WitlyTokens.Motion.putAway : WitlyTokens.Motion.cardGrows, value: phase)
     }
 }
