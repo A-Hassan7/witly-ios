@@ -32,6 +32,8 @@ struct WitlyInboxTop: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(minHeight: WitlyTokens.tapSize, alignment: .leading)
+                // An element of its own, as large as the title. Else it grew over the button once that came.
+                .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onTitleHeight($0) }
             if let waiting {
@@ -54,6 +56,8 @@ struct WitlyInboxTop: View {
                     .layoutValue(key: WitlyInboxTopPart.self, value: .noSignal)
             }
         }
+        // Keeps the title and the button apart for VoiceOver.
+        .accessibilityElement(children: .contain)
         .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: waiting == nil)
         .padding(.leading, WitlyTokens.Space.screenEdge + 2)
         .padding(.trailing, WitlyTokens.Space.screenEdge)

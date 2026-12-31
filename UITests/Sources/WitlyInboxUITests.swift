@@ -9,6 +9,9 @@ import XCTest
 /// a match, "No signal", what waits beside the title, and swiping and holding a chat.
 @MainActor
 final class WitlyInboxUITests: XCTestCase {
+    /// 44 points, less half a one: a frame can be 43.99999999999997 high.
+    private static let tapSize: CGFloat = 43.5
+    
     func testShowAllChatsCanBeReachedAboveTheBar() {
         for screen in ["inbox_only_requests", "inbox_only_requests_muted"] {
             checkShowAll(in: launch(screen, hasBar: true), hasBar: true, name: "\(screen)-Bar")
@@ -136,7 +139,7 @@ final class WitlyInboxUITests: XCTestCase {
             attach(app, "Requests-Pill\(hasLargeText ? "-Large" : "")")
             XCTAssertEqual(pill.label, "Requests")
             XCTAssertLessThanOrEqual(pill.frame.maxX, app.frame.maxX)
-            XCTAssertGreaterThanOrEqual(pill.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(pill.frame.height, Self.tapSize)
             pill.tap()
             XCTAssertFalse(pill.isSelected)
             // Nothing waits.
@@ -183,11 +186,14 @@ final class WitlyInboxUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Requests-Beside")
         XCTAssertEqual(waiting.label, "2 requests, from Ines and Theo")
-        XCTAssertEqual(title.frame, before.0)
-        XCTAssertEqual(filter.frame, before.1)
+        checkSame(title.frame, before.0, "The title")
+        checkSame(filter.frame, before.1, "The filter")
+        // Two elements for VoiceOver, neither over the other.
+        XCTAssertFalse(title.frame.intersects(waiting.frame), "\(title.frame) and \(waiting.frame)")
+        XCTAssertTrue(waiting.isHittable)
         XCTAssertEqual(waiting.frame.minX, title.frame.maxX + 10, accuracy: 1)
         XCTAssertEqual(waiting.frame.midY, title.frame.midY, accuracy: 1)
-        XCTAssertGreaterThanOrEqual(waiting.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(waiting.frame.height, Self.tapSize)
     }
     
     /// At the top of the list.
@@ -207,7 +213,7 @@ final class WitlyInboxUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             attach(app, "\(screen)-Top-Large")
             let moved = filter.frame.minY - before
-            XCTAssertGreaterThanOrEqual(comes ? moved : -moved, 44)
+            XCTAssertGreaterThanOrEqual(comes ? moved : -moved, Self.tapSize)
         }
     }
     
@@ -476,14 +482,22 @@ final class WitlyInboxUITests: XCTestCase {
         return row
     }
     
-    /// Where the chats are that can be seen whole, all at one moment.
-    private func chatsInView(of app: XCUIApplication) throws -> [String: CGRect] {
+    private func checkSame(_ frame: CGRect, _ before: CGRect, _ name: String) {
+        for side in [\CGRect.minX, \.minY, \.width, \.height] {
+            XCTAssertEqual(frame[keyPath: side], before[keyPath: side], accuracy: 0.5, "\(name): \(before) is now \(frame)")
+        }
+    }
+    
+    /// Where the chats are that can be seen, all at one moment. Also those that are cut off: with the largest text a chat can be half
+    /// as high as the screen, so where the list stops would decide how many are whole.
+    /// - Parameter part: how many points of a chat have to be in view, without the edges of the screen.
+    private func chatsInView(of app: XCUIApplication, atLeast part: CGFloat = 40) throws -> [String: CGRect] {
         var chats: [String: CGRect] = [:]
         let app = try app.snapshot()
         func look(at element: XCUIElementSnapshot) {
             let frame = element.frame
-            if element.elementType == .button, frame.height > 60, frame.width > app.frame.width / 2,
-               frame.minY > app.frame.height * 0.1, frame.maxY < app.frame.height * 0.9 {
+            let inView = min(frame.maxY, app.frame.height * 0.9) - max(frame.minY, app.frame.height * 0.1)
+            if element.elementType == .button, element.identifier.hasPrefix(A11yIdentifiers.homeScreen.roomNamePrefix), inView >= part {
                 chats[element.label] = frame
             }
             element.children.forEach(look)
@@ -493,7 +507,8 @@ final class WitlyInboxUITests: XCTestCase {
     }
     
     private func checkStayed(_ before: [String: CGRect], in app: XCUIApplication) throws {
-        let after = try chatsInView(of: app)
+        // One that moved by less than the point below still counts.
+        let after = try chatsInView(of: app, atLeast: 30)
         for (chat, frame) in before {
             let new = try XCTUnwrap(after[chat], "\(chat) isn't in view any more")
             XCTAssertEqual(new.minY, frame.minY, accuracy: 1, chat)
