@@ -587,6 +587,18 @@ struct WitlyKnowsTests {
         #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
     }
     
+    @Test("Nothing on the cover moves when Unlock comes", arguments: [DynamicTypeSize.large, .accessibility5], [false, true])
+    func unlockHasItsRoom(textSize: DynamicTypeSize, isNewLook: Bool) {
+        func height(canUnlock: Bool) -> CGFloat {
+            let button = WitlyKnowsUnlockButton(canUnlock: canUnlock) { }
+                .environment(\.witlyShowsNewKnows, isNewLook)
+                .dynamicTypeSize(textSize)
+            return UIHostingController(rootView: button).sizeThatFits(in: .init(width: 390, height: 1000)).height
+        }
+        #expect(height(canUnlock: false) >= 48)
+        #expect(abs(height(canUnlock: false) - height(canUnlock: true)) < 0.5)
+    }
+    
     @Test("The words of the lock make room only for a list of chats that lies over the page")
     func wordsClearOfTheList() {
         #expect(WitlyKnowsLockCover.hiddenWidth(listWidth: 320, edge: 0) == 320, "Over the page")

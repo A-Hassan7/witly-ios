@@ -143,7 +143,7 @@ struct WitlyKnowsLockCover: View {
                 ScrollView { words }
             }
             .frame(maxHeight: .infinity)
-            unlockButton
+            WitlyKnowsUnlockButton(canUnlock: canUnlock, onUnlock: onUnlock)
         }
         .frame(maxWidth: .infinity)
         .overlay(alignment: .topLeading) {
@@ -184,22 +184,43 @@ struct WitlyKnowsLockCover: View {
         .padding(24)
         .frame(maxWidth: .infinity)
     }
+}
+
+/// "Unlock" at the bottom of the cover. Until the user can be asked again there is only its room, so that nothing moves when it comes:
+/// a hidden button could still be reached.
+struct WitlyKnowsUnlockButton: View {
+    /// On an iPad it doesn't run across the whole page.
+    static let maxWidth: CGFloat = 400
     
-    /// Its room is kept from the first moment, so that nothing moves when it comes.
-    private var unlockButton: some View {
+    let canUnlock: Bool
+    let onUnlock: () -> Void
+    
+    @Environment(\.witlyKnowsLook) private var look
+    
+    var body: some View {
         Group {
-            if look.isNew {
+            if !canUnlock {
+                room
+            } else if look.isNew {
                 WitlyMainButton(title: L10n.commonUnlock, action: onUnlock)
+                    .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.unlock)
             } else {
                 WitlyPrimaryButton(title: L10n.commonUnlock, action: onUnlock)
+                    .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.unlock)
             }
         }
-        .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.unlock)
+        .frame(maxWidth: Self.maxWidth)
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
-        .opacity(canUnlock ? 1 : 0)
-        .allowsHitTesting(canUnlock)
-        .accessibilityHidden(!canUnlock)
+    }
+    
+    /// As high as the button with any text size: one line of its text, and what the button has around it.
+    private var room: some View {
+        Text(verbatim: " ")
+            .font(look.isNew ? WitlyTokens.Fonts.bodyStrong : .compound.bodyLGSemibold)
+            .padding(.vertical, look.isNew ? 9 : 8)
+            .frame(maxWidth: .infinity, minHeight: look.isNew ? 48 : 50)
+            .accessibilityHidden(true)
     }
 }
 

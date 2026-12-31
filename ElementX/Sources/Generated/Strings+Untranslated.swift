@@ -2865,6 +2865,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsReportLogsFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_logs_foot") }
     /// Remove screenshot
     internal static var screenWitlySettingsReportRemoveScreenshot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_remove_screenshot") }
+    /// Unlock first if you want to save them.
+    internal static var screenWitlySettingsRulesDiscardMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_discard_message") }
+    /// Discard changes?
+    internal static var screenWitlySettingsRulesDiscardTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_discard_title") }
     /// Up to 2,000 characters. Applies in every chat.
     internal static var screenWitlySettingsRulesFooter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_footer") }
     /// What should Witly always do or never do?

@@ -125,21 +125,22 @@ private struct WitlyRulesForm: View {
                 }
             }
         }
-        .alert(L10n.dialogUnsavedChangesTitle, isPresented: $isLeaving) {
-            // Back stays above the cover, and leaves without saving from there.
+        // Back stays above the cover. From there it only leaves, without saving.
+        .alert(lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardTitle : L10n.dialogUnsavedChangesTitle, isPresented: $isLeaving) {
             if editor.canSave(behind: lock) {
                 Button(L10n.actionSave, action: save)
             }
             Button(L10n.actionDiscard, role: .destructive) { dismiss() }
             Button(L10n.actionCancel, role: .cancel) { }
         } message: {
-            Text(L10n.dialogUnsavedChangesDescription)
+            Text(lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription)
         }
         .onChange(of: lock.isCovered) { _, isCovered in
+            // It asks something else then.
+            isLeaving = false
             guard isCovered else { return }
             // The keyboard's suggestions would show words of it in the app switcher.
             isFocused = false
-            isLeaving = false
         }
     }
     
