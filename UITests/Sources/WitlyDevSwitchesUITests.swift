@@ -85,9 +85,14 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         showDeveloperOptions(from: version, option: app.buttons["witly-board-developerOptions"].firstMatch, in: app)
     }
     
-    /// Made-up data forgets that they were shown at each start.
+    /// Seven taps hide them too, and a debug build has them from the start. Made-up data forgets the taps with each start.
     private func showDeveloperOptions(from version: XCUIElement, option: XCUIElement, in app: XCUIApplication) {
-        scroll(to: version, in: app).tap(withNumberOfTaps: 7, numberOfTouches: 1)
+        _ = scroll(to: version, in: app)
+        if option.exists {
+            version.tap(withNumberOfTaps: 7, numberOfTouches: 1)
+            XCTAssertTrue(option.waitForNonExistence(timeout: 10))
+        }
+        version.tap(withNumberOfTaps: 7, numberOfTouches: 1)
         XCTAssertTrue(option.waitForExistence(timeout: 10))
         tap(scroll(to: option, in: app))
         XCTAssertTrue(app.navigationBars["Developer options"].waitForExistence(timeout: 10))
