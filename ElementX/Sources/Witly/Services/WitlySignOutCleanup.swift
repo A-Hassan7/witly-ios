@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import KeychainAccess
 
 /// Removes what an account keeps on this phone once it has left. Every way of signing out comes through here
 /// (`UserSessionManager.logout`, through `WitlySignOut`), after the chats of the account were removed from the phone.
@@ -35,6 +36,7 @@ final class WitlySignOutCleanup {
     private let stagedPassphrases: WitlyRecoveryPassphraseStagingStore
     private let pendingIndicator: WitlyRecoveryStoragePendingIndicatorStore
     private let recoveryCodes: WitlyRecoveryCodeStore
+    private let keptQuestions: Keychain
     private let defaults: UserDefaults
     private let forgetSentFiles: () -> Void
     
@@ -49,6 +51,7 @@ final class WitlySignOutCleanup {
          stagedPassphrases: WitlyRecoveryPassphraseStagingStore = WitlyRecoveryPassphraseStagingStore(),
          pendingIndicator: WitlyRecoveryStoragePendingIndicatorStore = WitlyRecoveryStoragePendingIndicatorStore(),
          recoveryCodes: WitlyRecoveryCodeStore = WitlyRecoveryCodeStore(),
+         keptQuestions: Keychain = WitlyKeptQuestions.keychain,
          defaults: UserDefaults = .standard,
          forgetSentFiles: @escaping () -> Void = { WitlySentFiles.forgetAll() }) {
         self.session = session
@@ -62,6 +65,7 @@ final class WitlySignOutCleanup {
         self.stagedPassphrases = stagedPassphrases
         self.pendingIndicator = pendingIndicator
         self.recoveryCodes = recoveryCodes
+        self.keptQuestions = keptQuestions
         self.defaults = defaults
         self.forgetSentFiles = forgetSentFiles
     }
@@ -84,6 +88,7 @@ final class WitlySignOutCleanup {
         WitlySentAgain.forget(userID: departure.account.userID, defaults: defaults)
         WitlyAIDeviceStore(userID: departure.account.userID, defaults: defaults).forget()
         WitlyCreationMemory.remove(userID: departure.account.userID, from: defaults)
+        WitlyKeptQuestions.remove(userID: departure.account.userID, from: keptQuestions)
         forgetSentFiles()
         
         let currentUserID = await session.userID

@@ -18,6 +18,9 @@ final class WitlyChatsOff {
     /// The one switched off last first.
     private(set) var roomIDs: [String]
     
+    /// Witly is off in a chat where it wasn't by the last answer, whichever device did it.
+    @ObservationIgnored var onSwitchedOff: () -> Void = { }
+    
     @ObservationIgnored private let service: WitlyContextServiceProtocol
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let key: String
@@ -73,8 +76,12 @@ final class WitlyChatsOff {
     }
     
     private func set(_ new: [String]) {
+        let isMore = !Set(new).isSubset(of: roomIDs)
         roomIDs = new
         Self.current = Set(new)
         defaults?.set(new, forKey: key)
+        if isMore {
+            onSwitchedOff()
+        }
     }
 }
