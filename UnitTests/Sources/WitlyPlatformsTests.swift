@@ -914,18 +914,60 @@ struct WitlyPlatformsTests {
     @Test
     func aPageThatSaysNotConnectedNamesNoAccount() async {
         let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp", login: "DISCONNECTED", remote: "BAD_CREDENTIALS"))),
-                                                   .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))],
+                                                   .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT"))),
+                                                   .init(result: .failure(Outage()))],
                                            removals: [.failure(Outage())])
         let viewModel = WitlyPlatformsViewModel(service: service)
         await viewModel.refresh()
         viewModel.context.send(viewAction: .openDetail(.whatsapp))
         await viewModel.loadAccounts()
-        #expect(viewModel.state.shownAccounts == ["+447700900123"])
+        #expect(viewModel.state.accounts == ["+447700900123"])
         
         await viewModel.remove(.whatsapp)
         #expect(status(.whatsapp, in: viewModel) == .readyToLink)
         #expect(viewModel.state.detailPlatform == .whatsapp)
-        #expect(viewModel.state.shownAccounts.isEmpty)
+        #expect(viewModel.state.accounts.isEmpty)
+        
+        // Asking again changes nothing, and neither does losing the connection.
+        await viewModel.loadAccounts()
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .unknown)
+        #expect(viewModel.state.accounts.isEmpty)
+    }
+    
+    /// The question who is logged in fails after that, so the page names nobody rather than the old account.
+    @Test
+    func connectingAgainForgetsTheOldAccount() async {
+        let stopped = bridgeJSON("whatsapp", login: "DISCONNECTED", remote: "BAD_CREDENTIALS")
+        let service = FakePlatformsService(loads: [.init(result: success(stopped)), .init(result: success(bridgeJSON("whatsapp")))],
+                                           logins: [.success([.init(name: nil, profile: .init(phone: "+447700900123"))]), .failure(Outage())])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        viewModel.context.send(viewAction: .openDetail(.whatsapp))
+        await viewModel.loadAccounts()
+        #expect(viewModel.state.accounts == ["+447700900123"])
+        
+        viewModel.context.send(viewAction: .connect(.whatsapp))
+        #expect(viewModel.state.accounts.isEmpty)
+        
+        await viewModel.refresh()
+        await viewModel.loadAccounts()
+        #expect(status(.whatsapp, in: viewModel) == .connected)
+        #expect(viewModel.state.accounts.isEmpty)
+    }
+    
+    /// Back from the sign-in, the page asks for both at once, and the app may still count as not connected when it asks for the account.
+    @Test
+    func theAccountOfANewlyConnectedAppShowsOnceItsStatusIsKnown() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT"))),
+                                              .init(result: success(bridgeJSON("whatsapp")))])
+        await viewModel.refresh()
+        viewModel.context.send(viewAction: .openPage(.whatsapp))
+        await viewModel.loadAccounts()
+        #expect(viewModel.state.accounts.isEmpty)
+        
+        await viewModel.refresh()
+        #expect(viewModel.state.accounts == ["+447700900123"])
     }
     
     /// It was connected on this page before, so the page says "Disconnected".
@@ -939,11 +981,11 @@ struct WitlyPlatformsTests {
         await viewModel.refresh()
         viewModel.context.send(viewAction: .openDetail(.whatsapp))
         await viewModel.loadAccounts()
-        #expect(viewModel.state.shownAccounts == ["+447700900123"])
+        #expect(viewModel.state.accounts == ["+447700900123"])
         
         await viewModel.remove(.whatsapp)
         #expect(status(.whatsapp, in: viewModel) == .disconnected)
-        #expect(viewModel.state.shownAccounts.isEmpty)
+        #expect(viewModel.state.accounts.isEmpty)
     }
     
     @Test
@@ -958,7 +1000,7 @@ struct WitlyPlatformsTests {
         
         await viewModel.remove(.whatsapp)
         #expect(row(.whatsapp, in: viewModel).removal == .failed)
-        #expect(viewModel.state.shownAccounts == ["+447700900123"])
+        #expect(viewModel.state.accounts == ["+447700900123"])
     }
     
     // MARK: - The page of an app in the redesign
