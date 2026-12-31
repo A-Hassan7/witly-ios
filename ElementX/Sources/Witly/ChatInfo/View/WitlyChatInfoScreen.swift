@@ -54,7 +54,10 @@ struct WitlyChatInfoScreen: View {
                 tiles
                 moreRows
                 peopleRows
-                lastRows
+                // A group from an app where leaving is hidden has none of them on a server that takes no reports.
+                if state.reportRoomEnabled || state.dmRecipientInfo != nil || leaving != .hidden {
+                    lastRows
+                }
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.bottom, 24)
@@ -62,7 +65,7 @@ struct WitlyChatInfoScreen: View {
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoTitle)
         .witlyMutedNotice(model.alerts, hasProblem: context.alertInfo != nil)
         .onChange(of: state.areNotificationsMuted) { _, isMuted in model.alerts.changed(isMuted: isMuted) }
-        .modifier(WitlyChatInfoQuestions(context: context, appKeepingGroup: state.witlyAppKeepingGroup(model.platform)))
+        .modifier(WitlyChatInfoQuestions(context: context, removal: leaving.removal))
         .track(screen: .RoomDetails)
         .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
         .onAppear { model.pageAppeared() }
@@ -447,9 +450,15 @@ struct WitlyChatInfoScreen: View {
                           person.isIgnored ? .processTapUnignore : .processTapIgnore)
                     .disabled(state.isProcessingIgnoreRequest)
             }
-            actionRow(\.leave, state.witlyAppKeepingGroup(model.platform) == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction,
-                      .processTapLeave)
+            if leaving != .hidden {
+                actionRow(\.leave, leaving.removal == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction,
+                          .processTapLeave)
+            }
         }
+    }
+    
+    private var leaving: WitlyLeaving {
+        state.witlyLeaving(model.platform, isFromAnotherApp: model.isFromAnotherApp)
     }
     
     private func row(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, value: String? = nil, _ action: RoomDetailsScreenViewAction) -> some View {
@@ -493,14 +502,14 @@ private struct WitlyChatActionRow: View {
     }
 }
 
-/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`. Only a group that goes
+/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`. Only a chat that goes
 /// from Chats has words of its own (`WitlyChatRemoval`).
 private struct WitlyChatInfoQuestions: ViewModifier {
     @Bindable var context: RoomDetailsScreenViewModel.Context
-    let appKeepingGroup: String?
+    let removal: WitlyChatRemoval?
     
     private var leaveQuestion: Binding<WitlyLeaveQuestion?> {
-        Binding(get: { context.leaveRoomAlertItem.map { WitlyLeaveQuestion($0, appName: appKeepingGroup) } },
+        Binding(get: { context.leaveRoomAlertItem.map { WitlyLeaveQuestion($0, removal: removal) } },
                 set: { question in
                     if question == nil {
                         context.leaveRoomAlertItem = nil

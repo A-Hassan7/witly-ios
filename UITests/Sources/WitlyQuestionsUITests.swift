@@ -88,6 +88,73 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Leave chat"].exists)
     }
     
+    func testRemovingAChatBetweenTwoFromChats() {
+        let app = launch("chatInfoEnd", settings: ["WITLY_CHAT_INFO": "1"])
+        let question = checkCancel(in: app, after: "Remove from Chats", question: "Remove this chat?", confirm: "Remove", closes: false)
+        XCTAssertTrue(question.staticTexts["It stays on WhatsApp. It comes back here when something new happens in it."].exists)
+        XCTAssertFalse(app.buttons["Leave chat"].exists)
+    }
+    
+    /// Nobody has tried it there yet. Reporting stays.
+    func testLeavingIsHiddenOnInstagramAndSlack() {
+        for platform in ["instagram", "slack"] {
+            for screen in ["chatInfoEnd", "chatInfoGroupEnd"] {
+                let app = launch(screen, settings: ["WITLY_CHAT_INFO": "1", "WITLY_FROM": platform])
+                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Report chat'")).firstMatch.waitForExistence(timeout: 20))
+                attach(app, "Hidden-\(platform)-\(screen)")
+                XCTAssertFalse(app.buttons["Leave chat"].exists)
+                XCTAssertFalse(app.buttons["Remove from Chats"].exists)
+            }
+            let app = launch("reportChat", settings: ["WITLY_FROM": platform])
+            XCTAssertTrue(app.buttons["Send report"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "Hidden-\(platform)-reportChat")
+            XCTAssertEqual(app.switches.count, 0)
+        }
+    }
+    
+    /// Only a chat from no other app says that it can be left.
+    func testLeavingAGroupFromNoOtherApp() {
+        var app = launch("chatInfoGroupEnd", settings: ["WITLY_CHAT_INFO": "1", "WITLY_FROM": "unknown"])
+        XCTAssertTrue(app.buttons["Leave chat"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Remove from Chats"].exists)
+        app = launch("reportChat", settings: ["WITLY_FROM": "unknown"])
+        XCTAssertTrue(app.switches["Leave chat"].firstMatch.waitForExistence(timeout: 20))
+    }
+    
+    /// Held in the inbox. Removing never ends here.
+    func testRemovingAHeldChat() {
+        for (name, title, running) in [("Flat 4", "Remove this group from Chats?", "Removing group"), ("Mum", "Remove this chat?", "Removing chat")] {
+            let app = launch("appLeaving", settings: ["WITLY_INBOX": "1"])
+            hold(name, in: app)
+            attach(app, "Held-\(name)")
+            let question = checkCancel(in: app, after: "Remove from Chats", question: title, confirm: "Remove", closes: false)
+            question.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+            
+            hold(name, in: app)
+            app.buttons["Remove from Chats"].firstMatch.tap()
+            let confirm = app.alerts[title].buttons["Remove"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            confirm.tap()
+            let words = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", running)).firstMatch
+            XCTAssertTrue(words.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, running.replacingOccurrences(of: " ", with: "-") + "-Inbox")
+        }
+    }
+    
+    func testAHeldChatFromInstagramOrSlackCannotBeRemoved() {
+        let app = launch("appLeaving", settings: ["WITLY_INBOX": "1"])
+        for name in ["Kofi", "Design team"] {
+            hold(name, in: app)
+            attach(app, "Held-\(name)")
+            XCTAssertFalse(app.buttons["Remove from Chats"].exists)
+            XCTAssertFalse(app.buttons["Leave chat"].exists)
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Chat info"].firstMatch.waitForNonExistence(timeout: 5))
+        }
+    }
+    
     /// It never ends here.
     func testWhatTheAppSaysWhileAGroupIsRemoved() {
         let app = launch("chatInfoGroupLeaving", settings: ["WITLY_CHAT_INFO": "1"])
@@ -128,6 +195,14 @@ final class WitlyQuestionsUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// Opens the menu of a chat in the inbox.
+    private func hold(_ name: String, in app: XCUIApplication, line: UInt = #line) {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), line: line)
+        row.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Chat info"].firstMatch.waitForExistence(timeout: 5), line: line)
+    }
     
     /// Reports the made-up group and removes it.
     private func report(settings: [String: String] = [:]) -> XCUIApplication {
