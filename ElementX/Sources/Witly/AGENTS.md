@@ -642,6 +642,8 @@ long as a session lives: verified, but recovery incomplete.
 
 ## 11. Build / test commands (inherited from root `AGENTS.md`)
 
+**The order of the checks**, from the quick one that runs anywhere to the one full run before the merge, is in [`docs/testing.md`](../../../docs/testing.md).
+
 Needs **Xcode 27.2 or later**, also in Xcode Cloud and on GitHub Actions (image `xcode-27`), **XcodeGen 2.48 or later** and **SwiftFormat 0.64.8**. An older Xcode can't open the project (`project.xcproj`), and an older SwiftFormat fails on Element's files.
 
 ```bash
@@ -708,7 +710,7 @@ Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (brid
 **Unit tests run in Xcode Cloud**, in its workflow "Witly Unit Tests": every night at 02:00 London time on `witly-dev`, an hour before the TestFlight build. It also starts by itself after every push to `redesign` (§13). Nothing else starts it at a push or a pull request; only "Code style" runs by itself there.
 
 - **Risky pull request into `witly-dev`** (sign-in and sign-out, recovery and encryption, sending messages, deleting anything, credits, or a large change): start it by hand when the pull request is ready to merge. In App Store Connect, open the Xcode Cloud workflow "Witly Unit Tests", press Start Build and choose the pull request, or ask the QA Officer or the Captain to start it. A new commit after the run is not covered by it.
-- **Small change:** it can be merged after the tests that touch it have passed on a Mac. The nightly run catches the rest.
+- **Any other change with code:** one full run on a Mac, on the commit that is merged. Which cheaper checks go before it, and what counts as small, is in `docs/testing.md`.
 
 It can also be started by hand for a branch. A run takes about 18 to 23 minutes and doesn't include the picture tests. The result of a run for a pull request appears on GitHub as the check `ElementX | Witly Unit Tests | Test - iOS`. The "Tests" job on GitHub Actions, which often waits a long time for a free Mac, runs on pushes to `witly` and `develop`, or by hand: Actions → Unit Tests → Run workflow, with the branch. Do that for a pull request into `witly`, which Xcode Cloud doesn't test.
 
