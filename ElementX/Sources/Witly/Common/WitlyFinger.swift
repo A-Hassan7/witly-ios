@@ -151,6 +151,18 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
     final class WindowView: UIView {
         let recognizer = Recognizer(target: nil, action: nil)
         
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            // Nothing for VoiceOver, whatever SwiftUI makes of it.
+            isAccessibilityElement = false
+            accessibilityElementsHidden = true
+        }
+        
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("Not from a storyboard")
+        }
+        
         override func didMoveToWindow() {
             super.didMoveToWindow()
             recognizer.view?.removeGestureRecognizer(recognizer)
@@ -245,6 +257,8 @@ struct WitlyHoldArea: UIViewRepresentable {
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
+            isAccessibilityElement = false
+            accessibilityElementsHidden = true
         }
         
         @available(*, unavailable)
