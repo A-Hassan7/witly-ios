@@ -90,6 +90,11 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+                
+                WitlySteadyButton(L10n.actionCancel) { // WITLY SEAM (slow scroll)
+                    context.send(viewAction: .cancel)
+                }
+                .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
                 WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
@@ -128,12 +133,6 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             }
-            
-            // WITLY SEAM (question-cancel): in every mode, and not only as the X at the top.
-            WitlySteadyButton(L10n.actionCancel) { // WITLY SEAM (slow scroll)
-                context.send(viewAction: .cancel)
-            }
-            .buttonStyle(.compound(.tertiary))
         }
         .readHeight($buttonsHeight)
     }

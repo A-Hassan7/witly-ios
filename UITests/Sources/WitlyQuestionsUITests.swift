@@ -73,12 +73,18 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertTrue(logOut.exists)
     }
     
-    /// Everything that logs out from the page of the only device is on it, with a Cancel.
+    /// Everything that logs out from the page of the only device is on it, and the X is the way out. Run it on an iPhone SE too, which has the least room.
     func testThePageOfTheOnlyDevice() {
         let app = launch("logOutOnlyDevice")
-        XCTAssertTrue(app.buttons["Log out"].firstMatch.waitForExistence(timeout: 20))
+        let logOut = app.buttons["Log out"].firstMatch
+        XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
         attach(app, "Only-Device")
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
+        XCTAssertTrue(app.buttons["Close"].firstMatch.isHittable)
+        XCTAssertFalse(app.buttons["Cancel"].exists)
+        // The box around the name has 20 points below it.
+        XCTAssertLessThanOrEqual(app.descendants(matching: .any)["Sam"].firstMatch.frame.maxY + 20, logOut.frame.minY)
     }
     
     /// On a hardware keyboard. By itself iOS presses the red button for Return. Escape is not checked: a test can't send it to the simulator.
@@ -146,6 +152,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(app.buttons["Delete file"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(info.waitForNonExistence(timeout: 5), "The photo closes too.")
         Thread.sleep(forTimeInterval: 1)
         attach(app, "File-Deleted")
         XCTAssertFalse(app.alerts.firstMatch.exists)
