@@ -626,11 +626,17 @@ WITLY_TEAM_ID=<Apple team ID> xcodegen --spec witly-dev.yml && open WitlyDev.xco
 
 **Witly Dev has the redesign on from the first start** (`Redesign/WitlyDevSwitches.swift`), also in a release build, except chat info, whose texts aren't approved (`isHeldBack`). `WitlyDevPart.isRedesignOnByDefault` is the one line that changes that. **Back to today's look:** seven taps on the version (You, Help) show Developer options, and "Redesign" there has "Everything off", one switch per part (`WitlyDevPart`), as some switches of §13 only work together, and "Back to how it came". A change counts after the next start. What somebody switched stays as it is across updates, and "Everything off" and "Everything on" also count for parts that a later version adds. What nobody touched follows the default of the installed version. **Two hooks bring the row:** the one of `AppHooks` before signing in, and the one of `UserSessionHookProtocol` after it. **The normal app has none of this:** everything that reads a saved switch is inside `#if WITLY_DEV`, and only `witly-dev.yml` sets that. The code also checks the bundle ID. Keep both. The tests are in the normal debug build, which has the file but doesn't read it.
 
-**Made-up data in an optimised build:** made-up data is in debug builds only, but some crashes come only with optimisation (§6). This builds Witly Dev optimised, with `DEBUG` for its own code. It starts with `UI_TESTS_SCREEN=witlyMadeUp WITLY_SCREEN=<name>` as in §13. `WitlyDevSwitchesUITests` goes a tester's whole way there. Never send such a build to anybody.
+**Made-up data in an optimised build:** made-up data is in debug builds only, but some crashes come only with optimisation (§6). This builds Witly Dev optimised, with `DEBUG` for its own code. It starts with `UI_TESTS_SCREEN=witlyMadeUp WITLY_SCREEN=<name>` as in §13. Never send such a build to anybody.
 
 ```bash
 WITLY_TEAM_ID=NONE xcodegen --spec witly-dev.yml
 xcodebuild build -project WitlyDev.xcodeproj -scheme ElementX -configuration Release WITLY_DEV_ALSO=DEBUG CODE_SIGNING_ALLOWED=NO -destination '…'
+```
+
+**UI tests in that build:** `WitlyDevSwitchesUITests` goes a tester's whole way there. The normal app skips that test. `WITLY_DEV_ALSO=DEBUG` also counts for the UI tests, which don't compile in Release without it. In `WitlyDev.xcodeproj` the scheme `UITests` runs them without the test plan, which only finds tests in `ElementX.xcodeproj`.
+
+```bash
+xcodebuild test -project WitlyDev.xcodeproj -scheme UITests -configuration Release WITLY_DEV_ALSO=DEBUG -only-testing:UITests/WitlyDevSwitchesUITests -destination '…'
 ```
 
 **To start a debug build, or the one above, in one of the two looks,** whatever the default is and whatever is switched in the app: `WITLY_REDESIGN=1` is the new look without chat info, `WITLY_REDESIGN=0` today's. A setting of its own, such as `WITLY_BAR=0` or `WITLY_CHAT_INFO=1`, goes before that. Without any setting the normal app has today's look, and Witly Dev what is switched there, so the new look at first.
