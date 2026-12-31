@@ -5,6 +5,11 @@ import subprocess
 from pathlib import Path
 
 
+# All that somebody's git settings could change about a diff, such as `diff.noprefix`.
+DIFF = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-relative", "--submodule=short", "--unified=0", "--inter-hunk-context=0",
+        "--src-prefix=a/", "--dst-prefix=b/"]
+
+
 class Fault(Exception):
     """Something that stops the check itself, with what to do about it."""
 
@@ -42,13 +47,13 @@ class Change:
         self.files = {}
         self._texts = {}
         # The files as they are now, also what isn't committed yet.
-        self._parse(git("-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", "--unified=0", self.base, root=root))
+        self._parse(git("-c", "core.quotePath=false", "diff", *DIFF, self.base, root=root))
         for path in git("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", root=root).splitlines():
             new = self.files[path] = File(path, "A")
             text = self.text(path)
             new.added = dict(enumerate(text.splitlines(), 1))
         # A newer precheck copied into an older branch changes nothing that is built.
-        self.is_dirty = bool(git("status", "--porcelain", "--", ".", ":(exclude)Tools/Precheck", root=root).strip())
+        self.is_dirty = bool(git("status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude)Tools/Precheck", root=root).strip())
         self.messages = git("log", "--format=%B", self.base + "..HEAD", root=root)
     
     def _parse(self, diff):
@@ -64,7 +69,10 @@ class Change:
                 number += 1
                 new -= 1
             elif line.startswith("diff --git "):
-                path = line.split(" b/", 1)[-1]
+                match = re.match(r"diff --git a/(.+) b/\1$", line)
+                if not match:
+                    raise Fault("can't read which file this is, so nothing would be checked: {}".format(line))
+                path = match[1]
                 file = self.files[path] = File(path, "M")
             elif line.startswith("new file"):
                 file.status = "A"
