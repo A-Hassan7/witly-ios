@@ -279,8 +279,6 @@ final class WitlyQuestionsUITests: XCTestCase {
         let app = launch("logOut", settings: settings.merging(["WITLY_LOOK": "1", "WITLY_BAR": "1", "WITLY_BOARD": "1", "WITLY_LOG_OUT": "noCode"]) { $1 })
         let account = app.buttons["witly-board-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 20), line: line)
-        // Away from the bar at the bottom.
-        app.swipeUp()
         account.tap()
         let logOut = app.buttons["witly-account-logout"].firstMatch
         XCTAssertTrue(logOut.waitForExistence(timeout: 10), line: line)

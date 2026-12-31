@@ -6,7 +6,7 @@
 import Combine
 import SwiftUI
 
-/// What the Board says about each setting, and what needs the user first. Whatever couldn't be found out isn't claimed.
+/// What the Board says about each setting, and what needs the user. Whatever couldn't be found out isn't claimed.
 @Observable
 final class WitlyBoardModel {
     enum Need: Hashable, Identifiable {
@@ -185,20 +185,32 @@ final class WitlyBoardModel {
         return Self.joined(state, mutedCount > 0 ? UntranslatedL10n.screenWitlySettingsMutedCount(mutedCount) : nil)
     }
     
-    /// Whether there is a lock, and nothing of the code unless it is in doubt. A code that is needed shows at the top.
+    /// Whether there is a lock, and what is certain about the recovery code. A code in doubt takes the place of both.
     var privacyText: String {
-        if recoveryCode == .notConfirmed {
-            UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
-        } else {
-            hasLock ? UntranslatedL10n.screenWitlySettingsLockOn : UntranslatedL10n.screenWitlySettingsLockOff
+        let code: String? = switch recoveryCode {
+        case .saved: savedCopy == .works ? UntranslatedL10n.screenWitlySecurityCodeSaved : nil
+        case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
+        case .unknown, .notConfirmed: nil
         }
+        guard recoveryCode != .notConfirmed else { return UntranslatedL10n.screenWitlySettingsCodeNotConfirmed }
+        return Self.joined(hasLock ? UntranslatedL10n.screenWitlySettingsLockOn : UntranslatedL10n.screenWitlySettingsLockOff, code)
     }
     
     /// Between the two things a tile says.
     static let separator = " · "
     
     static func joined(_ parts: String?...) -> String {
-        parts.compactMap(\.self).joined(separator: separator)
+        joined(parts.compactMap(\.self))
+    }
+    
+    static func joined(_ parts: some Sequence<String>) -> String {
+        parts.joined(separator: separator)
+    }
+    
+    /// The user's name, "Account" and their devices. Whatever isn't known is left out, so the first is never an ID.
+    var accountTexts: [String] {
+        let name = profile.displayName.flatMap { $0.isBlank ? nil : $0 }
+        return [name, WitlySetting.account.title, devicesText].compactMap(\.self)
     }
     
     // MARK: - The rows

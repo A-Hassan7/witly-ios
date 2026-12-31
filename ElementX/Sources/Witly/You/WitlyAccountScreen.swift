@@ -6,20 +6,22 @@
 import Compound
 import SwiftUI
 
-/// Account: how the user signs in, their devices, and the ways to leave.
+/// Account: the user's profile, how they sign in, their devices, and the ways to leave.
 struct WitlyAccountScreen: View {
     let context: WitlyAccountManagementScreenViewModel.Context
     let model: WitlyBoardModel
     let accountService: WitlyAccountServiceProtocol
-    let onOpenDevices: () -> Void
+    let onOpen: (WitlySetting) -> Void
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var identity = WitlyProfileIdentityState.loading
     
     var body: some View {
         WitlyPage(title: WitlySetting.account.title) {
+            WitlyBoardGroup { profileRow }
             signInDetails
             WitlyBoardGroup {
-                WitlyBoardRow(icon: WitlySetting.devices.icon, title: WitlySetting.devices.title, value: model.devicesText, action: onOpenDevices)
+                WitlyBoardRow(icon: WitlySetting.devices.icon, title: WitlySetting.devices.title, value: model.devicesText) { onOpen(.devices) }
                     .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.settingsRow)
             }
             WitlyBoardGroup(foot: UntranslatedL10n.screenWitlyAccountLogOutFoot) {
@@ -40,6 +42,46 @@ struct WitlyAccountScreen: View {
         }
         .task { await model.refreshDevices() }
         .task { identity = await WitlyProfileIdentityState(identity: try? accountService.identity()) }
+    }
+    
+    /// With a larger picture than the shared row has room for.
+    private var profileRow: some View {
+        WitlySteadyButton { onOpen(.profile) } label: {
+            if dynamicTypeSize.isAccessibilitySize {
+                WitlyBoardRowLayout(isPicture: true) {
+                    profileText
+                } icon: {
+                    picture(size: WitlyRowPicture.largeSize)
+                } end: {
+                    WitlyBoardChevron()
+                }
+            } else {
+                HStack(spacing: 14) {
+                    picture(size: 40)
+                    profileText
+                    WitlyBoardChevron()
+                }
+                .padding(.leading, 10)
+                .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
+                .padding(.vertical, WitlyTokens.Space.insideRowVertical)
+                .frame(minHeight: 60)
+                .contentShape(.rect)
+            }
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(.profile))
+    }
+    
+    private var profileText: some View {
+        WitlyBoardRowText(title: WitlySetting.profile.title, value: model.profile.displayName)
+    }
+    
+    private func picture(size: CGFloat) -> some View {
+        LoadableAvatarImage(url: model.profile.avatarURL, name: model.profile.displayName, contentID: model.profile.id,
+                            avatarSize: .custom(size), mediaProvider: model.mediaProvider)
+            // It would grow with the text and take its room.
+            .dynamicTypeSize(.large)
+            .accessibilityHidden(true)
     }
     
     @ViewBuilder

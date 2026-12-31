@@ -152,6 +152,8 @@ nonisolated enum WitlyTokens {
         static let message = Font.compound.headingMDBold
         /// The title of a dialog and of the Make sheet.
         static let dialogTitle = Font.compound.headingSM.bold()
+        /// The name of the user and "Your rules" on You.
+        static let tileTitle = Font.compound.headingSMSemibold
         /// The title in a page's top bar.
         static let barTitle = Font.compound.bodyLG.bold()
         /// Rows, bubbles and fields.
