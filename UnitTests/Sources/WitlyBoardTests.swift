@@ -94,6 +94,67 @@ struct WitlyBoardTests {
         #expect(model.appsText == "1 connected")
     }
     
+    // MARK: - An account that is gone completely
+    
+    /// The server then says the same as before a first sign-in, but the chats are still there.
+    @Test
+    func anAppWithChatsAndNobodySignedInStopped() async {
+        let model = makeModel(platforms: .init([.whatsapp: .signedOut]), clientProxy: WitlyMadeUp.clientProxy)
+        await model.refresh()
+        
+        #expect(model.needs == [.reconnect(.whatsapp)])
+        #expect(model.needs.map(\.title) == ["Reconnect WhatsApp"])
+        #expect(model.appsText == "WhatsApp stopped")
+        #expect(model.shownApps == [.whatsapp])
+        #expect(!model.hasNoApps)
+    }
+    
+    @Test(arguments: [true, false])
+    func anAppThatWasRemovedOrNeverSignedInDidNotStop(isRemoved: Bool) async {
+        // Some chats of a removed app may stay.
+        let model = isRemoved ? makeModel(platforms: .init([:]), clientProxy: WitlyMadeUp.clientProxy) : makeModel(platforms: .init([.whatsapp: .signedOut]))
+        await model.refresh()
+        
+        #expect(model.needs.isEmpty)
+        #expect(model.appsText == "None yet")
+        #expect(model.shownApps.isEmpty)
+        #expect(model.hasNoApps)
+    }
+    
+    /// Right after the start the server may answer before the chats are there.
+    @Test
+    func theChatsMayComeAfterTheAnswer() async {
+        let chats = CurrentValueSubject<[RoomSummary], Never>([])
+        let allChats = RoomSummaryProviderMock(.init())
+        allChats.roomListPublisher = chats.asCurrentValuePublisher()
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.staticRoomSummaryProvider = allChats
+        let model = makeModel(platforms: .init([.whatsapp: .signedOut]), clientProxy: clientProxy)
+        await model.refresh()
+        #expect(model.appsText == "None yet")
+        
+        chats.send(WitlyMadeUp.chats.map(\.summary))
+        #expect(model.appsText == "WhatsApp stopped")
+    }
+    
+    /// Whatever the server says, with chats and without.
+    @Test(arguments: WitlyMadeUp.Bridge.allCases, [true, false])
+    func chatsAndYouNameTheSameStoppedApps(bridge: WitlyMadeUp.Bridge, hasChats: Bool) async {
+        let clientProxy = hasChats ? WitlyMadeUp.clientProxy : ClientProxyMock(.init(deviceID: "PHONE"))
+        let platforms = FakePlatforms([.whatsapp: bridge, .slack: .stopped])
+        let model = makeModel(platforms: platforms, clientProxy: clientProxy)
+        await model.refresh()
+        let inbox = WitlyEmptyInbox(service: platforms)
+        await inbox.load()
+        var appsWithChats: Set<WitlyPlatformIdentity> = []
+        let subscription = clientProxy.witlyAppsWithChats.sink { appsWithChats = $0 }
+        defer { subscription.cancel() }
+        
+        let stopped = inbox.report?.stoppedApps(appsWithChats: appsWithChats)?.apps
+        #expect(stopped?.contains(.slack) == true)
+        #expect(stopped == WitlyPlatform.allCases.filter { model.needs.contains(.reconnect($0)) })
+    }
+    
     // MARK: - Nothing is claimed that isn't known
     
     @Test

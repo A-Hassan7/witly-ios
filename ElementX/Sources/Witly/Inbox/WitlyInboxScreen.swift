@@ -53,6 +53,8 @@ struct WitlyInboxScreen: View {
     
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
+    /// `witlyAppsWithChats` of the client.
+    let appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>
     /// `witlyListUpdates` of the room list.
     let listUpdates: AnyPublisher<Void, Never>
     /// `witlyNews(index:)` of all chats.
@@ -204,7 +206,6 @@ struct WitlyInboxScreen: View {
             content(height: height)
         }
         .onChange(of: rooms, initial: true) {
-            updatePlatforms(platformIndex.value)
             updateNewestPlatforms()
             showOpened()
         }
@@ -221,7 +222,7 @@ struct WitlyInboxScreen: View {
                 listAnswered()
             }
         }
-        .onReceive(platformIndex) { updatePlatforms($0) }
+        .onReceive(appsWithChats) { platforms = $0 }
         .onReceive(newsUpdates) { news = $0 }
         .onReceive(isOfflineUpdates) { isOfflineNow in
             if isOffline, !isOfflineNow {
@@ -455,13 +456,6 @@ struct WitlyInboxScreen: View {
     private func listAnswered() {
         answeredRequest = request
         updateNewestPlatforms()
-    }
-    
-    private func updatePlatforms(_ index: WitlyPlatformIndexSnapshot) {
-        let new = WitlyInboxApp.platforms(known: platforms, index: index, listed: rooms.map(\.platform))
-        if new != platforms {
-            platforms = new
-        }
     }
     
     /// Only from all chats: a filter leaves out apps with newer ones.
