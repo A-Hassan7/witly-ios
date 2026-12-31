@@ -76,6 +76,12 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         stateMachine.isDisplayingRoomScreen(withRoomID: roomID)
     }
     
+    /// WITLY SEAM (assistant): goes to a message in the chat that is open, on the same screen. `handleAppRoute` opens the chat anew for that.
+    func witlyShowInOpenChat(eventID: String, roomID: String, animated: Bool) {
+        guard isDisplayingRoomScreen(withRoomID: roomID) else { return }
+        roomFlowCoordinator?.handleAppRoute(.event(eventID: eventID, roomID: roomID, via: []), animated: animated)
+    }
+    
     // MARK: - FlowCoordinatorProtocol
     
     func handleAppRoute(_ appRoute: AppRoute, animated: Bool) {

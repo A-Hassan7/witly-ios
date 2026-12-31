@@ -403,8 +403,7 @@ private struct WitlyKnowsFaces: View {
                 }
             } else {
                 ForEach(shown, id: \.id) { member in
-                    LoadableAvatarImage(url: member.avatarURL, name: member.name, contentID: member.id,
-                                        avatarSize: .custom(36), mediaProvider: mediaProvider)
+                    WitlyPersonPicture(name: member.name, userID: member.id, avatarURL: member.avatarURL, size: 36, mediaProvider: mediaProvider)
                         .modifier(Ring())
                 }
                 if members.count > shown.count {

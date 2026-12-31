@@ -69,13 +69,24 @@ final class WitlyMadeUpKnowsPersonScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
-final class WitlyMadeUpKnowsGroupScreen: WitlyMadeUpKnowsScreen {
+class WitlyMadeUpKnowsGroupScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsGroup"
     }
     
     override var destination: WitlyKnowsDestination {
         .card(.chat(roomID: WitlyMadeUp.chat("Sunday five-a-side").id))
+    }
+}
+
+/// With a person who only has a number and one without a name. The row "People" leads to both.
+final class WitlyMadeUpKnowsStrangersScreen: WitlyMadeUpKnowsGroupScreen {
+    override class var name: String {
+        "knowsStrangers"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(strangers: WitlyMadeUp.strangers)
     }
 }
 

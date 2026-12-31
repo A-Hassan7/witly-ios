@@ -55,6 +55,9 @@ final class WitlyPersonModel {
     
     /// Whether the page may say that there is no private chat when it finds none. Only then it also leads to Witly in the group.
     let canRuleOutPrivateChat: Bool
+    /// The person as the chat has them now. A bridge may learn a name only later, and Element's state is from when the page opened.
+    /// Nil if they aren't among the members.
+    private(set) var newest: RoomMemberDetails?
     /// Asks before it removes or bans, as Element's sheet does, and does it. Nil where the user can't.
     private(set) var manage: ManageRoomMemberSheetViewModel?
     
@@ -98,7 +101,22 @@ final class WitlyPersonModel {
                   analyticsService: parameters.analytics,
                   mediaProvider: parameters.userSession.mediaProvider)
         }
+        parameters.roomProxy.membersPublisher
+            .map { [userID = parameters.userID] members in members.first { $0.userID == userID }.map { RoomMemberDetails(withProxy: $0) } }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] newest in
+                guard let self else { return }
+                self.newest = newest.map { $0.keepingName(of: self.newest) }
+            }
+            .store(in: &cancellables)
         appeared()
+    }
+    
+    /// The person with their newest name and picture. Everything else stays as Element's page has it, which the questions and rows go by.
+    func shown(_ person: RoomMemberDetails) -> RoomMemberDetails {
+        guard let newest = newest?.keepingName(of: person) else { return person }
+        return person.named(newest.name, avatarURL: newest.avatarURL)
     }
     
     /// The page is in front, perhaps again: the user may have started the chat between the two meanwhile.
@@ -156,7 +174,18 @@ extension ManageRoomMemberSheetViewState {
 private extension RoomMemberDetails {
     /// "Removing …" says the name, or else the ID.
     var namedForWitly: RoomMemberDetails {
-        .init(id: id, name: witlyName, avatarURL: avatarURL, status: status, isInvited: isInvited, isIgnored: isIgnored,
+        named(witlyName, avatarURL: avatarURL)
+    }
+    
+    /// The entry of somebody who left or was banned may come without the name and picture that they had.
+    func keepingName(of older: RoomMemberDetails?) -> RoomMemberDetails {
+        let name = WitlyBridgeIdentity.knownName(name, of: id) ?? ""
+        guard name.isBlank, let older else { return self }
+        return named(older.name, avatarURL: avatarURL ?? older.avatarURL)
+    }
+    
+    func named(_ name: String?, avatarURL: URL?) -> RoomMemberDetails {
+        .init(id: id, name: name, avatarURL: avatarURL, status: status, isInvited: isInvited, isIgnored: isIgnored,
               isBanned: isBanned, isActive: isActive, role: role, powerLevel: powerLevel)
     }
 }

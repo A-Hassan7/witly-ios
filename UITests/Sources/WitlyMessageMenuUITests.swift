@@ -31,6 +31,70 @@ final class WitlyMessageMenuUITests: XCTestCase {
         }
     }
     
+    /// A finger that rests on the button before it scrolls. The tap gesture around the buttons is over after about half a second and
+    /// stops nothing then.
+    func testAScrollFromReplyAfterRestingPressesNothing() {
+        // Each rest is tried, also after one that failed.
+        checkDrag(by: -40, afterResting: 0.5) { self.reply(in: $0) }
+        checkDrag(by: -40, afterResting: 1.2) { self.reply(in: $0) }
+    }
+    
+    func testAScrollFromAReactionAfterRestingSendsNothing() {
+        checkDrag(by: -40, afterResting: 0.5) { self.reaction(in: $0) }
+        checkDrag(by: -40, afterResting: 1.2) { self.reaction(in: $0) }
+    }
+    
+    func testAScrollBy60AfterRestingPressesNothing() {
+        checkDrag(by: -60, afterResting: 1.2) { self.reply(in: $0) }
+        checkDrag(by: -60, afterResting: 1.2) { self.reaction(in: $0) }
+    }
+    
+    func testAScrollBy150AfterRestingPressesNothing() {
+        checkDrag(by: -150, afterResting: 1.2) { self.reply(in: $0) }
+        checkDrag(by: -150, afterResting: 1.2) { self.reaction(in: $0) }
+    }
+    
+    /// Down from the top there is nothing to scroll, so the finger pulls at the sheet, too little to close it.
+    func testASlowPullDownPressesNothing() {
+        checkDrag(by: 50, afterResting: 0.05) { self.reply(in: $0) }
+        checkDrag(by: 50, afterResting: 0.05) { self.reaction(in: $0) }
+    }
+    
+    func testAPullDownAfterRestingPressesNothing() {
+        checkDrag(by: 50, afterResting: 1.2) { self.reply(in: $0) }
+        checkDrag(by: 50, afterResting: 1.2) { self.reaction(in: $0) }
+    }
+    
+    private func reaction(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add reaction'")).firstMatch
+    }
+    
+    /// Moves the finger in one and a half seconds.
+    /// - Parameter distance: up if it is negative, which has to scroll the menu.
+    private func checkDrag(by distance: CGFloat, afterResting rest: TimeInterval, on button: (XCUIApplication) -> XCUIElement) {
+        let app = launch()
+        let element = button(app)
+        guard element.waitForExistence(timeout: 5), element.isHittable else {
+            XCTFail("The button can't be reached")
+            return
+        }
+        let before = reply(in: app).frame.minY
+        let start = element.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)),
+                    withVelocity: .init(abs(distance) / 1.5), thenHoldForDuration: 0)
+        // What it does comes a moment after the menu has closed.
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "Rested-\(rest)-Moved-\(Int(distance))")
+        // Any button closes the menu. A reaction can be scrolled out of sight, and Reply can't.
+        guard reply(in: app).exists else {
+            XCTFail("Moving by \(Int(distance)) points after \(rest) s pressed it")
+            return
+        }
+        if distance < 0 {
+            XCTAssertGreaterThan(before - reply(in: app).frame.minY, 5, "It has to scroll, or this proves nothing")
+        }
+    }
+    
     func testATapOnDeleteStillAsks() {
         let app = launch()
         scrollToTheEnd(of: app)

@@ -165,6 +165,21 @@ extension WitlyMadeUp {
                               creationMemory: creationMemory)
     }
     
+    /// Enough for the list of past questions to scroll with the largest text.
+    private static let olderQuestions = [(text: "Which film did we pick for movie night?", answer: "The one about the lighthouse."),
+                                         (text: "Who offered to bring the speakers?", answer: "Jonah, if someone picks him up."),
+                                         (text: "What time does the market open on Sunday?", answer: "At nine, and it’s busy from ten."),
+                                         (text: "Did anyone find my blue scarf?", answer: "Yes, it’s at Priya’s.")]
+    
+    private static var pastQuestionRows: [[String: String]] {
+        let older = olderQuestions.enumerated().map { index, question in
+            ["id": "ask-older-\(index)", "title": question.text, "updated_at": Date.now.addingTimeInterval(-86400 * Double(index + 3)).formatted(.iso8601)]
+        }
+        return [["id": "ask-karaoke", "title": "What did Priya say about karaoke?", "updated_at": Date.now.addingTimeInterval(-1800).formatted(.iso8601)],
+                ["id": "ask-mum", "title": "When does Mum expect me?", "room_id": "!mum:example.com",
+                 "updated_at": Date.now.addingTimeInterval(-86400).formatted(.iso8601)]] + older
+    }
+    
     /// What `WitlyMadeUpServer` answers in the whole app, besides `answers`.
     static var assistantAnswers: [String: WitlyMadeUpAnswer] {
         var all: [String: WitlyMadeUpAnswer] = [
@@ -175,11 +190,7 @@ extension WitlyMadeUp {
             
             "POST /ask": #"{"stream_key": "made-up", "request_id": "ask-new"}"#,
             "GET /ai/stream/made-up": .init("event: answer\ndata: \(askAnswer)\n\n"),
-            "GET /ask/conversations": .init(json(["conversations": [
-                ["id": "ask-karaoke", "title": "What did Priya say about karaoke?", "updated_at": Date.now.addingTimeInterval(-1800).formatted(.iso8601)],
-                ["id": "ask-mum", "title": "When does Mum expect me?", "room_id": "!mum:example.com",
-                 "updated_at": Date.now.addingTimeInterval(-86400).formatted(.iso8601)]
-            ]])),
+            "GET /ask/conversations": .init(json(["conversations": pastQuestionRows])),
             "GET /ask/conversations/ask-karaoke": .init("""
             {"entries": [{"type": "question", "text": "What did Priya say about karaoke?"},
                          {"type": "answer", "text": "It's on Friday [1], and Jonah has told everyone he's doing Bohemian Rhapsody [2].", "found": true,
@@ -198,6 +209,10 @@ extension WitlyMadeUp {
             "GET /context/summary": .init(summaryAnswer),
             "POST /context/describe": #"{"text": "A close friend. You tease each other a lot, mostly about Jonah."}"#
         ]
+        for (index, question) in olderQuestions.enumerated() {
+            let entries: [[String: Any]] = [["type": "question", "text": question.text], ["type": "answer", "text": question.answer, "found": true, "sources": []]]
+            all["GET /ask/conversations/ask-older-\(index)"] = .init(json(["entries": entries]))
+        }
         for creation in creations + WitlyCreationKind.allCases.map(newCreation) {
             all["GET /create/\(creation.id)"] = .init(json(object(creation)))
         }

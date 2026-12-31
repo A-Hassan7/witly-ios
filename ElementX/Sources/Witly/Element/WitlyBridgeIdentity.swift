@@ -42,6 +42,21 @@ nonisolated enum WitlyBridgeIdentity {
         memberIDs.contains { isBridgeIdentity(userID: $0) }
     }
     
+    // MARK: - People without a name
+    
+    /// What the bridges of Instagram and Messenger call somebody who has neither a name nor a user name, the last word of their
+    /// `displayname_template` (`infrastructure/bridges/instagram/config.yaml`). It isn't translated.
+    private static let placeholderName = "Unknown user"
+    private static let placeholderLocalpartPrefixes = ["instagram_", "messenger_"]
+    
+    /// The name, or nil if the bridge made it up. Somebody on Matrix may call themselves so, and then it is their name, as it is that
+    /// of a chat whose own ID is given.
+    static func knownName(_ name: String?, of userID: String) -> String? {
+        guard name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName, let localpart = localpart(of: userID),
+              placeholderLocalpartPrefixes.contains(where: { localpart.hasPrefix($0) }) else { return name }
+        return nil
+    }
+    
     private static func localpart(of userID: String) -> Substring? {
         guard userID.hasPrefix("@"), let colonIndex = userID.firstIndex(of: ":") else {
             return nil

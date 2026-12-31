@@ -52,9 +52,10 @@ struct WitlyWaitingRequests: Equatable {
         }
     }
     
-    /// Nil for an ID and for a phone number.
+    /// Nil for an ID, for a phone number, and for what a bridge calls somebody without a name.
+    /// - Parameter id: of the person where it is known. The ID of a chat doesn't say which app it is from, so its name stays.
     fileprivate static func name(_ name: String?, of id: String) -> String? {
-        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), let first = name.first, name != id,
+        guard let name = WitlyBridgeIdentity.knownName(name, of: id)?.trimmingCharacters(in: .whitespacesAndNewlines), let first = name.first, name != id,
               name != id.dropFirst().prefix(while: { $0 != ":" }), !"@!#+".contains(first),
               !name.allSatisfy({ $0.isNumber || $0.isWhitespace || "()-./".contains($0) }) else { return nil }
         return name

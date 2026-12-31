@@ -142,7 +142,7 @@ struct WitlyBarTests {
     @Test
     func aSheetOfThePageItselfGoes() async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .witlyYou
         let viewModel = try app.settingsViewModel()
@@ -406,6 +406,41 @@ struct WitlyBarTests {
         #expect(app.tabs.sheetCoordinator == nil)
     }
     
+    /// The new page names the chat, and has the way back to it.
+    @Test
+    func aChatsConversationKnowsItsChat() throws {
+        let app = App()
+        let chat = try #require([RoomSummary].mockRooms.first)
+        app.clientProxy.roomSummaryForIdentifierClosure = { $0 == chat.id ? chat : nil }
+        
+        app.assistant.actions.send(.showConversation(.room(id: chat.id)))
+        
+        let coordinator = try #require(app.tabs.sheetCoordinator as? WitlyAssistantSheetCoordinator)
+        #expect(coordinator.sheet.room == .init(id: chat.id, name: chat.name, isDirect: chat.isDirect))
+        coordinator.sheet.onClose()
+        #expect(app.tabs.sheetCoordinator == nil)
+    }
+    
+    /// On an iPad the user can leave the tab while the past questions are open, and choose one of them under AI credits.
+    @Test
+    func thePastQuestionsMakeRoomForTheConversation() {
+        let app = App()
+        app.ask.visit.hasPushedPage = true
+        app.tabs.selectedTab = .witlyYou
+        let visit = app.ask.visit.id
+        
+        app.assistant.actions.send(.showConversation(.inbox))
+        
+        #expect(app.tabs.selectedTab == .witlyAsk)
+        #expect(app.ask.visit.id != visit)
+        #expect(!app.ask.visit.hasPushedPage)
+        
+        // Otherwise the page stays as the user left it.
+        let latest = app.ask.visit.id
+        app.assistant.actions.send(.showConversation(.inbox))
+        #expect(app.ask.visit.id == latest)
+    }
+    
     @Test
     func askWitlyLeavesASheetOfYouAlone() {
         let app = App()
@@ -425,7 +460,7 @@ struct WitlyBarTests {
     func theCreditsCloseWhatAskWitlyHasOpen() async throws {
         let app = App()
         app.tabs.selectedTab = .witlyAsk
-        let window = try app.showCovered()
+        let window = try await app.showCovered()
         defer { window.isHidden = true }
         let visit = app.ask.visit.id
         
@@ -441,7 +476,7 @@ struct WitlyBarTests {
     func whatWasMadeShowsInPlaceOfWhatAskWitlyHasOpen() async throws {
         let app = App()
         app.tabs.selectedTab = .witlyAsk
-        let window = try app.showCovered()
+        let window = try await app.showCovered()
         defer { window.isHidden = true }
         let visit = app.ask.visit.id
         
@@ -453,10 +488,10 @@ struct WitlyBarTests {
     }
     
     @Test
-    func aSheetThatAPageOfYouShowsByItselfIsLeftAlone() throws {
+    func aSheetThatAPageOfYouShowsByItselfIsLeftAlone() async throws {
         let app = App()
         app.tabs.selectedTab = .witlyYou
-        let window = try app.showCovered()
+        let window = try await app.showCovered()
         defer { window.isHidden = true }
         
         app.assistant.actions.send(.showConversation(.inbox))
@@ -519,7 +554,7 @@ struct WitlyBarTests {
     @Test
     func aSheetOfThePageItselfMakesRoomForTheChatPicker() async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .witlyYou
         let viewModel = try app.settingsViewModel()
@@ -864,7 +899,7 @@ struct WitlyBarTests {
     @Test(arguments: [Tab.chats, .ask, .you])
     func clearingTheRouteEndsTheSearchBehindAFoundChat(tab: Tab) async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = homeTab(tab)
         app.tabs.selectedTab = .search
@@ -891,7 +926,7 @@ struct WitlyBarTests {
     @Test("A search that is opened again at once has its chats", arguments: [0, 20, 50])
     func searchOpenedAgainAtOnce(milliseconds: Int) async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .search
         let search = try app.search()
@@ -939,7 +974,7 @@ struct WitlyBarTests {
     @Test
     func aSheetOverAFoundChatMakesRoomForTheChatPicker() async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .witlyYou
         app.you.push(BlankCoordinator())
@@ -1319,6 +1354,33 @@ extension WitlyBarTests {
     }
 }
 
+extension WitlyBarTests {
+    /// A new screen under Witly's sheets, which are still closing then, stayed empty.
+    @Test(arguments: [false, true])
+    func aMessageOfTheChatThatIsOpenShowsOnTheSameScreen(isAskInFront: Bool) async throws {
+        let app = App()
+        try app.openFromTheList("1")
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+        let stack = try #require(app.chat)
+        let screen = try #require(stack.rootCoordinator)
+        stack.push(BlankCoordinator())
+        app.tabs.selectedTab = isAskInFront ? .witlyAsk : .chats
+        
+        app.assistant.open(.init(number: 1, roomID: "1", eventID: "1"), from: .inbox)
+        
+        try await waitUntil { app.tabs.selectedTab == .chats && stack.stackCoordinators.isEmpty }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.chat === stack)
+        #expect(stack.rootCoordinator === screen)
+        #expect(app.assistant.openedSource?.isInOpenChat == true)
+        
+        // One of another chat opens that.
+        app.assistant.open(.init(number: 1, roomID: "2", eventID: "1"), from: .inbox)
+        try await waitUntil { app.chat !== stack && app.chat?.rootCoordinator is RoomScreenCoordinator }
+        #expect(app.assistant.openedSource == .init(scope: .inbox, roomID: "2"))
+    }
+}
+
 /// The signed-in app on invented chats.
 private final class App {
     let root = NavigationRootCoordinator()
@@ -1429,20 +1491,37 @@ private final class App {
         return try #require(Mirror(reflecting: settings).descendant("viewModel") as? SettingsScreenViewModelProtocol)
     }
     
-    func show() throws -> UIWindow {
+    /// Returns once the window is there. Until then a page that is opened can be closed again: on iOS 27.3 SwiftUI empties the
+    /// path of a navigation stack when the window appears for the first time.
+    func show() async throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: root.toPresentable())
+        let controller = AppearanceController(rootView: root.toPresentable())
+        window.rootViewController = controller
         window.isHidden = false
         windowManager?.mainWindow = window
+        for _ in 0..<500 where !controller.hasAppeared {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(controller.hasAppeared)
         return window
     }
     
     /// With something open that no coordinator knows of.
-    func showCovered() throws -> UIWindow {
-        let window = try show()
+    func showCovered() async throws -> UIWindow {
+        let window = try await show()
         window.rootViewController?.present(UIViewController(), animated: false)
         return window
+    }
+}
+
+/// Tells when everything in it has appeared too.
+private final class AppearanceController: UIHostingController<AnyView> {
+    private(set) var hasAppeared = false
+    
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        DispatchQueue.main.async { self.hasAppeared = true }
     }
 }
 

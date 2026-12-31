@@ -152,6 +152,35 @@ struct WitlyCreationChatTests {
         }
     }
     
+    @Test("A chat that opens under a sheet that is still closing can stay an empty page")
+    func aMessageOpensOnceWitlysSheetIsGone() async throws {
+        var routes: [AppRoute] = []
+        let assistant = makeAssistant(StandInServer(rooms: [sam]))
+        let tabs = NavigationTabCoordinator<Int>()
+        let navigator = WitlyAssistantNavigator(assistant: assistant,
+                                                userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))),
+                                                navigationTabCoordinator: tabs,
+                                                userIndicatorController: UserIndicatorControllerMock(),
+                                                diagnosticsURL: nil,
+                                                canReport: true,
+                                                openRoute: { routes.append($0) },
+                                                showCredits: { },
+                                                forceLogout: { })
+        navigator.start()
+        assistant.actions.send(.showConversation(.room(id: sam)))
+        let presence = try #require(tabs.sheetCoordinator as? WitlyAssistantSheetCoordinator).presence
+        presence.isOnScreen = true
+        
+        assistant.actions.send(.openMessage(roomID: sam, eventID: "$1"))
+        #expect(tabs.sheetCoordinator == nil)
+        try await Task.sleep(for: .seconds(1))
+        #expect(routes.isEmpty)
+        
+        presence.isOnScreen = false
+        try await waitUntil { !routes.isEmpty }
+        #expect(routes == [.event(eventID: "$1", roomID: sam, via: [])])
+    }
+    
     // MARK: - Refused ids
     
     @Test

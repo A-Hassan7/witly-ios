@@ -19,9 +19,13 @@ struct WitlyPersonScreen: View {
         context.viewState
     }
     
+    private var person: RoomMemberDetails? {
+        state.memberDetails.map { model.shown($0) }
+    }
+    
     var body: some View {
         WitlyInChatPage(title: L10n.screenRoomMemberDetailsTitle) {
-            if let person = state.memberDetails {
+            if let person {
                 identity(person)
                 if state.showWithdrawVerificationSection {
                     withdrawVerification(person)
@@ -48,9 +52,9 @@ struct WitlyPersonScreen: View {
             }
         }
         .task(id: state.memberDetails?.id) {
-            if let person = state.memberDetails { await model.loadManage(person) }
+            if let person { await model.loadManage(person) }
         }
-        .modifier(WitlyPersonQuestions(context: context))
+        .modifier(WitlyPersonQuestions(context: context, name: person?.witlyName))
         .background {
             if let manage = model.manage?.context {
                 WitlyManageQuestions(context: manage)
@@ -238,6 +242,7 @@ struct WitlyPersonScreen: View {
 /// What Element asks on its page, word for word as in `RoomMemberDetailsScreen`.
 private struct WitlyPersonQuestions: ViewModifier {
     @ObservedObject var context: RoomMemberDetailsScreenViewModel.Context
+    let name: String?
     
     func body(content: Content) -> some View {
         content
@@ -250,7 +255,7 @@ private struct WitlyPersonQuestions: ViewModifier {
             .alert(item: $context.alertInfo)
             .sheet(item: $context.inviteConfirmationUser) { user in
                 SendInviteConfirmationView(userToInvite: user, mediaProvider: context.mediaProvider,
-                                           witlyName: user.user.witlyName) { context.send(viewAction: .createDirectChat) }
+                                           witlyName: name ?? user.user.witlyName) { context.send(viewAction: .createDirectChat) }
             }
             .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
     }
