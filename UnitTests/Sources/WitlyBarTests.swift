@@ -142,7 +142,7 @@ struct WitlyBarTests {
     @Test
     func aSheetOfThePageItselfGoes() async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .witlyYou
         let viewModel = try app.settingsViewModel()
@@ -425,7 +425,7 @@ struct WitlyBarTests {
     func theCreditsCloseWhatAskWitlyHasOpen() async throws {
         let app = App()
         app.tabs.selectedTab = .witlyAsk
-        let window = try app.showCovered()
+        let window = try await app.showCovered()
         defer { window.isHidden = true }
         let visit = app.ask.visit.id
         
@@ -441,7 +441,7 @@ struct WitlyBarTests {
     func whatWasMadeShowsInPlaceOfWhatAskWitlyHasOpen() async throws {
         let app = App()
         app.tabs.selectedTab = .witlyAsk
-        let window = try app.showCovered()
+        let window = try await app.showCovered()
         defer { window.isHidden = true }
         let visit = app.ask.visit.id
         
@@ -453,10 +453,10 @@ struct WitlyBarTests {
     }
     
     @Test
-    func aSheetThatAPageOfYouShowsByItselfIsLeftAlone() throws {
+    func aSheetThatAPageOfYouShowsByItselfIsLeftAlone() async throws {
         let app = App()
         app.tabs.selectedTab = .witlyYou
-        let window = try app.showCovered()
+        let window = try await app.showCovered()
         defer { window.isHidden = true }
         
         app.assistant.actions.send(.showConversation(.inbox))
@@ -519,7 +519,7 @@ struct WitlyBarTests {
     @Test
     func aSheetOfThePageItselfMakesRoomForTheChatPicker() async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .witlyYou
         let viewModel = try app.settingsViewModel()
@@ -864,7 +864,7 @@ struct WitlyBarTests {
     @Test(arguments: [Tab.chats, .ask, .you])
     func clearingTheRouteEndsTheSearchBehindAFoundChat(tab: Tab) async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = homeTab(tab)
         app.tabs.selectedTab = .search
@@ -891,7 +891,7 @@ struct WitlyBarTests {
     @Test("A search that is opened again at once has its chats", arguments: [0, 20, 50])
     func searchOpenedAgainAtOnce(milliseconds: Int) async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .search
         let search = try app.search()
@@ -939,7 +939,7 @@ struct WitlyBarTests {
     @Test
     func aSheetOverAFoundChatMakesRoomForTheChatPicker() async throws {
         let app = App()
-        let window = try app.show()
+        let window = try await app.show()
         defer { window.isHidden = true }
         app.tabs.selectedTab = .witlyYou
         app.you.push(BlankCoordinator())
@@ -1429,20 +1429,37 @@ private final class App {
         return try #require(Mirror(reflecting: settings).descendant("viewModel") as? SettingsScreenViewModelProtocol)
     }
     
-    func show() throws -> UIWindow {
+    /// Returns once the window is there. Until then a page that is opened can be closed again: on iOS 27.3 SwiftUI empties the
+    /// path of a navigation stack when the window appears for the first time.
+    func show() async throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: root.toPresentable())
+        let controller = AppearanceController(rootView: root.toPresentable())
+        window.rootViewController = controller
         window.isHidden = false
         windowManager?.mainWindow = window
+        for _ in 0..<500 where !controller.hasAppeared {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(controller.hasAppeared)
         return window
     }
     
     /// With something open that no coordinator knows of.
-    func showCovered() throws -> UIWindow {
-        let window = try show()
+    func showCovered() async throws -> UIWindow {
+        let window = try await show()
         window.rootViewController?.present(UIViewController(), animated: false)
         return window
+    }
+}
+
+/// Tells when everything in it has appeared too.
+private final class AppearanceController: UIHostingController<AnyView> {
+    private(set) var hasAppeared = false
+    
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        DispatchQueue.main.async { self.hasAppeared = true }
     }
 }
 
