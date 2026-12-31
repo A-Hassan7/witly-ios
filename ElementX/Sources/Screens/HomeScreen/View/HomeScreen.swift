@@ -141,6 +141,7 @@ struct HomeScreen: View {
     @ViewBuilder
     private func leaveRoomAlertActions(_ item: LeaveRoomAlertItem) -> some View {
         Button(item.cancelTitle, role: .cancel) { }
+            .keyboardShortcut(.defaultAction) // WITLY SEAM (question-cancel)
         Button(item.confirmationTitle, role: .destructive) {
             context.send(viewAction: .confirmLeaveRoom(roomIdentifier: item.roomID))
         }

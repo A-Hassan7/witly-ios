@@ -112,6 +112,30 @@ final class HomeScreenViewModelTests {
         #expect(context.alertInfo != nil)
     }
     
+    // WITLY SEAM (remove-from-chats)
+    @Test("What the app says while a chat goes, and that it only claims to have left one that was left",
+          arguments: [(nil, ["Leaving chat", "Left chat"]),
+                      (.init(appName: "WhatsApp", isGroup: true), ["Removing group"]),
+                      (.init(appName: "WhatsApp", isGroup: false), ["Removing chat"])] as [(WitlyChatRemoval?, [String])])
+    func wordsWhileAChatGoes(removal: WitlyChatRemoval?, titles: [String]) async throws {
+        let indicators = UserIndicatorControllerMock()
+        setupViewModel(userIndicatorController: indicators)
+        let room = JoinedRoomProxyMock(.init(id: "1", name: "Some room"))
+        room.leaveRoomClosure = { .success(()) }
+        clientProxy.roomForIdentifierClosure = { _ in .joined(room) }
+        
+        let deferred = deferFulfillment(viewModel.actions) { action in
+            if case .roomLeft = action {
+                true
+            } else {
+                false
+            }
+        }
+        context.send(viewAction: .confirmLeaveRoom(roomIdentifier: "1", witlyRemoval: removal))
+        try await deferred.fulfill()
+        #expect(indicators.submitIndicatorDelayReceivedInvocations.map(\.indicator.title) == titles)
+    }
+    
     @Test("Leaving a room reports it as left without showing an alert")
     func leaveRoomSuccess() async throws {
         setupViewModel()
@@ -705,7 +729,7 @@ final class HomeScreenViewModelTests {
     }
     
     private func setupViewModel(otherAccountUserIDs: [String] = [], securityStatePublisher: CurrentValuePublisher<SessionSecurityState, Never>? = nil, invites: InviteType? = nil, roomSummaryProvider: RoomSummaryProviderMock? = nil,
-                                bugReportService: BugReportServiceMock? = nil) {
+                                bugReportService: BugReportServiceMock? = nil, userIndicatorController: UserIndicatorControllerMock? = nil) {
         cancellables.removeAll()
         
         var rooms: [RoomSummary] = .mockRooms
@@ -757,7 +781,7 @@ final class HomeScreenViewModelTests {
                                         selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                         analyticsService: AnalyticsServiceMock(.init()),
                                         bugReportService: bugReportService ?? BugReportServiceMock(.init()),
-                                        userIndicatorController: UserIndicatorControllerMock())
+                                        userIndicatorController: userIndicatorController ?? UserIndicatorControllerMock())
     }
 }
 

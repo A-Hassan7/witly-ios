@@ -17,10 +17,16 @@ class WitlyConnectedAppsUITests: XCTestCase {
             XCTAssertTrue(remove.waitForExistence(timeout: 10))
             remove.tap()
             
-            let confirm = app.buttons["Remove Instagram"].firstMatch
-            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            let question = app.alerts["Remove Instagram?"].firstMatch
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
             attach(app, "Remove-Question-\(isRedesign ? "New" : "Today")")
-            confirm.tap()
+            question.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(remove.exists, "Cancel removes nothing.")
+            
+            remove.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            question.buttons["Remove Instagram"].firstMatch.tap()
             
             XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
             XCTAssertTrue(app.staticTexts["WhatsApp"].firstMatch.waitForExistence(timeout: 5))
@@ -37,7 +43,7 @@ class WitlyConnectedAppsUITests: XCTestCase {
             let remove = app.buttons["witlyPlatformRemove.Slack"].firstMatch
             XCTAssertTrue(remove.waitForExistence(timeout: 20))
             remove.tap()
-            let confirm = app.buttons["Remove Slack"].firstMatch
+            let confirm = app.alerts["Remove Slack?"].buttons["Remove Slack"].firstMatch
             XCTAssertTrue(confirm.waitForExistence(timeout: 5))
             confirm.tap()
             
@@ -65,7 +71,7 @@ class WitlyConnectedAppsUITests: XCTestCase {
                 let account = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'madeupbakery'")).firstMatch
                 XCTAssertTrue(account.waitForExistence(timeout: 10), "\(screen), redesign: \(isRedesign)")
                 remove.tap()
-                let confirm = app.buttons["Remove Instagram"].firstMatch
+                let confirm = app.alerts["Remove Instagram?"].buttons["Remove Instagram"].firstMatch
                 XCTAssertTrue(confirm.waitForExistence(timeout: 5))
                 confirm.tap()
                 

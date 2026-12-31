@@ -77,9 +77,7 @@ struct WitlyOnboardingConnectScreen: View {
         .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
                                share: { context.send(viewAction: .shareDiagnostics) },
                                dismiss: { context.send(viewAction: .dismissDiagnostics) })
-        .confirmationDialog(UntranslatedL10n.screenWitlySlackStartOverConfirmTitle,
-                            isPresented: $context.isConfirmingSlackStartOver,
-                            titleVisibility: .visible) {
+        .alert(UntranslatedL10n.screenWitlySlackStartOverConfirmTitle, isPresented: $context.isConfirmingSlackStartOver) {
             Button(UntranslatedL10n.screenWitlySlackStartOver) {
                 context.send(viewAction: .confirmSlackStartOver)
             }
