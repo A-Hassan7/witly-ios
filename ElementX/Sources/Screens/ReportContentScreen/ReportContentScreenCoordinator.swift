@@ -51,6 +51,8 @@ final class ReportContentScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .submitStarted:
                     startLoading()
+                case .witlyBlockedOnlyInWitly: // WITLY SEAM (real block)
+                    stopLoading()
                 case let .submitFailed(message):
                     stopLoading()
                     showError(description: message)

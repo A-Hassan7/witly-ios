@@ -220,7 +220,7 @@ struct WitlyPersonScreen: View {
                 WitlyBoardRow(icon: .compound(\.lock), title: L10n.commonVerifyUser) { context.send(viewAction: .verifyUser) }
             }
             WitlyBoardRow(icon: .compound(\.block), title: person.isIgnored ? L10n.screenRoomMemberDetailsUnblockUser : L10n.screenRoomMemberDetailsBlockUser,
-                          isDanger: !person.isIgnored, leads: false) {
+                          note: state.witlyBlock.note(isBlocked: person.isIgnored), isDanger: !person.isIgnored, leads: false) {
                 context.send(viewAction: person.isIgnored ? .showUnignoreAlert : .showIgnoreAlert)
             }
             .disabled(state.isProcessingIgnoreRequest)

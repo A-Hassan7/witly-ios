@@ -1243,12 +1243,26 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// You removed the chat topic
     internal static var stateEventRoomTopicRemovedByYou: String { return UntranslatedL10n.tr("UntranslatedElement", "state_event_room_topic_removed_by_you") }
+    /// Also blocks them on %1$@.
+    internal static func screenWitlyBlockAlso(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_also", String(describing: p1))
+    }
+    /// They won’t be able to message or call you on %1$@.
+    internal static func screenWitlyBlockDoneApp(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_done_app", String(describing: p1))
+    }
     /// You won’t see their messages in Witly.
     internal static var screenWitlyBlockMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_message") }
     /// You won’t see their messages in Witly. They can still message and call you on %1$@.
     internal static func screenWitlyBlockMessageApp(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_message_app", String(describing: p1))
     }
+    /// You won’t see their messages in Witly. They may still be able to message and call you on %1$@.
+    internal static func screenWitlyBlockOnlyWitlyMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_only_witly_message", String(describing: p1))
+    }
+    /// Blocked only in Witly
+    internal static var screenWitlyBlockOnlyWitlyTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_only_witly_title") }
     /// Are you sure you want to decline the invite to join this chat? You won’t see messages or invitations from this person.
     internal static var screenWitlyDeclineAndBlockMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_decline_and_block_message") }
     /// That didn’t work. Try again.
@@ -1461,6 +1475,18 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySyncingDuration: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_syncing_duration") }
     /// Older chats are still arriving.
     internal static var screenWitlySyncingOlderChats: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_syncing_older_chats") }
+    /// Also unblocks them on %1$@.
+    internal static func screenWitlyUnblockAlso(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_unblock_also", String(describing: p1))
+    }
+    /// You’ll see new messages from them again.
+    internal static var screenWitlyUnblockMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_unblock_message") }
+    /// They may still be blocked on %1$@. You can try again in Blocked people.
+    internal static func screenWitlyUnblockOnlyWitlyMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_unblock_only_witly_message", String(describing: p1))
+    }
+    /// Unblocked only in Witly
+    internal static var screenWitlyUnblockOnlyWitlyTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_unblock_only_witly_title") }
     /// You added something on another device. It’s in the text now. Check it, then save.
     internal static var screenWitlyKnowsAddedElsewhere: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_added_elsewhere") }
     /// Also here
@@ -3060,12 +3086,32 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsAppsReconnecting: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_apps_reconnecting") }
     /// Blocked
     internal static var screenWitlySettingsBlocked: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked") }
+    /// Also on %1$@
+    internal static func screenWitlySettingsBlockedAlso(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_also", String(describing: p1))
+    }
+    /// Blocked from Witly
+    internal static var screenWitlySettingsBlockedFromWitly: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_from_witly") }
+    /// Blocked in %1$@
+    internal static func screenWitlySettingsBlockedInApp(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_in_app", String(describing: p1))
+    }
+    /// Changes you make in Instagram don’t show here.
+    internal static var screenWitlySettingsBlockedInstagram: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_instagram") }
     /// Nobody blocked
     internal static var screenWitlySettingsBlockedNobody: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_nobody") }
     /// To block someone, open a chat and tap their name.
     internal static var screenWitlySettingsBlockedNobodyMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_nobody_message") }
     /// Blocked people
     internal static var screenWitlySettingsBlockedPeople: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_people") }
+    /// Blocked from Witly on %1$@
+    internal static func screenWitlySettingsBlockedSince(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_since", String(describing: p1))
+    }
+    /// Couldn’t check %1$@
+    internal static func screenWitlySettingsBlockedUnchecked(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_unchecked", String(describing: p1))
+    }
     /// Unknown person
     internal static var screenWitlySettingsBlockedUnknown: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_unknown") }
     /// Code needed

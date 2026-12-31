@@ -11,6 +11,7 @@ import Foundation
 struct BlockedUsersScreenViewState: BindableState {
     var blockedUsers: [UserProfile]
     var processingUserID: String?
+    var witly = WitlyBlockedPeople() // WITLY SEAM (real block)
     
     var bindings = BlockedUsersScreenViewStateBindings()
 }

@@ -27,6 +27,7 @@ enum WitlyChatInfoA11yIdentifiers {
     static let pins = "witly-chat_info-pins"
     static let security = "witly-chat_info-security"
     static let undo = "witly-chat_info-undo"
+    static let block = "witly-chat_info-block"
     /// Also on the page of a person.
     static let openApp = "witly-chat_info-open_app"
 }

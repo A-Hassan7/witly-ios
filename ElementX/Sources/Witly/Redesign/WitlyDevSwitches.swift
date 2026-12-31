@@ -21,6 +21,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
     case messageMenu = "message-menu"
     case chatInfo = "chat-info"
     case chatReaders = "chat-readers"
+    case block
     
     var id: String {
         rawValue
@@ -42,15 +43,17 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .messageMenu: ["WITLY_MESSAGE_MENU"]
         case .chatInfo: ["WITLY_CHAT_INFO"]
         case .chatReaders: ["WITLY_CHAT_READERS"]
+        case .block: ["WITLY_BLOCK"]
         }
     }
     
     /// Whether testers have the redesign before they switch anything. What they switched themselves stays as it is.
     static let isRedesignOnByDefault = true
     
-    /// Its texts aren't approved, so it is only on when somebody switches on that part itself.
+    /// It is only on when somebody switches on that part itself: the texts of one aren't approved, and the other blocks real people
+    /// in other apps and is to be tried with a test account first.
     var isHeldBack: Bool {
-        self == .chatReaders
+        self == .chatReaders || self == .block
     }
     
     var isOnByDefault: Bool {
@@ -70,6 +73,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .messageMenu: "Menu of a held message"
         case .chatInfo: "Chat info"
         case .chatReaders: "Who can read a chat (texts not approved)"
+        case .block: "Block in WhatsApp and Instagram too"
         }
     }
     
@@ -79,6 +83,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .ask: "Shows only with the bottom bar."
         case .popular: "Shows only with the idea card and Make sheet."
         case .chatReaders: "Shows only with chat info, in Security and privacy."
+        case .block: "Really blocks people there. Try it only with a test account."
         default: nil
         }
     }

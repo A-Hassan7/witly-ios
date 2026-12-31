@@ -16,12 +16,20 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
     
+    // WITLY SEAM (real block)
+    private let witlyBlocking: WitlyBlocking
+    private var witlyReading: Task<Void, Never>?
+    private var witlyReads = 0
+    
     init(hideProfiles: Bool,
          userSession: UserSessionProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlyBlocking: WitlyBlocking? = nil,
+         witlyReadsAgainAfter: Duration = .seconds(15)) {
         self.hideProfiles = hideProfiles
         clientProxy = userSession.clientProxy
         self.userIndicatorController = userIndicatorController
+        self.witlyBlocking = witlyBlocking ?? .init(clientProxy: userSession.clientProxy) // WITLY SEAM (real block)
         
         let ignoredUsers = clientProxy.ignoredUsersPublisher.value?.map { UserProfile(userID: $0) }
         
@@ -37,6 +45,20 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
                 Task { await self?.updateUsers(blockedUsers) }
             }
             .store(in: &cancellables)
+        
+        // WITLY SEAM (real block): the bridge can confirm it later, or the user changes it in WhatsApp, while the page is open.
+        guard self.witlyBlocking.isOn else { return }
+        witlyReading = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.readWitlyBlocks()
+                guard self != nil else { return }
+                try? await Task.sleep(for: witlyReadsAgainAfter)
+            }
+        }
+    }
+    
+    deinit {
+        witlyReading?.cancel() // WITLY SEAM (real block)
     }
     
     // MARK: - Public
@@ -46,7 +68,8 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
         case .unblockUser(let user):
             state.bindings.alertInfo = .init(id: .unblock,
                                              title: L10n.screenBlockedUsersUnblockAlertTitle,
-                                             message: L10n.screenBlockedUsersUnblockAlertDescription,
+                                             // WITLY SEAM (block words)
+                                             message: WitlyBlockWords.unblockMessage(alsoIn: state.witly.places[user.id]?.isInOtherApp == true ? state.witly.chats[user.id]?.appName : nil),
                                              primaryButton: .init(title: L10n.screenBlockedUsersUnblockAlertAction, role: .destructive) { [weak self] in
                                                  self?.unblockUser(user)
                                              },
@@ -61,6 +84,7 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
     }
     
     func stop() {
+        witlyReading?.cancel() // WITLY SEAM (real block)
         hideLoadingIndicator()
     }
     
@@ -68,6 +92,7 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
     
     private func updateUsers(_ blockedUsers: [String]) async {
         defer { hideLoadingIndicator() }
+        Task { await readWitlyBlocks() } // WITLY SEAM (real block)
         
         if hideProfiles {
             state.blockedUsers = blockedUsers.map { UserProfile(userID: $0) }
@@ -102,12 +127,33 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
         state.processingUserID = user.id
         
         Task {
-            if case .failure = await clientProxy.unignoreUser(user.id) {
+            // WITLY SEAM (real block)
+            let isBlockedInWitly = clientProxy.ignoredUsersPublisher.value?.contains(user.id) != false
+            switch await witlyBlocking.unblock(user.id, in: state.witly.chats[user.id], isBlockedInWitly: isBlockedInWitly) {
+            case .success(.done):
+                break
+            case .success(.onlyInWitly(let appName)):
+                let words = WitlyBlockWords.onlyInWitly(isBlocked: false, appName: appName)
+                state.bindings.alertInfo = .init(id: .error, title: words.title, message: words.message)
+            case .failure:
                 state.bindings.alertInfo = .init(id: .error)
             }
+            await readWitlyBlocks()
             
             state.processingUserID = nil
             hideLoadingIndicator()
+        }
+    }
+    
+    // WITLY SEAM (real block)
+    private func readWitlyBlocks() async {
+        guard witlyBlocking.isOn, let blockedUsers = clientProxy.ignoredUsersPublisher.value else { return }
+        witlyReads += 1
+        let read = witlyReads
+        let people = await witlyBlocking.people(blockedInWitly: blockedUsers, known: state.witly)
+        // A later one knows more.
+        if read == witlyReads {
+            state.witly = people
         }
     }
     

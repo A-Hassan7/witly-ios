@@ -62,6 +62,10 @@ private extension WitlyMadeUp {
         let clientProxy = clientProxy
         clientProxy.ignoredUsersPublisher = .init(people.map(\.id))
         clientProxy.profileForClosure = { id in .success(people.first { $0.id == id } ?? UserProfile(userID: id)) }
+        return blocked(clientProxy)
+    }
+    
+    static func blocked(_ clientProxy: ClientProxyMock) -> AnyView {
         let viewModel = BlockedUsersScreenViewModel(hideProfiles: false, userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                     userIndicatorController: UserIndicatorControllerMock())
         return page(WitlyBlockedPeopleScreen(context: viewModel.context), keeping: viewModel)
@@ -501,6 +505,17 @@ final class WitlyMadeUpBlockedScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         WitlyMadeUp.blocked([.init(userID: "@instagram_1001:made.up", displayName: "Robin Vale"), .init(userID: "@whatsapp_447700900142:made.up"),
                              .init(userID: "@whatsapp_lid-1002:made.up")])
+    }
+}
+
+/// In Witly, in the other app, or both. Needs `WITLY_BLOCK=1`, and `WITLY_BRIDGE` says how the bridges answer.
+final class WitlyMadeUpBlockedInAppsScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "blockedInApps"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.blocked(WitlyMadeUp.clientProxyWithBlockedPeople)
     }
 }
 

@@ -19,6 +19,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     private let notificationSettingsProxy: NotificationSettingsProxyProtocol
     private let attributedStringBuilder: AttributedStringBuilderProtocol
     private let permalinkBuilder: PermalinkBuilder
+    private let witlyBlocking: WitlyBlocking // WITLY SEAM (real block)
     
     private var pinnedEventsTimelineItemProvider: TimelineItemProviderProtocol? {
         didSet {
@@ -49,7 +50,8 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
          analyticsService: AnalyticsServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
          notificationSettingsProxy: NotificationSettingsProxyProtocol,
-         attributedStringBuilder: AttributedStringBuilderProtocol) {
+         attributedStringBuilder: AttributedStringBuilderProtocol,
+         witlyBlocking: WitlyBlocking? = nil) {
         self.roomProxy = roomProxy
         self.userSession = userSession
         self.analyticsService = analyticsService
@@ -57,6 +59,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         self.notificationSettingsProxy = notificationSettingsProxy
         self.attributedStringBuilder = attributedStringBuilder
         permalinkBuilder = PermalinkBuilder(userSettings: userSession.userSettings)
+        self.witlyBlocking = witlyBlocking ?? .init(clientProxy: userSession.clientProxy) // WITLY SEAM (real block)
         
         let topic = attributedStringBuilder.fromPlain(roomProxy.infoPublisher.value.topic)
         
@@ -129,9 +132,11 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         case .processTapIgnore:
             // WITLY SEAM (block words)
             let userID = state.dmRecipientInfo?.member.id ?? ""
-            state.bindings.ignoreUserRoomAlertItem = .init(action: .ignore, witlyMessage: WitlyBlockWords.message(userID: userID, roomID: roomProxy.id, clientProxy: userSession.clientProxy))
+            updateWitlyBlockedChat(with: userID) // WITLY SEAM (real block)
+            state.bindings.ignoreUserRoomAlertItem = .init(action: .ignore, witlyMessage: state.witlyBlock.question ?? WitlyBlockWords.message(userID: userID, roomID: roomProxy.id, clientProxy: userSession.clientProxy))
         case .processTapUnignore:
-            state.bindings.ignoreUserRoomAlertItem = .init(action: .unignore)
+            // WITLY SEAM (block words)
+            state.bindings.ignoreUserRoomAlertItem = .init(action: .unignore, witlyUnblockMessage: state.witlyBlock.unblockQuestion)
         case .processTapEdit, .processTapAddTopic:
             actionsSubject.send(.requestEditDetailsPresentation)
         case .ignoreConfirmed:
@@ -340,6 +345,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
                                                   permalink: permalinkBuilder.fromUserID(dmRecipient.userID))
                     
                     Task { await updateMemberIdentityVerificationStates() }
+                    Task { await self.updateWitlyBlock() } // WITLY SEAM (real block)
                 }
             }
             .store(in: &cancellables)
@@ -467,14 +473,15 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         }
         
         state.isProcessingIgnoreRequest = true
-        let result = await userSession.clientProxy.ignoreUser(dmUserID)
+        let result = await witlyBlocking.block(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID)) // WITLY SEAM (real block)
         state.isProcessingIgnoreRequest = false
         switch result {
-        case .success:
+        case .success(let answer):
             // Mutating the optional in place when built for Release crashes 🤷‍♂️
             var dmRecipientInfo = state.dmRecipientInfo
             dmRecipientInfo?.member.isIgnored = true
             state.dmRecipientInfo = dmRecipientInfo
+            await witlyShow(answer, isBlocked: true) // WITLY SEAM (real block)
         case .failure:
             state.bindings.alertInfo = .init(id: .unknown)
         }
@@ -488,17 +495,47 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         }
         
         state.isProcessingIgnoreRequest = true
-        let result = await userSession.clientProxy.unignoreUser(dmUserID)
+        let result = await witlyBlocking.unblock(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID)) // WITLY SEAM (real block)
         state.isProcessingIgnoreRequest = false
         switch result {
-        case .success:
+        case .success(let answer):
             // Mutating the optional in place when built for Release crashes 🤷‍♂️
             var dmRecipientInfo = state.dmRecipientInfo
             dmRecipientInfo?.member.isIgnored = false
             state.dmRecipientInfo = dmRecipientInfo
+            await witlyShow(answer, isBlocked: false) // WITLY SEAM (real block)
         case .failure:
             state.bindings.alertInfo = .init(id: .unknown)
         }
+    }
+    
+    // WITLY SEAM (real block)
+    
+    private func updateWitlyBlockedChat(with userID: String) {
+        state.witlyBlock.isOn = witlyBlocking.isOn
+        state.witlyBlock.chat = witlyBlocking.chat(roomProxy.id, with: userID)
+    }
+    
+    /// Where the person is blocked, for the row and the question.
+    private func updateWitlyBlock() async {
+        guard witlyBlocking.isOn, let person = state.dmRecipientInfo?.member else { return }
+        updateWitlyBlockedChat(with: person.id)
+        guard person.isIgnored else {
+            state.witlyBlock.place = nil
+            return
+        }
+        let place = await witlyBlocking.place(of: person.id, in: state.witlyBlock.chat)
+        if state.dmRecipientInfo?.member.isIgnored == true {
+            state.witlyBlock.place = place
+        }
+    }
+    
+    private func witlyShow(_ answer: WitlyBlocking.Answer, isBlocked: Bool) async {
+        if case .onlyInWitly(let appName) = answer {
+            let words = WitlyBlockWords.onlyInWitly(isBlocked: isBlocked, appName: appName)
+            state.bindings.alertInfo = .init(id: .alert, title: words.title, message: words.message)
+        }
+        await updateWitlyBlock()
     }
     
     private func displayFullScreenAvatar(_ url: URL) {
