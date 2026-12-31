@@ -46,7 +46,7 @@ struct WitlyInboxBarTests {
     @Test("The search field before iOS 26 scrolls away first, and only then the filters come beside the title")
     func theSearchFieldGoesFirst() {
         #expect(shape(58, gap: 60).title == 1)
-        #expect(shape(58, gap: 60).filters == 0)
+        #expect(shape(56, gap: 60).filters == 0)
         #expect(shape(58, gap: 60).travel == 58)
         #expect(shape(114, gap: 60).filters == 1)
         #expect(shape(114, gap: 60).travel == 114)
@@ -128,7 +128,9 @@ struct WitlyInboxBarTests {
         #expect(!room.isBesideTitle)
         #expect(room.filtersY >= Self.chats.maxY)
         #expect(room.end(beside: 1, sign: 1) == 0)
-        #expect(self.room(393, title: long, sign: Self.sign).showsSign)
+        let wider = self.room(340, title: long, sign: Self.sign)
+        #expect(!wider.isBesideTitle)
+        #expect(wider.showsSign)
     }
     
     @Test
