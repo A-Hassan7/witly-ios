@@ -31,14 +31,15 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     }
     
     /// - Parameters:
+    ///   - appsWithChats: `witlyAppsWithChats` of the client.
     ///   - onReport: opens "Report a problem", where the app has that.
     ///   - onClose: set where the page is a sheet of its own, which then has a close button.
-    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, onReport: (() -> Void)? = nil,
-         onClose: (() -> Void)? = nil) {
+    init(service: any WitlyPlatformsService, appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>,
+         userIndicatorController: UserIndicatorControllerProtocol? = nil, onReport: (() -> Void)? = nil, onClose: (() -> Void)? = nil) {
         self.onClose = onClose
         self.onReport = onReport
         self.userIndicatorController = userIndicatorController
-        viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
+        viewModel = WitlyPlatformsViewModel(service: service, appsWithChats: appsWithChats, recentConnections: .shared)
     }
     
     func start() {
@@ -119,6 +120,7 @@ final class WitlyPlatformsFlowCoordinator {
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let witlySession: WitlySession
     private let matrixDeviceID: String?
+    private let appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>
     private let diagnostics: WitlyDiagnosticsReporter
     private let service: any WitlyPlatformsService
     /// Closes the whole sheet, where there is one.
@@ -134,14 +136,17 @@ final class WitlyPlatformsFlowCoordinator {
     private var isConnectOpen = false
     private var cancellables = Set<AnyCancellable>()
     
+    /// - Parameter appsWithChats: `witlyAppsWithChats` of the client.
     init(navigationStackCoordinator: NavigationStackCoordinator,
          witlySession: WitlySession,
          matrixDeviceID: String?,
+         appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>,
          diagnostics: WitlyDiagnosticsReporter,
          service: (any WitlyPlatformsService)? = nil) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.witlySession = witlySession
         self.matrixDeviceID = matrixDeviceID
+        self.appsWithChats = appsWithChats
         self.diagnostics = diagnostics
         self.service = service ?? AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
     }
@@ -172,7 +177,8 @@ final class WitlyPlatformsFlowCoordinator {
     }
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
-        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onReport: reportAction, onClose: onClose)
+        let coordinator = WitlyPlatformsCoordinator(service: service, appsWithChats: appsWithChats, userIndicatorController: userIndicatorController,
+                                                    onReport: reportAction, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {
