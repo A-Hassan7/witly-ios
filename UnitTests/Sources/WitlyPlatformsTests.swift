@@ -1311,6 +1311,26 @@ struct WitlyPlatformsTests {
         #expect(status(.whatsapp, in: viewModel) == .connectedImportingHistory)
     }
     
+    /// Its chats were there all the time, so nothing but the sign-in changed.
+    @Test(.timeLimit(.minutes(1)))
+    func backFromASignInTheAppIsNotStoppedWhileTheListAsks() async {
+        let recent = WitlyRecentConnections()
+        let signedOut = success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT"))
+        let service = FakePlatformsService(loads: [.init(result: signedOut), .init(delay: .seconds(60), result: signedOut)])
+        let viewModel = WitlyPlatformsViewModel(service: service, appsWithChats: Just([.whatsapp]).eraseToAnyPublisher(), recentConnections: recent)
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .disconnected)
+        
+        recent.record(.whatsapp)
+        let refresh = Task { await viewModel.refresh() }
+        while await service.loadCount < 2 {
+            await Task.yield()
+        }
+        #expect(status(.whatsapp, in: viewModel) == .connectedImportingHistory)
+        refresh.cancel()
+        await refresh.value
+    }
+    
     @Test
     func aMissedBackgroundCheckKeepsSyncingOnScreen() async {
         let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", remote: "BACKFILLING"))),

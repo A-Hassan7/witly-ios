@@ -31,30 +31,39 @@ struct WitlyAppsReport: Equatable {
     
     /// Below the last chat. "Connect an app" takes certainty that no app was ever set up, or that all were removed. One that
     /// stopped has "Reconnect" at the top.
-    func listEnd(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyInboxListEnd? {
-        guard connectedApps.isEmpty else { return .newChat }
-        let isWithoutApps = failed.isEmpty && stoppedApps(appsWithChats: appsWithChats) == nil
-            && apps { ![.notConfigured, .readyToLink, .needsAttention].contains($0) }.isEmpty
+    func listEnd(appsWithChats: Set<WitlyPlatformIdentity> = [], recentConnections: WitlyRecentConnections = .init()) -> WitlyInboxListEnd? {
+        var current = self
+        current.statuses = Self.statuses(statuses, appsWithChats: appsWithChats, recentConnections: recentConnections)
+        guard current.connectedApps.isEmpty else { return .newChat }
+        let isWithoutApps = failed.isEmpty && current.apps { ![.notConfigured, .readyToLink, .needsAttention].contains($0) }.isEmpty
         return isWithoutApps ? .connectApp : nil
     }
     
     /// What the server says about an app, for Chats, You, Connected apps and Flirting alike, so that one can't call it stopped and
     /// another not. Once an account is gone completely, the server says the same as before a first sign-in. With chats of the app
     /// on the phone, it was signed in before, so it stopped. An app that was removed in Witly has no bridge any more, and never
-    /// counts as stopped.
-    /// - Parameter appsWithChats: from `ClientProxyProtocol.witlyAppsWithChats`.
-    static func status(_ status: WitlyPlatformStatus, of app: WitlyPlatform, appsWithChats: Set<WitlyPlatformIdentity>) -> WitlyPlatformStatus {
-        status == .readyToLink && appsWithChats.contains(app.identity) ? .disconnected : status
+    /// counts as stopped. Nor does one that was just signed in to on this phone: the answer may be from before that.
+    /// - Parameters:
+    ///   - appsWithChats: from `ClientProxyProtocol.witlyAppsWithChats`.
+    ///   - recentConnections: `.shared` in the app.
+    static func status(_ status: WitlyPlatformStatus, of app: WitlyPlatform, appsWithChats: Set<WitlyPlatformIdentity>,
+                       recentConnections: WitlyRecentConnections) -> WitlyPlatformStatus {
+        guard status == .readyToLink else { return status }
+        let current = recentConnections.apply(to: status, of: app)
+        return current == .readyToLink && appsWithChats.contains(app.identity) ? .disconnected : current
     }
     
     /// The same for all of them.
-    static func statuses(_ statuses: [WitlyPlatform: WitlyPlatformStatus],
-                         appsWithChats: Set<WitlyPlatformIdentity>) -> [WitlyPlatform: WitlyPlatformStatus] {
-        Dictionary(uniqueKeysWithValues: statuses.map { ($0, status($1, of: $0, appsWithChats: appsWithChats)) })
+    static func statuses(_ statuses: [WitlyPlatform: WitlyPlatformStatus], appsWithChats: Set<WitlyPlatformIdentity>,
+                         recentConnections: WitlyRecentConnections) -> [WitlyPlatform: WitlyPlatformStatus] {
+        Dictionary(uniqueKeysWithValues: statuses.map {
+            ($0, status($1, of: $0, appsWithChats: appsWithChats, recentConnections: recentConnections))
+        })
     }
     
-    func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyStoppedApps? {
-        let statuses = Self.statuses(statuses, appsWithChats: appsWithChats)
+    /// For a page, ask `WitlyEmptyInbox`, which knows the recent sign-ins.
+    func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = [], recentConnections: WitlyRecentConnections = .init()) -> WitlyStoppedApps? {
+        let statuses = Self.statuses(statuses, appsWithChats: appsWithChats, recentConnections: recentConnections)
         return .init(WitlyPlatform.allCases.filter { statuses[$0] == .disconnected })
     }
     

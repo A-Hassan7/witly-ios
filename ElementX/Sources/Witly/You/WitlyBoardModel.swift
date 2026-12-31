@@ -70,6 +70,7 @@ final class WitlyBoardModel {
     @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
     @ObservationIgnored private let devicesService: WitlyDevicesService
     @ObservationIgnored private let appsInterval: Duration
+    @ObservationIgnored private let recentConnections: WitlyRecentConnections
     @ObservationIgnored private let recoverySaveCheck: WitlyRecoverySaveCheck
     @ObservationIgnored private let checkSavedCopy: () async -> WitlySavedRecoveryCode.Copy
     @ObservationIgnored private let securityState: CurrentValuePublisher<SessionSecurityState, Never>
@@ -78,7 +79,8 @@ final class WitlyBoardModel {
     init(userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol,
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
          accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService, appsInterval: Duration = .seconds(10),
-         recoverySaveCheck: WitlyRecoverySaveCheck, checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
+         recentConnections: WitlyRecentConnections = .shared, recoverySaveCheck: WitlyRecoverySaveCheck,
+         checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
         profile = userSession.clientProxy.userProfilePublisher.value
@@ -89,6 +91,7 @@ final class WitlyBoardModel {
         self.accountService = accountService
         self.devicesService = devicesService
         self.appsInterval = appsInterval
+        self.recentConnections = recentConnections
         self.recoverySaveCheck = recoverySaveCheck
         self.checkSavedCopy = checkSavedCopy
         securityState = userSession.sessionSecurityStatePublisher
@@ -133,7 +136,7 @@ final class WitlyBoardModel {
     /// Which of them stopped is decided in the same place as for Chats, Connected apps and Flirting.
     var apps: Apps {
         guard case .known(let statuses) = answeredApps else { return answeredApps }
-        return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats))
+        return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats, recentConnections: recentConnections))
     }
     
     /// The apps that are certainly set up, however they are doing.
@@ -265,7 +268,7 @@ final class WitlyBoardModel {
         let (list, count, _) = await (bridges, devices?.count, creditsLoaded)
         // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
         guard !Task.isCancelled else { return }
-        answeredApps = list.map { .known(Self.statuses(in: $0)) } ?? .unavailable
+        answeredApps = list.map { .known(statuses(in: $0)) } ?? .unavailable
         deviceCount = count
         await copyChecked
     }
@@ -323,7 +326,7 @@ final class WitlyBoardModel {
     /// Without an answer the last one stays.
     private func refreshApps() async {
         guard let list = try? await platformsService.bridgeList(), !Task.isCancelled else { return }
-        answeredApps = .known(Self.statuses(in: list))
+        answeredApps = .known(statuses(in: list))
     }
     
     private var isAnAppUnknown: Bool {
@@ -337,10 +340,10 @@ final class WitlyBoardModel {
     }
     
     /// One that was just connected counts as such, though the backend may not know yet.
-    private static func statuses(in list: WitlyBridgeList) -> [WitlyPlatform: WitlyPlatformStatus] {
+    private func statuses(in list: WitlyBridgeList) -> [WitlyPlatform: WitlyPlatformStatus] {
         var statuses = list.statuses()
         for (platform, status) in statuses {
-            statuses[platform] = WitlyRecentConnections.shared.apply(to: status, of: platform)
+            statuses[platform] = recentConnections.apply(to: status, of: platform)
         }
         return statuses
     }
