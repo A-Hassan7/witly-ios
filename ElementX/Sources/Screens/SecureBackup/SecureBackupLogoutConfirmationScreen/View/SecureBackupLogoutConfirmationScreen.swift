@@ -16,8 +16,6 @@ struct SecureBackupLogoutConfirmationScreen: View {
     @State private var navigationBarHeight: CGFloat = .zero
     @State private var contentHeight: CGFloat = .zero
     @State private var buttonsHeight: CGFloat = .zero
-    @State private var witlyCancelHeight: CGFloat = .zero // WITLY SEAM (question-cancel)
-    @State private var witlyShownHeight: CGFloat = .infinity // WITLY SEAM (question-cancel)
     
     private let topPadding = UIConstants.titleTopPaddingToNavigationBar
     private let spacing = 16.0
@@ -28,17 +26,11 @@ struct SecureBackupLogoutConfirmationScreen: View {
     
     /// The height of the sheet when it is only as tall as its content, which is how the question is shown.
     private var fittedSheetHeight: CGFloat {
-        navigationBarHeight + topPadding + contentHeight + spacing + buttonsHeight + spacing + witlyCancelHeight + UIConstants.actionButtonBottomPadding
-    }
-    
-    /// WITLY SEAM (question-cancel): the sheet can't be as tall as its content, as on an iPhone SE. Then the gaps are smaller, or the account
-    /// would be cut off. The height that is asked for stays the one with the usual gaps, so this can't switch back and forth.
-    private var witlyIsTight: Bool {
-        mode.isInitial && witlyShownHeight + 1 < fittedSheetHeight - navigationBarHeight
+        navigationBarHeight + topPadding + contentHeight + spacing + buttonsHeight + UIConstants.actionButtonBottomPadding
     }
     
     var body: some View {
-        FullscreenDialog(topPadding: witlyIsTight ? 8 : topPadding, spacing: spacing) {
+        FullscreenDialog(topPadding: topPadding, spacing: spacing) {
             content
         } bottomContent: {
             buttons
@@ -48,7 +40,6 @@ struct SecureBackupLogoutConfirmationScreen: View {
         .backgroundStyle(.compound.bgCanvasDefault)
         .toolbarVisibility(.visible, for: .navigationBar)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { witlyShownHeight = $0 } // WITLY SEAM (question-cancel)
         .presentationDetents(mode.isInitial ? [.height(fittedSheetHeight)] : [.large])
         .alert(item: $context.alertInfo)
     }
@@ -97,21 +88,6 @@ struct SecureBackupLogoutConfirmationScreen: View {
     }
     
     private var buttons: some View {
-        VStack(spacing: 0) { // WITLY SEAM (question-cancel)
-            modeButtons
-                .readHeight($buttonsHeight)
-            
-            // In every mode, and not only as the X at the top.
-            Button(L10n.actionCancel) {
-                context.send(viewAction: .cancel)
-            }
-            .buttonStyle(.compound(.tertiary))
-            .readHeight($witlyCancelHeight)
-            .padding(.top, witlyIsTight ? 0 : spacing)
-        }
-    }
-    
-    private var modeButtons: some View {
         VStack(spacing: 16) {
             switch mode {
             case .confirmationOnly:
@@ -120,6 +96,11 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+                
+                Button(L10n.actionCancel) {
+                    context.send(viewAction: .cancel)
+                }
+                .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
                 Button(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) {
@@ -138,14 +119,15 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.tertiary))
             case .noRecovery:
+                // WITLY SEAM (log-out question)
                 Button {
                     context.send(viewAction: .generateRecoveryKey)
                 } label: {
-                    Label(L10n.screenChatBackupRecoveryActionSetup, icon: \.key)
+                    Label(L10n.bannerSetUpRecoverySubmit, icon: \.key)
                 }
                 .buttonStyle(.compound(.primary))
                 
-                Button(L10n.actionSignoutAnyway, role: .destructive) {
+                Button(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) {
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.tertiary))
@@ -158,6 +140,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             }
         }
+        .readHeight($buttonsHeight)
     }
     
     @ToolbarContentBuilder

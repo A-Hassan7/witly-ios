@@ -26,22 +26,42 @@ final class WitlyQuestionsUITests: XCTestCase {
     func testStartingOverOnSlack() {
         let app = launch("slackStartOver")
         checkCancel(in: app, after: "Start over", question: "Start over?", confirm: "Start over")
+        
+        app.buttons["Start over"].firstMatch.tap()
+        let question = app.alerts["Start over?"].firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.staticTexts["We’ll email a new code."].exists)
+        // Nothing is dangerous here, so neither button is filled.
+        Thread.sleep(forTimeInterval: 1)
+        let (cancel, startOver) = (fill(of: question.buttons["Cancel"].firstMatch), fill(of: question.buttons["Start over"].firstMatch))
+        XCTAssertEqual(cancel.count, 3)
+        for (one, other) in zip(cancel, startOver) {
+            XCTAssertEqual(one, other, accuracy: 12, "\(cancel) \(startOver)")
+        }
+        // We give Return no button here. What iOS does with it is only in the picture. Twice, as the simulator loses the first key.
+        app.typeKey("\n", modifierFlags: [])
+        app.typeKey("\n", modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Start-Over-After-Return")
+    }
+    
+    /// Return takes it, and iOS fills the button for Return. The first question is in the redesign's colour, the second in today's violet.
+    func testCancelBesideARedButtonIsGrey() {
+        for (isDark, appearance) in [("0", "Light"), ("1", "Dark")] {
+            var app = openLogOutQuestion(settings: ["WITLY_DARK": isDark])
+            checkGrey(app.alerts.firstMatch, in: app, name: "Cancel-Log-Out-\(appearance)")
+            
+            app = launch("chatInfoEnd", settings: ["WITLY_CHAT_INFO": "1", "WITLY_DARK": isDark])
+            checkCancel(in: app, after: "Remove from Chats", question: "Remove this chat?", confirm: "Remove", closes: false)
+            checkGrey(app.alerts.firstMatch, in: app, name: "Cancel-Remove-This-Chat-\(appearance)")
+        }
     }
     
     /// Without a recovery code. Settings is there too, and doesn't take the place of Cancel.
     func testLoggingOutWithoutARecoveryCode() {
-        let app = launch("logOut", settings: ["WITLY_LOOK": "1", "WITLY_BAR": "1", "WITLY_BOARD": "1", "WITLY_LOG_OUT": "noCode"])
-        let account = app.buttons["witly-board-account"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 20))
-        // Away from the bar at the bottom.
-        app.swipeUp()
-        account.tap()
+        let app = openLogOutQuestion()
         let logOut = app.buttons["witly-account-logout"].firstMatch
-        XCTAssertTrue(logOut.waitForExistence(timeout: 10))
-        logOut.tap()
-        
         let question = app.alerts.firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 20))
         attach(app, "Log-Out-Without-Code")
         XCTAssertTrue(question.buttons["Settings"].exists)
         XCTAssertTrue(question.buttons["Log out"].exists)
@@ -50,7 +70,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertTrue(logOut.exists)
     }
     
-    /// Everything that logs out from the page of the only device is on it, with a Cancel. Run it on an iPhone SE too, where the account was cut off.
+    /// Everything that logs out from the page of the only device is on it, and the X is the way out. Run it on an iPhone SE too, which has the least room.
     func testThePageOfTheOnlyDevice() {
         let app = launch("logOutOnlyDevice")
         let logOut = app.buttons["Log out"].firstMatch
@@ -58,7 +78,8 @@ final class WitlyQuestionsUITests: XCTestCase {
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Only-Device")
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
+        XCTAssertTrue(app.buttons["Close"].firstMatch.isHittable)
+        XCTAssertFalse(app.buttons["Cancel"].exists)
         // The box around the name has 20 points below it.
         XCTAssertLessThanOrEqual(app.descendants(matching: .any)["Sam"].firstMatch.frame.maxY + 20, logOut.frame.minY)
     }
@@ -70,9 +91,6 @@ final class WitlyQuestionsUITests: XCTestCase {
         
         app = launch("creation-page-making")
         checkKeys(in: app, after: "Cancel creation", question: "Cancel creation?")
-        
-        app = launch("slackStartOver")
-        checkKeys(in: app, after: "Start over", question: "Start over?")
         
         app = launch("iconNames", settings: ["WITLY_ICON": "ownPhoto", "WITLY_MESSAGE_MENU": "1"])
         let info = app.buttons["Info"].firstMatch
@@ -86,15 +104,12 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     /// Three buttons, and a group whose removal can be seen as it never ends.
     func testReturnAndCommandFullStopNeitherLogOutNorRemove() {
-        var app = launch("logOut", settings: ["WITLY_LOOK": "1", "WITLY_BAR": "1", "WITLY_BOARD": "1", "WITLY_LOG_OUT": "noCode"])
-        let account = app.buttons["witly-board-account"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 20))
-        app.swipeUp()
-        account.tap()
+        var app = openLogOutQuestion()
         let logOut = app.buttons["witly-account-logout"].firstMatch
-        XCTAssertTrue(logOut.waitForExistence(timeout: 10))
         for key in Self.keys {
-            logOut.tap()
+            if !app.alerts.firstMatch.exists {
+                logOut.tap()
+            }
             press(key, on: app.alerts.firstMatch, in: app)
             XCTAssertTrue(logOut.exists)
         }
@@ -250,6 +265,44 @@ final class WitlyQuestionsUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// Without a recovery code, so that Settings is there too.
+    private func openLogOutQuestion(settings: [String: String] = [:], line: UInt = #line) -> XCUIApplication {
+        let app = launch("logOut", settings: settings.merging(["WITLY_LOOK": "1", "WITLY_BAR": "1", "WITLY_BOARD": "1", "WITLY_LOG_OUT": "noCode"]) { $1 })
+        let account = app.buttons["witly-board-account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 20), line: line)
+        // Away from the bar at the bottom.
+        app.swipeUp()
+        account.tap()
+        let logOut = app.buttons["witly-account-logout"].firstMatch
+        XCTAssertTrue(logOut.waitForExistence(timeout: 10), line: line)
+        logOut.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 20), line: line)
+        return app
+    }
+    
+    /// The accent has a red, green and blue far apart, and a grey nearly the same.
+    private func checkGrey(_ question: XCUIElement, in app: XCUIApplication, name: String, line: UInt = #line) {
+        // Until the question stands.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, name)
+        let fill = fill(of: question.buttons["Cancel"].firstMatch)
+        XCTAssertEqual(fill.count, 3, line: line)
+        XCTAssertLessThan((fill.max() ?? 255) - (fill.min() ?? 0), 40, "\(name) \(fill)", line: line)
+    }
+    
+    /// Red, green and blue beside the word of a button, each up to 255.
+    private func fill(of button: XCUIElement) -> [Int] {
+        guard let image = button.screenshot().image.cgImage,
+              let point = image.cropping(to: CGRect(x: image.width / 8, y: image.height / 2, width: 1, height: 1)) else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return pixel.prefix(3).map(Int.init)
+    }
     
     /// Opens the menu of a chat in the inbox.
     private func hold(_ name: String, in app: XCUIApplication, line: UInt = #line) {

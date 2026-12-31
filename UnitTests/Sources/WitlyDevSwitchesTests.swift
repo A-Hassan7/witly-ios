@@ -94,7 +94,7 @@ struct WitlyDevSwitchesTests {
         #expect(hooks.createRoomScreenHook is WitlyCreateRoomScreenHook, "A new group is private there too.")
     }
     
-    /// Neither before signing in nor after it.
+    /// Neither with somebody signed in nor without.
     @Test
     func theNormalAppHasNoRow() {
         let appHooks = AppHooks()
