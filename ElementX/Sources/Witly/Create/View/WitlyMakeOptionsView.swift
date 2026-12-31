@@ -49,8 +49,7 @@ struct WitlyMakeOptionsView: View {
                         .disabled(form.isStarting)
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.vertical, 8)
-                        // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                        .simultaneousGesture(TapGesture())
+                        .witlySteadyButtons()
                 }
             }
             .background(WitlyTokens.paper)
@@ -139,7 +138,7 @@ struct WitlyMakeOptionsView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(form.usedPhotos) { photo in
-                    Button { form.content.photos.removeAll { $0 == photo } } label: {
+                    WitlySteadyButton { form.content.photos.removeAll { $0 == photo } } label: {
                         Image(uiImage: photo.image)
                             .resizable()
                             .scaledToFill()
@@ -169,7 +168,7 @@ struct WitlyMakeOptionsView: View {
     }
     
     private var addButton: some View {
-        Button { isPickerPresented = true } label: {
+        WitlySteadyButton { isPickerPresented = true } label: {
             VStack(spacing: 6) {
                 Image(systemName: "plus")
                     .font(.system(size: 20))

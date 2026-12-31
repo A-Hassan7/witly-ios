@@ -346,6 +346,8 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
     }
     
     func handleUserActivity(_ userActivity: NSUserActivity) {
+        guard WitlyDevOnly.showsCalls else { return MXLog.info("Ignoring a call from outside the app, as calls are hidden") } // WITLY SEAM (dev only)
+        
         guard let intent = userActivity.interaction?.intent as? INStartCallIntent,
               let contact = intent.contacts?.first,
               let roomIdentifier = contact.personHandle?.value else {

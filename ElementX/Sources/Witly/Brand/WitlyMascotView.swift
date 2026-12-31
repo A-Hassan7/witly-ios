@@ -64,12 +64,15 @@ struct WitlyMascotView: View {
     let isAnimated: Bool
     /// On a page filled with the accent, as Welcome is, where the body is cream.
     let isOnAccent: Bool
+    /// The mascot has the colours of this theme's main button. For the pages before the redesign's colours, which have another accent.
+    let scheme: WitlyColorScheme?
     
-    init(_ state: WitlyMascotState, size: CGFloat, isAnimated: Bool = false, isOnAccent: Bool = false) {
+    init(_ state: WitlyMascotState, size: CGFloat, isAnimated: Bool = false, isOnAccent: Bool = false, scheme: WitlyColorScheme? = nil) {
         self.state = state
         self.size = size
         self.isAnimated = isAnimated
         self.isOnAccent = isOnAccent
+        self.scheme = scheme
     }
     
     var body: some View {
@@ -90,8 +93,8 @@ struct WitlyMascotView: View {
     
     private func drawing(_ time: TimeInterval?) -> WitlyMascotDrawing {
         .init(mascot: mascot, state: state,
-              bodyColor: isOnAccent ? WitlyTokens.OnAccent.mascotBody : accent.fill,
-              faceColor: isOnAccent ? WitlyTokens.OnAccent.mascotFace : accent.onFill,
+              bodyColor: isOnAccent ? WitlyTokens.OnAccent.mascotBody : scheme?.accent ?? accent.fill,
+              faceColor: isOnAccent ? WitlyTokens.OnAccent.mascotFace : scheme?.onAccent ?? accent.onFill,
               time: time)
     }
 }
