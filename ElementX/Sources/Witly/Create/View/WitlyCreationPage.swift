@@ -102,6 +102,7 @@ struct WitlyCreationPage: View {
                 .alert(UntranslatedL10n.screenWitlyCreationsStopTitle(name), isPresented: $asksToStop) {
                     Button(L10n.actionStop, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
                     Button(UntranslatedL10n.screenWitlyCreationsStopKeep, role: .cancel) { }
+                        .keyboardShortcut(.defaultAction)
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsStopMessage)
                 }
