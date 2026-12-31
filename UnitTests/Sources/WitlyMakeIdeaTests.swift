@@ -107,6 +107,22 @@ struct WitlyMakeIdeaTests {
         #expect(await form.make()?.ideaID == "i1")
     }
     
+    @Test("A picture and a video take the scene of a meme as if it was tapped, and are ordered as their own", arguments: [WitlyCreationKind.image, .video])
+    func fillInIdeaOfAnotherKind(kind: WitlyCreationKind) async {
+        let form = await emptyForm(kind)
+        form.fillIn(.meme)
+        form.sheetCameUp()
+        #expect(form.kind?.id == kind)
+        #expect(form.content.prompt == "A singer takes the stage ")
+        #expect(form.isChosen(.witly(.meme)))
+        #expect(form.canMake)
+        #expect(await form.make() != nil)
+        #expect(await service.ideaOrders.isEmpty, "By its ID the server would make the meme")
+        let orders = await service.orders
+        #expect(orders.map(\.kind) == [kind])
+        #expect(orders.first?.lettering == nil)
+    }
+    
     @Test("A second tap on the kind that lands on Make orders nothing")
     func doubleTapOnKind() async {
         let form = await emptyForm(.meme, priceReadingTime: .seconds(60))

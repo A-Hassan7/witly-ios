@@ -168,7 +168,8 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
-    /// Witly's ideas wait there for the Make sheet: the one for the kind is filled in, and the menu opens it empty.
+    /// Witly's ideas wait there for the Make sheet: the one for the kind is filled in, for a picture the best one, as none is for that, and the
+    /// menu opens it empty.
     func testMakeHasTheIdeas() {
         for isDark in [false, true] {
             let app = open("dubMakeIdeas", isDark: isDark)
@@ -182,10 +183,10 @@ final class WitlyDubUITests: XCTestCase {
                 XCTAssertTrue(meme.waitForExistence(timeout: 10), kind)
                 XCTAssertTrue(video.exists, kind)
                 XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
-                XCTAssertEqual(meme.isSelected, kind == "meme", kind)
+                XCTAssertEqual(meme.isSelected, kind != "video", kind)
                 XCTAssertEqual(video.isSelected, kind == "video", kind)
                 let words = scene.value as? String ?? ""
-                XCTAssertEqual(words.hasPrefix("Jonah taking the stage."), kind == "meme", "\(kind): \(words)")
+                XCTAssertEqual(words.hasPrefix("Jonah taking the stage."), kind != "video", "\(kind): \(words)")
                 XCTAssertEqual(words.hasPrefix("The spotlight swings"), kind == "video", "\(kind): \(words)")
                 attach(app, "dubMakeIdeas-\(kind)-\(isDark ? "Dark" : "Light")")
                 app.buttons["witly-make-close"].tap()

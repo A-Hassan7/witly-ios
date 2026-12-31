@@ -802,7 +802,7 @@ struct WitlyIdeasTests {
         #expect(viewModel.ideasToMake.map(\.id) == ["i1", "i2"])
         #expect(viewModel.ideaToFillIn(for: .meme)?.id == "i1")
         #expect(viewModel.ideaToFillIn(for: .image)?.id == "i2")
-        #expect(viewModel.ideaToFillIn(for: .video) == nil)
+        #expect(viewModel.ideaToFillIn(for: .video)?.id == "i1", "None is for a video, so the best one")
         
         // The menu of the mascot takes the place of the card.
         viewModel.openMascotCard()
@@ -811,6 +811,16 @@ struct WitlyIdeasTests {
         
         viewModel.removeIdea("i1")
         #expect(viewModel.ideasToMake.map(\.id) == ["i2"], "It is being made, or has gone")
+        #expect(viewModel.ideaToFillIn(for: .video)?.id == "i2")
+        #expect(viewModel.ideaToFillIn(for: .meme) == nil, "A picture has no words for a meme")
+    }
+    
+    @Test("A picture and a video open with an idea for a meme when it is the only one")
+    func onlyAMemeForTheMakeSheet() async throws {
+        let viewModel = try await roundForMakeSheet([Self.meme("i1")])
+        for kind in WitlyCreationKind.allCases {
+            #expect(viewModel.ideaToFillIn(for: kind)?.id == "i1", "\(kind)")
+        }
     }
     
     @Test("Without the Make sheet the new look has no place for them, so the server isn't asked")

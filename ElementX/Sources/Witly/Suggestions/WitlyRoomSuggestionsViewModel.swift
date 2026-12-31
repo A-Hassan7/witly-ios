@@ -867,9 +867,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         return state.ideas.filter { canBeMade($0) }
     }
     
-    /// What the Make sheet is filled in with for this kind. Nil if Witly has no such idea for this chat.
+    /// What the Make sheet is filled in with for this kind: the best idea of that kind. Without one a picture or a video takes the best of any
+    /// kind, as a tap on its picture there does. A meme doesn't, as it needs the words too. Nil if Witly has none that fits.
     func ideaToFillIn(for kind: WitlyCreationKind) -> WitlyIdea? {
-        ideasToMake.first { $0.format.kind == kind }
+        let ideas = ideasToMake
+        return ideas.first { $0.format.kind == kind } ?? (kind == .meme ? nil : ideas.first)
     }
     
     func canBeMade(_ idea: WitlyIdea) -> Bool {
