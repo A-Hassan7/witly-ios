@@ -70,7 +70,9 @@ struct WitlyHeldChatMenu: View {
     @State private var menuHeight: CGFloat?
     
     private var items: [WitlyMenuItem<WitlyChatAction>] {
-        WitlyChatAction.all(for: held.room, canReport: canReport).map { .init(id: $0, icon: .compound(icon(of: $0)), title: $0.title, isDanger: $0.isDanger) }
+        WitlyChatAction.all(for: held.room, canReport: canReport).map {
+            .init(id: $0, icon: .compound(icon(of: $0)), title: $0.title, isDanger: $0.isDanger, hint: $0.hint)
+        }
     }
     
     var body: some View {

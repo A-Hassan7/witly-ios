@@ -108,6 +108,16 @@ struct WitlyMenusTests {
         #expect(WitlyChatSwipe.holdTime == .milliseconds(450))
     }
     
+    @Test("VoiceOver says of Mute and Favourite that they only change Witly, and nothing of the others")
+    func hints() {
+        for action in [WitlyChatAction.mute(true), .mute(false), .favourite(true), .favourite(false)] {
+            #expect(action.hint == "Mute and favourite only change Witly.")
+        }
+        for action in [WitlyChatAction.markAsRead, .markAsUnread, .showInfo, .report] {
+            #expect(action.hint == nil)
+        }
+    }
+    
     // MARK: - Where a held chat stands
     
     private func place(rowY: CGFloat?, rowHeight: CGFloat = 74, menuHeight: CGFloat = 268, height: CGFloat = 844) -> WitlyHeldChatPlace {

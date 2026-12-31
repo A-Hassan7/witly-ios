@@ -21,6 +21,8 @@ struct WitlyMenuItem<ID: Hashable>: Identifiable {
     let title: String
     /// It takes something away.
     var isDanger = false
+    /// What VoiceOver says after the title.
+    var hint: String?
 }
 
 /// The corner that points to what a menu belongs to. With its middle in the coordinates of the window, or nil for the usual place.
@@ -248,6 +250,7 @@ private struct WitlyMenuRow<ID: Hashable>: View {
             .frame(maxWidth: .infinity, minHeight: isFirst ? metrics.firstHeight : metrics.rowHeight, alignment: .leading)
         }
         .buttonStyle(WitlyMenuRowStyle(accent: accent, isFirst: isFirst, isDanger: item.isDanger, isHighlighted: isHighlighted))
+        .accessibilityHint(item.hint ?? "")
     }
     
     @ViewBuilder
