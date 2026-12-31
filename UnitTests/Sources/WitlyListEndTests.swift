@@ -84,23 +84,26 @@ struct WitlyListEndTests {
         #expect(changed(offset: 200, furthest: 900) == nil)
     }
     
-    @Test
-    func itReadsAndMovesTheRealList() {
+    /// A long list on an iPhone without and with a home button, where the bar takes 49 and 83 points with it, and one that is
+    /// only 28 points too long, so without the bar all of it fits.
+    @Test(arguments: [(1700.0, 34.0), (1700, 0), (745, 34)])
+    func itReadsAndMovesTheRealList(contentHeight: Double, insetWithoutBar: Double) {
         let scrollView = UIScrollView(frame: .init(x: 0, y: 0, width: 390, height: 800))
         scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.contentSize = .init(width: 390, height: 1700)
+        scrollView.contentSize = .init(width: 390, height: contentHeight)
         scrollView.contentInset.bottom = 83
-        scrollView.contentOffset.y = 983
+        scrollView.contentOffset.y = contentHeight - 717
         end.look(at: scrollView, isUserScrolling: false)
         
-        scrollView.contentInset.bottom = 34
-        scrollView.contentOffset.y = 934
+        scrollView.contentInset.bottom = insetWithoutBar
+        let moved = max(0, contentHeight - 800 + insetWithoutBar)
+        scrollView.contentOffset.y = moved
         end.look(at: scrollView, isUserScrolling: false)
-        #expect(scrollView.contentOffset.y == 934)
+        #expect(scrollView.contentOffset.y == moved)
         
         scrollView.contentInset.bottom = 83
         end.look(at: scrollView, isUserScrolling: false)
-        #expect(scrollView.contentOffset.y == 983)
+        #expect(scrollView.contentOffset.y == contentHeight - 717)
     }
     
     private func changed(offset: CGFloat, furthest: CGFloat, contentHeight: CGFloat = 1700, isUserScrolling: Bool = false) -> CGFloat? {

@@ -320,26 +320,12 @@ final class WitlyInboxUITests: XCTestCase {
     
     /// The bar is gone while the chat is open, so the list can't be scrolled as far then.
     func testAtTheEndOfTheListTheChatsStayAfterAChat() throws {
-        let app = launch("app", hasBar: true)
-        let filter = app.buttons["Unread"].firstMatch
-        XCTAssertTrue(filter.waitForExistence(timeout: 20))
-        app.swipeUp()
-        app.swipeUp()
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
-        let before = try chatsInView(of: app)
-        XCTAssertGreaterThanOrEqual(before.count, 2)
-        attach(app, "End-Before")
-        
-        let chat = try XCTUnwrap(before.min { abs($0.value.midY - app.frame.midY) < abs($1.value.midY - app.frame.midY) })
-        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: chat.value.midX, dy: chat.value.midY)).tap()
-        XCTAssertTrue(filter.waitForNonExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 2)
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(filter.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 2)
-        attach(app, "End-After")
-        try checkStayed(before, in: app)
+        XCTAssertTrue(try checkTheEndStays(hasLargeText: true, name: "End-Large"), "The list has to scroll")
+    }
+    
+    /// On an iPhone SE, where the bar takes all of its height with it.
+    func testAtTheEndOfTheListTheChatsStayWithNormalText() throws {
+        try XCTSkipUnless(checkTheEndStays(hasLargeText: false, name: "End"), "All chats fit on this screen. Run it on an iPhone SE.")
     }
     
     // MARK: - The buttons of an iPad window
@@ -586,6 +572,33 @@ final class WitlyInboxUITests: XCTestCase {
             let new = try XCTUnwrap(after[chat], "\(chat) isn't in view any more")
             XCTAssertEqual(new.minY, frame.minY, accuracy: 1, chat)
         }
+    }
+    
+    /// - Returns: false if the list is too short to scroll, and then nothing was checked.
+    private func checkTheEndStays(hasLargeText: Bool, name: String) throws -> Bool {
+        let app = launch("app", hasBar: true, hasLargeText: hasLargeText)
+        let filter = app.buttons["Unread"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 2)
+        let start = try chatsInView(of: app)
+        app.swipeUp()
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 2)
+        let before = try chatsInView(of: app)
+        XCTAssertGreaterThanOrEqual(before.count, 2)
+        attach(app, "\(name)-Before")
+        guard !before.contains(where: { abs($0.value.minY - (start[$0.key]?.minY ?? .infinity)) < 1 }) else { return false }
+        
+        let chat = try XCTUnwrap(before.min { abs($0.value.midY - app.frame.midY) < abs($1.value.midY - app.frame.midY) })
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: chat.value.midX, dy: chat.value.midY)).tap()
+        XCTAssertTrue(filter.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "\(name)-After")
+        try checkStayed(before, in: app)
+        return true
     }
     
     private func drag(_ element: XCUIElement, from: CGFloat, to: CGFloat) {
