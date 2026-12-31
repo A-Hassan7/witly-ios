@@ -5125,6 +5125,7 @@
             { "path": "WitlySavedRecoveryCodeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyScopedLogoutTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySendAtOnceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlySendsInProgressTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyServiceRoomTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySettingSearchTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySettingsQuickTapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
