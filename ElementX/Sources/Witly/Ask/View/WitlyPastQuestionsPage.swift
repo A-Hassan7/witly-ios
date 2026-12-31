@@ -46,7 +46,6 @@ struct WitlyPastQuestionsPage: View {
             .simultaneousGesture(TapGesture())
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
-        .scrollBounceBehavior(.basedOnSize)
         .background(WitlyTokens.paper.ignoresSafeArea())
         .navigationTitle(UntranslatedL10n.screenWitlyAskPastTitle)
         .navigationBarTitleDisplayMode(.inline)

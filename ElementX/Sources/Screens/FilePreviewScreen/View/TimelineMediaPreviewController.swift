@@ -19,6 +19,7 @@ class TimelineMediaPreviewController: QLPreviewController {
     private let captionHostingController: UIHostingController<CaptionView>
     private let downloadIndicatorHostingController: UIHostingController<DownloadIndicatorView>
     private var detailsHostingController: UIHostingController<TimelineMediaPreviewDetailsView>?
+    private var witlyDetailsLimit = WitlySheetLimit() // WITLY SEAM (sheet height)
     
     private var barButtonTimer: Timer?
     
@@ -371,9 +372,13 @@ class TimelineMediaPreviewController: QLPreviewController {
     // MARK: - Actions
     
     private func presentMediaDetails(for mediaItem: TimelineMediaPreviewItem.Media) {
+        witlyDetailsLimit = .init() // WITLY SEAM (sheet height)
         let safeArea = view.safeAreaInsets.bottom
         let sheetHeightBinding = Binding { safeArea } set: { [weak self] newValue, _ in
-            self?.detailsHostingController?.sheetPresentationController?.detents = [.height(newValue)]
+            // WITLY SEAM (sheet height): as `witlySheetHeight` does.
+            guard let self else { return }
+            let room = WitlySheetRoom.current
+            detailsHostingController?.sheetPresentationController?.detents = [room.detent(for: witlyDetailsLimit.settled(newValue, in: room))]
         }
         
         let hostingController = UIHostingController(rootView: TimelineMediaPreviewDetailsView(item: mediaItem,
@@ -383,6 +388,8 @@ class TimelineMediaPreviewController: QLPreviewController {
         hostingController.overrideUserInterfaceStyle = .dark
         hostingController.sheetPresentationController?.detents = [.height(safeArea)]
         hostingController.sheetPresentationController?.prefersGrabberVisible = true
+        // WITLY SEAM (sheet height): or it is a page on an iPhone on its side, with nothing that closes it.
+        hostingController.sheetPresentationController?.prefersEdgeAttachedInCompactHeight = true
         
         present(hostingController, animated: true)
         
