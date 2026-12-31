@@ -113,11 +113,22 @@ struct WitlyMakeFormTests {
         #expect(form.price == .init(credits: 30000, seconds: 10))
     }
     
+    @Test
+    func thePriceSaysWhatIsLeft() async {
+        let cost = "\(1000.formatted()) credits"
+        for (left, text) in [(nil, cost), (42800, "\(cost) · \(41800.formatted()) left"), (4000, "\(cost) · Large share · \(3000.formatted()) left"),
+                             (620, "\(cost) · Short by 380")] as [(Int?, String)] {
+            let form = await form(.init(scope: .inbox, prompt: "Moon"), credits: left)
+            #expect(WitlyMakePrice.text(of: form) == text)
+        }
+    }
+    
     // MARK: - What is missing
     
     @Test
     func aMemeNeedsTheSceneAndTheWords() async {
         let form = await form(.init(scope: .inbox, kind: .meme))
+        #expect(form.explainGap() == .prompt)
         #expect(form.quietLine == "Add a scene and the words for the meme.")
         form.content.lettering = "JUST ONE SONG…"
         #expect(form.quietLine == "Describe the scene for the meme.")
@@ -127,13 +138,43 @@ struct WitlyMakeFormTests {
         #expect(form.quietLine == nil)
         #expect(form.canMake)
         form.content.lettering = ""
-        #expect(form.quietLine == "Add the words for the meme.")
+        #expect(form.quietLine == nil, "It was all there, so it starts again")
         #expect(!form.canMake)
+        #expect(form.explainGap() == .lettering)
+        #expect(form.quietLine == "Add the words for the meme.")
+    }
+    
+    @Test
+    func nothingIsMissingBeforeMakeIsTapped() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, kind: .meme), service: service)
+        #expect(form.quietLine == nil)
+        #expect(!form.canMake)
+        #expect(form.canTry, "A tap on Make says what is missing")
+        #expect(form.gap == .prompt)
+        #expect(await form.make() == nil)
+        #expect(form.explainGap() == .prompt)
+        #expect(form.quietLine != nil)
+        #expect(await service.orders.isEmpty)
+        
+        form.content.prompt = "Jonah on stage"
+        form.content.lettering = "JUST ONE SONG"
+        #expect(form.explainGap() == nil)
+    }
+    
+    /// Then Make is off, so there is nothing to explain.
+    @Test
+    func nothingIsExplainedWhileItCanNotBeMade() async {
+        let form = await form(.init(scope: .inbox, kind: .meme), credits: 999)
+        #expect(!form.canTry)
+        #expect(form.explainGap() == nil)
+        #expect(form.quietLine == nil)
     }
     
     @Test
     func aPictureAndAVideoNeedADescription() async {
         let form = await form()
+        #expect(form.explainGap() == .prompt)
         #expect(form.quietLine == "Describe the picture.")
         form.content.kind = .video
         #expect(form.quietLine == "Describe the video.")
@@ -142,6 +183,7 @@ struct WitlyMakeFormTests {
         #expect(form.quietLine == "Describe the video.")
         form.content.prompt = "Wave"
         #expect(form.quietLine == "Confirm that everyone in the photo agrees.")
+        #expect(form.gap == .consent)
         #expect(!form.canMake)
     }
     
@@ -151,10 +193,10 @@ struct WitlyMakeFormTests {
         let box = try #require(form.kind?.boxes.last)
         #expect(form.counter(for: box) == nil)
         form.content.lettering += "A"
-        #expect(form.counter(for: box) == "50 / 70")
+        #expect(form.counter(for: box) == "20 left")
         // One on the screen, five to the server.
         form.content.lettering = String(repeating: "A", count: 66) + "👨‍👩‍👧"
-        #expect(form.counter(for: box) == "71 / 70")
+        #expect(form.counter(for: box) == "\((-1).formatted()) left")
         #expect(form.quietLine == "Shorten the words on the meme.")
         #expect(!form.canMake)
         form.content.prompt = String(repeating: "A", count: 201)
@@ -173,6 +215,94 @@ struct WitlyMakeFormTests {
         #expect(form.canMake)
     }
     
+    @Test
+    func withoutItsPhotoItIsLikeAnyOther() async throws {
+        let form = await form(.init(scope: .inbox, prompt: "In space", photos: [.preview(.red)], needsPhoto: true))
+        #expect(form.offeredKinds.map(\.id) == [.image, .video])
+        try form.removePhoto(#require(form.usedPhotos.first))
+        #expect(form.offeredKinds.map(\.id) == [.meme, .image, .video])
+        #expect(form.canMake)
+    }
+    
+    // MARK: - What it can be like
+    
+    /// 15 seconds are in the design, and too long for this server.
+    @Test
+    func theLengthsAreThoseThatTheServerMakes() async {
+        let form = await form(.init(scope: .inbox, kind: .video, prompt: "Wave"))
+        #expect(form.lengths == [5, 10])
+        // Such as one that was made before.
+        form.content.seconds = 8
+        #expect(form.lengths == [5, 8, 10])
+        form.content.kind = .image
+        #expect(form.lengths.isEmpty)
+    }
+    
+    @Test
+    func theButtonSaysWhatItWillBeLike() async {
+        let form = await form()
+        #expect(WitlyMakeOptionsView.summary(of: form) == "Square")
+        form.content.kind = .video
+        #expect(WitlyMakeOptionsView.summary(of: form) == "5 sec · Tall")
+        form.content.photos = [.preview(.red)]
+        #expect(WitlyMakeOptionsView.summary(of: form) == "5 sec · Photo shape")
+        form.content.kind = .image
+        #expect(WitlyMakeOptionsView.summary(of: form) == "Same as photo")
+        form.content.aspectRatio = WitlyMakeShape.wide.rawValue
+        #expect(WitlyMakeOptionsView.summary(of: form) == "Wide")
+        
+        // With another photo it is like that one, until a shape is chosen again.
+        form.content.photos = []
+        #expect(WitlyMakeOptionsView.summary(of: form) == "Square")
+    }
+    
+    @Test
+    func aSinglePhotoGivesItsPlaceToTheNext() async {
+        let data = WitlyCreationPhoto.preview(.blue).data
+        let first = WitlyCreationPhoto.preview(.red)
+        let form = await form(.init(scope: .inbox, kind: .video, prompt: "Wave", photos: [first]))
+        form.content.isAgreed = true
+        await form.addPhoto(data)
+        #expect(form.content.photos.count == 1)
+        #expect(form.content.photos.first != first)
+        #expect(!form.content.isAgreed)
+        
+        // A picture takes more of them.
+        form.content.kind = .image
+        await form.addPhoto(data)
+        #expect(form.content.photos.count == 2)
+    }
+    
+    // MARK: - The newest photos
+    
+    @Test
+    func theNewestPhotosAreOnlyThereOnceTheyWereAllowed() async {
+        let library = WitlyMadeUpPhotoLibrary(access: .notAsked, answer: .full)
+        let photos = WitlyMakePhotos(library: library)
+        await photos.load()
+        #expect(photos.newest.isEmpty)
+        
+        library.access = .limited
+        await photos.load()
+        #expect(photos.newest.map(\.id) == ["0", "1", "2", "3"])
+        #expect(library.askedCount == 0, "Nothing here asks")
+    }
+    
+    @Test
+    func aPhotoIsNotOfferedTwice() async throws {
+        let photos = WitlyMakePhotos(library: WitlyMadeUpPhotoLibrary(access: .full))
+        await photos.load()
+        let form = await form(.init(scope: .inbox, prompt: "Moon"))
+        photos.add(photos.newest[1], to: form)
+        #expect(photos.readingID == "1")
+        try await waitUntil { form.usedPhotos.count == 1 && photos.readingID == nil }
+        #expect(photos.offered(besides: form.usedPhotos).map(\.id) == ["0", "2", "3"])
+        #expect(!form.content.isAgreed)
+        
+        form.removePhoto(form.usedPhotos[0])
+        #expect(photos.offered(besides: form.usedPhotos).map(\.id) == ["0", "1", "2", "3"])
+    }
+    
     // MARK: - The people in the photos
     
     @Test
@@ -185,6 +315,7 @@ struct WitlyMakeFormTests {
         
         form.content.photos.append(.preview(.blue))
         #expect(!form.content.isAgreed)
+        #expect(form.explainGap() == .consent)
         #expect(form.quietLine == "Confirm that everyone in the photos agrees.")
         
         form.content.isAgreed = true
@@ -313,6 +444,56 @@ struct WitlyMakeFormTests {
         #expect(form.canMake)
         form.content.prompt = "Mars"
         #expect(form.problem == nil)
+    }
+    
+    /// Two are made at the same time, also when they were started somewhere else.
+    @Test
+    func withTwoBeingMadeMakeWaits() async {
+        let service = FakeMakeService()
+        await service.addFromAnotherDevice(prompt: "Sun")
+        let store = WitlyCreationStore(service: service)
+        let credits = WitlyCredits { .init(tokensRemaining: 50000, tokensAllocated: 2_000_000) }
+        await store.refresh()
+        await credits.refresh()
+        let form = WitlyMakeForm(draft: .init(scope: .inbox, prompt: "Moon"), store: store, credits: credits, retryDelay: .zero)
+        #expect(form.canMake)
+        
+        await service.addFromAnotherDevice(prompt: "Sun")
+        await store.refresh()
+        #expect(form.isBusy)
+        #expect(form.notice == .problem(.busy))
+        #expect(WitlyMakeNews.says(.problem(.busy)))
+        #expect(!form.canTry)
+        #expect(await form.make() == nil)
+        // Other words don't help.
+        form.content.prompt = "Mars"
+        #expect(form.notice == .problem(.busy))
+        #expect(await service.orders.isEmpty)
+        
+        // It comes back by itself.
+        await service.finishAll(credits: 1000)
+        await store.refresh()
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+    }
+    
+    /// Nothing was ordered yet, so this isn't an order without an answer.
+    @Test
+    func withoutAConnectionThePhotosAreNotSentAndEverythingStays() async {
+        let service = FakeMakeService()
+        await service.refuseUploads(with: AGChatAPIError(status: -1, detail: ""))
+        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [.preview(.red)]), service: service)
+        form.content.isAgreed = true
+        #expect(await form.make() == nil)
+        #expect(form.notice == .noSignal)
+        #expect(!form.isUnsettled)
+        #expect(form.canMake, "Try again does the same")
+        #expect(form.content.prompt == "Moon" && form.content.photos.count == 1 && form.content.isAgreed)
+        #expect(await service.orders.isEmpty)
+        
+        await service.refuseUploads(with: nil)
+        #expect(await form.make() != nil)
+        #expect(await service.orders.count == 1)
     }
     
     /// The server doesn't say which kinds the limit is for, only that this one was refused.

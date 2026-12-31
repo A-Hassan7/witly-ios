@@ -576,7 +576,7 @@ struct WitlyMessageMenuTests {
         let form = WitlyMakeFromMessageSheet.form(for: message, roomID: "!a:b", assistant: assistant)
         #expect(form.content == .init(kind: .meme, prompt: "", lettering: "", photos: []))
         #expect(form.scope == .room(id: "!a:b"))
-        #expect(!form.isFromPhoto)
+        #expect(!form.needsPhoto)
         #expect(!form.canMake)
     }
     
@@ -590,7 +590,7 @@ struct WitlyMessageMenuTests {
         #expect(message.quote == "Photo · The stage")
         #expect(message.isPhoto)
         let form = WitlyMakeFromMessageSheet.form(for: message, roomID: "!a:b", assistant: assistant)
-        #expect(form.isFromPhoto)
+        #expect(form.needsPhoto)
         #expect(form.content == .init(kind: .image, prompt: "", lettering: "", photos: []))
     }
     

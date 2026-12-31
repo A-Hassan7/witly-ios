@@ -37,6 +37,58 @@ struct WitlyMakeIdeaTests {
         #expect(await service.orders.isEmpty)
     }
     
+    @Test("The first two pictures are the best two ideas, and where there is none the one for everybody")
+    func shownIdeas() {
+        #expect(WitlyMakeIdea.shown(of: []) == [.cat, .snail])
+        #expect(WitlyMakeIdea.shown(of: [.meme]) == [.witly(.meme), .snail])
+        #expect(WitlyMakeIdea.shown(of: [.video, .meme, .image]) == [.witly(.video), .witly(.meme)])
+        // One that is gone leaves its place, so the other doesn't move under the finger.
+        #expect(WitlyMakeIdea.shown(of: [.video, .meme, .image], without: ["i2"]) == [.cat, .witly(.meme)])
+        
+        let old = WitlyIdea(id: "old", format: .image, words: "A trophy", expiresAt: .now.addingTimeInterval(-1))
+        let known = WitlyIdea(id: "known", format: .popularMeme, words: "This is fine")
+        #expect(WitlyMakeIdea.shown(of: [old, known, .meme]) == [.witly(.meme), .snail])
+    }
+    
+    @Test("A tap on an idea fills everything in and spends nothing")
+    func chooseIdea() async {
+        let form = await emptyForm(.meme)
+        form.choose(.cat)
+        #expect(form.content.prompt == "A grumpy cat that refuses to leave the sofa.")
+        #expect(form.content.lettering == "Absolutely not")
+        #expect(form.isChosen(.cat))
+        #expect(!form.isChosen(.snail))
+        #expect(form.idea == nil)
+        #expect(form.canMake)
+        
+        form.content.lettering = "No"
+        #expect(!form.isChosen(.cat), "It is the user's own now")
+        #expect(await service.orders.isEmpty)
+        #expect(await service.ideaOrders.isEmpty)
+    }
+    
+    @Test("A picture takes only the scene, and stays a picture")
+    func chooseIdeaForPicture() async {
+        let form = await emptyForm(.image)
+        form.choose(.witly(.meme))
+        #expect(form.kind?.id == .image)
+        #expect(form.content.prompt == "A singer takes the stage ")
+        #expect(form.isChosen(.witly(.meme)))
+        #expect(await form.make() != nil)
+        // It isn't what Witly had in mind any more.
+        #expect(await service.ideaOrders.isEmpty)
+        #expect(await service.orders.map(\.lettering) == [nil])
+    }
+    
+    @Test("A meme can't be made of an idea without words for it, so it becomes what the idea is for")
+    func chooseIdeaWithoutLettering() async {
+        let form = await emptyForm(.meme)
+        form.choose(.witly(.video))
+        #expect(form.kind?.id == .video)
+        #expect(form.isChosen(.witly(.video)))
+        #expect(await form.make()?.ideaID == "i2")
+    }
+    
     // MARK: - What is ordered
     
     @Test("An unchanged idea is made by its ID, at once for the price on the screen", arguments: [(WitlyIdea.meme, 1000), (WitlyIdea.video, 15000)])
@@ -103,6 +155,24 @@ struct WitlyMakeIdeaTests {
         #expect(!form.isUnsettled)
         #expect(store.makeKinds?.count == 3)
         #expect(await form.cancel())
+    }
+    
+    @Test("One that was chosen in the sheet and is gone leaves the sheet open, and says so")
+    func chosenIdeaGone() async {
+        await service.dropIdeas()
+        let form = await emptyForm(.meme)
+        form.choose(.witly(.meme))
+        #expect(await form.make() == nil)
+        #expect(!form.isIdeaGone, "The sheet stays")
+        #expect(form.goneIdeas == ["i1"])
+        #expect(form.content.prompt.isEmpty && form.content.lettering.isEmpty, "What its words rest on can have been forgotten")
+        #expect(form.quietLine == UntranslatedL10n.screenWitlyCreateSheetIdeaGone)
+        #expect(!form.isUnsettled)
+        
+        form.choose(.snail)
+        #expect(form.quietLine == nil)
+        #expect(await form.make() != nil)
+        #expect(await service.orders.map(\.prompt) == ["A snail racing down an empty motorway."])
     }
     
     @Test("Words of the user's own are never lost with the idea: they are made at the price on the button")
@@ -316,6 +386,15 @@ struct WitlyMakeIdeaTests {
     
     // MARK: - Private
     
+    private func emptyForm(_ kind: WitlyCreationKind) async -> WitlyMakeForm {
+        let store = WitlyCreationStore(service: service)
+        let credits = WitlyCredits { .init(tokensRemaining: 2_000_000, tokensAllocated: 2_000_000) }
+        await store.refresh()
+        await credits.refresh()
+        return WitlyMakeForm(draft: .init(scope: .room(id: "!a:b"), kind: kind), store: store, credits: credits,
+                             retryDelay: .milliseconds(1), priceReadingTime: .zero)
+    }
+    
     private func form(_ idea: WitlyIdea, credits left: Int = 2_000_000, store: WitlyCreationStore? = nil,
                       priceReadingTime: Duration = .zero) async -> WitlyMakeForm {
         let store = store ?? WitlyCreationStore(service: service)
@@ -330,6 +409,7 @@ struct WitlyMakeIdeaTests {
 private nonisolated extension WitlyIdea {
     static let meme = WitlyIdea(id: "i1", format: .meme, emoji: "🎤", words: "JUST ONE SONG", scene: "A singer takes the stage ")
     static let video = WitlyIdea(id: "i2", format: .video, words: "A red cape flies up", scene: "The spotlight swings onto a red cape")
+    static let image = WitlyIdea(id: "i3", format: .image, words: "A trophy")
 }
 
 /// Makes ideas and orders, and keeps what was asked.
