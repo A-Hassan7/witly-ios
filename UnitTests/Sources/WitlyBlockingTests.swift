@@ -551,7 +551,7 @@ struct WitlyBlockingTests {
         #expect(context.alertInfo?.message == "You’ll see new messages from them again. Also unblocks them on WhatsApp.")
         
         let alert = deferFulfillment(context.observe(\.alertInfo?.title)) { $0 == "Unblocked only in Witly" }
-        try #require(context.alertInfo?.primaryButton.action)()
+        context.alertInfo?.primaryButton.action?()
         try await alert.fulfill()
         
         #expect(bridge.sent == [.init(roomID: Self.whatsApp.id, isBlocked: false)])

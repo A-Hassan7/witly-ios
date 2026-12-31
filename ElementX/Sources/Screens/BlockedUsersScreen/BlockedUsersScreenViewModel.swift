@@ -57,7 +57,7 @@ class BlockedUsersScreenViewModel: BlockedUsersScreenViewModelType, BlockedUsers
         }
     }
     
-    deinit {
+    isolated deinit {
         witlyReading?.cancel() // WITLY SEAM (real block)
     }
     
