@@ -125,8 +125,7 @@ struct WitlyCreationCard: View {
     @ViewBuilder
     private var closeButton: some View {
         if let onPutAway {
-            WitlyCreationCardCross(label: creation.isInProgress ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyCreationsCardDismiss,
-                                   action: onPutAway)
+            WitlyCreationCardCross(label: UntranslatedL10n.screenWitlyIdeasPutAway, action: onPutAway)
                 .disabled(isBusy)
         }
     }
