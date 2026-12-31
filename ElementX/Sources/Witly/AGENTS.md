@@ -653,7 +653,8 @@ The pages behind the rows of a group's chat info: People, a person, roles and pe
 - **When the newest event that was read is hidden,** the closest one with a row stands for it (`shownEventID`). Otherwise "jump to unread" shows in a chat that is read.
 - **After "You were removed", coming back has no row,** as the user's own arrival is hidden whatever came before.
 - **The text for the AI has no such rows at all,** hidden or not: `WitlyRoomTimelineWatcher.recentContext` takes only messages. Before, "Tess left the room" went along as if Tess had written it.
-- The made-up screens are `chat-events` and, without the rule, `chat-events-before`.
+- **The list always gets the newest update** (seam #155). `TimelineController` takes one update at a time, and what comes meanwhile must wait, not be dropped: the messages and the paging state are two publishers, and `combineLatest` with `.values` drops. Then a chat stays with its newest message only, or says that it loads, and pulling it down asks for nothing, as the list believes that a page is coming or that there is none. Only what waited for a timeline that was left, after a jump to a quoted message or back, is dropped. "Finished back pagination request" in the log has the number of items and the paging state of what was loaded and of the list; the list may still be one update behind there. Two publishers that a test needs together must be two subjects, as in `WitlyMadeUpHistory`: a single one keeps its newest value and hides this.
+- The made-up screens are `chat-events` and, without the rule, `chat-events-before`, and `chat-earlier` for a chat whose earlier messages load while its list is being made.
 
 ### 8.8 What a person is called (`Element/WitlyPersonName.swift`)
 
