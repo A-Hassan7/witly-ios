@@ -562,11 +562,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):
-                    if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
-                        displayAlert(.witlyDelete(itemID))
-                    } else {
-                        state.bindings.redactConfirmationInfo = .init(id: itemID)
-                    }
+                    askBeforeRedacting(itemID) // WITLY SEAM (message-menu)
                 case .witlyConfirmRemovingUnsent(let itemID): // WITLY SEAM (waiting-messages)
                     displayAlert(.witlyRemoveUnsent(itemID))
                 case .showDebugInfo(let debugInfo):
@@ -1152,6 +1148,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     
     private func hideFocusLoadingIndicator() {
         userIndicatorController.retractIndicatorWithId(Constants.focusTimelineToastIndicatorID)
+    }
+    
+    /// WITLY SEAM (message-menu): the new menu asks for no reason.
+    private func askBeforeRedacting(_ itemID: TimelineItemIdentifier) {
+        if WitlyRedesign.showsMessageMenu {
+            displayAlert(.witlyDelete(itemID))
+        } else {
+            state.bindings.redactConfirmationInfo = .init(id: itemID)
+        }
     }
     
     private func displayAlert(_ type: TimelineAlertInfoType) {
