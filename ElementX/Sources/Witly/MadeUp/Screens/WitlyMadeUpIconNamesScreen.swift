@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// Places of Element's where a button is only an icon, for its name in VoiceOver. `WITLY_ICON` says which one.
@@ -39,6 +40,12 @@ private struct WitlyMadeUpViewer: View {
     
     var body: some View {
         Color.clear.timelineMediaPreview(viewModel: $viewModel)
+            // As the screens that open it do, such as after deleting.
+            .onReceive(viewModel?.actions ?? Empty().eraseToAnyPublisher()) { action in
+                if action == .dismiss {
+                    viewModel = nil
+                }
+            }
     }
 }
 #endif
