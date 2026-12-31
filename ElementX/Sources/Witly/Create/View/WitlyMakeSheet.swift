@@ -62,12 +62,11 @@ struct WitlyMakeSheet: View {
                         .witlySteadyButtons()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
                 }
-                .scrollBounceBehavior(.basedOnSize)
                 .witlyScrollsBelowGrabber()
             }
         }
         .background(WitlyTokens.paper)
-        .presentationDetents([showsOptions ? .large : .height(height)])
+        .witlySheetHeight(showsOptions ? nil : height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)

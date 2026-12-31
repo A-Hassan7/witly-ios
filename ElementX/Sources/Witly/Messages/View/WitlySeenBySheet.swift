@@ -38,10 +38,9 @@ struct WitlySeenBySheet: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.bottom, WitlyTokens.Space.screenEdge)
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .presentationDetents([.medium, .large])
+        .witlySheetHeight(nil, or: [.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
@@ -73,7 +72,7 @@ struct WitlySeenBySheet: View {
     
     /// The name, else the phone number, else "Unknown person": never an ID.
     static func name(of userID: String, in members: [String: RoomMemberState]) -> String {
-        WitlyBlockedPeopleScreen.name(of: .init(userID: userID, displayName: members[userID]?.displayName)) ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        WitlyPersonName.shown(members[userID]?.displayName, of: userID)
     }
 }
 

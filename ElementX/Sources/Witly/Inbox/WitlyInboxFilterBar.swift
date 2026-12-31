@@ -133,14 +133,13 @@ struct WitlyInboxAppsSheet: View {
                     .witlySteadyButtons()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choicesHeight = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .witlyFadesWhereCut(height: fadeHeight)
             cancel
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cancelHeight = $0 }
         }
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         // With many apps the sheet goes up to the top of the screen, and only the apps scroll.
-        .presentationDetents([.height(titleHeight + choicesHeight + cancelHeight)])
+        .witlySheetHeight(titleHeight + choicesHeight + cancelHeight)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
