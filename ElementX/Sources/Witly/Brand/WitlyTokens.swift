@@ -88,6 +88,8 @@ nonisolated enum WitlyTokens {
     static let muted = Color(witlyLight: 0x61656D, dark: 0xB7B8C0)
     /// Cancel in a question with a red button, under a white word. Never the accent.
     static let quietFill = Color(witlyLight: 0x61656D, dark: 0x61656D)
+    /// The buttons of a small card on `input`, each with a word in `ink` or `danger`.
+    static let quietButton = Color(witlyLight: 0xEDEFF2, dark: 0x424550)
     /// Lines between rows.
     static let edge = Color(witlyLight: 0xE6E6E7, dark: 0x303136)
     /// Groups, tiles and quiet buttons.

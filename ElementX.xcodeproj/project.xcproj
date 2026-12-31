@@ -3733,6 +3733,7 @@
                         { "path": "WitlyPhotoPicker.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyPhotoUseView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyReadyToast.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyStopQuestion.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyYourCreationsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                       ],
                     },

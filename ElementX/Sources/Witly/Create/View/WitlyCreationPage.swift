@@ -16,12 +16,15 @@ struct WitlyCreationPage: View {
     /// Opens the list of all.
     let onCreations: () -> Void
     let onOpenTool: (WitlyCreationDraft) -> Void
+    /// "Stop" didn't stop it. True if whoever opened the page says so to the user, false if the page has to.
+    let onNotStopped: WitlyCreationHandler.NotStopped?
+    /// For pictures of the question.
+    let asksAtOnce: Bool
     
     @State private var handler: WitlyCreationHandler
     @State private var height: CGFloat = 700
     @State private var asksToDelete = false
-    @State private var asksToStop = false
-    /// Stays while the question goes away, which has its name in it.
+    /// The question about it is open.
     @State private var creationToStop: WitlyCreation?
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -33,13 +36,16 @@ struct WitlyCreationPage: View {
     }
     
     init(id: WitlyCreation.ID, assistant: WitlyAssistant, place: WitlyAssistant.Destination, onClose: @escaping () -> Void,
-         onCreations: @escaping () -> Void, onOpenTool: @escaping (WitlyCreationDraft) -> Void) {
+         onCreations: @escaping () -> Void, onOpenTool: @escaping (WitlyCreationDraft) -> Void,
+         onNotStopped: WitlyCreationHandler.NotStopped? = nil, asksAtOnce: Bool = false) {
         self.id = id
         self.assistant = assistant
         self.place = place
         self.onClose = onClose
         self.onCreations = onCreations
         self.onOpenTool = onOpenTool
+        self.onNotStopped = onNotStopped
+        self.asksAtOnce = asksAtOnce
         _handler = State(initialValue: .init(assistant: assistant))
     }
     
@@ -56,23 +62,21 @@ struct WitlyCreationPage: View {
         .background(WitlyTokens.paper)
         .navigationTitle(UntranslatedL10n.screenWitlyCreationsOneTitle)
         .navigationBarTitleDisplayMode(.inline)
-        // Not on its button, which goes once the creation is ready. The question then goes too, as there is nothing left to stop.
-        .alert(UntranslatedL10n.screenWitlyCreationsStopTitle(creationToStop.map { store.name(of: $0.kind).lowercased() } ?? ""),
-               isPresented: $asksToStop, presenting: creationToStop) { creation in
-            Button(L10n.actionStop, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
-            Button(UntranslatedL10n.screenWitlyCreationsStopKeep, role: .cancel) { }
-                .keyboardShortcut(.defaultAction)
-        } message: { _ in
-            Text(UntranslatedL10n.screenWitlyCreationsStopMessage)
-        }
+        .witlyStopQuestion(about: $creationToStop, named: { store.name(of: $0.kind).lowercased() }, onStop: { creation in
+            handler.cancel(creation, onStopped: onClose, onNotStopped: onNotStopped)
+        })
         .onChange(of: store.creation(id: id)?.isInProgress) { _, isInProgress in
+            // There is nothing left to stop.
             if isInProgress != true {
-                asksToStop = false
+                creationToStop = nil
             }
         }
         .onAppear {
             handler.isShown = true
             assistant.making.pageOpened(id)
+            if asksAtOnce {
+                creationToStop = store.creation(id: id)
+            }
         }
         .onDisappear {
             handler.isShown = false
@@ -120,9 +124,9 @@ struct WitlyCreationPage: View {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onCreations)
             WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop) {
                 creationToStop = creation
-                asksToStop = true
             }
             .accessibilityIdentifier("witly-creation-stop")
+            .witlyAsksToStop()
             .padding(.top, 4)
             WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
         }

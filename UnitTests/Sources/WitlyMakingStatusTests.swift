@@ -170,9 +170,127 @@ struct WitlyMakingStatusTests {
         }
         #expect(shown.id == failed)
         #expect(said.texts == ["Nothing was made, try again in Make"])
+        #expect(status.isMaking, "The mascot thinks about the other one.")
         
         status.putAway()
         #expect(words(status) == "Making your picture")
+    }
+    
+    @Test("With nothing else being made the mascot rests again")
+    func theMascotRestsOnceItWasNotMade() async throws {
+        let server = PricedServer()
+        let store = makeStore(server)
+        let status = makeStatus(store)
+        let failed = try await failed(in: store, on: server)
+        #expect(status.content == .failed(failed))
+        #expect(!status.isMaking)
+    }
+    
+    // MARK: - Not stopped
+    
+    @Test("Its page closes, the pill says that it is ready, and why it wasn't stopped stands below")
+    func stoppedTooLate() async throws {
+        let server = PricedServer()
+        let store = makeStore(server)
+        let status = makeStatus(store)
+        let creation = try await make(in: store)
+        status.pageOpened(creation.id)
+        #expect(status.couldNotStop(.alreadyMade(isCharged: true), creation))
+        await server.finish(creation.id)
+        try await waitUntil { words(status) == "Picture ready" }
+        // The page is only gone now.
+        status.pageClosed(creation.id)
+        #expect(status.notStopped?.notice == .alreadyMade(isCharged: true))
+        #expect(status.notStopped?.creation.id == creation.id)
+        #expect(said.texts == ["Already made. It finished before you could stop it, and it used AI credits. It’s in Your creations."], "Once is enough.")
+        
+        // It stays as long as the pill, and goes with it.
+        try await waitUntil { pictures(status) == [creation.id] }
+        #expect(status.notStopped != nil)
+        status.putAway()
+        #expect(status.content == nil)
+        #expect(status.notStopped == nil)
+    }
+    
+    @Test("That it couldn't be stopped is only true until it is ready")
+    func notStoppedUntilItIsReady() async throws {
+        let server = PricedServer()
+        let store = makeStore(server)
+        let status = makeStatus(store)
+        let creation = try await make(in: store)
+        status.pageOpened(creation.id)
+        #expect(status.couldNotStop(.notCancelled, creation))
+        status.pageClosed(creation.id)
+        #expect(words(status) == "Making your picture")
+        #expect(status.notStopped?.notice == .notCancelled)
+        #expect(status.isMaking)
+        
+        await server.finish(creation.id)
+        try await waitUntil { words(status) == "Picture ready" }
+        #expect(status.notStopped == nil)
+        #expect(said.texts.last == "Picture ready")
+    }
+    
+    @Test
+    func openingItAgainOrGoingToYourCreationsTakesTheNoticeAway() async throws {
+        let store = makeStore(PricedServer())
+        let status = makeStatus(store)
+        let creation = try await make(in: store)
+        #expect(status.couldNotStop(.notCancelled, creation))
+        status.pageOpened(creation.id)
+        #expect(status.notStopped == nil)
+        #expect(status.couldNotStop(.notCancelled, creation))
+        status.forgetNotStopped()
+        #expect(status.notStopped == nil)
+        #expect(words(status) == "Making your picture")
+    }
+    
+    @Test("Without a pill the page has to say it")
+    func notStoppedWithoutAPill() async throws {
+        let server = PricedServer()
+        let store = makeStore(server)
+        let status = makeStatus(store)
+        let creation = try await make(in: store)
+        // It got ready on its page before "Stop" had its answer.
+        status.pageOpened(creation.id)
+        await server.finish(creation.id)
+        try await waitUntil { store.creation(id: creation.id)?.status == .done }
+        #expect(!status.couldNotStop(.alreadyMade(isCharged: true), creation))
+        
+        let other = try await make(in: store)
+        status.putAway()
+        #expect(!status.couldNotStop(.notCancelled, other))
+        #expect(status.notStopped == nil)
+    }
+    
+    // MARK: - The question
+    
+    private let page = CGSize(width: 393, height: 700)
+    private let card = CGSize(width: 288, height: 130)
+    
+    @Test("The card stands 6 below the button, or 6 above it where there is no room")
+    func whereTheQuestionStands() {
+        let high = CGRect(x: 16, y: 300, width: 361, height: 44)
+        let below = WitlyStopQuestionLayout.origin(of: card, beside: high, on: page)
+        #expect(below == .init(x: 52.5, y: 350))
+        
+        let low = CGRect(x: 16, y: 560, width: 361, height: 44)
+        let above = WitlyStopQuestionLayout.origin(of: card, beside: low, on: page)
+        #expect(above.y + card.height == low.minY - 6)
+        
+        // The last place with room below.
+        let last = CGRect(x: 16, y: 700 - 12 - 130 - 6 - 44, width: 361, height: 44)
+        #expect(WitlyStopQuestionLayout.origin(of: card, beside: last, on: page).y == last.maxY + 6)
+    }
+    
+    @Test("Without room on either side it stays on the page")
+    func theQuestionWithTheLargestText() {
+        let small = CGSize(width: 320, height: 400)
+        let button = CGRect(x: 16, y: 180, width: 288, height: 60)
+        #expect(WitlyStopQuestionLayout.origin(of: .init(width: 288, height: 300), beside: button, on: small).y == 88)
+        #expect(WitlyStopQuestionLayout.origin(of: .init(width: 288, height: 380), beside: button, on: small).y == 8)
+        #expect(WitlyStopQuestionLayout.width(on: small) == 288)
+        #expect(WitlyStopQuestionLayout.width(on: .init(width: 300, height: 400)) == 282)
     }
     
     @Test("One that was stopped on another device is no failure")
