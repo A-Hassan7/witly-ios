@@ -350,7 +350,7 @@ final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
         roomProxy.reportRoomReasonReturnValue = .success(())
         roomProxy.leaveRoomReturnValue = ProcessInfo.witlySetting("WITLY_REPORT") == "notRemoved" ? .failure(.eventNotFound) : .success(())
         viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: context.userIndicatorController,
-                                              witlyLeaving: { _ in chat.leaving })
+                                              witlyLeaving: { [chat] _ in chat.leaving })
         return super.start(in: context)
     }
 }
