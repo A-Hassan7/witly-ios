@@ -351,6 +351,58 @@ struct WitlyGroupTests {
         #expect(WitlySeenBySheet.name(of: userID, in: members("Robin Vale")) == "Robin Vale")
     }
     
+    @Test("Where people are invited, those from other apps have no ID", arguments: [
+        ("@whatsapp_447700900123:example.com", "Priya", "Priya"), ("@slack_t01-u1234:example.com", "Maya", "Maya"),
+        ("@whatsapp_447700900123:example.com", nil, "+44 7700 900123"), ("@whatsapp_lid-1234:example.com", nil, "Unknown person"),
+        ("@instagram_1001:example.com", "Unknown user", "Unknown person"), ("@messenger_1001:example.com", "Lena", "Lena")
+    ] as [(String, String?, String)])
+    func invitedFromAnotherApp(userID: String, name: String?, shownName: String) {
+        let user = UserProfile(userID: userID, displayName: name)
+        let row = UserProfileListRow(user: user, membership: nil, mediaProvider: nil, kind: .label)
+        #expect(row.title == shownName)
+        #expect(row.subtitle == nil)
+        #expect(!row.isUnknownProfile)
+        #expect(UserProfileListRow(user: user, membership: .join, mediaProvider: nil, kind: .label).subtitle == L10n.screenInviteUsersAlreadyAMember)
+        
+        #expect(chosen(user)?.title == shownName)
+        #expect(chosen(user)?.witlyID == nil)
+        #expect(question(user).witlyPerson == shownName)
+    }
+    
+    @Test("Where people are invited, those on Matrix keep their ID")
+    func invitedOnMatrix() {
+        let user = UserProfile(userID: "@ines:example.com", displayName: "Ines")
+        let row = UserProfileListRow(user: user, membership: nil, mediaProvider: nil, kind: .label)
+        #expect(row.title == "Ines")
+        #expect(row.subtitle == "@ines:example.com")
+        #expect(chosen(user)?.title == "Ines")
+        #expect(chosen(user)?.witlyID == "@ines:example.com")
+        #expect(question(user).witlyPerson == "Ines (@ines:example.com)")
+        #expect(question(user).subtitle.contains("Ines (@ines:example.com)"))
+        // On the page of a person, which may know a newer name.
+        #expect(question(user, newestName: "Ines Vale").witlyPerson == "Ines Vale (@ines:example.com)")
+    }
+    
+    @Test("Somebody on Matrix without a name is shown by the ID where people are invited, with today's warning")
+    func invitedOnMatrixWithoutAName() {
+        let user = UserProfile(userID: "@omar:example.com")
+        let row = UserProfileListRow(user: user, membership: nil, mediaProvider: nil, kind: .label)
+        #expect(row.title == "@omar:example.com")
+        #expect(row.isUnknownProfile)
+        #expect(row.subtitle == UntranslatedL10n.screenWitlyChatInviteUnknownProfile)
+        #expect(chosen(user)?.title == "@omar:example.com")
+        #expect(chosen(user)?.witlyID == nil)
+        #expect(question(user).witlyPerson == "@omar:example.com")
+    }
+    
+    private func chosen(_ user: UserProfile) -> SelectedItemsCarousel.Item? {
+        SelectedItemsCarousel(users: [user], mediaProvider: nil, isRemovable: { _ in true }, removeAction: { _ in }).items.first
+    }
+    
+    private func question(_ user: UserProfile, newestName: String? = nil) -> SendInviteConfirmationView {
+        .init(userToInvite: .init(user: user, isUnknown: false), mediaProvider: nil, witlyName: newestName) { }
+    }
+    
     @Test("Somebody from another app can't be verified, somebody who uses Matrix can", arguments: [
         ("@whatsapp_447700900142:example.com", false), ("@instagram_1234:example.com", false), ("@slack_t01-u1234:example.com", false), ("@whatsappbot:example.com", false),
         ("@jonah:example.com", true)
