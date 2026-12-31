@@ -365,11 +365,18 @@ struct WitlyChatSwipeTests {
     func theMenuSaysWhatWillHappen() throws {
         let rooms = WitlyMadeUp.chats.map { HomeScreenRoom(summary: $0.summary) }
         let priya = try #require(rooms.first { $0.name == "Priya" })
-        #expect(WitlyChatAction.all(for: priya, canReport: true).map(\.title) == ["Mark as read", "Unfavourite", "Mute", "Chat info", "Report chat"])
+        #expect(WitlyChatAction.all(for: priya, canReport: true).map(\.title) == ["Mark as read", "Unfavourite", "Mute", "Chat info", "Report chat", "Remove from Chats"])
         let mum = try #require(rooms.first { $0.name == "Mum" })
-        #expect(WitlyChatAction.all(for: mum, canReport: false).map(\.title) == ["Mark as unread", "Favourite", "Mute", "Chat info"])
+        #expect(WitlyChatAction.all(for: mum, canReport: false).map(\.title) == ["Mark as unread", "Favourite", "Mute", "Chat info", "Remove from Chats"])
         let flat = try #require(rooms.first { $0.name == "Flat 4 (no drama)" })
         #expect(WitlyChatAction.mute(flat).title == "Unmute")
+        #expect(WitlyChatAction.all(for: flat, canReport: true).last == .remove(.init(appName: "WhatsApp", isGroup: true)))
+        #expect(WitlyChatAction.all(for: priya, canReport: true).last == .remove(.init(appName: "WhatsApp", isGroup: false)))
+        // Nobody has tried it on Instagram and Slack yet.
+        for name in ["Kofi", "Design team"] {
+            let room = try #require(rooms.first { $0.name == name })
+            #expect(WitlyChatAction.all(for: room, canReport: true).last == .report)
+        }
         // The swipe has room for one word only.
         #expect(WitlyChatAction.read(priya).shortTitle == "Read")
         #expect(WitlyChatAction.read(mum).shortTitle == "Unread")

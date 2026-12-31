@@ -100,8 +100,7 @@ class DeclineAndBlockScreenViewModel: DeclineAndBlockScreenViewModelType, Declin
     
     private func showTryAgainAlert(retryAction: @escaping () -> Void) {
         state.bindings.alert = .init(id: .declineFailed,
-                                     title: L10n.commonSomethingWentWrong,
-                                     message: L10n.commonSomethingWentWrongMessage,
+                                     title: UntranslatedL10n.screenWitlyInboxActionFailed, // WITLY SEAM (decline-words)
                                      primaryButton: .init(title: L10n.actionDismiss, role: .cancel, action: nil),
                                      secondaryButton: .init(title: L10n.actionTryAgain, action: retryAction))
     }
