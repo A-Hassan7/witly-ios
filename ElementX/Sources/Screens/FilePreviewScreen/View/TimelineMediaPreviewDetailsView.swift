@@ -42,6 +42,7 @@ struct TimelineMediaPreviewDetailsView: View {
                                                        context: context,
                                                        preferredColorScheme: preferredColorScheme)
         }
+        .alert(item: $context.witlyDeleteQuestion) // WITLY SEAM (message-menu)
     }
     
     private var details: some View {

@@ -578,7 +578,7 @@ final class TimelineViewModelTests {
     
     // MARK: - Redaction
     
-    @Test
+    @Test(.enabled(if: !WitlyRedesign.isOn("WITLY_MESSAGE_MENU"), "The new menu asks with an alert."))
     func redactionAsksForConfirmation() async throws {
         // Given a timeline containing a message that has been sent.
         let item = TextRoomTimelineItem(text: "Hello", sender: "bob")
@@ -594,7 +594,7 @@ final class TimelineViewModelTests {
         #expect(!timelineController.redactReasonCalled)
     }
     
-    @Test
+    @Test(.enabled(if: !WitlyRedesign.isOn("WITLY_MESSAGE_MENU"), "The new menu asks with an alert."))
     func redactionSendsTheReason() async throws {
         // Given a timeline showing a redaction confirmation.
         let item = TextRoomTimelineItem(text: "Hello", sender: "bob")
@@ -633,7 +633,7 @@ final class TimelineViewModelTests {
         #expect(timelineController.redactReasonReceivedArguments?.reason == nil)
     }
     
-    @Test
+    @Test(.enabled(if: !WitlyRedesign.isOn("WITLY_MESSAGE_MENU"), "The new menu asks with an alert."))
     func redactionCanBeCancelled() async throws {
         // Given a timeline showing a redaction confirmation.
         let item = TextRoomTimelineItem(text: "Hello", sender: "bob")
@@ -648,6 +648,28 @@ final class TimelineViewModelTests {
         
         // Then nothing should be redacted.
         #expect(!timelineController.redactReasonCalled)
+    }
+    
+    /// WITLY SEAM (message-menu)
+    @Test(.enabled(if: WitlyRedesign.isOn("WITLY_MESSAGE_MENU"), "Needs WITLY_MESSAGE_MENU=1."))
+    func deletingWithTheNewMenuAsksForNoReason() async throws {
+        let item = TextRoomTimelineItem(text: "Hello", sender: "bob")
+        let timelineController = TimelineControllerMock(.init(timelineItems: [item]))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo?.id == .witlyDelete(item.id) }
+        viewModel.context.send(viewAction: .handleTimelineItemMenuAction(itemID: item.id, action: .redact(isMedia: false)))
+        try await deferred.fulfill()
+        #expect(viewModel.context.redactConfirmationInfo == nil)
+        #expect(!timelineController.redactReasonCalled)
+        
+        let alert = try #require(viewModel.context.alertInfo)
+        await waitForConfirmation { confirmation in
+            timelineController.redactReasonClosure = { _, _ in confirmation() }
+            alert.secondaryButton?.action?()
+        }
+        #expect(timelineController.redactReasonReceivedArguments?.eventOrTransactionID == item.id.eventOrTransactionID)
+        #expect(timelineController.redactReasonReceivedArguments?.reason == nil)
     }
     
     /// WITLY SEAM (waiting-messages)

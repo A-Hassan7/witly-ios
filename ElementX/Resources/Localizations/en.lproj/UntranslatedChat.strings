@@ -9,6 +9,10 @@
 "screen_witly_chat_info_member_remove_description" = "They will be able to join this chat again if invited.";
 "screen_witly_chat_info_mute_error" = "Failed muting this chat, please try again.";
 "screen_witly_chat_info_report_action" = "Report chat";
+/* A group from another app, such as WhatsApp, which is %1$@. The user stays in it there. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_info_remove_action" = "Remove from Chats";
+"screen_witly_chat_info_remove_title" = "Remove this group from Chats?";
+"screen_witly_chat_info_remove_message" = "You’ll still be in the group on %1$@. It comes back here when something new happens in it.";
 "screen_witly_chat_info_title" = "Chat info";
 "screen_witly_chat_info_topic_placeholder" = "What is this chat about?";
 "screen_witly_chat_info_unmute_error" = "Failed unmuting this chat, please try again.";
@@ -168,6 +172,9 @@
 "screen_witly_message_link" = "Copy private link";
 "screen_witly_message_link_note" = "Only opens for you.";
 "screen_witly_message_delete" = "Delete for everyone";
+"screen_witly_message_delete_title" = "Delete for everyone?";
+"screen_witly_message_delete_message" = "This cannot be undone.";
+"screen_witly_message_delete_message_slack" = "Workspace rules apply.";
 "screen_witly_message_report" = "Report message";
 "screen_witly_message_photo" = "Photo";
 "screen_witly_message_edit_minutes" = "Edit · %1$d min left";

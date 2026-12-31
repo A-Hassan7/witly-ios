@@ -290,6 +290,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyChatInfoPinsCount(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_pins_count", p1)
     }
+    /// Remove from Chats
+    internal static var screenWitlyChatInfoRemoveAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_action") }
+    /// You’ll still be in the group on %1$@. It comes back here when something new happens in it.
+    internal static func screenWitlyChatInfoRemoveMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_message", String(describing: p1))
+    }
+    /// Remove this group from Chats?
+    internal static var screenWitlyChatInfoRemoveTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_title") }
     /// Report chat
     internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_report_action") }
     /// Goes to your private server. It might not get read.
@@ -504,6 +512,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyJoinRequestsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_join_requests_empty_title") }
     /// Delete for everyone
     internal static var screenWitlyMessageDelete: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete") }
+    /// This cannot be undone.
+    internal static var screenWitlyMessageDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_message") }
+    /// Workspace rules apply.
+    internal static var screenWitlyMessageDeleteMessageSlack: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_message_slack") }
+    /// Delete for everyone?
+    internal static var screenWitlyMessageDeleteTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_title") }
     /// %1$d edits left
     internal static func screenWitlyMessageEditCountMany(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_count_many", p1)
@@ -2515,9 +2529,17 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPlatformsNotConnected: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_not_connected") }
     /// Remove from Witly
     internal static var screenWitlyPlatformsRemove: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove") }
+    /// Remove %1$@
+    internal static func screenWitlyPlatformsRemoveConfirm(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_confirm", String(describing: p1))
+    }
     /// Older chats may disappear from Witly. Your %1$@ account stays as it is.
     internal static func screenWitlyPlatformsRemoveFoot(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_foot", String(describing: p1))
+    }
+    /// Remove %1$@?
+    internal static func screenWitlyPlatformsRemoveQuestion(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_question", String(describing: p1))
     }
     /// Stopped
     internal static var screenWitlyPlatformsStopped: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_stopped") }

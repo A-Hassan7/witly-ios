@@ -1,0 +1,125 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// Every question that deletes, removes or logs out is an alert with a Cancel that can be seen. On made-up data. Run it on iOS 26 or
+/// newer, where a `confirmationDialog` leaves its Cancel out.
+@MainActor
+final class WitlyQuestionsUITests: XCTestCase {
+    func testDeletingACreation() {
+        let app = launch("creation-page", settings: ["WITLY_END": "1"])
+        checkCancel(in: app, after: "Delete", question: "Delete this for good?", confirm: "Delete")
+    }
+    
+    func testCancellingACreation() {
+        let app = launch("creation-page-making")
+        checkCancel(in: app, after: "Cancel creation", question: "Cancel creation?", confirm: "Cancel creation")
+    }
+    
+    /// Without a recovery code. Settings is there too, and doesn't take the place of Cancel.
+    func testLoggingOutWithoutARecoveryCode() {
+        let app = launch("logOut", settings: ["WITLY_LOOK": "1", "WITLY_BAR": "1", "WITLY_BOARD": "1", "WITLY_LOG_OUT": "noCode"])
+        let account = app.buttons["witly-board-account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 20))
+        // Away from the bar at the bottom.
+        app.swipeUp()
+        account.tap()
+        let logOut = app.buttons["witly-account-logout"].firstMatch
+        XCTAssertTrue(logOut.waitForExistence(timeout: 10))
+        logOut.tap()
+        
+        let question = app.alerts.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 20))
+        attach(app, "Log-Out-Without-Code")
+        XCTAssertTrue(question.buttons["Settings"].exists)
+        XCTAssertTrue(question.buttons["Log out"].exists)
+        question.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(logOut.exists)
+    }
+    
+    /// Everything that logs out from the page of the only device is on it, with a Cancel.
+    func testThePageOfTheOnlyDevice() {
+        let app = launch("logOutOnlyDevice")
+        XCTAssertTrue(app.buttons["Log out"].firstMatch.waitForExistence(timeout: 20))
+        attach(app, "Only-Device")
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
+    }
+    
+    /// Slack may not let the user delete.
+    func testDeletingAMessageOnSlack() {
+        let app = launch("message", settings: ["WITLY_MESSAGE": "slack", "WITLY_MESSAGE_MENU": "1"])
+        let question = checkCancel(in: app, after: "Delete for everyone", question: "Delete for everyone?", confirm: "Delete", closes: false)
+        XCTAssertTrue(question.staticTexts["Workspace rules apply."].exists)
+        XCTAssertFalse(question.staticTexts["This cannot be undone."].exists)
+    }
+    
+    /// The viewer closes with the question on it.
+    func testDeletingAnOpenedFile() {
+        let app = launch("iconNames", settings: ["WITLY_ICON": "ownPhoto", "WITLY_MESSAGE_MENU": "1"])
+        let info = app.buttons["Info"].firstMatch
+        XCTAssertTrue(info.waitForExistence(timeout: 20))
+        info.tap()
+        checkCancel(in: app, after: "Delete file", question: "Delete for everyone?", confirm: "Delete")
+        
+        app.buttons["Delete file"].firstMatch.tap()
+        let confirm = app.alerts["Delete for everyone?"].buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["Delete file"].firstMatch.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "File-Deleted")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+    
+    /// The user stays in it on WhatsApp.
+    func testRemovingAGroupFromChats() {
+        let app = launch("chatInfoGroupEnd", settings: ["WITLY_CHAT_INFO": "1"])
+        let question = checkCancel(in: app, after: "Remove from Chats", question: "Remove this group from Chats?", confirm: "Remove", closes: false)
+        XCTAssertTrue(question.staticTexts["You’ll still be in the group on WhatsApp. It comes back here when something new happens in it."].exists)
+        XCTAssertFalse(app.buttons["Leave chat"].exists)
+    }
+    
+    // MARK: - Helpers
+    
+    /// - Parameter closes: whether to tap Cancel, which has to leave the button there.
+    @discardableResult
+    private func checkCancel(in app: XCUIApplication, after button: String, question title: String, confirm: String, closes: Bool = true,
+                             line: UInt = #line) -> XCUIElement {
+        let opener = app.buttons[button].firstMatch
+        XCTAssertTrue(opener.waitForExistence(timeout: 20), line: line)
+        // Until the page or the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        opener.tap()
+        let question = app.alerts[title].firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 5), line: line)
+        attach(app, title.replacingOccurrences(of: " ", with: "-"))
+        XCTAssertTrue(question.buttons[confirm].exists, line: line)
+        XCTAssertTrue(question.buttons["Cancel"].isHittable, line: line)
+        if closes {
+            question.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5), line: line)
+            XCTAssertTrue(opener.exists, "Cancel changes nothing.", line: line)
+        }
+        return question
+    }
+    
+    private func launch(_ screen: String, settings: [String: String] = [:]) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = settings.merging(["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]) { $1 }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

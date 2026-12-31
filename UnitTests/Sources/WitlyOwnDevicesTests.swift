@@ -121,14 +121,14 @@ struct WitlyOwnDevicesTests {
             #expect(flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
             #expect(!flow.showsRecoveryKeyWarning)
             #expect(!flow.showsBackupSettings)
-            flow.root.alertInfo?.secondaryButton?.action?()
+            flow.root.alertInfo?.verticalButtons?.first?.action?()
             #expect(flow.showsBackupSettings)
         }
         let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(keyBackupState: .unknown))
         await flow.coordinator.runLogoutFlow()
         #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
         #expect(flow.root.alertInfo?.message?.hasPrefix("This is your only device.") == true)
-        flow.root.alertInfo?.secondaryButton?.action?()
+        flow.root.alertInfo?.verticalButtons?.first?.action?()
         #expect(flow.showsBackupSettings)
     }
     
@@ -500,8 +500,10 @@ struct WitlyOwnDevicesTests {
                 let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup, unsent: unsent)
                 await flow.coordinator.runLogoutFlow()
                 let alert = try #require(flow.root.alertInfo)
-                #expect(alert.secondaryButton?.title == (warning == nil ? L10n.actionCancel : L10n.commonSettings))
+                // Whatever else helps, Cancel is always there.
+                #expect(alert.secondaryButton?.title == L10n.actionCancel)
                 #expect(alert.secondaryButton?.role == .cancel)
+                #expect(alert.verticalButtons?.map(\.title) == (warning == nil ? nil : [L10n.commonSettings]))
                 if unsent == 0 {
                     #expect(alert.message == warning ?? UntranslatedL10n.screenWitlyLogoutConfirmMessage)
                     #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyAccountLogoutTitle)

@@ -200,12 +200,51 @@ final class WitlyChatInfoModel {
     }
 }
 
+/// Which chats from another app only go from Chats when the user leaves them here. Leaving isn't passed on, so the user stays in them
+/// there, and the bridge brings them back with the next message or reaction. The words for it stay with what was tried with a real
+/// account. All other chats keep "Leave chat" and Element's question.
+enum WitlyChatRemoval {
+    /// To add Instagram or Slack, put it here.
+    private static let groups: Set<WitlyPlatformIdentity> = [.whatsapp]
+    
+    /// The app in which the user stays in the group. Nil for a group that keeps "Leave chat".
+    static func appKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
+        groups.contains(platform) ? platform.displayName : nil
+    }
+}
+
+/// What is asked before the user leaves a chat, or removes a group from Chats (`WitlyChatRemoval`).
+struct WitlyLeaveQuestion: AlertProtocol {
+    let title: String
+    let message: String
+    let confirmTitle: String
+    
+    /// - Parameter appName: The app in which the user stays in the group. Nil for all other chats, which keep Element's words.
+    init(_ item: LeaveRoomAlertItem, appName: String?) {
+        if let appName {
+            title = UntranslatedL10n.screenWitlyChatInfoRemoveTitle
+            message = UntranslatedL10n.screenWitlyChatInfoRemoveMessage(appName)
+            confirmTitle = L10n.actionRemove
+        } else {
+            title = item.title
+            message = item.subtitle
+            confirmTitle = item.confirmationTitle
+        }
+    }
+}
+
 // MARK: - What Element's state says
 
 extension RoomDetailsScreenViewState {
     /// A chat between two is one from the start. Only once its members are known can it turn out to have more people.
     var witlyIsGroup: Bool {
         dmRecipientInfo == nil && (!isDirect || accountOwner != nil)
+    }
+    
+    /// The app in which the user stays in the group after removing it here (`WitlyChatRemoval`). Nil for all other chats, also for one
+    /// that began between two and has more people now.
+    func witlyAppKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
+        witlyIsGroup && !isDirect ? WitlyChatRemoval.appKeepingGroup(platform) : nil
     }
     
     /// What the tile "Notifications" says.
