@@ -10,6 +10,7 @@ import SwiftUIIntrospect
 /// beside it, until both are one bar. At the top of the list all of it is where the list has its place.
 struct WitlyInboxBar<Top: View, Filters: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let topPace: WitlyInboxTopPace
     let waiting: WitlyWaitingRequests?
@@ -29,9 +30,11 @@ struct WitlyInboxBar<Top: View, Filters: View>: View {
     @State private var signWidth: CGFloat = 0
     
     var body: some View {
-        let room = WitlyInboxBarRoom(width: width, title: titleFrame, noSignal: hasNoSignal ? noSignalSize : nil,
+        let titleSize = WitlyInboxBarRoom.titleSize(at: dynamicTypeSize)
+        let room = WitlyInboxBarRoom(width: width, title: titleFrame, titleSize: titleSize, noSignal: hasNoSignal ? noSignalSize : nil,
                                      sign: waiting == nil ? nil : signWidth, topHeight: topPace.height)
-        let shape = WitlyInboxBarShape(scrolled: topPace.scrolled, topHeight: topPace.height, gap: gap, compactY: room.filtersY, reduceMotion: reduceMotion)
+        let shape = WitlyInboxBarShape(scrolled: topPace.scrolled, topHeight: topPace.height, gap: gap, compactY: room.filtersY,
+                                       titleSize: titleSize, reduceMotion: reduceMotion)
         let beside = room.isBesideTitle ? shape.beside : 0
         let sign = room.showsSign ? shape.sign : 0
         let start = room.filtersStart(shrunk: shape.title) * beside
@@ -138,8 +141,10 @@ nonisolated struct WitlyInboxBarShape: Equatable {
     let filters: CGFloat
     /// How far up the filters have moved, before they stay.
     let travel: CGFloat
+    private let titleSize: CGFloat
     
-    init(scrolled: CGFloat, topHeight: CGFloat, gap: CGFloat, compactY: CGFloat, reduceMotion: Bool) {
+    init(scrolled: CGFloat, topHeight: CGFloat, gap: CGFloat, compactY: CGFloat, titleSize: CGFloat, reduceMotion: Bool) {
+        self.titleSize = titleSize
         let way = max(1, topHeight + gap - compactY)
         if reduceMotion {
             let isSlim = scrolled >= Self.reducedMotionAt + gap
@@ -157,7 +162,11 @@ nonisolated struct WitlyInboxBarShape: Equatable {
     
     /// They are beside the title before they are as high, so that they never lie over it.
     var beside: CGFloat {
-        min(1, filters * 3.1)
+        // So much is scrolled when they reach the title, whose words are 1.2 times its size high and shrink meanwhile.
+        let row = WitlyInboxBarRoom.lineHeight + WitlyInboxTop.paddingBottom
+        let shrinking = (titleSize - WitlyInboxBarRoom.slimTitleSize) * 0.6 / Self.distance
+        let meets = max(4, (row - WitlyInboxBarRoom.lineHeight / 2 - titleSize * 0.6) / (1 - shrinking))
+        return min(1, filters * row / meets)
     }
     
     /// Whether the sign for what waits shows.
@@ -168,7 +177,6 @@ nonisolated struct WitlyInboxBarShape: Equatable {
 
 /// Who gets which part of the slim bar.
 nonisolated struct WitlyInboxBarRoom: Equatable {
-    static let titleSize: CGFloat = 30
     static let slimTitleSize: CGFloat = 18
     static let behindTitle: CGFloat = 10
     static let beforeSign: CGFloat = 6
@@ -179,6 +187,12 @@ nonisolated struct WitlyInboxBarRoom: Equatable {
     static let lineTop: CGFloat = 6
     static let lineHeight: CGFloat = 44
     
+    /// Of the title at the top of the list: 34, and more or less with the text size, as on You. It ends at the largest normal size.
+    @MainActor static func titleSize(at textSize: DynamicTypeSize) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(min(textSize, .xxxLarge)))
+        return UIFont.preferredFont(forTextStyle: .largeTitle, compatibleWith: traits).pointSize
+    }
+    
     /// Nothing else fits beside the title: then the filters have a line of their own.
     let isBesideTitle: Bool
     let showsSign: Bool
@@ -187,19 +201,22 @@ nonisolated struct WitlyInboxBarRoom: Equatable {
     /// Where the title starts, and its width at the top of the list.
     private let titleX: CGFloat
     private let titleWidth: CGFloat
+    private let titleSize: CGFloat
     /// What stands behind them: "No signal", and the sign.
     private let noSignalWidth: CGFloat
     private let signWidth: CGFloat
     
     /// - Parameters:
     ///   - title: its frame at the top of the list.
+    ///   - titleSize: of its text there.
     ///   - noSignal: the size of "No signal", if it shows.
     ///   - sign: the width of the sign for requests, if any wait.
     ///   - topHeight: of the title and what is under it, with the space around it.
-    init(width: CGFloat, title: CGRect, noSignal: CGSize?, sign: CGFloat?, topHeight: CGFloat) {
+    init(width: CGFloat, title: CGRect, titleSize: CGFloat, noSignal: CGSize?, sign: CGFloat?, topHeight: CGFloat) {
         titleX = title.minX
         titleWidth = title.width
-        let titleEnd = title.minX + title.width * Self.slimTitleSize / Self.titleSize
+        self.titleSize = titleSize
+        let titleEnd = title.minX + title.width * Self.slimTitleSize / titleSize
         // With the accessibility text sizes it is under the title, and stays there.
         let isNoSignalBelow = noSignal != nil && topHeight > Self.lineTop + Self.lineHeight + 10 + 20
         noSignalWidth = isNoSignalBelow ? 0 : noSignal.map { $0.width + Self.beforeSign } ?? 0
@@ -218,8 +235,8 @@ nonisolated struct WitlyInboxBarRoom: Equatable {
     
     /// Where the filters start beside the title, which may still be on its way. Their first 16 are margin.
     func filtersStart(shrunk: CGFloat) -> CGFloat {
-        let size = Self.titleSize - shrunk * (Self.titleSize - Self.slimTitleSize)
-        return titleX + titleWidth * size / Self.titleSize + Self.behindTitle - Self.edge
+        let size = titleSize - shrunk * (titleSize - Self.slimTitleSize)
+        return titleX + titleWidth * size / titleSize + Self.behindTitle - Self.edge
     }
     
     /// How much of the bar's width is left free after the filters.

@@ -41,12 +41,15 @@ struct WitlyInboxTop: View {
         WitlyInboxTopLayout(isStacked: dynamicTypeSize.isAccessibilitySize,
                             titleOffset: WitlyWindowButtons.titleOffset(buttons: windowButtons, margin: Self.marginLeading)) {
             Text(title)
-                // It stays between 30 and 18, also with large text.
-                .font(.system(size: WitlyInboxBarRoom.titleSize, weight: .bold))
+                .font(WitlyTokens.Fonts.pageTitle)
+                // As `WitlyInboxBarRoom.titleSize(at:)`.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(WitlyTokens.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(minHeight: WitlyTokens.tapSize, alignment: .leading)
+                // With large text the line is a little higher than that, but the row stays as high.
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: WitlyTokens.tapSize, alignment: .leading)
                 // An element of its own, as large as the title. Else it grew over the button once that came.
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -54,7 +57,7 @@ struct WitlyInboxTop: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyInboxBarSpace.name)) } action: { onTitleFrame($0) }
                 .contentShape(.rect)
                 .onTapGesture(perform: onTapTitle)
-                .scaleEffect(1 - shrunk * (1 - WitlyInboxBarRoom.slimTitleSize / WitlyInboxBarRoom.titleSize), anchor: .leading)
+                .scaleEffect(1 - shrunk * (1 - WitlyInboxBarRoom.slimTitleSize / WitlyInboxBarRoom.titleSize(at: dynamicTypeSize)), anchor: .leading)
             if let waiting {
                 WitlyWaitingRequestsButton(waiting: waiting, isBesideTitle: true, mediaProvider: mediaProvider, action: onShowRequests)
                     .modifier(fadesWithTitle)
@@ -92,7 +95,7 @@ struct WitlyInboxTop: View {
     
     static let marginLeading = WitlyTokens.Space.screenEdge + 2
     static let paddingTop: CGFloat = 6
-    static let paddingBottom: CGFloat = 10
+    nonisolated static let paddingBottom: CGFloat = 10
 }
 
 private struct WitlyFadesWithTitle: ViewModifier {
