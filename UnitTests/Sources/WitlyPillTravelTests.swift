@@ -61,17 +61,6 @@ final class WitlyPillTravelTests {
         #expect(window.subviews.count == before)
     }
     
-    @Test("It goes to where the page is once the sheet has closed, not to where it is while iOS makes it smaller")
-    func underASheetOfFullHeight() throws {
-        let place = addPlace(roomID: sam, y: 100)
-        page.view.transform = .init(translationX: 0, y: 20).scaledBy(x: 0.9, y: 0.9)
-        #expect(travel.expect(from: start, roomID: sam, reduceMotion: false) === place)
-        travel.go(from: start, to: place, pill: Color.red.frame(width: 120, height: 44))
-        let pill = try #require(window.subviews.last)
-        #expect(pill.center == .init(x: 160, y: 100 + 6 + 22))
-        #expect(pill.bounds.width == 320)
-    }
-    
     @Test("A pill that is there stays as it is, and with Reduce Motion each fades in")
     func onlyANewOne() {
         let place = addPlace(roomID: sam, y: 100)

@@ -49,7 +49,7 @@ final class WitlyPillTravel {
         host.safeAreaRegions = []
         // The sheet and the page can be told to be dark, and the window not.
         host.overrideUserInterfaceStyle = button.traitCollection.userInterfaceStyle
-        let page = Self.frameAtRest(of: target)
+        let page = target.convert(target.bounds, to: nil)
         let size = CGSize(width: page.width, height: host.sizeThatFits(in: .init(width: page.width, height: .greatestFiniteMagnitude)).height)
         let end = Self.center(of: size, in: page, below: place.paddingTop)
         guard size.height > 0, window.bounds.contains(end) else {
@@ -97,19 +97,6 @@ final class WitlyPillTravel {
     /// Nothing is made, or it can't travel. A pill that waits fades in.
     func giveUp(_ place: WitlyPillPlace) {
         withAnimation(.easeOut(duration: 0.18)) { place.isAwaited = false }
-    }
-    
-    /// Where a view is in its window once nothing around it is scaled. Under a sheet of full height, as on a small iPhone or with large
-    /// text, iOS makes the page smaller, and it still is when the sheet starts to close.
-    static func frameAtRest(of view: UIView) -> CGRect {
-        var frame = view.bounds
-        var layer = view.layer
-        while let parent = layer.superlayer, layer !== view.window?.layer {
-            frame = frame.offsetBy(dx: layer.position.x - layer.anchorPoint.x * layer.bounds.width - layer.bounds.minX,
-                                   dy: layer.position.y - layer.anchorPoint.y * layer.bounds.height - layer.bounds.minY)
-            layer = parent
-        }
-        return frame
     }
     
     /// - Parameter page: all of the container, which has no height yet while the pill is new.
