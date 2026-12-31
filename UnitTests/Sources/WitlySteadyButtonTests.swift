@@ -13,7 +13,7 @@ import Testing
 /// Every person and device is invented.
 struct WitlySteadyButtonTests {
     /// A sheet whose buttons are inside its `ScrollView`, and one of them.
-    enum Sheet: CaseIterable {
+    nonisolated enum Sheet: CaseIterable {
         case signOut
         case removeMessage
         case removeMedia
@@ -143,7 +143,7 @@ struct WitlySteadyButtonTests {
             guard case .media(let item) = viewModel.state.currentItem else { fatalError("It shows a picture") }
             return (AnyView(TimelineMediaPreviewRedactConfirmationView(item: item, context: viewModel.context)), [])
         case .invite:
-            return (AnyView(SendInviteConfirmationView(userToInvite: .mockKnownBob, mediaProvider: nil, onInvite: press)), [])
+            return (AnyView(SendInviteConfirmationView(userToInvite: .init(user: .mockBob, isUnknown: false), mediaProvider: nil, onInvite: press)), [])
         case .sendFailure:
             let viewModel = ResolveVerifiedUserSendFailureScreenViewModel(failure: .changedIdentity(users: ["@alice:matrix.org"]), sendHandle: .mock,
                                                                           roomProxy: JoinedRoomProxyMock(.init()),
