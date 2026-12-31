@@ -8,14 +8,16 @@ import XCTest
 /// Inviting people, and those who ask to join, in the new look on made-up data.
 @MainActor
 final class WitlyInviteUITests: XCTestCase {
-    /// The picture was the "W" of an ID that nobody sees.
-    func testSomebodyWithoutANameHasTheSignForAPerson() {
+    /// Look at the picture: both have the sign for a person, and not the "W" of an ID that nobody sees. A test can't see that, as the picture is
+    /// no part of what the row says. `WitlyGroupTests` checks the rule. VoiceOver has to say the number or "Unknown person", and never the ID.
+    func testSomebodyWithoutANameIsCalledByTheNumberOrUnknown() {
         let app = launch("invitePeople")
         for name in ["+44 7700 900142", "Unknown person"] {
-            let person = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'Avatar'", name)).firstMatch
+            let person = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
             XCTAssertTrue(person.waitForExistence(timeout: 20), name)
         }
         attach(app, "Invite-People")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'whatsapp_'")).firstMatch.exists)
     }
     
     /// Look at the picture: no hyphen may stand where the address under Ines goes on to the next line.
