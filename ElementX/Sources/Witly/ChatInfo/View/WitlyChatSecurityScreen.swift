@@ -21,7 +21,8 @@ final class WitlyChatSecurityCoordinator: CoordinatorProtocol {
     }
 }
 
-/// "Security and privacy" of a chat: who can read it, and the link to it.
+/// "Security and privacy" of a chat: who can read it, once those texts are approved (`WitlyRedesign.showsChatReaders`), whether Witly is on,
+/// and the link to it.
 struct WitlyChatSecurityScreen: View {
     @Environment(\.witlyAccent) private var accent
     @ScaledMetric(relativeTo: .title2) private var iconSize = 46.0
@@ -32,10 +33,12 @@ struct WitlyChatSecurityScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                WitlyChatPageHero(title: UntranslatedL10n.screenWitlyChatSecurityTitle, messages: model.readers) {
-                    Image(systemSymbol: .shield)
-                        .font(.system(size: min(iconSize, 80)))
-                        .foregroundStyle(accent.text)
+                if model.showsReaders {
+                    WitlyChatPageHero(title: UntranslatedL10n.screenWitlyChatSecurityTitle, messages: model.readers) {
+                        Image(systemSymbol: .shield)
+                            .font(.system(size: min(iconSize, 80)))
+                            .foregroundStyle(accent.text)
+                    }
                 }
                 WitlyBoardGroup {
                     if let chatSwitch = model.chatSwitch {
@@ -55,6 +58,7 @@ struct WitlyChatSecurityScreen: View {
                 }
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.top, model.showsReaders ? 0 : 6) // As on the pages of You without a picture at the top.
             .padding(.bottom, 24)
         }
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoSecurity)
