@@ -367,6 +367,9 @@ Xcode Cloud runs the unit tests on `witly-dev` every night, and by hand for risk
 (why: `ElementX/Sources/Witly/AGENTS.md` §11). The Codecov uploads only run for `element-hq`, because without a token they
 fail an otherwise passing run.
 
+**Pre-Mac check:** `Tools/Precheck/` and `docs/testing.md` are new files of ours. On a pull request `ci_scripts/lint_linux.sh` also runs its rules on what
+changes, and fetches the history for that. The workflow itself is as it was.
+
 **CI SwiftFormat version:** `ci_scripts/ci_common.sh` and `ci_scripts/lint_linux.sh` install SwiftFormat 0.64.8 instead of Homebrew's latest, so that a
 new version can't fail the lint by itself. Element X's 26.12.3 needs 0.64: 0.63 fails on one of its files. Try a newer version at the next full merge.
 
