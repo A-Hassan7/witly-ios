@@ -191,13 +191,14 @@ struct MediaUploadPreviewScreen: View {
             .padding(24)
             .padding(.bottom, 8)
             
-            Button(L10n.actionOk) {
+            WitlySteadyButton(L10n.actionOk) { // WITLY SEAM (slow scroll)
                 context.isPresentingMediaCaptionWarning = false
             }
             .buttonStyle(.compound(.secondary))
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
+        .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses "OK".
         .readFrame($captionWarningFrame)
     }
     

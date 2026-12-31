@@ -223,6 +223,12 @@ final class WitlySlowDragUITests: XCTestCase {
         }
     }
     
+    func testNoteAboutCaptions() {
+        let sheet = Sheet(screen: "question-captions", title: "Captions might not be visible")
+        checkSlowDrag(sheet, from: "OK")
+        checkTap(sheet, on: "OK")
+    }
+    
     // MARK: - The menu of a held chat
     
     /// A line is so high that the finger is still over it, and nothing scrolls yet.
