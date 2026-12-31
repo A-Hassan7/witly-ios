@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 
 /// What `GET /bridges` said last about every app, for the inbox of the redesign. All that it says about them is chosen here.
@@ -28,12 +29,29 @@ struct WitlyAppsReport: Equatable {
         Set(apps { $0.isConnected || $0 == .interrupted }.map(\.identity))
     }
     
-    /// - Parameter appsWithChats: once an account is gone completely, the server says the same as before a first sign-in. With
-    ///   chats of the app on the phone, it was signed in before.
-    func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyStoppedApps? {
-        .init(WitlyPlatform.allCases.filter { app in
-            statuses[app] == .disconnected || (statuses[app] == .readyToLink && appsWithChats.contains(app.identity))
+    /// Below the last chat. "Connect an app" takes certainty that no app was ever set up, or that all were removed. One that
+    /// stopped has "Reconnect" at the top.
+    func listEnd(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyInboxListEnd? {
+        guard connectedApps.isEmpty else { return .newChat }
+        let isWithoutApps = failed.isEmpty && stoppedApps(appsWithChats: appsWithChats) == nil
+            && apps { ![.notConfigured, .readyToLink, .needsAttention].contains($0) }.isEmpty
+        return isWithoutApps ? .connectApp : nil
+    }
+    
+    /// What the server says, for Chats and You alike, so that one can't call an app stopped and the other not. Once an account is
+    /// gone completely, the server says the same as before a first sign-in. With chats of the app on the phone, it was signed in
+    /// before, so it stopped. An app that was removed in Witly has no bridge any more, and never counts as stopped.
+    /// - Parameter appsWithChats: from `ClientProxyProtocol.witlyAppsWithChats`.
+    static func statuses(_ statuses: [WitlyPlatform: WitlyPlatformStatus],
+                         appsWithChats: Set<WitlyPlatformIdentity>) -> [WitlyPlatform: WitlyPlatformStatus] {
+        Dictionary(uniqueKeysWithValues: statuses.map { app, status in
+            (app, status == .readyToLink && appsWithChats.contains(app.identity) ? .disconnected : status)
         })
+    }
+    
+    func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyStoppedApps? {
+        let statuses = Self.statuses(statuses, appsWithChats: appsWithChats)
+        return .init(WitlyPlatform.allCases.filter { statuses[$0] == .disconnected })
     }
     
     var appsNotWorking: WitlyAppsNotWorking? {
@@ -48,6 +66,27 @@ struct WitlyAppsReport: Equatable {
     fileprivate func apps(_ isIncluded: (WitlyPlatformStatus) -> Bool) -> [WitlyPlatform] {
         WitlyPlatform.allCases.filter { isIncluded(statuses[$0] ?? .unknown) }
     }
+}
+
+extension ClientProxyProtocol {
+    /// The apps that have chats on the phone, see `WitlyInboxApp.platforms`. The current ones come at once.
+    var witlyAppsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never> {
+        platformIndex.snapshotPublisher
+            // The first has its chats sooner, the second has them all whatever filter is on.
+            .combineLatest(roomSummaryProvider.roomListPublisher, staticRoomSummaryProvider.roomListPublisher)
+            .scan(Set<WitlyPlatformIdentity>()) { known, new in
+                WitlyInboxApp.platforms(known: known, index: new.0, listed: new.1.map(\.platform) + new.2.map(\.platform))
+            }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+}
+
+/// What stands below the last chat.
+enum WitlyInboxListEnd {
+    /// How to start a new chat, which takes an app.
+    case newChat
+    case connectApp
 }
 
 /// What a button about the user's apps does.

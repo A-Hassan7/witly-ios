@@ -50,6 +50,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private var witlyAccountDeletionCoordinator: WitlyAccountDeletionScreenCoordinator? // WITLY SEAM (account-deletion)
     /// WITLY SEAM (tabs): shows the deletion page instead of pushing it, for a stack that the user could leave.
     var witlyShowAccountDeletion: (() -> Void)?
+    /// WITLY SEAM (logout-run): whether Log out was tapped and its question isn't there yet.
+    var witlyIsCheckingLogout = CurrentValuePublisher<Bool, Never>(false)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -493,7 +495,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     // Not private, as Ask Witly links to the AI credits shown there.
     func presentWitlyAccountManagement() {
         let coordinator = WitlyAccountManagementScreenCoordinator(parameters: .init(accountService: WitlyAccountService(session: WitlySession()),
-                                                                                    canDeleteAccount: WitlyConfig.isAccountDeletionEnabled))
+                                                                                    canDeleteAccount: WitlyConfig.isAccountDeletionEnabled,
+                                                                                    isCheckingLogout: witlyIsCheckingLogout)) // WITLY SEAM (logout-run)
         coordinator.actionsPublisher
             .sink { [weak self] action in
                 switch action {

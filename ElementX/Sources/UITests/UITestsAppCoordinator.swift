@@ -89,6 +89,9 @@ class UITestsAppCoordinator: AppCoordinatorProtocol, SecureWindowManagerDelegate
     
     func windowManagerDidConfigureWindows(_ windowManager: SecureWindowManagerProtocol) {
         userIndicatorController.window = windowManager.overlayWindow
+        #if DEBUG
+        WitlyMadeUpScreen.prepare(windowManager.windows) // WITLY SEAM (made-up data)
+        #endif
         
         // Set up the alternate window for the App Lock flow coordinator tests.
         guard let screenID = ProcessInfo.testScreenID, screenID == .appLockFlow || screenID == .appLockFlowDisabled else { return }

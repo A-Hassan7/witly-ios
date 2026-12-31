@@ -31,6 +31,7 @@ enum WitlyInboxA11yIdentifiers {
     static let appsAction = "witly-inbox-apps_action"
     static let askInstead = "witly-inbox-ask_instead"
     static let clearSearch = "witly-inbox-clear_search"
+    static let connectApp = "witly-inbox-connect_app"
     static let swipeFavourite = "witly-inbox-swipe_favourite"
     static let swipeMute = "witly-inbox-swipe_mute"
     static let heldChat = "witly-inbox-held_chat"
@@ -52,6 +53,8 @@ struct WitlyInboxScreen: View {
     
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
+    /// `witlyAppsWithChats` of the client.
+    let appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>
     /// `witlyListUpdates` of the room list.
     let listUpdates: AnyPublisher<Void, Never>
     /// `witlyNews(index:)` of all chats.
@@ -203,7 +206,6 @@ struct WitlyInboxScreen: View {
             content(height: height)
         }
         .onChange(of: rooms, initial: true) {
-            updatePlatforms(platformIndex.value)
             updateNewestPlatforms()
             showOpened()
         }
@@ -220,7 +222,7 @@ struct WitlyInboxScreen: View {
                 listAnswered()
             }
         }
-        .onReceive(platformIndex) { updatePlatforms($0) }
+        .onReceive(appsWithChats) { platforms = $0 }
         .onReceive(newsUpdates) { news = $0 }
         .onReceive(isOfflineUpdates) { isOfflineNow in
             if isOffline, !isOfflineNow {
@@ -349,7 +351,7 @@ struct WitlyInboxScreen: View {
                     WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
                 }
             } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty && requests.count == 0) {
-                footnote
+                listEnd
             } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news, requests: requests.count) {
                 WitlyInboxPlaceholders()
             } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
@@ -363,14 +365,25 @@ struct WitlyInboxScreen: View {
         }
     }
     
-    private var footnote: some View {
-        Text(UntranslatedL10n.screenWitlyInboxFootnote)
-            .font(WitlyTokens.Fonts.note)
-            .foregroundStyle(WitlyTokens.muted)
+    @ViewBuilder
+    private var listEnd: some View {
+        if let listEnd = emptyInbox.report?.listEnd(appsWithChats: platforms) {
+            Group {
+                switch listEnd {
+                case .newChat:
+                    Text(UntranslatedL10n.screenWitlyInboxFootnote)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                        .padding(.top, 7)
+                case .connectApp:
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyInboxConnectApp, isSmall: true) { act(.connect) }
+                        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.connectApp)
+                }
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, WitlyTokens.Space.screenEdge + 12)
-            .padding(.top, 7)
             .padding(.bottom, 12)
+        }
     }
     
     private var notice: some View {
@@ -443,13 +456,6 @@ struct WitlyInboxScreen: View {
     private func listAnswered() {
         answeredRequest = request
         updateNewestPlatforms()
-    }
-    
-    private func updatePlatforms(_ index: WitlyPlatformIndexSnapshot) {
-        let new = WitlyInboxApp.platforms(known: platforms, index: index, listed: rooms.map(\.platform))
-        if new != platforms {
-            platforms = new
-        }
     }
     
     /// Only from all chats: a filter leaves out apps with newer ones.

@@ -46,12 +46,15 @@ final class WitlyBoardModel {
     }
     
     private(set) var profile: UserProfile
-    private(set) var apps = Apps.checking
+    /// What the server said last.
+    private var answeredApps = Apps.checking
+    private var appsWithChats: Set<WitlyPlatformIdentity> = []
     private(set) var notifications = Notifications.on
     private(set) var mutedCount = 0
     /// Nil until the server has said who is blocked.
     private(set) var blockedCount: Int?
     private(set) var lockName = ""
+    private var hasLock = false
     private var recoveryCode = RecoveryCode.unknown
     /// Matrix also calls recovery set up where this phone has no code that works, and then nothing may say that it is saved.
     private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
@@ -99,6 +102,9 @@ final class WitlyBoardModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateRecoveryCode($0) }
             .store(in: &cancellables)
+        clientProxy.witlyAppsWithChats
+            .sink { [weak self] in self?.appsWithChats = $0 }
+            .store(in: &cancellables)
         clientProxy.ignoredUsersPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.blockedCount = $0?.count }
@@ -124,12 +130,24 @@ final class WitlyBoardModel {
     
     // MARK: - The tiles
     
+    /// Which of them stopped is decided in the same place as for Chats.
+    var apps: Apps {
+        guard case .known(let statuses) = answeredApps else { return answeredApps }
+        return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats))
+    }
+    
     /// The apps that are certainly set up, however they are doing.
     var shownApps: [WitlyPlatform] {
         guard case .known(let statuses) = apps else { return [] }
         return WitlyPlatform.allCases.filter { platform in
             statuses[platform].map { ![.notConfigured, .readyToLink, .checking, .unknown].contains($0) } ?? false
         }
+    }
+    
+    /// Certain for every app. One that is only being set up or removed isn't connected either, and one that stopped is set up.
+    var hasNoApps: Bool {
+        guard case .known(let statuses) = apps else { return false }
+        return statuses.values.allSatisfy { [.notConfigured, .readyToLink, .settingUp, .removing].contains($0) }
     }
     
     var appsText: String {
@@ -145,6 +163,10 @@ final class WitlyBoardModel {
                 UntranslatedL10n.screenWitlySettingsAppSetupNeeded
             } else if statuses.values.contains(.unknown) {
                 UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown
+            } else if hasNoApps {
+                UntranslatedL10n.screenWitlySettingsAppsNone
+            } else if !statuses.values.contains(where: \.isConnected) {
+                UntranslatedL10n.screenWitlySettingsAppsReconnecting
             } else {
                 UntranslatedL10n.screenWitlySettingsAppsConnected(statuses.values.count(where: \.isConnected))
             }
@@ -160,14 +182,13 @@ final class WitlyBoardModel {
         return Self.joined(state, mutedCount > 0 ? UntranslatedL10n.screenWitlySettingsMutedCount(mutedCount) : nil)
     }
     
+    /// Whether there is a lock, and nothing of the code unless it is in doubt. A code that is needed shows at the top.
     var privacyText: String {
-        let code: String? = switch recoveryCode {
-        case .saved: savedCopy == .works ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
-        case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
-        case .notConfirmed: UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
-        case .unknown: nil
+        if recoveryCode == .notConfirmed {
+            UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
+        } else {
+            hasLock ? UntranslatedL10n.screenWitlySettingsLockOn : UntranslatedL10n.screenWitlySettingsLockOff
         }
-        return Self.joined(lockName, code)
     }
     
     /// Between the two things a tile says.
@@ -244,7 +265,7 @@ final class WitlyBoardModel {
         let (list, count, _) = await (bridges, devices?.count, creditsLoaded)
         // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
         guard !Task.isCancelled else { return }
-        apps = list.map { .known(Self.statuses(in: $0)) } ?? .unavailable
+        answeredApps = list.map { .known(Self.statuses(in: $0)) } ?? .unavailable
         deviceCount = count
         await copyChecked
     }
@@ -275,7 +296,8 @@ final class WitlyBoardModel {
     
     /// What needs no answer from anywhere.
     func updateFromPhone() {
-        lockName = if !appLockService.isEnabled {
+        hasLock = appLockService.isEnabled
+        lockName = if !hasLock {
             UntranslatedL10n.screenWitlySettingsOff
         } else if appLockService.biometricUnlockEnabled, appLockService.biometryType != .none {
             appLockService.biometryType.localizedString
@@ -301,7 +323,7 @@ final class WitlyBoardModel {
     /// Without an answer the last one stays.
     private func refreshApps() async {
         guard let list = try? await platformsService.bridgeList(), !Task.isCancelled else { return }
-        apps = .known(Self.statuses(in: list))
+        answeredApps = .known(Self.statuses(in: list))
     }
     
     private var isAnAppUnknown: Bool {

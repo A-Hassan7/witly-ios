@@ -52,10 +52,12 @@
 "screen_session_verification_enter_recovery_key" = "Enter recovery code";
 "screen_signout_key_backup_disabled_subtitle" = "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.";
 "screen_signout_other_verified_device_dialog_content" = "Make sure you always have access to another verified device or your recovery code to avoid losing your encrypted chat history.";
-"screen_signout_save_recovery_key_action_check" = "Check your recovery code";
-"screen_signout_save_recovery_key_action_generate" = "Create new recovery code";
-"screen_signout_save_recovery_key_subtitle" = "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.";
-"screen_signout_save_recovery_key_title" = "Make sure you have access to your recovery code before removing this device";
+
+/* The page before a log-out from the only device, in words of our own. No other page shows these. Its button is "Log out". */
+"screen_signout_save_recovery_key_action_check" = "Check my recovery code";
+"screen_signout_save_recovery_key_action_generate" = "Get a new code";
+"screen_signout_save_recovery_key_subtitle" = "This is your only device. You’ll need the code to open your old messages when you sign in again.";
+"screen_signout_save_recovery_key_title" = "Do you have your recovery code?";
 
 /* Sentences of our own where Element says "room". */
 "common_no_room_name" = "Chat without a name";
