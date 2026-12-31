@@ -175,6 +175,16 @@ struct WitlyMakingStatusTests {
         #expect(words(status) == "Making your picture")
     }
     
+    @Test("One that was stopped on another device is no failure")
+    func oneThatWasStoppedElsewhere() async {
+        let store = makeStore(PricedServer([WitlyCreation(id: "stopped", kind: .image, status: .failed, reason: "cancelled", prompt: "Moon", roomID: sam, createdAt: .now)]))
+        store.memory.asked(for: "stopped")
+        let status = makeStatus(store)
+        await store.refresh()
+        #expect(store.creations.count == 1)
+        #expect(status.content == nil)
+    }
+    
     @Test("The Make sheet opens filled in, and nothing is ordered before the user taps Make there")
     func tryAgain() async throws {
         let server = PricedServer()

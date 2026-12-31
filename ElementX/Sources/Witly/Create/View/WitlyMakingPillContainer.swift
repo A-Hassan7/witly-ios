@@ -142,7 +142,12 @@ struct WitlyMakingPillContainer: View {
     
     private func makingPage(_ id: WitlyCreation.ID) -> some View {
         ElementNavigationStack {
-            WitlyCreationPage(id: id, assistant: assistant, place: place, onClose: { sheet = nil }, onCreations: { sheet = .all }, onOpenTool: { draft in
+            WitlyCreationPage(id: id, assistant: assistant, place: place, onClose: {
+                // Not another one that was opened while this one was being stopped or deleted.
+                if case .making(id) = sheet {
+                    sheet = nil
+                }
+            }, onCreations: { sheet = .all }, onOpenTool: { draft in
                 // Not if it was closed while the photos were loading.
                 if case .making(id) = sheet {
                     sheet = .make(draft)
