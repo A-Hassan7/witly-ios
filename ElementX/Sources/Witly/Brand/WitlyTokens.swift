@@ -211,10 +211,17 @@ nonisolated enum WitlyTokens {
     enum Motion {
         /// Once, when the mascot gets an idea.
         static let wink: TimeInterval = 0.5
+        /// From the start of the wink to that of all that comes with the idea: the card, its moods, the stickers and the room for them.
+        /// `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
+        static let cardDelay: TimeInterval = 0.42
         /// The idea card grows out of the mascot. It starts while the mascot still winks.
-        static let cardGrows = Animation.timingCurve(0.3, 1.35, 0.5, 1, duration: 0.55).delay(cardDelay)
+        static let cardGrows = Animation.timingCurve(0.3, 1.35, 0.5, 1, duration: 0.55)
         /// The card goes from the accent to the colour of the page meanwhile.
-        static let cardColour = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.75).delay(cardDelay)
+        static let cardColour = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.75)
+        /// The messages glide up for the card, or down once its room isn't needed any more.
+        static let cardRoom = Animation.easeOut(duration: 0.25)
+        /// The row of moods under the card, from the same moment.
+        static let moodsCome = Animation.easeIn(duration: 0.25)
         /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
         static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70
@@ -232,7 +239,15 @@ nonisolated enum WitlyTokens {
         /// One loop of the breathing mascot, up to 2% of its height.
         static let breath: TimeInterval = 5.6
         
-        private static let cardDelay: TimeInterval = 0.42
+        /// Without a movement in unit and preview tests, as `withElementAnimation`. That has none on made-up data either, where this one
+        /// moves as in the app, so that it can be filmed.
+        @MainActor static func play(_ animation: Animation?, _ changes: () -> Void) {
+            if ProcessInfo.showsWitlyMadeUp {
+                withAnimation(animation, changes)
+            } else {
+                withElementAnimation(animation, changes)
+            }
+        }
     }
     
     /// How long something stays.
