@@ -70,6 +70,17 @@ final class WitlyMadeUpKnowsUnlockScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
+/// Open, until the app is left. Face ID is cancelled on the way back, and a tap on "Unlock" passes.
+final class WitlyMadeUpKnowsRefusedScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsRefused"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(isRefused: true)
+    }
+}
+
 final class WitlyMadeUpKnowsPersonScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsPerson"

@@ -69,17 +69,22 @@ struct WitlyKnowsInfoButton: View {
 extension View {
     /// Covers a screen while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
     ///
-    /// The navigation bar stays above the cover, with its Back or ×. So give the title here and not in a `navigationTitle`: it can be
-    /// a person's name, and is hidden with the rest. Nothing else in the bar may say what is behind the lock.
-    /// - Parameter onClose: For a sheet without a navigation bar, to have a × above the cover too.
-    func witlyKnowsPrivacy(_ lock: WitlyKnowsLock, title: String? = nil, onClose: (() -> Void)? = nil) -> some View {
-        modifier(WitlyKnowsPrivacyModifier(lock: lock, title: title, onClose: onClose))
+    /// The navigation bar stays above the cover, with its Back or ×. So give the title here and not in a `navigationTitle`, to be hidden
+    /// with the rest. Nothing else in the bar may say what is behind the lock.
+    /// - Parameters:
+    ///   - title: The same for every person and chat. Holding Back lists the titles of the pages below, and those of pages that aren't on
+    ///     the screen may stay when the lock closes. On an iPad the app switcher shows one too.
+    ///   - privateTitle: Shown in the bar in place of `title`, for one that is about somebody. Nothing but the open page ever has it.
+    ///   - onClose: For a sheet without a navigation bar, to have a × above the cover too.
+    func witlyKnowsPrivacy(_ lock: WitlyKnowsLock, title: String? = nil, privateTitle: String? = nil, onClose: (() -> Void)? = nil) -> some View {
+        modifier(WitlyKnowsPrivacyModifier(lock: lock, title: title, privateTitle: privateTitle, onClose: onClose))
     }
 }
 
 private struct WitlyKnowsPrivacyModifier: ViewModifier {
     let lock: WitlyKnowsLock
     let title: String?
+    let privateTitle: String?
     let onClose: (() -> Void)?
     
     /// Stays a moment longer than the lock is closed, for the padlock to open.
@@ -89,9 +94,10 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    init(lock: WitlyKnowsLock, title: String?, onClose: (() -> Void)?) {
+    init(lock: WitlyKnowsLock, title: String?, privateTitle: String?, onClose: (() -> Void)?) {
         self.lock = lock
         self.title = title
+        self.privateTitle = privateTitle
         self.onClose = onClose
         _isLockShown = State(initialValue: !lock.isOpen)
     }
@@ -119,7 +125,7 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            .modifier(WitlyKnowsTitle(title: title, isCovered: isCovered))
+            .modifier(WitlyKnowsTitle(title: title, privateTitle: privateTitle, isCovered: isCovered))
             .task(id: lock.isOpen) {
                 guard lock.isOpen else {
                     isLockShown = true
@@ -145,14 +151,28 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
 
 private struct WitlyKnowsTitle: ViewModifier {
     let title: String?
+    let privateTitle: String?
     let isCovered: Bool
     
     func body(content: Content) -> some View {
         if let title {
             content
                 .navigationTitle(isCovered ? "" : title)
-                // Before iOS 26 the back button says the title of the page before, which can be a name too.
+                // Before iOS 26 the back button says the title of the page before, which can be a name if it isn't behind the lock.
                 .toolbarRole(isCovered ? .editor : .automatic)
+                .toolbar {
+                    if let privateTitle, !isCovered {
+                        ToolbarItem(placement: .principal) {
+                            Text(privateTitle)
+                                // As the system draws a title, and the bar doesn't grow with the text.
+                                .font(.compound.bodyLGSemibold)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .dynamicTypeSize(.large)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
         } else {
             content
         }

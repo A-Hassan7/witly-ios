@@ -126,7 +126,8 @@ private struct WitlyRulesForm: View {
             }
         }
         .alert(L10n.dialogUnsavedChangesTitle, isPresented: $isLeaving) {
-            if editor.canSave {
+            // Back stays above the cover, and leaves without saving from there.
+            if editor.canSave(behind: lock) {
                 Button(L10n.actionSave, action: save)
             }
             Button(L10n.actionDiscard, role: .destructive) { dismiss() }

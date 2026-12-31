@@ -76,7 +76,7 @@ struct WitlyKnowsEditorScreen: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(L10n.actionSave) { Task { await model.save() } }
-                    .disabled(!editor.canSave || lock.isCovered)
+                    .disabled(!editor.canSave(behind: lock))
             }
         }
     }

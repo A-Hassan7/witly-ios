@@ -1629,7 +1629,7 @@ private final class App {
 }
 
 /// Tells when everything in it has appeared too.
-private final class AppearanceController: UIHostingController<AnyView> {
+final class AppearanceController: UIHostingController<AnyView> {
     private(set) var hasAppeared = false
     
     override func viewDidAppear(_ animated: Bool) {

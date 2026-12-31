@@ -31,7 +31,7 @@ import Foundation
     ///   - strangers: More people in every group, with the names that their app gives.
     static func knows(isEmpty: Bool = false, isOpen: Bool = true, isRefused: Bool = false, offWords: String? = nil, strangers: [UserProfile] = []) -> WitlyKnows {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
-        // It never answers, so that the locked screen stays.
+        // It never answers, so that the locked screen stays. With `isRefused` it is cancelled once, at the start or after coming back.
         appLockService.verifyDeviceOwnerReasonClosure = { [appLockService] _ in
             if isRefused {
                 return appLockService.verifyDeviceOwnerReasonCallsCount == 1 ? .cancelled : .verified

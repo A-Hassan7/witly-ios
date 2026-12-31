@@ -265,6 +265,23 @@ struct WitlyKnowsTests {
         #expect(!isClosing)
     }
     
+    /// Back stays above the cover, and "Save changes?" can open from it.
+    @Test
+    func nothingIsSavedWhileTheLockIsClosed() {
+        let lock = makeLock(.cancelled)
+        lock.open()
+        let editor = WitlyKnowsEditor(note: .init(kind: .instructions), saved: "Keep it short", loader: makeLoader())
+        #expect(!editor.canSave(behind: lock), "Nothing has changed")
+        editor.text = "Keep it long"
+        #expect(editor.canSave(behind: lock))
+        
+        leaveAndReturn()
+        #expect(!editor.canSave(behind: lock))
+        #expect(editor.hasChanges, "What was typed is still there")
+        lock.open()
+        #expect(editor.canSave(behind: lock))
+    }
+    
     @Test
     func theAppsOwnLockAsksInstead() async throws {
         let service = makeAppLock(.verified)
@@ -485,6 +502,55 @@ struct WitlyKnowsTests {
         #expect(flow.stack.stackCoordinators.isEmpty)
     }
     
+    @Test("A page that was open is covered when the user comes back and refuses, and is the only one there")
+    func aLoadedPageIsRefused() async throws {
+        let flow = makeFlow(.verified)
+        let window = try await show(flow.stack.toPresentable())
+        defer { window.isHidden = true }
+        flow.flow.open(.card(.chat(roomID: sam)))
+        try await waitUntil { flow.lock.isOpen }
+        // Its view counts as a screen to ask over.
+        try await waitUntil { titles(in: window).count == 2 }
+        try await Task.sleep(for: .milliseconds(500))
+        
+        flow.service.verifyDeviceOwnerReasonReturnValue = .cancelled
+        leaveAndReturn()
+        #expect(flow.lock.isCovered)
+        try await waitUntil { flow.lock.canAskAgain }
+        #expect(flow.lock.isCovered)
+        #expect(flow.stack.stackCoordinators.count == 1)
+        #expect(flow.service.verifyDeviceOwnerReasonCallsCount == 2)
+        
+        flow.service.verifyDeviceOwnerReasonReturnValue = .verified
+        await flow.lock.askAgain()
+        #expect(!flow.lock.isCovered)
+        #expect(flow.stack.stackCoordinators.count == 1)
+    }
+    
+    /// Holding Back lists the titles of the pages below, also while the lock is closed.
+    @Test
+    func noTitleSaysAName() async throws {
+        let flow = makeFlow(.verified)
+        let window = try await show(flow.stack.toPresentable())
+        defer { window.isHidden = true }
+        flow.flow.open(.card(.chat(roomID: sam)))
+        try await waitUntil { flow.lock.isOpen }
+        flow.flow.open(.list)
+        try await waitUntil { titles(in: window).count == 3 }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(Set(titles(in: window).dropFirst()) == ["What Witly knows"])
+        
+        let loader = makeLoader()
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: loader)
+        await model.load()
+        let name = try #require(model.chat?.name)
+        #expect(WitlyKnowsTopic.Kind.me.title(for: model.chat).contains(name), "The bar says it")
+        let topic = WitlyKnowsTopicScreen(model: model, kind: .me, lock: flow.lock, mediaProvider: nil, sources: nil, onOpen: { _ in }, onOpenMessage: { _ in })
+        let topicWindow = try await show(AnyView(ElementNavigationStack { topic }))
+        defer { topicWindow.isHidden = true }
+        try await waitUntil { titles(in: topicWindow) == ["What Witly knows"] }
+    }
+    
     /// Another tab of the bottom bar is shown, so nobody is asked, and covered screens would have no way out.
     @Test
     func theScreensGoWhenTheUserComesBackToAnotherTab() async throws {
@@ -642,6 +708,28 @@ struct WitlyKnowsTests {
                                                   witlyAssistant: .inert(knows: knows))
         return SettingsFlowCoordinator(appLockService: appLockService, isInSecondaryWindow: false,
                                        navigationStackCoordinator: stack, flowParameters: flowParameters)
+    }
+    
+    /// Returns once it has appeared, as SwiftUI empties a navigation stack that is filled before.
+    private func show(_ view: AnyView) async throws -> UIWindow {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        let controller = AppearanceController(rootView: view)
+        window.rootViewController = controller
+        window.isHidden = false
+        try await waitUntil { controller.hasAppeared }
+        return window
+    }
+    
+    /// Those of all pages in the window's navigation stack, from the first one.
+    private func titles(in window: UIWindow) -> [String] {
+        var controllers = window.rootViewController.map { [$0] } ?? []
+        while let controller = controllers.popLast() {
+            if let stack = controller as? UINavigationController {
+                return stack.viewControllers.map { $0.navigationItem.title ?? "" }
+            }
+            controllers += controller.children
+        }
+        return []
     }
     
     private func leaveAndReturn() {

@@ -77,7 +77,8 @@ struct WitlyKnowsTopicScreen: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .witlyKnowsForget($forgetting, model: model, lock: lock)
-        .witlyKnowsPrivacy(lock, title: look.title(of: kind, for: model.chat))
+        // It can have the person's name in it.
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, privateTitle: look.title(of: kind, for: model.chat))
         .task(id: lock.isOpen) {
             guard lock.isOpen, kind == .people else { return }
             await model.loadPeople()

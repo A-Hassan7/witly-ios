@@ -14,7 +14,14 @@ enum WitlyCallWords {
                      injectionTime: .atDocumentEnd, forMainFrameOnly: true)
     }
     
-    /// A paragraph with a code among other words is one of those errors. A name in a call that only looks like a code stands alone.
+    /// The page's own codes (`ErrorCode` in its `src/utils/errors.ts`). Only these are looked for and logged, as the page also shows
+    /// what people typed: their names, and the reason for removing somebody.
+    static let codes = ["MISSING_MATRIX_RTC_TRANSPORT", "CONNECTION_LOST_ERROR", "FAILED_TO_START_LIVEKIT", "INSUFFICIENT_CAPACITY_ERROR",
+                        "E2EE_NOT_SUPPORTED", "STICKY_EVENTS_NOT_SUPPORTED", "OPEN_ID_ERROR", "NO_MATRIX_2_0_AUTHORIZATION_SERVICE",
+                        "SFU_ERROR", "UNKNOWN_ERROR"]
+    
+    /// An error has its code in a `code` element, or as the last thing in brackets, in every language of the page. The reason somebody
+    /// typed is the second of two paragraphs and is never looked at.
     /// - Parameters:
     ///   - notSupported: Under "Call is not supported": the server has no calls, so trying again doesn't help.
     ///   - other: For every other error with a code.
@@ -23,14 +30,19 @@ enum WitlyCallWords {
         (function() {
             const notSupported = \(literal(notSupported));
             const other = \(literal(other));
-            const code = /\\b[A-Z0-9]+(?:_[A-Z0-9]+)+\\b/;
+            const codes = \(literal(codes));
+            function codeIn(paragraph) {
+                if (paragraph.previousElementSibling?.tagName === 'P') { return undefined; }
+                const marked = paragraph.querySelector('code');
+                if (marked) { return codes.find((code) => code === marked.textContent.trim()); }
+                return codes.find((code) => new RegExp('[^A-Z0-9_]' + code + ' *[)）]').test(paragraph.textContent));
+            }
             function replace() {
                 for (const paragraph of document.querySelectorAll('p')) {
-                    const text = paragraph.textContent.trim();
-                    const found = text.match(code);
-                    if (found && found[0] !== text) {
-                        console.error('The page shows an error: ' + found[0]);
-                        paragraph.textContent = found[0] === 'MISSING_MATRIX_RTC_TRANSPORT' ? notSupported : other;
+                    const code = codeIn(paragraph);
+                    if (code) {
+                        console.error('The page shows an error: ' + code);
+                        paragraph.textContent = code === 'MISSING_MATRIX_RTC_TRANSPORT' ? notSupported : other;
                     }
                 }
             }
@@ -41,7 +53,7 @@ enum WitlyCallWords {
     }
     
     /// As JSON it is a literal of JavaScript, whatever is in it.
-    private static func literal(_ words: String) -> String {
+    private static func literal(_ words: some Encodable) -> String {
         (try? JSONEncoder().encode(words)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "\"\""
     }
 }
