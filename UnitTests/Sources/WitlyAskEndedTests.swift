@@ -145,7 +145,7 @@ struct WitlyAskEndedTests {
     func aRefusalOfAQuestionSaysThatItHasEnded() async {
         EndedURLProtocol.answer.withLock { $0 = (409, #"{"detail": {"code": "conversation_ended", "message": "It has ended."}}"#) }
         await #expect(throws: WitlyAskError.ended) {
-            for try await _ in WitlyAskService(apiClient: makeAPIClient()).ask(question, roomID: nil, history: [], area: nil) { }
+            for try await _ in WitlyAskService(apiClient: makeAPIClient()).ask(question, ids: .init(conversationID: "c"), roomID: nil, history: [], area: nil) { }
         }
         // It ended while the question was waiting.
         #expect(throws: WitlyAskError.ended) {
@@ -183,7 +183,7 @@ private final class AnsweringService: WitlyAskServiceProtocol {
     private(set) var asked = 0
     private(set) var lastHistory: [WitlyAskTurn] = []
     
-    nonisolated func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    nonisolated func ask(_ question: String, ids: WitlyAskIDs, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             Task { @MainActor in
                 asked += 1

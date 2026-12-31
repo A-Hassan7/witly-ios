@@ -247,7 +247,7 @@ struct WitlyCreationChatTests {
         let service = WitlyAskService(apiClient: AGChatAPIClient(session: session, urlSession: urlSession), streamClient: .init(urlSession: urlSession))
         
         var events: [WitlyAskEvent] = []
-        for try await event in service.ask("Hi", roomID: nil, history: [], area: nil) {
+        for try await event in service.ask("Hi", ids: .init(conversationID: "c"), roomID: nil, history: [], area: nil) {
             events.append(event)
         }
         #expect(events.last == .answer(.init(text: "Hello", requestID: requestID)))

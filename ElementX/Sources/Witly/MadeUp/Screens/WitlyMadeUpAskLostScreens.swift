@@ -75,6 +75,41 @@ class WitlyMadeUpAskClosedScreen: WitlyMadeUpAskTabScreen {
     }
 }
 
+/// The app was closed before the server said that it took the question, ten minutes ago. So it can only ask what became of it. The
+/// connection is bad again, and the answer is found 15 seconds after the past question is opened.
+final class WitlyMadeUpAskNoKeyScreen: WitlyMadeUpAskClosedScreen {
+    override class var name: String {
+        "askNoKey"
+    }
+    
+    override var secondsAgo: TimeInterval {
+        10 * 60
+    }
+    
+    override var keptQuestions: [WitlyKeptQuestion] {
+        [.init(question: Self.question, conversationID: "ask-closed", roomID: nil, questionID: "made-up", sentAt: .now.addingTimeInterval(-secondsAgo))]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let status = "GET /ask/questions/made-up"
+        let conversation = "GET /ask/conversations/ask-closed"
+        var answers = super.answers
+        var next = WitlyMadeUpAnswer(#"{"stream_key": "made-up", "request_id": "made-up", "status": "answered", "error": null}"#)
+        next.changes[conversation] = answers["PUT /ask/conversations/ask-closed"]?.changes[conversation]
+        for _ in 0..<4 {
+            var lost = WitlyMadeUpAnswer("")
+            lost.isOffline = true
+            lost.changes[status] = next
+            next = lost
+        }
+        answers[conversation]?.changes = [status: next]
+        var gone = WitlyMadeUpAnswer("")
+        gone.isOffline = true
+        answers[status] = gone
+        return answers
+    }
+}
+
 /// The tab Ask Witly, where the answer never comes. After the first question Witly is off in a chat, as if it was switched off on another
 /// device. The app hears of it when it comes to the front again.
 final class WitlyMadeUpAskOffElsewhereScreen: WitlyMadeUpAskTabScreen {

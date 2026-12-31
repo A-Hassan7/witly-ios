@@ -6,13 +6,39 @@
 import Foundation
 @preconcurrency import KeychainAccess
 
-/// A question that the server took, whose answer isn't saved yet.
+/// A question that was sent, whose answer isn't here and saved yet.
 nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomStringConvertible {
-    let request: WitlyAskRequest
+    /// Nil until the server has said that it took the question.
+    var request: WitlyAskRequest?
     let question: String
     /// The past conversation that it belongs to.
     let conversationID: String
     let roomID: String?
+    /// How the server knows it. Nil for one that an older version of the app asked.
+    var questionID: String?
+    /// Nil for the same ones.
+    var sentAt: Date?
+    
+    var askedAt: Date {
+        sentAt ?? request?.askedAt ?? .distantPast
+    }
+    
+    /// Its answer is in the conversation without the app's doing. If it isn't there, the user has deleted or forgotten it, or switched
+    /// Witly off in a chat, so the app may not add it.
+    var isSavedByServer: Bool {
+        questionID.map { request?.isQuestion($0) == true } ?? false
+    }
+    
+    func taken(as request: WitlyAskRequest) -> WitlyKeptQuestion {
+        var question = self
+        question.request = request
+        return question
+    }
+    
+    /// Also once the server has taken it.
+    func isSame(as other: WitlyKeptQuestion) -> Bool {
+        questionID == nil ? self == other : questionID == other.questionID
+    }
     
     /// Never what was asked or the key.
     var description: String {
@@ -21,7 +47,7 @@ nonisolated struct WitlyKeptQuestion: Codable, Equatable, Sendable, CustomString
 }
 
 /// The questions whose answers are still to come, so that closing the app or losing the connection doesn't lose an answer that
-/// was charged. The past conversations themselves are on the server, which can't be asked for an answer without its key.
+/// was charged. The past conversations themselves are on the server.
 ///
 /// It is one entry per account in the keychain of this iPhone only: encrypted, in no backup and not synced. A question
 /// leaves it once its answer is saved, once there is none, and when the user makes Witly forget, deletes the conversation or
@@ -72,6 +98,10 @@ final class WitlyKeptQuestions {
         questions.first { $0.conversationID == conversationID }
     }
     
+    func isKept(_ question: WitlyKeptQuestion) -> Bool {
+        questions.contains { $0.isSame(as: question) }
+    }
+    
     /// A conversation waits for one answer at a time.
     func keep(_ question: WitlyKeptQuestion) {
         guard !isClosed else { return }
@@ -81,7 +111,7 @@ final class WitlyKeptQuestions {
     }
     
     func remove(_ question: WitlyKeptQuestion) {
-        remove { $0 == question }
+        remove { $0.isSame(as: question) }
     }
     
     func remove(where isRemoved: (WitlyKeptQuestion) -> Bool) {

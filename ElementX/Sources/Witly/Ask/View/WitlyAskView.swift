@@ -168,7 +168,7 @@ struct WitlyAskView: View {
     @ViewBuilder
     private func problemCard(_ error: WitlyAskError, entryID: WitlyAskConversation.Entry.ID) -> some View {
         switch error {
-        case .failed, .offline:
+        case .failed, .undecided, .offline:
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskFailedTitle, message: UntranslatedL10n.screenWitlyAskFailedMessage,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(entryID) }
         case .busy:

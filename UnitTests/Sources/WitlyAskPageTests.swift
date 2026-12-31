@@ -467,7 +467,7 @@ struct WitlyAskPageTests {
                                       streamClient: .init(urlSession: urlSession),
                                       // An hour later.
                                       patience: .init(now: { .now.addingTimeInterval(60 * 60) }))
-        for try await _ in service.ask(question, roomID: nil, history: [], area: nil) { }
+        for try await _ in service.ask(question, ids: .init(conversationID: "c"), roomID: nil, history: [], area: nil) { }
     }
 }
 
@@ -483,7 +483,7 @@ private final class SwitchableAskService: WitlyAskServiceProtocol {
         self.error = error
     }
     
-    nonisolated func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    nonisolated func ask(_ question: String, ids: WitlyAskIDs, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             Task { @MainActor in
                 questions.append(question)

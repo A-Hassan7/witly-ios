@@ -178,6 +178,11 @@ final class WitlyAskConversation {
     func tryAgain(_ id: Entry.ID) {
         guard !isAnswering, !isEnded, let index = entries.firstIndex(where: { $0.id == id }), index > 0,
               case let .question(question, _) = entries[index - 1].content else { return }
+        if case .problem(.undecided) = entries[index].content, let asked = kept.question(in: self.id), asked.question == question {
+            // It may have been answered and charged, so it isn't asked anew.
+            wait(for: asked)
+            return
+        }
         entries.remove(at: index)
         start(question, history: Self.history(from: Array(entries.prefix(index - 1))), at: index)
     }
@@ -193,9 +198,10 @@ final class WitlyAskConversation {
     }
     
     func startOver() {
-        let leftQuestion = kept.question(in: id)
+        let isAsking = isAnswering && awaited == nil
+        let leftQuestion = isAsking ? nil : kept.question(in: id)
         defer { leftQuestion.map(onLeft) }
-        if let task, isAnswering, awaited == nil {
+        if let task, isAsking {
             onLeftWhileAsking(id, task)
         } else {
             task?.cancel()
@@ -360,7 +366,7 @@ final class WitlyAskConversation {
     private func save() {
         guard !isDeleted else { return }
         // Its answer is among the entries, or it was replaced by another question.
-        let answered = isAnswering ? nil : kept.question(in: id)
+        let answered = isAnswering || isUndecided ? nil : kept.question(in: id)
         guard let save = history.save(id: id, roomID: roomID, entries: Self.savedEntries(from: entries)) else { return }
         Task { [weak self, kept, id] in
             let result = await save.value
@@ -372,6 +378,16 @@ final class WitlyAskConversation {
             case .deleted: isDeleted = true
             case .ended: end()
             case .saved, .failed: break
+            }
+        }
+    }
+    
+    private var isUndecided: Bool {
+        entries.contains {
+            if case .problem(.undecided) = $0.content {
+                true
+            } else {
+                false
             }
         }
     }
@@ -399,10 +415,15 @@ final class WitlyAskConversation {
         entries.insert(entry, at: index ?? entries.endIndex)
         isAnswering = true
         save()
-        listen(in: entry.id, question: question) { [weak self, service, roomID, area] in
+        let ids = WitlyAskIDs(conversationID: id)
+        let asked = WitlyKeptQuestion(question: question, conversationID: id, roomID: roomID, questionID: ids.questionID, sentAt: .now)
+        listen(in: entry.id, for: asked) { [weak self, service, kept, area] in
             let rough = await area.current()
             // Nothing was sent yet, so it can still be dropped.
-            return Task.isCancelled || self?.isWaiting(in: entry.id) != true ? nil : service.ask(question, roomID: roomID, history: history, area: rough)
+            guard !Task.isCancelled, self?.isWaiting(in: entry.id) == true else { return nil }
+            // Before it is sent: the app can be closed before the server says that it took it.
+            kept.keep(asked)
+            return service.ask(question, ids: ids, roomID: asked.roomID, history: history, area: rough)
         }
     }
     
@@ -417,7 +438,9 @@ final class WitlyAskConversation {
             return true
         }
         let entry = Entry(content: .progress([]))
+        var before = entries
         if let index = entries.indices.last(where: { isQuestion(entries[$0]) && isOpen($0) }) {
+            before = Array(entries.prefix(index))
             entries[index + 1] = entry
         } else if entries.contains(where: isQuestion) {
             // Saved, but the app was closed before it knew.
@@ -428,8 +451,17 @@ final class WitlyAskConversation {
         }
         isAnswering = true
         awaited = question
-        listen(in: entry.id, question: question.question, waited: .seconds(max(0, Date.now.timeIntervalSince(question.request.askedAt)))) { [service] in
-            service.answer(to: question.request)
+        let history = Self.history(from: before)
+        listen(in: entry.id, for: question, waited: .seconds(max(0, Date.now.timeIntervalSince(question.askedAt)))) { [service] in
+            service.answer(to: question, history: history)
+        }
+    }
+    
+    private func saysItIsSlow(in id: Entry.ID, after delay: Duration) -> Task<Void, Error> {
+        Task { [weak self] in
+            try await Task.sleep(for: max(.zero, delay))
+            guard let self, isWaiting(in: id) else { return }
+            isSlow = true
         }
     }
     
@@ -437,41 +469,44 @@ final class WitlyAskConversation {
         entries.contains { $0.id == id }
     }
     
-    private func listen(in id: Entry.ID, question: String, waited: Duration = .zero,
+    private func listen(in id: Entry.ID, for asked: WitlyKeptQuestion, waited: Duration = .zero,
                         to makeEvents: @escaping () async -> AsyncThrowingStream<WitlyAskEvent, Error>?) {
         isSlow = false
         isUnavailable = false
         isOffline = false
         
-        task = Task { [weak self, kept, onLeft, conversationID = self.id, roomID] in
-            let slowTimer = Task { [weak self] in
-                try await Task.sleep(for: max(.zero, Self.slowAfter - waited))
-                guard let self, isWaiting(in: id) else { return }
-                isSlow = true
-            }
-            defer { slowTimer.cancel() }
+        task = Task { [weak self, kept, onLeft] in
+            let slowTimer = self?.saysItIsSlow(in: id, after: Self.slowAfter - waited)
+            defer { slowTimer?.cancel() }
             
             guard let events = await makeEvents() else { return }
             do {
                 for try await event in events {
                     guard !Task.isCancelled else { return }
-                    if case .taken(let request) = event {
-                        let taken = WitlyKeptQuestion(request: request, question: question, conversationID: conversationID, roomID: roomID)
+                    switch event {
+                    case .taken(let request):
+                        let taken = asked.taken(as: request)
                         kept.keep(taken)
-                        guard let self, isWaiting(in: id) else {
-                            onLeft(taken)
-                            return
-                        }
+                        guard let self, isWaiting(in: id) else { return onLeft(taken) }
                         awaited = taken
-                        continue
+                    case .saved(let error):
+                        guard let self, isWaiting(in: id) else { return kept.remove(asked) }
+                        try await takeSavedAnswer(to: asked, in: id, orElse: error)
+                    case .step, .answer:
+                        await self?.received(event, in: id)
                     }
-                    await self?.received(event, in: id)
                 }
                 guard !Task.isCancelled, self?.isWaiting(in: id) == true else { return }
                 self?.finished(id, error: nil)
             } catch {
-                guard !Task.isCancelled, self?.isWaiting(in: id) == true else { return }
-                self?.finished(id, error: error as? WitlyAskError ?? .failed)
+                guard !Task.isCancelled else { return }
+                let error = error as? WitlyAskError ?? .failed
+                if let self, isWaiting(in: id) {
+                    finished(id, error: error)
+                } else if error != .undecided {
+                    // The user left it before the server had taken it.
+                    kept.remove(asked)
+                }
             }
         }
     }
@@ -479,7 +514,7 @@ final class WitlyAskConversation {
     private func received(_ event: WitlyAskEvent, in id: Entry.ID) async {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch event {
-        case .taken:
+        case .taken, .saved:
             break
         case .step(let step):
             // The stream sends a step again after the connection was lost.
@@ -501,6 +536,28 @@ final class WitlyAskConversation {
         }
     }
     
+    /// The stream is gone, and the server has saved the answer. The rest of the page stays as it is.
+    private func takeSavedAnswer(to asked: WitlyKeptQuestion, in id: Entry.ID, orElse problem: WitlyAskError) async throws {
+        let saved: WitlyAskSavedConversation
+        do {
+            saved = try await history.service.conversation(id: asked.conversationID)
+        } catch where [404, 410].contains((error as? AGChatAPIError)?.status) {
+            throw problem
+        } catch {
+            throw WitlyAskError.undecided
+        }
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        if saved.isEnded {
+            end()
+        }
+        let found = Self.answer(to: asked.question, in: saved.entries, scope: creationScope)
+        guard let first = found.first, case .answer(let answer) = first.content else { throw problem }
+        entries[index].content = first.content
+        entries.insert(contentsOf: found.dropFirst(), at: index + 1)
+        pastEntries.formUnion(found.dropFirst().map(\.id) + [id])
+        AccessibilityNotification.Announcement(answer.textWithoutNumbers).post()
+    }
+    
     private func finished(_ id: Entry.ID, error: WitlyAskError?) {
         isAnswering = false
         isSlow = false
@@ -509,9 +566,11 @@ final class WitlyAskConversation {
         
         if case .progress = entries[index].content {
             entries[index].content = .problem(error ?? .failed)
-            awaited.map(kept.remove)
+            if error != .undecided {
+                kept.question(in: self.id).map(kept.remove)
+            }
             if isEnded || error == .ended {
-                if index > 0, case let .question(question, _) = entries[index - 1].content {
+                if error != .undecided, index > 0, case let .question(question, _) = entries[index - 1].content {
                     refusedQuestion = question
                 }
                 end()

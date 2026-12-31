@@ -50,7 +50,7 @@ nonisolated struct WitlyPreviewAskService: WitlyAskServiceProtocol {
     var events: [WitlyAskEvent] = []
     var error: WitlyAskError?
     
-    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    func ask(_ question: String, ids: WitlyAskIDs, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             events.forEach { continuation.yield($0) }
             continuation.finish(throwing: error)

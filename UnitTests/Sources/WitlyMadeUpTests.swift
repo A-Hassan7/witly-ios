@@ -125,7 +125,7 @@ struct WitlyMadeUpTests {
         for conversation in try await history.conversations(roomID: nil, before: nil).conversations {
             #expect(try await history.conversation(id: conversation.id).entries.count == 2)
         }
-        let stream = WitlyAskService(apiClient: client, streamClient: WitlyAIStreamClient(urlSession: urlSession)).ask("Who tells Jonah?", roomID: nil, history: [], area: nil)
+        let stream = WitlyAskService(apiClient: client, streamClient: WitlyAIStreamClient(urlSession: urlSession)).ask("Who tells Jonah?", ids: .init(conversationID: "c"), roomID: nil, history: [], area: nil)
         var events: [WitlyAskEvent] = []
         for try await event in stream {
             events.append(event)

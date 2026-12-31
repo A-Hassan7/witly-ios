@@ -169,6 +169,19 @@ final class WitlyAskUITests: XCTestCase {
         attach(app, "Answer-After-Closing")
     }
     
+    /// The app was closed before the server said that it took the question, so it has to ask what became of it.
+    func testAnAnswerIsFoundWithoutItsKey() {
+        let app = launch("askNoKey")
+        openPastQuestion(in: app)
+        XCTAssertTrue(text("Thinking", in: app).waitForExistence(timeout: 5))
+        let answer = text("Nobody has told Jonah yet", in: app)
+        XCTAssertFalse(answer.exists)
+        XCTAssertTrue(answer.waitForExistence(timeout: 40))
+        XCTAssertFalse(text("Thinking", in: app).exists)
+        XCTAssertFalse(failure(in: app).exists)
+        attach(app, "Answer-Without-Its-Key")
+    }
+    
     /// Asked six minutes before: the server doesn't have the answer any more.
     func testAnAnswerThatIsGoneIsAFailure() {
         let app = launch("askTooLate")

@@ -79,7 +79,7 @@ private nonisolated struct MadeUpAskService: WitlyAskServiceProtocol {
     let followUpError: WitlyAskError?
     let isEndless: Bool
     
-    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    func ask(_ question: String, ids: WitlyAskIDs, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             if let followUpError, !history.isEmpty {
                 continuation.finish(throwing: followUpError)

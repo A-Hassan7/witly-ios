@@ -365,7 +365,7 @@ struct WitlyAskPage: View {
     private func problem(_ error: WitlyAskError, in id: WitlyAskConversation.Entry.ID) -> some View {
         let isAnimated = conversation.entries.last?.id == id && !conversation.isAnswering
         switch error {
-        case .failed:
+        case .failed, .undecided:
             WitlyQuietState(.none, title: UntranslatedL10n.screenWitlyAskFailedTitle, message: UntranslatedL10n.screenWitlyAskFailedMessage,
                             isAnimated: isAnimated, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
         case .busy:

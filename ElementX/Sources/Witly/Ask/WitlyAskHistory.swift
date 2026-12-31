@@ -222,6 +222,14 @@ extension WitlyAskConversation {
         }
     }
     
+    /// The answer below this question, with what follows from it. Empty if the last time it was asked got none.
+    static func answer(to question: String, in saved: [WitlyAskSavedEntry], scope: WitlyAskScope) -> [Entry] {
+        guard let index = saved.lastIndex(where: { $0.type == "question" && $0.text == question }) else { return [] }
+        let below = saved[(index + 1)...].prefix { $0.type != "question" }
+        guard below.first?.type == "answer" else { return [] }
+        return entries(from: Array(below), scope: scope)
+    }
+    
     /// A question without an answer can be asked again.
     static func entries(from saved: [WitlyAskSavedEntry], scope: WitlyAskScope) -> [Entry] {
         var entries: [Entry] = []

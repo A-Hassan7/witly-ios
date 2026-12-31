@@ -216,8 +216,8 @@ final class WitlyAssistant {
     /// Shows a past conversation in place of this one.
     func open(_ past: WitlyAskPastConversation, in conversation: WitlyAskConversation) async throws {
         guard conversation.id != past.id else { return }
-        // From here on this conversation waits for its answer, if one is still to come.
-        await reader.waitUntilAsked(past.id)
+        // From here on this conversation waits for its answer, if one is still to come. Also when the server hasn't taken the question yet:
+        // sending the same one again is safe.
         reader.stop(past.id)
         if kept.question(in: past.id) != nil {
             await knows.loader.chatsOff.load()
@@ -232,7 +232,6 @@ final class WitlyAssistant {
         }
         // In two places at once, the older version could be saved over the newer one.
         conversations.values.filter { $0.id == past.id }.forEach { $0.startOver() }
-        await reader.waitUntilAsked(past.id)
         reader.stop(past.id)
         conversation.open(id: past.id, roomID: past.roomID, saved: saved)
     }
@@ -358,7 +357,7 @@ extension WitlyAssistant {
     }
     
     private nonisolated struct InertService: WitlyAskServiceProtocol, WitlyAskHistoryServiceProtocol, WitlyCreationServiceProtocol {
-        func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+        func ask(_ question: String, ids: WitlyAskIDs, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
             AsyncThrowingStream { $0.finish(throwing: WitlyAskError.unavailable) }
         }
         
