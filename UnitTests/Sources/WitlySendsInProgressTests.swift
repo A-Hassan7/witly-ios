@@ -306,8 +306,12 @@ final class WitlySendsInProgressTests {
     }
     
     private func makeClientProxy() async throws -> ClientProxy {
-        try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
-                              userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        // The warning of `WitlyLogoutCheck` asks for it. As on a bad connection there is no answer, and nothing else is asked then.
+        let encryption = EncryptionSDKMock(.init())
+        encryption.isLastDeviceThrowableError = ClientSDKMock.MockError.generic
+        client.encryptionReturnValue = encryption
+        return try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                     userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
     }
     
     private func makeNavigator(_ assistant: WitlyAssistant, clientProxy: ClientProxyProtocol,
