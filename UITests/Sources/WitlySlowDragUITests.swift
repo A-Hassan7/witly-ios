@@ -289,6 +289,25 @@ final class WitlySlowDragUITests: XCTestCase {
         }
     }
     
+    /// On an iPhone as small as the SE it takes a pull at the usual size too. It would confirm a device that nobody has compared.
+    func testTheyMatch() {
+        for size in [Size.usual, .largest] {
+            let page = Sheet(screen: "compareEmojis", title: "Compare emojis", size: size, distances: [40, -40, 20, -20])
+            checkSlowDrag(page, from: "They match")
+        }
+    }
+    
+    func testTheyMatchTap() {
+        checkTap(.init(screen: "compareEmojis", title: "Compare emojis"), on: "They match")
+    }
+    
+    /// It opens with the keyboard, right below the button.
+    func testResetIdentity() {
+        let page = Sheet(screen: "encryptionResetPassword", title: "Enter your account password", distances: [20, -20, -40])
+        checkSlowDrag(page, from: "Reset identity")
+        checkTap(page, on: "Reset identity")
+    }
+    
     func testNoteAboutCaptions() {
         let sheet = Sheet(screen: "question-captions", title: "Captions might not be visible")
         checkSlowDrag(sheet, from: "OK")

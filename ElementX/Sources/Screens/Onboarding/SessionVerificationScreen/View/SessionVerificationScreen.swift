@@ -198,7 +198,7 @@ struct SessionVerificationScreen: View {
     }
     
     private var acceptChallengeButton: some View {
-        Button {
+        WitlySteadyButton { // WITLY SEAM (slow scroll): it confirms at once.
             context.send(viewAction: .accept)
         } label: {
             Label {
