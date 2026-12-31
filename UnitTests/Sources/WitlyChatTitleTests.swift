@@ -16,7 +16,7 @@ struct WitlyChatTitleTests {
     }
     
     @Test("A long name gets a second line where the bar has room for one")
-    func longName() {
+    func longNameTakesTwoLines() {
         let oneLine = height(of: longName, in: 1000)
         let narrow = height(of: longName, in: 240)
         if WitlyChatTitle.hasRoomForTwoLines {
