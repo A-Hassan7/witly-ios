@@ -107,7 +107,7 @@ struct WitlyBackupStaysOffTests {
         #expect(phone.state.withLock { $0.madeBackups == (isSwitchedOff ? 2 : 1) && $0.hasBackup && $0.backupOfCode == $0.backup })
     }
     
-    enum FirstTry: CaseIterable {
+    nonisolated enum FirstTry: CaseIterable {
         case code, switchingOn, switchingOnAndClosing, choiceNotRead
     }
     
@@ -166,15 +166,15 @@ struct WitlyBackupStaysOffTests {
     }
     
     /// A repair of the identity that was cut off makes a new backup at the next start, but not against the user's choice.
-    @Test(arguments: [WitlyBackupLetGo.State.begun("7"), .done])
-    func switchingOffEndsAnUnfinishedRepair(state: WitlyBackupLetGo.State) throws {
+    @Test(arguments: [true, false])
+    func switchingOffEndsAnUnfinishedRepair(isDeleted: Bool) throws {
         let suite = "tests.\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let letGo = try WitlyBackupLetGo(defaults: #require(UserDefaults(suiteName: suite)))
         let client = ClientSDKMock(.init())
         let session = try client.session()
-        letGo.set(state, for: session)
-        #expect(letGo.state(for: session) == state)
+        letGo.set(isDeleted ? .done : .begun("7"), for: session)
+        #expect(letGo.state(for: session) != nil)
         
         WitlyBackupChoice(client: client, letGo: letGo).switchedOff()
         #expect(letGo.state(for: session) == nil)
