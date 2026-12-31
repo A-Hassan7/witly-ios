@@ -54,7 +54,7 @@ final class WitlyInboxesOnScreen {
     
     private func look() {
         inboxes = inboxes.filter { $0.value.place != nil }
-        let isShownNow = inboxes.values.contains { !isOffline || $0.appeared.duration(to: .now) < pause || $0.place?.isSeen == true }
+        let isShownNow = inboxes.values.contains { !isOffline || $0.place?.isSeen == true || $0.appeared.duration(to: .now) < pause && $0.place?.isCovered == false }
         if isShownNow != isShown.value {
             isShown.send(isShownNow)
         }
@@ -77,10 +77,13 @@ final class WitlyInboxesOnScreen {
 /// Where an inbox, or the name of an open chat, is in the window.
 final class WitlyInboxPlace {
     weak var view: UIView?
+    /// Something in the page of the chat itself. After another page has opened over the chat, iOS can keep the name in the top bar's
+    /// views, as if it could still be seen.
+    weak var page: UIView?
     private let noticesPages: Bool
     private let isUnderCall: @MainActor () -> Bool
     
-    /// - Parameter noticesPages: whether a sheet or a page over it counts. The inbox knows that itself.
+    /// - Parameter noticesPages: whether a sheet or a page over it counts, for which `page` has to be set. The inbox knows that itself.
     init(noticesPages: Bool = false, isUnderCall: @escaping @MainActor () -> Bool = { WitlyNoSignal.isUnderCall() }) {
         self.noticesPages = noticesPages
         self.isUnderCall = isUnderCall
@@ -88,7 +91,7 @@ final class WitlyInboxPlace {
     
     /// Whether at least half of its width is on the screen, and nothing lies over it.
     var isSeen: Bool {
-        guard let view, let window = view.window, !isUnderCall(), !noticesPages || !isUnderPage else { return false }
+        guard let view, let window = view.window, !isCovered, !noticesPages || page?.window === window else { return false }
         var seen = view.convert(view.bounds, to: window)
         let width = seen.width
         var next: UIView? = view
@@ -102,6 +105,24 @@ final class WitlyInboxPlace {
             next = current.superview
         }
         return !seen.isEmpty && seen.width >= width / 2
+    }
+    
+    /// Whether something is known to lie over it. While it only moves in this is false, although it can't be seen yet.
+    var isCovered: Bool {
+        isUnderCall() || noticesPages && (isUnderNextPage || isUnderPage)
+    }
+    
+    /// Another page was opened from the chat, such as chat info. True from the moment on in which it starts to slide in.
+    private var isUnderNextPage: Bool {
+        var next: UIResponder? = page
+        while let current = next {
+            if let controller = current as? UIViewController, let pages = (controller.parent as? UINavigationController)?.viewControllers,
+               pages.contains(controller), pages.last !== controller {
+                return true
+            }
+            next = current.next
+        }
+        return false
     }
     
     /// A sheet of half the height leaves the name of a chat free.
@@ -125,6 +146,21 @@ final class WitlyInboxPlace {
             found += pages(over: page)
         }
         return found
+    }
+}
+
+/// Goes behind the page of an open chat.
+struct WitlyChatPageView: UIViewRepresentable {
+    let place: WitlyInboxPlace
+    
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    
+    func updateUIView(_ uiView: UIView, context: Context) {
+        place.page = uiView
     }
 }
 

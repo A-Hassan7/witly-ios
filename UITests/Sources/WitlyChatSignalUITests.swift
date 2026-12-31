@@ -56,9 +56,10 @@ final class WitlyChatSignalUITests: XCTestCase {
         XCTAssertTrue(becomesTrue(within: 15) { title.label.hasSuffix("WhatsApp, No signal") }, title.label)
         let message = app.staticTexts["Offline"].firstMatch
         XCTAssertTrue(message.waitForNonExistence(timeout: 5))
-        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Tickets.pdf")).firstMatch
+        // Element calls every file "File", without its name. This is the user's own, which stands at the right.
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Sam, File")).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 10))
-        file.tap()
+        file.coordinate(withNormalizedOffset: .init(dx: 1, dy: 0.5)).withOffset(.init(dx: -90, dy: 0)).tap()
         XCTAssertTrue(app.buttons["Info"].waitForExistence(timeout: 10))
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         attach(app, "Signal-File")

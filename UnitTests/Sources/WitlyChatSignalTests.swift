@@ -241,6 +241,44 @@ struct WitlyChatSignalTests {
         withExtendedLifetime(cancellable) { }
     }
     
+    @Test("A page that opens from the chat lies over the name, also if iOS keeps the name in the bar or puts it there again")
+    func nextPage() async throws {
+        let chat = Followed(server: .unreachable)
+        let bar = try Bar(place: chat.connection.place, places: chat.places)
+        let page = UIViewController()
+        let pages = UINavigationController(rootViewController: page)
+        bar.root.addChild(pages)
+        pages.view.frame = bar.root.view.bounds
+        bar.root.view.insertSubview(pages.view, at: 0)
+        pages.didMove(toParent: bar.root)
+        chat.connection.place.page = page.view
+        pages.view.layoutIfNeeded()
+        try await waitUntil { chat.connection.place.isSeen }
+        try await settle()
+        #expect(chat.places.isShown.value)
+        
+        pages.pushViewController(UIViewController(), animated: false)
+        #expect(!chat.connection.place.isSeen)
+        try await waitUntil { !chat.places.isShown.value }
+        let superview = try #require(bar.view.superview)
+        bar.view.removeFromSuperview()
+        superview.addSubview(bar.view)
+        #expect(!chat.places.isShown.value)
+        
+        pages.popViewController(animated: false)
+        try await waitUntil { chat.connection.place.isSeen && chat.places.isShown.value }
+    }
+    
+    @Test("A name that iOS keeps in the bar after the chat is gone doesn't count")
+    func chatIsGone() throws {
+        let place = chatPlace()
+        let bar = try Bar(place: place)
+        #expect(place.isSeen)
+        place.page = nil
+        #expect(!place.isSeen)
+        withExtendedLifetime(bar) { }
+    }
+    
     @Test("A photo that is open in full lies over the name, although something deep inside the chat presents it")
     func photoOverTheName() async throws {
         let chat = Followed(network: .unreachable)
@@ -284,6 +322,7 @@ struct WitlyChatSignalTests {
         let bar = try Bar(place: old)
         #expect(old.isSeen)
         let new = chatPlace()
+        new.page = bar.root.view
         bar.view.place = new
         #expect(!old.isSeen)
         #expect(new.isSeen)
@@ -342,6 +381,7 @@ struct WitlyChatSignalTests {
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             window = UIWindow(windowScene: scene)
             view = .init(place: place, places: places)
+            place.page = root.view
             window.rootViewController = root
             window.isHidden = false
             let bar = UINavigationBar(frame: CGRect(x: 0, y: 100, width: window.bounds.width, height: 54))
