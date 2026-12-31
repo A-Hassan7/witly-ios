@@ -267,7 +267,7 @@ nonisolated enum WitlyTokens {
         static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70
         /// The pill about what is being made goes from the button Make up to its place (`WitlyPillTravel`).
-        static let pillTravels = (curve: CAMediaTimingFunction(controlPoints: 0.45, 0, 0.15, 1), duration: 0.45)
+        static var pillTravels: (curve: CAMediaTimingFunction, duration: TimeInterval) { (.init(controlPoints: 0.45, 0, 0.15, 1), 0.45) }
         /// It has this much of its size at the button, and all of it after `pillGrows`.
         static let pillStartsAt: CGFloat = 0.6
         static let pillGrows: TimeInterval = 0.2
