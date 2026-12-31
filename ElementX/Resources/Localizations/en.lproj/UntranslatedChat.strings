@@ -156,6 +156,8 @@
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
 "screen_witly_chat_not_sent" = "Not sent";
+/* Only spoken by VoiceOver, after "No signal" or "Server unreachable". */
+"screen_witly_chat_back_online" = "Back online";
 
 /* The people of a group. */
 "screen_witly_people_search" = "Search people";
