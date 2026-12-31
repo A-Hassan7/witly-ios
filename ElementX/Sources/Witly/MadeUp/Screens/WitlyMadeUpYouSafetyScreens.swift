@@ -459,6 +459,28 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The app with You open. Log out on its page Account looks for unsent messages for as long as it ever does, and then asks.
+final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "logOut"
+    }
+    
+    override var route: AppRoute? {
+        .settings
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.isOnlyDeviceLeftReturnValue = .success(false)
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init())
+        clientProxy.witlyUnsentMessageCountClosure = {
+            try? await Task.sleep(for: .seconds(8))
+            return 0
+        }
+        return clientProxy
+    }
+}
+
 class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
     override class var name: String {
         "devices"
