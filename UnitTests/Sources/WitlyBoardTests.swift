@@ -873,6 +873,10 @@ private final nonisolated class RulesService: WitlyContextServiceProtocol {
         stored.withLock { $0.text = note.text }
     }
     
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        nil
+    }
+    
     func brief(roomID: String) async throws -> WitlyContextSections {
         .init()
     }

@@ -114,7 +114,7 @@ struct WitlyKnowsEntry: Identifiable, Equatable {
 }
 
 struct WitlyKnowsOverview: Equatable {
-    /// Whether the user's own card has anything on it.
+    /// Whether the user's own card has anything on it. Only looked up when there are no `entries`.
     var knowsYou = false
     /// Only chats with something to show, and those that couldn't be loaded, the most recent first.
     var entries: [WitlyKnowsEntry] = []
