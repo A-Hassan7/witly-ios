@@ -199,6 +199,8 @@ struct WitlyChatInfoTests {
         #expect(question.message == "You’ll still be in the group on WhatsApp. It comes back here when something new happens in it.")
         #expect(question.confirmTitle == "Remove")
         #expect(UntranslatedL10n.screenWitlyChatInfoRemoveAction == "Remove from Chats")
+        #expect(state.witlyLeavingText(.whatsapp, isNewChatInfo: true) == "Removing group")
+        #expect(state.witlyLeavingText(.whatsapp, isNewChatInfo: false) == "Leaving chat")
     }
     
     @Test("All other groups and every chat between two keep their words")
@@ -206,16 +208,43 @@ struct WitlyChatInfoTests {
         let group = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
         for platform in WitlyPlatformIdentity.allCases where platform != .whatsapp {
             #expect(group.witlyAppKeepingGroup(platform) == nil)
+            #expect(group.witlyLeavingText(platform, isNewChatInfo: true) == "Leaving chat")
         }
         let chat = WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState
         for platform in WitlyPlatformIdentity.allCases {
             #expect(chat.witlyAppKeepingGroup(platform) == nil)
+            #expect(chat.witlyLeavingText(platform, isNewChatInfo: true) == "Leaving chat")
         }
         for isDM in [true, false] {
             let item = LeaveRoomAlertItem(roomID: flat.id, isDM: isDM, state: .private)
             let question = WitlyLeaveQuestion(item, appName: nil)
             #expect([question.title, question.message, question.confirmTitle] == [item.title, item.subtitle, L10n.actionLeave])
         }
+    }
+    
+    @Test("The report page removes every chat from WhatsApp from Chats, and leaves all others", arguments: WitlyPlatformIdentity.allCases)
+    func reportPageSwitch(platform: WitlyPlatformIdentity) {
+        for chat in [priya, flat] {
+            let clientProxy = ClientProxyMock(.init())
+            clientProxy.roomSummaryForIdentifierClosure = { _ in
+                var summary = chat.summary
+                summary.platform = platform
+                return summary
+            }
+            #expect(WitlyReportWords.isRemoval(roomID: chat.id, clientProxy: clientProxy) == (platform == .whatsapp))
+        }
+    }
+    
+    @Test
+    func wordsOfTheReportPageSwitch() {
+        #expect(WitlyReportWords.leave(isRemoval: true) == "Remove from Chats")
+        #expect(UntranslatedL10n.screenWitlyChatReportRemoveNote == "It comes back when something new happens in it.")
+        #expect(WitlyReportWords.leave(isRemoval: false) == "Leave chat")
+        
+        // A chat that the app doesn't know is not said to come back.
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomSummaryForIdentifierClosure = { _ in nil }
+        #expect(!WitlyReportWords.isRemoval(roomID: flat.id, clientProxy: clientProxy))
     }
     
     @Test

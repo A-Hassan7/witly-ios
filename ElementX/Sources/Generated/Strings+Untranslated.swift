@@ -298,6 +298,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Remove this group from Chats?
     internal static var screenWitlyChatInfoRemoveTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_title") }
+    /// Removing group
+    internal static var screenWitlyChatInfoRemovingIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_removing_indicator") }
     /// Report chat
     internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_report_action") }
     /// Goes to your private server. It might not get read.
@@ -412,6 +414,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReportLeaveFailedTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_leave_failed_title") }
     /// Report
     internal static var screenWitlyChatReportMessageTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_message_title") }
+    /// It comes back when something new happens in it.
+    internal static var screenWitlyChatReportRemoveNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_remove_note") }
     /// Send report
     internal static var screenWitlyChatReportSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_send") }
     /// Report

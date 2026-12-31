@@ -204,12 +204,19 @@ final class WitlyChatInfoModel {
 /// there, and the bridge brings them back with the next message or reaction. The words for it stay with what was tried with a real
 /// account. All other chats keep "Leave chat" and Element's question.
 enum WitlyChatRemoval {
-    /// To add Instagram or Slack, put it here.
+    /// To add groups from Instagram or Slack, put the app here.
     private static let groups: Set<WitlyPlatformIdentity> = [.whatsapp]
+    /// To add chats between two, put their app here. Only the page that reports a chat has words for them: the question in chat info
+    /// speaks of a group.
+    private static let chatsBetweenTwo: Set<WitlyPlatformIdentity> = [.whatsapp]
+    
+    static func isOnlyFromChats(_ platform: WitlyPlatformIdentity, isGroup: Bool) -> Bool {
+        (isGroup ? groups : chatsBetweenTwo).contains(platform)
+    }
     
     /// The app in which the user stays in the group. Nil for a group that keeps "Leave chat".
     static func appKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
-        groups.contains(platform) ? platform.displayName : nil
+        isOnlyFromChats(platform, isGroup: true) ? platform.displayName : nil
     }
 }
 
@@ -245,6 +252,11 @@ extension RoomDetailsScreenViewState {
     /// that began between two and has more people now.
     func witlyAppKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
         witlyIsGroup && !isDirect ? WitlyChatRemoval.appKeepingGroup(platform) : nil
+    }
+    
+    /// What the app says while the user leaves the chat. Today's chat info says "Leave chat" for every chat, and so this too.
+    func witlyLeavingText(_ platform: WitlyPlatformIdentity, isNewChatInfo: Bool = WitlyRedesign.showsChatInfo) -> String {
+        isNewChatInfo && witlyAppKeepingGroup(platform) != nil ? UntranslatedL10n.screenWitlyChatInfoRemovingIndicator : UntranslatedL10n.screenWitlyChatInfoLeavingIndicator
     }
     
     /// What the tile "Notifications" says.

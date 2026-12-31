@@ -504,6 +504,9 @@ struct WitlyOwnDevicesTests {
                 #expect(alert.secondaryButton?.title == L10n.actionCancel)
                 #expect(alert.secondaryButton?.role == .cancel)
                 #expect(alert.verticalButtons?.map(\.title) == (warning == nil ? nil : [L10n.commonSettings]))
+                // Only "Log out" is red.
+                #expect(alert.primaryButton.role == .destructive)
+                #expect(alert.verticalButtons?.allSatisfy { $0.role == nil } ?? true)
                 if unsent == 0 {
                     #expect(alert.message == warning ?? UntranslatedL10n.screenWitlyLogoutConfirmMessage)
                     #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyAccountLogoutTitle)

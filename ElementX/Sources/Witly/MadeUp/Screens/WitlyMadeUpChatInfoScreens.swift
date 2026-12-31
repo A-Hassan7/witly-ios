@@ -256,7 +256,7 @@ class WitlyMadeUpChatInfoAppScreen: WitlyMadeUpAppScreen {
 }
 
 /// The same for a group that the user may change.
-final class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
+class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
     override class var name: String {
         "chatInfoGroupApp"
     }
@@ -271,6 +271,50 @@ final class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
             WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.infoRoomProxy(isAdmin: $0.isGroup, hasPins: true)) }
         }
         return clientProxy
+    }
+}
+
+/// The same, where leaving the group never ends, so that what the app says meanwhile stays.
+final class WitlyMadeUpChatInfoGroupLeavingScreen: WitlyMadeUpChatInfoGroupAppScreen {
+    override class var name: String {
+        "chatInfoGroupLeaving"
+    }
+    
+    override var showsIndicators: Bool {
+        true
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.roomForIdentifierClosure = { id in
+            guard let chat = WitlyMadeUp.chats.first(where: { $0.id == id }) else { return nil }
+            let roomProxy = chat.infoRoomProxy(hasPins: true)
+            roomProxy.leaveRoomClosure = {
+                try? await Task.sleep(for: .seconds(3600))
+                return .success(())
+            }
+            return .joined(roomProxy)
+        }
+        return clientProxy
+    }
+}
+
+// MARK: - Reporting a chat
+
+/// Element's page that reports a chat, here a group from WhatsApp.
+final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
+    private let viewModel = ReportRoomScreenViewModel(roomProxy: WitlyMadeUp.chats[1].infoRoomProxy(), userIndicatorController: UserIndicatorControllerMock())
+    
+    override class var name: String {
+        "reportChat"
+    }
+    
+    override var view: AnyView {
+        let chat = WitlyMadeUp.chats[1]
+        return AnyView(ElementNavigationStack { [viewModel] in
+            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.platform),
+                             witlyIsRemoval: WitlyChatRemoval.isOnlyFromChats(chat.platform, isGroup: chat.isGroup))
+        })
     }
 }
 
