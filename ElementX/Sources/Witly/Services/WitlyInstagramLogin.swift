@@ -80,8 +80,10 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
     case verificationRequiredInInstagram
     case rateLimited
     case accountSuspended
-    /// The login session or an approval request expired or was denied, or the login has moved on without us.
+    /// The login session expired, or the login has moved on without us.
     case expired
+    /// The login ended while Instagram waited for the user's approval: it was refused, or it took too long.
+    case notApproved
     /// The bridge rejected the request (typically a wrong username, password or code).
     case rejected
     /// A step this app can't render (e.g. a choice list) or a browser step with an untrusted URL.
@@ -90,8 +92,9 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
     case stepFailed
     case failed
     
-    /// Maps a backend error (`code` is the bridge's errcode, see docs/mobile-integration.md).
-    static func classify(_ error: Error) -> WitlyInstagramLoginError {
+    /// Maps a backend error (`code` is the bridge's errcode, see docs/mobile-integration.md). Some mean something else
+    /// while the login waits for the user's approval.
+    static func classify(_ error: Error, isAwaitingApproval: Bool = false) -> WitlyInstagramLoginError {
         if let error = error as? WitlyInstagramLoginError {
             return error
         }
@@ -99,6 +102,9 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
             return .failed
         }
         switch api.code {
+        // The bridge has no code of its own for a refused approval. In its web login this one stands for that, too.
+        case "FI.MAU.META_UNSUPPORTED_WEB_CHECKPOINT" where isAwaitingApproval:
+            return .notApproved
         case "FI.MAU.META_CHECKPOINT_ERROR", "FI.MAU.META_CHALLENGE_ERROR",
              "FI.MAU.META_CONSENT_ERROR",
              "FI.MAU.META_GOOGLE_RECAPTCHA", "FI.MAU.META_ACCOUNT_RECOVERY_REQUIRED",
@@ -112,7 +118,9 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
             return .rateLimited
         case "FI.MAU.META_ACCOUNT_SUSPENDED", "FI.MAU.META_ACCOUNT_PENDING_DELETION":
             return .accountSuspended
-        case "FI.MAU.META_AFAD_STOPPED", "M_NOT_FOUND", "M_BAD_STATE",
+        case "FI.MAU.META_AFAD_STOPPED":
+            return .notApproved
+        case "M_NOT_FOUND", "M_BAD_STATE",
              "FI.MAU.BRIDGE.LOGIN_TIMED_OUT", "FI.MAU.BRIDGE.LOGIN_CANCELLED", "FI.MAU.BRIDGE.LOGIN_LOST":
             return .expired
         case "FI.MAU.META_CAA_FAILED", "FI.MAU.META_CAA_CLIENT_HTTP_FAILED",
@@ -122,7 +130,9 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
              "FI.MAU.META_TOKEN_EXCHANGE_FAILED", "FI.MAU.META_INBOX_LOAD_FAILED":
             return .stepFailed
         default:
-            return api.status == 400 ? .rejected : .failed
+            guard api.status == 400 else { return .failed }
+            // The username and password were right, or Instagram wouldn't have asked for an approval.
+            return isAwaitingApproval ? .notApproved : .rejected
         }
     }
 }

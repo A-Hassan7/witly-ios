@@ -314,20 +314,24 @@ struct WitlyOnboardingConnectScreen: View {
         FullscreenDialog {
             VStack(spacing: 16) {
                 BigIcon(icon: \.chatSolid)
-                Text("Check your phone for a WhatsApp alert")
+                // After an error there is no code any more, so nothing asks for one.
+                Text(context.viewState.errorMessage == nil ? "Check your phone for a WhatsApp alert" : UntranslatedL10n.screenWitlyConnectFailedTitle)
                     .font(.compound.headingMDBold)
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
-                Text("Open WhatsApp → Linked devices → Link a device, then enter this code.")
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
+                if context.viewState.errorMessage == nil {
+                    Text(UntranslatedL10n.screenWitlyConnectWhatsappCodeMessage)
+                        .font(.compound.bodyMD)
+                        .foregroundColor(.compound.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
                 
                 if let errorMessage = context.viewState.errorMessage {
                     Text(errorMessage)
                         .font(.compound.bodySM)
                         .foregroundColor(.compound.textCriticalPrimary)
                         .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("witlyWhatsAppErrorMessage")
                 } else if let code = context.viewState.pairingCode {
                     WitlyWhatsAppPairingCodeButton(code: code)
                         .id(code)

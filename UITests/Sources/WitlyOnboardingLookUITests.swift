@@ -82,6 +82,39 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    /// Why the login ended stands above "Log in", and nothing asks for a password that was right.
+    func testInstagramsApprovalEnds() {
+        let texts = ["instagramRefused": "Instagram didn’t let this login through. Please log in again.",
+                     "instagramServerAway": "Witly couldn’t finish the login. Check your internet connection and try again in a moment."]
+        for (page, text) in texts {
+            let app = open("connect", ["WITLY_CONNECT": page])
+            let error = app.staticTexts["witlyInstagramErrorMessage"].firstMatch
+            XCTAssertTrue(error.waitForExistence(timeout: 20))
+            XCTAssertEqual(error.label, text)
+            attach(app, page)
+        }
+    }
+    
+    /// Once the login has ended there is no code, so the page doesn't ask for one.
+    func testWhatsAppsCodeGoesWithAnError() {
+        let sentence = "Open WhatsApp → Linked devices → Link a device, then enter this code."
+        var app = open("connect", ["WITLY_CONNECT": "whatsAppCode"])
+        XCTAssertTrue(app.buttons["witlyCopyWhatsAppPairingCode"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts[sentence].exists)
+        attach(app, "WhatsApp-Code")
+        
+        app = open("connect", ["WITLY_CONNECT": "whatsAppServerAway"])
+        let error = app.staticTexts["witlyWhatsAppErrorMessage"].firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 20))
+        XCTAssertEqual(error.label, "Witly couldn’t finish the login. Check your internet connection and try again in a moment.")
+        XCTAssertTrue(app.staticTexts["That didn’t work"].exists)
+        XCTAssertFalse(app.staticTexts[sentence].exists)
+        XCTAssertFalse(app.staticTexts["Check your phone for a WhatsApp alert"].exists)
+        XCTAssertFalse(app.buttons["witlyCopyWhatsAppPairingCode"].exists)
+        XCTAssertTrue(app.buttons["Start over"].firstMatch.isHittable)
+        attach(app, "WhatsApp-Error")
+    }
+    
     // MARK: - Private
     
     private func inBothAppearances(_ check: (String) -> Void) {
