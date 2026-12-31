@@ -77,6 +77,19 @@ struct RoomEventStringBuilderTests {
         #expect(directBuilder.buildAttributedString(for: lookalike)?.string == "Note: bring snacks")
     }
     
+    @Test("The preview in the inbox leaves out what the chat doesn't show")
+    func hiddenEvents() {
+        let bob = TimelineItemSender(id: "@bob:matrix.org", displayName: "Bob")
+        let alice = TimelineItemSender(id: ownUserID, displayName: "Alice")
+        func membership(_ change: MembershipChange, of sender: TimelineItemSender) -> TimelineItemContent {
+            .roomMembership(userId: sender.id, userDisplayName: sender.displayName, change: change, reason: nil)
+        }
+        
+        #expect(stringBuilder.buildAttributedString(for: membership(.joined, of: alice), sender: alice, isOutgoing: true) == nil)
+        #expect(stringBuilder.buildAttributedString(for: .state(stateKey: "", content: .roomCreate(federate: true)), sender: bob, isOutgoing: false) == nil)
+        #expect(stringBuilder.buildAttributedString(for: membership(.left, of: bob), sender: bob, isOutgoing: false) != nil)
+    }
+    
     // MARK: - Helpers
     
     private enum MockMessageType { case textMessage, emote }

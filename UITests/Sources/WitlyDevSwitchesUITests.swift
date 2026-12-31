@@ -172,8 +172,9 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         XCTAssertTrue((on ? onButton : offButton).waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.switches["witly-dev-app"].firstMatch.value as? String, on ? "1" : "0")
         XCTAssertEqual(app.switches["witly-dev-plus"].firstMatch.value as? String, on ? "1" : "0")
-        XCTAssertEqual(app.switches["witly-dev-chat-info"].firstMatch.value as? String, "0")
         attach(app, on ? "Everything-On" : "Everything-Off")
+        XCTAssertEqual(scroll(to: app.switches["witly-dev-chat-info"].firstMatch, in: app).value as? String, on ? "1" : "0")
+        XCTAssertEqual(scroll(to: app.switches["witly-dev-chat-readers"].firstMatch, in: app).value as? String, "0", "Its texts aren't approved.")
         
         if thenResets {
             tap(scroll(to: app.buttons["witly-dev-reset"].firstMatch, in: app))
