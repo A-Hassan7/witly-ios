@@ -562,16 +562,19 @@ The pages behind the rows of a group's chat info: People, a person, roles and pe
 
 | Hidden | Always shown | Shown until the owner decides (`OpenRow`) |
 |---|---|---|
-| The bridge's bot: it arrives, invites somebody, or sets the chat's name, picture or description | Somebody is removed, banned or let back in | Encryption was switched on |
+| The bridge's bot: it arrives, leaves by itself, invites somebody, or sets the chat's name, picture or description | Somebody is removed, banned or let back in | Encryption was switched on |
 | The chat was created | An invitation is turned down or taken back; somebody asks to join | Somebody joins or is added |
 | The user's own arrival or invitation | A person changes the group's name, picture or description | Somebody leaves by themselves |
-| New names and pictures of people | The bot itself leaves or is removed | |
-| A state event that can't be read ("Unsupported event") | | |
+| New names and pictures of people | Somebody removes the bot | |
+| A state event that can't be read ("Unsupported event") | One about who is in the chat, as somebody may have been removed | |
 | In a chat with one person from another app: that this person joined | | |
 
 - **To hide one of the open rows,** add it to the default of `alsoHidden`. Pins and other things that Element leaves out itself are in `JoinedRoomProxy.excludedEventsFilter`.
 - **Only a bot on the user's own server counts as theirs.** Anybody can be `@whatsappbot` on another server, and must not join a group unseen.
 - **A day whose rows are all hidden has no line,** and the line for new messages goes when nothing comes after it (`withoutEmptyDays`).
+- **Nothing may wait for a row.** A page of older messages can hold only hidden rows, and the SDK sends no paging state for pages it has in memory. So the list checks after every page whether it needs another (`witlyPageLoadedPublisher`).
+- **When the newest event that was read is hidden,** the closest one with a row stands for it (`shownEventID`). Otherwise "jump to unread" shows in a chat that is read.
+- **After "You were removed", coming back has no row,** as the user's own arrival is hidden whatever came before.
 - **The text for the AI has no such rows at all,** hidden or not: `WitlyRoomTimelineWatcher.recentContext` takes only messages. Before, "Tess left the room" went along as if Tess had written it.
 - The made-up screens are `chat-events` and, without the rule, `chat-events-before`.
 

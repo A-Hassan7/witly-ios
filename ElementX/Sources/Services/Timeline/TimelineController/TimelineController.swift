@@ -140,7 +140,7 @@ class TimelineController: TimelineControllerProtocol {
     }
     
     var fullyReadEventID: String? {
-        activeTimeline.fullyReadEventID
+        witlyShownEventID(at: activeTimeline.fullyReadEventID) // WITLY SEAM (hidden rows)
     }
     
     func processItemAppearance(_ itemID: TimelineItemIdentifier) async {
@@ -459,7 +459,7 @@ class TimelineController: TimelineControllerProtocol {
             .prepend(activeTimeline.fullyReadEventID)
             .removeDuplicates()
             .sink { [weak self] eventID in
-                self?.callbacks.send(.fullyReadEventID(eventID))
+                self?.witlySendFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
             }
         
         isSwitchingTimelines = true
@@ -482,6 +482,20 @@ class TimelineController: TimelineControllerProtocol {
                 await self?.updateTimelineItems(itemProxies: items, paginationState: paginationState)
             }
         }.asCancellable()
+    }
+    
+    /// WITLY SEAM (hidden rows): what the last `fullyReadEventID` callback said.
+    private var witlySentFullyReadEventID: String?
+    
+    private func witlySendFullyReadEventID(_ eventID: String?) {
+        witlySentFullyReadEventID = witlyShownEventID(at: eventID)
+        callbacks.send(.fullyReadEventID(witlySentFullyReadEventID))
+    }
+    
+    private func witlyShownEventID(at eventID: String?) -> String? {
+        guard let eventID else { return nil }
+        return WitlyTimelineRules(ownUserID: roomProxy.ownUserID)
+            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM)
     }
     
     private func updateTimelineItems(itemProxies: [TimelineItemProxy], paginationState: TimelinePaginationState) async {
@@ -547,6 +561,10 @@ class TimelineController: TimelineControllerProtocol {
         timelineItems = newTimelineItems
         
         callbacks.send(.updatedTimelineItems(timelineItems: newTimelineItems, isSwitchingTimelines: isNewTimeline))
+        // WITLY SEAM (hidden rows): the event may only be known to be hidden now that it has loaded.
+        if witlySentFullyReadEventID != fullyReadEventID {
+            witlySendFullyReadEventID(activeTimeline.fullyReadEventID)
+        }
         self.paginationState = paginationState
     }
     

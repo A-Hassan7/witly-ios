@@ -32,12 +32,21 @@ nonisolated struct WitlyTimelineRules {
             hides(change, of: memberID, from: senderID, isDM: isDM)
         case .profileChange:
             true
-        case .failedToParseState:
-            // Its row only says "Unsupported event".
-            true
+        case .failedToParseState(let eventType, _, _):
+            // Its row only says "Unsupported event". Somebody may have been removed, so that one stays.
+            eventType != "m.room.member"
         case .msgLike, .failedToParseMessageLike, .callInvite, .rtcNotification:
             false
         }
+    }
+    
+    /// The closest event with a row, at or before the given one. The given one when it hasn't loaded, nil when none before it has a row.
+    func shownEventID(at eventID: String, in itemProxies: [TimelineItemProxy], isDM: Bool) -> String? {
+        let events = itemProxies.compactMap { itemProxy -> EventTimelineItemProxy? in
+            if case .event(let event) = itemProxy { event } else { nil }
+        }
+        guard let index = events.lastIndex(where: { $0.id.eventID == eventID }) else { return eventID }
+        return events[...index].last { $0.id.eventID != nil && !hides($0.content, from: $0.sender.id, isDM: isDM) }?.id.eventID
     }
     
     /// Leaves out a day without a row, and the line for new messages when nothing comes after it.
@@ -89,7 +98,7 @@ nonisolated struct WitlyTimelineRules {
                 || isDM && isOnOwnServer(memberID) && WitlyBridgeIdentity.isBridgeGhost(userID: memberID)
                 || alsoHidden.contains(.personJoins)
         case .left:
-            alsoHidden.contains(.personLeaves)
+            isOwnBridgeBot(memberID) || alsoHidden.contains(.personLeaves)
         default:
             false
         }

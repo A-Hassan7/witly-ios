@@ -52,6 +52,14 @@ struct WitlyTimelineRulesTests {
             #expect(rules.hides(.profileChange(displayName: nil, prevDisplayName: nil, avatarUrl: "mxc://a/b", prevAvatarUrl: nil), from: sender))
         }
         #expect(rules.hides(.failedToParseState(eventType: "m.bridge", stateKey: "", error: ""), from: bot))
+        #expect(!rules.hides(.failedToParseState(eventType: "m.room.member", stateKey: tess, error: ""), from: bot), "Tess may have been removed")
+    }
+    
+    @Test("The bot's own leaving is hidden, but not that somebody removed it")
+    func botLeaves() {
+        #expect(rules.hides(membership(.left, of: bot), from: bot))
+        #expect(!rules.hides(membership(.kicked, of: bot), from: me))
+        #expect(!rules.hides(membership(.left, of: "@whatsappbot:elsewhere.com"), from: "@whatsappbot:elsewhere.com"))
     }
     
     @Test("Somebody who leaves or is removed stays visible, whoever did it and in every chat")
@@ -59,7 +67,7 @@ struct WitlyTimelineRulesTests {
         let changes: [MembershipChange] = [.left, .kicked, .banned, .kickedAndBanned, .unbanned, .invitationRejected, .invitationRevoked,
                                            .knocked, .knockAccepted, .knockRetracted, .knockDenied]
         for change in changes {
-            for member in [tess, me, bot] {
+            for member in [tess, me] {
                 for sender in [tess, me, bot] {
                     #expect(!rules.hides(membership(change, of: member), from: sender), "\(change) of \(member) by \(sender)")
                     #expect(!rules.hides(membership(change, of: member), from: sender, isDM: true), "\(change) of \(member) by \(sender)")
@@ -130,7 +138,23 @@ struct WitlyTimelineRulesTests {
         #expect(ids(after: []).isEmpty)
     }
     
+    @Test("The closest event with a row, at or before one that may be hidden",
+          arguments: [("$name", "$left"), ("$left", "$left"), ("$created", nil), ("$older", "$older")] as [(String, String?)])
+    func closestShownEvent(eventID: String, shownEventID: String?) {
+        let newName = TimelineItemContent.profileChange(displayName: "T", prevDisplayName: "Tess", avatarUrl: nil, prevAvatarUrl: nil)
+        let itemProxies = [event("$created", .state(stateKey: "", content: .roomCreate(federate: true))),
+                           event("$left", membership(.left, of: tess)),
+                           .virtual(.dateDivider(ts: 0), uniqueID: .init("day")),
+                           event("$name", newName),
+                           event("$last", membership(.left, of: jonah))]
+        #expect(rules.shownEventID(at: eventID, in: itemProxies, isDM: false) == shownEventID)
+    }
+    
     // MARK: - Helpers
+    
+    private func event(_ id: String, _ content: TimelineItemContent) -> TimelineItemProxy {
+        .event(EventTimelineItemProxy(item: .init(configuration: .init(eventID: id, sender: tess, content: content)), uniqueID: .init(id)))
+    }
     
     private var marker: RoomTimelineItemProtocol {
         ReadMarkerRoomTimelineItem(id: .virtual(uniqueID: .init("new")))

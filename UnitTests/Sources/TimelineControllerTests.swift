@@ -128,6 +128,19 @@ struct TimelineControllerTests {
         #expect(controller.timelineItems.last is StateRoomTimelineItem, "One row that is left of several isn't folded")
     }
     
+    @Test("When the newest event that was read is hidden, the closest one with a row counts as read")
+    func hiddenFullyReadEvent() async throws {
+        let newName = TimelineItemContent.profileChange(displayName: "Bob", prevDisplayName: "B", avatarUrl: nil, prevAvatarUrl: nil)
+        let itemProxies = [TimelineItemProxy.event(.init(item: .init(configuration: .init(eventID: "$message")), uniqueID: .init("1"))),
+                           .event(.init(item: .init(configuration: .init(eventID: "$name", content: newName)), uniqueID: .init("2")))]
+        let timeline = makeTimeline(itemProxies: itemProxies, paginationState: .init(backward: .endReached, forward: .endReached))
+        timeline.fullyReadEventID = "$name"
+        let controller = makeController(liveTimeline: timeline)
+        try await waitForTimelineItems(controller)
+        
+        #expect(controller.fullyReadEventID == "$message")
+    }
+    
     // MARK: - Helpers
     
     @Test("A message that couldn't be deleted is reported", arguments: [false, true])
