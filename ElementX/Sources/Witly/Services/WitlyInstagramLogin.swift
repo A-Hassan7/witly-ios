@@ -6,12 +6,13 @@
 import CryptoKit
 import Foundation
 
-/// The three bridge login calls `WitlyInstagramLogin` needs; `AGChatAPIClient` is the production implementation.
+/// The bridge login calls that connecting an app needs; `AGChatAPIClient` is the production implementation.
 nonisolated protocol WitlyBridgeLoginAPI: Sendable {
     func bridgeLoginFlows(service: BridgeService) async throws -> [BridgeLoginFlow]
     func startBridgeLogin(service: BridgeService, flowId: String) async throws -> LoginStep
     func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
                                txnId: String?, data: [String: String]) async throws -> LoginStep
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse
     func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse
 }
 
@@ -155,6 +156,10 @@ nonisolated struct WitlyInstagramLogin: Sendable {
     
     init(api: any WitlyBridgeLoginAPI) {
         self.api = api
+    }
+    
+    func tracked(by openLogins: WitlyOpenLogins) -> WitlyInstagramLogin {
+        WitlyInstagramLogin(api: openLogins.tracking(api))
     }
     
     /// Starts the advertised username/password flow with the credentials, after checking its first step
@@ -528,6 +533,10 @@ nonisolated struct WitlySlackLogin: Sendable {
     init(api: any WitlyBridgeLoginAPI, matrixDeviceID: String?) {
         self.api = api
         self.matrixDeviceID = matrixDeviceID
+    }
+    
+    func tracked(by openLogins: WitlyOpenLogins) -> WitlySlackLogin {
+        WitlySlackLogin(api: openLogins.tracking(api), matrixDeviceID: matrixDeviceID)
     }
     
     /// Starts the login. The bridge sends nothing yet: the email is only sent by submitting an address.

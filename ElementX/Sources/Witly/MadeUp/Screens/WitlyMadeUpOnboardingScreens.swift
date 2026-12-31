@@ -126,6 +126,10 @@ private nonisolated struct WitlyMadeUpLoginAPI: WitlyBridgeLoginAPI {
                      displayAndWait: display, userInput: nil, cookies: nil)
     }
     
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        throw AGChatAPIError(status: 404, detail: "example")
+    }
+    
     func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
         throw AGChatAPIError(status: 502, detail: "example")
     }

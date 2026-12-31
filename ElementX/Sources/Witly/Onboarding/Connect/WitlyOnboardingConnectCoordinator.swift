@@ -58,6 +58,10 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
         .store(in: &cancellables)
     }
     
+    func stop() {
+        viewModel.stop()
+    }
+    
     func toPresentable() -> AnyView {
         AnyView(WitlyOnboardingConnectScreen(context: viewModel.context))
     }
