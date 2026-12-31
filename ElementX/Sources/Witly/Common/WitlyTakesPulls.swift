@@ -9,7 +9,7 @@ extension View {
     /// For what stays where it is in a sheet of full height, beside something that scrolls. A finger that pulls here scrolls it, and it stays in
     /// its place all the same. Without this the finger pulls at the sheet itself, which then goes up over the status bar. On an iPhone SE with
     /// iOS 27.3 one slow pull stopped the app for good: the sheet and the safe area of what is in it changed each other without end. Pulling down
-    /// moves the sheet as before.
+    /// moves the sheet as before. What this can't reach, a navigation bar and a text field that keeps the finger, is up to `WitlySheetPull`.
     ///
     /// It is as high as before. Buttons in it need `witlySteadyButtons()`, before this, and have to be `WitlySteadyButton`, as they scroll now.
     /// - Parameter isOn: false while the sheet is low and can be pulled up by this. Not another view, so a text field in it keeps the keyboard.

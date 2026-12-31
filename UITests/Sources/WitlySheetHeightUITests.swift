@@ -150,6 +150,10 @@ final class WitlySheetHeightUITests: XCTestCase {
             let item = app.buttons["Preview Just one song"].firstMatch
             // On a larger iPhone the first pull brings a low sheet to its full height.
             pullSlowly(at: field, in: app)
+            checkAnswers(app, "\(size): the field")
+            // Once the field has the finger, what scrolls around it doesn't get it back. A quick one can be too early for that.
+            pullSlowly(at: field, after: 0.4, in: app)
+            checkAnswers(app, "\(size): the field, after a rest")
             let places = [field.frame, item.frame]
             // The handle is no button on a small iPhone. It is just above the field.
             pullSlowly(at: field, above: 10, in: app)
@@ -220,8 +224,8 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     // MARK: - What stays in the other sheets of full height
     
-    // The first six have something beside what scrolls that takes no pull (`witlyTakesPulls`). Not every such sheet stops the app, so these say
-    // which do.
+    // The first six have something beside what scrolls that takes no pull (`witlyTakesPulls`). The title of today's creations stopped the app.
+    // `WitlySheetPull` keeps a finger there from pulling the sheet up.
     
     func testSlowDragsAtTheTitleOfTodaysCreations() {
         let sheet = Sheet(screen: "today-creations", button: "Close", environment: ["WITLY_REDESIGN": "0"])
@@ -255,7 +259,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     // Pages of Element's, whose buttons stay in place at the usual text size on every iPhone. With larger text they scroll. On a small iPhone
-    // they take a pull: one at "Reset identity" stopped the app. The bar above is iOS's own.
+    // they take a pull: one at "Reset identity" stopped the app. The bar above is iOS's own and can't, and stopped it too (`WitlySheetPull`).
     
     func testSlowDragsAtTheButtonOfALogOut() {
         checkSlowDragsAtWhatStays(in: .init(screen: "logOutCodeChecked", button: "Log out"), sizes: [.usual], isAtTheTop: false) {
@@ -269,11 +273,43 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
-    /// It opens with the keyboard, and the button is above that.
-    func testSlowDragsAtTheButtonBelowAPassword() {
-        checkSlowDragsAtWhatStays(in: .init(screen: "encryptionResetPassword", button: "Reset identity"), sizes: [.usual], isAtTheTop: false) {
-            [$0.buttons["Reset identity"].firstMatch, $0.navigationBars.firstMatch]
+    /// With the keyboard open, where it stopped. The button is above that, and the page has no bar.
+    func testSlowDragsAtTheButtonBelowAPassword() throws {
+        executionTimeAllowance = 600
+        let app = open(.init(screen: "encryptionResetPassword", button: "Reset identity"), size: .usual)
+        let field = app.secureTextFields.firstMatch
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.waitForExistence(timeout: 3) {
+            field.tap()
         }
+        try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        // Until the page has scrolled.
+        Thread.sleep(forTimeInterval: 2)
+        let button = app.buttons["Reset identity"].firstMatch
+        XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5)
+        for (name, part) in [("the button", button), ("the field", field)] {
+            for pull in 1...3 {
+                pullSlowly(at: part, in: app)
+                checkAnswers(app, "\(name), pull \(pull)")
+            }
+        }
+        attach(app, "encryptionResetPassword-Keyboard-Pulled")
+    }
+    
+    func testSlowDragsAtTheBarsOfOtherPages() {
+        for sheet in [Sheet(screen: "newRecoveryCode", button: "Continue"), .init(screen: "encryptionReset", button: "Continue")] {
+            checkSlowDragsAtWhatStays(in: sheet, sizes: [.usual]) { [$0.navigationBars.firstMatch] }
+        }
+    }
+    
+    /// Only pulling it up is held back.
+    func testPullingDownTheBarOfYourCreationsClosesIt() {
+        let app = open(.init(screen: "today-creations", button: "Close", environment: ["WITLY_CREATIONS": "1"]), size: .usual)
+        let bar = app.navigationBars.firstMatch
+        pullSlowly(at: bar, in: app)
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: bar.frame.midX, dy: bar.frame.midY))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "Pulling it down has to close it, also after a pull up")
     }
     
     func testSlowDragsInOurQuestions() {
@@ -665,12 +701,14 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     /// Up, as slowly as `slowDrags`, by as much as there is room for.
-    /// - Parameter above: how far above the part the finger starts. Nil for its middle.
-    private func pullSlowly(at part: XCUIElement, above: CGFloat? = nil, in app: XCUIApplication) {
+    /// - Parameters:
+    ///   - above: how far above the part the finger starts. Nil for its middle.
+    ///   - rest: how long the finger is down before it moves.
+    private func pullSlowly(at part: XCUIElement, above: CGFloat? = nil, after rest: TimeInterval = 0.05, in app: XCUIApplication) {
         let place = part.frame
         let y = above.map { place.minY - $0 } ?? place.midY
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.midX, dy: y))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -min(300, y - 2))), withVelocity: .init(150), thenHoldForDuration: 0)
+        start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: -min(300, y - 2))), withVelocity: .init(150), thenHoldForDuration: 0)
         Thread.sleep(forTimeInterval: 1)
     }
     
