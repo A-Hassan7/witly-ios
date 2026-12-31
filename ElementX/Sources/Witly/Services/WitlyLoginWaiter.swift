@@ -11,7 +11,8 @@ import Foundation
 /// The request for that answer often breaks off while the login itself goes on: iOS suspends Witly as soon as
 /// the other app is in front, the connection drops, or the server stops waiting after 230 seconds. The bridge
 /// keeps the login for 30 minutes and runs each step only once, so sending the same request again joins the
-/// step that is already running. It never starts a second login.
+/// step that is already running. It never starts a second login. If the bridge has moved on by one step in the
+/// meantime, the step's `txnId` in the request makes it answer with the step it is at now.
 ///
 /// One waiter is for one login attempt, whose waits follow each other: the pauses and limits go on from one to
 /// the next. That matters when Instagram asks for two approvals in a row. Both steps have the same ID, so the
@@ -45,7 +46,6 @@ final class WitlyLoginWaiter {
     private var pause: TimeInterval
     private var serverFailures = 0
     private var needsPause = false
-    private var hasBrokenOff = false
     private var cancelRequest: (() -> Void)?
     private var cancelPause: (() -> Void)?
     private var isAskingAgain = false
@@ -85,8 +85,6 @@ final class WitlyLoginWaiter {
                 let answer = try await send(request)
                 // If the answer is a step to wait for again, that is asked for at once only after a real wait.
                 needsPause = !resetAfterRealWait()
-                // The login can finish during that pause, too.
-                hasBrokenOff = hasBrokenOff || needsPause
                 return answer
             } catch {
                 try Task.checkCancellation()
@@ -95,7 +93,7 @@ final class WitlyLoginWaiter {
                     isAskingAgain = false
                 } else {
                     guard let interruption = Interruption(error) else {
-                        if hasBrokenOff, Self.isLoginGone(error), try await hasFinished(status, checks: timing.statusChecks) {
+                        if Self.isLoginGone(error), try await hasFinished(status, checks: timing.statusChecks) {
                             return nil
                         }
                         throw error
@@ -107,7 +105,6 @@ final class WitlyLoginWaiter {
                     }
                     needsPause = true
                 }
-                hasBrokenOff = true
                 WitlyLog.info("A login's waiting request broke off, asking again")
             }
         }
