@@ -153,7 +153,7 @@ struct MediaUploadPreviewScreen: View {
         .tint(.compound.iconCriticalPrimary)
         .popover(isPresented: $context.isPresentingMediaCaptionWarning, arrowEdge: .bottom) {
             captionWarningContent
-                .witlySheetHeight(captionWarningFrame.height, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
+                .witlySheetHeight(captionWarningFrame.height, isPopover: true) // WITLY SEAM (sheet height)
                 .presentationDragIndicator(.visible)
                 .padding(.top, 19) // For the drag indicator
                 .presentationBackground(.compound.bgCanvasDefault)

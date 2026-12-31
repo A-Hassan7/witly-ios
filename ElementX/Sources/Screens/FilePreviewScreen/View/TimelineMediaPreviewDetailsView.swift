@@ -33,7 +33,7 @@ struct TimelineMediaPreviewDetailsView: View {
             .navigationTitle(L10n.screenMediaDetailsTitle)
             .navigationBarTitleDisplayMode(.inline)
         }
-        .witlySheetHeight(sheetHeight, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
+        .witlySheetHeight(sheetHeight) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
         .presentationBackground(.compound.bgCanvasDefault)
         .presentationColorScheme(preferredColorScheme)

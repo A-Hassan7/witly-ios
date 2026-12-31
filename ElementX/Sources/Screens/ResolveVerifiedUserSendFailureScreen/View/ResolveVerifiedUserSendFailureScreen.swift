@@ -26,7 +26,8 @@ struct ResolveVerifiedUserSendFailureScreen: View {
             .readFrame($sheetFrame)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .witlySheetHeight(sheetFrame.height, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
+        .witlySheetHeight(sheetFrame.height) // WITLY SEAM (sheet height)
+        .presentationDragIndicator(.visible) // WITLY SEAM (sheet height)
     }
     
     var header: some View {

@@ -15,10 +15,12 @@ extension View {
     /// - Parameters:
     ///   - height: that of all the content, with what stands above and below the scroll view. Nil if only `others` count.
     ///   - others: more heights, or those of a sheet that isn't as high as its content.
-    ///   - standsLowOnItsSide: false for one with a close button that needs all of the height there.
+    ///   - standsLowOnItsSide: false for one that needs all of the height there and has a way out that shows without scrolling.
+    ///   - isPopover: for what is in a `popover`, which has to stay a sheet on an iPhone.
     func witlySheetHeight(_ height: CGFloat?, or others: Set<PresentationDetent> = [], selection: Binding<PresentationDetent>? = nil,
-                          standsLowOnItsSide: Bool = true) -> some View {
-        modifier(WitlySheetHeightModifier(height: height, others: others, selection: selection, standsLowOnItsSide: standsLowOnItsSide))
+                          standsLowOnItsSide: Bool = true, isPopover: Bool = false) -> some View {
+        modifier(WitlySheetHeightModifier(height: height, others: others, selection: selection, standsLowOnItsSide: standsLowOnItsSide,
+                                          isPopover: isPopover))
     }
 }
 
@@ -96,6 +98,15 @@ extension WitlySheetRoom {
                   isOnItsSide: window.traitCollection.verticalSizeClass == .compact)
     }
     
+    /// The same for a sheet that UIKit presents. It also needs `prefersEdgeAttachedInCompactHeight`.
+    func detent(for height: CGFloat) -> UISheetPresentationController.Detent {
+        if isOnItsSide {
+            let low = min(height, highestOnItsSide)
+            return .custom { _ in low }
+        }
+        return fits(height) ? .custom { _ in height } : .large()
+    }
+    
     /// That of the window in use, until the sheet is in one.
     static var current: WitlySheetRoom {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -110,6 +121,7 @@ private struct WitlySheetHeightModifier: ViewModifier {
     let others: Set<PresentationDetent>
     let selection: Binding<PresentationDetent>?
     let standsLowOnItsSide: Bool
+    let isPopover: Bool
     
     @State private var keeper = Keeper()
     /// Nil until the sheet is in a window.
@@ -119,7 +131,7 @@ private struct WitlySheetHeightModifier: ViewModifier {
         let room = room ?? .current
         let detents = room.detents(for: keeper.settled(height), or: others, standsLowOnItsSide: standsLowOnItsSide)
         sheet(content, detents: detents)
-            .presentationCompactAdaptation(standsLowOnItsSide ? .none : .automatic)
+            .presentationCompactAdaptation(adaptation)
             .background {
                 WitlySheetRoomReader { new in
                     if new != self.room ?? .current {
@@ -129,6 +141,12 @@ private struct WitlySheetHeightModifier: ViewModifier {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
+    }
+    
+    private var adaptation: PresentationAdaptation {
+        guard standsLowOnItsSide else { return .automatic }
+        // With none, a popover would be one on an iPhone too.
+        return isPopover ? .sheet : .none
     }
     
     /// A sheet has a selection or none for as long as it is there.

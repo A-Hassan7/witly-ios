@@ -40,7 +40,9 @@ struct SecureBackupLogoutConfirmationScreen: View {
         .backgroundStyle(.compound.bgCanvasDefault)
         .toolbarVisibility(.visible, for: .navigationBar)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
-        .witlySheetHeight(mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
+        // WITLY SEAM (sheet height): without a close button, "Cancel" can be below the screen on an iPhone on its side.
+        .witlySheetHeight(mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: !mode.showsCloseButton)
+        .presentationDragIndicator(mode.showsCloseButton ? .automatic : .visible)
         .alert(item: $context.alertInfo)
     }
     

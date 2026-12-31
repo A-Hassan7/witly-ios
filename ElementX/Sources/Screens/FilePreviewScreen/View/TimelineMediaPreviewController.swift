@@ -374,7 +374,7 @@ class TimelineMediaPreviewController: QLPreviewController {
         let safeArea = view.safeAreaInsets.bottom
         let sheetHeightBinding = Binding { safeArea } set: { [weak self] newValue, _ in
             // WITLY SEAM (sheet height): as `witlySheetHeight` does.
-            self?.detailsHostingController?.sheetPresentationController?.detents = [WitlySheetRoom.current.fits(newValue) ? .height(newValue) : .large()]
+            self?.detailsHostingController?.sheetPresentationController?.detents = [WitlySheetRoom.current.detent(for: newValue)]
         }
         
         let hostingController = UIHostingController(rootView: TimelineMediaPreviewDetailsView(item: mediaItem,
@@ -384,6 +384,8 @@ class TimelineMediaPreviewController: QLPreviewController {
         hostingController.overrideUserInterfaceStyle = .dark
         hostingController.sheetPresentationController?.detents = [.height(safeArea)]
         hostingController.sheetPresentationController?.prefersGrabberVisible = true
+        // WITLY SEAM (sheet height): or it is a page on an iPhone on its side, with nothing that closes it.
+        hostingController.sheetPresentationController?.prefersEdgeAttachedInCompactHeight = true
         
         present(hostingController, animated: true)
         

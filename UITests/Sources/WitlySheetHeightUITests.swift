@@ -143,7 +143,53 @@ final class WitlySheetHeightUITests: XCTestCase {
         attachScreen("Turned-Back")
     }
     
+    /// Element's questions without a close button, whose "Cancel" is below the screen there. A page doesn't go when it is pulled down.
+    func testQuestionsOnTheirSide() {
+        for (screen, button, title) in [("question-invite", "Cancel", "Send invite?"), ("question-remove-file", "Cancel", "Delete file?"),
+                                        ("question-not-sent", "Cancel for now", "Your message was not sent")] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = open(.init(screen: screen, button: button), size: .usual)
+            let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            attachScreen("Side-\(screen)")
+            checkPullingDownCloses(line, in: app)
+        }
+    }
+    
+    /// Over the list of photos, where SwiftUI presents them, and over an open photo, where UIKit does.
+    func testDetailsOfAPhotoOnTheirSide() {
+        for isOpened in [false, true] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = open(.init(screen: "chatMedia", button: "Photo"), size: .usual)
+            let photo = button("Photo", in: app)
+            if isOpened {
+                photo.tap()
+                let info = app.buttons["Info"]
+                XCTAssertTrue(info.waitForExistence(timeout: 10))
+                Thread.sleep(forTimeInterval: 1)
+                info.tap()
+            } else {
+                photo.press(forDuration: 1)
+            }
+            let bar = app.navigationBars["File info"]
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertGreaterThan(bar.frame.minY, 30, "Something of what is behind has to show above it")
+            attachScreen("Side-Details-\(isOpened ? "Opened" : "List")")
+            checkPullingDownCloses(bar, in: app)
+        }
+    }
+    
     // MARK: - Helpers
+    
+    private func checkPullingDownCloses(_ element: XCUIElement, in app: XCUIApplication) {
+        guard element.waitForExistence(timeout: 5) else {
+            XCTFail("There is nothing to pull at")
+            return
+        }
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: element.frame.midX, dy: element.frame.midY))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 280)))
+        XCTAssertTrue(element.waitForNonExistence(timeout: 5), "Pulling it down has to close it")
+    }
     
     /// As fast as a finger flicks, which presses nothing.
     private func checkSwipes(_ sheet: Sheet, size: Size) {
