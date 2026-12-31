@@ -131,6 +131,37 @@ class RuleTests(Case):
         # The button is the same, but nothing around it is steady any more.
         self.assertEqual(found(page(send), page(send, "\n        .witlySteadyButtons()") ), [(APP, 4)])
     
+    def test_takes_pulls(self):
+        def sheet(above, content="ScrollView { rows }", after=".presentationDetents([.large])", more=""):
+            return ("struct WitlyThing: View {\n    var body: some View {\n        VStack(spacing: 0) {\n            " + above + "\n            " + content +
+                    "\n        }\n        " + after + "\n    }\n" + more + "}\n")
+        
+        def found(text, before=None):
+            return self.found("takes-pulls", {APP: before} if before else {}, {APP: text})
+        
+        header = "WitlySheetHeader(title: name) { dismiss() }"
+        self.assertEqual(found(sheet(header)), [(APP, 4)])
+        self.assertEqual(found(sheet(header + "\n                .witlyTakesPulls()")), [])
+        self.assertEqual(found(sheet(header + ".witlyTakesPulls(isFull)")), [])
+        self.assertEqual(found(sheet("if isNew {\n                " + header + "\n            }")), [(APP, 5)])
+        self.assertEqual(found(sheet("// precheck:ignore takes-pulls: never higher than half the screen\n            " + header)), [])
+        # What scrolls can have a name, and be a list.
+        rows = "    private var rows: some View {\n        List(names) { Text($0) }\n    }\n"
+        self.assertEqual(found(sheet(header, "rows", more=rows)), [(APP, 4)])
+        self.assertEqual(found(sheet(header, "rows")), [])
+        # Not on a page, beside what goes sideways, or where all of it scrolls.
+        self.assertEqual(found(sheet(header, after=".padding()")), [])
+        self.assertEqual(found(sheet(header, "ScrollView(.horizontal) { rows }")), [])
+        self.assertEqual(found(sheet(header).replace("VStack(spacing: 0) {", "ScrollView { VStack(spacing: 0) {").replace("\n        }\n", "\n        } }\n")), [])
+        self.assertEqual(found(sheet("Spacer()")), [])
+        # Buttons at the lower edge.
+        self.assertEqual(found(sheet("Spacer()", after=".safeAreaInset(edge: .bottom) { buttons }\n        .presentationDetents([.large])")), [(APP, 7)])
+        self.assertEqual(found(sheet("Spacer()", after=".safeAreaInset(edge: .bottom) { buttons.witlyTakesPulls() }\n        .presentationDetents([.large])")), [])
+        # What was there before isn't this change's, unless it took pulls or what scrolls is new.
+        self.assertEqual(found(sheet(header) + "// End\n", sheet(header)), [])
+        self.assertEqual(found(sheet(header), sheet(header + ".witlyTakesPulls()")), [(APP, 4)])
+        self.assertEqual(found(sheet(header), sheet(header, "rows")), [(APP, 4)])
+    
     def test_a_rule_that_only_warns(self):
         levels = {rule: level for level, (_, _, rule, _) in rules.with_levels([rules.Finding(APP, 1, "steady-buttons", ""), rules.Finding(APP, 1, "seam", "")])}
         self.assertEqual(levels, {"steady-buttons": "warning", "seam": "error"})

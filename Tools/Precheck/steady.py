@@ -1,4 +1,4 @@
-"""Which buttons a slow drag can press: follows the views of Witly from what is written in them, as far as text can.
+"""Which buttons a slow drag can press, and what in a sheet takes no pull: follows the views of Witly from what is written in them, as far as text can.
 
 It reads the members of each type (`body`, `private var row`, `private func shelf()`) and goes from one to the next by name: a member of the same type,
 or another view, whose `body` comes next. So it knows what is inside a sheet, a `ScrollView` or `.witlySteadyButtons()`, also over several files.
@@ -19,10 +19,12 @@ SENDS = re.compile(r"\b(?:\w+\.)*(send|onSend|sendNow|share|confirm|onConfirm|ma
 # A drag doesn't reach these, or iOS shows them, or they are a page of their own.
 APART = re.compile(r"\.(toolbar|safeAreaInset|safeAreaBar|alert|confirmationDialog|sheet|fullScreenCover|popover|contextMenu|swipeActions|accessibilityActions|accessibilityAction)\b\s*(?=[({])")
 SHEET = re.compile(r"\.(sheet|popover)\b\s*(?=[({])")
+SCROLL = re.compile(r"(?<![.\w])(?:Witly\w*)?ScrollView\b")
 IS_SHEET = re.compile(r"\.(presentationDetents|presentationDragIndicator|witlySheetHeight)\b")
 
 Part = namedtuple("Part", "path type name start end whole")
 Found = namedtuple("Found", "path position end button why whole")
+Stays = namedtuple("Stays", "path position end scrolls")
 CLOSES = {")": "(", "}": "{", "]": "["}
 
 
@@ -122,6 +124,14 @@ class Views:
                         waiting += [(part.path, part.type, part.start, part.end) for part in self.parts[key]]
         return result
     
+    def sheets(self):
+        """What is shown in a sheet, as far as the text says so."""
+        found = list(self.spans(SHEET, lambda code, match: (match.end(), call_end(code, match.end()))))
+        for path, parts in self.in_path.items():
+            found += [(path, part.type, part.start, part.end) for part in parts if part.name == "body"
+                      and any(IS_SHEET.search(self.codes[path], first, last) for first, last in self.cut(self.codes[path], part.start, part.end))]
+        return found
+    
     def spans(self, pattern, find):
         for path, parts in self.in_path.items():
             for part in parts:
@@ -144,12 +154,8 @@ def by_path(spans):
 def unsteady(change):
     """Every button that a slow drag can press by mistake."""
     views = Views(change)
-    sheets = list(views.spans(SHEET, lambda code, match: (match.end(), call_end(code, match.end()))))
-    for path, parts in views.in_path.items():
-        sheets += [(path, part.type, part.start, part.end) for part in parts if part.name == "body"
-                   and any(IS_SHEET.search(views.codes[path], first, last) for first, last in views.cut(views.codes[path], part.start, part.end))]
-    in_sheet = by_path(views.reach(sheets))
-    scrolls = [span for span in views.spans(re.compile(r"(?<![.\w])(?:Witly\w*)?ScrollView\b"), lambda code, match: (match.end(), call_end(code, match.end()))) if inside(in_sheet, span[0], span[2])]
+    in_sheet = by_path(views.reach(views.sheets()))
+    scrolls = [span for span in views.spans(SCROLL, lambda code, match: (match.end(), call_end(code, match.end()))) if inside(in_sheet, span[0], span[2])]
     scrolling = by_path(views.reach(scrolls))
     steady = by_path(views.reach(views.spans(re.compile(r"\.witlySteadyButtons\((?:hasSwitch: true)?\)|\.environment\(\\\.witlyFinger\b"), lambda code, match: (receiver(code, match.start()), match.start()))))
     
@@ -172,3 +178,58 @@ def unsteady(change):
                         yield Found(path, at, end, name, "scroll", part.whole)
                     elif SENDS.search(call.split("label:")[0] if name == "Button" else call) and not (is_steady and inside(steady, path, at)):
                         yield Found(path, at, end, name, "sends", part.whole)
+
+
+STACK = re.compile(r"(?<![.\w])VStack\b\s*(?=[({])")
+SCROLLS = re.compile(r"(?:(?:Witly\w*)?ScrollView|List|Form)\b\s*(?!\(\.horizontal)[({]")
+TAKES_PULLS = re.compile(r"\.witly(Page)?TakesPulls\(")
+
+
+def statements(code, start, end):
+    """What stands directly in a closure, each with its modifiers. One in an `if` counts too."""
+    position = start
+    while True:
+        found = re.compile(r"[ \n]*(?:(?:\} ?)?(?:if|else)\b[^{\n]*\{|\}|let [^\n]*)?[ \n]*").match(code, position, end)
+        if found.end() > position:
+            position = found.end()
+            continue
+        if position >= end:
+            return
+        first = position
+        while position < end:
+            position = call_end(code, position) if code[position] in "({" else position + 1
+            # The next line belongs to it if it starts with a modifier.
+            if position < end and code[position] == "\n" and not re.compile(r"\s*\.").match(code, position, end):
+                break
+        yield first, min(position, end)
+
+
+def beside_what_scrolls(change):
+    """What stays in place in a sheet above or below something that scrolls, and takes no pull itself."""
+    views = Views(change)
+    in_sheet = by_path(views.reach(views.sheets()))
+    scrolling = by_path(views.reach(views.spans(SCROLL, lambda code, match: (match.end(), call_end(code, match.end())))))
+    
+    def scrolls(path, kind, start, end, depth=0):
+        """Whether it is something that scrolls, or a `private var rows` that is."""
+        code = views.codes[path]
+        name = re.match(r"(?:self\.)?([a-z]\w*)\b", code[start:end])
+        return bool(SCROLLS.match(code, start)) or bool(name) and depth < 3 and any(
+            scrolls(path, kind, first, last, depth + 1) for part in views.parts.get((kind, name[1]), ()) if part.path == path for first, last in statements(code, part.start + 1, part.end - 1))
+    
+    for path, parts in views.in_path.items():
+        code = views.codes[path]
+        for part in parts:
+            for first, last in views.cut(code, part.start, part.end):
+                end = call_end(code, last + len(".safeAreaInset"))
+                if code.startswith(".safeAreaInset", last) and inside(in_sheet, path, last - 1) and not TAKES_PULLS.search(code, last, end):
+                    yield Stays(path, last, end, ())
+                for match in STACK.finditer(code, first, last):
+                    if not inside(in_sheet, path, match.start()) or inside(scrolling, path, match.start()):
+                        continue
+                    start, end = body(code, match.end())
+                    inside_it = list(statements(code, start + 1, end - 1))
+                    moving = tuple(at for at, until in inside_it if scrolls(path, part.type, at, until))
+                    for at, until in inside_it if moving else ():
+                        if at not in moving and not re.match(r"(Spacer|Divider|switch)\b", code[at:until]) and not TAKES_PULLS.search(code, at, until):
+                            yield Stays(path, at, until, moving)
