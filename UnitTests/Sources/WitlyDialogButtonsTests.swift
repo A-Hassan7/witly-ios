@@ -203,6 +203,33 @@ struct WitlyDialogButtonsTests {
         try await waitUntil(shows)
     }
     
+    @Test("Without room for the buttons too, the field is at the upper edge but not under the clock")
+    func theFieldAtTheUpperEdge() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 375, height: 667)
+        let host = UIHostingController(rootView: PageWithAField(buttonsHeight: 500).dynamicTypeSize(.accessibility5))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await waitUntil { textField(in: host.view) != nil }
+        let field = try #require(textField(in: host.view))
+        field.inputView = UIView()
+        try #require(field.becomeFirstResponder())
+        defer { field.resignFirstResponder() }
+        // As high as the clock row at least, also on an iPhone without one.
+        host.additionalSafeAreaInsets = .init(top: 20, left: 0, bottom: 216 - window.safeAreaInsets.bottom, right: 0)
+        
+        let isAtTheEdge = {
+            let whole = field.convert(field.bounds, to: window).insetBy(dx: 0, dy: -16)
+            return abs(whole.minY - host.view.safeAreaInsets.top) <= 2
+        }
+        try await waitUntil(isAtTheEdge)
+        // And it stays there.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(isAtTheEdge())
+    }
+    
     @Test
     func aSmallPhoneIsOneOnItsSideToo() {
         #expect(WitlyDialogButtons.isSmallPhone(.init(width: 375, height: 667), isPhone: true))
@@ -223,6 +250,8 @@ struct WitlyDialogButtonsTests {
     
     /// As high as the page for the password of "Reset identity".
     private struct PageWithAField: View {
+        var buttonsHeight: CGFloat = 48
+        
         @State private var text = ""
         
         var body: some View {
@@ -237,7 +266,7 @@ struct WitlyDialogButtonsTests {
                 }
                 .padding(16)
             } bottomContent: {
-                Color.blue.frame(height: 48)
+                Color.blue.frame(height: buttonsHeight)
             }
         }
     }
