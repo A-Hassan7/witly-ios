@@ -235,6 +235,16 @@ struct WitlyBackupStaysOffTests {
     }
 }
 
+private extension Result where Failure == SecureBackupControllerError {
+    var isSuccess: Bool {
+        if case .success = self {
+            true
+        } else {
+            false
+        }
+    }
+}
+
 /// The account on the homeserver, and what the SDK does with its backup.
 private final nonisolated class Phone: Sendable {
     struct State {
