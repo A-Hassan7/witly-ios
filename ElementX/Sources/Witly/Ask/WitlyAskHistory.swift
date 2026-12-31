@@ -57,7 +57,8 @@ nonisolated protocol WitlyAskHistoryServiceProtocol: Sendable {
     func deleteAll() async throws
 }
 
-/// `/ask/conversations` (docs/witly/ask-witly.md in AGChat). They are encrypted there, and nothing is kept on this device.
+/// `/ask/conversations` (docs/witly/ask-witly.md in AGChat). They are encrypted there. Only a question whose answer is still
+/// to come is on this device too (`WitlyKeptQuestions`).
 nonisolated struct WitlyAskHistoryService: WitlyAskHistoryServiceProtocol {
     private struct Saved: Decodable {
         let entries: [WitlyAskSavedEntry]
@@ -104,32 +105,48 @@ nonisolated struct WitlyAskHistoryService: WitlyAskHistoryServiceProtocol {
     }
 }
 
+nonisolated enum WitlyAskSaveResult: Sendable {
+    case saved
+    /// The user deleted the conversation, possibly on another device.
+    case deleted
+    case failed
+}
+
 /// Saves conversations one after the other, so that an older version can't replace a newer one.
 final class WitlyAskHistory {
     static let maxEntries = 500
     
     let service: WitlyAskHistoryServiceProtocol
-    private var lastSave: Task<Void, Never>?
+    private var lastSave: Task<WitlyAskSaveResult, Never>?
     
     init(service: WitlyAskHistoryServiceProtocol) {
         self.service = service
     }
     
     /// Every save holds the whole conversation, so the next one makes up for one that failed.
-    /// `onDeleted` is called when the user deleted it, possibly on another device.
-    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry], onDeleted: @escaping () -> Void) {
+    /// Nil if there is nothing to save.
+    @discardableResult
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) -> Task<WitlyAskSaveResult, Never>? {
         let entries = Array(entries.suffix(Self.maxEntries))
-        guard entries.contains(where: { $0.type == "question" }) else { return }
-        lastSave = Task { [lastSave, service] in
-            await lastSave?.value
+        guard entries.contains(where: { $0.type == "question" }) else { return nil }
+        let save = Task { [lastSave, service] in
+            _ = await lastSave?.value
             do {
                 try await service.save(id: id, roomID: roomID, entries: entries)
+                return WitlyAskSaveResult.saved
             } catch where (error as? AGChatAPIError)?.status == 410 {
-                onDeleted()
+                return .deleted
             } catch {
                 WitlyLog.warning("ask: couldn't save the conversation: \(type(of: error))")
+                return .failed
             }
         }
+        lastSave = save
+        return save
+    }
+    
+    func waitForSaves() async {
+        _ = await lastSave?.value
     }
     
     func delete(id: String) async throws {
@@ -138,7 +155,7 @@ final class WitlyAskHistory {
     
     /// Waits for a new conversation that is still being saved, which would be missed otherwise.
     func deleteAll() async throws {
-        await lastSave?.value
+        await waitForSaves()
         try await service.deleteAll()
     }
 }
