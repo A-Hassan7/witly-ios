@@ -1077,7 +1077,8 @@ class ClientProxy: ClientProxyProtocol {
                 continue
             }
             
-            for member in members where member.isActive && member.userID != userID {
+            // WITLY SEAM (groups): the bridge's bot is in each of these chats and nobody to write to.
+            for member in members where member.isActive && member.userID != userID && !WitlyBridgeIdentity.isOwnBridgeBot(member.userID, ownUserID: userID) {
                 users.append(.init(userID: member.userID, displayName: member.displayName, avatarURL: member.avatarURL))
                 
                 // Return early to avoid unnecessary work

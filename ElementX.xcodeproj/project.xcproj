@@ -5248,6 +5248,7 @@
             { "path": "WitlySheetHeightTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySheetPullTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySteadyButtonTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlySuggestedPeopleTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySwipeHintTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTakesPullsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTapAreaTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
