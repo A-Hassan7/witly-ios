@@ -179,6 +179,24 @@ struct WitlyRedesignShapesTests {
         }
     }
     
+    /// As wide as on an iPhone SE, as narrow as in an empty inbox, and with the room of a single line.
+    @MainActor
+    @Test(arguments: DynamicTypeSize.allCases, [UntranslatedL10n.screenWitlyOffConfirm, UntranslatedL10n.screenWitlyInboxConnectAnother])
+    func aLongTitleOnTheMainButtonIsNeverCut(size: DynamicTypeSize, title: String) {
+        for width in [335, 240] as [CGFloat] {
+            for isBusy in [false, true] {
+                let button = UIHostingController(rootView: WitlyMainButton(title: title, isBusy: isBusy) { }.frame(width: width).dynamicTypeSize(size))
+                let roomy = button.sizeThatFits(in: .init(width: width, height: 2000)).height
+                let tight = button.sizeThatFits(in: .init(width: width, height: 53)).height
+                #expect(roomy >= 53)
+                #expect(tight >= roomy - 0.5, "\(title), \(size), \(width) wide")
+                if size == .accessibility5 {
+                    #expect(roomy > 120, "It has to wrap here, or this proves nothing.")
+                }
+            }
+        }
+    }
+    
     /// The button that stands alone, on a page and on a group of rows. Its fill is faint, as in the design: the label carries it.
     @MainActor
     @Test(arguments: WitlyAccent.allCases, [UIUserInterfaceStyle.light, .dark])

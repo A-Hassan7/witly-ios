@@ -47,12 +47,19 @@ struct WitlyMainButtonStyle: ButtonStyle {
             .foregroundStyle(colors.text)
             .tint(colors.text)
             .multilineTextAlignment(.center)
+            // A page without room must not cut a long title. It takes the lines that it needs.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 18)
             .padding(.vertical, 9)
             .frame(maxWidth: isCompact ? nil : .infinity, minHeight: isCompact ? 48 : 53)
-            .background(colors.fill, in: .capsule)
-            .contentShape(.capsule)
+            .background(colors.fill, in: shape)
+            .contentShape(shape)
             .opacity(configuration.isPressed ? 0.68 : 1)
+    }
+    
+    /// Round ends for a single line. With more lines a capsule would be so round that the first and the last one stick out of it.
+    private var shape: RoundedRectangle {
+        .init(cornerRadius: 27)
     }
     
     func colors(isEnabled: Bool, accent: WitlyAccent) -> (text: Color, fill: Color) {
@@ -76,6 +83,7 @@ struct WitlyMainButton_Previews: PreviewProvider {
             WitlyMainButton(title: "Save", isBusy: true) { }.disabled(true)
             WitlyMainButton(title: "Save", isIncomplete: true) { }
             WitlyMainButton(title: "Try again", isCompact: true) { }
+            WitlyMainButton(title: "Connect another app") { }.frame(width: 150)
             Button("Forget everything") { }.buttonStyle(WitlyMainButtonStyle(isDestructive: true))
         }
         .padding()
