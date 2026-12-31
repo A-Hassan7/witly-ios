@@ -26,7 +26,7 @@ final class WitlyMadeUpAskLostScreen: WitlyMadeUpAskTabScreen {
 }
 
 /// As after the app was closed right after asking and opened again half a minute later. The connection is still bad, so the answer
-/// takes some seconds.
+/// takes 15 seconds from when the past question is opened.
 class WitlyMadeUpAskClosedScreen: WitlyMadeUpAskTabScreen {
     override class var name: String {
         "askClosed"
@@ -51,19 +51,41 @@ class WitlyMadeUpAskClosedScreen: WitlyMadeUpAskTabScreen {
         answers["GET /ask/conversations"] = .init(WitlyMadeUp.json(["conversations": [
             ["id": "ask-closed", "title": Self.question, "updated_at": Date.now.addingTimeInterval(-secondsAgo).formatted(.iso8601)]
         ]]))
-        answers[conversation] = .init(#"{"entries": [\#(entry)]}"#)
+        var opened = WitlyMadeUpAnswer(#"{"entries": [\#(entry)]}"#)
         // The answer is saved without a page as well.
         var save = WitlyMadeUpAnswer(#"{"cut_after": null}"#)
         save.changes[conversation] = .init("""
         {"entries": [\(entry), {"type": "answer", "text": "Karaoke is on Friday. Nobody has told Jonah yet, and Priya wants to know who will.", "found": true, "sources": []}]}
         """)
         answers["PUT /ask/conversations/ask-closed"] = save
+        // Not before that, or nobody could see that the page waits.
+        var next = answers[stream]
         for _ in 0..<4 {
             var lost = WitlyMadeUpAnswer("")
             lost.isOffline = true
-            lost.changes[stream] = answers[stream]
-            answers[stream] = lost
+            lost.changes[stream] = next
+            next = lost
         }
+        opened.changes[stream] = next
+        answers[conversation] = opened
+        var gone = WitlyMadeUpAnswer("")
+        gone.isOffline = true
+        answers[stream] = gone
+        return answers
+    }
+}
+
+/// The tab Ask Witly, where the answer never comes. After the first question Witly is off in a chat, as if it was switched off on another
+/// device. The app hears of it when it comes to the front again.
+final class WitlyMadeUpAskOffElsewhereScreen: WitlyMadeUpAskTabScreen {
+    override class var name: String {
+        "askOffElsewhere"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var answers = super.answers
+        answers["POST /ask"]?.changes["GET /context/off"] = .init(#"{"chats": [{"room_id": "!mum:example.com"}]}"#)
+        answers["GET /ai/stream/made-up"]?.isMissing = true
         return answers
     }
 }
@@ -82,6 +104,7 @@ final class WitlyMadeUpAskTooLateScreen: WitlyMadeUpAskClosedScreen {
         var answers = super.answers
         var silence = WitlyMadeUpAnswer("")
         silence.isSilent = true
+        answers["GET /ask/conversations/ask-closed"]?.changes = [:]
         answers["GET /ai/stream/made-up"] = silence
         return answers
     }

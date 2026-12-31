@@ -19,9 +19,25 @@ final class WitlyFinger {
     private var start: CGPoint?
     private var hasMoved = false
     private var hasHeld = false
+    private var isBeside = false
     private var liftedAt: ContinuousClock.Instant?
     private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
     private var touchedArea: WitlyHoldArea.AreaView?
+    
+    /// For a page that has to know at once that the finger pulls down. It gets where the finger went down, and is called again while it moves.
+    var onPull: ((_ start: CGFloat) -> Void)?
+    var onLift: (() -> Void)?
+    /// For a page in a sheet, with a finger that went down beside the page and lifted where it was. It comes before `onLift`.
+    var onTapBeside: (() -> Void)?
+    
+    var isDown: Bool {
+        start != nil
+    }
+    
+    /// Whether what happens now can come from a finger, also from one that has just lifted.
+    func isDownOrJustLifted(at now: ContinuousClock.Instant = .now) -> Bool {
+        isDown || liftedAt.map { now - $0 < Self.time } ?? false
+    }
     
     /// In any direction, also if it came back. Sideways too, or a finger that is drawn across a button would press it.
     func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
@@ -49,8 +65,9 @@ final class WitlyFinger {
         }
     }
     
-    func touched(at y: CGFloat, x: CGFloat = 0) {
+    func touched(at y: CGFloat, x: CGFloat = 0, isBeside: Bool = false) {
         start = .init(x: x, y: y)
+        self.isBeside = isBeside
         hasMoved = false
         hasHeld = false
         liftedAt = nil
@@ -59,6 +76,9 @@ final class WitlyFinger {
     func moved(to y: CGFloat, x: CGFloat = 0) {
         guard let start, max(abs(y - start.y), abs(x - start.x)) > Self.slack else { return }
         hasMoved = true
+        if y - start.y > Self.slack {
+            onPull?(start.y)
+        }
     }
     
     func lifted(at now: ContinuousClock.Instant = .now) {
@@ -66,15 +86,20 @@ final class WitlyFinger {
         liftedAt = now
         touchedArea?.lifted()
         touchedArea = nil
+        if isBeside, !hasMoved {
+            onTapBeside?()
+        }
+        isBeside = false
+        onLift?()
     }
     
     fileprivate func add(_ area: WitlyHoldArea.AreaView) {
         areas.add(area)
     }
     
-    fileprivate func touched(_ touch: UITouch) {
+    fileprivate func touched(_ touch: UITouch, isBeside: Bool) {
         let point = touch.location(in: nil)
-        touched(at: point.y, x: point.x)
+        touched(at: point.y, x: point.x, isBeside: isBeside)
         touchedArea = areas.allObjects.first { $0.contains(touch) }
         touchedArea?.touched(by: self)
     }
@@ -106,12 +131,15 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
             recognizer.view?.removeGestureRecognizer(recognizer)
             recognizer.cancelsTouchesInView = false
             recognizer.delaysTouchesEnded = false
+            recognizer.page = self
             window?.addGestureRecognizer(recognizer)
         }
     }
     
     final class Recognizer: UIGestureRecognizer {
         var finger: WitlyFinger?
+        /// As large as the page that it is in the background of.
+        weak var page: UIView?
         
         /// The first one. Others don't count while it is down.
         private var touch: UITouch?
@@ -119,7 +147,7 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             guard touch == nil, let first = touches.first else { return }
             touch = first
-            finger?.touched(first)
+            finger?.touched(first, isBeside: page.map { !$0.bounds.contains(first.location(in: $0)) } ?? false)
         }
         
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
