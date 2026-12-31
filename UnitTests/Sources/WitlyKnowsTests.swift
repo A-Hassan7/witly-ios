@@ -579,6 +579,31 @@ struct WitlyKnowsTests {
         try await waitUntil { titles(in: topicWindow) == ["What Witly knows"] }
     }
     
+    /// The cover stays for a moment after the lock has opened, for the padlock to open too.
+    @Test
+    func aPageLeftWhileThePadlockOpensHasItsTitle() async throws {
+        let flow = makeFlow(.cancelled)
+        let window = try await show(flow.stack.toPresentable())
+        defer { window.isHidden = true }
+        flow.flow.open(.card(.chat(roomID: sam)))
+        try await waitUntil { flow.lock.canAskAgain && titles(in: window).count == 2 }
+        // Until the page has come in.
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(titles(in: window).last == "", "Nothing shows while it is covered")
+        
+        flow.service.verifyDeviceOwnerReasonReturnValue = .verified
+        await flow.lock.askAgain()
+        flow.flow.open(.list)
+        try await waitUntil { titles(in: window).count == 3 }
+        // Until the page below is off the screen and the padlock would have opened.
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(Array(titles(in: window).dropFirst()) == ["What Witly knows", "What Witly knows"])
+        
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        #expect(flow.lock.isCovered)
+        try await waitUntil { titles(in: window).last == "" }
+    }
+    
     /// Another tab of the bottom bar is shown, so nobody is asked, and covered screens would have no way out.
     @Test
     func theScreensGoWhenTheUserComesBackToAnotherTab() async throws {

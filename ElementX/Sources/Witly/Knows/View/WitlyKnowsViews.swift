@@ -111,9 +111,14 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
         _isLockShown = State(initialValue: !lock.isOpen)
     }
     
+    /// Nothing behind the lock may show.
+    private var isClosed: Bool {
+        lock.isCovered || isWindowInactive
+    }
+    
     /// Goes up at once, whatever the animation is doing: the app switcher takes its picture right away.
     private var isCovered: Bool {
-        lock.isCovered || isLockShown || isWindowInactive
+        isClosed || isLockShown
     }
     
     private var pose: WitlyKnowsPadlock.Pose {
@@ -136,7 +141,7 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
                     .transition(.identity)
             }
         }
-        .modifier(WitlyKnowsTitle(title: title, privateTitle: privateTitle, isFirstPage: isFirstPage, isCovered: isCovered))
+        .modifier(WitlyKnowsTitle(title: title, privateTitle: privateTitle, isFirstPage: isFirstPage, isClosed: isClosed, isCovered: isCovered))
         .task(id: lock.isOpen) {
             guard lock.isOpen else {
                 isLockShown = true
@@ -156,7 +161,13 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
             }
         }
         .onAppear(perform: lock.screenAppeared)
-        .onDisappear(perform: lock.screenDisappeared)
+        .onDisappear {
+            lock.screenDisappeared()
+            // Another page came over it while the padlock was opening, which stopped the task. It doesn't open again on the way back.
+            if lock.isOpen {
+                isLockShown = false
+            }
+        }
     }
 }
 
@@ -164,17 +175,27 @@ private struct WitlyKnowsTitle: ViewModifier {
     let title: String?
     let privateTitle: String?
     let isFirstPage: Bool
+    let isClosed: Bool
+    /// Also while the padlock opens, once the lock is open.
     let isCovered: Bool
     
     func body(content: Content) -> some View {
         if let title {
             content
-                .navigationTitle(isCovered ? "" : title)
+                // There as soon as the lock is open, and not only once the cover is gone: a page that another one comes over before that
+                // would stay without a title in the list that holding Back shows.
+                .navigationTitle(isClosed ? "" : title)
                 // Before iOS 26 the back button says the title of the page before, which can be a name if it isn't behind the lock.
                 // On the first page of a sheet this role brings a Back of its own, which stays after "Unlock".
                 .toolbarRole(isCovered && !isFirstPage ? .editor : .automatic)
                 .toolbar {
-                    if let privateTitle, !isCovered {
+                    if isCovered, !isClosed {
+                        // The bar shows the title only with the page.
+                        ToolbarItem(placement: .principal) {
+                            Text(verbatim: "")
+                                .accessibilityHidden(true)
+                        }
+                    } else if let privateTitle, !isCovered {
                         ToolbarItem(placement: .principal) {
                             Text(privateTitle)
                                 // As the system draws a title, and the bar doesn't grow with the text.
