@@ -48,10 +48,12 @@ struct WitlyMakeSheet: View {
     @State private var showsPopular = false
     @State private var height: CGFloat = 498
     @State private var room = WitlyMakeRoom.current
+    @State private var pillStart = WitlyPillStart()
     @FocusState private var focus: WitlyMakeKind.Box.Field?
     @AccessibilityFocusState private var isTickFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.witlyAccent) private var accent
     
     /// - Parameters:
     ///   - draft: what is filled in already.
@@ -230,7 +232,7 @@ struct WitlyMakeSheet: View {
         } foot: {
             WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
                           onBill: { show(.bill) }, onCredits: showCredits, onMaking: showMaking,
-                          onPhotoUse: { showsPhotoUse = true })
+                          onPhotoUse: { showsPhotoUse = true }, pillStart: pillStart)
         }
         .overlay {
             if isKindMenuOpen {
@@ -322,13 +324,23 @@ struct WitlyMakeSheet: View {
     
     /// Once there is something.
     private func close(with creation: @escaping () async -> WitlyCreation?) {
+        let travel = assistant.making.travel
+        let pillPlace = travel.expect(from: pillStart, roomID: form.scope.roomID, reduceMotion: reduceMotion)
         Task {
-            guard let creation = await creation() else { return }
+            guard let creation = await creation() else {
+                if let pillPlace {
+                    travel.giveUp(pillPlace)
+                }
+                return
+            }
             if let idea = form.idea {
                 onIdeaOver(idea.id)
             }
             onMade(creation)
             dismiss()
+            if let pillPlace {
+                travel.go(from: pillStart, to: pillPlace, pill: WitlyTravellingPill(assistant: assistant, accent: accent))
+            }
         }
     }
     
