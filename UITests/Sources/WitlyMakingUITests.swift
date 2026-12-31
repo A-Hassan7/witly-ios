@@ -158,7 +158,26 @@ final class WitlyMakingUITests: XCTestCase {
     func testStoppingWithoutAnAnswer() {
         let app = open("making-not-stopped")
         let notice = notice(app, title: "Couldn’t stop it")
-        XCTAssertFalse(app.buttons["witly-creation-stop"].exists, "The words stand in its place.")
+        // It is still being made, so it can be tried again. That asks first too, and says the same if it fails.
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.isHittable)
+        XCTAssertGreaterThanOrEqual(stop.frame.minY, notice.frame.maxY - 0.5)
+        stop.tap()
+        let question = question(in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        // The page can't be read while it asks.
+        question.buttons["Keep going"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        stop.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        question.buttons["Stop"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        // Until it stands.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Not-Stopped-Again")
         // The words lead to where it will be.
         notice.tap()
         XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
@@ -278,18 +297,49 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(another.isHittable)
     }
     
-    /// Both stand where "Stop making" was, and lead to Your creations.
+    /// Both lead to Your creations. Only what is still being made can be stopped again.
     func testWhatCouldNotBeStopped() {
         for (screen, title) in [("make-page-not-stopped", "Couldn’t stop it"), ("make-page-already-made", "Already made")] {
             let app = open(screen)
             let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 20), title)
-            XCTAssertFalse(app.buttons["witly-creation-stop"].exists)
+            let stop = app.buttons["witly-creation-stop"]
+            XCTAssertEqual(stop.exists, screen == "make-page-not-stopped")
+            if stop.exists {
+                XCTAssertGreaterThanOrEqual(stop.frame.minY, card.frame.maxY - 0.5)
+            }
             attach(app, screen)
             card.tap()
             XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
             app.navigationBars["Your creations"].buttons["Close"].firstMatch.tap()
             XCTAssertTrue(card.waitForExistence(timeout: 5))
+        }
+    }
+    
+    /// Now the server knows nothing of it any more, so it is stopped, and the page closes.
+    func testStoppingAgain() {
+        let app = open("make-page-not-stopped")
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 20))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        stop.tap()
+        let question = question(in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        attach(app, "Stop-Question-Below-Note")
+        question.buttons["Stop"].tap()
+        XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 10))
+    }
+    
+    /// Only pictures of what is behind Dub: the colours, and the photo it is made from.
+    func testPicturesOfTheColours() {
+        for (isDark, appearance) in [("0", "Light"), ("1", "Dark")] {
+            for screen in ["make-page-making", "make-page-photo"] {
+                let app = open(screen, settings: ["WITLY_DARK": isDark])
+                XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "\(screen)-\(appearance)")
+            }
         }
     }
     

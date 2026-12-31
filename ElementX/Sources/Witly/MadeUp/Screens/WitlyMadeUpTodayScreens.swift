@@ -6,7 +6,8 @@
 #if DEBUG
 import SwiftUI
 
-// Sheets of today's look that no other made-up screen leads to, for `WitlySlowDragUITests`. Start them with `WITLY_REDESIGN=0`.
+// Sheets of today's look that no other made-up screen leads to, for `WitlySlowDragUITests` and `WitlySheetHeightUITests`. Start them with
+// `WITLY_REDESIGN=0`.
 
 /// The panel with replies to something the user asked for. The next round fails, so that a test sees that one was asked for.
 final class WitlyMadeUpTodayPanelScreen: WitlyMadeUpScreen {
@@ -71,6 +72,21 @@ final class WitlyMadeUpTodayAskToolScreen: WitlyMadeUpTodayAskScreen {
     
     override fileprivate var answer: WitlyAskAnswer {
         WitlyMadeUp.makeAnswer
+    }
+}
+
+/// The past questions, from the inbox.
+final class WitlyMadeUpTodayQuestionsScreen: WitlyMadeUpScreen {
+    private let assistant = WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
+    
+    override class var name: String {
+        "today-questions"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSheet { [assistant] _ in
+            WitlyAskHistoryView(list: .init(conversation: assistant.conversation(for: .inbox), assistant: assistant))
+        })
     }
 }
 

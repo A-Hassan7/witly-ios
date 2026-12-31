@@ -188,6 +188,8 @@ final class WitlyMakeForm {
     @ObservationIgnored private let priceReadingTime: Duration
     /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the price yet.
     @ObservationIgnored private var priceIsReadAt: ContinuousClock.Instant?
+    /// The idea of `fillIn(_:)`, until the sheet is there.
+    @ObservationIgnored private var filledInIdea: WitlyIdea?
     @ObservationIgnored private let limitPause: Duration
     @ObservationIgnored private let readingLimit: Duration
     
@@ -393,6 +395,22 @@ final class WitlyMakeForm {
         }
         idea = choice.witlyIdea
         content = new
+    }
+    
+    /// For a kind that was tapped in the chat, before the sheet comes up. SwiftUI can make a form that is never shown, so what follows
+    /// from it waits for `sheetCameUp()`.
+    func fillIn(_ idea: WitlyIdea) {
+        choose(.witly(idea))
+        filledInIdea = idea
+    }
+    
+    /// The user chose the kind with its idea in it, so that counts as a tap on the idea. A second tap there can land on Make, which must not
+    /// order yet.
+    func sheetCameUp() {
+        guard let idea = filledInIdea else { return }
+        filledInIdea = nil
+        priceIsReadAt = .now + priceReadingTime
+        store.counts.tapped(idea)
     }
     
     /// Until something in it is changed.

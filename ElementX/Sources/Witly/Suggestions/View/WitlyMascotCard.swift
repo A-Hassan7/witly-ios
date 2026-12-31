@@ -170,8 +170,10 @@ private struct WitlyMascotCardHint: View {
                 .accessibilityHidden(true)
         }
         .background(WitlyTokens.field, in: .rect(cornerRadius: 24))
+        .witlyFieldMark(isInUse: isFocused, in: .rect(cornerRadius: 24))
         .overlay {
-            if isFocused || card.menuSlide.highlighted == AnyHashable(WitlyMascotCardRow.hint) {
+            // The row under a finger that slides over the menu, as the others show it with their fill.
+            if card.menuSlide.highlighted == AnyHashable(WitlyMascotCardRow.hint) {
                 RoundedRectangle(cornerRadius: 24).strokeBorder(accent.text, lineWidth: 2)
             }
         }

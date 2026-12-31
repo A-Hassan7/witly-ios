@@ -144,13 +144,37 @@ final class WitlyMadeUpDubAgainScreen: WitlyMadeUpDubScreen {
     }
 }
 
-final class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
+class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
     override class var name: String {
         "dubMake"
     }
     
     override var shown: Case {
         .make
+    }
+}
+
+/// Witly has an idea for a meme and one for a video, which wait for the Make sheet.
+class WitlyMadeUpDubMakeIdeasScreen: WitlyMadeUpDubMakeScreen {
+    override class var name: String {
+        "dubMakeIdeas"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.stickerAnswers(WitlyMadeUp.ideas)) { $1 }
+    }
+}
+
+/// The same ideas, 15 seconds later, so that the sheet can be open by then.
+final class WitlyMadeUpDubMakeLateScreen: WitlyMadeUpDubMakeIdeasScreen {
+    override class var name: String {
+        "dubMakeLate"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var answers = super.answers
+        answers["GET /ai/stream/made-up-stickers"]?.delay = 15
+        return answers
     }
 }
 

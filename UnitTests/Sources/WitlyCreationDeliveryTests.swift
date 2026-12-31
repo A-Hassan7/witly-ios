@@ -449,8 +449,8 @@ actor MakingServer: WitlyCreationServiceProtocol {
         holdsLists = holds
     }
     
-    func goOffline() {
-        isOffline = true
+    func goOffline(_ isOffline: Bool = true) {
+        self.isOffline = isOffline
     }
     
     func fail(_ id: WitlyCreation.ID) {

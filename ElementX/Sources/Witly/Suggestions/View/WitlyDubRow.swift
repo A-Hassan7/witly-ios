@@ -169,7 +169,8 @@ private struct WitlyDubHint: View {
             .accessibilityLabel(UntranslatedL10n.screenWitlyDubHintField)
             .accessibilityIdentifier("witly-dub-hint_field")
             WitlySteadyButton(action: send) {
-                CompoundIcon(\.sendSolid, size: .small, relativeTo: WitlyTokens.Fonts.body)
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(isHeld ? WitlyTokens.muted : accent.onFill)
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                     .background(isHeld ? WitlyTokens.soft : accent.fill, in: .circle)
@@ -191,11 +192,7 @@ private struct WitlyDubHint: View {
                 .accessibilityHidden(true)
         }
         .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 24)))
-        .overlay {
-            if isFocused {
-                RoundedRectangle(cornerRadius: 24).strokeBorder(accent.text, lineWidth: 2)
-            }
-        }
+        .witlyFieldMark(isInUse: isFocused, in: .rect(cornerRadius: 24))
         .onAppear { isFocused = true }
         .onChange(of: isFocused) { card.isRowHintFocused = isFocused && card.row == .hint }
     }

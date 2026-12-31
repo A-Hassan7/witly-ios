@@ -24,6 +24,7 @@ struct WitlyChatSearchField: View {
             }
             .font(WitlyTokens.Fonts.body)
             .foregroundStyle(WitlyTokens.ink)
+            .tint(accent.text)
             .focused($isFocused)
             .autocorrectionDisabled()
             .submitLabel(.search)
@@ -45,9 +46,7 @@ struct WitlyChatSearchField: View {
         .padding(.leading, 14)
         .padding(.trailing, text.isEmpty ? 14 : 0)
         .background(WitlyTokens.field, in: .capsule)
-        .overlay {
-            Capsule().strokeBorder(accent.text, lineWidth: isFocused ? 2 : 0)
-        }
+        .witlyFieldMark(isInUse: isFocused, in: .capsule)
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
     }

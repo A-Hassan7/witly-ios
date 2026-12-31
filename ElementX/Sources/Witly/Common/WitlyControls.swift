@@ -272,6 +272,31 @@ extension View {
     }
 }
 
+extension View {
+    /// For a text field that is in use. Its cursor shows that, in the accent's text colour (`tint`), so there is an outline only with
+    /// Increase Contrast.
+    func witlyFieldMark(isInUse: Bool, in shape: some InsettableShape) -> some View {
+        modifier(WitlyFieldMark(isInUse: isInUse, shape: shape))
+    }
+}
+
+private struct WitlyFieldMark<Outline: InsettableShape>: ViewModifier {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.colorSchemeContrast) private var contrast
+    
+    let isInUse: Bool
+    let shape: Outline
+    
+    func body(content: Content) -> some View {
+        content.overlay {
+            if isInUse, contrast == .increased {
+                shape.strokeBorder(accent.text, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
 // MARK: - Previews
 
 struct WitlyControls_Previews: PreviewProvider, TestablePreview {
