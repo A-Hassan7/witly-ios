@@ -7,7 +7,8 @@
 import Foundation
 import Testing
 
-/// Element's website doesn't describe Witly, so nothing leads there. See PATCHES.md, seam #116.
+/// Element's website doesn't describe Witly, so no "Learn more" leads there. One row still does, on purpose: Copyright on the page
+/// About opens element.io/copyright until a lawyer has answered the question about the licence. See PATCHES.md, seam #116.
 struct WitlyNoElementLinksTests {
     // MARK: - Sentences that ended with "Learn more"
     
