@@ -35,7 +35,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
     /// Whether the account has no message backup and nobody switched them off.
     func isBackupToBeMade(for session: Session, masterKey: String?) async -> Bool {
         guard let masterKey, case .notFound = await answer(session, "room_keys/version"), await isCurrent(masterKey, session) else { return false }
-        return await !isBackupSwitchedOff(session)
+        return await isBackupSwitchedOff(for: session) == false
     }
     
     /// Whether the homeserver clearly says that the account has no identity: it knows this device and lists none of an identity's three keys.
@@ -89,7 +89,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
     func switchBackupsOn(for session: Session) async -> Bool {
         let path = "user/\(session.userId)/account_data/"
         // The second one is the older name for the same.
-        guard case .content = await answer(session, path + "m.key_backup", method: "PUT", body: ["enabled": true]),
+        guard case .content = await answer(session, path + Self.backupSettingType, method: "PUT", body: ["enabled": true]),
               case .content = await answer(session, path + "m.org.matrix.custom.backup_disabled", method: "PUT", body: ["disabled": false]) else { return false }
         return true
     }
@@ -146,12 +146,20 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return Array(identity.keys.values) == [masterKey]
     }
     
-    private func isBackupSwitchedOff(_ session: Session) async -> Bool {
-        switch await answer(session, "user/\(session.userId)/account_data/m.key_backup") {
-        case .content(let data): (try? JSONDecoder().decode(BackupSetting.self, from: data).enabled) != true
+    static let backupSettingType = "m.key_backup"
+    
+    /// Whether message backups are switched off for the account. Nil when the homeserver doesn't say.
+    func isBackupSwitchedOff(for session: Session) async -> Bool? {
+        switch await answer(session, "user/\(session.userId)/account_data/\(Self.backupSettingType)") {
+        case .content(let data): Self.isSwitchedOff(data)
         case .notFound: false
-        case nil: true
+        case nil: nil
         }
+    }
+    
+    /// - Parameter setting: The content of `backupSettingType`. Nil when it says neither.
+    static func isSwitchedOff(_ setting: Data) -> Bool? {
+        (try? JSONDecoder().decode(BackupSetting.self, from: setting).enabled).map { !$0 }
     }
     
     private enum Answer {

@@ -125,6 +125,26 @@ Two states stay as they are, and the page goes on offering only "Try again":
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 
+## A backup that the user switches off
+
+"Back up my chats" switched off has the SDK delete the backup, empty the recovery and write `m.key_backup` with `enabled: false` to the account (`disableRecovery()`). The account holds the choice, so it also counts on the user's other devices. Nothing else is stored for it. The SDK asks for it before it makes a backup by itself, and so does Witly's own set-up (`WitlyOwnKeys.isBackupToBeMade`). Making a backup takes it back: "Back up my chats" switched on, or a new recovery code.
+
+**But the SDK keeps the key and the number of the deleted backup on the phone**, and at every start of the app it reports that backup as enabled, before it asks anybody. So the switch was on again after a restart, although there was no backup. Nothing was stored: the homeserver answers an upload to a deleted backup with `M_NOT_FOUND`, or with `M_WRONG_ROOM_KEYS_VERSION` if there is another one, also Tuwunel 1.9.1, and the SDK then notices. It has to have a key to upload for that.
+
+`SecureBackupController` therefore looks at the account's choice (`WitlyBackupChoice`) whenever a backup is enabled out of nothing, and not made or opened just now (seam #142):
+
+| The account says | Then |
+|---|---|
+| Switched off | The backup counts as off everywhere in the app. The SDK writes the choice only after it has deleted the backup, so what it reports is that one |
+| Not switched off, or never set | It counts as on, as the SDK says |
+| Nothing, as when offline | What the last sync brought counts |
+
+What the last sync brought is asked first, so that the switch is right at once and also offline. The homeserver has the last word. **A new recovery code never holds the key of a deleted backup.** The SDK would take that one for a working one, and the code would open nothing. So before each new code `SecureBackupController` asks the homeserver whether there is a backup, and makes one if not. The account's choice isn't enough for that: a try that is cut off has already set it to "on", while the SDK forgets the deleted backup only once the new one is made. If the choice is "off" and another device's older backup has come to light, no code is made, as nothing here can open that one.
+
+Switching off also ends a repair that wasn't finished (`WitlyBackupLetGo`), which would make a new backup at the next start. If the backup turns out to be off while the page that switches it off is open, the page closes.
+
+What stays: until its first upload was refused, the SDK itself goes on believing in the deleted backup. So after each start it offers the homeserver encrypted keys once, and the homeserver refuses them. Only the SDK can end that, by forgetting the key when it deletes the backup.
+
 ## A key that the user changes or types
 
 `SecureBackupController` hands a recovery key to `WitlyRecoveryCodeKeeper` once the SDK has accepted it: after "Change recovery key" made a new one, and after a typed key opened the recovery (in Settings, from the banner in the inbox, or on "Confirm your digital identity"). It takes the place of the saved code of this account, so the next sign-in uses it by itself, and iCloud Keychain carries it to the user's other devices, where the old one is outdated too. A key that was refused changes nothing. This is the only way a saved code is ever replaced. It also clears the storage-pending warning, as a working code is saved now.
@@ -173,6 +193,7 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On a verified iPhone, also after a new sign-in, open the Recovery code page, tap “Show Witly recovery code,” authenticate and check the app shows no code offline, and has no row for an outdated one, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
 - Change the recovery key, log out and sign in again: the older messages can be read with nothing typed. The same after typing a key once. A wrong key leaves the saved code as it is.
+- Switch "Back up my chats" off, close the app and open it again, also in airplane mode and after an update: it stays off, and the server has no backup (`GET /room_keys/version` answers 404). Switch it on: it stays on after a restart. Switch it off, restart, get a new code: the server has a backup again. The same if the connection is lost during the first try and the second one works: after signing in again with that code the older messages can be read. A new account has one without doing anything.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.
 - Confirm subsequent devices cannot generate or replace a code by themselves. Verifying iCloud sync and restoring historical chats on a second device are separate tests.
 - Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?".

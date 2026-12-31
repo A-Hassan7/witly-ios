@@ -1,0 +1,366 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
+import Synchronization
+import Testing
+
+/// A message backup that the user has switched off stays off. The homeserver and the SDK are stand-ins, and every name is invented.
+@MainActor
+struct WitlyBackupStaysOffTests {
+    private typealias Shown = SecureBackupKeyBackupState
+    
+    private let phone = Phone()
+    
+    @Test
+    func offStaysOffAfterEveryRestart() async throws {
+        var app = try await openApp(ending: [.enabling, .enabled])
+        try await switchOff(app)
+        #expect(phone.state.withLock { $0.isSwitchedOff && !$0.hasBackup })
+        
+        for isSynced in [false, true] {
+            // Before the next sync only the homeserver knows.
+            phone.state.withLock { $0.isSwitchedOffAtLastSync = isSynced }
+            app = try await openApp(ending: [.enabled, .unknown])
+            try await settle()
+            #expect(app.keyBackupState.value == .unknown)
+        }
+        #expect(phone.state.withLock { $0.madeBackups == 1 && !$0.hasBackup })
+    }
+    
+    @Test
+    func offStaysOffAfterARestartWithoutAConnection() async throws {
+        try await switchOff(openApp(ending: [.enabling, .enabled]))
+        phone.state.withLock { ($0.isSwitchedOffAtLastSync, $0.isOffline) = (true, true) }
+        
+        let app = try await openApp(ending: [.enabled, .unknown])
+        try await settle()
+        #expect(app.keyBackupState.value == .unknown)
+    }
+    
+    @Test
+    func aNewAccountGetsItsBackupByItselfAndKeepsIt() async throws {
+        let app = try await openApp(ending: [.enabling, .enabled])
+        #expect(phone.looks == 0, "Nobody has to ask about a backup that was just made.")
+        #expect(app.keyBackupState.value == .enabled)
+        
+        // Also offline, and while an account that never had the setting has none.
+        for isOffline in [false, true] {
+            phone.state.withLock { $0.isOffline = isOffline }
+            let app = try await openApp(ending: [.enabled])
+            try await settle()
+            #expect(app.keyBackupState.value == .enabled)
+        }
+        #expect(phone.state.withLock { $0.madeBackups == 1 })
+    }
+    
+    @Test
+    func switchedOnAgainStaysOnAfterARestart() async throws {
+        try await switchOff(openApp(ending: [.enabling, .enabled]))
+        phone.state.withLock { $0.isSwitchedOffAtLastSync = true }
+        
+        let app = try await openApp(ending: [.enabled, .unknown])
+        try await settle()
+        let isOn = deferFulfillment(app.keyBackupState, until: ending([.enabling, .enabled]))
+        #expect(await app.enable().isSuccess)
+        try await isOn.fulfill()
+        #expect(phone.state.withLock { $0.madeBackups == 2 && $0.hasBackup && !$0.isSwitchedOff })
+        
+        // The phone may not have heard of it yet. The homeserver has the last word.
+        let next = try await openApp(ending: [.enabled, .unknown, .enabled])
+        try await settle()
+        #expect(next.keyBackupState.value == .enabled)
+    }
+    
+    /// An answer that comes after the tap would switch it off again.
+    @Test
+    func aLateAnswerDoesNotCountAfterSwitchingOn() async throws {
+        try await switchOff(openApp(ending: [.enabling, .enabled]))
+        phone.state.withLock { ($0.isSwitchedOffAtLastSync, $0.isServerSlow) = (true, true) }
+        
+        let app = try await openApp(ending: [.enabled, .unknown])
+        let isOn = deferFulfillment(app.keyBackupState, until: ending([.enabling, .enabled]))
+        #expect(await app.enable().isSuccess)
+        try await isOn.fulfill()
+        phone.state.withLock { $0.isServerSlow = false }
+        try await settle()
+        #expect(app.keyBackupState.value == .enabled)
+    }
+    
+    /// The SDK believes in the deleted backup, so it wouldn't make one, and the code would open nothing.
+    @Test(arguments: [true, false])
+    func aCodeGetsAWorkingBackup(isSwitchedOff: Bool) async throws {
+        let first = try await openApp(ending: [.enabling, .enabled])
+        if isSwitchedOff {
+            try await switchOff(first)
+        }
+        let app = try await openApp(ending: isSwitchedOff ? [.enabled, .unknown] : [.enabled])
+        try await settle()
+        
+        #expect(try await app.generateRecoveryKey(withPassphrase: nil).get() == "invented-code")
+        #expect(phone.state.withLock { $0.madeBackups == (isSwitchedOff ? 2 : 1) && $0.hasBackup && $0.backupOfCode == $0.backup })
+    }
+    
+    nonisolated enum FirstTry: CaseIterable {
+        case code, switchingOn, switchingOnAndClosing, choiceNotRead
+    }
+    
+    /// By then the account may say "on" again, or nobody could ask it, and the SDK still believes in the deleted backup.
+    @Test(arguments: FirstTry.allCases)
+    func aCodeGetsAWorkingBackupAfterATryThatWasCutOff(firstTry: FirstTry) async throws {
+        try await switchOff(openApp(ending: [.enabling, .enabled]))
+        phone.state.withLock { $0.isOffline = firstTry == .choiceNotRead }
+        var app = try await openApp(ending: firstTry == .choiceNotRead ? [.enabled] : [.enabled, .unknown])
+        try await settle()
+        
+        phone.state.withLock { ($0.isOffline, $0.isMakingCutOff) = (false, true) }
+        switch firstTry {
+        case .code:
+            #expect(await !app.generateRecoveryKey(withPassphrase: nil).isSuccess)
+        case .switchingOn:
+            #expect(await !app.enable().isSuccess)
+        case .switchingOnAndClosing:
+            #expect(await !app.enable().isSuccess)
+            app = try await openApp(ending: [.enabled])
+        case .choiceNotRead:
+            break
+        }
+        try await settle()
+        #expect(phone.state.withLock { !$0.hasBackup && $0.backupOfCode == nil })
+        
+        phone.state.withLock { $0.isMakingCutOff = false }
+        #expect(await app.generateRecoveryKey(withPassphrase: nil).isSuccess)
+        #expect(phone.state.withLock { $0.hasBackup && $0.backupOfCode == $0.backup })
+    }
+    
+    /// Nobody can open that one here, so there is no code rather than one that opens nothing.
+    @Test
+    func noCodeIsMadeWhileAnotherDevicesBackupIsThere() async throws {
+        let first = try await openApp(ending: [.enabling, .enabled])
+        phone.state.withLock { $0.olderBackup = 3 }
+        try await switchOff(first)
+        
+        let app = try await openApp(ending: [.enabled, .unknown])
+        try await settle()
+        #expect(await !app.generateRecoveryKey(withPassphrase: nil).isSuccess)
+        #expect(phone.state.withLock { $0.backup == 3 && $0.backupOfCode == nil })
+    }
+    
+    @Test
+    func onlySwitchingOffThatWorkedIsPassedOn() async throws {
+        var ended = 0
+        let app = try await openApp(ending: [.enabling, .enabled]) { ended += 1 }
+        phone.state.withLock { $0.isOffline = true }
+        #expect(await !app.disable().isSuccess)
+        #expect(ended == 0)
+        
+        phone.state.withLock { $0.isOffline = false }
+        try await switchOff(app)
+        #expect(ended == 1)
+    }
+    
+    /// A repair of the identity that was cut off makes a new backup at the next start, but not against the user's choice.
+    @Test(arguments: [true, false])
+    func switchingOffEndsAnUnfinishedRepair(isDeleted: Bool) throws {
+        let suite = "tests.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let letGo = try WitlyBackupLetGo(defaults: #require(UserDefaults(suiteName: suite)))
+        let client = ClientSDKMock(.init())
+        let session = try client.session()
+        letGo.set(isDeleted ? .done : .begun("7"), for: session)
+        #expect(letGo.state(for: session) != nil)
+        
+        WitlyBackupChoice(client: client, letGo: letGo).switchedOff()
+        #expect(letGo.state(for: session) == nil)
+    }
+    
+    // MARK: What the account says
+    
+    @Test(arguments: [(#"{"enabled":false}"#, true), (#"{"enabled":true}"#, false), ("{}", nil), ("", nil)] as [(String, Bool?)])
+    func theSettingIsReadFromTheAccount(content: String, isOff: Bool?) async {
+        let client = ClientSDKMock(.init())
+        client.accountDataEventTypeReturnValue = content
+        let choice = WitlyBackupChoice(client: client, ownKeys: .init { request in
+            #expect(request.url?.lastPathComponent == "m.key_backup" && request.httpMethod == "GET")
+            let url = try #require(request.url)
+            return try (Data(content.utf8), #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        })
+        #expect(await choice.isOffOnPhone() == isOff)
+        #expect(client.accountDataEventTypeReceivedEventType == "m.key_backup")
+        #expect(await choice.isOffOnServer() == isOff)
+    }
+    
+    // MARK: Helpers
+    
+    /// Everything the last one held is gone, except for what the account and the SDK's store on the phone keep.
+    private func openApp(ending states: [Shown], onSwitchedOff: @escaping @MainActor () -> Void = { }) async throws -> SecureBackupController {
+        let phone = phone
+        let encryption = phone.encryption()
+        let app = SecureBackupController(encryption: encryption,
+                                         witlyBackupChoice: .init(isOffOnPhone: { phone.state.withLock { $0.isSwitchedOffAtLastSync } },
+                                                                  isOffOnServer: { await phone.answer() },
+                                                                  switchedOff: onSwitchedOff))
+        let isThere = deferFulfillment(app.keyBackupState, until: ending(states))
+        phone.start(encryption)
+        try await isThere.fulfill()
+        return app
+    }
+    
+    private func switchOff(_ app: SecureBackupController) async throws {
+        let isOff = deferFulfillment(app.keyBackupState, until: ending([.disabling, .unknown]))
+        #expect(await app.disable().isSuccess)
+        try await isOff.fulfill()
+    }
+    
+    /// Until the homeserver has answered, and what follows from it is done.
+    private func settle() async throws {
+        for _ in 0..<500 where phone.looks == 0 || phone.state.withLock({ $0.openLooks > 0 }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    
+    private func ending(_ states: [Shown]) -> (Shown) -> Bool {
+        var seen = [Shown]()
+        return {
+            seen.append($0)
+            return seen.suffix(states.count) == states
+        }
+    }
+}
+
+private extension Result where Failure == SecureBackupControllerError {
+    var isSuccess: Bool {
+        if case .success = self {
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// The account on the homeserver, and what the SDK does with its backup.
+private final nonisolated class Phone: Sendable {
+    struct State {
+        /// `m.key_backup` of the account, and what the phone knows of it.
+        var isSwitchedOff = false
+        var isSwitchedOffAtLastSync: Bool?
+        /// The newest one, by its number. Another device's older one shows once it is deleted.
+        var backup: Int?
+        var olderBackup: Int?
+        /// The SDK never removes it.
+        var storedBackup: Int?
+        /// What the SDK believes until the next start.
+        var isEnabled = false
+        var madeBackups = 0
+        /// The connection is lost between the account's setting and the backup itself.
+        var isMakingCutOff = false
+        /// Whose key a recovery code opens.
+        var backupOfCode: Int?
+        var isOffline = false
+        var isServerSlow = false
+        var looks = 0
+        var openLooks = 0
+        
+        var hasBackup: Bool {
+            backup != nil
+        }
+    }
+    
+    private enum Failure: Error {
+        case offline, backupExists, notEnabled
+    }
+    
+    let state = Mutex(State())
+    
+    /// Since the last start.
+    var looks: Int {
+        state.withLock { $0.looks }
+    }
+    
+    func answer() async -> Bool? {
+        state.withLock {
+            $0.looks += 1
+            $0.openLooks += 1
+        }
+        let answer = state.withLock { $0.isOffline ? nil : $0.isSwitchedOff }
+        while state.withLock({ $0.isServerSlow }) {
+            await Task.detached { try? await Task.sleep(for: .milliseconds(5)) }.value // It comes, although nobody waits for it any more.
+        }
+        state.withLock { $0.openLooks -= 1 }
+        return answer
+    }
+    
+    /// What the SDK does at a start: it goes on with the backup whose key it has. Only without one it asks whether to make one.
+    func start(_ encryption: EncryptionSDKMock) {
+        let isResumed = state.withLock {
+            ($0.looks, $0.isEnabled) = (0, $0.storedBackup != nil)
+            return $0.isEnabled
+        }
+        if isResumed {
+            report(.enabled, encryption)
+        } else if state.withLock({ !$0.isSwitchedOff && !$0.hasBackup }) {
+            try? makeBackup(encryption)
+        }
+    }
+    
+    func encryption() -> EncryptionSDKMock {
+        let encryption = EncryptionSDKMock(.init())
+        encryption.backupExistsOnServerClosure = {
+            try self.state.withLock {
+                guard !$0.isOffline else { throw Failure.offline }
+                return $0.hasBackup
+            }
+        }
+        encryption.enableBackupsClosure = { [unowned encryption] in try self.makeBackup(encryption) }
+        encryption.disableRecoveryClosure = { [unowned encryption] in
+            self.report(.disabling, encryption)
+            defer { self.report(.unknown, encryption) } // Also when it failed.
+            try self.state.withLock {
+                guard !$0.isOffline else { throw Failure.offline }
+                guard let stored = $0.storedBackup else { throw Failure.notEnabled }
+                if $0.backup == stored {
+                    ($0.backup, $0.olderBackup) = ($0.olderBackup, nil)
+                }
+                ($0.isEnabled, $0.isSwitchedOff) = (false, true)
+            }
+        }
+        encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { [unowned encryption] _, _, _ in
+            if self.state.withLock({ !$0.isEnabled }) {
+                try self.makeBackup(encryption)
+            }
+            self.state.withLock { $0.backupOfCode = $0.storedBackup }
+            return "invented-code"
+        }
+        return encryption
+    }
+    
+    /// The SDK forgets the one before only at the end.
+    private func makeBackup(_ encryption: EncryptionSDKMock) throws {
+        try state.withLock {
+            guard !$0.isOffline else { throw Failure.offline }
+            guard !$0.hasBackup else { throw Failure.backupExists }
+            $0.isSwitchedOff = false
+        }
+        report(.creating, encryption)
+        guard state.withLock({ !$0.isMakingCutOff }) else {
+            report(.unknown, encryption)
+            throw Failure.offline
+        }
+        state.withLock {
+            $0.madeBackups += 1
+            ($0.backup, $0.storedBackup, $0.isEnabled) = ($0.madeBackups + 10, $0.madeBackups + 10, true)
+        }
+        report(.enabled, encryption)
+    }
+    
+    private func report(_ state: BackupState, _ encryption: EncryptionSDKMock) {
+        encryption.backupStateListenerListenerReceivedListener?.onUpdate(status: state)
+    }
+}

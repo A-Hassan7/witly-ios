@@ -33,7 +33,7 @@ struct EncryptionResetPasswordScreen: View {
             }
             .padding(16)
         } bottomContent: {
-            Button(L10n.actionResetIdentity, role: .destructive) {
+            WitlySteadyButton(L10n.actionResetIdentity, role: .destructive) { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .submit)
             }
             .buttonStyle(.compound(.primary))
@@ -58,6 +58,7 @@ struct EncryptionResetPasswordScreen: View {
                 .background(Color.compound.bgSubtleSecondaryLevel0)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .focused($textFieldFocus)
+                .witlyDialogField() // WITLY SEAM (dialog buttons)
                 .submitLabel(.done)
                 .onSubmit {
                     context.send(viewAction: .submit)

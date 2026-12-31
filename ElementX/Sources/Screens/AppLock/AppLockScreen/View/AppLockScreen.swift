@@ -23,7 +23,7 @@ struct AppLockScreen: View {
     }
     
     var body: some View {
-        FullscreenDialog {
+        FullscreenDialog(witlyButtons: .stay) { // WITLY SEAM (dialog buttons)
             VStack(spacing: 32) {
                 header
                 

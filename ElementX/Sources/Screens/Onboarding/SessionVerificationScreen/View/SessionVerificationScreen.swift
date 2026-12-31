@@ -216,7 +216,7 @@ struct SessionVerificationScreen: View {
     }
     
     private var declineChallengeButton: some View {
-        Button(L10n.screenSessionVerificationTheyDontMatch) {
+        WitlySteadyButton(L10n.screenSessionVerificationTheyDontMatch) { // WITLY SEAM (slow scroll)
             context.send(viewAction: .decline)
         }
         .buttonStyle(.compound(.tertiary))

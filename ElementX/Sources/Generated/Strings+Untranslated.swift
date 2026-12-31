@@ -1104,7 +1104,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenRecoveryKeySaveKeyDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_key_description") }
     /// Save your recovery code somewhere safe
     internal static var screenRecoveryKeySaveTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_title") }
-    /// You will not be able to access your new recovery code after this step.
+    /// Keep it somewhere safe. You’ll need it to open your old messages on a new phone.
     internal static var screenRecoveryKeySetupConfirmationDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_confirmation_description") }
     /// Have you saved your recovery code?
     internal static var screenRecoveryKeySetupConfirmationTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_confirmation_title") }
@@ -2458,6 +2458,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_sent_title") }
     /// Share diagnostics
     internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_share") }
+    /// Log in
+    internal static var screenWitlyInstagramLogIn: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_log_in") }
+    /// Skip for now
+    internal static var screenWitlyInstagramSkip: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_skip") }
     /// This only takes a moment.
     internal static var screenWitlyPreparingMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_message") }
     /// Getting %1$@ ready…

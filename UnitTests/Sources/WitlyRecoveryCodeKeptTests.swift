@@ -369,6 +369,7 @@ final class WitlyRecoveryCodeKeptTests {
     private func makeEncryption() -> EncryptionSDKMock {
         let encryption = EncryptionSDKMock(.init())
         encryption.backupStateReturnValue = .enabled
+        encryption.backupExistsOnServerReturnValue = true
         encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { [unowned self] _, _, _ in
             currentKey = "changed-code"
             return "changed-code"

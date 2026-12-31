@@ -56,6 +56,14 @@ struct WitlyElementWordsTests {
         #expect(shown.filter { $1.localizedCaseInsensitiveContains("recovery key") }.keys.sorted() == ["screen_signout_recovery_disabled_subtitle"])
     }
     
+    /// Settings shows it again, so nothing says that it is gone after this. That it can always be shown isn't said either.
+    @Test
+    func theQuestionAfterANewCodeSaysWhatItIsFor() {
+        let text = ours["screen_recovery_key_setup_confirmation_description"]
+        #expect(text == "Keep it somewhere safe. You’ll need it to open your old messages on a new phone.")
+        #expect(L10n.screenRecoveryKeySetupConfirmationDescription == text)
+    }
+    
     /// The two that are left name a setting of Element's older app, on another phone.
     @Test
     func keyStorageIsCalledABackup() {

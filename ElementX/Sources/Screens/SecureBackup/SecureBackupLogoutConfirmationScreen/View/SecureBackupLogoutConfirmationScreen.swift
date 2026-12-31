@@ -20,7 +20,12 @@ struct SecureBackupLogoutConfirmationScreen: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var witlyHeightOnItsSide: CGFloat = .zero
     
-    private let topPadding = UIConstants.titleTopPaddingToNavigationBar
+    // WITLY SEAM (dialog buttons): less of it with large text on a small iPhone.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var topPadding: CGFloat {
+        WitlyDialogButtons.topPadding(UIConstants.titleTopPaddingToNavigationBar, at: dynamicTypeSize, isSmallPhone: WitlyDialogButtons.isOnSmallPhone)
+    }
+    
     private let spacing = 16.0
     
     private var mode: SecureBackupLogoutConfirmationScreenViewMode {
@@ -42,7 +47,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
             if witlyIsOnItsSide {
                 WitlyLogOutQuestionOnItsSide(context: context, height: $witlyHeightOnItsSide)
             } else {
-                FullscreenDialog(topPadding: topPadding, spacing: spacing) {
+                FullscreenDialog(topPadding: topPadding, spacing: spacing, witlyButtons: .scrollOnSmallPhone) { // WITLY SEAM (dialog buttons)
                     content
                 } bottomContent: {
                     buttons

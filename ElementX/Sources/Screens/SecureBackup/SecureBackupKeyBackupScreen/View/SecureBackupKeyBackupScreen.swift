@@ -14,10 +14,10 @@ struct SecureBackupKeyBackupScreen: View {
     @Bindable var context: SecureBackupKeyBackupScreenViewModel.Context
     
     var body: some View {
-        FullscreenDialog {
+        FullscreenDialog(witlyButtons: .scrollOnSmallPhone) { // WITLY SEAM (dialog buttons)
             mainContent
         } bottomContent: {
-            Button(role: .destructive) {
+            WitlySteadyButton(role: .destructive) { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .toggleBackup)
             } label: {
                 Text(L10n.screenChatBackupKeyBackupActionDisable)

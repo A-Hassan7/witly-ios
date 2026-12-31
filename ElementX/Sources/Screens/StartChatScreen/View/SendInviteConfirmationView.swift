@@ -50,6 +50,7 @@ struct SendInviteConfirmationView: View {
             .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
             .readHeight($sheetHeight)
         }
+        .witlyFadesWhereCut(height: 40) // WITLY SEAM (sheet height)
         .padding(.top, topPadding) // For the drag indicator
         .witlySheetHeight(sheetHeight + topPadding) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)

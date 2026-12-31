@@ -1,0 +1,45 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+/// Where the buttons of Element's `FullscreenDialog` are. Where all of a page fits, buttons that scroll look the same, as they stand at the lower
+/// edge either way. Where it doesn't, buttons that stay in place stopped the app for good on an iPhone SE with iOS 27.3, after one slow pull at the
+/// sheet. Why isn't known.
+///
+/// It goes by the page, the text size and the iPhone and not by what fits: the page before a log-out also stopped where nothing seemed to scroll,
+/// and with another layout in the middle of typing a text field loses the keyboard.
+nonisolated enum WitlyDialogButtons {
+    /// They scroll at every text size, on every iPhone. For a page with two text fields, which then moves to the one in use.
+    case scroll
+    /// They scroll with large text. Otherwise they stay in place, above the keyboard.
+    case scrollWithLargeText
+    /// On an iPhone as small as the SE they scroll at every text size. Not for a page with a text field.
+    case scrollOnSmallPhone
+    /// As in Element's app, where they scroll from the first accessibility size on.
+    case stay
+    
+    func scroll(at size: DynamicTypeSize, isSmallPhone: Bool) -> Bool {
+        switch self {
+        case .scroll: true
+        case .scrollWithLargeText: size >= .xLarge
+        case .scrollOnSmallPhone: size >= .xLarge || isSmallPhone
+        case .stay: false
+        }
+    }
+    
+    /// With large text a small iPhone has no room to spare above the icon.
+    static func topPadding(_ usual: CGFloat, at size: DynamicTypeSize, isSmallPhone: Bool) -> CGFloat {
+        isSmallPhone && size >= .xLarge ? max(0, usual - 24) : usual
+    }
+    
+    /// Such as the SE, however it is held. A larger one with Display Zoom doesn't count, though it can be as low as 693 and narrower than an SE.
+    /// Nobody has tried yet whether the app stops there.
+    static func isSmallPhone(_ screen: CGSize, isPhone: Bool) -> Bool {
+        isPhone && max(screen.width, screen.height) <= 667
+    }
+    
+    @MainActor static let isOnSmallPhone = isSmallPhone(UIScreen.main.bounds.size, isPhone: UIDevice.current.userInterfaceIdiom == .phone)
+}
