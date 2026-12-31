@@ -15,7 +15,7 @@ struct WitlyQuietButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(title, action: action)
+        WitlySteadyButton(title, action: action)
             .buttonStyle(WitlyQuietButtonStyle(isOnSoft: isOnSoft))
     }
 }

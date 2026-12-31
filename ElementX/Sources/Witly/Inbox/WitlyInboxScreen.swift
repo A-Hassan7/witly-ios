@@ -280,7 +280,7 @@ struct WitlyInboxScreen: View {
     
     @ViewBuilder
     private var notices: some View {
-        if let stopped = emptyInbox.report?.stoppedApps(appsWithChats: platforms) {
+        if let stopped = emptyInbox.stoppedApps(appsWithChats: platforms) {
             WitlyStoppedAppsNotice(stopped: stopped, onAction: act)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.bottom, 8)
@@ -367,7 +367,7 @@ struct WitlyInboxScreen: View {
     
     @ViewBuilder
     private var listEnd: some View {
-        if let listEnd = emptyInbox.report?.listEnd(appsWithChats: platforms) {
+        if let listEnd = emptyInbox.listEnd(appsWithChats: platforms) {
             Group {
                 switch listEnd {
                 case .newChat:
