@@ -175,11 +175,12 @@ struct WitlyMakingPill: View {
     
     /// The server's, as in the Make sheet.
     private func symbol(of kind: WitlyCreationKind) -> some View {
-        let image = store.makeKinds?.first { $0.id == kind }?.image ?? switch kind {
+        let usual = switch kind {
         case .meme: Image(systemName: "face.smiling")
         case .image: Image(systemName: "photo")
         case .video: Image(systemName: "video")
         }
+        let image = store.makeKinds?.first { $0.id == kind }?.image ?? usual
         return WitlyMakeSymbol(image: image).font(.system(size: 15, weight: .medium))
     }
 }
