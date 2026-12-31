@@ -113,7 +113,7 @@ class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
 /// `WITLY_MOOD=low` with a name of its own, for pictures from a cloud simulator.
 final class WitlyMadeUpLowCreditsScreen: WitlyMadeUpMoodScreen {
     override class var name: String {
-        "chat-credits-low"
+        "chatCreditsLow"
     }
     
     override fileprivate var shown: Case {
@@ -124,7 +124,7 @@ final class WitlyMadeUpLowCreditsScreen: WitlyMadeUpMoodScreen {
 /// The menu of the mascot without an idea and without credits.
 final class WitlyMadeUpNoCreditsMenuScreen: WitlyMadeUpMoodScreen {
     override class var name: String {
-        "chat-menu-no-credits"
+        "chatMenuNoCredits"
     }
     
     override fileprivate var shown: Case {
