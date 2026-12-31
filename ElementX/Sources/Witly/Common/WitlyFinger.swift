@@ -17,13 +17,12 @@ final class WitlyFinger {
     
     private var start: CGPoint?
     private var hasMoved = false
-    private var hasMovedSideways = false
     private var hasHeld = false
     private var liftedAt: ContinuousClock.Instant?
     private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
     private var touchedArea: WitlyHoldArea.AreaView?
     
-    /// Up or down, also if it came back.
+    /// In any direction, also if it came back. Sideways too, or a finger that is drawn across a button would press it.
     func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
         hasMoved && isRecent(at: now)
     }
@@ -36,7 +35,7 @@ final class WitlyFinger {
     /// Asked once a button was pressed for long enough.
     /// - Returns: whether the finger holds it. Not if it moved, and only once until it lifts.
     func holds() -> Bool {
-        guard start != nil, !hasMoved, !hasMovedSideways, !hasHeld else { return false }
+        guard start != nil, !hasMoved, !hasHeld else { return false }
         hasHeld = true
         return true
     }
@@ -52,19 +51,13 @@ final class WitlyFinger {
     func touched(at y: CGFloat, x: CGFloat = 0) {
         start = .init(x: x, y: y)
         hasMoved = false
-        hasMovedSideways = false
         hasHeld = false
         liftedAt = nil
     }
     
     func moved(to y: CGFloat, x: CGFloat = 0) {
-        guard let start else { return }
-        if abs(y - start.y) > Self.slack {
-            hasMoved = true
-        }
-        if abs(x - start.x) > Self.slack {
-            hasMovedSideways = true
-        }
+        guard let start, max(abs(y - start.y), abs(x - start.x)) > Self.slack else { return }
+        hasMoved = true
     }
     
     func lifted(at now: ContinuousClock.Instant = .now) {

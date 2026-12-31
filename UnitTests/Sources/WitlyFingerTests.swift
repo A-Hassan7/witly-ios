@@ -109,14 +109,29 @@ struct WitlyFingerTests {
         #expect(!finger.isHolding())
     }
     
-    @Test("A finger that went sideways holds nothing, but it doesn't scroll")
-    func movedSideways() {
+    @Test("A finger that went sideways more than 10 points neither holds a button nor presses it", arguments: [-11, 11, 140] as [CGFloat])
+    func movedSideways(by distance: CGFloat) {
+        var count = 0
+        let press = finger.pressing { count += 1 }
         finger.touched(at: 400, x: 200)
-        finger.moved(to: 400, x: 189)
-        #expect(!finger.isScrolling(at: now))
+        finger.moved(to: 400, x: 200 + distance)
         #expect(!finger.holds())
+        finger.lifted()
+        press()
+        #expect(count == 0)
+    }
+    
+    @Test("A finger that went sideways 10 points or less still presses a button, or holds it", arguments: [-10, 0, 10] as [CGFloat])
+    func movedSidewaysALittle(by distance: CGFloat) {
+        var count = 0
+        let press = finger.pressing { count += 1 }
         finger.touched(at: 400, x: 200)
-        finger.moved(to: 400, x: 190)
+        finger.moved(to: 400, x: 200 + distance)
+        finger.lifted()
+        press()
+        #expect(count == 1)
+        finger.touched(at: 400, x: 200)
+        finger.moved(to: 400, x: 200 + distance)
         #expect(finger.holds())
     }
     

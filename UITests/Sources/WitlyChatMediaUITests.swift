@@ -37,6 +37,13 @@ final class WitlyChatMediaUITests: XCTestCase {
         }
     }
     
+    /// The finger lifts on the same photo, on the next one, and on the same file.
+    func testDrawingAFingerSideways() {
+        checkSideways("chatMedia", from: "Image", by: 45)
+        checkSideways("chatMedia", from: "Image", by: 140)
+        checkSideways("chatFiles", from: "Friday set list.pdf", by: 80)
+    }
+    
     // MARK: - A voice message
     
     /// The parts of Element's player. VoiceOver has it as one, so they are found by their place.
@@ -117,6 +124,20 @@ final class WitlyChatMediaUITests: XCTestCase {
         }
     }
     
+    /// The finger lifts still close to the button it started on, which would count that as a tap.
+    func testDrawingAFingerSidewaysFromAVoiceMessage() {
+        for part in [Part.play, .speed] {
+            let app = open("chatFiles")
+            let voice = findVoiceMessage(in: app)
+            let before = look(of: voice)
+            drawSideways(from: part.place(on: voice), by: 30)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Voice-Sideways-\(part)")
+            XCTAssertFalse(detailsBar(in: app).exists, "Going sideways from the \(part) opened the details")
+            XCTAssertTrue(becomesTrue { self.look(of: voice) == before }, "Going sideways from the \(part) also tapped it")
+        }
+    }
+    
     private func findVoiceMessage(in app: XCUIApplication) -> XCUIElement {
         let voice = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Voice message")).firstMatch
         XCTAssertTrue(voice.waitForExistence(timeout: 20))
@@ -149,6 +170,23 @@ final class WitlyChatMediaUITests: XCTestCase {
         item.tap()
         XCTAssertTrue(becomesTrue { !(item.exists && item.isHittable) }, "\(title) did nothing after it was held")
         XCTAssertFalse(details.exists)
+    }
+    
+    private func checkSideways(_ screen: String, from title: String, by distance: CGFloat) {
+        let app = open(screen)
+        let item = findItem(title, in: app)
+        // From the left, so that there is room for it.
+        drawSideways(from: item.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.5)), by: distance)
+        attach(app, "\(screen)-Sideways-\(Int(distance))")
+        XCTAssertFalse(detailsBar(in: app).exists, "Going \(Int(distance)) points sideways from \(title) opened the details")
+        XCTAssertTrue(item.exists && item.isHittable, "Going \(Int(distance)) points sideways from \(title) opened it")
+    }
+    
+    /// Slowly, longer than it takes to hold something.
+    private func drawSideways(from start: XCUICoordinate, by distance: CGFloat) {
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: distance, dy: 0)), withVelocity: .init(max(40, distance / 1.5)), thenHoldForDuration: 0)
+        // It would open by now.
+        Thread.sleep(forTimeInterval: 1.5)
     }
     
     private func close(_ details: XCUIElement, in app: XCUIApplication) {
