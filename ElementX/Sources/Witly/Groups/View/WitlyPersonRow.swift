@@ -168,7 +168,7 @@ struct WitlyWholeWords: View {
 }
 
 /// Lays out a text, the first view, and gives the width of the second as the one that it needs.
-private struct WitlyWidestWordLayout: Layout {
+struct WitlyWidestWordLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard proposal.width == nil else { return subviews[0].sizeThatFits(proposal) }
         let width = subviews[1].sizeThatFits(.unspecified).width.rounded(.up)

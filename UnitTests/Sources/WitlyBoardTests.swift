@@ -94,6 +94,28 @@ struct WitlyBoardTests {
         #expect(model.appsText == "1 connected")
     }
     
+    // MARK: - The user's account
+    
+    @Test
+    func theAccountHasTheNameAndTheDevices() async {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.userProfilePublisher = .init(UserProfile(userID: "@sam:example.com", displayName: "Sam"))
+        let model = makeModel(clientProxy: clientProxy)
+        #expect(model.accountTexts == ["Sam", "Account"])
+        
+        await model.refresh()
+        #expect(model.accountTexts == ["Sam", "Account", "2 devices"])
+    }
+    
+    @Test("Without a name the account is called Account, never by its ID", arguments: [nil, "", " "] as [String?])
+    func theAccountWithoutAName(name: String?) async {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.userProfilePublisher = .init(UserProfile(userID: "@sam:example.com", displayName: name))
+        let model = makeModel(clientProxy: clientProxy)
+        await model.refresh()
+        #expect(model.accountTexts == ["Account", "2 devices"])
+    }
+    
     // MARK: - An account that is gone completely
     
     /// The server then says the same as before a first sign-in, but the chats are still there.

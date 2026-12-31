@@ -164,6 +164,7 @@ struct WitlySettingSearchTests {
     func thePlaceUnderAResult() {
         #expect(WitlySetting.lock.place == "Privacy and lock")
         #expect(WitlySetting.devices.place == "Account")
+        #expect(WitlySetting.profile.place == "Account")
         #expect(WitlySetting.slack.place == "Connected apps")
         #expect(WitlySetting.credits.place == "You")
         #expect(WitlySetting.rules.place == "Your rules · Locked")

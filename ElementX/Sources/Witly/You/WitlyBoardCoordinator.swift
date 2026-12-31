@@ -123,7 +123,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     
     /// In place of today's page, whose coordinator logs out and opens the deletion.
     func accountPage(_ context: WitlyAccountManagementScreenViewModel.Context) -> AnyView {
-        AnyView(WitlyAccountScreen(context: context, model: model, accountService: parameters.accountService) { [weak self] in self?.open(.devices) })
+        AnyView(WitlyAccountScreen(context: context, model: model, accountService: parameters.accountService) { [weak self] in self?.open($0) })
     }
     
     /// In place of today's page, whose coordinator ends the session when this device was signed out elsewhere.
