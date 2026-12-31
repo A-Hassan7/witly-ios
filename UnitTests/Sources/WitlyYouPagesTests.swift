@@ -236,7 +236,7 @@ struct WitlyYouPagesTests {
                                                          clientProxy: WitlyMadeUp.accountProxy(status: nil))
             let model = WitlyBoardModel(userSession: parameters.userSession, appLockService: parameters.appLockService,
                                         notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
-                                        accountService: parameters.accountService, devicesService: parameters.devicesService,
+                                        credits: parameters.assistant.credits, devicesService: parameters.devicesService,
                                         recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage)) { savedCopy }
             // Nothing is claimed before the homeserver has answered.
             #expect(model.recoveryCodeText != "Saved")

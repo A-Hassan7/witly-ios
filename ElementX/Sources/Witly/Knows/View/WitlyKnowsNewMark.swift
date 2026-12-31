@@ -30,7 +30,7 @@ struct WitlyKnowsNewDot: View {
     
     var body: some View {
         Circle()
-            .fill(look.isNew ? look.ink : look.fill)
+            .fill(look.isNew ? look.accentText : look.fill)
             .frame(width: look.isNew ? newSize : size, height: look.isNew ? newSize : size)
             .accessibilityElement()
             .accessibilityLabel(UntranslatedL10n.screenWitlyKnowsNew)

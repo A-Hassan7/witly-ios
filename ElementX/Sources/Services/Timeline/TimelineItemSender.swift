@@ -24,8 +24,9 @@ nonisolated struct TimelineItemSender: Identifiable, Hashable {
          avatarURL: URL? = nil,
          status: UserStatus = .init()) {
         self.id = id
-        self.displayName = displayName
-        self.isDisplayNameAmbiguous = isDisplayNameAmbiguous
+        self.displayName = WitlyPersonName.modelName(displayName, of: id) // WITLY SEAM (person names)
+        // WITLY SEAM (person names): the ID stands beside a name that two people have only for people on Matrix, who choose their name.
+        self.isDisplayNameAmbiguous = isDisplayNameAmbiguous && !WitlyBridgeIdentity.isFromAnotherApp(userID: id)
         self.avatarURL = avatarURL
         self.status = status
     }

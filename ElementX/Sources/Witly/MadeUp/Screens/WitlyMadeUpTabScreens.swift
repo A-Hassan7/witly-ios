@@ -19,6 +19,18 @@ class WitlyMadeUpAskTabScreen: WitlyMadeUpAppScreen {
     }
 }
 
+/// The same, where every answer fills the screen.
+final class WitlyMadeUpAskTabLongScreen: WitlyMadeUpAskTabScreen {
+    override class var name: String {
+        "askTabLong"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let answer = WitlyMadeUp.json(["text": WitlyMadeUp.longAnswer.text, "found": true, "sources": []] as [String: Any])
+        return super.answers.merging(["GET /ai/stream/made-up": .init("event: answer\ndata: \(answer)\n\n")]) { $1 }
+    }
+}
+
 /// The same with no credits left, for "See credits" on the page and in Create.
 final class WitlyMadeUpAskTabNoCreditsScreen: WitlyMadeUpAskTabScreen {
     override class var name: String {

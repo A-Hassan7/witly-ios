@@ -7,19 +7,22 @@
 import SwiftUI
 
 extension WitlyMadeUp {
-    /// As if these had been asked for on this phone, so that their chat shows them.
+    /// As if these had been asked for on this phone, so that the pill shows them.
     static var creationMemory: WitlyCreationMemory {
         let memory = WitlyCreationMemory()
-        for creation in [readyMeme, runningPicture, failedPicture] {
+        for creation in [readyMeme, readyPicture, runningPicture, runningVideo, failedPicture] {
             memory.asked(for: creation.id)
         }
         return memory
     }
     
     static let readyMeme = finished("creation-ready", .meme, prompt: "Jonah taking the stage", roomID: chats[0].id)
+    static let readyPicture = finished("creation-ready-picture", .image, prompt: "Jonah on stage at karaoke", roomID: chats[0].id)
     static let tallPicture = finished("creation-tall", .image, prompt: "Jonah as a lighthouse", height: 1536, roomID: chats[0].id)
     static let runningPicture = WitlyCreation(id: "creation-making", kind: .image, status: .running, prompt: "Jonah on stage at karaoke",
                                               roomID: chats[0].id, createdAt: .now)
+    static let runningVideo = WitlyCreation(id: "creation-making-video", kind: .video, status: .running, prompt: "Jonah takes a bow",
+                                            roomID: chats[0].id, createdAt: .now.addingTimeInterval(-20))
     static let failedPicture = WitlyCreation(id: "creation-not-made", kind: .image, status: .failed, reason: "model_error",
                                              prompt: "Jonah on stage at karaoke", roomID: chats[0].id, createdAt: .now)
     
@@ -66,6 +69,36 @@ extension WitlyMadeUp {
         return answers
     }
     
+    /// The picture that is being made is done the next time the app asks.
+    static var finishedAnswers: [String: WitlyMadeUpAnswer] {
+        var made = runningPicture
+        made.status = .done
+        made.credits = 1000
+        made.finishedAt = .now
+        made.result = readyPicture.result
+        return answers(with: [made]).filter { $0.key != "GET /create" }
+    }
+    
+    /// The picture that is being made is done the 13th time the app asks, some 40 seconds after the chat has opened.
+    static var slowlyFinishedAnswers: [String: WitlyMadeUpAnswer] {
+        var made = runningPicture
+        made.status = .done
+        made.credits = 1000
+        made.finishedAt = .now
+        made.result = readyPicture.result
+        let path = "GET /create/\(made.id)"
+        var all = answers(with: [made])
+        var next = all[path]
+        for _ in 0..<12 {
+            var answer = WitlyMadeUpAnswer(json(object(runningPicture)))
+            answer.changes = next.map { [path: $0] } ?? [:]
+            next = answer
+        }
+        all[path] = next
+        all["GET /create"] = nil
+        return all
+    }
+    
     private static func picture(number: Int, height: Int) -> Data {
         let size = CGSize(width: 1024, height: height)
         let colors: [UIColor] = [.systemIndigo, .systemTeal, .systemOrange, .systemPink, .systemGreen]
@@ -82,7 +115,7 @@ extension WitlyMadeUp {
 
 // MARK: - In the chat
 
-/// The chat with a meme that is ready. Needs `WITLY_CREATIONS=1`, as do its subclasses.
+/// The chat with a meme that is ready, and wasn't opened: its picture alone under the title. Needs `WITLY_CREATIONS=1`, as do its subclasses.
 class WitlyMadeUpCreationReadyScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "creation-ready"
@@ -92,22 +125,60 @@ class WitlyMadeUpCreationReadyScreen: WitlyMadeUpAppScreen {
         WitlyMadeUp.readyMeme
     }
     
+    /// What was made for the chat, if there is more than one.
+    var creations: [WitlyCreation] {
+        [creation]
+    }
+    
     override var route: AppRoute? {
         .room(roomID: WitlyMadeUp.chats[0].id, via: [])
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(WitlyMadeUp.answers(with: [creation])) { $1 }
+        super.answers.merging(WitlyMadeUp.answers(with: creations)) { $1 }
     }
 }
 
-final class WitlyMadeUpCreationMakingScreen: WitlyMadeUpCreationReadyScreen {
+/// Two are being made for the chat.
+final class WitlyMadeUpCreationsMakingScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "creationsMaking"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningPicture, WitlyMadeUp.runningVideo]
+    }
+}
+
+/// One is ready, and one is still being made.
+final class WitlyMadeUpCreationsReadyScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "creationsReady"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningVideo, WitlyMadeUp.readyMeme]
+    }
+}
+
+class WitlyMadeUpCreationMakingScreen: WitlyMadeUpCreationReadyScreen {
     override class var name: String {
         "creation-making"
     }
     
     override var creation: WitlyCreation {
         WitlyMadeUp.runningPicture
+    }
+}
+
+/// It gets ready after 40 seconds, which is time enough to open its page and ask to stop it.
+final class WitlyMadeUpCreationFinishesScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "creation-finishes"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.slowlyFinishedAnswers) { $1 }
     }
 }
 
@@ -118,6 +189,118 @@ final class WitlyMadeUpCreationNotMadeScreen: WitlyMadeUpCreationReadyScreen {
     
     override var creation: WitlyCreation {
         WitlyMadeUp.failedPicture
+    }
+}
+
+/// It gets ready after three seconds, says so for three more, and then only its picture stays.
+final class WitlyMadeUpMakingFinishScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-finish"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.finishedAnswers) { $1 }
+    }
+}
+
+/// Two are ready, and neither was opened.
+final class WitlyMadeUpMakingTwoReadyScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-two-ready"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.readyPicture, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// One wasn't made, and another waits behind it.
+final class WitlyMadeUpMakingBehindNotMadeScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-behind-not-made"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.failedPicture, WitlyMadeUp.runningPicture]
+    }
+}
+
+/// The pill in Chats, with `WITLY_INBOX=1`.
+class WitlyMadeUpMakingChatsScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-chats"
+    }
+    
+    override var route: AppRoute? {
+        nil
+    }
+}
+
+/// The pill in You, with `WITLY_BAR=1` and `WITLY_BOARD=1`.
+class WitlyMadeUpMakingYouScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-you"
+    }
+    
+    override var route: AppRoute? {
+        .settings
+    }
+}
+
+/// The pill in Ask Witly, with `WITLY_BAR=1` and `WITLY_ASK=1`.
+class WitlyMadeUpMakingAskScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-ask"
+    }
+    
+    override var route: AppRoute? {
+        nil
+    }
+    
+    override var assistantAction: WitlyAssistantAction? {
+        .showConversation(.inbox)
+    }
+}
+
+// The same places without a connection. Element's "Offline" lies over the top of all but Chats, which has "No signal" in its title.
+
+final class WitlyMadeUpMakingOfflineScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpMakingChatsOfflineScreen: WitlyMadeUpMakingChatsScreen {
+    override class var name: String {
+        "making-chats-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpMakingYouOfflineScreen: WitlyMadeUpMakingYouScreen {
+    override class var name: String {
+        "making-you-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpMakingAskOfflineScreen: WitlyMadeUpMakingAskScreen {
+    override class var name: String {
+        "making-ask-offline"
+    }
+    
+    override var isOffline: Bool {
+        true
     }
 }
 
@@ -201,7 +384,7 @@ private struct WitlyMadeUpCreationSheetView: View {
                 await assistant.refresh()
                 isPresented = true
             }
-            // As `WitlyDeliveryContainer` does.
+            // As `WitlyMakingPillContainer` does.
             .onReceive(assistant.actions) { _ in isPresented = false }
             .sheet(isPresented: $isPresented) {
                 WitlyFinishedSheet(id: id, assistant: assistant, place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name)) { _ in }
@@ -299,7 +482,7 @@ private struct WitlyMadeUpCreationCancelView: View {
         ScrollView {
             if let creation = assistant.creations.creation(id: WitlyMadeUp.runningPicture.id) {
                 VStack(spacing: 4) {
-                    WitlyCreationCard(creation: creation, store: assistant.creations, onOpen: { }, onSend: { }, onCancel: { }, onPutAway: { })
+                    WitlyCreationCard(creation: creation, store: assistant.creations, onOpen: { }, onSend: { })
                     WitlyCreationNote(creation: creation, handler: handler) { }
                 }
                 .padding(10)

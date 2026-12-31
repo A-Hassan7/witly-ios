@@ -274,13 +274,33 @@ struct WitlyNoSignalLabel: View {
 }
 
 enum WitlyNoSignal {
+    /// What the pages that can be seen say themselves. Element's message over the app would say it twice.
+    enum Said {
+        case nothing
+        /// Chats says that the iPhone has no connection.
+        case noSignal
+        /// An open chat also says that the server doesn't answer, or that chats are being caught up on (`WitlyConnectionTrouble`).
+        case everything
+        
+        init(byInbox: Bool, byChat: Bool) {
+            self = byChat ? .everything : byInbox ? .noSignal : .nothing
+        }
+    }
+    
     static let inboxes = WitlyInboxesOnScreen()
-    /// While Chats can be seen it says so itself, and Element's message over the app would say it twice.
-    static let isShownByInbox = inboxes.isShown
+    /// The names of open chats with the new top bar.
+    static let chats = WitlyInboxesOnScreen()
+    static let said = inboxes.isShown.combineLatest(chats.isShown)
+        .map { Said(byInbox: $0, byChat: $1) }
+        .removeDuplicates()
+        .eraseToAnyPublisher()
     /// Whether a sheet or a page lies over Chats, which then can't say it. SwiftUI sees a change if this is read in a `body`.
     private(set) static var areChatsCovered: () -> Bool = { false }
+    /// Whether a call fills the screen. It is drawn over the app and not presented, so nothing else notices it.
+    private(set) static var isUnderCall: () -> Bool = { false }
     
-    static func watchPages<Tag>(over tabs: NavigationTabCoordinator<Tag>, and chats: NavigationSplitCoordinator?) {
+    static func watchPages<Tag>(over tabs: NavigationTabCoordinator<Tag>, and chats: NavigationSplitCoordinator?, under root: NavigationRootCoordinator? = nil) {
+        isUnderCall = { [weak root] in root?.isOverlayFullScreen == true }
         areChatsCovered = { [weak tabs, weak chats] in
             tabs?.sheetCoordinator != nil || tabs?.fullScreenCoverCoordinator != nil
                 || chats?.sheetCoordinator != nil || chats?.fullScreenCoverCoordinator != nil

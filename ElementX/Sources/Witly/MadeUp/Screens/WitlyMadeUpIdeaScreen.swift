@@ -125,6 +125,7 @@ private extension WitlyMadeUpOpenChat {
             composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
         case .pictures:
             suggestions.ideaCard?.offersMaking = true
+            suggestions.ideaCard?.showsStickers = true
             suggestions.generate()
         case .off:
             suggestions.assistant.knows.loader.chatsOff.changed(suggestions.roomID, isOff: true)

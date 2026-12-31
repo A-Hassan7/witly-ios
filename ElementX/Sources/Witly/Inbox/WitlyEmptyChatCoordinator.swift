@@ -6,7 +6,7 @@
 import Compound
 import SwiftUI
 
-/// The side beside the chats while none is open, on an iPad with the bottom bar. In place of Element's `PlaceholderScreenCoordinator`.
+/// The side beside the chats while none is open, with the bottom bar. On an iPad, and on a large iPhone on its side.
 final class WitlyEmptyChatCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         AnyView(WitlyEmptyChatView())

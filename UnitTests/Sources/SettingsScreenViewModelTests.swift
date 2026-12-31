@@ -193,6 +193,15 @@ struct SettingsScreenViewModelTests {
         #expect(userIndicatorController.retractIndicatorWithIdCallsCount == 1)
     }
     
+    /// WITLY SEAM (no device linking)
+    @Test("Linking a device isn't offered, also when its switch was turned on before")
+    mutating func linkNewDeviceIsNotOffered() {
+        let userSettings = UserSettings.mock()
+        userSettings.app.linkNewDeviceEnabled = true
+        setupViewModel(userSettings: userSettings)
+        #expect(!context.viewState.showLinkNewDeviceButton)
+    }
+    
     // MARK: - Add account
     
     @Test("Adding an account sends the add account action")

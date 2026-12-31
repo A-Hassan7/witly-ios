@@ -8,7 +8,7 @@ import SwiftUIIntrospect
 
 /// The top of Chats, over the list, which keeps the same room for it. While the list scrolls the title shrinks and the filters move up
 /// beside it, until both are one bar. At the top of the list all of it is where the list has its place.
-struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
+struct WitlyInboxBar<Top: View, Pill: View, Field: View, Filters: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -16,6 +16,8 @@ struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
     let waiting: WitlyWaitingRequests?
     /// The pages without chats and a search have none.
     let hasFilters: Bool
+    /// The height of the pill about what is being made, under the title. 0 without one.
+    let making: CGFloat
     /// The height of the search field between the title and the filters, with the space below it. 0 without one.
     let gap: CGFloat
     /// During a search nothing at the top moves. Else the field scrolls away with the list.
@@ -26,6 +28,7 @@ struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
     let onShowRequests: () -> Void
     /// Gets how far the title has shrunk, and what to call with its place in `WitlyInboxBarSpace`.
     @ViewBuilder let top: (_ shrunk: CGFloat, _ onTitleFrame: @escaping (CGRect) -> Void) -> Top
+    @ViewBuilder let pill: Pill
     @ViewBuilder let field: Field
     @ViewBuilder let filters: Filters
     
@@ -36,10 +39,12 @@ struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
     
     var body: some View {
         let titleSize = WitlyInboxBarRoom.titleSize(at: dynamicTypeSize)
+        // Without the pill, which goes away with the list.
+        let topHeight = topPace.height - making
         let room = WitlyInboxBarRoom(width: width, title: titleFrame, titleSize: titleSize, noSignal: hasNoSignal ? noSignalSize : nil,
-                                     sign: waiting == nil ? nil : signWidth, topHeight: topPace.height)
-        let shape = WitlyInboxBarShape(scrolled: isFieldPinned ? 0 : topPace.scrolled, topHeight: topPace.height, gap: gap, compactY: room.filtersY,
-                                       titleSize: titleSize, reduceMotion: reduceMotion)
+                                     sign: waiting == nil ? nil : signWidth, topHeight: topHeight)
+        let shape = WitlyInboxBarShape(scrolled: isFieldPinned ? 0 : topPace.scrolled, topHeight: topHeight, making: making, gap: gap,
+                                       compactY: room.filtersY, titleSize: titleSize, reduceMotion: reduceMotion)
         let beside = room.isBesideTitle ? shape.beside : 0
         let sign = room.showsSign ? shape.sign : 0
         let start = room.filtersStart(shrunk: shape.title) * beside
@@ -47,6 +52,12 @@ struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
         WitlyInboxBarLayout(travel: shape.travel, gap: gap, fieldTravel: shape.fieldTravel, isFieldPinned: isFieldPinned,
                             hasLineBelowTitle: dynamicTypeSize.isAccessibilitySize && (hasNoSignal || hasCancel), compactY: room.filtersY, filtersX: start,
                             filtersEnd: room.end(beside: beside, sign: sign), signEnd: room.signEnd, isSignBesideFilters: room.isBesideTitle) {
+            // It goes behind the title, as the field does.
+            pill
+                .zIndex(isFieldPinned ? 1 : 0)
+                .allowsHitTesting(shape.isMakingInView)
+                .accessibilityHidden(!shape.isMakingInView)
+                .layoutValue(key: WitlyInboxBarPart.self, value: .making)
             if gap > 0 {
                 // It goes behind the title and its paper, which are behind the field where that stays.
                 field
@@ -159,19 +170,22 @@ nonisolated struct WitlyInboxBarShape: Equatable {
     let fieldTravel: CGFloat
     /// Whether more than half of it is still below the title.
     let isFieldInView: Bool
+    /// The same for the pill about what is being made.
+    let isMakingInView: Bool
     private let titleSize: CGFloat
     
-    init(scrolled: CGFloat, topHeight: CGFloat, gap: CGFloat, compactY: CGFloat, titleSize: CGFloat, reduceMotion: Bool) {
+    init(scrolled: CGFloat, topHeight: CGFloat, making: CGFloat = 0, gap: CGFloat, compactY: CGFloat, titleSize: CGFloat, reduceMotion: Bool) {
         self.titleSize = titleSize
         fieldTravel = max(0, scrolled)
-        isFieldInView = topHeight - fieldTravel + max(0, gap - WitlyInboxBarLayout.belowField) / 2 > WitlyInboxBarLayout.slimEnd
-        let way = max(1, topHeight + gap - compactY)
+        isMakingInView = topHeight - fieldTravel + making / 2 > WitlyInboxBarLayout.slimEnd
+        isFieldInView = topHeight + making - fieldTravel + max(0, gap - WitlyInboxBarLayout.belowField) / 2 > WitlyInboxBarLayout.slimEnd
+        let way = max(1, topHeight + making + gap - compactY)
         if reduceMotion {
-            let isSlim = scrolled >= Self.reducedMotionAt + gap
+            let isSlim = scrolled >= Self.reducedMotionAt + making + gap
             title = isSlim ? 1 : 0
             filters = title
-            // The filters follow the search field, and then wait.
-            travel = isSlim ? way : min(gap, max(0, scrolled))
+            // The filters follow the pill and the search field, and then wait.
+            travel = isSlim ? way : min(making + gap, max(0, scrolled))
         } else {
             let span = min(Self.distance, way)
             title = min(1, max(0, scrolled / Self.distance))
@@ -272,7 +286,7 @@ nonisolated struct WitlyInboxBarRoom: Equatable {
 }
 
 nonisolated enum WitlyInboxBarPart: LayoutValueKey {
-    case back, top, field, filters, sign, line
+    case back, top, making, field, filters, sign, line
     
     static let defaultValue = Self.top
 }
@@ -317,21 +331,26 @@ nonisolated struct WitlyInboxBarLayout: Layout {
     
     /// - Parameters:
     ///   - topHeight: of the title and what is under it.
+    ///   - making: the height of the pill about what is being made.
     ///   - field: the height of the search field, with the space below it.
     ///   - sign: the size of the sign for what waits.
-    func frames(width: CGFloat, topHeight: CGFloat, field: CGFloat? = nil, hasFilters: Bool, sign: CGSize?) -> (frames: [WitlyInboxBarPart: CGRect], end: CGFloat) {
-        let filtersY = max(compactY, topHeight + gap - travel)
+    func frames(width: CGFloat, topHeight: CGFloat, making: CGFloat = 0, field: CGFloat? = nil, hasFilters: Bool,
+                sign: CGSize?) -> (frames: [WitlyInboxBarPart: CGRect], end: CGFloat) {
+        let filtersY = max(compactY, topHeight + making + gap - travel)
         let isThere = filtersY <= compactY
         // Behind all that stays: the field, or the line under the title.
-        let backEnd = isFieldPinned ? topHeight + gap : hasLineBelowTitle ? max(topHeight, Self.slimEnd) : Self.slimEnd
+        let backEnd = isFieldPinned ? topHeight + making + gap : hasLineBelowTitle ? max(topHeight, Self.slimEnd) : Self.slimEnd
         let end = hasFilters ? filtersY + Self.filtersHeight + Self.belowFilters : backEnd
         var frames: [WitlyInboxBarPart: CGRect] = [
             .top: .init(x: 0, y: 0, width: width, height: topHeight),
             .back: .init(x: 0, y: 0, width: width, height: hasFilters && isThere ? end : backEnd),
             .line: .init(x: 0, y: end, width: width, height: Self.line)
         ]
+        if making > 0 {
+            frames[.making] = .init(x: 0, y: topHeight - fieldTravel, width: width, height: making)
+        }
         if let field {
-            frames[.field] = .init(x: 0, y: topHeight - fieldTravel, width: width, height: field)
+            frames[.field] = .init(x: 0, y: topHeight + making - fieldTravel, width: width, height: field)
         }
         if hasFilters {
             frames[.filters] = .init(x: filtersX, y: filtersY, width: max(0, width - filtersX - filtersEnd), height: Self.filtersHeight + Self.belowFilters)
@@ -340,7 +359,7 @@ nonisolated struct WitlyInboxBarLayout: Layout {
             frames[.sign] = .init(x: width - signEnd - sign.width, y: isSignBesideFilters ? filtersY : WitlyInboxBarRoom.lineTop,
                                   width: sign.width, height: sign.height)
         }
-        return (frames, max(end + Self.line, topHeight, frames[.field]?.maxY ?? 0))
+        return (frames, max(end + Self.line, topHeight, frames[.making]?.maxY ?? 0, frames[.field]?.maxY ?? 0))
     }
     
     private func arrange(_ subviews: Subviews, width: CGFloat) -> (frames: [WitlyInboxBarPart: CGRect], end: CGFloat) {
@@ -348,6 +367,7 @@ nonisolated struct WitlyInboxBarLayout: Layout {
             subviews.first { $0[WitlyInboxBarPart.self] == part }
         }
         return frames(width: width, topHeight: part(.top)?.sizeThatFits(.init(width: width, height: nil)).height ?? 0,
+                      making: part(.making)?.sizeThatFits(.init(width: width, height: nil)).height ?? 0,
                       field: part(.field)?.sizeThatFits(.init(width: width, height: nil)).height, hasFilters: part(.filters) != nil,
                       sign: part(.sign)?.sizeThatFits(.unspecified))
     }

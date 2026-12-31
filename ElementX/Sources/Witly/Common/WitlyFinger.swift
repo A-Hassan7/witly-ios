@@ -16,12 +16,34 @@ final class WitlyFinger {
     /// How long a press can come after the finger has lifted. Later ones have nothing to do with it, such as one from a keyboard.
     static let time: Duration = .milliseconds(300)
     
+    /// At the start of every touch on the screen.
+    var onTouch: (() -> Void)?
+    
     private var start: CGPoint?
+    private var place = CGPoint.zero
     private var hasMoved = false
     private var hasHeld = false
+    private var isBeside = false
     private var liftedAt: ContinuousClock.Instant?
     private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
     private var touchedArea: WitlyHoldArea.AreaView?
+    /// The menu that opened under the finger.
+    private weak var slide: WitlyMenuSlide?
+    
+    /// For a page that has to know at once that the finger pulls down. It gets where the finger went down, and is called again while it moves.
+    var onPull: ((_ start: CGFloat) -> Void)?
+    var onLift: (() -> Void)?
+    /// For a page in a sheet, with a finger that went down beside the page and lifted where it was. It comes before `onLift`.
+    var onTapBeside: (() -> Void)?
+    
+    var isDown: Bool {
+        start != nil
+    }
+    
+    /// Whether what happens now can come from a finger, also from one that has just lifted.
+    func isDownOrJustLifted(at now: ContinuousClock.Instant = .now) -> Bool {
+        isDown || liftedAt.map { now - $0 < Self.time } ?? false
+    }
     
     /// In any direction, also if it came back. Sideways too, or a finger that is drawn across a button would press it.
     func isScrolling(at now: ContinuousClock.Instant = .now) -> Bool {
@@ -41,6 +63,13 @@ final class WitlyFinger {
         return true
     }
     
+    /// For a menu that opened because of this finger: until it lifts, it can slide to a row and choose it.
+    func follow(_ slide: WitlyMenuSlide) {
+        guard start != nil, hasHeld else { return }
+        self.slide = slide
+        slide.began(at: place)
+    }
+    
     /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`.
     func pressing(_ action: @escaping () -> Void) -> () -> Void {
         {
@@ -49,32 +78,53 @@ final class WitlyFinger {
         }
     }
     
-    func touched(at y: CGFloat, x: CGFloat = 0) {
+    func touched(at y: CGFloat, x: CGFloat = 0, isBeside: Bool = false) {
         start = .init(x: x, y: y)
+        place = .init(x: x, y: y)
+        self.isBeside = isBeside
         hasMoved = false
         hasHeld = false
         liftedAt = nil
     }
     
     func moved(to y: CGFloat, x: CGFloat = 0) {
-        guard let start, max(abs(y - start.y), abs(x - start.x)) > Self.slack else { return }
+        guard let start else { return }
+        place = .init(x: x, y: y)
+        slide?.moved(to: place)
+        guard max(abs(y - start.y), abs(x - start.x)) > Self.slack else { return }
         hasMoved = true
+        if y - start.y > Self.slack {
+            onPull?(start.y)
+        }
     }
     
-    func lifted(at now: ContinuousClock.Instant = .now) {
+    /// - Parameter isCancelled: something else took the finger, so it didn't mean the row that it is over.
+    func lifted(at now: ContinuousClock.Instant = .now, isCancelled: Bool = false) {
         start = nil
+        if isCancelled {
+            slide?.cancelled()
+        } else {
+            slide?.ended()
+        }
+        slide = nil
         liftedAt = now
         touchedArea?.lifted()
         touchedArea = nil
+        if isBeside, !hasMoved {
+            onTapBeside?()
+        }
+        isBeside = false
+        onLift?()
     }
     
     fileprivate func add(_ area: WitlyHoldArea.AreaView) {
         areas.add(area)
     }
     
-    fileprivate func touched(_ touch: UITouch) {
+    fileprivate func touched(_ touch: UITouch, isBeside: Bool) {
+        onTouch?()
         let point = touch.location(in: nil)
-        touched(at: point.y, x: point.x)
+        touched(at: point.y, x: point.x, isBeside: isBeside)
         touchedArea = areas.allObjects.first { $0.contains(touch) }
         touchedArea?.touched(by: self)
     }
@@ -106,12 +156,15 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
             recognizer.view?.removeGestureRecognizer(recognizer)
             recognizer.cancelsTouchesInView = false
             recognizer.delaysTouchesEnded = false
+            recognizer.page = self
             window?.addGestureRecognizer(recognizer)
         }
     }
     
     final class Recognizer: UIGestureRecognizer {
         var finger: WitlyFinger?
+        /// As large as the page that it is in the background of.
+        weak var page: UIView?
         
         /// The first one. Others don't count while it is down.
         private var touch: UITouch?
@@ -119,7 +172,7 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             guard touch == nil, let first = touches.first else { return }
             touch = first
-            finger?.touched(first)
+            finger?.touched(first, isBeside: page.map { !$0.bounds.contains(first.location(in: $0)) } ?? false)
         }
         
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -129,16 +182,16 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         }
         
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-            end(touches)
+            end(touches, isCancelled: false)
         }
         
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-            end(touches)
+            end(touches, isCancelled: true)
         }
         
         override func reset() {
             super.reset()
-            lift()
+            lift(isCancelled: true)
         }
         
         /// A scroll or a pull at the sheet doesn't end it, and it ends neither.
@@ -150,17 +203,17 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
             false
         }
         
-        private func end(_ touches: Set<UITouch>) {
+        private func end(_ touches: Set<UITouch>, isCancelled: Bool) {
             guard let touch, touches.contains(touch) else { return }
-            lift()
+            lift(isCancelled: isCancelled)
             // It never recognizes anything.
             state = .failed
         }
         
-        private func lift() {
+        private func lift(isCancelled: Bool) {
             guard touch != nil else { return }
             touch = nil
-            finger?.lifted()
+            finger?.lifted(isCancelled: isCancelled)
         }
     }
 }
@@ -170,6 +223,8 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
 /// there is `WitlyHoldButton`.
 struct WitlyHoldArea: UIViewRepresentable {
     let finger: WitlyFinger
+    /// False where the view has a feedback of its own.
+    var hasFeedback = true
     let onHold: () -> Void
     
     func makeUIView(context: Context) -> AreaView {
@@ -178,11 +233,13 @@ struct WitlyHoldArea: UIViewRepresentable {
     
     func updateUIView(_ view: AreaView, context: Context) {
         view.onHold = onHold
+        view.hasFeedback = hasFeedback
         view.watch(finger)
     }
     
     final class AreaView: UIView {
         var onHold: () -> Void = { }
+        var hasFeedback = true
         private(set) var hold: Task<Void, Never>?
         
         override init(frame: CGRect) {
@@ -199,11 +256,20 @@ struct WitlyHoldArea: UIViewRepresentable {
             finger.add(self)
         }
         
-        /// Not what lies over the list, such as a bar or another page, and not a finger that stops the list.
+        /// Not what lies over the list, such as a bar or another page, and not a finger that stops the list. Outside of a list not what lies
+        /// over the page, such as a sheet. Something small, such as a sign in a bar, is as large as its button.
         func contains(_ touch: UITouch) -> Bool {
-            guard window != nil, bounds.contains(touch.location(in: self)) else { return false }
-            guard let list = sequence(first: self as UIView, next: \.superview).first(where: { $0 is UIScrollView }) as? UIScrollView else { return true }
+            let area = bounds.insetBy(dx: min(0, (bounds.width - WitlyTokens.tapSize) / 2), dy: min(0, (bounds.height - WitlyTokens.tapSize) / 2))
+            guard window != nil, area.contains(touch.location(in: self)) else { return false }
+            guard let list = sequence(first: self as UIView, next: \.superview).first(where: { $0 is UIScrollView }) as? UIScrollView else {
+                return touch.view.map { Self.page(of: $0) === Self.page(of: self) } ?? false
+            }
             return !list.isDecelerating && touch.view?.isDescendant(of: list) == true
+        }
+        
+        /// What the window has the view in. A sheet has one of its own.
+        private static func page(of view: UIView) -> UIView? {
+            sequence(first: view, next: \.superview).first { $0.superview is UIWindow }
         }
         
         func touched(by finger: WitlyFinger) {
@@ -211,7 +277,9 @@ struct WitlyHoldArea: UIViewRepresentable {
             hold = Task { [weak self] in
                 try? await Task.sleep(for: WitlyChatSwipe.holdTime)
                 guard !Task.isCancelled, let self, window != nil, finger.holds() else { return }
-                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                if hasFeedback {
+                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                }
                 onHold()
             }
         }

@@ -153,6 +153,27 @@ struct WitlyInboxBarTests {
         #expect(slim[.line]?.minY == 52)
     }
     
+    // MARK: - What is being made
+    
+    @Test("The pill is under the title and above the search field, and scrolls away with them", arguments: [0, 60] as [CGFloat])
+    func thePillScrollsAwayWithTheList(gap: CGFloat) throws {
+        let making: CGFloat = 56
+        for offset in [0, 20, 40, 300] as [CGFloat] {
+            let shape = shape(offset, making: making, gap: gap)
+            let frames = layout(room(393), shape, gap: gap)
+                .frames(width: 393, topHeight: Self.topHeight, making: making, field: gap > 0 ? gap : nil, hasFilters: true, sign: nil).frames
+            #expect(frames[.making] == CGRect(x: 0, y: Self.topHeight - offset, width: 393, height: making))
+            #expect(shape.isMakingInView == (offset < 36))
+            #expect(gap == 0 || frames[.field]?.minY == Self.topHeight + making - offset)
+            // Nothing of it shows below the filters.
+            let filters = try #require(frames[.filters])
+            #expect(filters.minY >= Self.topHeight + making + gap - offset)
+        }
+        // Then the bar is slim, as without it.
+        #expect(shape(300, making: making, gap: gap).filters == 1)
+        #expect(shape(300, making: making, gap: gap).travel == Self.topHeight + making + gap - WitlyInboxBarRoom.lineTop)
+    }
+    
     // MARK: - Who gets the room
     
     @Test
@@ -206,8 +227,10 @@ struct WitlyInboxBarTests {
     
     // MARK: - Helpers
     
-    private func shape(_ scrolled: CGFloat, gap: CGFloat = 0, titleSize: CGFloat = Self.titleSize, reduceMotion: Bool = false) -> WitlyInboxBarShape {
-        .init(scrolled: scrolled, topHeight: Self.topHeight, gap: gap, compactY: WitlyInboxBarRoom.lineTop, titleSize: titleSize, reduceMotion: reduceMotion)
+    private func shape(_ scrolled: CGFloat, making: CGFloat = 0, gap: CGFloat = 0, titleSize: CGFloat = Self.titleSize,
+                       reduceMotion: Bool = false) -> WitlyInboxBarShape {
+        .init(scrolled: scrolled, topHeight: Self.topHeight, making: making, gap: gap, compactY: WitlyInboxBarRoom.lineTop, titleSize: titleSize,
+              reduceMotion: reduceMotion)
     }
     
     private func room(_ width: CGFloat, title: CGRect = Self.chats, titleSize: CGFloat = Self.titleSize, noSignal: CGSize? = nil, sign: CGFloat? = nil,

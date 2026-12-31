@@ -46,9 +46,13 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         .zero
     }
     
-    /// Without a connection Element's messages over the app show too. The other screens leave them out.
     var isOffline: Bool {
         false
+    }
+    
+    /// The connection of the iPhone, for a screen on which it changes.
+    var network: CurrentValuePublisher<NetworkMonitorReachability, Never> {
+        .init(isOffline ? .unreachable : .reachable)
     }
     
     /// Whether Element's messages over the app show, such as the one with a wheel.
@@ -67,9 +71,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         
         let appMediator = AppMediatorMock(.init())
         appMediator.windowManager = context.windowManager
-        if isOffline {
-            appMediator.networkMonitor = NetworkMonitorMock(.init(reachabilityPublisher: .init(.unreachable)))
-        }
+        appMediator.networkMonitor = NetworkMonitorMock(.init(reachabilityPublisher: network))
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
@@ -186,6 +188,8 @@ extension WitlyMadeUp {
                                        // Off unless the screen has an answer for `GET /klipy`.
                                        popular: .init(client: WitlyKlipyClient()),
                                        keptQuestions: .init(questions: keptQuestions))
+        // As the app does: at the start, and when it comes to the front.
+        knows.loader.chatsOff.keepCurrent()
         // For a page by itself. In the whole app `WitlyAssistantNavigator` sets the app's own.
         assistant.makeChatPicker = {
             .picker(userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock())), appMediator: AppMediatorMock(.init()),

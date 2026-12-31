@@ -26,12 +26,16 @@ import Foundation
     
     /// Behind a lock that is open, or that waits for Face ID.
     /// - Parameters:
+    ///   - isRefused: The first time Face ID is cancelled at once, and the next time it passes.
     ///   - offWords: What the user wrote about the chat that Witly is off in.
     ///   - strangers: More people in every group, with the names that their app gives.
-    static func knows(isEmpty: Bool = false, isOpen: Bool = true, offWords: String? = nil, strangers: [UserProfile] = []) -> WitlyKnows {
+    static func knows(isEmpty: Bool = false, isOpen: Bool = true, isRefused: Bool = false, offWords: String? = nil, strangers: [UserProfile] = []) -> WitlyKnows {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
-        // It never answers, so that the locked screen stays.
-        appLockService.verifyDeviceOwnerReasonClosure = { _ in
+        // It never answers, so that the locked screen stays. With `isRefused` it is cancelled once, at the start or after coming back.
+        appLockService.verifyDeviceOwnerReasonClosure = { [appLockService] _ in
+            if isRefused {
+                return appLockService.verifyDeviceOwnerReasonCallsCount == 1 ? .cancelled : .verified
+            }
             try? await Task.sleep(for: .seconds(3600))
             return .cancelled
         }

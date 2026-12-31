@@ -273,6 +273,12 @@ struct WitlyGroupTests {
         #expect(WitlyNamelessPicture.stands(for: "Unknown user", of: nameless, showsLook: true))
         #expect(WitlyNamelessPicture.stands(for: "Unknown user", of: "@messenger_1001:example.com", showsLook: true))
         #expect(!WitlyNamelessPicture.stands(for: "Unknown user", of: nameless, showsLook: false))
+        // Element's models say so in place of the bridge's words.
+        #expect(WitlyNamelessPicture.stands(for: "Unknown person", of: nameless, showsLook: true))
+        for number in ["+44 7700 900142", "+4∙∙∙∙∙∙42"] {
+            #expect(WitlyNamelessPicture.stands(for: number, of: "@whatsapp_447700900142:example.com", showsLook: true), "As in the list of people")
+            #expect(!WitlyNamelessPicture.stands(for: number, of: "@whatsapp_447700900142:example.com", showsLook: false))
+        }
         // Also once the bridge has learned the name.
         #expect(!WitlyNamelessPicture.stands(for: "Priya", of: nameless, showsLook: true))
         #expect(!WitlyNamelessPicture.stands(for: nil, of: nameless, showsLook: true))
@@ -326,8 +332,11 @@ struct WitlyGroupTests {
         #expect(person.shown(loaded).isIgnored)
         
         // An entry without the name doesn't take it away again, neither the one that came later nor the one from the opening.
-        members.send(member(nil, .ban))
+        members.send(member("Unknown person", .ban))
         try await wait { person.newest?.isBanned == true }
+        #expect(person.shown(loaded).witlyName == "Robin Vale")
+        members.send(member(nil, .leave))
+        try await wait { person.newest?.isBanned == false }
         #expect(person.shown(loaded).witlyName == "Robin Vale")
         let reopened = makePerson(userID, in: group)
         try await wait { reopened.newest != nil }

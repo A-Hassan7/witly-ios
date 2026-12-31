@@ -48,7 +48,7 @@ struct WitlyCreationHandlerTests {
         await assistant.creations.refresh()
         let sent = sentRooms(of: assistant)
         let creation = try #require(assistant.creations.creations.first)
-        // The card in the chat, and the sheet that it opens.
+        // The card in an answer of Ask Witly, and the sheet in the chat.
         let card = WitlyCreationHandler(assistant: assistant)
         let sheet = WitlyCreationHandler(assistant: assistant)
         for _ in 0..<2 {
@@ -162,23 +162,6 @@ struct WitlyCreationHandlerTests {
     }
     
     // MARK: - In its chat
-    
-    @Test
-    func theMessageAtTheTopIsLeftOutOnlyIfItsCardShows() async throws {
-        let server = MakingServer([creation("elsewhere", roomID: sam)])
-        let assistant = makeAssistant(server)
-        let creation = try await make(in: assistant)
-        await server.finish()
-        await assistant.creations.refresh()
-        let ready = try #require(assistant.creations.creation(id: creation.id))
-        let other = try #require(assistant.creations.creation(id: "elsewhere"))
-        #expect(!assistant.isShownInItsChat(ready))
-        
-        assistant.chatsWithDelivery = [sam]
-        #expect(assistant.isShownInItsChat(ready))
-        // One that another phone asked for has no card here.
-        #expect(!assistant.isShownInItsChat(other))
-    }
     
     @Test
     func yourCreationsBelongsToWhereAskWitlyIsOpen() {

@@ -37,6 +37,7 @@ enum WitlyInboxA11yIdentifiers {
     static let swipeFavourite = "witly-inbox-swipe_favourite"
     static let swipeMute = "witly-inbox-swipe_mute"
     static let heldChat = "witly-inbox-held_chat"
+    static let heldRow = "witly-inbox-held_row"
 }
 
 /// For pictures: what a finger would have opened, and on which chat.
@@ -66,6 +67,8 @@ struct WitlyInboxScreen: View {
     @ObservedObject var requests: WitlyRequests
     var emptyInbox = WitlyEmptyInbox.inert()
     let chatActions: WitlyChatActions
+    /// For the pill about what is being made.
+    var assistant: WitlyAssistant?
     /// Whether the iPhone has no connection.
     var isOfflineUpdates: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()
     /// Before iOS 26 the bottom bar has no search, so it is here.
@@ -92,6 +95,8 @@ struct WitlyInboxScreen: View {
     @State private var isAddingApp = false
     @State private var isOffline = false
     @State private var topPace = WitlyInboxTopPace()
+    /// Of the pill about what is being made, as it was measured.
+    @State private var pillHeight: CGFloat = 0
     /// Of the search field at the top, with the space below it.
     @State private var searchFieldHeight: CGFloat = 60
     @State private var isOnScreen = false
@@ -101,7 +106,11 @@ struct WitlyInboxScreen: View {
     @State private var searchAnswer = WitlyChatSearchAnswer()
     @FocusState private var isSearchFocused: Bool
     @State private var swipe = WitlyChatSwipe()
-    @State private var heldChat: HomeScreenRoom?
+    /// The chats are looked up here, and the rows of the menu in `menuSlide`.
+    @State private var places = WitlyMenuPlaces()
+    @State private var finger = WitlyFinger()
+    @State private var menuSlide = WitlyMenuSlide()
+    @State private var heldChat: WitlyHeldChat?
     @State private var hasShownOpened = false
     /// Chosen in the menu of a held chat. It waits until the menu is gone, as some of it opens a page.
     @State private var chosen: (action: WitlyChatAction, roomID: String)?
@@ -165,7 +174,8 @@ struct WitlyInboxScreen: View {
     var body: some View {
         list
             .scrollDismissesKeyboard(.immediately)
-            .scrollDisabled(isLoading)
+            // The finger that holds a chat goes on to the menu.
+            .scrollDisabled(isLoading || heldChat != nil)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isSearchOpen {
                     WitlyAskInsteadBar(query: context.witlySearch, onAskWitly: onAskWitly)
@@ -181,6 +191,7 @@ struct WitlyInboxScreen: View {
                     .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
             .background { WitlyInboxPlaceView(place: place) }
+            .background { WitlyFingerMoveWatch(finger: finger) }
             .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
@@ -193,9 +204,12 @@ struct WitlyInboxScreen: View {
                     isAppsMenuShown = false
                 }
             }
-            .fullScreenCover(item: $heldChat, onDismiss: actOnChosen) { room in
-                WitlyHeldChatMenu(room: room, mediaProvider: context.mediaProvider, canReport: context.viewState.reportRoomEnabled) { action in
-                    chosen = (action, room.id)
+            .fullScreenCover(item: $heldChat, onDismiss: actOnChosen) { held in
+                WitlyHeldChatMenu(held: held, mediaProvider: context.mediaProvider, canReport: context.viewState.reportRoomEnabled,
+                                  slide: menuSlide) { action in
+                    // Only the first: the menu can still be tapped while it goes.
+                    guard chosen == nil, heldChat != nil else { return }
+                    chosen = (action, held.id)
                     hold(nil)
                 } onClose: {
                     hold(nil)
@@ -300,27 +314,33 @@ struct WitlyInboxScreen: View {
     
     /// In the list. It keeps the place of the one in `bar`.
     private var top: some View {
-        WitlyInboxTop(title: title,
-                      waiting: waiting,
-                      noSignal: noSignalPlace,
-                      mediaProvider: context.mediaProvider,
-                      onTitleHeight: { topPace.titleHeight = $0 },
-                      onCancelSearch: searchCancellation,
-                      onShowRequests: onShowRequests)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
+        VStack(spacing: 0) {
+            WitlyInboxTop(title: title,
+                          waiting: waiting,
+                          noSignal: noSignalPlace,
+                          mediaProvider: context.mediaProvider,
+                          onTitleHeight: { topPace.titleHeight = $0 },
+                          onCancelSearch: searchCancellation,
+                          onShowRequests: onShowRequests)
+            Color.clear.frame(height: makingHeight)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
-    /// The title, what waits, "No signal", the search field and the filters, over the list, which keeps the same place for them.
+    /// The title, what waits, "No signal", the pill, the search field and the filters, over the list, which keeps the same place for them.
     private var bar: some View {
         WitlyInboxBar(topPace: topPace,
                       waiting: waiting,
                       hasFilters: hasFilters,
+                      making: makingHeight,
                       gap: showsSearchField ? searchFieldHeight : 0,
                       isFieldPinned: isSearchFieldPinned,
                       hasNoSignal: isOffline,
                       hasCancel: isSearchOpen,
                       onShowRequests: onShowRequests) { shrunk, onTitleFrame in
             shownTop(shrunk: shrunk, onTitleFrame: onTitleFrame)
+        } pill: {
+            pill
         } field: {
             searchField
         } filters: {
@@ -338,6 +358,20 @@ struct WitlyInboxScreen: View {
                       onTapTitle: { topPace.goToTop(isAnimated: true) },
                       onCancelSearch: searchCancellation,
                       onShowRequests: onShowRequests)
+    }
+    
+    /// The room that the pill has under the title. It comes and goes with `topPace.content`, so that the list slides with it.
+    private var makingHeight: CGFloat {
+        guard assistant != nil, WitlyRedesign.showsCreations, topPace.content.hasMaking else { return 0 }
+        return max(WitlyMakingPillContainer.height, pillHeight)
+    }
+    
+    @ViewBuilder
+    private var pill: some View {
+        if let assistant, WitlyRedesign.showsCreations {
+            WitlyMakingPillContainer(assistant: assistant, hasRoom: topPace.content.hasMaking)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pillHeight = $0 }
+        }
     }
     
     private var searchField: some View {
@@ -376,7 +410,8 @@ struct WitlyInboxScreen: View {
     private var topContent: WitlyInboxTopPace.Content {
         // Also on the pages without any chat, which don't have the row of filters with the other way to Requests.
         let hasButton = !isLoading && !isSearching
-        return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil, isOffline: isOffline)
+        return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil,
+                     isOffline: isOffline, hasMaking: assistant?.making.content != nil)
     }
     
     @ViewBuilder
@@ -438,7 +473,7 @@ struct WitlyInboxScreen: View {
                 Group {
                     // As drawn, a chat that was found can only be opened.
                     if room.type == .room, !isSearching {
-                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
+                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe, places: places) { act($0, on: room.id) } onHold: { hold(room) }
                     } else {
                         WitlyInboxListRow(room: room, context: context)
                     }
@@ -525,7 +560,12 @@ struct WitlyInboxScreen: View {
     private func hold(_ room: HomeScreenRoom?) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { heldChat = room }
+        withTransaction(transaction) {
+            heldChat = room.map { .init(room: $0, frame: places.frame(of: $0.id), background: places.picture(around: $0.id)) }
+        }
+        if room != nil, finger.holds() {
+            finger.follow(menuSlide)
+        }
     }
     
     private func actOnChosen() {
@@ -540,7 +580,12 @@ struct WitlyInboxScreen: View {
         switch opened.part {
         case .buttons: swipe.open(room.id)
         case .read: swipe.showRead(room.id)
-        case .menu: hold(room)
+        case .menu:
+            Task {
+                // Until the chat has its place.
+                try? await Task.sleep(for: .milliseconds(500))
+                hold(room)
+            }
         }
     }
     

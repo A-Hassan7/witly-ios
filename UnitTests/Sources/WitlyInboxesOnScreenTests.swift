@@ -108,5 +108,5 @@ struct WitlyInboxesOnScreenTests {
 
 /// Keeps its place, as the state of the inbox does.
 private final class InboxView: UIView {
-    let place = WitlyInboxPlace()
+    let place = WitlyInboxPlace { false }
 }

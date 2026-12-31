@@ -154,7 +154,7 @@ struct WitlyRow: View {
             } end: {
                 if isNew {
                     Circle()
-                        .fill(WitlyTokens.ink)
+                        .fill(accent.text)
                         .frame(width: 8, height: 8)
                 }
                 if leads {

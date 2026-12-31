@@ -174,7 +174,7 @@ struct WitlyTypedRepliesTests {
         #expect(viewModel.idea?.text == "Second")
     }
     
-    @Test("After an idea was used and sent, the mascot offers none, and a tap opens its menu to get a new one")
+    @Test("After an idea was used and sent, the mascot offers none, and a tap asks for a new round")
     func ideaCardAfterSending() async throws {
         let viewModel = try await finishedRound([Self.card(0, "First"), Self.card(1, "Second")], clock: .init(now: end.addingTimeInterval(-60)), composer: .mock())
         try viewModel.insertSuggestion(#require(viewModel.idea))
@@ -183,9 +183,10 @@ struct WitlyTypedRepliesTests {
         #expect(viewModel.fieldMascot == .rest)
         
         viewModel.fieldMascotTapped()
-        #expect(viewModel.isMascotMenuPresented)
-        #expect(viewModel.mascotMenuIdea == nil, "the menu says \"Get an idea\"")
+        #expect(viewModel.state.phase == .generating)
+        #expect(!viewModel.isMascotMenuPresented)
         #expect(!viewModel.isPanelPresented)
+        viewModel.stop()
     }
     
     @Test("A round that starts by itself without a message since the opening leaves its idea waiting")

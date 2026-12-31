@@ -107,6 +107,8 @@ nonisolated enum WitlyTokens {
     static let destroy = Color(witlyHex: 0xB9202C)
     /// The fill of a switch that is off.
     static let switchOff = Color(witlyHex: 0x888A92).opacity(0.47)
+    /// The line around a menu.
+    static let menuEdge = Color(witlyHex: 0x888888).opacity(0.13)
     /// Behind an open sheet.
     static let scrim = Color(witlyHex: 0x11131A).opacity(0.32)
     
@@ -209,13 +211,15 @@ nonisolated enum WitlyTokens {
         static let insideRowHorizontal: CGFloat = 14
     }
     
-    /// With Reduce Motion none of these is used: what changes is swapped at once.
+    /// With Reduce Motion none of these is used, except `dubRow(reduceMotion:)`: what changes is swapped at once.
     enum Motion {
         /// Once, when the mascot gets an idea.
         static let wink: TimeInterval = 0.5
-        /// From the start of the wink to that of all that comes with the idea: the card, its moods, the stickers and the room for them.
-        /// `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
-        static let cardDelay: TimeInterval = 0.42
+        /// From the moment the mascot gets the idea to that of all that comes with it: the card, its moods, the stickers and the room for them.
+        /// The mascot is at the top of its hop then. `WitlyIdeaCard` waits for it, so none of these has a delay of its own.
+        static let cardDelay: TimeInterval = 0.29
+        /// The same after a tap on the mascot, from when the finger lifts. That hop is shorter. With Reduce Motion the card waits for neither.
+        static let cardDelayAfterTap: TimeInterval = 0.14
         /// The idea card grows out of the mascot. It starts while the mascot still winks.
         static let cardGrows = Animation.timingCurve(0.3, 1.35, 0.5, 1, duration: 0.55)
         /// The card goes from the accent to the colour of the page meanwhile.
@@ -224,6 +228,11 @@ nonisolated enum WitlyTokens {
         static let cardRoom = Animation.easeOut(duration: 0.25)
         /// The row of moods under the card, from the same moment.
         static let moodsCome = Animation.easeIn(duration: 0.25)
+        /// Another row comes in place of the one under the card. With Reduce Motion it only fades.
+        static func dubRow(reduceMotion: Bool) -> Animation {
+            reduceMotion ? .easeInOut(duration: 0.12) : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.21)
+        }
+        
         /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
         static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70
@@ -233,6 +242,8 @@ nonisolated enum WitlyTokens {
         static let sheet = Animation.easeOut(duration: 0.19)
         static let sheetOffset: CGFloat = 20
         static let toggle = Animation.easeInOut(duration: 0.18)
+        /// A menu unfolds from what was tapped or held.
+        static let menu = Animation.easeOut(duration: 0.2)
         /// One loop of the "z" of the dozing mascot.
         static let doze: TimeInterval = 3.7
         /// One loop of a dot of the thinking mascot. Each starts `thinkingDotDelay` after the one before.
