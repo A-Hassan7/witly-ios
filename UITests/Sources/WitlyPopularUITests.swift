@@ -37,7 +37,9 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertFalse(app.buttons["witly-popular-send"].exists)
         attach(app, "Popular-Report")
         app.buttons["Report to KLIPY"].tap()
-        XCTAssertTrue(app.staticTexts["Reported to KLIPY"].waitForExistence(timeout: 5))
+        let notice = app.staticTexts["Reported to KLIPY"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertLessThan(notice.frame.maxY, app.staticTexts["Powered by KLIPY"].frame.minY)
         attach(app, "Popular-Reported")
         XCTAssertTrue(item.exists, "Results are never taken out.")
     }

@@ -45,7 +45,7 @@ struct WitlyPopularSheet: View {
     
     var body: some View {
         ZStack(alignment: .top) {
-            WitlyPopularResults(popular: assistant.popular, search: search, isCovered: opened != nil, scrollsAll: scrollsAll,
+            WitlyPopularResults(popular: assistant.popular, search: search, isCovered: opened != nil, scrollsAll: scrollsAll, notice: notice,
                                 onOpen: { open($0) }, onReport: { open($0, isReport: true) }, onSearching: { detent = .large }, onCancel: { dismiss() })
                 // Kept, so that it is still where the user left it.
                 .opacity(opened == nil ? 1 : 0)
@@ -54,13 +54,6 @@ struct WitlyPopularSheet: View {
             if let opened {
                 WitlyPopularItemPage(popular: assistant.popular, item: opened.item, sendTitle: opened.isReport ? nil : destination.sendTitle,
                                      onBack: { close() }, onConfirm: { try await confirm(opened) })
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let notice {
-                WitlyUndoNotice(text: notice)
-                    .padding(.bottom, 60)
-                    .transition(.opacity)
             }
         }
         .background(WitlyTokens.paper)
@@ -131,6 +124,8 @@ private struct WitlyPopularResults: View {
     /// One of them is open over it, so nothing moves here.
     let isCovered: Bool
     let scrollsAll: Bool
+    /// What came of a report.
+    let notice: String?
     let onOpen: (WitlyKlipyItem) -> Void
     let onReport: (WitlyKlipyItem) -> Void
     /// The cursor is in the field, and the keyboard takes its room.
@@ -162,6 +157,7 @@ private struct WitlyPopularResults: View {
                     .scrollPosition($position)
                     .witlyFadesWhereCut(height: 48)
                     .witlyScrollsBelowGrabber()
+                    .overlay(alignment: .bottom) { noticeAboveFoot }
                     cancelButton
                 }
             } else {
@@ -174,6 +170,7 @@ private struct WitlyPopularResults: View {
                     }
                     .scrollPosition($position)
                     .witlyFadesWhereCut(height: 48, alsoAtTop: true)
+                    .overlay(alignment: .bottom) { noticeAboveFoot }
                     WitlyPopularMark()
                         .padding(.top, 9)
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
@@ -333,6 +330,16 @@ private struct WitlyPopularResults: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
+    }
+    
+    /// At the end of what scrolls, so it covers neither KLIPY's mark nor "Cancel", however high they are.
+    @ViewBuilder
+    private var noticeAboveFoot: some View {
+        if let notice {
+            WitlyUndoNotice(text: notice)
+                .padding(.bottom, 8)
+                .transition(.opacity)
+        }
     }
     
     private var cancelButton: some View {
