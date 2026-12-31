@@ -128,7 +128,7 @@ nonisolated struct MediaUploadingPreprocessor {
     }
     
     /// Processes media at the given URLs. It will generate thumbnails for images and videos, convert videos to 1080p mp4, strip GPS locations
-    /// from images and retrieve associated media information. On failure or cancellation all the prepared files are removed.
+    /// from both and retrieve associated media information. On failure or cancellation all the prepared files are removed.
     /// - Parameter urls: the file URLs
     /// - Returns: a collection of results containing specific type of `MediaInfo` depending on the file type
     /// and its associated details or any resulting error
@@ -177,7 +177,7 @@ nonisolated struct MediaUploadingPreprocessor {
     }
     
     /// Processes media at a given URL. It will generate thumbnails for images and videos, convert videos to 1080p mp4, strip GPS locations
-    /// from images and retrieve associated media information. On failure or cancellation all the prepared files are removed.
+    /// from both and retrieve associated media information. On failure or cancellation all the prepared files are removed.
     /// - Parameter url: the file URL
     /// - Returns: a specific type of `MediaInfo` depending on the file type and its associated details
     func processMedia(at url: URL, maxUploadSize: UInt) async -> Result<MediaInfo, MediaUploadingPreprocessorError> {

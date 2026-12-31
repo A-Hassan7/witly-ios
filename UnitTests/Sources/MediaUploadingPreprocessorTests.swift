@@ -165,7 +165,7 @@ final class MediaUploadingPreprocessorTests {
         userSettings.app.optimizeMediaUploads = isOptimised
         let url = try await makeVideoWithLocation()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        #expect(try await locations(inVideoAt: url).count == 1, "The made-up video has a place.")
+        #expect(try await !places(inVideoAt: url).isEmpty, "The made-up video has a place.")
         
         guard case let .video(videoURL, _, videoInfo) = try await mediaUploadingPreprocessor.processMedia(at: url, maxUploadSize: maxUploadSize).get() else {
             Issue.record("It should still be a video")
@@ -173,7 +173,7 @@ final class MediaUploadingPreprocessorTests {
         }
         defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
         
-        #expect(try await locations(inVideoAt: videoURL).isEmpty)
+        #expect(try await places(inVideoAt: videoURL) == [])
         #expect(videoInfo.mimetype == "video/mp4")
     }
     
@@ -673,10 +673,27 @@ final class MediaUploadingPreprocessorTests {
         return url
     }
     
-    /// Whatever the file calls it, `location` is the name that all formats share.
-    private func locations(inVideoAt url: URL) async throws -> [AVMetadataItem] {
-        let metadata = try await AVURLAsset(url: url).load(.commonMetadata)
-        return AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierLocation)
+    /// What the file and its tracks call every detail that is a place, or that has the invented one in its text, in any format.
+    private func places(inVideoAt url: URL) async throws -> [String] {
+        let asset = AVURLAsset(url: url)
+        var items = try await asset.load(.commonMetadata)
+        for format in try await asset.load(.availableMetadataFormats) {
+            items += try await asset.loadMetadata(for: format)
+        }
+        for track in try await asset.load(.tracks) {
+            for format in try await track.load(.availableMetadataFormats) {
+                items += try await track.loadMetadata(for: format)
+            }
+        }
+        
+        var places: [String] = []
+        for item in items {
+            let text = try await item.load(.stringValue)
+            if item.commonKey == .commonKeyLocation || text?.contains("51.5") == true {
+                places.append(item.identifier?.rawValue ?? "unnamed")
+            }
+        }
+        return places
     }
     
     /// Processes the image at the given URL, returning a source for the resulting image.
