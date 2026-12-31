@@ -27,6 +27,61 @@ extension View {
     }
 }
 
+extension View {
+    /// The height of the navigation bar of a sheet, for one that is as high as its content. **Never take `safeAreaInsets.top` for it as it is:**
+    /// a pull can lift a high sheet over the status bar, and then that is more than the bar. Taken into the height of the sheet it changes
+    /// the sheet while the sheet is being pulled. A page that did that stopped the app on an iPhone SE with iOS 27.3.
+    func witlyReadsSheetBar(_ height: Binding<CGFloat>) -> some View {
+        modifier(WitlySheetBarModifier(height: height))
+    }
+}
+
+/// The height of a navigation bar, from what the bar and all else keep free at the top.
+nonisolated struct WitlySheetBar: Equatable {
+    struct Reading: Equatable {
+        var height: CGFloat
+        /// The bar is lower there.
+        var isOnItsSide = false
+    }
+    
+    private var kept: Reading?
+    
+    var height: CGFloat {
+        kept?.height ?? 0
+    }
+    
+    /// The bar is the least that was ever kept free. All else only comes on top.
+    mutating func read(_ new: Reading) {
+        guard new.height > 0 else { return }
+        if let kept, kept.isOnItsSide == new.isOnItsSide, kept.height <= new.height { return }
+        kept = new
+    }
+}
+
+private struct WitlySheetBarModifier: ViewModifier {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Binding var height: CGFloat
+    
+    @State private var keeper = Keeper()
+    
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: WitlySheetBar.Reading.self) { [verticalSizeClass] geometry in
+                .init(height: geometry.safeAreaInsets.top, isOnItsSide: verticalSizeClass == .compact)
+            } action: { reading in
+                keeper.bar.read(reading)
+                // Even the same height again would lay out the sheet once more.
+                if height != keeper.bar.height {
+                    height = keeper.bar.height
+                }
+            }
+    }
+    
+    private final class Keeper {
+        var bar = WitlySheetBar()
+    }
+}
+
 /// Whether a sheet is a large one, so that it can't be low and large in turn without end. A low sheet on iOS 26 or newer is a little narrower
 /// than a large one. So near the limit the same words can need one line more in the low one, which makes it large, where they fit again.
 nonisolated struct WitlySheetLimit: Equatable {
@@ -127,13 +182,9 @@ private struct WitlySheetHeightModifier: ViewModifier {
             .scrollBounceBehavior(.automatic)
             .presentationCompactAdaptation(adaptation)
             .background {
-                WitlySheetRoomReader { new in
-                    if new != self.room ?? .current {
-                        self.room = new
-                    }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                WitlySheetRoomReader(used: room) { self.room = $0 }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
     }
     
@@ -166,8 +217,10 @@ private struct WitlySheetHeightModifier: ViewModifier {
     }
 }
 
-/// Tells how much room the window has, also after the iPhone was turned.
+/// Tells how much room the window has when it isn't what the sheet was laid out for, such as after the iPhone was turned.
 private struct WitlySheetRoomReader: UIViewRepresentable {
+    /// What the sheet was laid out for.
+    let used: WitlySheetRoom
     let onChange: (WitlySheetRoom) -> Void
     
     func makeUIView(context: Context) -> Reader {
@@ -175,12 +228,27 @@ private struct WitlySheetRoomReader: UIViewRepresentable {
     }
     
     func updateUIView(_ reader: Reader, context: Context) {
+        reader.used = used
         reader.onChange = onChange
+        reader.read()
     }
     
     final class Reader: UIView {
+        var used: WitlySheetRoom?
         var onChange: ((WitlySheetRoom) -> Void)?
-        private var last: WitlySheetRoom?
+        
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            // While the iPhone turns, the size of the window and its size class don't change at the same time.
+            registerForTraitChanges([UITraitVerticalSizeClass.self]) { (reader: Reader, _) in
+                reader.read()
+            }
+        }
+        
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
         
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -192,13 +260,16 @@ private struct WitlySheetRoomReader: UIViewRepresentable {
             read()
         }
         
-        private func read() {
-            guard let window else { return }
-            let room = WitlySheetRoom(window)
-            guard room != last else { return }
-            last = room
-            // SwiftUI may be laying out just now.
-            Task { onChange?(room) }
+        func read() {
+            guard let window, WitlySheetRoom(window) != used else { return }
+            // SwiftUI may be laying out just now, and the window may still be turning.
+            Task { [weak self] in
+                guard let self, let window = self.window else { return }
+                let room = WitlySheetRoom(window)
+                if room != used {
+                    onChange?(room)
+                }
+            }
         }
     }
 }

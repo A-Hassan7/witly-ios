@@ -27,7 +27,7 @@ struct SearchScreenHistoryLimitSheet: View {
                 gotItButton
                     .readHeight($buttonHeight)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
+            .witlyReadsSheetBar($navigationBarHeight) // WITLY SEAM (sheet height)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     ToolbarButton(role: .close) { dismiss() }

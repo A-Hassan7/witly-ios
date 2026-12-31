@@ -64,6 +64,36 @@ struct WitlySheetHeightTests {
         #expect(smallOnItsSide.detents(for: 900, or: [], standsLowOnItsSide: false) == [.large])
     }
     
+    // MARK: - The bar at the top
+    
+    /// A pull lifts the sheet over the status bar, which comes on top of the bar.
+    @Test
+    func aPullDoesNotChangeTheBar() {
+        var bar = WitlySheetBar()
+        #expect(bar.height == 0)
+        bar.read(.init(height: 0))
+        bar.read(.init(height: 54))
+        for _ in 0..<100 {
+            bar.read(.init(height: 64))
+            #expect(bar.height == 54)
+            bar.read(.init(height: 54))
+            #expect(bar.height == 54)
+        }
+    }
+    
+    @Test
+    func theBarIsAnotherOneOnItsSide() {
+        var bar = WitlySheetBar()
+        bar.read(.init(height: 54))
+        bar.read(.init(height: 44, isOnItsSide: true))
+        #expect(bar.height == 44)
+        bar.read(.init(height: 54))
+        #expect(bar.height == 54)
+        // Hidden, it is no bar.
+        bar.read(.init(height: 0, isOnItsSide: true))
+        #expect(bar.height == 54)
+    }
+    
     // MARK: - Low and large in turn
     
     /// The low sheet is narrower, so the same words need a line more in it.

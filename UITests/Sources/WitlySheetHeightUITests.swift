@@ -99,12 +99,18 @@ final class WitlySheetHeightUITests: XCTestCase {
                                       .init(screen: "devicesSignOut", button: "Cancel")])
     }
     
-    /// The last one is a large sheet with a `FullscreenDialog`, whose content fits at these sizes.
     func testSlowDragsInQuestionsOfElements() {
         checkItAnswersAfterSlowDrags([.init(screen: "question-invite", button: "Cancel"),
                                       .init(screen: "question-remove-file", button: "Cancel"),
-                                      .init(screen: "question-not-sent", button: "Cancel for now"),
-                                      .init(screen: "logOutOnlyDevice", button: "Check my recovery code")])
+                                      .init(screen: "question-not-sent", button: "Cancel for now")])
+    }
+    
+    /// These have a navigation bar, whose height counts for the sheet. The first one stopped at the usual size.
+    func testSlowDragsInQuestionsBeforeALogOut() {
+        checkItAnswersAfterSlowDrags([.init(screen: "logOutOnlyDevice", button: "Check my recovery code"),
+                                      .init(screen: "logOutNoCode", button: "Get a recovery code"),
+                                      .init(screen: "question-remove-device", button: "Cancel")],
+                                     sizes: [.usual, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
@@ -332,10 +338,10 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     /// Presses nothing afterwards, as the last finger that goes down closes a low sheet.
-    private func checkItAnswersAfterSlowDrags(_ sheets: [Sheet]) {
+    private func checkItAnswersAfterSlowDrags(_ sheets: [Sheet], sizes: [Size] = [.usual, .extraExtraExtraLarge]) {
         executionTimeAllowance = 600
         for sheet in sheets {
-            for size in [Size.usual, .extraExtraExtraLarge] {
+            for size in sizes {
                 let app = open(sheet, size: size)
                 dragSlowly(in: app, sheet, size: size)
                 Thread.sleep(forTimeInterval: 1)

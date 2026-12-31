@@ -53,7 +53,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
         .toolbarVisibility(witlyIsOnItsSide ? .hidden : .visible, for: .navigationBar) // WITLY SEAM (sheet height)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
+        .witlyReadsSheetBar($navigationBarHeight) // WITLY SEAM (sheet height)
         // WITLY SEAM (sheet height): without a close button, "Cancel" can be below the screen on an iPhone on its side.
         .witlySheetHeight(witlyIsOnItsSide ? witlyHeightOnItsSide : mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: !mode.showsCloseButton)
         .presentationDragIndicator(mode.showsCloseButton ? .automatic : .visible)
