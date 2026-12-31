@@ -15,10 +15,13 @@
 enum WitlyAppHooks {
     static func install(into appHooks: AppHooks) {
         appHooks.registerAppCoordinatorHook(WitlyCompoundHook())
+        // Only one hook for a signed-in user counts, the last. So what Witly Dev adds goes into the usual one.
         #if WITLY_DEV
         _ = WitlyDevSwitches.atStart // Read now, so that a change counts only after the next start.
         appHooks.registerDeveloperOptionsScreenHook(WitlyDevOptionsHook()) // Before signing in.
-        appHooks.registerUserSessionHook(WitlyDevUserSessionHook()) // After it.
+        appHooks.registerUserSessionHook(WitlyUserSessionHook(developerOptionsScreenHook: WitlyDevOptionsHook())) // After it.
+        #else
+        appHooks.registerUserSessionHook(WitlyUserSessionHook())
         #endif
         // appSettingsHook / clientFactoryHook land in iP1 (session handoff + rebrand config).
     }

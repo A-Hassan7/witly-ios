@@ -45,6 +45,12 @@ struct StartChatScreenViewModelTests {
         #expect(userDiscoveryService.searchProfilesWithCalled)
     }
     
+    /// The redesign has neither "Room directory" nor "Join room by address".
+    @Test
+    func publicRoomsAreOnlyOfferedInTodaysLook() {
+        #expect(context.viewState.witlyOffersPublicRooms == !WitlyRedesign.showsLook)
+    }
+    
     @Test
     func joinRoomByAddress() async throws {
         clientProxy.resolveRoomAliasReturnValue = .success(.init(roomId: "id", servers: []))

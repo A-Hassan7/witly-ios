@@ -358,8 +358,7 @@ struct WitlyPlatformPresentation: Equatable {
                 if row.canRetrySetup, isConnectable {
                     self.init(status: "Setup didn’t finish", tone: .critical, action: .retrySetup)
                 } else {
-                    self.init(status: "Setup didn’t finish", tone: .critical,
-                              note: "\(name) couldn’t be set up. You can report this in Settings.")
+                    self.init(status: "Setup didn’t finish", tone: .critical, note: UntranslatedL10n.screenWitlyPlatformsFailed(name))
                 }
             case .connected:
                 self.init(status: "Connected", tone: .positive)

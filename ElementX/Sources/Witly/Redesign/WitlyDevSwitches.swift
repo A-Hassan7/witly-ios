@@ -6,7 +6,6 @@
 // Only Witly Dev has `WITLY_DEV`, from `Components/Variants/WitlyDev/witly-dev.yml`. So the normal app that users get has nothing of
 // this file. A debug build has it for the tests, but doesn't read the switches either: see `WitlyRedesign.isOn`.
 #if DEBUG || WITLY_DEV
-import MatrixRustSDK
 import SwiftUI
 
 /// The parts of the redesign that a tester can switch in Witly Dev. What only works together is one part.
@@ -130,19 +129,6 @@ nonisolated struct WitlyDevSwitches {
 }
 
 // MARK: - In the developer options
-
-/// For somebody who is signed in. Before that, Developer options ask `AppHooks` itself.
-nonisolated struct WitlyDevUserSessionHook: UserSessionHookProtocol {
-    @MainActor func makeUserHooks(for clientProxy: ClientProxyProtocol) -> UserHooks {
-        UserHooks(developerOptionsScreenHook: WitlyDevOptionsHook())
-    }
-    
-    func updateRestoredClient(_ client: ClientProtocol) async { }
-    
-    func configure(_ userSettings: UserSettings, forHomeserver homeserver: String) -> UserSettings {
-        userSettings
-    }
-}
 
 struct WitlyDevOptionsHook: DeveloperOptionsScreenHookProtocol {
     func generalSectionRows() -> AnyView? {

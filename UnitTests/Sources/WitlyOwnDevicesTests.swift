@@ -35,14 +35,30 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func withoutAnAnswerThisCountsAsTheOnlyDevice() async {
+        var session = Self.session
+        session.deviceId = "instsilent"
+        func isGuess() -> Bool {
+            WitlyOwnDevices.isGuess(userID: session.userId, deviceID: session.deviceId)
+        }
         let answers: [(Int, String)] = [(500, #"{"device_keys":{}}"#), (401, #"{"errcode":"M_UNKNOWN_TOKEN"}"#),
                                         (200, "not json"), (200, #"{"device_keys":{}}"#)]
         for (status, body) in answers {
             let devices = WitlyOwnDevices { try (Data(body.utf8), Self.response(to: $0, status: status)) }
-            #expect(await devices.isOnlyDevice(Self.session), "\(status) \(body)")
+            #expect(await devices.isOnlyDevice(session), "\(status) \(body)")
+            #expect(isGuess())
         }
         let offline = WitlyOwnDevices { _ in throw URLError(.notConnectedToInternet) }
-        #expect(await offline.isOnlyDevice(Self.session))
+        #expect(await offline.isOnlyDevice(session))
+        
+        // So a logout doesn't say that it is.
+        let client = ClientProxyMock(.init(userID: session.userId, deviceID: session.deviceId))
+        client.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .incomplete))
+        #expect(isGuess())
+        #expect(WitlyLogoutCheck.message(client, isOnlyDevice: true) == L10n.screenSignoutOtherVerifiedDeviceDialogContent)
+        
+        #expect(await Self.devices([Self.ownDevice, session.deviceId]).isOnlyDevice(session) == false)
+        #expect(!isGuess())
+        #expect(WitlyLogoutCheck.message(client, isOnlyDevice: true) == L10n.screenSignoutKeyBackupDisabledSubtitle)
     }
     
     @Test
@@ -59,8 +75,10 @@ struct WitlyOwnDevicesTests {
             requests.withLock { $0.append(request) }
             throw URLError(.badServerResponse)
         }
-        _ = await devices.isOnlyDevice(Self.session)
-        var insecure = Self.session
+        var session = Self.session
+        session.deviceId = "instsilent2"
+        _ = await devices.isOnlyDevice(session)
+        var insecure = session
         insecure.homeserverUrl = "http://one.example.com"
         #expect(await devices.isOnlyDevice(insecure))
         
@@ -91,12 +109,16 @@ struct WitlyOwnDevicesTests {
     
     // MARK: What a logout says
     
+    /// Approved by the owner, word for word.
+    private static let noCode = "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
+    
     @Test
     func anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() async {
         for recovery in [SecureBackupRecoveryState.disabled, .incomplete] {
             let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(recoveryState: recovery))
             await flow.coordinator.runLogoutFlow()
             #expect(flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
+            #expect(flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
             #expect(!flow.showsRecoveryKeyWarning)
             #expect(!flow.showsBackupSettings)
             flow.root.alertInfo?.secondaryButton?.action?()
@@ -105,6 +127,7 @@ struct WitlyOwnDevicesTests {
         let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(keyBackupState: .unknown))
         await flow.coordinator.runLogoutFlow()
         #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
+        #expect(flow.root.alertInfo?.message?.hasPrefix("This is your only device.") == true)
         flow.root.alertInfo?.secondaryButton?.action?()
         #expect(flow.showsBackupSettings)
     }
@@ -138,6 +161,8 @@ struct WitlyOwnDevicesTests {
             let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup)
             await flow.coordinator.runLogoutFlow()
             #expect(flow.root.alertInfo?.title == title, "\(backup)")
+            #expect(flow.root.alertInfo?.message == (backup.recoveryState == .disabled ? Self.noCode : L10n.screenSignoutOtherVerifiedDeviceDialogContent),
+                    "It isn't the only device. \(backup)")
             #expect(!flow.showsRecoveryKeyWarning)
         }
     }
@@ -159,6 +184,7 @@ struct WitlyOwnDevicesTests {
         
         let client = ClientProxyMock(.init(userID: Self.session.userId, deviceID: device))
         client.secureBackupController = SecureBackupControllerMock(.init())
+        client.isOnlyDeviceLeftReturnValue = .success(true)
         let check = WitlyLogoutCheck()
         check.clientProxy = client
         #expect(await check.warning(id: 0) { }?.title == L10n.screenSignoutRecoveryDisabledTitle)
@@ -178,7 +204,7 @@ struct WitlyOwnDevicesTests {
             (.init(keyBackupState: .unknown), true),
             (.init(), false)
         ]
-        // Another device of the user makes no difference.
+        // Another device of the user only changes the words.
         for (backup, isLost) in cases {
             for isOnlyDevice in [true, false] {
                 let client = ClientProxyMock(.init(userID: Self.session.userId))
@@ -188,6 +214,8 @@ struct WitlyOwnDevicesTests {
                 check.clientProxy = client
                 let warning = await check.warning(id: 0) { }
                 #expect(warning?.title == (isLost ? L10n.screenSignoutRecoveryDisabledTitle : nil), "\(isOnlyDevice) \(backup)")
+                #expect(warning?.message.map { $0.hasPrefix("This is your only device.") } == (isLost ? isOnlyDevice && backup.recoveryState != .disabled : nil),
+                        "\(isOnlyDevice) \(backup)")
             }
         }
     }
@@ -226,6 +254,7 @@ struct WitlyOwnDevicesTests {
         }
         let client = ClientProxyMock(.init(userID: Self.session.userId))
         client.secureBackupController = backup
+        client.isOnlyDeviceLeftReturnValue = .success(false)
         let check = WitlyLogoutCheck()
         check.clientProxy = client
         #expect(await check.warning(id: 0) { }?.title == L10n.screenSignoutRecoveryDisabledTitle)
@@ -249,7 +278,7 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func forgotPINOnTheLockScreenOnlyLogsOutAfterTheWarning() async throws {
-        // No session yet, so nothing is known.
+        // No session yet, so nothing is known, also not whether there is a recovery code.
         let viewModel = AppLockScreenViewModel(appLockService: AppLockServiceMock.mock())
         let context = viewModel.context
         context.send(viewAction: .forgotPIN)
@@ -262,7 +291,7 @@ struct WitlyOwnDevicesTests {
         try await tooEarly.fulfill()
         #expect(context.viewState.forcedLogoutIndicator == nil)
         #expect(context.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
-        #expect(context.alertInfo?.message == L10n.screenSignoutRecoveryDisabledSubtitle)
+        #expect(context.alertInfo?.message == L10n.screenSignoutOtherVerifiedDeviceDialogContent)
         #expect(context.alertInfo?.secondaryButton?.title == L10n.actionCancel)
         
         let loggedOut = deferFulfillment(viewModel.actions) { $0 == .forceLogout }

@@ -127,7 +127,9 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         case .confirmLeave:
             Task { await leaveRoom() }
         case .processTapIgnore:
-            state.bindings.ignoreUserRoomAlertItem = .init(action: .ignore)
+            // WITLY SEAM (block words)
+            let userID = state.dmRecipientInfo?.member.id ?? ""
+            state.bindings.ignoreUserRoomAlertItem = .init(action: .ignore, witlyMessage: WitlyBlockWords.message(userID: userID, roomID: roomProxy.id, clientProxy: userSession.clientProxy))
         case .processTapUnignore:
             state.bindings.ignoreUserRoomAlertItem = .init(action: .unignore)
         case .processTapEdit, .processTapAddTopic:

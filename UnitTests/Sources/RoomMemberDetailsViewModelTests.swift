@@ -53,6 +53,17 @@ struct RoomMemberDetailsViewModelTests {
         #expect(roomProxyMock.updateMembersCalled)
     }
     
+    /// Blocking only hides them here. A chat from no app has the first sentence alone.
+    @Test(arguments: [("@whatsapp_447700900142:example.com", "You won’t see their messages in Witly. They can still message and call you on WhatsApp."),
+                      ("@slack_t1-u2:example.com", "You won’t see their messages in Witly. They can still message and call you on Slack."),
+                      ("@priya:example.com", "You won’t see their messages in Witly.")])
+    mutating func theQuestionBeforeBlockingNamesTheApp(userID: String, message: String) {
+        setup(roomMemberProxyMock: RoomMemberProxyMock(with: .init(userID: userID, displayName: "Priya", membership: .join)))
+        context.send(viewAction: .showIgnoreAlert)
+        #expect(context.ignoreUserAlert?.title == "Block this person")
+        #expect(context.ignoreUserAlert?.description == message)
+    }
+    
     @Test
     mutating func ignoreFailure() async throws {
         let clientProxy = ClientProxyMock(.init())

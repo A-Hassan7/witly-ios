@@ -16,6 +16,7 @@ enum TimelineControllerCallback {
     case isLive(Bool)
     case messageSentOrEdited
     case fullyReadEventID(String?)
+    case witlyFailedRedacting // WITLY SEAM (message-menu)
 }
 
 enum TimelineControllerAction {

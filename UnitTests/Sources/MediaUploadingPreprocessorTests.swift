@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import AVFoundation
 @testable import ElementX
 import SwiftUI
 import Testing
@@ -156,6 +157,24 @@ final class MediaUploadingPreprocessorTests {
         #expect(optimizedVideoInfo.width == 720)
         #expect(optimizedVideoInfo.height == 1280)
         #expect(isEqual(optimizedVideoInfo.duration ?? 0, 3.07, within: 0.1))
+    }
+    
+    /// Witly's filter. The export would write the place into the new file, under another name than in the original.
+    @Test(.timeLimit(.minutes(2)), arguments: [false, true])
+    func videoProcessingStripsLocation(isOptimised: Bool) async throws {
+        userSettings.app.optimizeMediaUploads = isOptimised
+        let url = try await makeVideoWithLocation()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        #expect(try await !places(inVideoAt: url).isEmpty, "The made-up video has a place.")
+        
+        guard case let .video(videoURL, _, videoInfo) = try await mediaUploadingPreprocessor.processMedia(at: url, maxUploadSize: maxUploadSize).get() else {
+            Issue.record("It should still be a video")
+            return
+        }
+        defer { try? FileManager.default.removeItem(at: videoURL.deletingLastPathComponent()) }
+        
+        #expect(try await places(inVideoAt: videoURL) == [])
+        #expect(videoInfo.mimetype == "video/mp4")
     }
     
     @Test
@@ -634,6 +653,47 @@ final class MediaUploadingPreprocessorTests {
         let url = directory.appendingPathComponent("\(UUID().uuidString).\(assetURL.pathExtension)")
         try FileManager.default.copyItem(at: assetURL, to: url)
         return url
+    }
+    
+    /// A test asset with an invented place, written as an iPhone does.
+    private func makeVideoWithLocation() async throws -> URL {
+        let assetURL = try #require(Bundle(for: Self.self).url(forResource: "portrait_test_video.mp4", withExtension: nil))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("\(Self.self)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("video.mov")
+        
+        let location = AVMutableMetadataItem()
+        location.identifier = .quickTimeMetadataLocationISO6709
+        location.dataType = kCMMetadataBaseDataType_UTF8 as String
+        location.value = "+51.5000-000.1000+010.000/" as NSString
+        
+        let exportSession = try #require(AVAssetExportSession(asset: AVURLAsset(url: assetURL), presetName: AVAssetExportPresetPassthrough))
+        exportSession.metadata = [location]
+        try await exportSession.export(to: url, as: .mov)
+        return url
+    }
+    
+    /// What the file and its tracks call every detail that is a place, or that has the invented one in its text, in any format.
+    private func places(inVideoAt url: URL) async throws -> [String] {
+        let asset = AVURLAsset(url: url)
+        var items = try await asset.load(.commonMetadata)
+        for format in try await asset.load(.availableMetadataFormats) {
+            items += try await asset.loadMetadata(for: format)
+        }
+        for track in try await asset.load(.tracks) {
+            for format in try await track.load(.availableMetadataFormats) {
+                items += try await track.loadMetadata(for: format)
+            }
+        }
+        
+        var places: [String] = []
+        for item in items {
+            let text = try await item.load(.stringValue)
+            if item.commonKey == .commonKeyLocation || text?.contains("51.5") == true {
+                places.append(item.identifier?.rawValue ?? "unnamed")
+            }
+        }
+        return places
     }
     
     /// Processes the image at the given URL, returning a source for the resulting image.

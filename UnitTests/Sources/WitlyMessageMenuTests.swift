@@ -155,7 +155,7 @@ struct WitlyMessageMenuTests {
             for canRedactOthers in [false, true] {
                 guard let actions = makeActions(for: item, timelineKind: timelineKind, canRedactOthers: canRedactOthers) else { continue }
                 let offered = actions.actions + actions.secondaryActions
-                let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: true)
+                let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: true, canDelete: true)
                 #expect((plan.quick + plan.rows).count == offered.count)
                 #expect(Set(plan.quick + plan.rows) == Set(offered))
             }
@@ -185,6 +185,30 @@ struct WitlyMessageMenuTests {
         #expect(after.rows == before.rows.filter { !$0.witlyIsEdit })
         #expect(after.quick == before.quick)
         #expect(try !plan(for: text(isOutgoing: true), canEdit: false).quick.contains(.edit))
+    }
+    
+    @Test("WhatsApp deletes for everyone until 48 hours after a message was sent, whoever sent it, and the other apps always",
+          arguments: [(-90, true), (0, true), (172_799, true), (172_800, false), (31_536_000, false)] as [(TimeInterval, Bool)])
+    func deleteLimit(secondsAgo: TimeInterval, isAllowed: Bool) {
+        let date = Self.sentAt.addingTimeInterval(secondsAgo)
+        for item in [text(), text(isOutgoing: true), photo(), photo(isOutgoing: true)] as [EventBasedTimelineItemProtocol] {
+            #expect(WitlyDeleteLimit.allowsDeleting(item, on: .whatsapp, at: date) == isAllowed)
+            for platform in [WitlyPlatformIdentity.instagram, .slack, .unknown] {
+                #expect(WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date))
+            }
+        }
+        #expect(WitlyDeleteLimit.allowsDeleting(failedText, on: .whatsapp, at: date), "It never left the phone")
+    }
+    
+    @Test("After that only the row that deletes is gone, also for a group's admin", arguments: [false, true])
+    func tooLateToDelete(isOutgoing: Bool) throws {
+        let item = text(isOutgoing: isOutgoing)
+        let before = try plan(for: item, canRedactOthers: true)
+        let after = try plan(for: item, canDelete: false, canRedactOthers: true)
+        #expect(before.rows.contains { $0.isRedact })
+        #expect(after.rows == before.rows.filter { !$0.isRedact })
+        #expect(after.quick == before.quick)
+        #expect(after.isEditOver == before.isEditOver)
     }
     
     @Test("A message that failed to send can be copied, edited and removed")
@@ -673,8 +697,10 @@ struct WitlyMessageMenuTests {
                      content: .init(filename: "IMG_0042.jpg", caption: caption, source: source, imageInfo: .mockImage(withThumbnail: false)))
     }
     
-    private func plan(for item: EventBasedTimelineItemProtocol, canEdit: Bool = true, isViewSourceEnabled: Bool = false) throws -> WitlyMessageMenuPlan {
-        try .init(actions: #require(makeActions(for: item, isViewSourceEnabled: isViewSourceEnabled)), hasFailedToSend: item.hasFailedToSend, canEdit: canEdit)
+    private func plan(for item: EventBasedTimelineItemProtocol, canEdit: Bool = true, canDelete: Bool = true, canRedactOthers: Bool = false,
+                      isViewSourceEnabled: Bool = false) throws -> WitlyMessageMenuPlan {
+        try .init(actions: #require(makeActions(for: item, canRedactOthers: canRedactOthers, isViewSourceEnabled: isViewSourceEnabled)),
+                  hasFailedToSend: item.hasFailedToSend, canEdit: canEdit, canDelete: canDelete)
     }
     
     private func makeActions(for item: EventBasedTimelineItemProtocol, timelineKind: TimelineKind = .live, canRedactOthers: Bool = false,

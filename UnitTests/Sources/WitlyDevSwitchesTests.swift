@@ -89,8 +89,9 @@ struct WitlyDevSwitchesTests {
     /// What `WitlyAppHooks` registers in Witly Dev. `WitlyDevSwitchesUITests` goes the whole way there.
     @Test
     func somebodySignedInHasTheRow() {
-        let hooks = WitlyDevUserSessionHook().makeUserHooks(for: ClientProxyMock(.init()))
+        let hooks = WitlyUserSessionHook(developerOptionsScreenHook: WitlyDevOptionsHook()).makeUserHooks(for: ClientProxyMock(.init()))
         #expect(hooks.developerOptionsScreenHook.generalSectionRows() != nil)
+        #expect(hooks.createRoomScreenHook is WitlyCreateRoomScreenHook, "A new group is private there too.")
     }
     
     /// Neither before signing in nor after it.
