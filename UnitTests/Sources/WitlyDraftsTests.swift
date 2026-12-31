@@ -89,6 +89,19 @@ struct WitlyDraftsTests {
         #expect(count == 2)
     }
     
+    @Test("A message that failed to send wins over the draft, which shows again once that is sent or deleted")
+    func failedMessage() {
+        let drafts = WitlyDrafts { _ in nil }
+        WitlyDrafts.changes.send(.init(roomID: id, text: "hello"))
+        #expect(drafts.shown([room(lastMessageState: .sending)])[0].witlyDraft == "hello")
+        
+        let failed = drafts.shown([room(lastMessageState: .failed)])[0]
+        #expect(failed.witlyDraft == nil)
+        #expect(failed.displayedLastMessage.map { String($0.characters) } == L10n.commonMessageFailedToSend)
+        
+        #expect(drafts.shown([room()])[0].witlyDraft == "hello")
+    }
+    
     @Test("The chat that is open beside the list shows its last message, as its field has the draft")
     func openChat() {
         let drafts = WitlyDrafts { _ in nil }
@@ -117,10 +130,12 @@ struct WitlyDraftsTests {
         .init(plainText: text, htmlText: nil, draftType: .newMessage, attachments: [])
     }
     
-    private func room(id: String? = nil) -> HomeScreenRoom {
-        let chat = WitlyMadeUp.chats[0]
-        return HomeScreenRoom(summary: WitlyMadeUp.Chat(id: id ?? self.id, name: chat.name, platform: chat.platform, people: chat.people,
-                                                        messages: chat.messages, unread: 3).summary)
+    private func room(id: String? = nil, lastMessageState: HomeScreenRoom.LastMessageState? = nil) -> HomeScreenRoom {
+        HomeScreenRoom(id: id ?? self.id, roomID: id ?? self.id, type: .room,
+                       badges: .init(isDotShown: true, notificationCount: 3, isMentionShown: false, isMuteShown: false, callBadgeType: .none),
+                       name: "Priya", isDirect: true, isHighlighted: true, isFavourite: false, timestamp: "18:42",
+                       lastMessage: AttributedString("ok but who's telling him"), lastMessageState: lastMessageState,
+                       avatar: .room(id: id ?? self.id, name: "Priya", avatarURL: nil), statusEmoji: nil, canonicalAlias: nil, isTombstoned: false)
     }
     
     private func makeService(threadRootEventID: String? = nil) -> ComposerDraftService {

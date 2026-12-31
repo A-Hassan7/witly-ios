@@ -62,13 +62,14 @@ final class WitlyDrafts {
         }
     }
     
-    /// The chats with their drafts.
+    /// The chats with their drafts. One whose last message failed to send keeps saying so instead, until that is sent or deleted.
     /// - Parameter openRoomID: the chat that is open beside the list, whose message field shows the draft itself.
     func shown(_ rooms: [HomeScreenRoom], openRoomID: String? = nil) -> [HomeScreenRoom] {
         guard !texts.isEmpty else { return rooms }
         return rooms.map { room in
             // Nobody can write in a chat that was replaced.
-            guard let text = texts[room.id], room.type == .room, !room.isTombstoned, room.id != openRoomID else { return room }
+            guard let text = texts[room.id], room.type == .room, !room.isTombstoned, room.lastMessageState != .failed,
+                  room.id != openRoomID else { return room }
             var room = room
             room.witlyDraft = text
             return room
