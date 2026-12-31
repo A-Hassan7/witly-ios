@@ -256,7 +256,7 @@ class WitlyMadeUpChatInfoAppScreen: WitlyMadeUpAppScreen {
 }
 
 /// The same for a group that the user may change.
-final class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
+class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
     override class var name: String {
         "chatInfoGroupApp"
     }
@@ -271,6 +271,104 @@ final class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
             WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.infoRoomProxy(isAdmin: $0.isGroup, hasPins: true)) }
         }
         return clientProxy
+    }
+}
+
+/// The same, where leaving the group never ends, so that what the app says meanwhile stays.
+final class WitlyMadeUpChatInfoGroupLeavingScreen: WitlyMadeUpChatInfoGroupAppScreen {
+    override class var name: String {
+        "chatInfoGroupLeaving"
+    }
+    
+    override var showsIndicators: Bool {
+        true
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.roomForIdentifierClosure = { id in
+            WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.neverLeftRoomProxy) }
+        }
+        return clientProxy
+    }
+}
+
+/// The whole app on the inbox, where leaving a chat never ends either.
+final class WitlyMadeUpAppLeavingScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "appLeaving"
+    }
+    
+    override var showsIndicators: Bool {
+        true
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.roomForIdentifierClosure = { id in
+            WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.neverLeftRoomProxy) }
+        }
+        return clientProxy
+    }
+}
+
+private extension WitlyMadeUp.Chat {
+    var neverLeftRoomProxy: JoinedRoomProxyMock {
+        let roomProxy = infoRoomProxy(hasPins: true)
+        roomProxy.leaveRoomClosure = {
+            try? await Task.sleep(for: .seconds(3600))
+            return .success(())
+        }
+        return roomProxy
+    }
+    
+    /// The app that the chat is from, or the one that `WITLY_FROM` names, such as `instagram`. `unknown` is none.
+    var shownPlatform: WitlyPlatformIdentity {
+        ProcessInfo.witlySetting("WITLY_FROM").flatMap(WitlyPlatformIdentity.init) ?? platform
+    }
+}
+
+// MARK: - Reporting a chat
+
+/// Element's page that reports a chat, here a group from WhatsApp. It stays after the report. With `WITLY_REPORT=notRemoved` the
+/// report arrives and leaving fails.
+final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
+    private let chat = WitlyMadeUp.chats[1]
+    private var viewModel: ReportRoomScreenViewModel?
+    
+    override class var name: String {
+        "reportChat"
+    }
+    
+    override var view: AnyView {
+        AnyView(viewModel.map { WitlyMadeUpReportChatView(viewModel: $0, chat: chat) })
+    }
+    
+    /// With Element's messages over the app, which say how it went.
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        let roomProxy = chat.infoRoomProxy()
+        roomProxy.reportRoomReasonReturnValue = .success(())
+        roomProxy.leaveRoomReturnValue = ProcessInfo.witlySetting("WITLY_REPORT") == "notRemoved" ? .failure(.eventNotFound) : .success(())
+        viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: context.userIndicatorController,
+                                              witlyLeaving: { [chat] _ in chat.leaving })
+        return super.start(in: context)
+    }
+}
+
+private extension WitlyMadeUp.Chat {
+    var leaving: WitlyLeaving {
+        .init(shownPlatform, isGroup: isGroup)
+    }
+}
+
+private struct WitlyMadeUpReportChatView: View {
+    let viewModel: ReportRoomScreenViewModel
+    let chat: WitlyMadeUp.Chat
+    
+    var body: some View {
+        ElementNavigationStack {
+            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.shownPlatform))
+        }
     }
 }
 
@@ -303,7 +401,7 @@ struct WitlyMadeUpChatInfo {
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { _ in
             var summary = chat.summary
-            summary.platform = platform ?? chat.platform
+            summary.platform = platform ?? chat.shownPlatform
             return summary
         }
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))

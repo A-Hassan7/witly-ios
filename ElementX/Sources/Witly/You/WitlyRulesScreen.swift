@@ -73,6 +73,7 @@ struct WitlyRulesScreen: View {
                 }
                 Button(L10n.actionDiscard, role: .destructive) { dismiss() }
                 Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
             } message: {
                 Text(lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription)
             }

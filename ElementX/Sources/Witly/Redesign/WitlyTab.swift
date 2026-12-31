@@ -24,6 +24,8 @@ struct WitlyTab {
     var hasGapBelowBar = false
     /// Whether the tab shows more than its first page. The bar is only there on that one.
     var hasPushedPages: () -> Bool = { false }
+    /// The user tapped the tab in the bar, maybe while it was selected already.
+    var onTap: (() -> Void)?
 }
 
 extension NavigationTabCoordinator.TabDetails {
