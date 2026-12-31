@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Observation
 
 nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable, Sendable {
     case whatsapp
@@ -184,14 +185,15 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
 }
 
 /// Which apps were just connected on this phone, so they read as still syncing even before the backend says so.
-/// Kept in memory only: it is forgotten when the app closes.
+/// Kept in memory only: it is forgotten when the app closes. A page that asks changes as soon as an app is connected.
+@Observable
 final class WitlyRecentConnections {
     static let shared = WitlyRecentConnections()
     /// How long after connecting an app is shown as syncing, whatever the backend says about importing.
     static let syncingWindow: TimeInterval = 120
     
     private var connectedAt: [WitlyPlatform: Date] = [:]
-    private let now: () -> Date
+    @ObservationIgnored private let now: () -> Date
     
     init(now: @escaping () -> Date = Date.init) {
         self.now = now

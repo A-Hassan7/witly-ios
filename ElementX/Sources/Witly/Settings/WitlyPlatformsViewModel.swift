@@ -36,7 +36,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     /// a platform's latest event describes an older server state and must not overwrite that platform.
     private var eventClock = 0
     private var lastEvent: [WitlyPlatform: Int] = [:]
-    /// What is known from the server's last answer about each app, before its chats on the phone count.
+    /// What the server said last about each app, before its chats on the phone count.
     private var answers: [WitlyPlatform: WitlyPlatformStatus] = [:]
     private var appsWithChats: Set<WitlyPlatformIdentity> = []
     /// Platforms seen connected on this screen: their setup is never started again.
@@ -109,6 +109,9 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         loadGeneration += 1
         let generation = loadGeneration
         let startedAt = eventClock
+        
+        // Back from a sign-in, the last answer is old, and the new one may take a moment.
+        update(appsWithChats: appsWithChats)
         
         // A retry visibly re-checks instead of leaving the previous "unavailable" on screen.
         for index in state.rows.indices where !isQuiet && state.rows[index].status == .unknown && !state.rows[index].removal.isInFlight {
@@ -261,19 +264,21 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         self.appsWithChats = appsWithChats
         for index in state.rows.indices {
             let row = state.rows[index]
-            // Someone may have signed in since that answer.
-            guard let answer = answers[row.platform].map({ recentConnections.apply(to: $0, of: row.platform) }),
-                  row.removal != .removing, row.status == .readyToLink || row.status == .disconnected,
-                  WitlyAppsReport.status(answer, of: row.platform, appsWithChats: appsWithChats) != row.status else { continue }
+            guard let answer = answers[row.platform], row.removal != .removing, row.status == .readyToLink || row.status == .disconnected,
+                  currentStatus(answer, of: row.platform) != row.status else { continue }
             apply(answer, toRowAt: index)
         }
+    }
+    
+    /// Decided in the same place as for Chats, You and Flirting.
+    private func currentStatus(_ answer: WitlyPlatformStatus, of platform: WitlyPlatform) -> WitlyPlatformStatus {
+        WitlyAppsReport.status(answer, of: platform, appsWithChats: appsWithChats, recentConnections: recentConnections)
     }
     
     private func apply(_ fetchedStatus: WitlyPlatformStatus, toRowAt index: Int) {
         let platform = state.rows[index].platform
         answers[platform] = fetchedStatus
-        // Decided in the same place as for Chats, You and Flirting.
-        let status = WitlyAppsReport.status(fetchedStatus, of: platform, appsWithChats: appsWithChats)
+        let status = currentStatus(fetchedStatus, of: platform)
         switch status {
         case .connected, .connectedImportingHistory, .interrupted:
             previouslyConnected.insert(platform)

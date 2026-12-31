@@ -31,7 +31,7 @@ final class WitlyFlirtingModel {
     var empty: Empty? {
         guard chats.isEmpty, let state = apps.state else { return nil }
         // As on Chats without chats, an app that stopped comes first, whatever the others do. Which did is decided in the same place.
-        if let stopped = apps.report?.stoppedApps(appsWithChats: appsWithChats) {
+        if let stopped = apps.stoppedApps(appsWithChats: appsWithChats) {
             return .stopped(stopped)
         }
         let kinds = Set(state.kinds.values)

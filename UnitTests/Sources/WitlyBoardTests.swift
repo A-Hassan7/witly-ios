@@ -137,33 +137,70 @@ struct WitlyBoardTests {
         #expect(model.appsText == "WhatsApp stopped")
     }
     
-    /// Whatever the server says, with chats and without. All of them ask `WitlyAppsReport.status(_:of:appsWithChats:)`.
+    /// Whatever the server says, with chats and without. All of them ask `WitlyAppsReport.status`.
     @Test(arguments: WitlyMadeUp.Bridge.allCases, [true, false])
     func everyPlaceNamesTheSameStoppedApps(bridge: WitlyMadeUp.Bridge, hasChats: Bool) async {
         let clientProxy = hasChats ? WitlyMadeUp.clientProxy : ClientProxyMock(.init(deviceID: "PHONE"))
         let isStopped = [.stopped, .stoppedSigningIn].contains(bridge) || bridge == .signedOut && hasChats
         
-        let stopped = await stoppedApps(.init([.whatsapp: bridge, .slack: .stopped]), clientProxy: clientProxy)
+        let places = makePlaces(.init([.whatsapp: bridge, .slack: .stopped]), clientProxy: clientProxy)
+        await places.ask()
         for place in Place.allCases {
-            #expect(stopped[place] == (isStopped ? [.whatsapp, .slack] : [.slack]), "\(place)")
+            #expect(places.stopped[place] == (isStopped ? [.whatsapp, .slack] : [.slack]), "\(place)")
         }
     }
     
     /// WhatsApp was set up again without signing in, beside chats that stayed. The same chats are there after the removal.
     @Test(arguments: [BridgeRemovalOutcome.completed, .queued])
     func afterRemoveNothingSaysStopped(outcome: BridgeRemovalOutcome) async {
-        let platforms = FakePlatforms([.whatsapp: .signedOut], removal: outcome)
-        let clientProxy = WitlyMadeUp.clientProxy
-        let connectedApps = WitlyPlatformsViewModel(service: platforms, appsWithChats: clientProxy.witlyAppsWithChats)
-        let before = await stoppedApps(platforms, clientProxy: clientProxy, connectedApps: connectedApps)
-        #expect(Place.allCases.allSatisfy { before[$0] == [.whatsapp] })
+        let places = makePlaces(.init([.whatsapp: .signedOut], removal: outcome))
+        await places.ask()
+        #expect(Place.allCases.allSatisfy { places.stopped[$0] == [.whatsapp] })
         
-        await connectedApps.remove(.whatsapp)
-        #expect(connectedApps.state.rows.first { $0.platform == .whatsapp }?.removal == .removed)
-        #expect(connectedApps.state.rows.allSatisfy { $0.status == .notConfigured })
+        await places.connectedApps.remove(.whatsapp)
+        #expect(places.connectedApps.state.rows.first { $0.platform == .whatsapp }?.removal == .removed)
+        #expect(places.connectedApps.state.rows.allSatisfy { $0.status == .notConfigured })
         
-        let after = await stoppedApps(platforms, clientProxy: clientProxy, connectedApps: connectedApps)
-        #expect(Place.allCases.allSatisfy { after[$0] == [] })
+        await places.ask()
+        #expect(Place.allCases.allSatisfy { places.stopped[$0] == [] })
+    }
+    
+    /// The last answer is from before the sign-in, and the next one may still say the same.
+    @Test
+    func afterASignInNothingSaysStopped() async {
+        var now = Date(timeIntervalSince1970: 0)
+        let recentConnections = WitlyRecentConnections { now }
+        let places = makePlaces(.init([.whatsapp: .signedOut]), recentConnections: recentConnections)
+        await places.ask()
+        #expect(Place.allCases.allSatisfy { places.stopped[$0] == [.whatsapp] })
+        
+        recentConnections.record(.whatsapp)
+        // Connected apps asks when the user is back on it, see `WitlyPlatformsTests`.
+        for place in Place.allCases where place != .connectedApps {
+            #expect(places.stopped[place] == [], "\(place)")
+        }
+        await places.ask()
+        #expect(Place.allCases.allSatisfy { places.stopped[$0] == [] })
+        
+        // The server still says that nobody is signed in, so it is right.
+        now = now.addingTimeInterval(WitlyRecentConnections.syncingWindow)
+        await places.ask()
+        #expect(Place.allCases.allSatisfy { places.stopped[$0] == [.whatsapp] })
+    }
+    
+    /// Without it, a page would keep "stopped" on the screen until something else changes.
+    @Test
+    func thePagesChangeWithTheSignIn() async {
+        let recentConnections = WitlyRecentConnections()
+        let places = makePlaces(.init([.whatsapp: .signedOut]), recentConnections: recentConnections)
+        await places.ask()
+        
+        let changes = OSAllocatedUnfairLock(initialState: 0)
+        withObservationTracking { _ = places.inbox.stoppedApps(appsWithChats: [.whatsapp]) } onChange: { changes.withLock { $0 += 1 } }
+        withObservationTracking { _ = places.board.needs } onChange: { changes.withLock { $0 += 1 } }
+        withObservationTracking { _ = places.flirting.empty } onChange: { changes.withLock { $0 += 1 } }
+        recentConnections.record(.whatsapp)
+        #expect(changes.withLock { $0 } == 3)
     }
     
     // MARK: - Nothing is claimed that isn't known
@@ -636,34 +673,46 @@ struct WitlyBoardTests {
         case chats, you, connectedApps, flirting
     }
     
-    /// Which apps each place says have stopped, once it asked the server.
-    /// - Parameter connectedApps: a page that is open already.
-    private func stoppedApps(_ platforms: FakePlatforms, clientProxy: ClientProxyMock,
-                             connectedApps: WitlyPlatformsViewModel? = nil) async -> [Place: [WitlyPlatform]] {
-        let inbox = WitlyEmptyInbox(service: platforms, recentConnections: .init())
-        await inbox.load()
-        var appsWithChats: Set<WitlyPlatformIdentity> = []
-        let subscription = clientProxy.witlyAppsWithChats.sink { appsWithChats = $0 }
-        defer { subscription.cancel() }
+    /// All that say which apps stopped, as they are in the app: each asks the server by itself.
+    @MainActor
+    private struct Places {
+        let inbox: WitlyEmptyInbox
+        let board: WitlyBoardModel
+        let connectedApps: WitlyPlatformsViewModel
+        let flirting: WitlyFlirtingModel
+        let clientProxy: ClientProxyMock
         
-        let board = makeModel(platforms: platforms, clientProxy: clientProxy)
-        await board.refresh()
-        
-        let connectedApps = connectedApps ?? WitlyPlatformsViewModel(service: platforms, appsWithChats: clientProxy.witlyAppsWithChats)
-        await connectedApps.refresh()
-        
-        let flirting = WitlyFlirtingModel(chats: { [] }, apps: .init(service: platforms, recentConnections: .init()),
-                                          appsWithChats: clientProxy.witlyAppsWithChats)
-        await flirting.loadApps()
-        var stoppedOnFlirting: [WitlyPlatform] = []
-        if case .stopped(let stopped) = flirting.empty {
-            stoppedOnFlirting = stopped.apps
+        func ask() async {
+            await inbox.load()
+            await board.refresh()
+            await connectedApps.refresh()
+            await flirting.loadApps()
         }
         
-        return [.chats: inbox.report?.stoppedApps(appsWithChats: appsWithChats)?.apps ?? [],
-                .you: WitlyPlatform.allCases.filter { board.needs.contains(.reconnect($0)) },
-                .connectedApps: connectedApps.state.rows.filter { $0.status == .disconnected }.map(\.platform),
-                .flirting: stoppedOnFlirting]
+        /// What each says right now.
+        var stopped: [Place: [WitlyPlatform]] {
+            var appsWithChats: Set<WitlyPlatformIdentity> = []
+            let subscription = clientProxy.witlyAppsWithChats.sink { appsWithChats = $0 }
+            defer { subscription.cancel() }
+            var stoppedOnFlirting: [WitlyPlatform] = []
+            if case .stopped(let stopped) = flirting.empty {
+                stoppedOnFlirting = stopped.apps
+            }
+            return [.chats: inbox.stoppedApps(appsWithChats: appsWithChats)?.apps ?? [],
+                    .you: WitlyPlatform.allCases.filter { board.needs.contains(.reconnect($0)) },
+                    .connectedApps: connectedApps.state.rows.filter { $0.status == .disconnected }.map(\.platform),
+                    .flirting: stoppedOnFlirting]
+        }
+    }
+    
+    private func makePlaces(_ platforms: FakePlatforms, clientProxy: ClientProxyMock = WitlyMadeUp.clientProxy,
+                            recentConnections: WitlyRecentConnections = .init()) -> Places {
+        let appsWithChats = clientProxy.witlyAppsWithChats
+        return .init(inbox: .init(service: platforms, recentConnections: recentConnections),
+                     board: makeModel(platforms: platforms, clientProxy: clientProxy, recentConnections: recentConnections),
+                     connectedApps: .init(service: platforms, appsWithChats: appsWithChats, recentConnections: recentConnections),
+                     flirting: .init(chats: { [] }, apps: .init(service: platforms, recentConnections: recentConnections), appsWithChats: appsWithChats),
+                     clientProxy: clientProxy)
     }
     
     private func makeModel(platforms: FakePlatforms = .init([.whatsapp: .connected, .instagram: .connected, .slack: .connected]),
@@ -674,7 +723,7 @@ struct WitlyBoardTests {
                            verificationState: SessionVerificationState = .verified, recoveryState: SecureBackupRecoveryState = .enabled,
                            isCodeConfirmed: Bool = true, isOnFirstTry: Bool = false,
                            notifications: UNAuthorizationStatus = .authorized, areNotificationsEnabled: Bool = true,
-                           appLock: AppLockServiceMock = .mock()) -> WitlyBoardModel {
+                           appLock: AppLockServiceMock = .mock(), recentConnections: WitlyRecentConnections = .init()) -> WitlyBoardModel {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: verificationState, recoveryState: recoveryState))
             .asCurrentValuePublisher()
@@ -683,7 +732,7 @@ struct WitlyBoardTests {
         notificationCenter.authorizationStatusReturnValue = notifications
         return .init(userSession: userSession, appLockService: appLock, notificationCenter: notificationCenter,
                      platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
-                     appsInterval: .milliseconds(5),
+                     appsInterval: .milliseconds(5), recentConnections: recentConnections,
                      recoverySaveCheck: .init(clientProxy: clientProxy, storage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed),
                                               isOnFirstTry: { isOnFirstTry })) { .works }
     }

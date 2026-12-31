@@ -128,6 +128,17 @@ final class WitlyEmptyInbox {
         self.calmInterval = calmInterval
     }
     
+    /// Current also right after a sign-in, before the server has answered again.
+    /// - Parameter appsWithChats: `witlyAppsWithChats` of the client.
+    func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity>) -> WitlyStoppedApps? {
+        report?.stoppedApps(appsWithChats: appsWithChats, recentConnections: recentConnections)
+    }
+    
+    /// The same for what stands below the last chat.
+    func listEnd(appsWithChats: Set<WitlyPlatformIdentity>) -> WitlyInboxListEnd? {
+        report?.listEnd(appsWithChats: appsWithChats, recentConnections: recentConnections)
+    }
+    
     /// Asks now and from time to time, until the task is cancelled: an app can stop at any moment, also while there are chats.
     func watch() async {
         await load()
