@@ -134,6 +134,7 @@ struct WitlyDeleteAccountScreen: View {
     @ViewBuilder
     private var content: some View {
         if let page {
+            // The swipe is around the pages, so that it is gone once the account is being deleted.
             ZStack {
                 Group {
                     switch page {
@@ -145,6 +146,7 @@ struct WitlyDeleteAccountScreen: View {
                 .id(page)
                 .transition(WitlyDeletionPageTransition(direction: direction, isMirrored: layoutDirection == .rightToLeft))
             }
+            .gesture(WitlyBackSwipe(isEnabled: canGoBack, isMirrored: layoutDirection == .rightToLeft, action: goBack))
         } else if step == .deleting {
             deleting
         } else {
@@ -489,6 +491,53 @@ struct WitlyDeleteAccountScreen: View {
                 .frame(minHeight: 52)
                 .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
                 .padding(.top, 18)
+        }
+    }
+}
+
+/// A swipe from the edge of the screen, which does what the Back button does. The system's own would leave all pages at once.
+private struct WitlyBackSwipe: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    let isMirrored: Bool
+    let action: () -> Void
+    
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        .init()
+    }
+    
+    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
+        let recognizer = UIScreenEdgePanGestureRecognizer()
+        recognizer.delegate = context.coordinator
+        update(recognizer)
+        return recognizer
+    }
+    
+    func updateUIGestureRecognizer(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        update(recognizer)
+    }
+    
+    func handleUIGestureRecognizerAction(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        guard recognizer.state == .ended, let view = recognizer.view else { return }
+        let way: CGFloat = isMirrored ? -1 : 1
+        if Self.leadsBack(distance: recognizer.translation(in: view).x * way, speed: recognizer.velocity(in: view).x * way, width: view.bounds.width) {
+            action()
+        }
+    }
+    
+    /// Far enough or fast enough. A finger that turns around at the end stays on the page.
+    static func leadsBack(distance: CGFloat, speed: CGFloat, width: CGFloat) -> Bool {
+        speed > -100 && (distance > width / 3 || (distance > 20 && speed > 500))
+    }
+    
+    private func update(_ recognizer: UIScreenEdgePanGestureRecognizer) {
+        recognizer.isEnabled = isEnabled
+        recognizer.edges = isMirrored ? .right : .left
+    }
+    
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// The page scrolls only once it is certain that this is no way back.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer
         }
     }
 }

@@ -49,6 +49,8 @@ final class WitlyDeleteAccountUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Deleting your account…"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertFalse(app.buttons["Back"].exists || app.buttons["Close"].exists || app.buttons["Cancel"].exists)
             attach(app, "deleting", appearance)
+            swipeBack(in: app)
+            XCTAssertTrue(app.staticTexts["Deleting your account…"].exists, "Nothing leads away now")
             XCTAssertTrue(app.staticTexts["Your account is deleted"].firstMatch.waitForExistence(timeout: 15))
             attach(app, "deleted", appearance)
         }
@@ -74,6 +76,28 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         verify(in: app)
         XCTAssertNotEqual(self.field(in: app).value as? String, "DELETE")
         XCTAssertFalse(app.buttons["witly-account-delete-submit"].firstMatch.isEnabled)
+    }
+    
+    /// The same with a swipe from the edge, as on every other page.
+    func testSwipingBack() {
+        let app = launch("deleteAccount", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        verify(in: app)
+        let field = field(in: app)
+        field.tap()
+        field.typeText("DELETE")
+        
+        swipeBack(in: app)
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Verify identity"].firstMatch.exists, "One page back, and to verify again")
+        swipeBack(in: app)
+        XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForNonExistence(timeout: 5))
+        
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        verify(in: app)
+        XCTAssertNotEqual(self.field(in: app).value as? String, "DELETE")
     }
     
     /// What went wrong shows with the check, whichever step it was.
@@ -121,6 +145,11 @@ final class WitlyDeleteAccountUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    private func swipeBack(in app: XCUIApplication) {
+        let edge = app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.4))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.4)))
+    }
     
     private func verify(in app: XCUIApplication) {
         app.buttons["Verify identity"].firstMatch.tapWhenThere()
