@@ -274,7 +274,8 @@ struct WitlyNoticeTests {
         let kept = try #require(notices(#""what":"reaction_removal","target":"$r","reaction":"❤️","message":"$theirs","certain":false"#).keptReactions.first)
         #expect(kept.key == "❤️")
         #expect(kept.messageID == "$theirs")
-        #expect(!kept.isCertain)
+        #expect(!kept.mark.isCertain)
+        #expect(kept.mark.reactionID == "$r")
     }
     
     // MARK: - Rows
