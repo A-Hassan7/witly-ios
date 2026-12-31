@@ -71,7 +71,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         case .retrySetup(let platform):
             retrySetup(platform)
         case .openDetail(let platform):
-            guard row(for: platform)?.status.isConnected == true else { return }
+            guard row(for: platform)?.status.allowsRemoval == true else { return }
             openDetail(of: platform)
         case .openPage(let platform):
             openDetail(of: platform)
@@ -180,7 +180,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         detailGeneration += 1
         state.detailPlatform = platform
         state.accounts = []
-        closesDetailOnceGone = row(for: platform)?.status.isConnected == true
+        closesDetailOnceGone = row(for: platform)?.status.allowsRemoval == true
         actionsSubject.send(.showDetail(platform))
     }
     
@@ -200,7 +200,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     
     private func canRemove(_ platform: WitlyPlatform) -> Bool {
         guard let row = row(for: platform) else { return false }
-        return row.status.isConnected && !row.removal.isInFlight
+        return row.status.allowsRemoval && !row.removal.isInFlight
     }
     
     private func connect(_ platform: WitlyPlatform) {
@@ -233,7 +233,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             break
         }
         
-        if state.detailPlatform == platform, status.isConnected {
+        if state.detailPlatform == platform, status.allowsRemoval {
             closesDetailOnceGone = true
         }
         state.rows[index].status = status
@@ -242,6 +242,9 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             state.rows[index].removal = .removed
         case (.removing, .failed):
             state.rows[index].removal = .queued
+        case (.readyToLink, .failed):
+            // Its account is gone after all, so there is nothing left to try again.
+            state.rows[index].removal = .idle
         case (.notConfigured, _), (.unknown, _), (.checking, _):
             break
         case (_, .removed):
@@ -250,7 +253,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             break
         }
         
-        if state.bindings.platformPendingRemoval == platform, !status.isConnected {
+        if state.bindings.platformPendingRemoval == platform, !status.allowsRemoval {
             state.bindings.platformPendingRemoval = nil
         }
     }
