@@ -19,7 +19,7 @@ final class WitlyPillTravelTests {
     private let button = UIView(frame: .init(x: 16, y: 500, width: 288, height: 53))
     private var views: [UIView] = []
     
-    init() throws {
+    init() async throws {
         window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         window.frame = .init(x: 0, y: 0, width: 320, height: 640)
         window.rootViewController = page
@@ -28,6 +28,7 @@ final class WitlyPillTravelTests {
         page.present(sheet, animated: false)
         sheet.view.addSubview(button)
         start.view = button
+        try await waitForTheSheet()
     }
     
     isolated deinit {
@@ -86,12 +87,13 @@ final class WitlyPillTravelTests {
     
     /// Such as "Your creations", which covers the place.
     @Test
-    func notOverAnotherSheet() {
+    func notOverAnotherSheet() async throws {
         let place = addPlace(roomID: sam, y: 100)
         let next = UIViewController()
         next.modalPresentationStyle = .overFullScreen
         sheet.present(next, animated: false)
         next.view.addSubview(button)
+        try await waitForTheSheet()
         #expect(travel.expect(from: start, roomID: sam, reduceMotion: false) == nil)
         #expect(!place.isAwaited)
     }
@@ -113,6 +115,11 @@ final class WitlyPillTravelTests {
     }
     
     // MARK: - Helpers
+    
+    /// Also without an animation a sheet is only in the window a moment after `present`, and its button with it. A user can't tap it before.
+    private func waitForTheSheet() async throws {
+        try await waitUntil { button.window === window }
+    }
     
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<500 where !condition() {
