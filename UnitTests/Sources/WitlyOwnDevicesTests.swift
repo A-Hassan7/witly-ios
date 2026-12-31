@@ -278,7 +278,7 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func forgotPINOnTheLockScreenOnlyLogsOutAfterTheWarning() async throws {
-        // No session yet, so nothing is known.
+        // No session yet, so nothing is known, also not whether there is a recovery code.
         let viewModel = AppLockScreenViewModel(appLockService: AppLockServiceMock.mock())
         let context = viewModel.context
         context.send(viewAction: .forgotPIN)
@@ -291,7 +291,7 @@ struct WitlyOwnDevicesTests {
         try await tooEarly.fulfill()
         #expect(context.viewState.forcedLogoutIndicator == nil)
         #expect(context.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
-        #expect(context.alertInfo?.message == L10n.screenSignoutRecoveryDisabledSubtitle)
+        #expect(context.alertInfo?.message == L10n.screenSignoutOtherVerifiedDeviceDialogContent)
         #expect(context.alertInfo?.secondaryButton?.title == L10n.actionCancel)
         
         let loggedOut = deferFulfillment(viewModel.actions) { $0 == .forceLogout }
