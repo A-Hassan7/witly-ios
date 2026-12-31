@@ -247,7 +247,7 @@ struct WitlyBoardScreen: View {
     
     private var appsTile: some View {
         tile(.connectedApps, text: model.appsText) {
-            WitlyBoardAppLogos(apps: model.shownApps)
+            WitlyBoardAppLogos(apps: model.hasNoApps ? WitlyPlatform.allCases : model.shownApps, isGrey: model.hasNoApps)
         }
     }
     
@@ -323,6 +323,8 @@ struct WitlyBoardScreen: View {
 /// The logos on the tile of the connected apps, each a little over the one before.
 private struct WitlyBoardAppLogos: View {
     let apps: [WitlyPlatform]
+    /// None of them is connected.
+    let isGrey: Bool
     var iconWidth = WitlyBoardIconWidth()
     
     /// With large text as large as the logo in a row, see `WitlyBoardIconView`.
@@ -333,7 +335,7 @@ private struct WitlyBoardAppLogos: View {
     var body: some View {
         HStack(spacing: -size / 5) {
             ForEach(apps, id: \.self) { app in
-                WitlyAppLogo(platform: app.identity, size: size)
+                WitlyAppLogo(platform: app.identity, size: size, isGrey: isGrey)
                     .background { Circle().fill(WitlyTokens.input).padding(-2) }
             }
         }

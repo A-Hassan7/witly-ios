@@ -119,6 +119,37 @@ struct WitlyAppsReportTests {
     
     // MARK: - With chats
     
+    /// How to start a new chat, or, only when it is certain that no app is set up, that one has to be connected for it.
+    @Test
+    func belowTheLastChat() {
+        for status in [WitlyPlatformStatus.connected, .connectedImportingHistory, .interrupted] {
+            #expect(report([.whatsapp: status]).listEnd() == .newChat, "\(status)")
+            #expect(report([.whatsapp: status, .slack: .unknown]).listEnd() == .newChat, "\(status)")
+            #expect(report([.whatsapp: status, .slack: .disconnected]).listEnd() == .newChat, "\(status)")
+        }
+        for status in [WitlyPlatformStatus.notConfigured, .readyToLink, .needsAttention] {
+            #expect(report([.whatsapp: status]).listEnd() == .connectApp, "\(status)")
+        }
+        for status in [WitlyPlatformStatus.unknown, .checking, .settingUp, .removing] {
+            #expect(report([.whatsapp: status]).listEnd() == nil, "\(status)")
+        }
+        #expect(WitlyAppsReport().listEnd() == nil)
+    }
+    
+    /// "Reconnect" at the top is then the one thing to do.
+    @Test
+    func anAppThatStoppedOrFailsCountsAsSetUp() {
+        #expect(report([.whatsapp: .disconnected]).listEnd() == nil)
+        
+        let signedOut = report([.whatsapp: .readyToLink])
+        #expect(signedOut.listEnd(appsWithChats: [.whatsapp]) == nil)
+        #expect(signedOut.listEnd(appsWithChats: [.slack]) == .connectApp)
+        
+        var notWorking = report([.whatsapp: .needsAttention])
+        notWorking.failed = [.whatsapp]
+        #expect(notWorking.listEnd() == nil)
+    }
+    
     @Test
     func severalStoppedAppsAreOneNotice() throws {
         let one = try #require(report([.slack: .disconnected, .whatsapp: .connected]).stoppedApps())

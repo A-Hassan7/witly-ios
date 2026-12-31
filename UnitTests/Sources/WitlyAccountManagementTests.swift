@@ -178,6 +178,38 @@ struct WitlyAccountManagementTests {
         cancellable.cancel()
     }
     
+    /// Also on a page that is opened while the check already runs.
+    @Test
+    func thePageKnowsThatTheCheckBeforeALogoutRuns() {
+        let isChecking = CurrentValueSubject<Bool, Never>(true)
+        let viewModel = WitlyAccountManagementScreenViewModel(accountService: StubAccountService(identityResult: .failure(StubError()),
+                                                                                                 creditsResult: .failure(StubError())),
+                                                              isCheckingLogout: isChecking.asCurrentValuePublisher())
+        #expect(viewModel.context.viewState.isCheckingLogout)
+        isChecking.send(false)
+        #expect(!viewModel.context.viewState.isCheckingLogout)
+    }
+    
+    @Test
+    func aCheckBeforeALogoutThatFailsDoesNotBlockTheNext() async throws {
+        let run = WitlyLogoutRun()
+        run.start { throw StubError() }
+        #expect(run.isRunning.value)
+        for _ in 0..<500 where run.isRunning.value {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!run.isRunning.value)
+        
+        await confirmation { ran in
+            await withCheckedContinuation { continuation in
+                run.start {
+                    ran()
+                    continuation.resume()
+                }
+            }
+        }
+    }
+    
     // MARK: Helpers
     
     private func user(email: String? = nil, phone: String? = nil,

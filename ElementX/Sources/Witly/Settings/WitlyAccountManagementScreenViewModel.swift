@@ -10,6 +10,8 @@ struct WitlyAccountManagementScreenViewState: BindableState {
     var credits = WitlyCreditsState.loading
     /// Whether the deletion flow is available in this build; the row is hidden otherwise.
     var canDeleteAccount = false
+    /// Log out was tapped, and its question isn't there yet.
+    var isCheckingLogout = false
 }
 
 enum WitlyAccountManagementScreenViewAction {
@@ -34,11 +36,15 @@ class WitlyAccountManagementScreenViewModel: WitlyAccountManagementScreenViewMod
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(accountService: WitlyAccountServiceProtocol, canDeleteAccount: Bool = false) {
+    init(accountService: WitlyAccountServiceProtocol, canDeleteAccount: Bool = false,
+         isCheckingLogout: CurrentValuePublisher<Bool, Never> = .init(false)) {
         self.accountService = accountService
         var initialState = WitlyAccountManagementScreenViewState()
         initialState.canDeleteAccount = canDeleteAccount
         super.init(initialViewState: initialState)
+        isCheckingLogout
+            .weakAssign(to: \.state.isCheckingLogout, on: self)
+            .store(in: &cancellables)
         Task { await load() }
     }
     
@@ -79,7 +85,8 @@ final class WitlyAccountManagementScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: WitlyAccountManagementScreenCoordinatorParameters) {
         viewModel = WitlyAccountManagementScreenViewModel(accountService: parameters.accountService,
-                                                          canDeleteAccount: parameters.canDeleteAccount)
+                                                          canDeleteAccount: parameters.canDeleteAccount,
+                                                          isCheckingLogout: parameters.isCheckingLogout)
     }
     
     func start() {
@@ -101,4 +108,5 @@ final class WitlyAccountManagementScreenCoordinator: CoordinatorProtocol {
 struct WitlyAccountManagementScreenCoordinatorParameters {
     let accountService: WitlyAccountServiceProtocol
     var canDeleteAccount = false
+    var isCheckingLogout = CurrentValuePublisher<Bool, Never>(false)
 }
