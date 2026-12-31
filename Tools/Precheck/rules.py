@@ -299,6 +299,57 @@ def test_arguments_actor(change):
                     "Declare what the test reads as `nonisolated`: `nonisolated enum {0}`, or `nonisolated static let {1}`.".format(match[2], match[3]))
 
 
+TYPE = r"^(?:(?:@\w+(?:\([^)]*\))?|public|open|final|nonisolated|indirect)\s+)*(?:struct|class|enum|actor|protocol|typealias)\s+(\w+)"
+
+
+def conditional(text):
+    """For each line, whether it is inside any `#if`, so that another build can have another one of the same name."""
+    depth, result = 0, []
+    for line in text.splitlines():
+        depth += bool(re.match(r"\s*#if\b", line)) - bool(re.match(r"\s*#endif\b", line))
+        result.append(depth > 0)
+    return result
+
+
+@rule("name-twice", "167, 237")
+def name_twice(change):
+    """Two types with one name in one target. Looks at the base as it is now too, as a merge brings the two together without a conflict."""
+    for target in ("ElementX", "UnitTests", "UITests"):
+        ours = {}
+        for file in change.present(".swift"):
+            if not file.path.startswith(target + "/Sources/") or "/Generated/" in file.path:
+                continue
+            text = change.text(file.path)
+            states = conditional(text)
+            for number, line in enumerate(without_comments(text, keep_strings=False).splitlines(), 1):
+                match = re.match(TYPE, line)
+                if match and not states[number - 1]:
+                    ours.setdefault(match[1], []).append((file, number))
+        if not any(number in file.added for places in ours.values() for file, number in places):
+            continue
+        others = {}
+        # One search in all files, by the word that every declaration has.
+        found = git("grep", "-nE", r"^[^ /].*(struct|class|enum|actor|protocol|typealias) +[A-Za-z_]|^(struct|class|enum|actor|protocol|typealias) ",
+                    change.base_name, "--", target + "/Sources/*.swift", root=change.root, check=False)
+        for line in found.splitlines():
+            path, number, text = line[len(change.base_name) + 1:].split(":", 2)
+            match = re.match(TYPE, text)
+            if match and match[1] in ours and path not in change.files:
+                others.setdefault(match[1], []).append((path, int(number)))
+        for name, places in ours.items():
+            for file, number in places:
+                if number not in file.added:
+                    continue
+                elsewhere = [(other.path, line) for other, line in places if (other.path, line) != (file.path, number)]
+                for path, line in others.get(name, []):
+                    states = conditional(git("show", "{}:{}".format(change.base_name, path), root=change.root, check=False))
+                    if line <= len(states) and not states[line - 1]:
+                        elsewhere.append((path, line))
+                if elsewhere:
+                    yield file.path, number, ("`{}` is already the name of a type in {}:{}, so the app doesn't compile. Give the new one a name that says what it is, "
+                                              "or make it `private` if only this file uses it.".format(name, *elsewhere[0]))
+
+
 # MARK: - The project
 
 @rule("project-file", "197, 236")

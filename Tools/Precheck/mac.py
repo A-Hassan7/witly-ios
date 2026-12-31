@@ -9,6 +9,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -21,8 +22,10 @@ import style
 from change import Fault, body, without_comments
 
 HOME = Path(os.environ.get("PRECHECK_FOLDER", Path.home() / "Library/Caches/witly-precheck"))
-SIMULATOR = "witly-precheck-{}"  # Not `witly-dev-e2e`, which other runs use.
+SIMULATOR = "witly-precheck-{}-ios-{}"  # Not `witly-dev-e2e`, which other runs use.
 DEVICE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17"  # As for the UI tests in CI.
+IOS = "27.0"  # As the full runs, so that both see the same. `--ios` takes another one.
+KEPT_RUNS = 5  # With their logs and results.
 PLACES = 2  # More at once make each other slow.
 LONGEST = 45 * 60  # Seconds for one step. Something hangs then.
 RELATED_UI_SECONDS = 240  # For UI tests that didn't change themselves, by the count of `ui_test_seconds`.
@@ -34,6 +37,7 @@ def add_options(parser):
     parser.add_argument("--no-tests", action="store_true", help="only build and lint")
     parser.add_argument("--app", choices=["normal", "dev"], default="normal",
                         help="`dev` builds WitlyDev.xcodeproj, whose unit tests can't run (its test plan names the other project), so only UI tests do")
+    parser.add_argument("--ios", default=IOS, metavar="VERSION", help="the iOS of the simulator (default: {}, as in the full runs)".format(IOS))
     parser.add_argument("--pr", type=int, help="the pull request, to leave a line about this run in its comment")
     parser.add_argument("--dry-run", action="store_true", help="only show which tests it would run. Works anywhere")
 
@@ -155,20 +159,31 @@ def take_place():
         time.sleep(10)
 
 
-def simulator(number):
-    """The ID of our own simulator, with the newest iOS that this Mac has. Always used by its ID, as names aren't unique."""
-    name = SIMULATOR.format(number)
+def simulator(number, version):
+    """The ID of our own simulator with this iOS. Always used by its ID, as names aren't unique."""
+    name = SIMULATOR.format(number, version)
     listed = json.loads(output(["xcrun", "simctl", "list", "--json", "devices", "available"]))["devices"]
-    for runtime in sorted(listed):
-        for device in listed[runtime]:
+    for devices in listed.values():
+        for device in devices:
             if device["name"] == name:
                 return device["udid"]
     runtimes = [item for item in json.loads(output(["xcrun", "simctl", "list", "--json", "runtimes", "available"]))["runtimes"] if item.get("platform", "iOS") == "iOS"]
-    if not runtimes:
-        raise Failed("this Mac has no iOS simulator (Xcode, Settings, Components)")
-    newest = max(runtimes, key=lambda item: [int(part) for part in item["version"].split(".")])
-    say("Making the simulator {} with iOS {}".format(name, newest["version"]))
-    return output(["xcrun", "simctl", "create", name, DEVICE, newest["identifier"]]).strip()
+    # 27.0.1 is a 27.0 too.
+    fitting = [item for item in runtimes if item["version"] == version or item["version"].startswith(version + ".")]
+    if not fitting:
+        raise Failed("this Mac has no simulator with iOS {}. It has {}: choose one with --ios".format(version, ", ".join(sorted(item["version"] for item in runtimes)) or "none"))
+    say("Making the simulator {}".format(name))
+    return output(["xcrun", "simctl", "create", name, DEVICE, fitting[-1]["identifier"]]).strip()
+
+
+def folder_for_run(place, change):
+    """A folder for the logs and results of this run alone. The oldest go."""
+    runs = place / "runs"
+    folder = runs / "{:%Y%m%d-%H%M%S}-{}".format(datetime.datetime.now(), change.head[:9])
+    folder.mkdir(parents=True)
+    for old in sorted(path for path in runs.iterdir() if path.is_dir())[:-KEPT_RUNS]:
+        shutil.rmtree(old, ignore_errors=True)
+    return folder
 
 
 def output(command):
@@ -196,13 +211,21 @@ def run_step(name, command, log, root):
     return process.returncode == 0
 
 
-def first_error(log, root):
+# What the compiler says because of another error. The cause goes first.
+FOLLOWS = re.compile(r"ambiguous|cannot infer|failed to produce diagnostic|cannot convert|has no member|unable to type-check")
+SHOWN = 3
+
+
+def first_errors(log, root):
+    """Up to three errors, in an order that doesn't depend on which file was compiled first."""
     text = Path(log).read_text(errors="replace")
-    for pattern in (r"^(?!note:).*?\.\w+:\d+(?::\d+)?: (?:fatal )?error: .*$", r"^.*\berror: .*$", r"^The following build commands failed:\n.*$"):
-        match = re.search(pattern, text, re.M)
-        if match:
-            return match[0].replace(str(root) + "/", "").strip()
-    return "no error in the log. Its end: " + " / ".join(text.strip().splitlines()[-3:])
+    found = set(re.findall(r"^(\S[^\n]*?\.\w+):(\d+)(?::\d+)?: (?:fatal )?error: ([^\n]*)$", text, re.M))
+    if found:
+        lines = ["{}:{}: {}".format(path.replace(str(root) + "/", ""), line, message.strip())
+                 for path, line, message in sorted(found, key=lambda item: (bool(FOLLOWS.search(item[2])), item[0], int(item[1]), item[2]))]
+        return " | ".join(lines[:SHOWN]) + (" (and {} more)".format(len(lines) - SHOWN) if len(lines) > SHOWN else "")
+    match = re.search(r"^.*\berror: .*$|^The following build commands failed:\n.*$", text, re.M)
+    return match[0].replace(str(root) + "/", "").strip() if match else "no error in the log. Its end: " + " / ".join(text.strip().splitlines()[-3:])
 
 
 def test_result(bundle, log, root):
@@ -210,7 +233,7 @@ def test_result(bundle, log, root):
     try:
         summary = json.loads(output(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(bundle)]))
     except (Failed, ValueError):
-        return None, first_error(log, root)
+        return None, first_errors(log, root)
     failures = summary.get("testFailures") or []
     fault = None
     if failures:
@@ -228,26 +251,28 @@ def build_and_test(change, kind, options, chosen):
     
     number, lock = take_place()
     folder = HOME / "place-{}".format(number)
-    logs = folder / "logs"
-    logs.mkdir(parents=True, exist_ok=True)
-    device = simulator(number)
+    device = simulator(number, options.ios)
+    logs = folder_for_run(folder, change)
     project = "ElementX.xcodeproj"
     if options.app == "dev":
         project = "WitlyDev.xcodeproj"
         environment = "env WITLY_TEAM_ID=" + os.environ.get("WITLY_TEAM_ID", "NONE")
         if not run_step("Making WitlyDev.xcodeproj", environment.split() + ["xcodegen", "--spec", "witly-dev.yml"], logs / "xcodegen.log", change.root):
-            raise Failed("xcodegen: " + first_error(logs / "xcodegen.log", change.root))
+            raise Failed("xcodegen: " + first_errors(logs / "xcodegen.log", change.root))
     
     def xcodebuild(action, scheme, *more):
         return ["xcodebuild", action, "-project", project, "-scheme", scheme, "-destination", "id=" + device, "-derivedDataPath", str(folder / "DerivedData"),
                 # As in `swift run tools run-tests`: what another branch has compiled before counts too.
                 "COMPILATION_CACHE_ENABLE_CACHING=YES", "COMPILATION_CACHE_CAS_PATH=" + str(folder / "CompilationCache.noindex"), *more]
     
+    building = time.time()
     schemes = ["UITests"] if options.app == "dev" else ["UnitTests", "UITests"]
     for scheme in schemes:
         log = logs / "build-{}.log".format(scheme)
         if not run_step("Building " + scheme, xcodebuild("build-for-testing", scheme), log, change.root):
-            raise Failed("build of {}: {}".format(scheme, first_error(log, change.root)))
+            raise Failed("build of {}: {}".format(scheme, first_errors(log, change.root)))
+    
+    say("Both built in {:.0f} s".format(time.time() - building) if len(schemes) > 1 else "Built")
     
     booted = False
     faults = []
@@ -258,15 +283,14 @@ def build_and_test(change, kind, options, chosen):
         if not booted:
             subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
             booted = True
-        log, bundle = logs / "test-{}.log".format(scheme), folder / "{}.xcresult".format(scheme)
-        subprocess.run(["rm", "-rf", str(bundle)], check=True)
+        log, bundle = logs / "test-{}.log".format(scheme), logs / "{}.xcresult".format(scheme)
         # The time limit of the test plan, which WitlyDev.xcodeproj doesn't read.
         limit = ["-test-timeouts-enabled", "YES", "-default-test-execution-time-allowance", str(rules.PLAN_LIMIT)] if options.app == "dev" else []
         worked = run_step("Testing {} ({})".format(scheme, len(targets)),
                           xcodebuild("test-without-building", scheme, "-resultBundlePath", str(bundle), *limit, *["-only-testing:" + target for target in targets]), log, change.root)
         count, fault = test_result(bundle, log, change.root)
         if not worked:
-            faults.append("{}: {}".format(scheme, fault or first_error(log, change.root)))
+            faults.append("{}: {}".format(scheme, fault or first_errors(log, change.root)))
         elif not count:
             faults.append("{}: none of the chosen tests ran. Is the file in the project, and its class named as here: {}?".format(scheme, ", ".join(targets[:3])))
         else:
@@ -280,20 +304,21 @@ def build_and_test(change, kind, options, chosen):
 
 def run(change, kind, options):
     started = time.time()
+    if kind == kinds.DOCS_ONLY:
+        say("{}: a run builds nothing and starts no test".format(kind))
+        print("PRECHECK PASSED: stage 1, {}, no Mac needed, {}, {:.0f} s".format(kind, change.head, time.time() - started))
+        return 0
     chosen, left = {}, []
     if not options.no_tests and (kind != kinds.SHARED_OR_RISKY or options.tests):
         chosen, left = choose(change)
         if options.app == "dev":
             chosen = {target: reason for target, reason in chosen.items() if target.startswith("UITests/")}
-    say("{}: {}".format(kind, "building and linting, with {}".format("{} test classes or tests".format(len(chosen)) if chosen else "no tests")))
+    say("{}: building and linting, with {}".format(kind, "{} test classes or tests".format(len(chosen)) if chosen else "no tests"))
     for target, reason in sorted(chosen.items()):
         print("  {} ({})".format(target, reason))
     if left:
         print("  Left for the full run, as they take long: " + ", ".join(left))
     if options.dry_run:
-        return 0
-    if kind == kinds.DOCS_ONLY:
-        print("PRECHECK PASSED: stage 1, {}, no Mac needed, {}, {:.0f} s".format(kind, change.head, time.time() - started))
         return 0
     if platform.system() != "Darwin":
         raise Fault("stage 1 needs a Mac. `--dry-run` shows which tests it would run")
@@ -311,7 +336,7 @@ def run(change, kind, options):
     sys.stdout.flush()
     head = change.head + (" with uncommitted changes" if change.is_dirty else "")
     if fault:
-        print("PRECHECK FAILED: {} | stage 1, {}, {}, {:.0f} s".format(" ".join(fault.split())[:600], kind, head, ended - started))
+        print("PRECHECK FAILED: {} | stage 1, {}, {}, {:.0f} s".format(" ".join(fault.split())[:900], kind, head, ended - started))
         return 1
     print("PRECHECK PASSED: stage 1, {}, {}, {:.0f} s".format(kind, head, ended - started))
     return 0

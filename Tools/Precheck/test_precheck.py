@@ -103,6 +103,17 @@ class RuleTests(Case):
         self.assertEqual(self.found("test-arguments-actor", {APP: words % ""}, {UNIT: test % ("", "Words.codes")}), [(UNIT, 3)])
         self.assertEqual(self.found("test-arguments-actor", {APP: words % "nonisolated "}, {UNIT: test % ("", "Words.codes")}), [])
     
+    def test_name_twice(self):
+        other = "ElementX/Sources/Witly/Ask/WitlyOther.swift"
+        before = {other: "enum WitlyNote { }\n"}
+        self.assertEqual(self.found("name-twice", before, {APP: "struct WitlyNote: View { }\n"}), [(APP, 1)])
+        self.assertEqual(self.found("name-twice", {}, {APP: "struct WitlyNote { }\n", other: "enum WitlyNote { }\n"}), [(other, 1), (APP, 1)])
+        self.assertEqual(self.found("name-twice", before, {APP: "private struct WitlyNote { }\nstruct A {\n    struct WitlyNote { }\n}\nextension WitlyNote { }\n"}), [])
+        self.assertEqual(self.found("name-twice", before, {APP: "#if DEBUG\nstruct WitlyNote { }\n#endif\n"}), [])
+        # It moves, and a test may have a name of the app's.
+        self.assertEqual(self.found("name-twice", before, {other: None, APP: "enum WitlyNote { }\n"}), [])
+        self.assertEqual(self.found("name-twice", before, {UNIT: "enum WitlyNote { }\n"}), [])
+    
     def test_project_file(self):
         line = '            { "path": "%s", "target-membership": [ "UnitTests/compile-sources" ] },\n'
         project = {PROJECT: line % "Other.swift"}
@@ -191,11 +202,31 @@ class ChoiceTests(Case):
         chosen, _ = mac.choose(self.change(before, {UI: ui.replace("\n}\n", "\n    func help() { }\n}\n")}))
         self.assertEqual(sorted(chosen), ["UITests/WitlyThingUITests"])
     
-    def test_first_error(self):
+    def test_first_errors(self):
+        twice = "/repo/Ask/Models.swift:70:18: error: invalid redeclaration of 'Note'"
+        follows = "/repo/Ask/Models.swift:15:15: error: 'Note' is ambiguous for type lookup in this context"
         with tempfile.TemporaryDirectory() as folder:
             log = Path(folder) / "log"
-            log.write_text("CompileSwift normal\n/repo/UnitTests/A.swift:3:9: error: cannot find 'x' in scope\n/repo/B.swift:1:1: error: later\n")
-            self.assertEqual(mac.first_error(log, "/repo"), "UnitTests/A.swift:3:9: error: cannot find 'x' in scope")
+            told = set()
+            for lines in ([twice, follows], [follows, twice, twice]):
+                log.write_text("CompileSwift normal\n" + "\n".join(lines) + "\n")
+                told.add(mac.first_errors(log, "/repo"))
+            self.assertEqual(told, {"Ask/Models.swift:70: invalid redeclaration of 'Note' | Ask/Models.swift:15: 'Note' is ambiguous for type lookup in this context"})
+            log.write_text("".join("/repo/A.swift:{}:1: error: no\n".format(number) for number in (10, 9, 2, 30)))
+            self.assertEqual(mac.first_errors(log, "/repo"), "A.swift:2: no | A.swift:9: no | A.swift:10: no (and 1 more)")
+            log.write_text("a\nxcodebuild: error: no such scheme\n")
+            self.assertEqual(mac.first_errors(log, "/repo"), "xcodebuild: error: no such scheme")
+    
+    def test_each_run_has_its_own_folder(self):
+        change = self.change({}, {})
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder)
+            for number in range(8):
+                (place / "runs" / "20260101-00000{}-a".format(number)).mkdir(parents=True)
+            new = mac.folder_for_run(place, change)
+            kept = sorted(path.name for path in (place / "runs").iterdir())
+            self.assertEqual(len(kept), mac.KEPT_RUNS)
+            self.assertEqual(kept[-1], new.name)
 
 
 class StyleTests(Case):

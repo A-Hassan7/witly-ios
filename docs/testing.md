@@ -48,6 +48,7 @@ SwiftLint for Linux skips `custom_rules` in `.swiftlint.yml`, such as `ElementNa
 ```bash
 Tools/Precheck/precheck mac --pr 243     # and leaves a line about the run in the pull request
 Tools/Precheck/precheck mac --dry-run    # which tests it would run. Works anywhere
+Tools/Precheck/precheck mac --ios 27.3   # with another iOS than 27.0
 Tools/Precheck/precheck mac --tests      # runs the chosen tests for a shared or risky change too
 ```
 
@@ -57,9 +58,11 @@ It does stage 0, builds the unit tests and the UI tests, and then runs only:
 - the changed UI tests. If something else in their file changed too, such as a helper, the whole class
 - UI test classes about the changed page (the same name, or the same accessibility identifiers), as long as they take about four minutes together. What is left out is listed
 
-The last line says `PRECHECK PASSED`, or `PRECHECK FAILED` with the first fault, and the commit and seconds.
+The last line says `PRECHECK PASSED`, or `PRECHECK FAILED` with up to three faults, the likely cause first, and the commit and seconds. The logs and results of the last five runs are in `~/Library/Caches/witly-precheck/place-1/runs`, a folder for each.
 
-**Beside other runs on the same Mac:** it has a build folder and a simulator of its own (`witly-precheck-1`, `~/Library/Caches/witly-precheck`), and never uses another one. A second run at the same time gets a second place, and a third waits. `PRECHECK_FOLDER` moves the folder. Run it from the same checkout each time, as a build folder is only warm for that.
+**Beside other runs on the same Mac:** it has a build folder and a simulator of its own (`witly-precheck-1-ios-27.0`, `~/Library/Caches/witly-precheck`), and never uses another one. A second run at the same time gets a second place, and a third waits. `PRECHECK_FOLDER` moves the folder. Run it from the same checkout each time, as a build folder is only warm for that.
+
+**It uses iOS 27.0,** as the full runs do, so that both find the same. For a fault that only a newer iOS has, choose that one with `--ios`; each version gets a simulator of its own. If the Mac doesn't have the version, the run stops and says which ones it has.
 
 **It builds the normal app** (`ElementX.xcodeproj`), as the full unit tests do. `--app dev` builds `WitlyDev.xcodeproj` and runs only UI tests, as the test plan of the unit tests names the other project (`ElementX/Sources/Witly/AGENTS.md` §11).
 
@@ -89,6 +92,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `cgfloat-expect` | A `Double` compared with a `CGFloat` in `#expect` | 226 |
 | `test-imports` | A test without the import of the mocks, Combine or Foundation | 168, 189, 199, 203 |
 | `test-arguments-actor` | Test arguments that belong to the main actor | 211, 228 |
+| `name-twice` | A new type with the name of another one in the same target, also one that the base has got meanwhile | 167, 237 |
 | `project-file` | A new file that isn't in the project, or a removed one that still is | 197, 236 |
 | `debug-only` | Something from `#if DEBUG` used in a release build | 199, 200 |
 | `straight-apostrophe` | `'` and `"` in Witly's words | 199 |

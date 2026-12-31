@@ -47,7 +47,8 @@ class Change:
             new = self.files[path] = File(path, "A")
             text = self.text(path)
             new.added = dict(enumerate(text.splitlines(), 1))
-        self.is_dirty = bool(git("status", "--porcelain", root=root).strip())
+        # A newer precheck copied into an older branch changes nothing that is built.
+        self.is_dirty = bool(git("status", "--porcelain", "--", ".", ":(exclude)Tools/Precheck", root=root).strip())
         self.messages = git("log", "--format=%B", self.base + "..HEAD", root=root)
     
     def _parse(self, diff):
