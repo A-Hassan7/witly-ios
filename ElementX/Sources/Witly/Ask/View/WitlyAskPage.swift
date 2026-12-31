@@ -7,11 +7,12 @@ import Compound
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The new Ask Witly in its tab, which needs the bottom bar too. Off in every build. A debug build can be started with `WITLY_ASK=1`.
-    static let showsAskPage = isOn("WITLY_ASK")
+    /// The new Ask Witly, in its tab and for one chat. It needs the bottom bar too. Off in every build. A debug build can be started
+    /// with `WITLY_ASK=1` and `WITLY_BAR=1`.
+    static let showsAskPage = showsBar && isOn("WITLY_ASK")
 }
 
-/// Ask Witly as a chat, in the look of the redesign: the page of its tab, and "Ask about this chat", where it isn't shown yet.
+/// Ask Witly as a chat, in the look of the redesign: the page of its tab, and "Ask about this chat" as a sheet.
 ///
 /// It needs a navigation stack around it, as it pushes the past questions.
 struct WitlyAskPage: View {
@@ -45,6 +46,9 @@ struct WitlyAskPage: View {
     var onPushedPage: (Bool) -> Void = { _ in }
     
     @State private var sheet: Sheet?
+    /// The message that was tapped in Sources. It opens once that sheet is gone: this page may be a sheet too, and two that
+    /// close together take longer than `WitlyAssistantNavigator` waits.
+    @State private var tappedSource: WitlyAskSource?
     @State private var isPastShown = false
     @State private var visibleHeight: CGFloat = 0
     @State private var noticeScroll = WitlyAskNoticeScroll()
@@ -94,7 +98,7 @@ struct WitlyAskPage: View {
             WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
         }
         .onChange(of: isPastShown) { _, isPastShown in onPushedPage(isPastShown) }
-        .sheet(item: $sheet) { sheetView($0) }
+        .sheet(item: $sheet, onDismiss: openTappedSource) { sheetView($0) }
         .task {
             conversation.screenOpened()
             conversation.takeBackUnsentQuestion()
@@ -190,6 +194,8 @@ struct WitlyAskPage: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.top, 12)
                 .padding(.bottom, Self.roomAtEnd)
+                // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+                .simultaneousGesture(TapGesture())
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
             .scrollBounceBehavior(.basedOnSize)
@@ -399,6 +405,12 @@ struct WitlyAskPage: View {
     
     // MARK: - Sheets
     
+    private func openTappedSource() {
+        guard let source = tappedSource else { return }
+        tappedSource = nil
+        assistant.open(source, from: conversation.scope)
+    }
+    
     @ViewBuilder
     private func sheetView(_ sheet: Sheet) -> some View {
         switch sheet {
@@ -413,7 +425,7 @@ struct WitlyAskPage: View {
             }, draft: draft)
         case .sources(let answer, let references):
             WitlyAskSourcesSheet(answer: answer, references: references, loader: assistant.sources, mediaProvider: mediaProvider) { source in
-                assistant.open(source, from: conversation.scope)
+                tappedSource = source
             }
         case .creations:
             WitlyCreationsScreen(assistant: assistant, roomID: conversation.creationsRoomID, recipientName: room?.name,

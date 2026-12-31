@@ -6,7 +6,8 @@
 import Compound
 import SwiftUI
 
-/// The past questions, in the look of the redesign: all of them, or only those asked from one chat. `WitlyAskPage` pushes it.
+/// The past questions, in the look of the redesign: all of them, or only those asked from one chat. `WitlyAskPage` pushes it, and so do
+/// the AI credits.
 struct WitlyPastQuestionsPage: View {
     private enum Deletion {
         case one(WitlyAskPastConversation)
@@ -24,6 +25,9 @@ struct WitlyPastQuestionsPage: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     @State var list: WitlyAskHistoryList
+    /// A question that the user chose is in the conversation now. Without this the page only closes, as the conversation is behind it.
+    var onOpened: (() -> Void)?
+    
     @State private var deletion: Deletion?
     @State private var isDeletionPresented = false
     @State private var visibleHeight: CGFloat = 0
@@ -38,6 +42,8 @@ struct WitlyPastQuestionsPage: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 12)
+            // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+            .simultaneousGesture(TapGesture())
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         .scrollBounceBehavior(.basedOnSize)
@@ -108,7 +114,10 @@ struct WitlyPastQuestionsPage: View {
         HStack(spacing: 8) {
             Button {
                 Task {
-                    if await list.open(conversation) {
+                    guard await list.open(conversation) else { return }
+                    if let onOpened {
+                        onOpened()
+                    } else {
                         dismiss()
                     }
                 }

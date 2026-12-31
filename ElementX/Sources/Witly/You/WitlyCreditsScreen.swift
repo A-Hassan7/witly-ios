@@ -25,6 +25,8 @@ struct WitlyCreditsScreen: View {
     
     let model: WitlyBoardModel
     let assistant: WitlyAssistant
+    /// Opens the new page. Nil for today's, a sheet over this one.
+    var onPastQuestions: (() -> Void)?
     
     @State private var sheet: Sheet?
     /// What was in the conversation when the past ones came up, to tell whether the user opened one. Nil at any other time.
@@ -46,10 +48,10 @@ struct WitlyCreditsScreen: View {
                 }
                 WitlyBoardGroup(title: UntranslatedL10n.screenWitlyCreditsInAsk) {
                     link(.creations) { sheet = .creations }
-                    link(.pastQuestions) {
+                    link(.pastQuestions, action: onPastQuestions ?? {
                         entriesBefore = conversation.entries.map(\.id)
                         sheet = .pastQuestions
-                    }
+                    })
                 }
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)

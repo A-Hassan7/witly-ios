@@ -275,7 +275,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         ideaToMake = nil
         ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
-        if !isMakingWayForSource {
+        if !isMakingWayForSource || assistant.openedSource?.isInOpenChat == true {
             assistant.forgetOpenedSource(in: roomID)
         }
         cancelRound()
@@ -472,10 +472,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     /// Goes back from a message in this chat to the answer it belongs to.
-    func backToAnswer() {
+    /// - Parameter isOnAskPage: whether the chat's own answers are on the new page. Today they are in the panel.
+    func backToAnswer(isOnAskPage: Bool = WitlyRedesign.showsAskPage) {
         guard let source = assistant.openedSource else { return }
         assistant.forgetOpenedSource(in: roomID)
-        if source.scope == .room(id: roomID) {
+        if !isOnAskPage, source.scope == .room(id: roomID) {
             panelTab = .askWitly
             isPanelPresented = true
         } else {

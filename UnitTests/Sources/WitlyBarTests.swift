@@ -406,6 +406,41 @@ struct WitlyBarTests {
         #expect(app.tabs.sheetCoordinator == nil)
     }
     
+    /// The new page names the chat, and has the way back to it.
+    @Test
+    func aChatsConversationKnowsItsChat() throws {
+        let app = App()
+        let chat = try #require([RoomSummary].mockRooms.first)
+        app.clientProxy.roomSummaryForIdentifierClosure = { $0 == chat.id ? chat : nil }
+        
+        app.assistant.actions.send(.showConversation(.room(id: chat.id)))
+        
+        let coordinator = try #require(app.tabs.sheetCoordinator as? WitlyAssistantSheetCoordinator)
+        #expect(coordinator.sheet.room == .init(id: chat.id, name: chat.name, isDirect: chat.isDirect))
+        coordinator.sheet.onClose()
+        #expect(app.tabs.sheetCoordinator == nil)
+    }
+    
+    /// On an iPad the user can leave the tab while the past questions are open, and choose one of them under AI credits.
+    @Test
+    func thePastQuestionsMakeRoomForTheConversation() {
+        let app = App()
+        app.ask.visit.hasPushedPage = true
+        app.tabs.selectedTab = .witlyYou
+        let visit = app.ask.visit.id
+        
+        app.assistant.actions.send(.showConversation(.inbox))
+        
+        #expect(app.tabs.selectedTab == .witlyAsk)
+        #expect(app.ask.visit.id != visit)
+        #expect(!app.ask.visit.hasPushedPage)
+        
+        // Otherwise the page stays as the user left it.
+        let latest = app.ask.visit.id
+        app.assistant.actions.send(.showConversation(.inbox))
+        #expect(app.ask.visit.id == latest)
+    }
+    
     @Test
     func askWitlyLeavesASheetOfYouAlone() {
         let app = App()
@@ -1316,6 +1351,33 @@ extension WitlyBarTests {
             weakSearch = search
         }
         #expect(weakSearch == nil)
+    }
+}
+
+extension WitlyBarTests {
+    /// A new screen under Witly's sheets, which are still closing then, stayed empty.
+    @Test(arguments: [false, true])
+    func aMessageOfTheChatThatIsOpenShowsOnTheSameScreen(isAskInFront: Bool) async throws {
+        let app = App()
+        try app.openFromTheList("1")
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+        let stack = try #require(app.chat)
+        let screen = try #require(stack.rootCoordinator)
+        stack.push(BlankCoordinator())
+        app.tabs.selectedTab = isAskInFront ? .witlyAsk : .chats
+        
+        app.assistant.open(.init(number: 1, roomID: "1", eventID: "1"), from: .inbox)
+        
+        try await waitUntil { app.tabs.selectedTab == .chats && stack.stackCoordinators.isEmpty }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.chat === stack)
+        #expect(stack.rootCoordinator === screen)
+        #expect(app.assistant.openedSource?.isInOpenChat == true)
+        
+        // One of another chat opens that.
+        app.assistant.open(.init(number: 1, roomID: "2", eventID: "1"), from: .inbox)
+        try await waitUntil { app.chat !== stack && app.chat?.rootCoordinator is RoomScreenCoordinator }
+        #expect(app.assistant.openedSource == .init(scope: .inbox, roomID: "2"))
     }
 }
 

@@ -13,6 +13,11 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         .milliseconds(600)
     }
     
+    /// After that it goes on without knowing that the sheet is gone, rather than do nothing.
+    private static var longestSheetDismissal: Duration {
+        .seconds(3)
+    }
+    
     private static var readyToastDuration: Duration {
         .seconds(6)
     }
@@ -132,11 +137,18 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     
     private func present(_ content: WitlyAssistantSheet.Content) {
         guard canPresent else { return }
-        let coordinator = WitlyAssistantSheetCoordinator(content: content, assistant: assistant, mediaProvider: userSession.mediaProvider) { [weak self] in
+        let coordinator = WitlyAssistantSheetCoordinator(content: content, assistant: assistant, room: room(of: content),
+                                                         mediaProvider: userSession.mediaProvider) { [weak self] in
             self?.dismissSheet(animated: true)
         }
         sheetCoordinator = coordinator
         navigationTabCoordinator.setSheetCoordinator(coordinator)
+    }
+    
+    /// The chat that a conversation is about.
+    private func room(of content: WitlyAssistantSheet.Content) -> WitlyAskRoom? {
+        guard case .conversation(.room(let id)) = content, let summary = userSession.clientProxy.roomSummaryForIdentifier(id) else { return nil }
+        return .init(id: id, name: summary.name, isDirect: summary.isDirect)
     }
     
     private func present(_ destination: WitlyKnowsDestination) {
@@ -189,9 +201,11 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     
     /// Sheets of a chat, such as its Witly panel, dismiss themselves at the same time.
     private func afterDismissingSheets(_ action: @escaping (WitlyAssistantNavigator) -> Void) {
+        let presence = (sheetCoordinator as? WitlyAssistantSheetCoordinator)?.presence
         dismissSheet(animated: true)
         Task { [weak self] in
             try? await Task.sleep(for: Self.sheetDismissal)
+            await presence?.waitUntilGone(atMost: Self.longestSheetDismissal)
             guard let self else { return }
             action(self)
         }
@@ -219,15 +233,32 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     }
 }
 
-final class WitlyAssistantSheetCoordinator: CoordinatorProtocol {
-    private let sheet: WitlyAssistantSheet
+/// Whether a sheet is still on the screen, also while it closes. Its coordinator is gone by then.
+final class WitlyAssistantSheetPresence {
+    var isOnScreen = false
     
-    init(content: WitlyAssistantSheet.Content, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?, onClose: @escaping () -> Void) {
-        sheet = WitlyAssistantSheet(content: content, assistant: assistant, mediaProvider: mediaProvider, onClose: onClose)
+    /// Opening a chat under a sheet that is still closing can leave its page empty.
+    func waitUntilGone(atMost limit: Duration) async {
+        let end = ContinuousClock.now + limit
+        while isOnScreen, ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+}
+
+final class WitlyAssistantSheetCoordinator: CoordinatorProtocol {
+    let sheet: WitlyAssistantSheet
+    let presence = WitlyAssistantSheetPresence()
+    
+    init(content: WitlyAssistantSheet.Content, assistant: WitlyAssistant, room: WitlyAskRoom?, mediaProvider: MediaProviderProtocol?,
+         onClose: @escaping () -> Void) {
+        sheet = WitlyAssistantSheet(content: content, assistant: assistant, room: room, mediaProvider: mediaProvider, onClose: onClose)
     }
     
     func toPresentable() -> AnyView {
-        AnyView(sheet)
+        AnyView(sheet
+            .onAppear { [presence] in presence.isOnScreen = true }
+            .onDisappear { [presence] in presence.isOnScreen = false })
     }
 }
 
@@ -240,11 +271,21 @@ struct WitlyAssistantSheet: View {
     
     let content: Content
     let assistant: WitlyAssistant
+    /// The chat that the conversation is about, for the new page.
+    var room: WitlyAskRoom?
     let mediaProvider: MediaProviderProtocol?
+    var showsAskPage = WitlyRedesign.showsAskPage
     let onClose: () -> Void
     
     var body: some View {
         switch content {
+        // The one about all chats is a tab where the new page is on.
+        case .conversation(.room(let id)) where showsAskPage:
+            ElementNavigationStack {
+                WitlyAskPage(conversation: assistant.conversation(for: .room(id: id)), assistant: assistant, room: room,
+                             mediaProvider: mediaProvider, onBack: onClose)
+            }
+            .presentationDragIndicator(.visible)
         case .conversation(let scope):
             WitlyAskScreen(conversation: assistant.conversation(for: scope), assistant: assistant,
                            mediaProvider: mediaProvider, onClose: onClose)

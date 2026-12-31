@@ -77,6 +77,8 @@ extension WitlyMadeUp.Chat {
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
         // Element's mock has no answer for it, and stops the app once something is typed.
         roomProxy.saveDraftThreadRootEventIDReturnValue = .success(())
+        // Nor for this one, which is asked before a chat opens at a message. `ClientProxyMock` gives its own chats the same.
+        roomProxy.loadOrFetchEventDetailsForReturnValue = .success(TimelineEventSDKMock())
         roomProxy.answerChatInfo(pins: Array(pinned), hasPhotos: hasPhotos)
         return roomProxy
     }
