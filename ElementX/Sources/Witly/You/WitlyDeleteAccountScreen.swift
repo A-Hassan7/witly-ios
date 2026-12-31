@@ -407,7 +407,6 @@ struct WitlyDeleteAccountScreen: View {
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.center, for: .alignment)
-        .scrollBounceBehavior(.basedOnSize)
     }
     
     // MARK: - Parts
