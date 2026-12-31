@@ -1,0 +1,238 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// Delete account, one step on each page, on made-up data that deletes nothing. With pictures in light and dark. Run it on an iPhone.
+@MainActor
+final class WitlyDeleteAccountUITests: XCTestCase {
+    private enum Appearance: String, CaseIterable {
+        case light, dark
+    }
+    
+    override func setUp() async throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+    }
+    
+    func testEveryStepToTheEnd() {
+        for appearance in Appearance.allCases {
+            let app = launch("deleteAccount", appearance)
+            XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertFalse(app.staticTexts["Step 1 of 2"].exists)
+            attach(app, "what-changes", appearance)
+            
+            app.buttons["Continue"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForNonExistence(timeout: 5))
+            attach(app, "check", appearance)
+            
+            verify(in: app)
+            let field = field(in: app)
+            let delete = app.buttons["witly-account-delete-submit"].firstMatch
+            XCTAssertFalse(delete.isEnabled)
+            attach(app, "confirm", appearance)
+            
+            field.tap()
+            field.typeText("Delete")
+            XCTAssertFalse(delete.isEnabled, "Only DELETE in capitals counts")
+            XCTAssertTrue(field.isHittable && delete.isHittable, "Both stay above the keyboard")
+            attach(app, "wrong-word", appearance)
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "DELETE")
+            XCTAssertTrue(delete.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            XCTAssertTrue(field.isHittable && delete.isHittable, "Both stay above the keyboard")
+            attach(app, "ready", appearance)
+            
+            delete.tap()
+            XCTAssertTrue(app.staticTexts["Deleting your account…"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Back"].exists || app.buttons["Close"].exists || app.buttons["Cancel"].exists)
+            attach(app, "deleting", appearance)
+            swipeBack(in: app)
+            XCTAssertTrue(app.staticTexts["Deleting your account…"].exists, "Nothing leads away now")
+            XCTAssertTrue(app.staticTexts["Your account is deleted"].firstMatch.waitForExistence(timeout: 15))
+            attach(app, "deleted", appearance)
+        }
+    }
+    
+    /// Back leads one page back and empties the field, and then the user has to verify again.
+    func testGoingBack() {
+        let app = launch("deleteAccount", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        verify(in: app)
+        let field = field(in: app)
+        field.tap()
+        field.typeText("DELETE")
+        
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForExistence(timeout: 5))
+        attach(app, "back", .light)
+        app.buttons["Back"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Back"].firstMatch.waitForExistence(timeout: 1))
+        
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        verify(in: app)
+        XCTAssertNotEqual(self.field(in: app).value as? String, "DELETE")
+        XCTAssertFalse(app.buttons["witly-account-delete-submit"].firstMatch.isEnabled)
+    }
+    
+    /// The same with a swipe from the edge, as on every other page.
+    func testSwipingBack() {
+        let app = launch("deleteAccount", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        verify(in: app)
+        let field = field(in: app)
+        field.tap()
+        field.typeText("DELETE")
+        
+        swipeBack(in: app)
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Verify identity"].firstMatch.exists, "One page back, and to verify again")
+        swipeBack(in: app)
+        XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForNonExistence(timeout: 5))
+        
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        verify(in: app)
+        XCTAssertNotEqual(self.field(in: app).value as? String, "DELETE")
+    }
+    
+    /// The red button starts close to the edge, so a finger can start and lift on it.
+    func testASwipeOverTheRedButtonDeletesNothing() {
+        let app = launch("deleteAccount", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        let deleting = app.staticTexts["Deleting your account…"].firstMatch
+        let delete = typeTheWord(in: app)
+        for start in [1.0, 22] {
+            for velocity in [XCUIGestureVelocity.slow, .fast] {
+                for distance in [60.0, 260] {
+                    if !delete.exists {
+                        typeTheWord(in: app)
+                    }
+                    let finger = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: start, dy: delete.frame.midY))
+                    finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(.init(dx: distance, dy: 0)), withVelocity: velocity, thenHoldForDuration: 0)
+                    XCTAssertFalse(deleting.waitForExistence(timeout: 1.5), "From \(start), \(distance) points, \(velocity)")
+                    if start == 1, distance == 260 {
+                        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.exists, "This one leads back, \(velocity)")
+                    }
+                }
+            }
+        }
+        
+        // A tap still does it.
+        if !delete.exists {
+            typeTheWord(in: app)
+        }
+        delete.tap()
+        XCTAssertTrue(deleting.waitForExistence(timeout: 5))
+    }
+    
+    /// What went wrong shows with the check, whichever step it was.
+    func testWhatWentWrong() {
+        var app = launch("deleteAccountNotSignedIn", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        app.buttons["Verify identity"].firstMatch.tapWhenThere()
+        app.buttons["Continue with Google"].firstMatch.tapWhenThere()
+        XCTAssertTrue(text("That didn’t work. Check your details and try again.", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].exists)
+        
+        app = launch("deleteAccountRejected", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        verify(in: app)
+        let field = field(in: app)
+        field.tap()
+        field.typeText("DELETE")
+        app.buttons["witly-account-delete-submit"].firstMatch.tap()
+        XCTAssertTrue(text("Witly couldn’t delete your account. Nothing was changed.", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].exists)
+        XCTAssertTrue(app.buttons["Verify identity"].firstMatch.isEnabled)
+        attach(app, "rejected", .light)
+        
+        for appearance in Appearance.allCases {
+            app = launch("deleteAccountFailed", appearance)
+            XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "failed", appearance)
+            app = launch("deleteAccountOffline", appearance)
+            XCTAssertTrue(text("No signal", in: app).waitForExistence(timeout: 20))
+            attach(app, "offline", appearance)
+        }
+    }
+    
+    /// Look at the pictures: nothing may be cut, and the buttons stay at the bottom.
+    func testLargeText() {
+        for (name, size) in [("large", "AccessibilityM"), ("largest", "AccessibilityXXXL")] {
+            for screen in ["deleteAccount", "deleteAccountOffline", "deleteAccountConfirm"] {
+                let app = launch(screen, .dark, size: size)
+                XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 20))
+                attach(app, "\(screen)-\(name)", .dark)
+                app.swipeUp()
+                attach(app, "\(screen)-\(name)-end", .dark)
+            }
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func swipeBack(in app: XCUIApplication) {
+        let edge = app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.4))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.4)))
+    }
+    
+    private func verify(in app: XCUIApplication) {
+        app.buttons["Verify identity"].firstMatch.tapWhenThere()
+        app.buttons["Continue with Google"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
+    /// From the check to the page with the red button, which can be pressed then.
+    @discardableResult
+    private func typeTheWord(in app: XCUIApplication) -> XCUIElement {
+        verify(in: app)
+        let field = field(in: app)
+        field.tap()
+        field.typeText("DELETE")
+        let delete = app.buttons["witly-account-delete-submit"].firstMatch
+        XCTAssertTrue(delete.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        return delete
+    }
+    
+    /// Once the page before it is gone.
+    private func field(in app: XCUIApplication) -> XCUIElement {
+        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForNonExistence(timeout: 5))
+        let field = app.textFields["Type DELETE"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        return field
+    }
+    
+    private func text(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+    
+    private func launch(_ screen: String, _ appearance: Appearance, size: String = "L") -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1", "WITLY_DARK": appearance == .dark ? "1" : "0"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+        app.launch()
+        return app
+    }
+    
+    /// Once nothing moves any more.
+    private func attach(_ app: XCUIApplication, _ name: String, _ appearance: Appearance) {
+        Thread.sleep(forTimeInterval: 1)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "deleteAccount-\(name)-\(appearance.rawValue)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
+private extension XCUIElement {
+    func tapWhenThere(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(waitForExistence(timeout: 20), "\(self) isn't there", file: file, line: line)
+        tap()
+    }
+}

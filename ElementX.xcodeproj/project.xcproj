@@ -5333,6 +5333,7 @@
             { "path": "WitlyChatMediaUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyChatSignalUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyConnectedAppsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyDeleteAccountUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDevSwitchesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
