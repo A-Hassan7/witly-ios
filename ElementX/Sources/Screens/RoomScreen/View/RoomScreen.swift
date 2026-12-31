@@ -148,6 +148,7 @@ struct RoomScreen: View {
                         TimelineMessageSelectionActionBar(context: timelineContext)
                     }
                 }
+                .witlyKeepsRoom(witlySuggestionsViewModel.ideaCard) // WITLY SEAM (message field)
             }
             // WITLY SEAM (ideas): stickers that peek out from behind the bar, and fan out over the chat, bar and composer.
             .overlayPreferenceValue(WitlyIdeasEdgeKey.self) { edge in
