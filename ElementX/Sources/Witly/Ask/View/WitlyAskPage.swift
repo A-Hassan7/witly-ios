@@ -424,7 +424,7 @@ struct WitlyAskPage: View {
         } else if assistant.credits.isUsedUp {
             let words = usedUpWords
             let isAnimated = isNoticeAnimated
-            TimelineView(.everyMinute) { time in
+            SwiftUI.TimelineView(.everyMinute) { time in
                 WitlyQuietState(.doze, title: words.at(time.date).title, message: words.at(time.date).message,
                                 isAnimated: isAnimated, actionTitle: UntranslatedL10n.screenWitlyCreditsAction) { assistant.actions.send(.showCredits) }
             }

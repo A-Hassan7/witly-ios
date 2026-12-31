@@ -199,7 +199,7 @@ struct WitlyAskUsedUpWords {
         helpLimit = credits.helpLimit
     }
     
-    /// They change with the time: the limit ends by itself, and "tomorrow" is wrong after midnight. So show them in a `TimelineView`.
+    /// They change with the time: the limit ends by itself, and "tomorrow" is wrong after midnight. So show them in a `SwiftUI.TimelineView`.
     func at(_ now: Date) -> (title: String, message: String?) {
         if let helpLimit, now < helpLimit.resetsAt {
             return (helpLimit.title, helpLimit.message(at: now))

@@ -198,7 +198,7 @@ struct WitlyAskView: View {
     private var notices: some View {
         if assistant.credits.isUsedUp {
             let words = usedUpWords
-            TimelineView(.everyMinute) { time in
+            SwiftUI.TimelineView(.everyMinute) { time in
                 WitlyNoticeCard(title: words.at(time.date).title, message: words.at(time.date).message,
                                 actionTitle: UntranslatedL10n.screenWitlyCreditsAction) { assistant.actions.send(.showCredits) }
             }
