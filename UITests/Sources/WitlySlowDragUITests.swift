@@ -1,0 +1,234 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// Small sheets that ask something, and the menu of a held chat, at sizes where nothing scrolls. A finger that slowly pulls at the sheet
+/// is still over the button it started on when it lifts, and must not press it. `WitlySlowScrollUITests` has what scrolls with the
+/// largest text. Run it on an iPhone.
+@MainActor
+final class WitlySlowDragUITests: XCTestCase {
+    private enum Size: String {
+        case usual = "UICTContentSizeCategoryL"
+        /// The largest that isn't an accessibility size.
+        case largest = "UICTContentSizeCategoryXXXL"
+    }
+    
+    /// Something with buttons that goes once one of them is pressed.
+    private struct Sheet {
+        let screen: String
+        /// The start of a line that is only there.
+        let title: String
+        var environment = [String: String]()
+        /// Pressed first, to open it.
+        var opener: String?
+        var size = Size.usual
+        var distances: [CGFloat] = [40, -40]
+    }
+    
+    // MARK: - Requests and invitations
+    
+    func testJoin() {
+        let sheet = Sheet(screen: "requests_join", title: "Join Park run?")
+        checkSlowDrag(sheet, from: "Decline")
+        checkSlowDrag(sheet, from: "Accept")
+        checkSlowDrag(sheet, from: "Cancel")
+    }
+    
+    func testJoinTap() {
+        let sheet = Sheet(screen: "requests_join", title: "Join Park run?")
+        checkTap(sheet, on: "Decline")
+        checkTap(sheet, on: "Accept")
+        checkTap(sheet, on: "Cancel")
+    }
+    
+    func testChatWithSomebody() {
+        let sheet = Sheet(screen: "requests_chat", title: "Chat with Nina?")
+        checkSlowDrag(sheet, from: "Decline")
+        checkSlowDrag(sheet, from: "Accept")
+    }
+    
+    func testAnswer() {
+        let sheet = Sheet(screen: "requests_answer", title: "Answer this request?")
+        checkSlowDrag(sheet, from: "Answer")
+        checkSlowDrag(sheet, from: "Cancel")
+        checkTap(sheet, on: "Answer")
+    }
+    
+    // MARK: - A device
+    
+    func testSignOutOfADevice() {
+        let sheet = Sheet(screen: "devicesSignOut", title: "Sign out iPad Air?")
+        checkSlowDrag(sheet, from: "Sign out")
+        checkSlowDrag(sheet, from: "Cancel")
+        checkTap(sheet, on: "Cancel")
+    }
+    
+    /// The server gets the question, so the button says something else.
+    func testSignOutOfADeviceTap() {
+        let app = open(.init(screen: "devicesSignOut", title: "Sign out iPad Air?"))
+        // Exactly this: a line of the page behind can end with the same words.
+        let button = app.buttons["Sign out"].firstMatch
+        XCTAssertTrue(button.isHittable)
+        button.tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 5))
+    }
+    
+    // MARK: - A message
+    
+    /// The same page of Element's in both looks.
+    func testRemoveMessage() {
+        for sheet in [removal(isToday: false), removal(isToday: true)] {
+            checkSlowDrag(sheet, from: "Remove")
+            checkSlowDrag(sheet, from: "Cancel")
+        }
+    }
+    
+    func testRemoveMessageTap() {
+        checkTap(removal(isToday: false), on: "Remove")
+        checkTap(removal(isToday: false), on: "Cancel")
+    }
+    
+    // MARK: - Other small sheets
+    
+    func testMenuOfAChat() {
+        let sheet = Sheet(screen: "chat-menu", title: "Chat info")
+        checkSlowDrag(sheet, from: "Chat info")
+        checkSlowDrag(sheet, from: "Cancel")
+        checkTap(sheet, on: "Chat info")
+    }
+    
+    /// These ask for ideas, which cost credits.
+    func testMenuOfTheMascot() {
+        let sheet = Sheet(screen: "chat-moods", title: "Only Witly sees your hint.", environment: ["WITLY_MOOD": "menu", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"])
+        checkSlowDrag(sheet, from: "Refresh this idea")
+        checkTap(sheet, on: "Refresh this idea")
+    }
+    
+    func testAppsOfTheInbox() {
+        let sheet = Sheet(screen: "inbox_apps", title: "Show chats from")
+        checkSlowDrag(sheet, from: "WhatsApp")
+        checkTap(sheet, on: "WhatsApp")
+    }
+    
+    func testWhatNeedsTheUser() {
+        let sheet = Sheet(screen: "boardNeedsSheet", title: "2 things need you")
+        checkSlowDrag(sheet, from: "Save recovery code")
+        checkTap(sheet, on: "Save recovery code")
+    }
+    
+    func testNoteAboutTesting() {
+        let sheet = Sheet(screen: "testingNote", title: "Testing version")
+        checkSlowDrag(sheet, from: "Done")
+        checkTap(sheet, on: "Done")
+    }
+    
+    // MARK: - The menu of a held chat
+    
+    /// A line is so high that the finger is still over it, and nothing scrolls yet.
+    func testHeldChatWithTheLargestTextThatDoesNotScroll() {
+        let menu = Sheet(screen: "inbox_held", title: "Mute and favourite only change Witly.", size: .largest, distances: [34, -34, 60, -60])
+        checkSlowDrag(menu, from: "Mute")
+        checkTap(menu, on: "Mute")
+    }
+    
+    func testHeldChatAtTheUsualSize() {
+        let menu = Sheet(screen: "inbox_held", title: "Mute and favourite only change Witly.", distances: [20, -20])
+        checkSlowDrag(menu, from: "Mute")
+        checkSlowDrag(menu, from: "Cancel")
+        checkTap(menu, on: "Cancel")
+    }
+    
+    // MARK: - Helpers
+    
+    private func removal(isToday: Bool) -> Sheet {
+        .init(screen: "message", title: "Remove message?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": isToday ? "0" : "1"],
+              opener: isToday ? "Remove message" : "Delete for everyone")
+    }
+    
+    /// Every way takes a second. A tap gesture stops only those of half a second or less.
+    private func checkSlowDrag(_ sheet: Sheet, from title: String) {
+        var app: XCUIApplication?
+        for distance in sheet.distances {
+            let current = app ?? open(sheet)
+            app = current
+            let button = button(title, in: current)
+            guard isOpen(sheet, in: current), button.isHittable else {
+                attach(current, "\(sheet.screen)-\(title)-Missing")
+                XCTFail("\(title) can't be reached")
+                return
+            }
+            let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
+                        thenHoldForDuration: 0)
+            // What it does can come a moment after the sheet has gone.
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(current, "\(sheet.screen)-\(title)-\(Int(distance))")
+            if !isOpen(sheet, in: current) || !button.exists || !button.isHittable {
+                XCTFail("Moving by \(Int(distance)) points pressed \(title) in \(sheet.screen)")
+                // The next distance needs a new one.
+                app = nil
+            }
+        }
+    }
+    
+    private func checkTap(_ sheet: Sheet, on title: String) {
+        let app = open(sheet)
+        let button = button(title, in: app)
+        guard isOpen(sheet, in: app), button.isHittable else {
+            attach(app, "\(sheet.screen)-\(title)-Missing")
+            XCTFail("\(title) can't be reached")
+            return
+        }
+        button.tap()
+        XCTAssertTrue(line(of: sheet, in: app).waitForNonExistence(timeout: 5), "\(title) did nothing in \(sheet.screen)")
+        attach(app, "\(sheet.screen)-\(title)-Tap")
+    }
+    
+    private func isOpen(_ sheet: Sheet, in app: XCUIApplication) -> Bool {
+        line(of: sheet, in: app).exists
+    }
+    
+    /// A title is a text, or a part of a button.
+    private func line(of sheet: Sheet, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", sheet.title)).firstMatch
+    }
+    
+    /// A second line of the button is read out after its title, and an icon can be before it.
+    private func button(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@ OR label ENDSWITH %@", title, title + ", ", ", " + title)).firstMatch
+    }
+    
+    private func open(_ sheet: Sheet) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": sheet.screen,
+                                 "WITLY_INBOX": "1"].merging(sheet.environment) { $1 }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", sheet.size.rawValue]
+        app.launch()
+        if let opener = sheet.opener {
+            let button = button(opener, in: app)
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            // Until the menu stands.
+            Thread.sleep(forTimeInterval: 1)
+            if !button.isHittable {
+                // Today's menu opens low.
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            button.tap()
+        }
+        XCTAssertTrue(line(of: sheet, in: app).waitForExistence(timeout: 20), "\(sheet.screen) didn't open")
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

@@ -178,8 +178,8 @@ final class WitlyMadeUpChatMenuScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyTokens.wall.ignoresSafeArea().sheet(isPresented: .constant(true)) {
-            WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in }
+        AnyView(WitlyMadeUpSheet(background: WitlyTokens.wall) { close in
+            WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in close() }
         })
     }
 }

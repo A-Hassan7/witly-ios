@@ -116,8 +116,8 @@ class WitlyMadeUpBoardNeedsSheetScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) { [needs] in
-            WitlyBoardNeedsSheet(needs: needs) { _ in }
+        AnyView(WitlyMadeUpSheet { [needs] close in
+            WitlyBoardNeedsSheet(needs: needs) { _ in close() }
         })
     }
 }
