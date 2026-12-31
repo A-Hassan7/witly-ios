@@ -26,6 +26,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private let userSession: UserSessionProtocol
     private let navigationTabCoordinator: NavigationTabCoordinator<Tab>
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let appMediator: AppMediatorProtocol
     private let diagnosticsURL: URL?
     private let canReport: Bool
     private let askTab: WitlyAskTab?
@@ -43,6 +44,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
          userSession: UserSessionProtocol,
          navigationTabCoordinator: NavigationTabCoordinator<Tab>,
          userIndicatorController: UserIndicatorControllerProtocol,
+         appMediator: AppMediatorProtocol,
          diagnosticsURL: URL?,
          canReport: Bool,
          askTab: WitlyAskTab? = nil,
@@ -53,6 +55,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         self.userSession = userSession
         self.navigationTabCoordinator = navigationTabCoordinator
         self.userIndicatorController = userIndicatorController
+        self.appMediator = appMediator
         self.diagnosticsURL = diagnosticsURL
         self.canReport = canReport
         self.askTab = askTab
@@ -64,6 +67,9 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     func start() {
         guard cancellables.isEmpty else { return }
         assistant.creations.onAvailabilityChange = { WitlyMakeSomething.isAvailable = $0 }
+        assistant.makeChatPicker = { [userSession, appMediator, userIndicatorController] in
+            .picker(userSession: userSession, appMediator: appMediator, userIndicatorController: userIndicatorController)
+        }
         
         assistant.actions
             .sink { [weak self] action in self?.handle(action) }
@@ -113,7 +119,10 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             // Closes Settings as well, or what You has open.
             openRoute(.room(roomID: roomID, via: []))
         case .send(let file, let roomID):
-            afterDismissingSheets { $0.openRoute(.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))) }
+            share(file, with: roomID)
+        case .sendAtOnce(let file, let roomID):
+            // The chat knows from `WitlySendAtOnce` that it doesn't ask again.
+            share(file, with: roomID)
         case .showCredits:
             leaving { $0.showCredits() }
         case .showKnows(let destination):
@@ -121,6 +130,10 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         case .showConnectedApps(let step):
             presentConnectedApps(opening: step)
         }
+    }
+    
+    private func share(_ file: URL, with roomID: String?) {
+        afterDismissingSheets { $0.openRoute(.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))) }
     }
     
     /// Another sheet, such as Settings, is left alone.

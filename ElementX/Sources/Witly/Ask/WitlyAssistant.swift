@@ -18,6 +18,8 @@ enum WitlyAssistantAction {
     case showIdeas(roomID: String)
     /// Opens the media preview of a chat, or asks which chat first. Nothing is sent until the user presses send there.
     case send(file: URL, roomID: String?)
+    /// Opens the chat, which sends it at once. Use `WitlySendAtOnce.send`.
+    case sendAtOnce(file: URL, roomID: String)
     case showCredits
     /// Shows a screen of What Witly knows, covered until the lock is open.
     case showKnows(WitlyKnowsDestination)
@@ -53,6 +55,8 @@ final class WitlyAssistant {
     private(set) var openedSource: OpenedSource?
     /// The conversations on the screen now.
     @ObservationIgnored var shownScopes: Set<WitlyAskScope> = []
+    /// The chats to choose from for "Send to a chat". `WitlyAssistantNavigator` sets it.
+    @ObservationIgnored var makeChatPicker: (() -> RoomSelectionScreenViewModel)?
     /// A chat shows one of Witly's sheets, which has to go before another can be shown.
     @ObservationIgnored var isPanelPresented = false
     /// The open chats that show themselves when something for them is ready.

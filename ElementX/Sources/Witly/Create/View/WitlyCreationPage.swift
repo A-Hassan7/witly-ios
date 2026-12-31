@@ -44,7 +44,8 @@ struct WitlyCreationPage: View {
     var body: some View {
         ScrollView {
             content
-                .disabled(handler.isBusy)
+                .disabled(store.creation(id: id).map(handler.isBusy(with:)) ?? handler.isBusy)
+                .witlyChoosesChat(for: handler, assistant: assistant)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.vertical, 12)
         }
@@ -106,7 +107,8 @@ struct WitlyCreationPage: View {
     }
     
     private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
-        VStack(spacing: WitlyTokens.Space.betweenGroups) {
+        let goal = handler.goal(of: creation, insteadOf: destination)
+        return VStack(spacing: WitlyTokens.Space.betweenGroups) {
             WitlyPictureLayout(maxHeight: max(height * 0.47, 200)) {
                 WitlyCreationMediaView(creation: creation, store: store, cornerRadius: WitlyTokens.Radius.quickButton, showsMark: false)
             }
@@ -115,18 +117,19 @@ struct WitlyCreationPage: View {
             if let result = creation.result {
                 WitlyCreationFoot(expiresAt: result.expiresAt)
             }
-            quickButtons(creation, destination: destination)
+            quickButtons(creation, destination: destination, goal: goal)
             WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
-            rows(creation, destination: destination)
+            rows(creation, destination: destination, goal: goal)
         }
     }
     
-    private func quickButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
+    private func quickButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination) -> some View {
         let isSaved = handler.savedID == creation.id
         let spacing = WitlyTokens.Space.betweenQuickButtons
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
         return layout {
-            quickButton(destination.sendTitle, icon: "paperplane") { handler.send(creation, to: destination.namedRoomID) }
+            quickButton(goal.sendTitle, icon: "paperplane") { handler.send(creation, to: goal) }
+                .accessibilityIdentifier("witly-creation-send")
             quickButton(isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave, icon: isSaved ? "checkmark" : "square.and.arrow.down") {
                 handler.save(creation)
             }
@@ -163,10 +166,10 @@ struct WitlyCreationPage: View {
         .buttonStyle(.plain)
     }
     
-    private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
+    private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination) -> some View {
         WitlyBoardGroup {
-            if destination.offersAnotherChat {
-                row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.send(creation, to: nil) }
+            if goal.offersAnotherChat {
+                row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.choosingID = creation.id }
             }
             if creation.kind.medium == .image, store.canMake(.video) {
                 row(UntranslatedL10n.screenWitlyCreationsMakeVideo, note: UntranslatedL10n.screenWitlyCreationsMoreCredits, icon: "video") {

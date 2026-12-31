@@ -42,15 +42,54 @@ struct WitlyCreationHandlerTests {
         #expect(destination("2", in: .init(roomID: gym, name: gym))?.namedRoomID == nil)
     }
     
-    @Test
-    func sendOpensThatChat() async throws {
+    @Test("It goes to its chat at once. More taps, also on another screen, never send it twice")
+    func sendGoesToThatChatOnce() async throws {
         let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)], picture: picture))
         await assistant.creations.refresh()
         let sent = sentRooms(of: assistant)
-        let handler = WitlyCreationHandler(assistant: assistant)
-        try handler.send(#require(assistant.creations.creations.first), to: sam)
-        try await waitUntil { !handler.isBusy }
+        let creation = try #require(assistant.creations.creations.first)
+        // The card in the chat, and the sheet that it opens.
+        let card = WitlyCreationHandler(assistant: assistant)
+        let sheet = WitlyCreationHandler(assistant: assistant)
+        for _ in 0..<2 {
+            sheet.send(creation, to: assistant.destination(of: creation, shownIn: .init()))
+            card.send(creation, to: sam)
+        }
+        try await waitUntil { !sent.files.isEmpty }
+        #expect(card.isBusy(with: creation))
+        card.send(creation, to: sam)
+        try await Task.sleep(for: .milliseconds(200))
         #expect(sent.rooms == [sam])
+        
+        try WitlySendAtOnce.finish(#require(sent.files.first))
+        try await waitUntil { !card.isBusy(with: creation) && !sheet.isBusy(with: creation) }
+        #expect(sent.rooms == [sam])
+    }
+    
+    @Test("Without a chat Send only asks for one, and the button then names it")
+    func choosingAChatSendsNothing() async throws {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: nil), creation("2", roomID: sam)], picture: picture))
+        await assistant.creations.refresh()
+        let sent = sentRooms(of: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        let first = try #require(assistant.creations.creation(id: "1"))
+        let second = try #require(assistant.creations.creation(id: "2"))
+        handler.send(first, to: handler.goal(of: first, insteadOf: .init()))
+        #expect(handler.choosingID == "1")
+        #expect(!handler.isBusy(with: first))
+        
+        handler.choose(.init(roomID: gym, name: "Gym"), for: "1")
+        let goal = handler.goal(of: first, insteadOf: .init())
+        #expect(goal.sendTitle == "Send to Gym")
+        #expect(goal.offersAnotherChat)
+        #expect(handler.goal(of: second, insteadOf: .init(roomID: sam, name: "Sam")).sendTitle == "Send to Sam", "It was only for the first one")
+        #expect(sent.rooms.isEmpty)
+        
+        handler.send(first, to: goal)
+        try await waitUntil { !sent.files.isEmpty }
+        #expect(sent.rooms == [gym])
+        try WitlySendAtOnce.finish(#require(sent.files.first))
+        try await waitUntil { !handler.isBusy(with: first) }
     }
     
     @Test
@@ -192,15 +231,18 @@ struct WitlyCreationHandlerTests {
     // MARK: - Helpers
     
     private final class Sent {
-        var rooms: [String?] = []
+        var rooms: [String] = []
+        var files: [URL] = []
         var cancellable: AnyCancellable?
     }
     
     private func sentRooms(of assistant: WitlyAssistant) -> Sent {
         let sent = Sent()
         sent.cancellable = assistant.actions.sink { [weak sent] action in
-            if case .send(_, let roomID) = action {
+            if case .sendAtOnce(let file, let roomID) = action {
                 sent?.rooms.append(roomID)
+                // As its chat does. The test says when it is there.
+                _ = WitlySendAtOnce.take([file]).map { sent?.files.append($0) }
             }
         }
         return sent

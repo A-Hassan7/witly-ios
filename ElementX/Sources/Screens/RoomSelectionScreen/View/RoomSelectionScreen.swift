@@ -11,6 +11,7 @@ import SwiftUI
 
 struct RoomSelectionScreen: View {
     @ObservedObject var context: RoomSelectionScreenViewModel.Context
+    var witlyPicksOne = false // WITLY SEAM (send-at-once): a tap on a chat chooses it, and there is nothing to share yet.
     
     var body: some View {
         ScrollView {
@@ -168,12 +169,14 @@ struct RoomSelectionScreen: View {
             }
         }
         
-        ToolbarItem(placement: .confirmationAction) {
-            ToolbarButton(role: .confirm(title: L10n.actionShare)) {
-                context.send(viewAction: .confirm)
+        if !witlyPicksOne { // WITLY SEAM (send-at-once)
+            ToolbarItem(placement: .confirmationAction) {
+                ToolbarButton(role: .confirm(title: L10n.actionShare)) {
+                    context.send(viewAction: .confirm)
+                }
+                .accessibilityIdentifier(A11yIdentifiers.roomSelectionScreen.share)
+                .disabled(context.viewState.selectedRooms.isEmpty)
             }
-            .accessibilityIdentifier(A11yIdentifiers.roomSelectionScreen.share)
-            .disabled(context.viewState.selectedRooms.isEmpty)
         }
     }
 }
