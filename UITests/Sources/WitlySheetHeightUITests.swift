@@ -90,12 +90,55 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkSlowDrags(creation, size: .extraExtraExtraLarge)
     }
     
-    /// Nobody saw one of these stop, but each had what stopped the other two. The size at which the content just fits differs, so each has two.
+    /// The Make sheet stopped here at the usual size, as the drag starts on its foot. Nobody saw the others stop, but each had what stopped the
+    /// menu of a message and a creation. The size at which the content just fits differs, so each has two.
     func testSlowDragsInOurOtherSheets() {
         checkItAnswersAfterSlowDrags([.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]),
                                       .init(screen: "plus-own", button: "File"),
                                       .init(screen: "chat-menu", button: "Chat info"),
                                       .init(screen: "inbox_apps", button: "WhatsApp")])
+    }
+    
+    /// A finger on the title, on the foot or on the menu over them isn't on the form, and pulled at the sheet itself. That stopped it.
+    func testSlowDragsAtWhatStaysInTheMakeSheet() {
+        executionTimeAllowance = 600
+        let sheet = Sheet(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"])
+        for size in [Size.usual, .extraExtraExtraLarge] {
+            let app = open(sheet, size: size)
+            let title = app.buttons["witly-make-kind"].firstMatch
+            let make = app.buttons["witly-make-order"].firstMatch
+            let places = [title.frame, make.frame]
+            for part in [make, title] {
+                let start = part.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+                // From the title there is less room above.
+                let way = min(300, part.frame.midY - 2)
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -way)), withVelocity: .init(150), thenHoldForDuration: 0)
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(size): the sheet doesn't answer")
+            }
+            XCTAssertEqual(title.frame.minY, places[0].minY, accuracy: 1)
+            XCTAssertEqual(make.frame.minY, places[1].minY, accuracy: 1)
+            attach(app, "Make-Stays-\(size)")
+            
+            title.tap()
+            let kind = app.buttons["Video"].firstMatch
+            XCTAssertTrue(kind.waitForExistence(timeout: 5), "A pull at the title doesn't press it, and a tap does")
+            slowDrags(in: app).prefix(2).forEach { $0() }
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(size): the menu doesn't answer")
+            XCTAssertTrue(kind.exists, "A pull beside the menu isn't a tap")
+            attach(app, "Make-Kinds-\(size)")
+        }
+    }
+    
+    /// What stays in its place scrolls for iOS, and a pull down at it still closes the sheet.
+    func testPullingDownTheTitleOfTheMakeSheetClosesIt() {
+        let app = open(.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]), size: .usual)
+        let title = app.buttons["witly-make-kind"].firstMatch
+        let start = title.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        // Far enough for a sheet of full height.
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Pulling it down has to close it")
     }
     
     func testSlowDragsInOurQuestions() {

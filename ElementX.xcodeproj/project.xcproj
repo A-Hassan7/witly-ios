@@ -5194,6 +5194,7 @@
             { "path": "WitlyLookTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMadeUpTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeFormTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyMakeFrameTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeIdeaTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakingStatusTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMenusTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
