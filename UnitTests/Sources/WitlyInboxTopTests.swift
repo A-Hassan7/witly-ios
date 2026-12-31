@@ -435,11 +435,17 @@ struct WitlyInboxTopPaceTests {
     @Test("A fraction of a point that is left over still counts as the top, so VoiceOver reads the bar first")
     func aLeftoverFractionIsTheTop() {
         start(nothing)
-        for (offset, isScrolled) in [(0, false), (0.33, false), (0.5, false), (1, true), (300, true), (0.33, false)] as [(CGFloat, Bool)] {
+        for (offset, isScrolled) in [(0, false), (0.33, false), (1, true), (300, true), (0.33, false)] as [(CGFloat, Bool)] {
             scrollView.contentOffset.y = offset
             pace.listMoved()
             #expect(pace.isScrolled == isScrolled, "\(offset) points")
         }
+    }
+    
+    /// Not through the scroll view, which rounds the offset it is given.
+    @Test(arguments: [(0, false), (0.5, false), (0.51, true), (1, true)] as [(CGFloat, Bool)])
+    func fromWhereItIsScrolled(distance: CGFloat, isScrolled: Bool) {
+        #expect(WitlyInboxTopPace.isScrolled(distance) == isScrolled)
     }
     
     @Test

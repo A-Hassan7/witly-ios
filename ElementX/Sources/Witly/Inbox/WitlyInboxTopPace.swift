@@ -24,7 +24,11 @@ import UIKit.UIGestureRecognizerSubclass
     private(set) var scrolled: CGFloat = 0
     /// Whether chats can be under the bar. The list can come to rest a fraction of a point below its top.
     var isScrolled: Bool {
-        scrolled > 0.5
+        Self.isScrolled(scrolled)
+    }
+    
+    static func isScrolled(_ distance: CGFloat) -> Bool {
+        distance > 0.5
     }
     
     @ObservationIgnored weak var scrollView: UIScrollView?
