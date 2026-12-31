@@ -274,14 +274,25 @@ final class WitlyDubUITests: XCTestCase {
         attach(app, "slowDrag-Send")
     }
     
-    /// The mascot has a tap of its own and isn't a button. The first tap costs credits too.
+    /// The mascot has a tap of its own and isn't a button. The first tap costs credits too. A finger that hardly moves at first holds it,
+    /// which may open its menu, but never asks for a reply.
     func testSlowDragOnTheMascot() {
         let app = open("dub")
         let dub = app.buttons["Dub, show reply ideas"]
         XCTAssertTrue(dub.waitForExistence(timeout: 20))
+        let menu = element("witly-shortcuts", in: app)
         for distance in [CGFloat(20), -20, 40, -40, 60, -60] {
             slowDrag(dub, by: distance)
             XCTAssertFalse(card(in: app).exists, "Moving by \(Int(distance)) points tapped the mascot")
+            if menu.exists {
+                // Up in the chat.
+                app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.2)).tap()
+                XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
+                Thread.sleep(forTimeInterval: 1)
+                // It would have hidden a reply.
+                XCTAssertFalse(card(in: app).exists, "Moving by \(Int(distance)) points asked for a reply behind the menu")
+            }
+            XCTAssertTrue(dub.exists, "Moving by \(Int(distance)) points left something open")
         }
         attach(app, "slowDrag-Mascot")
     }
