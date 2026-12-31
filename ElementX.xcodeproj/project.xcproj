@@ -5315,6 +5315,7 @@
             { "path": "WitlyOnboardingDiagnosticsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyOnboardingLookUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyPopularUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyQuestionsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySendAtOnceUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySlowDragUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySlowScrollUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

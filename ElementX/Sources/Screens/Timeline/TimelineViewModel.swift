@@ -575,7 +575,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):
-                    state.bindings.redactConfirmationInfo = .init(id: itemID)
+                    askBeforeRedacting(itemID) // WITLY SEAM (message-menu)
                 case .witlyConfirmRemovingUnsent(let itemID): // WITLY SEAM (waiting-messages)
                     displayAlert(.witlyRemoveUnsent(itemID))
                 case .showDebugInfo(let debugInfo):
@@ -1174,6 +1174,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         userIndicatorController.retractIndicatorWithId(Constants.focusTimelineToastIndicatorID)
     }
     
+    /// WITLY SEAM (message-menu): the new menu asks for no reason.
+    private func askBeforeRedacting(_ itemID: TimelineItemIdentifier) {
+        if WitlyRedesign.showsMessageMenu {
+            displayAlert(.witlyDelete(itemID))
+        } else {
+            state.bindings.redactConfirmationInfo = .init(id: itemID)
+        }
+    }
+    
     private func displayAlert(_ type: TimelineAlertInfoType) {
         switch type {
         case .audioRecodingPermissionError:
@@ -1221,6 +1230,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                  let currentID = timelineController.timelineItems.first { $0.id.uniqueID == itemID.uniqueID }?.id
                                                  timelineInteractionHandler.redact(currentID ?? itemID, reason: nil)
                                              })
+        case .witlyDelete(let itemID): // WITLY SEAM (message-menu)
+            state.bindings.alertInfo = .witlyDelete(id: type, on: state.witlyMessageChat?.platform() ?? .unknown) { [weak self] in
+                self?.timelineInteractionHandler.redact(itemID, reason: nil)
+            }
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,

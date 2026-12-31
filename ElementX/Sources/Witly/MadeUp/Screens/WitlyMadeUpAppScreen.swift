@@ -46,6 +46,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// Whether Element's messages over the app show, such as the one with a wheel.
+    var showsIndicators: Bool {
+        isOffline
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }
     }
@@ -78,7 +83,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
                                                   linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: appMediator,
                                                   analytics: context.analytics,
-                                                  userIndicatorController: isOffline ? context.userIndicatorController : UserIndicatorControllerMock(),
+                                                  userIndicatorController: showsIndicators ? context.userIndicatorController : UserIndicatorControllerMock(),
                                                   stateMachineFactory: StateMachineFactory(),
                                                   witlyAssistant: assistant)
         // Without a PIN. The Board asks for it.

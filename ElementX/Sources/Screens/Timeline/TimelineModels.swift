@@ -292,6 +292,8 @@ enum TimelineAlertInfoType: Hashable {
     // WITLY SEAM (waiting-messages)
     case witlyWaiting
     case witlyRemoveUnsent(TimelineItemIdentifier)
+    // WITLY SEAM (message-menu)
+    case witlyDelete(TimelineItemIdentifier)
     case unableToInvite
     case unknown
 }
