@@ -116,12 +116,32 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         #expect(viewModel.context.viewState.title == L10n.screenRecoveryKeyCheckSuccessTitle)
         #expect(!viewModel.context.viewState.hidesBackButton)
         
+        let asked = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0 != nil }
         viewModel.context.send(viewAction: .complete)
+        try await asked.fulfill()
         let alert = try #require(viewModel.context.alertInfo)
         #expect(alert.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
         
         let deferred = deferFulfillment(viewModel.actions) { $0 == .complete }
         alert.primaryButton.action?()
+        try await deferred.fulfill()
+    }
+    
+    /// WITLY SEAM (unsent-messages): in the same question, so that there is only one.
+    @Test
+    func removingTheDeviceNamesUnsentMessages() async throws {
+        let (viewModel, _) = makeViewModel(presentationContext: .deviceRemoval, unsentMessages: "Two are left.")
+        try await confirmKeyIsSaved(on: viewModel)
+        
+        let asked = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0?.message == "Two are left." }
+        let notYet = deferFailure(viewModel.actions, timeout: .milliseconds(300)) { _ in true }
+        viewModel.context.send(viewAction: .complete)
+        try await asked.fulfill()
+        try await notYet.fulfill()
+        #expect(viewModel.context.alertInfo?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0 == .complete }
+        viewModel.context.alertInfo?.primaryButton.action?()
         try await deferred.fulfill()
     }
     
@@ -231,6 +251,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
     private func makeViewModel(recoveryState: SecureBackupRecoveryState = .enabled,
                                isCheckingKey: Bool = false,
                                presentationContext: SecureBackupRecoveryKeyScreenPresentationContext = .standard,
+                               unsentMessages: String? = nil,
                                checkResult: Result<Void, SecureBackupControllerError> = .success(())) -> (SecureBackupRecoveryKeyScreenViewModel, SecureBackupControllerMock) {
         let secureBackupController = SecureBackupControllerMock()
         secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
@@ -242,7 +263,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
                                                                userIndicatorController: UserIndicatorControllerMock(),
                                                                isModallyPresented: false,
                                                                isCheckingKey: isCheckingKey,
-                                                               presentationContext: presentationContext)
+                                                               presentationContext: presentationContext) { unsentMessages }
         
         return (viewModel, secureBackupController)
     }

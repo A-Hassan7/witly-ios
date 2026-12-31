@@ -24,12 +24,19 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     @CancellableTask
     private var recoveryKeyTask: Task<Void, Never>?
     
+    // WITLY SEAM (unsent-messages)
+    private let clientProxy: ClientProxyProtocol
+    private var witlyLosesUnsentMessages = false
+    @CancellableTask
+    private var witlyUnsentMessagesTask: Task<Void, Never>?
+    
     private var actionsSubject: PassthroughSubject<SecureBackupLogoutConfirmationScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupLogoutConfirmationScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
     
     init(userSession: UserSessionProtocol, mode: SecureBackupLogoutConfirmationScreenViewMode) {
+        clientProxy = userSession.clientProxy
         secureBackupController = userSession.clientProxy.secureBackupController
         homeserverReachabilityPublisher = userSession.clientProxy.homeserverReachabilityPublisher
         
@@ -60,13 +67,14 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         switch viewAction {
         case .cancel:
             keyUploadWaitingTask = nil
+            witlyUnsentMessagesTask = nil
             actionsSubject.send(.cancel)
         case .checkRecoveryKey:
             requestRecoveryKey { .checkRecoveryKey($0) }
         case .generateRecoveryKey:
             requestRecoveryKey { .generateRecoveryKey($0) }
         case .logout:
-            attemptLogout()
+            witlyAskAboutUnsentMessages()
         }
     }
     
@@ -79,10 +87,36 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         
         recoveryKeyTask = Task { [weak self] in
             for await _ in stream {
+                self?.witlyLosesUnsentMessages = true // WITLY SEAM (unsent-messages): that screen has asked already.
                 // The keys now have to be backed up before the device can go.
                 self?.state.mode = .saveRecoveryKey
                 self?.attemptLogout()
             }
+        }
+    }
+    
+    /// WITLY SEAM (unsent-messages): asks once. Without any, Element's page goes on as it is.
+    private func witlyAskAboutUnsentMessages() {
+        witlyUnsentMessagesTask = nil
+        guard !witlyLosesUnsentMessages else { return attemptLogout() }
+        
+        witlyUnsentMessagesTask = Task { [weak self, clientProxy] in
+            let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
+            guard let self, !Task.isCancelled else { return }
+            guard let unsent else { return attemptLogout() }
+            state.bindings.alertInfo = .witlyLogOut(id: .witlyUnsentMessages, unsent: unsent) { [weak self] in
+                self?.witlyLogOutAnyway()
+            }
+        }
+    }
+    
+    private func witlyLogOutAnyway() {
+        witlyLosesUnsentMessages = true
+        witlyUnsentMessagesTask = Task { [weak self] in
+            // Otherwise SwiftUI dismisses the alert of a failed backup together with this one.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, !Task.isCancelled else { return }
+            attemptLogout()
         }
     }
     

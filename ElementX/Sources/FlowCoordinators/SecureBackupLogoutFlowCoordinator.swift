@@ -147,7 +147,9 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                                                                             userIndicatorController: userIndicatorController,
                                                                             isModallyPresented: false,
                                                                             isCheckingKey: isCheckingKey,
-                                                                            presentationContext: .deviceRemoval)
+                                                                            presentationContext: .deviceRemoval) { [clientProxy = userSession.clientProxy] in
+            await WitlyLogoutCheck.unsentMessages(clientProxy) // WITLY SEAM (unsent-messages)
+        }
         let coordinator: SecureBackupRecoveryKeyCoordinatorProtocol = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters,
                                                                                                                                   isCheckingKey: isCheckingKey)
         

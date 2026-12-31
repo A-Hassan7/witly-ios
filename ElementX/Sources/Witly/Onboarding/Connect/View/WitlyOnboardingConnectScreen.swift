@@ -91,6 +91,11 @@ struct WitlyOnboardingConnectScreen: View {
             if context.viewState.platform == .slack, newPhase != .active {
                 context.send(viewAction: .slackSceneInactive)
             }
+            switch newPhase {
+            case .background: context.send(viewAction: .enteredBackground)
+            case .active: context.send(viewAction: .becameActive)
+            default: break
+            }
         }
         .onDisappear {
             context.send(viewAction: .dismissDiagnostics)

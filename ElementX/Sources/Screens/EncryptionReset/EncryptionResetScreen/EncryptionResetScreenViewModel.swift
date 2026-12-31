@@ -24,6 +24,7 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
     
     private var identityResetHandle: IdentityResetHandle?
     private var passwordCancellable: AnyCancellable?
+    @CancellableTask private var witlyLogoutTask: Task<Void, Never>? // WITLY SEAM (unsent-messages)
     
     init(clientProxy: ClientProxyProtocol,
          mode: EncryptionResetScreenMode = .hasConfirmationOptions,
@@ -52,8 +53,12 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
             actionsSubject.send(.cancel)
         case .signOut:
             // WITLY SEAM (log-out question): Element signs out at once.
-            state.bindings.alertInfo = .witlyLogOut(id: UUID()) { [weak self] in
-                self?.actionsSubject.send(.logoutWithoutConfirmation)
+            witlyLogoutTask = Task { [weak self, clientProxy] in
+                let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
+                guard let self, !Task.isCancelled else { return }
+                state.bindings.alertInfo = .witlyLogOut(id: UUID(), unsent: unsent) { [weak self] in
+                    self?.actionsSubject.send(.logoutWithoutConfirmation)
+                }
             }
         }
     }

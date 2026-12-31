@@ -99,8 +99,10 @@
 "screen_witly_diagnostics_sent_message" = "Thanks, the report was sent.";
 "screen_witly_diagnostics_sent_title" = "Diagnostics sent";
 "screen_witly_diagnostics_share" = "Share diagnostics";
+"screen_witly_logout_anyway" = "Log out anyway";
 "screen_witly_logout_confirm_message" = "You'll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.";
 "screen_witly_logout_confirm_title" = "Log out of Witly?";
+"screen_witly_logout_maybe_unsent" = "You may have unsent messages. If you log out now, they'll be lost.";
 "screen_witly_logout_unconfirmed_message" = "We couldn't confirm the sign-out with Witly's servers.";
 "screen_witly_logout_unconfirmed_title" = "Signed out on this device";
 "screen_witly_saved_code_failed" = "The recovery code saved on this phone didn't work. Check your connection and try again, or choose another way.";
