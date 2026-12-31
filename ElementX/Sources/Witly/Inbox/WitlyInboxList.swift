@@ -13,6 +13,7 @@ struct WitlyInboxList<Header: View, Content: View>: View {
     /// The chats that `content` shows.
     let rows: [HomeScreenRoom]
     let requestIDs: Set<String>
+    let topPace: WitlyInboxTopPace
     /// The list moves, by a finger or by itself.
     var onScroll: () -> Void = { }
     @ViewBuilder let header: Header
@@ -30,18 +31,23 @@ struct WitlyInboxList<Header: View, Content: View>: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    // Not in the lazy one, which wouldn't lay it out while it is out of view. See `WitlyInboxTopPace`.
                     header
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-                    content(max(0, geometry.size.height - headerHeight))
+                    LazyVStack(spacing: 0) {
+                        content(max(0, geometry.size.height - headerHeight))
+                    }
                 }
             }
             .introspect(.scrollView, on: .supportedVersions) { scrollView in
                 guard scrollView != scroll.scrollView else { return }
                 scroll.scrollView = scrollView
+                topPace.scrollView = scrollView
             }
         }
         .onReceive(scroll.didScroll) { _ in
+            topPace.listMoved()
             if isUserScrolling {
                 reportVisibleRows()
             } else {

@@ -6,7 +6,8 @@
 import Compound
 import SwiftUI
 
-/// All, Unread, Groups, the apps, and a star for Favourites. Several can be on at once.
+/// All, Unread, Groups, the apps, and a star for Favourites. Several can be on at once. At the end is Requests, which is no filter
+/// and opens its page.
 struct WitlyInboxFilterBar: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,7 +16,10 @@ struct WitlyInboxFilterBar: View {
     let apps: [WitlyInboxApp]
     /// The apps by their newest chat.
     let newestPlatforms: [WitlyPlatformIdentity]
+    /// For pictures.
+    var startsAtEnd = false
     let onShowApps: () -> Void
+    let onShowRequests: () -> Void
     
     var body: some View {
         ScrollViewReader { proxy in
@@ -31,6 +35,9 @@ struct WitlyInboxFilterBar: View {
                         .id(WitlyInboxChip.apps)
                     favourites
                         .id(WitlyInboxChip.filter(.favourites))
+                    chip(UntranslatedL10n.screenWitlyRequestsTitle, isOn: false, action: onShowRequests)
+                        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.requests)
+                        .id(WitlyInboxChip.requests)
                 }
             }
             .contentMargins(.horizontal, WitlyTokens.Space.screenEdge, for: .scrollContent)
@@ -39,7 +46,7 @@ struct WitlyInboxFilterBar: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .onAppear {
                 // The row isn't laid out yet.
-                DispatchQueue.main.async { proxy.scrollTo(WitlyInboxChip.toShow(selection)) }
+                DispatchQueue.main.async { proxy.scrollTo(startsAtEnd ? .requests : WitlyInboxChip.toShow(selection)) }
             }
             .onChange(of: selection) { old, new in
                 withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { proxy.scrollTo(WitlyInboxChip.toShow(new, after: old)) }

@@ -18,5 +18,21 @@
 			<string>%d requests to answer</string>
 		</dict>
 	</dict>
+	<key>screen_witly_requests_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@COUNT@</string>
+		<key>COUNT</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d request</string>
+			<key>other</key>
+			<string>%d requests</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

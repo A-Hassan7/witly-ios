@@ -93,6 +93,36 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
     }
 }
 
+/// With an invitation that waits. Requests need a real homeserver.
+class WitlyMadeUpAppRequestsScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "app_requests"
+    }
+    
+    /// Whether it comes only after some seconds, such as while a chat is open.
+    var comesLater: Bool {
+        false
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        let chats = WitlyMadeUp.chats.map(\.summary)
+        let all = [WitlyMadeUp.invitation(to: "Park run", from: WitlyMadeUp.nina)] + chats
+        clientProxy.staticRoomSummaryProvider = comesLater ? WitlyMadeUp.roomList(chats, later: all) : WitlyMadeUp.roomList(all)
+        return clientProxy
+    }
+}
+
+final class WitlyMadeUpAppRequestsComeScreen: WitlyMadeUpAppRequestsScreen {
+    override class var name: String {
+        "app_requests_come"
+    }
+    
+    override var comesLater: Bool {
+        true
+    }
+}
+
 final class WitlyMadeUpAppOfflineScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "app_offline"
