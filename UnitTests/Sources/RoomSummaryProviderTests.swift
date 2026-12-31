@@ -295,6 +295,7 @@ final class RoomSummaryProviderTests {
     private func makeRoom(id: String, lastMessage: MsgLikeKind) -> RoomSDKMock {
         let room = RoomSDKMock(.init())
         room.idReturnValue = id
+        room.ownUserIdReturnValue = "@me:example.com"
         room.roomInfoReturnValue = .mock(id: id)
         room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: "@alice:example.com", isOwn: false, profile: .pending,
                                               content: .msgLike(content: .init(kind: lastMessage, inReplyTo: nil, threadRoot: nil, threadSummary: nil)))

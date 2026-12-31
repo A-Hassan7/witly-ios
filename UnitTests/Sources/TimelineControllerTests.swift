@@ -169,7 +169,7 @@ struct TimelineControllerTests {
                                about: "$removal\(id)", at: date)
         }
         let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$event", from: WitlyMadeUp.priyaOnWhatsApp),
-                                                  notRemoved("👍", id: "$old", at: .distantPast), notRemoved("😂", id: "$new", at: .now)],
+                                                  notRemoved("👍", id: "$old", at: Date(timeIntervalSince1970: 1000)), notRemoved("😂", id: "$new", at: .now)],
                                     paginationState: .init(backward: .idle, forward: .endReached))
         timeline.toggleReactionToReturnValue = .success(())
         let controller = makeController(liveTimeline: timeline)
