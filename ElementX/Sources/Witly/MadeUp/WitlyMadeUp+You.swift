@@ -24,7 +24,7 @@ extension WitlyMadeUp {
                      userSession: userSession,
                      appLockService: appLockService,
                      analytics: AnalyticsServiceMock(.init()),
-                     assistant: .inert(),
+                     assistant: .inert(styleControls: .init(showsFlirting: userSettings.app.witlyFlirtingEnabledPublisher)),
                      isBugReportServiceEnabled: true,
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationCenter: notificationCenter,

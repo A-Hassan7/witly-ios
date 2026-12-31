@@ -40,6 +40,10 @@ final class RoomSelectionScreenCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
+    var witlyIsSendingText: Bool { // WITLY SEAM (onboarding)
+        viewModel.witlyIsSendingText
+    }
+    
     init(parameters: RoomSelectionScreenCoordinatorParameters) {
         viewModel = RoomSelectionScreenViewModel(payload: parameters.payload,
                                                  userSession: parameters.userSession,

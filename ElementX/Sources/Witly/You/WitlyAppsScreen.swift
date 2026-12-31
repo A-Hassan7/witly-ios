@@ -37,7 +37,7 @@ struct WitlyAppSummary: Equatable {
         let status = row.removal == .idle || row.removal == .removed ? row.status : nil
         action = presentation.action
         isBeyondRetry = status == .needsAttention && presentation.action == nil
-        canRemove = row.status.isConnected && !row.removal.isInFlight
+        canRemove = row.status.allowsRemoval && !row.removal.isInFlight
         canReport = !row.status.isConnected && !row.removal.isInFlight && row.status != .removing
         
         switch status {
@@ -157,16 +157,17 @@ struct WitlyAppScreen: View {
                     }
                 }
             }
+            if summary.canReport, let onReport {
+                WitlyBoardGroup {
+                    WitlyBoardRow(icon: WitlySetting.report.icon, title: WitlySetting.report.title, action: onReport)
+                }
+            }
             if summary.canRemove {
                 WitlyBoardGroup(foot: UntranslatedL10n.screenWitlyPlatformsRemoveFoot(platform.name)) {
                     WitlyBoardRow(icon: .compound(\.delete), title: UntranslatedL10n.screenWitlyPlatformsRemove, isDanger: true, leads: false) {
                         context.send(viewAction: .requestRemoval(platform))
                     }
                     .accessibilityIdentifier("witlyPlatformRemove.\(platform.name)")
-                }
-            } else if summary.canReport, let onReport {
-                WitlyBoardGroup(foot: row.status == .disconnected ? UntranslatedL10n.screenWitlyPlatformsStoppedFoot(platform.name) : nil) {
-                    WitlyBoardRow(icon: WitlySetting.report.icon, title: WitlySetting.report.title, action: onReport)
                 }
             }
         }

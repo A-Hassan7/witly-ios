@@ -7831,6 +7831,133 @@ open class EncryptionSDKMock: MatrixRustSDK.Encryption, @unchecked Sendable {
         waitForE2eeInitializationTasksCallsCountLock.withLock { waitForE2eeInitializationTasksUnderlyingCallsCount += 1 }
         await waitForE2eeInitializationTasksClosure?()
     }
+
+    //MARK: - acceptOwnDevice
+
+    open var acceptOwnDeviceDeviceIdEd25519KeyThrowableError: Error?
+    private let acceptOwnDeviceDeviceIdEd25519KeyCallsCountLock = NSLock()
+    private var acceptOwnDeviceDeviceIdEd25519KeyUnderlyingCallsCount = 0
+    open var acceptOwnDeviceDeviceIdEd25519KeyCallsCount: Int {
+        get { acceptOwnDeviceDeviceIdEd25519KeyCallsCountLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingCallsCount } }
+        set { acceptOwnDeviceDeviceIdEd25519KeyCallsCountLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingCallsCount = newValue } }
+    }
+    open var acceptOwnDeviceDeviceIdEd25519KeyCalled: Bool {
+        return acceptOwnDeviceDeviceIdEd25519KeyCallsCount > 0
+    }
+    private let acceptOwnDeviceDeviceIdEd25519KeyReceivedArgumentsLock = NSLock()
+    private var acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReceivedArguments: (deviceId: String, ed25519Key: String)?
+    open var acceptOwnDeviceDeviceIdEd25519KeyReceivedArguments: (deviceId: String, ed25519Key: String)? {
+        get { acceptOwnDeviceDeviceIdEd25519KeyReceivedArgumentsLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReceivedArguments } }
+        set { acceptOwnDeviceDeviceIdEd25519KeyReceivedArgumentsLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReceivedArguments = newValue } }
+    }
+    private let acceptOwnDeviceDeviceIdEd25519KeyReceivedInvocationsLock = NSLock()
+    private var acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReceivedInvocations: [(deviceId: String, ed25519Key: String)] = []
+    open var acceptOwnDeviceDeviceIdEd25519KeyReceivedInvocations: [(deviceId: String, ed25519Key: String)] {
+        get { acceptOwnDeviceDeviceIdEd25519KeyReceivedInvocationsLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReceivedInvocations } }
+        set { acceptOwnDeviceDeviceIdEd25519KeyReceivedInvocationsLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let acceptOwnDeviceDeviceIdEd25519KeyReturnValueLock = NSLock()
+    open var acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReturnValue: OwnDeviceAcceptance!
+    open var acceptOwnDeviceDeviceIdEd25519KeyReturnValue: OwnDeviceAcceptance! {
+        get { acceptOwnDeviceDeviceIdEd25519KeyReturnValueLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReturnValue } }
+        set { acceptOwnDeviceDeviceIdEd25519KeyReturnValueLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReturnValue = newValue } }
+    }
+    open var acceptOwnDeviceDeviceIdEd25519KeyClosure: ((String, String) async throws -> OwnDeviceAcceptance)?
+
+    open override func acceptOwnDevice(deviceId: String, ed25519Key: String) async throws -> OwnDeviceAcceptance {
+        if let error = acceptOwnDeviceDeviceIdEd25519KeyThrowableError {
+            throw error
+        }
+        acceptOwnDeviceDeviceIdEd25519KeyCallsCountLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingCallsCount += 1 }
+        acceptOwnDeviceDeviceIdEd25519KeyReceivedArguments = (deviceId: deviceId, ed25519Key: ed25519Key)
+        acceptOwnDeviceDeviceIdEd25519KeyReceivedInvocationsLock.withLock { acceptOwnDeviceDeviceIdEd25519KeyUnderlyingReceivedInvocations.append((deviceId: deviceId, ed25519Key: ed25519Key)) }
+        if let acceptOwnDeviceDeviceIdEd25519KeyClosure = acceptOwnDeviceDeviceIdEd25519KeyClosure {
+            return try await acceptOwnDeviceDeviceIdEd25519KeyClosure(deviceId, ed25519Key)
+        } else {
+            return acceptOwnDeviceDeviceIdEd25519KeyReturnValue
+        }
+    }
+
+    //MARK: - clearAcceptedOwnDevices
+
+    open var clearAcceptedOwnDevicesThrowableError: Error?
+    private let clearAcceptedOwnDevicesCallsCountLock = NSLock()
+    private var clearAcceptedOwnDevicesUnderlyingCallsCount = 0
+    open var clearAcceptedOwnDevicesCallsCount: Int {
+        get { clearAcceptedOwnDevicesCallsCountLock.withLock { clearAcceptedOwnDevicesUnderlyingCallsCount } }
+        set { clearAcceptedOwnDevicesCallsCountLock.withLock { clearAcceptedOwnDevicesUnderlyingCallsCount = newValue } }
+    }
+    open var clearAcceptedOwnDevicesCalled: Bool {
+        return clearAcceptedOwnDevicesCallsCount > 0
+    }
+
+    private let clearAcceptedOwnDevicesReturnValueLock = NSLock()
+    open var clearAcceptedOwnDevicesUnderlyingReturnValue: UInt32!
+    open var clearAcceptedOwnDevicesReturnValue: UInt32! {
+        get { clearAcceptedOwnDevicesReturnValueLock.withLock { clearAcceptedOwnDevicesUnderlyingReturnValue } }
+        set { clearAcceptedOwnDevicesReturnValueLock.withLock { clearAcceptedOwnDevicesUnderlyingReturnValue = newValue } }
+    }
+    open var clearAcceptedOwnDevicesClosure: (() async throws -> UInt32)?
+
+    open override func clearAcceptedOwnDevices() async throws -> UInt32 {
+        if let error = clearAcceptedOwnDevicesThrowableError {
+            throw error
+        }
+        clearAcceptedOwnDevicesCallsCountLock.withLock { clearAcceptedOwnDevicesUnderlyingCallsCount += 1 }
+        if let clearAcceptedOwnDevicesClosure = clearAcceptedOwnDevicesClosure {
+            return try await clearAcceptedOwnDevicesClosure()
+        } else {
+            return clearAcceptedOwnDevicesReturnValue
+        }
+    }
+
+    //MARK: - retryMessagesBlockedByOwnDevices
+
+    open var retryMessagesBlockedByOwnDevicesMaxAgeThrowableError: Error?
+    private let retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock = NSLock()
+    private var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount = 0
+    open var retryMessagesBlockedByOwnDevicesMaxAgeCallsCount: Int {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount = newValue } }
+    }
+    open var retryMessagesBlockedByOwnDevicesMaxAgeCalled: Bool {
+        return retryMessagesBlockedByOwnDevicesMaxAgeCallsCount > 0
+    }
+    private let retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAgeLock = NSLock()
+    private var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedMaxAge: TimeInterval?
+    open var retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAge: TimeInterval? {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAgeLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedMaxAge } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAgeLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedMaxAge = newValue } }
+    }
+    private let retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock = NSLock()
+    private var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations: [TimeInterval] = []
+    open var retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocations: [TimeInterval] {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let retryMessagesBlockedByOwnDevicesMaxAgeReturnValueLock = NSLock()
+    open var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReturnValue: UInt32!
+    open var retryMessagesBlockedByOwnDevicesMaxAgeReturnValue: UInt32! {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeReturnValueLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReturnValue } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeReturnValueLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReturnValue = newValue } }
+    }
+    open var retryMessagesBlockedByOwnDevicesMaxAgeClosure: ((TimeInterval) async throws -> UInt32)?
+
+    open override func retryMessagesBlockedByOwnDevices(maxAge: TimeInterval) async throws -> UInt32 {
+        if let error = retryMessagesBlockedByOwnDevicesMaxAgeThrowableError {
+            throw error
+        }
+        retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount += 1 }
+        retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAge = maxAge
+        retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations.append(maxAge) }
+        if let retryMessagesBlockedByOwnDevicesMaxAgeClosure = retryMessagesBlockedByOwnDevicesMaxAgeClosure {
+            return try await retryMessagesBlockedByOwnDevicesMaxAgeClosure(maxAge)
+        } else {
+            return retryMessagesBlockedByOwnDevicesMaxAgeReturnValue
+        }
+    }
 }
 open class GrantLoginWithQrCodeHandlerSDKMock: MatrixRustSDK.GrantLoginWithQrCodeHandler, @unchecked Sendable {
     public init() {

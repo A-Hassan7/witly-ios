@@ -55,7 +55,7 @@ struct WitlyIdeaCardView: View {
         Self.lineHeight(isEmoji: isEmoji, dynamicTypeSize: dynamicTypeSize, emojiSize: emojiSize)
     }
     
-    /// Of the card, with only whole lines on it.
+    /// Of the card while it scrolls, with only whole lines on it.
     private var maxHeightOfLines: CGFloat? {
         maxHeight.map { max(48, WitlyWholeLines.height(in: $0 - 2 * verticalPadding, line: lineHeight) + 2 * verticalPadding) }
     }
@@ -69,11 +69,11 @@ struct WitlyIdeaCardView: View {
     }
     
     /// Emoji and nothing else.
-    private static func isEmoji(_ text: String) -> Bool {
+    fileprivate static func isEmoji(_ text: String) -> Bool {
         text.filter { !$0.isWhitespace }.allSatisfy { $0.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F } }
     }
     
-    private static func verticalPadding(isEmoji: Bool) -> CGFloat {
+    fileprivate static func verticalPadding(isEmoji: Bool) -> CGFloat {
         isEmoji ? 4 : 10
     }
     
@@ -86,13 +86,13 @@ struct WitlyIdeaCardView: View {
     }
     
     var body: some View {
-        WitlyIdeaCardLayout(maxHeight: maxHeightOfLines) {
+        WitlyIdeaCardLayout(maxHeight: maxHeight.map { max(48, $0) }) {
             // Only an idea that is higher than the room above the field scrolls.
             ViewThatFits(in: .vertical) {
-                words
-                    .padding(.vertical, verticalPadding)
-                    .frame(minHeight: 48)
+                WitlyIdeaWords(text: text)
+                    .opacity(hasGrown ? 1 : 0)
                 scrollingWords
+                    .frame(maxHeight: maxHeightOfLines)
             }
             .background(hasGrown ? WitlyTokens.Chat.paper : accent.fill, in: shape)
             .overlay { shape.strokeBorder(accent.text, style: .init(lineWidth: 2, dash: [5, 4])) }
@@ -156,18 +156,11 @@ struct WitlyIdeaCardView: View {
     
     private var scrollingWords: some View {
         WitlyWholeLinesScrollView(line: lineHeight) {
-            words.frame(maxWidth: .infinity, alignment: .leading)
+            WitlyIdeaWords(text: text, isScrolling: true)
+                .opacity(hasGrown ? 1 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, verticalPadding)
-    }
-    
-    private var words: some View {
-        WitlyAddressText(text)
-            .font(isEmoji ? .system(size: emojiSize) : WitlyTokens.Fonts.body)
-            .foregroundStyle(WitlyTokens.ink)
-            .multilineTextAlignment(.leading)
-            .opacity(hasGrown ? 1 : 0)
-            .padding(.horizontal, isEmoji ? 16 : 15)
     }
     
     private func swiped(_ recognizer: UIPanGestureRecognizer) {
@@ -205,6 +198,28 @@ struct WitlyIdeaCardView: View {
     
     private func springBack() {
         withElementAnimation(.spring(duration: 0.3, bounce: 0.3)) { dragged = .zero }
+    }
+}
+
+/// What is written on the card, with the space around it.
+struct WitlyIdeaWords: View {
+    @ScaledMetric private var emojiSize = WitlyIdeaCardView.emojiSize
+    
+    let text: String
+    var lineLimit: Int?
+    /// The space above and below then belongs to the card, so that the text goes under it.
+    var isScrolling = false
+    
+    var body: some View {
+        let isEmoji = WitlyIdeaCardView.isEmoji(text)
+        WitlyAddressText(text)
+            .font(isEmoji ? .system(size: emojiSize) : WitlyTokens.Fonts.body)
+            .foregroundStyle(WitlyTokens.ink)
+            .multilineTextAlignment(.leading)
+            .lineLimit(lineLimit)
+            .padding(.horizontal, isEmoji ? 16 : 15)
+            .padding(.vertical, isScrolling ? 0 : WitlyIdeaCardView.verticalPadding(isEmoji: isEmoji))
+            .frame(minHeight: isScrolling ? nil : 48)
     }
 }
 

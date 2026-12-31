@@ -46,6 +46,18 @@ nonisolated struct WitlyOwnKeys: Sendable {
             && [keys.masterKeys, keys.selfSigningKeys, keys.userSigningKeys].allSatisfy { $0?[session.userId] == nil }
     }
     
+    /// Whether the homeserver clearly says that the account has the identity with this master key, and that it hasn't signed this device.
+    func isSignatureMissing(for session: Session, masterKey: String) async -> Bool {
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
+              let keys = try? JSONDecoder().decode(AccountKeys.self, from: data),
+              let identity = keys.masterKeys?[session.userId]?.keys, Array(identity.values) == [masterKey],
+              let signingKeys = keys.selfSigningKeys?[session.userId]?.keys?.keys, !signingKeys.isEmpty,
+              // Every device signs itself.
+              let signatures = keys.deviceKeys[session.userId]?[session.deviceId]?.signatures?[session.userId],
+              signatures["ed25519:\(session.deviceId)"] != nil else { return false }
+        return signingKeys.allSatisfy { signatures[$0] == nil }
+    }
+    
     enum BackupOrigin: Equatable {
         case thisDevice(version: String, isEmpty: Bool)
         case elsewhere, noBackup
@@ -175,7 +187,12 @@ nonisolated struct WitlyOwnKeys: Sendable {
         let selfSigningKeys: [String: Key]?
         let userSigningKeys: [String: Key]?
         
-        struct Key: Decodable { }
+        struct Key: Decodable {
+            /// By key ID.
+            let keys: [String: String]?
+            /// By user ID and key ID.
+            let signatures: [String: [String: String]]?
+        }
         
         enum CodingKeys: String, CodingKey {
             case deviceKeys = "device_keys"

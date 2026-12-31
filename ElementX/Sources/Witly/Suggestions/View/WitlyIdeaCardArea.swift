@@ -33,6 +33,7 @@ struct WitlyIdeaCardArea: View {
             }
             .witlyRowAboveCard(.note, card)
         }
+        .background { ruler }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
@@ -96,6 +97,17 @@ struct WitlyIdeaCardArea: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+    
+    /// Always there with an idea, so that its height is known before a note comes.
+    @ViewBuilder
+    private var ruler: some View {
+        if let idea = viewModel.idea {
+            WitlyIdeaCardLayout(maxHeight: nil) { WitlyIdeaWords(text: idea.text, lineLimit: 2) }
+                .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.leastHeightBesideNote = ceil($0) }
+                .hidden()
+        }
     }
     
     private var isOnSide: Bool {
