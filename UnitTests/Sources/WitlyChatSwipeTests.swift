@@ -33,7 +33,7 @@ struct WitlyChatSwipeTests {
     }
     
     @Test
-    func aSwipeToTheRightOpensTheOtherButtonsAndStaysOpen() {
+    func aSwipeToTheRightOpensTheOtherButtonsAndStaysOpen() async {
         let swipe = WitlyChatSwipe()
         swipe.began("a")
         swipe.moved("a", by: 50)
@@ -45,9 +45,20 @@ struct WitlyChatSwipeTests {
         #expect(swipe.startButtons == width)
         #expect(swipe.buttons == 0)
         
-        // A tap on the chat closes them.
+        // The finger that swiped is no tap, also just after it lifted.
+        swipe.released("a")
         #expect(!swipe.tapped("a"))
+        #expect(swipe.startButtons == width)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        
+        // A tap on the chat closes them, and only the next one opens it.
+        #expect(!swipe.isTouching("a"), "or the tap would do nothing")
+        #expect(!swipe.tapped("a"), "it only closes the buttons")
         #expect(swipe.startButtons == 0)
+        #expect(!swipe.isOpen("a"))
+        #expect(swipe.tapped("a"))
     }
     
     @Test
