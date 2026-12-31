@@ -217,6 +217,114 @@ final class WitlyAskUITests: XCTestCase {
         }
     }
     
+    // MARK: - Putting the keyboard away
+    
+    // It covers the bottom bar, so there has to be a way on every page, also on one with nothing to scroll.
+    
+    func testTheKeyboardGoesOnAnEmptyPage() {
+        let app = launch("askTab")
+        checkKeyboardGoes(in: app, from: "Message Witly", name: "Empty")
+        checkBarWorks(in: app)
+    }
+    
+    func testTheKeyboardGoesAfterAShortAnswer() {
+        let app = launch("askTab")
+        ask(in: app)
+        XCTAssertTrue(app.buttons["Sources"].firstMatch.waitForExistence(timeout: 20))
+        checkKeyboardGoes(in: app, from: "Ask a follow-up", name: "Short-Answer")
+        checkBarWorks(in: app)
+    }
+    
+    func testTheKeyboardGoesAfterALongAnswer() {
+        let app = launch("askTabLong")
+        ask(in: app)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Quite a lot'")).firstMatch.waitForExistence(timeout: 20))
+        checkKeyboardGoes(in: app, from: "Ask a follow-up", name: "Long-Answer")
+        checkBarWorks(in: app)
+    }
+    
+    /// In a sheet, where a drag down also pulls at the sheet.
+    func testTheKeyboardGoesInTheSheetOfAChat() {
+        executionTimeAllowance = 240
+        let app = launch("chat")
+        openAsk(in: app)
+        checkKeyboardGoes(in: app, from: "Message Witly", name: "Chat-Empty")
+        XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.exists, "The sheet stays open")
+        
+        app.buttons["Send question"].firstMatch.tapWhenThere()
+        let sources = app.buttons["Sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 20))
+        checkKeyboardGoes(in: app, from: "Ask a follow-up", name: "Chat-Answer")
+        XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.exists, "The sheet stays open")
+        
+        // One tap does both.
+        field("Ask a follow-up", in: app).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        sources.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch.waitForExistence(timeout: 10),
+                      "A button on the page still works while the keyboard is open")
+    }
+    
+    /// Types something, and puts the keyboard away in each way. What was typed has to stay.
+    private func checkKeyboardGoes(in app: XCUIApplication, from fieldName: String, name: String) {
+        let field = field(fieldName, in: app)
+        let keyboard = app.keyboards.firstMatch
+        let text = "Who else"
+        field.tapWhenThere()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The simulator needs its own keyboard, without a hardware one")
+        field.typeText(text)
+        
+        // Points on the screen. The field stands right above the keyboard, and what is above it is the page.
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let middle = app.frame.midX
+        let ways: [(name: String, move: (CGRect) -> Void)] = [
+            ("Tap-On-The-Page", { origin.withOffset(.init(dx: middle, dy: $0.minY - 40)).tap() }),
+            ("Tap-At-The-Edge", { origin.withOffset(.init(dx: 5, dy: $0.minY - 120)).tap() }),
+            ("Tap-Beside-The-Field", { origin.withOffset(.init(dx: 3, dy: $0.midY)).tap() }),
+            // It ends well above the keyboard.
+            ("Drag-On-The-Page", { field in
+                let start = origin.withOffset(.init(dx: middle, dy: field.minY - 160))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 90)), withVelocity: 200, thenHoldForDuration: 0.3)
+            }),
+            ("Drag-Into-The-Keyboard", { field in
+                let start = origin.withOffset(.init(dx: middle, dy: field.minY - 100))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 220)), withVelocity: 300, thenHoldForDuration: 0.3)
+            })
+        ]
+        for way in ways {
+            if !keyboard.exists {
+                field.tap()
+                XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "A tap on the field opens it again, before \(way.name)")
+            }
+            // The keyboard may still be moving.
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Keyboard-\(name)-Before-\(way.name)")
+            way.move(field.frame)
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(name): the keyboard is still there after \(way.name)")
+            XCTAssertEqual(field.value as? String, text, "\(name): what was typed has to stay after \(way.name)")
+            attach(app, "Keyboard-\(name)-After-\(way.name)")
+        }
+    }
+    
+    private func checkBarWorks(in app: XCUIApplication) {
+        let you = app.tabBars.buttons["You"].firstMatch
+        you.tapWhenThere()
+        XCTAssertTrue(you.isSelected, "The bottom bar can be reached")
+    }
+    
+    private func ask(in app: XCUIApplication) {
+        let field = field("Message Witly", in: app)
+        field.tapWhenThere()
+        field.typeText("When is karaoke?")
+        app.buttons["Send question"].firstMatch.tapWhenThere()
+    }
+    
+    /// Once the page is there.
+    private func field(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        XCTAssertTrue(app.buttons["Send question"].firstMatch.waitForExistence(timeout: 20))
+        return app.textViews[name].exists ? app.textViews[name].firstMatch : app.textFields[name].firstMatch
+    }
+    
     // MARK: - Helpers
     
     private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
