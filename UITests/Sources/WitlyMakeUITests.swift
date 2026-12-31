@@ -138,6 +138,41 @@ final class WitlyMakeUITests: XCTestCase {
         }
     }
     
+    /// Beside the price a part of Make can be in sight while the end of the price isn't. Then a tap only puts the keyboard away. For an iPhone SE.
+    func testATapOnMakeOrdersNothingWhileThePriceIsCut() throws {
+        let app = open("make-scene", textSize: "UICTContentSizeCategoryL")
+        let scene = app.textFields["Meme scene"].firstMatch
+        XCTAssertTrue(scene.waitForExistence(timeout: 10))
+        scene.tap()
+        try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        Thread.sleep(forTimeInterval: 1.5)
+        let make = app.buttons["Make"].firstMatch
+        let price = app.buttons["witly-make-price"].firstMatch
+        let top = keyboardTop(app)
+        // So far that some of Make is in sight, but not the end of the price.
+        func isCut() -> Bool {
+            make.frame.minY + 14 < top && price.frame.maxY > top + 4
+        }
+        for _ in 0..<20 where !isCut() {
+            let goesDown = make.frame.minY + 14 >= top
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: top - 80))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: goesDown ? -22 : 22)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        try XCTSkipUnless(isCut() && app.keyboards.firstMatch.exists, "There is room for the price on this iPhone. Run it on an iPhone SE.")
+        attach(app, "Make-Cut-Before")
+        
+        // What it says when an order fails, as every one does on this made-up data.
+        let answer = app.descendants(matching: .any)["witly-make-problem"].firstMatch
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: make.frame.midX, dy: make.frame.minY + 8)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard goes.")
+        XCTAssertFalse(answer.waitForExistence(timeout: 2), "Nothing is ordered.")
+        XCTAssertTrue(price.isHittable)
+        attach(app, "Make-Cut-After")
+        
+        make.tap()
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), "The next tap orders.")
+    }
+    
     // MARK: - Helpers
     
     private func checkPrice(_ app: XCUIApplication, _ place: String, line: UInt = #line) {

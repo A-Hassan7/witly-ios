@@ -27,6 +27,12 @@ final class WitlyFormNote {
     @ObservationIgnored fileprivate var frame: CGRect?
     /// Known once a field of the form had the keyboard.
     @ObservationIgnored fileprivate weak var form: UIScrollView?
+    
+    /// Whether the keyboard hides a part of it now.
+    var isCut: Bool {
+        guard let frame, let form else { return false }
+        return form.witlyCuts(frame)
+    }
 }
 
 /// A form with a text field that can grow, which stays above the keyboard with `witlyKeepsAboveKeyboard`. With a `witlyFormNote` its content
@@ -173,7 +179,7 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
                 }
             }
             .onChange(of: note?.changes) {
-                if let note, let noteFrame = note.frame, note.form?.witlyCuts(noteFrame) == true {
+                if note?.isCut == true {
                     scroll()
                 }
             }
