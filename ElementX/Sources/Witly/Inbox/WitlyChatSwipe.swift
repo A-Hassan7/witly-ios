@@ -17,7 +17,7 @@ final class WitlyChatSwipe {
     static let enough: CGFloat = 38
     static let readWidth: CGFloat = 77
     /// How long a finger rests on a chat for its menu.
-    static let holdTime: Duration = .milliseconds(480)
+    static let holdTime: Duration = .milliseconds(450)
     
     private(set) var roomID: String?
     /// How much of the row's end the buttons take.
@@ -194,7 +194,10 @@ struct WitlySwipeableChatRow: View {
     let room: HomeScreenRoom
     let context: HomeScreenViewModel.Context
     let swipe: WitlyChatSwipe
+    /// Knows where the row is once it is held.
+    let places: WitlyMenuPlaces
     let onAction: (WitlyChatAction) -> Void
+    /// Also asked for by VoiceOver.
     let onHold: () -> Void
     
     @State private var height: CGFloat?
@@ -222,6 +225,7 @@ struct WitlySwipeableChatRow: View {
             // With less room for the text the row would change its height, and with it the list.
             .frame(height: isActive ? height : nil)
             .accessibilityActions {
+                Button(UntranslatedL10n.screenWitlyInboxChatActions, action: onHold)
                 ForEach(WitlyChatAction.all(for: room, canReport: context.viewState.reportRoomEnabled), id: \.self) { action in
                     Button(action.title) { onAction(action) }
                 }
@@ -245,6 +249,7 @@ struct WitlySwipeableChatRow: View {
                     height = newHeight
                 }
             }
+            .background { WitlyMenuPlace(id: room.id, places: places) }
             .contentShape(.rect)
             .gesture(WitlyChatPan(isRightToLeft: layoutDirection == .rightToLeft,
                                   onDown: { swipe.fingerCameDown(room.id) },

@@ -52,6 +52,7 @@ struct VoiceMessageButton: View {
                 .overlay {
                     Circle().stroke(.compound.borderInteractiveSecondary)
                 }
+                .witlyTapArea(trailing: 4) // WITLY SEAM (tap area): up to the middle of the gap beside it.
         }
         .animation(nil, value: state)
         .buttonStyle(VoiceMessageButtonStyle(color: iconColor))

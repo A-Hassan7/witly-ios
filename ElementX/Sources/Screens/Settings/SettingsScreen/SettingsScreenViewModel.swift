@@ -32,7 +32,7 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         
         super.init(initialViewState: .init(deviceID: userSession.clientProxy.deviceID,
                                            userProfile: userSession.clientProxy.userProfilePublisher.value,
-                                           showLinkNewDeviceButton: userSettings.app.linkNewDeviceEnabled,
+                                           showLinkNewDeviceButton: false, // WITLY SEAM (no device linking)
                                            isMultiAccountEnabled: userSettings.app.multiAccountEnabled,
                                            multiAccountUserSessionLimit: userSettings.app.multiAccountUserSessionLimit,
                                            showAccountDeactivation: userSession.clientProxy.canDeactivateAccount,
@@ -45,10 +45,6 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         
         userSettings.app.developerOptionsEnabledPublisher
             .weakAssign(to: \.state.showDeveloperOptions, on: self)
-            .store(in: &cancellables)
-        
-        userSettings.app.linkNewDeviceEnabledPublisher
-            .weakAssign(to: \.state.showLinkNewDeviceButton, on: self)
             .store(in: &cancellables)
         
         userSettings.app.multiAccountEnabledPublisher

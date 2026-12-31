@@ -77,7 +77,7 @@ private struct WitlyAskThumbnailView: View {
     @Environment(\.openURL) private var openURL
     
     var body: some View {
-        Button { openURL(image.url) } label: {
+        WitlySteadyButton { openURL(image.url) } label: {
             Color.compound.bgCanvasDefault
                 .frame(width: 84, height: 84)
                 .overlay {

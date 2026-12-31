@@ -92,6 +92,7 @@ struct RoomScreen: View {
                 .animation(.elementDefault, value: markAsReadSource)
             }
             .background { WitlyChatWallpaper() } // WITLY SEAM (chat look): on the page, and behind what stands above the composer.
+            .background { WitlyChatPageView(place: witlySuggestionsViewModel.connection.place) } // WITLY SEAM (chat-signal)
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .topBanners([
                 TopBannerLayer(verticalBanners: [
@@ -119,8 +120,7 @@ struct RoomScreen: View {
                     }
                 }
             }
-            // WITLY SEAM (assistant): below the banners, which are overlays as well.
-            .overlay(alignment: .top) { WitlyBackToAnswerContainer(viewModel: witlySuggestionsViewModel) }
+            .witlyTopOfChat(witlySuggestionsViewModel) // WITLY SEAM (assistant): below the banners, which are overlays as well.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     RoomScreenFooterView(details: context.viewState.footerDetails,
@@ -387,6 +387,7 @@ struct RoomScreen: View {
                 } label: {
                     CompoundIcon(\.threads)
                 }
+                .accessibilityLabel(L10n.commonThreads) // WITLY SEAM (icon names)
             }
         }
         

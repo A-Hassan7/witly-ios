@@ -28,6 +28,7 @@ final class WitlySlowDragUITests: XCTestCase {
         var opener: String?
         var size = Size.usual
         var distances: [CGFloat] = [40, -40]
+        var isSideways = false
     }
     
     // MARK: - Requests and invitations
@@ -76,6 +77,21 @@ final class WitlySlowDragUITests: XCTestCase {
         XCTAssertTrue(button.isHittable)
         button.tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 5))
+    }
+    
+    // MARK: - Turn Witly off
+    
+    /// On made-up data, where nothing is deleted.
+    func testTurnWitlyOff() {
+        let sheet = Sheet(screen: "in-chat-turn-off", title: "Turn Witly off in this chat?")
+        checkSlowDrag(sheet, from: "Turn off and delete")
+        checkSlowDrag(sheet, from: "Keep Witly on")
+    }
+    
+    func testTurnWitlyOffTap() {
+        let sheet = Sheet(screen: "in-chat-turn-off", title: "Turn Witly off in this chat?")
+        checkTap(sheet, on: "Keep Witly on")
+        checkTap(sheet, on: "Turn off and delete")
     }
     
     // MARK: - A message
@@ -142,10 +158,18 @@ final class WitlySlowDragUITests: XCTestCase {
     // MARK: - Other small sheets
     
     func testMenuOfAChat() {
-        let sheet = Sheet(screen: "chat-menu", title: "Chat info")
-        checkSlowDrag(sheet, from: "Chat info")
-        checkSlowDrag(sheet, from: "Cancel")
-        checkTap(sheet, on: "Chat info")
+        let menu = Sheet(screen: "chat-menu", title: "Photos and files", environment: ["WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"])
+        checkSlowDrag(menu, from: "Chat info")
+        checkSlowDrag(menu, from: "Photos and files")
+        checkTap(menu, on: "Chat info")
+    }
+    
+    /// It is no sheet, and stands above the message field.
+    func testMenuOfAHeldMascot() {
+        let menu = Sheet(screen: "chat-moods", title: "Witly in this chat", environment: ["WITLY_MOOD": "held", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"])
+        checkSlowDrag(menu, from: "Witly in this chat")
+        checkSlowDrag(menu, from: "Ask Witly")
+        checkTap(menu, on: "Ask Witly")
     }
     
     /// These ask for ideas, which cost credits.
@@ -177,16 +201,41 @@ final class WitlySlowDragUITests: XCTestCase {
     
     /// A line is so high that the finger is still over it, and nothing scrolls yet.
     func testHeldChatWithTheLargestTextThatDoesNotScroll() {
-        let menu = Sheet(screen: "inbox_held", title: "Mute and favourite only change Witly.", size: .largest, distances: [34, -34, 60, -60])
+        let menu = Sheet(screen: "inbox_held", title: "Chat info", size: .largest, distances: [34, -34, 60, -60])
         checkSlowDrag(menu, from: "Mute")
         checkTap(menu, on: "Mute")
     }
     
     func testHeldChatAtTheUsualSize() {
-        let menu = Sheet(screen: "inbox_held", title: "Mute and favourite only change Witly.", distances: [20, -20])
+        let menu = Sheet(screen: "inbox_held", title: "Chat info", distances: [20, -20])
         checkSlowDrag(menu, from: "Mute")
-        checkSlowDrag(menu, from: "Cancel")
-        checkTap(menu, on: "Cancel")
+        checkSlowDrag(menu, from: "Mark as read")
+        checkTap(menu, on: "Mark as read")
+    }
+    
+    // MARK: - The pill about what is being made
+    
+    func testMakingPill() {
+        checkPill("creation-making", says: "Making your picture, open in Make")
+    }
+    
+    func testReadyPicture() {
+        checkPill("creation-ready", says: "Meme ready, open in Make")
+    }
+    
+    /// This one goes to Make.
+    func testTryAgain() {
+        checkPill("creation-not-made", says: "Nothing was made, try again in Make")
+    }
+    
+    /// It is 44 high, and a finger that goes up by more than 32 puts it away.
+    private func checkPill(_ screen: String, says title: String) {
+        var pill = Sheet(screen: screen, title: title, environment: ["WITLY_CREATIONS": "1", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1"],
+                         distances: [18, -18])
+        checkSlowDrag(pill, from: title)
+        // The narrowest of them is as wide as it is high.
+        pill.isSideways = true
+        checkSlowDrag(pill, from: title)
     }
     
     // MARK: - Helpers
@@ -210,7 +259,7 @@ final class WitlySlowDragUITests: XCTestCase {
                 return
             }
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(sheet.isSideways ? .init(dx: distance, dy: 0) : .init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
                         thenHoldForDuration: 0)
             // What it does can come a moment after the sheet has gone.
             Thread.sleep(forTimeInterval: 1.5)

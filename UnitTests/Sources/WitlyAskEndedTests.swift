@@ -42,7 +42,7 @@ struct WitlyAskEndedTests {
     func aConversationWithNothingLeftOffersNoQuestions() {
         let assistant = makeAssistant()
         let conversation = assistant.conversation(for: .inbox)
-        let page = WitlyAskPage(conversation: conversation, assistant: assistant, mediaProvider: nil)
+        let page = WitlyAskPage(conversation: conversation, assistant: assistant)
         #expect(!page.chips.isEmpty)
         conversation.open(id: "3", roomID: nil, saved: .init(entries: [], isEnded: true))
         #expect(page.chips.isEmpty)
@@ -85,6 +85,24 @@ struct WitlyAskEndedTests {
         try await waitUntil { !conversation.isAnswering }
         #expect(service.asked == 2)
         #expect(service.lastHistory.isEmpty)
+    }
+    
+    @Test("Back in the tab leads to the start page, where the words wait as after \"New question\"")
+    func backFromAnEndedConversationTakesTheWordsAlong() async throws {
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .inbox)
+        let page = WitlyAskPage(conversation: conversation, assistant: assistant)
+        service.error = .ended
+        conversation.ask(question)
+        conversation.text = "And Priya?"
+        try await waitUntil { !conversation.isAnswering }
+        #expect(page.showsBack)
+        
+        page.goBack()
+        #expect(!conversation.isEnded)
+        #expect(conversation.isEmpty)
+        #expect(!page.showsBack)
+        #expect(conversation.text == "\(question)\nAnd Priya?")
     }
     
     @Test

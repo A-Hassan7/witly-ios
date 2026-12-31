@@ -19,6 +19,7 @@ struct WitlySuggestionsBarContainer: View {
         VStack(spacing: 0) {
             if let ideaCard = viewModel.ideaCard {
                 WitlyIdeaCardArea(viewModel: viewModel, card: ideaCard)
+                WitlyMascotCard(viewModel: viewModel, card: ideaCard)
             } else if viewModel.isOff {
                 WitlyOffNote()
             } else {
@@ -34,10 +35,18 @@ struct WitlySuggestionsBarContainer: View {
             WitlyPanelView(viewModel: viewModel)
         }
         .sheet(isPresented: $viewModel.isMascotMenuPresented, onDismiss: viewModel.mascotMenuClosed) {
-            WitlyMascotMenu(hasIdea: viewModel.mascotMenuIdea != nil, hasPopular: viewModel.assistant.popular.isAvailable, onChoose: viewModel.choose)
+            WitlyMascotMenu(hasIdea: viewModel.mascotMenuIdea != nil, hasPopular: viewModel.assistant.popular.isAvailable,
+                            hasNoCredits: viewModel.assistant.credits.isUsedUp, onChoose: viewModel.choose)
+        }
+        .sheet(isPresented: $viewModel.isMakePresented) {
+            WitlyCreateScreen(assistant: viewModel.assistant, recipientName: viewModel.room.name, isInChat: true, onMade: { _ in },
+                              draft: .init(scope: .room(id: viewModel.roomID)))
         }
         .sheet(isPresented: $viewModel.isPopularPresented) {
             WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID)
+        }
+        .sheet(item: $viewModel.draftToMake) { draft in
+            WitlyMakeSheet(assistant: viewModel.assistant, draft: draft, isInChat: true) { _ in viewModel.ideaCard?.show(.makeAndSuggestions) }
         }
         .sheet(item: $viewModel.photoToMakeFrom) { photo in
             if photo.quote != nil {

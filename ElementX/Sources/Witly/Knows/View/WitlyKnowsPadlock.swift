@@ -111,6 +111,11 @@ struct WitlyKnowsPadlock: View {
 /// What covers a screen while the lock isn't open.
 struct WitlyKnowsLockCover: View {
     let pose: WitlyKnowsPadlock.Pose
+    /// Whether the iPhone's question was cancelled or failed, and is gone.
+    var canUnlock = false
+    var onUnlock: () -> Void = { }
+    /// For a sheet without a navigation bar.
+    var onClose: (() -> Void)?
     
     /// Where the room for the words starts in the window. Nil until it is known.
     @State private var edge: CGFloat?
@@ -131,6 +136,33 @@ struct WitlyKnowsLockCover: View {
     }
     
     var body: some View {
+        VStack(spacing: 0) {
+            // It scrolls only where large text needs more than there is.
+            ViewThatFits(in: .vertical) {
+                words
+                ScrollView { words }
+            }
+            .frame(maxHeight: .infinity)
+            WitlyKnowsUnlockButton(canUnlock: canUnlock, onUnlock: onUnlock)
+        }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .topLeading) {
+            if let onClose {
+                WitlyRoundButton(icon: \.close, accessibilityLabel: L10n.actionClose, action: onClose)
+                    .padding(16)
+            }
+        }
+        .padding(.leading, hiddenWidth)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { edge = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: listWidth)
+        // The colour covers everything, also what lies under the bars and, on an iPad, under the list of chats. The words stay clear of those.
+        .background {
+            (look.isNew ? WitlyTokens.paper : Color.compound.bgSubtleSecondaryLevel0)
+                .ignoresSafeArea()
+        }
+    }
+    
+    private var words: some View {
         VStack(spacing: look.isNew ? 16 : 8) {
             if look.isNew {
                 WitlyMascotView(.lock, size: 98, isAnimated: true)
@@ -150,23 +182,53 @@ struct WitlyKnowsLockCover: View {
             .accessibilityElement(children: .combine)
         }
         .padding(24)
-        .padding(.leading, hiddenWidth)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { edge = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: listWidth)
-        // The colour covers everything, also what lies under the list of chats on an iPad. The words stay clear of the list.
-        .background {
-            (look.isNew ? WitlyTokens.paper : Color.compound.bgSubtleSecondaryLevel0)
-                .ignoresSafeArea()
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// "Unlock" at the bottom of the cover. Until the user can be asked again there is only its room, so that nothing moves when it comes:
+/// a hidden button could still be reached.
+struct WitlyKnowsUnlockButton: View {
+    /// On an iPad it doesn't run across the whole page.
+    static let maxWidth: CGFloat = 400
+    
+    let canUnlock: Bool
+    let onUnlock: () -> Void
+    
+    @Environment(\.witlyKnowsLook) private var look
+    
+    var body: some View {
+        Group {
+            if !canUnlock {
+                room
+            } else if look.isNew {
+                WitlyMainButton(title: L10n.commonUnlock, action: onUnlock)
+                    .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.unlock)
+            } else {
+                WitlyPrimaryButton(title: L10n.commonUnlock, action: onUnlock)
+                    .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.unlock)
+            }
         }
-        .ignoresSafeArea(edges: .vertical)
+        .frame(maxWidth: Self.maxWidth)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+    }
+    
+    /// As high as the button with any text size: one line of its text, and what the button has around it.
+    private var room: some View {
+        Text(verbatim: " ")
+            .font(look.isNew ? WitlyTokens.Fonts.bodyStrong : .compound.bodyLGSemibold)
+            .padding(.vertical, look.isNew ? 9 : 8)
+            .frame(maxWidth: .infinity, minHeight: look.isNew ? 48 : 50)
+            .accessibilityHidden(true)
     }
 }
 
 struct WitlyKnowsPadlock_Previews: PreviewProvider, TestablePreview {
     static var previews: some View {
         WitlyKnowsLockCover(pose: .resting).previewDisplayName("Closed")
+        WitlyKnowsLockCover(pose: .resting, canUnlock: true).previewDisplayName("Asks again")
         WitlyKnowsLockCover(pose: .open).previewDisplayName("Open")
-        WitlyKnowsLockCover(pose: .resting).dynamicTypeSize(.accessibility3).previewDisplayName("Closed, large text")
+        WitlyKnowsLockCover(pose: .resting, canUnlock: true).dynamicTypeSize(.accessibility3).previewDisplayName("Closed, large text")
     }
 }

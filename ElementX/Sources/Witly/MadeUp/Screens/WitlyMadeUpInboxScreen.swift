@@ -78,6 +78,11 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         ""
     }
     
+    /// How far the list is scrolled.
+    var scrolledBy: CGFloat {
+        0
+    }
+    
     /// Answers what is done to a chat.
     var actionsProxy: ClientProxyMock {
         WitlyMadeUp.clientProxy
@@ -92,6 +97,7 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
                                      opensAppsMenu: opensAppsMenu, showsEndOfFilters: showsEndOfFilters, hasAllChats: hasAllChats,
                                      search: search, isOffline: isOffline, canReport: canReport, opened: opened, actionsProxy: actionsProxy,
                                      emptyInbox: .init(service: AGChatAPIClient(session: WitlySession())))
+                .background { WitlyMadeUpScroll(offset: scrolledBy) }
                 .frame(width: width))
     }
 }
@@ -329,6 +335,70 @@ final class WitlyMadeUpInboxManyChatsScreen: WitlyMadeUpInboxScreen {
     
     override var chats: [WitlyMadeUp.Chat] {
         WitlyMadeUp.manyChats(1000)
+    }
+}
+
+// MARK: - Scrolled
+
+/// Far enough for the slim bar.
+class WitlyMadeUpInboxScrolledScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_scrolled"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        WitlyMadeUp.manyChats(100)
+    }
+    
+    override var scrolledBy: CGFloat {
+        400
+    }
+}
+
+/// On the way to the slim bar.
+final class WitlyMadeUpInboxScrolledHalfwayScreen: WitlyMadeUpInboxScrolledScreen {
+    override class var name: String {
+        "inbox_scrolled_halfway"
+    }
+    
+    override var scrolledBy: CGFloat {
+        29
+    }
+}
+
+/// Two requests and an invitation wait.
+class WitlyMadeUpInboxScrolledRequestsScreen: WitlyMadeUpInboxScrolledScreen {
+    override class var name: String {
+        "inbox_scrolled_requests"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waiting
+    }
+}
+
+final class WitlyMadeUpInboxScrolledOfflineScreen: WitlyMadeUpInboxScrolledRequestsScreen {
+    override class var name: String {
+        "inbox_scrolled_offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+/// With a longer title on the narrowest iPhone.
+final class WitlyMadeUpInboxScrolledAppScreen: WitlyMadeUpInboxScrolledRequestsScreen {
+    override class var name: String {
+        "inbox_scrolled_app"
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(app: .instagram)
+    }
+    
+    override var width: CGFloat? {
+        320
     }
 }
 
@@ -665,6 +735,7 @@ final class WitlyMadeUpInboxSwipedReadScreen: WitlyMadeUpInboxSwipedScreen {
     }
 }
 
+/// A chat from Instagram, which can't be removed from Chats.
 class WitlyMadeUpInboxHeldScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_held"
@@ -683,6 +754,28 @@ final class WitlyMadeUpInboxHeldMutedScreen: WitlyMadeUpInboxHeldScreen {
     
     override var opened: WitlyInboxOpened? {
         .init(part: .menu, name: "Flat 4 (no drama)")
+    }
+}
+
+/// A chat from WhatsApp, at the top.
+final class WitlyMadeUpInboxHeldWhatsAppScreen: WitlyMadeUpInboxHeldScreen {
+    override class var name: String {
+        "inbox_held_whatsapp"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .menu, name: "Priya")
+    }
+}
+
+/// The last chat, whose menu has no room below it.
+final class WitlyMadeUpInboxHeldLastScreen: WitlyMadeUpInboxHeldScreen {
+    override class var name: String {
+        "inbox_held_last"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .menu, name: "Leila")
     }
 }
 
@@ -712,7 +805,47 @@ final class WitlyMadeUpInboxNoHitsScreen: WitlyMadeUpInboxScreen {
     }
     
     override var search: String {
-        "karoke"
+        "Karaoke"
+    }
+}
+
+/// Many were found and the list is scrolled: the field and "Ask Witly instead" stay.
+final class WitlyMadeUpInboxScrolledSearchScreen: WitlyMadeUpInboxScrolledScreen {
+    override class var name: String {
+        "inbox_scrolled_search"
+    }
+    
+    override var search: String {
+        "a"
+    }
+}
+
+/// Scrolls the list once it is there, and only once.
+private struct WitlyMadeUpScroll: UIViewRepresentable {
+    let offset: CGFloat
+    
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        guard offset > 0 else { return view }
+        Task { [weak view, offset] in
+            for _ in 0..<100 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let window = view?.window, let list = Self.list(in: window, longerThan: offset) else { continue }
+                list.setContentOffset(.init(x: 0, y: offset - list.adjustedContentInset.top), animated: false)
+                return
+            }
+        }
+        return view
+    }
+    
+    func updateUIView(_ view: UIView, context: Context) { }
+    
+    private static func list(in view: UIView, longerThan offset: CGFloat) -> UIScrollView? {
+        if let list = view as? UIScrollView, list.bounds.height > 300, list.contentSize.height > list.bounds.height + offset {
+            return list
+        }
+        return view.subviews.lazy.compactMap { Self.list(in: $0, longerThan: offset) }.first
     }
 }
 

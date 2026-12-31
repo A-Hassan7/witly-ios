@@ -9,17 +9,7 @@ import XCTest
 /// From the page for popular ones: `WitlyPopularUITests`.
 @MainActor
 final class WitlySendAtOnceUITests: XCTestCase {
-    func testTheCardInTheChat() {
-        let app = open("creation-ready")
-        let send = app.buttons["witly-creation-card-send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 20))
-        send.doubleTap()
-        Self.assertIsSentOnce(in: app)
-        XCTAssertTrue(send.waitForNonExistence(timeout: 5), "The card goes once it is sent.")
-        attach(app, "Sent-From-Card")
-    }
-    
-    func testTheSheetOfTheCard() {
+    func testTheSheetInTheChat() {
         let app = open("creation-ready")
         openSheet(app)
         let send = app.buttons["witly-creation-send"]
@@ -62,8 +52,9 @@ final class WitlySendAtOnceUITests: XCTestCase {
     
     func testOneThatFailsStandsInTheChat() {
         let app = open("creation-ready", setting: ["WITLY_SEND": "failed"])
-        let send = app.buttons["witly-creation-card-send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        openSheet(app)
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.tap()
         Self.assertIsSentOnce(in: app)
         let isNotSent = NSPredicate(format: "label CONTAINS 'Not sent'")
@@ -121,9 +112,9 @@ final class WitlySendAtOnceUITests: XCTestCase {
     }
     
     private func openSheet(_ app: XCUIApplication) {
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'ready'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
-        card.tap()
+        let picture = app.buttons["witly-making-picture"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 20))
+        picture.tap()
     }
     
     private func open(_ screen: String, setting: [String: String] = [:]) -> XCUIApplication {

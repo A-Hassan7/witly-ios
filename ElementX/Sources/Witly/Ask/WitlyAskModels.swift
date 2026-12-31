@@ -97,6 +97,17 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
         sources.isEmpty && !isFromWeb && found && create == nil
     }
     
+    /// The line on the new page. It has one under an answer that used the web too, and tells whether messages are behind that as well.
+    var outsideNote: String? {
+        if isFromWeb, !sources.isEmpty {
+            UntranslatedL10n.screenWitlyAskNotAllFromChats
+        } else if isFromWeb || showsNotFromChatsNote {
+            UntranslatedL10n.screenWitlyAskNotFromChats
+        } else {
+            nil
+        }
+    }
+    
     /// Whether the text has numbers that point to its sources.
     var hasSourceNumbers: Bool {
         text.matches(of: #/\[(\d+)\]/#).contains { match in
@@ -257,4 +268,6 @@ struct WitlyAskSourcePreview: Equatable {
     var platform = WitlyPlatformIdentity.unknown
     let date: Date
     let text: String
+    /// Only who wrote it, for a page that is about one chat.
+    var sender: String?
 }

@@ -21,7 +21,7 @@ final nonisolated class RoomMemberProxy: RoomMemberProxyProtocol {
     }
     
     var displayName: String? {
-        member.displayName
+        WitlyPersonName.modelName(member.displayName, of: userID) // WITLY SEAM (person names)
     }
     
     var disambiguatedDisplayName: String? {
@@ -29,7 +29,8 @@ final nonisolated class RoomMemberProxy: RoomMemberProxyProtocol {
             return nil
         }
         
-        return member.isNameAmbiguous ? "\(displayName) (\(userID))" : displayName
+        // WITLY SEAM (person names): no ID beside the name of somebody from another app.
+        return member.isNameAmbiguous && !WitlyBridgeIdentity.isFromAnotherApp(userID: userID) ? "\(displayName) (\(userID))" : displayName
     }
     
     var avatarURL: URL? {

@@ -130,7 +130,7 @@ final class WitlyAskConversation {
     /// Sends what is in the field. With a photo it can only be about making something, so the tool opens right away.
     func send() {
         let question = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQuestionLength))
-        guard !isAnswering, !question.isEmpty || photo != nil else { return }
+        guard !isAnswering, !isSecondTap, !question.isEmpty || photo != nil else { return }
         
         if let photo {
             entries.append(.init(content: .question(question, photo: photo)))
@@ -141,6 +141,19 @@ final class WitlyAskConversation {
             ask(question)
         }
         text = ""
+    }
+    
+    /// Right after "Ask Witly instead" a tap can still be the second of a double tap on that. Send, or a question to start with, may
+    /// stand in the same place, and both cost credits.
+    func openedFromSearch(now: Date = .now) {
+        searchOpened = now
+    }
+    
+    private static let secondTap: TimeInterval = 1
+    @ObservationIgnored private var searchOpened: Date?
+    
+    private var isSecondTap: Bool {
+        searchOpened.map { (0..<Self.secondTap).contains(Date.now.timeIntervalSince($0)) } ?? false
     }
     
     /// Puts words from elsewhere into the field. The user's own draft can be brought back.
@@ -168,7 +181,7 @@ final class WitlyAskConversation {
     }
     
     func ask(_ question: String) {
-        guard !isAnswering, !isEnded else { return }
+        guard !isAnswering, !isSecondTap, !isEnded else { return }
         let history = Self.history(from: entries)
         entries.append(.init(content: .question(question, photo: nil)))
         start(question, history: history)
@@ -176,7 +189,7 @@ final class WitlyAskConversation {
     
     /// Asks the question before this entry again.
     func tryAgain(_ id: Entry.ID) {
-        guard !isAnswering, !isEnded, let index = entries.firstIndex(where: { $0.id == id }), index > 0,
+        guard !isAnswering, !isSecondTap, !isEnded, let index = entries.firstIndex(where: { $0.id == id }), index > 0,
               case let .question(question, _) = entries[index - 1].content else { return }
         if case .problem(.undecided) = entries[index].content, let asked = kept.question(in: self.id), asked.question == question {
             // It may have been answered and charged, so it isn't asked anew.
@@ -227,7 +240,14 @@ final class WitlyAskConversation {
         isDeleted = false
     }
     
-    /// The same without going on for an answer that is still to come.
+    /// Closes the conversation, such as for the start page. What is typed stays, as it isn't part of it yet.
+    func leave() {
+        let draft = text
+        startOver()
+        text = draft
+    }
+    
+    /// The same as `startOver()` without going on for an answer that is still to come.
     func forget() {
         task?.cancel()
         task = nil
@@ -287,9 +307,10 @@ final class WitlyAskConversation {
         areaPrompt = nil
     }
     
-    /// Goes on with a past conversation, and with waiting for its answer. The one that was here stays in the history.
+    /// Goes on with a past conversation, and with waiting for its answer. The one that was here stays in the history, and what is
+    /// typed in the field.
     func open(id: String, roomID: String?, saved: WitlyAskSavedConversation) {
-        startOver()
+        leave()
         self.id = id
         self.roomID = roomID
         entries = Self.entries(from: saved.entries, scope: creationScope)
@@ -640,6 +661,14 @@ extension WitlyAskConversation {
 }
 
 extension WitlyAskConversation.Entry {
+    var isQuestion: Bool {
+        if case .question = content {
+            true
+        } else {
+            false
+        }
+    }
+    
     var creationID: WitlyCreation.ID? {
         if case let .creation(id, _, _) = content {
             id

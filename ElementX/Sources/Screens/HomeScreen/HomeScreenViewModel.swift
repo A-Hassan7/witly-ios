@@ -404,7 +404,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .map { rooms, isEnabled, spaceFilter -> Bool? in
                 guard isEnabled else { return nil }
                 return rooms
-                    .filter { $0.joinRequestType?.isInvite == true }
+                    .filter { $0.joinRequestType?.isInvite == true && $0.isWitlyCustomerVisible } // WITLY SEAM (service-rooms): the list hides the others.
                     .contains { spaceFilter?.descendants.contains($0.id) ?? true }
             }
             .removeDuplicates()

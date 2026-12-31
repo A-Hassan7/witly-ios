@@ -36,9 +36,30 @@ nonisolated enum WitlyBridgeIdentity {
         return WitlyPlatformIdentity.selectable.contains { $0.isBotLocalpart(String(localpart)) }
     }
     
+    /// The app that a person or a bridge's bot is from, `unknown` if the ID doesn't say.
+    static func platform(ofBridge userID: String) -> WitlyPlatformIdentity {
+        guard let localpart = localpart(of: userID) else { return .unknown }
+        return WitlyPlatformIdentity.selectable.first { $0.isBotLocalpart(String(localpart)) } ?? platform(ofGhost: userID)
+    }
+    
+    /// Only a bot on the user's own server is one of theirs. Anybody can take such a name on another server.
+    static func isOwnBridgeBot(_ userID: String, ownUserID: String) -> Bool {
+        isOnOwnServer(userID, ownUserID: ownUserID) && isBridgeBot(userID: userID)
+    }
+    
+    static func isOnOwnServer(_ userID: String, ownUserID: String) -> Bool {
+        guard let server = WitlyPlatformIdentity.server(of: ownUserID) else { return false }
+        return WitlyPlatformIdentity.server(of: userID) == server
+    }
+    
     /// True if `userID` is any recognised bridge-owned identity (ghost or bot).
     static func isBridgeIdentity(userID: String) -> Bool {
         isBridgeGhost(userID: userID) || isBridgeBot(userID: userID)
+    }
+    
+    /// True for everybody whose name comes from a bridge. Also for Messenger, which isn't in the lists above until it is switched on.
+    static func isFromAnotherApp(userID: String) -> Bool {
+        isBridgeIdentity(userID: userID) || hasPlaceholderName(userID)
     }
     
     /// True if any of `memberIDs` (a room's member list) is a recognised bridge identity — i.e.
@@ -58,9 +79,14 @@ nonisolated enum WitlyBridgeIdentity {
     /// The name, or nil if the bridge made it up. Somebody on Matrix may call themselves so, and then it is their name, as it is that
     /// of a chat whose own ID is given.
     static func knownName(_ name: String?, of userID: String) -> String? {
-        guard name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName, let localpart = localpart(of: userID),
-              placeholderLocalpartPrefixes.contains(where: { localpart.hasPrefix($0) }) else { return name }
+        guard name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName, hasPlaceholderName(userID) else { return name }
         return nil
+    }
+    
+    /// True if the person's bridge has a name for people without one.
+    private static func hasPlaceholderName(_ userID: String) -> Bool {
+        guard let localpart = localpart(of: userID) else { return false }
+        return placeholderLocalpartPrefixes.contains { localpart.hasPrefix($0) }
     }
     
     private static func localpart(of userID: String) -> Substring? {

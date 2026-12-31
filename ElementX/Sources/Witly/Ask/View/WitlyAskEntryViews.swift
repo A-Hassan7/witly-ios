@@ -227,9 +227,10 @@ struct WitlyAskAnswerView: View {
     private static let sourceScheme = "witly-source"
     
     /// The text with each `[1]` that has a source as a tappable ①.
-    static func attributedText(for answer: WitlyAskAnswer) -> AttributedString {
+    /// - Parameter part: only this part of it.
+    static func attributedText(for answer: WitlyAskAnswer, part: String? = nil) -> AttributedString {
         var result = AttributedString()
-        var rest = answer.text[...]
+        var rest = (part ?? answer.text)[...]
         while let match = rest.firstMatch(of: #/\[(\d+)\]/#) {
             result += AttributedString(rest[..<match.range.lowerBound])
             if let number = Int(match.1), answer.sources.contains(where: { $0.number == number }) {
@@ -401,6 +402,7 @@ struct WitlyBackToAnswerButton: View {
             .frame(minHeight: 42)
             .background(WitlyBrand.colorScheme.accent, in: Capsule())
             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .witlyTapArea()
         }
         .buttonStyle(.plain)
     }

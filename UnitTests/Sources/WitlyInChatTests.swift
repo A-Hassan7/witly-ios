@@ -344,8 +344,8 @@ struct WitlyInChatTests {
     
     @Test
     func nobodyAsksAboutAChatThatWitlyDoesNotRead() {
-        #expect(WitlyChatMenuItem.items(isOff: false) == [.info, .witly, .media, .ask])
-        #expect(WitlyChatMenuItem.items(isOff: true) == [.info, .witly, .media])
+        #expect(WitlyChatMenuItem.items(isOff: false) == [.info, .media, .witly, .ask])
+        #expect(WitlyChatMenuItem.items(isOff: true) == [.info, .media, .witly])
     }
     
     @Test
