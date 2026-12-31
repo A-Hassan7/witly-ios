@@ -69,11 +69,11 @@ final class WitlyChatConnection: ObservableObject {
     /// What the line under the name says.
     @Published private(set) var shown: WitlyConnectionTrouble?
     /// Where the name is.
-    let place = WitlyChatPlace()
+    let place: WitlyInboxPlace
     
     private let places: WitlyInboxesOnScreen
     private let pause: Duration
-    private let announce: (String) -> Void
+    private let announce: @MainActor (String) -> Void
     /// What is true now, which the line may only say after a moment.
     private var latest: WitlyConnectionTrouble?
     private var waiting: Task<Void, Never>?
@@ -81,8 +81,10 @@ final class WitlyChatConnection: ObservableObject {
     /// The line said that the signal or the server is gone, and VoiceOver hasn't been told the end of it.
     private var hasSaidOutage = false
     
-    /// - Parameter pause: how long something has to last before the line says it, where saying it at once would only flicker.
-    init(places: WitlyInboxesOnScreen = WitlyNoSignal.chats, pause: Duration = .seconds(1), announce: @escaping (String) -> Void = WitlyChatConnection.announce) {
+    /// - Parameter pause: how long the line keeps what it said about an outage that is over, before it says what is still wrong.
+    init(place: WitlyInboxPlace = .init(noticesPages: true), places: WitlyInboxesOnScreen = WitlyNoSignal.chats, pause: Duration = .seconds(1),
+         announce: @escaping @MainActor (String) -> Void = WitlyChatConnection.announce) {
+        self.place = place
         self.places = places
         self.pause = pause
         self.announce = announce
@@ -106,15 +108,21 @@ final class WitlyChatConnection: ObservableObject {
         places.isOffline = new != nil
         guard new != latest else { return }
         latest = new
-        waiting?.cancel()
-        waiting = nil
         
-        // Right after the iPhone is back, the server still counts as unreachable for a moment. What stood there stays until then.
-        guard new == .syncing || new == .serverUnreachable && shown == .noSignal else { return show(new) }
+        // Right after the iPhone is back, the server still counts as unreachable for a moment, and chats as being caught up on. What
+        // stood there stays until then. At any other time the SDK itself waits a second before it says that it catches up.
+        guard let new, new != .noSignal, let shown, shown.isOutage, new != shown else {
+            waiting?.cancel()
+            waiting = nil
+            return show(new)
+        }
+        // One second in all, whatever is still wrong in it.
+        guard waiting == nil else { return }
         waiting = Task { [weak self, pause] in
             try? await Task.sleep(for: pause)
-            guard !Task.isCancelled else { return }
-            self?.show(new)
+            guard !Task.isCancelled, let self else { return }
+            waiting = nil
+            show(latest)
         }
     }
     
@@ -153,34 +161,10 @@ extension WitlyRoomSuggestionsViewModel {
 
 // MARK: - Where the name is
 
-/// Where the name of an open chat is in the window. While it can be seen, the chat says itself what is wrong with the connection.
-final class WitlyChatPlace: WitlyInboxPlace {
-    override var isSeen: Bool {
-        super.isSeen && !isUnderPage
-    }
-    
-    /// A sheet or a full page lies over the name. A sheet of half the height leaves it free.
-    private var isUnderPage: Bool {
-        guard let view, let window = view.window else { return false }
-        let name = view.convert(view.bounds, to: window)
-        var next = window.rootViewController?.presentedViewController
-        while let page = next {
-            // Not a menu or a question, which are presented too.
-            let isPage = page.presentationController is UISheetPresentationController || [.fullScreen, .overFullScreen].contains(page.modalPresentationStyle)
-            if isPage, !page.isBeingDismissed, let pageView = page.viewIfLoaded, pageView.window === window,
-               pageView.convert(pageView.bounds, to: window).contains(CGPoint(x: name.midX, y: name.midY)) {
-                return true
-            }
-            next = page.presentedViewController
-        }
-        return false
-    }
-}
-
 /// Goes behind the name in the top bar, and is as large. It counts for as long as it is in a window: SwiftUI's `onAppear` and
 /// `onDisappear` can't be relied on in a bar.
 struct WitlyChatPlaceView: UIViewRepresentable {
-    let place: WitlyChatPlace
+    let place: WitlyInboxPlace
     
     func makeUIView(context: Context) -> PlaceView {
         PlaceView(place: place)
@@ -192,7 +176,7 @@ struct WitlyChatPlaceView: UIViewRepresentable {
     }
     
     final class PlaceView: UIView {
-        var place: WitlyChatPlace {
+        var place: WitlyInboxPlace {
             didSet {
                 guard place !== oldValue else { return }
                 if oldValue.view === self {
@@ -205,7 +189,7 @@ struct WitlyChatPlaceView: UIViewRepresentable {
         private let id = UUID()
         private let places: WitlyInboxesOnScreen
         
-        init(place: WitlyChatPlace, places: WitlyInboxesOnScreen = WitlyNoSignal.chats) {
+        init(place: WitlyInboxPlace, places: WitlyInboxesOnScreen = WitlyNoSignal.chats) {
             self.place = place
             self.places = places
             super.init(frame: .zero)

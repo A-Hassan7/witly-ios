@@ -88,7 +88,7 @@ import SwiftUI
     enum OverlayPresentationMode { case fullScreen, minimized }
     fileprivate var overlayPresentationMode: OverlayPresentationMode = .minimized
     
-    fileprivate var isOverlayFullScreen: Bool {
+    var isOverlayFullScreen: Bool { // WITLY SEAM (chat-signal): not `fileprivate`.
         overlayModule?.coordinator != nil && overlayPresentationMode == .fullScreen
     }
     

@@ -60,6 +60,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
     private var witlyYouSubscription: AnyCancellable? // WITLY SEAM (tabs)
     private let witlyLogoutRun = WitlyLogoutRun() // WITLY SEAM (logout-run)
+    private let witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> // WITLY SEAM (chat-signal)
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
@@ -179,7 +180,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
          appLockService: AppLockServiceProtocol,
          flowParameters: CommonFlowParameters,
          witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil, // WITLY SEAM (account-deletion)
+         witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> = WitlyNoSignal.said, // WITLY SEAM (chat-signal)
          witlyShowsBar: Bool = WitlyRedesign.showsBar) { // WITLY SEAM (tabs)
+        self.witlySaidByPages = witlySaidByPages // WITLY SEAM (chat-signal)
         self.navigationRootCoordinator = navigationRootCoordinator
         self.appLockService = appLockService
         self.flowParameters = flowParameters
@@ -464,12 +467,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
-        WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator) // WITLY SEAM (no-signal)
+        WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator, under: navigationRootCoordinator) // WITLY SEAM (no-signal, chat-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
                            witlyIsDeletingAccountSubject.removeDuplicates(), // WITLY SEAM (account-deletion)
-                           WitlyNoSignal.said) // WITLY SEAM (no-signal)
+                           witlySaidByPages) // WITLY SEAM (no-signal)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlySaid in
                 MXLog.info("Homeserver reachability: \(homeserverReachability)")
@@ -545,7 +548,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         userSession.clientProxy.loadingStatePublisher
             .dropFirst()
             .removeDuplicates()
-            .combineLatest(WitlyNoSignal.chats.isShown.removeDuplicates()) // WITLY SEAM (chat-signal)
+            .combineLatest(witlySaidByPages.map { $0 == .everything }.removeDuplicates()) // WITLY SEAM (chat-signal)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state, witlyChatSaysSo in
                 guard let self else { return }

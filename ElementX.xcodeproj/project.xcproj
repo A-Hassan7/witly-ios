@@ -5060,6 +5060,7 @@
             { "path": "WitlyChatOpenedTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyChatSignalTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyChatSwipeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyConnectionMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationChatTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationDeliveryTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationHandlerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
