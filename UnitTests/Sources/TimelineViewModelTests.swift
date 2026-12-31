@@ -10,7 +10,9 @@ import Combine
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
+import SwiftUI
 import Testing
+import UIKit
 
 @MainActor
 final class TimelineViewModelTests {
@@ -1169,6 +1171,75 @@ final class TimelineViewModelTests {
         let shown = userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title
         #expect(shown == (WitlyRedesign.showsMessageMenu ? "That didn’t work. Try again." : nil))
         withExtendedLifetime(viewModel) { }
+    }
+    
+    // MARK: - Hidden rows
+    
+    @Test("The list asks for page after page while they hold only hidden rows")
+    func pagesOfHiddenRows() async throws {
+        // Given a short chat whose older pages add no row. The SDK has them in memory, so it sends no paging state either.
+        let pageCount = 10
+        let timelineController = TimelineControllerMock(.init(timelineItems: [TextRoomTimelineItem(eventID: "t1")],
+                                                              paginationState: .init(backward: .idle, forward: .endReached)))
+        let pages = PassthroughSubject<Int, Never>()
+        timelineController.paginateBackwardsRequestSizeClosure = { [weak timelineController] _ in
+            guard let timelineController else { return .failure(.generic) }
+            timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
+            let page = timelineController.paginateBackwardsRequestSizeCallsCount
+            pages.send(page)
+            return page < pageCount ? .success(()) : .failure(.generic)
+        }
+        let viewModel = makeViewModel(timelineController: timelineController)
+        let deferred = deferFulfillment(pages) { $0 == pageCount }
+        
+        // When the chat is on screen and nobody touches it.
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        window.rootViewController = UIHostingController(rootView: TimelineView(timelineContext: viewModel.context))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        // Then every page is asked for.
+        try await deferred.fulfill()
+    }
+    
+    @Test("After a page that couldn't be loaded the list isn't told to ask again")
+    func failedPage() async throws {
+        let timelineController = TimelineControllerMock(.init())
+        timelineController.paginateBackwardsRequestSizeReturnValue = .failure(.generic)
+        let viewModel = makeViewModel(timelineController: timelineController)
+        
+        let deferred = deferFailure(viewModel.state.timelineState.witlyPageLoadedPublisher, timeout: .milliseconds(300)) { _ in true }
+        viewModel.context.send(viewAction: .paginateBackwards)
+        try await deferred.fulfill()
+        
+        #expect(timelineController.paginateBackwardsRequestSizeCallsCount == 1)
+    }
+    
+    @Test("Jump to unread shows only when what was read last isn't loaded, also when it is in a folded row",
+          arguments: [("t1", false), ("t2", false), ("t3", false), ("older", true)])
+    func jumpToUnread(fullyReadEventID: String, isShown: Bool) {
+        let timelineController = TimelineControllerMock(.init(timelineItems: [TextRoomTimelineItem(eventID: "t1"),
+                                                                              CollapsibleTimelineItem(items: [TextRoomTimelineItem(eventID: "t2"),
+                                                                                                              TextRoomTimelineItem(eventID: "t3")])]))
+        timelineController.fullyReadEventID = fullyReadEventID
+        let userSettings = UserSettings.mock()
+        userSettings.app.jumpToReadMarkerEnabled = true
+        let viewModel = makeViewModel(timelineController: timelineController, userSettings: userSettings)
+        
+        #expect(viewModel.state.shouldShowJumpToReadMarker == isShown)
+    }
+    
+    @Test("A jump to an event without a row goes to the closest one before it, once that is known")
+    func jumpToHiddenEvent() async throws {
+        let timelineController = TimelineControllerMock(.init(timelineItems: [TextRoomTimelineItem(eventID: "t9")]))
+        timelineController.fullyReadEventID = "hidden"
+        let viewModel = makeViewModel(timelineController: timelineController)
+        await viewModel.focusOnEvent(eventID: "hidden")
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.focussedEvent?.eventID == "shown" }
+        timelineController.callbacks.send(.fullyReadEventID("shown"))
+        try await deferred.fulfill()
     }
     
     // MARK: - Helpers

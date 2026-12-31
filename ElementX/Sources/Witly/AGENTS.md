@@ -561,6 +561,28 @@ The pages behind the rows of a group's chat info: People, a person, roles and pe
 - **Known, on WhatsApp:** a person's page may not lead to the private chat with them, although there is one. The bridge gives a person the ID of their number (`whatsapp_<number>`) or a hidden one (`whatsapp_lid-…`), and the group may have one of the two and the private chat the other. Mostly it is an older group, which WhatsApp still lists by number. The app can't tell from the two that they are one person; only the bridge can. So the page says nothing about Witly, and "Message" offers to start a chat.
 - **Element's pages stay** behind the rows of roles and permissions, and for inviting people.
 
+### 8.7 Rows that a chat doesn't show (`Element/WitlyTimelineRules.swift`)
+
+`WitlyTimelineRules` says which events have no row in a chat and no preview in the inbox, in both looks and both apps (seam #135). It never hides a message or a bridge's notice, whoever sent it.
+
+| Hidden | Always shown | Shown until the owner decides (`OpenRow`) |
+|---|---|---|
+| The bridge's bot: it arrives, leaves by itself, invites somebody, or sets the chat's name, picture or description | Somebody is removed, banned or let back in | Encryption was switched on |
+| The chat was created | An invitation is turned down or taken back; somebody asks to join | Somebody joins or is added |
+| The user's own arrival or invitation | A person changes the group's name, picture or description | Somebody leaves by themselves |
+| New names and pictures of people | Somebody removes the bot | |
+| A state event that can't be read ("Unsupported event") | One about who is in the chat, as somebody may have been removed | |
+| In a chat with one person from another app: that this person joined | | |
+
+- **To hide one of the open rows,** add it to the default of `alsoHidden`. Pins and other things that Element leaves out itself are in `JoinedRoomProxy.excludedEventsFilter`.
+- **Only a bot on the user's own server counts as theirs.** Anybody can be `@whatsappbot` on another server, and must not join a group unseen.
+- **A day whose rows are all hidden has no line,** and the line for new messages goes when nothing comes after it (`withoutEmptyDays`).
+- **Nothing may wait for a row.** A page of older messages can hold only hidden rows, and the SDK sends no paging state for pages it has in memory. So the list checks after every page whether it needs another (`witlyPageLoadedPublisher`).
+- **When the newest event that was read is hidden,** the closest one with a row stands for it (`shownEventID`). Otherwise "jump to unread" shows in a chat that is read.
+- **After "You were removed", coming back has no row,** as the user's own arrival is hidden whatever came before.
+- **The text for the AI has no such rows at all,** hidden or not: `WitlyRoomTimelineWatcher.recentContext` takes only messages. Before, "Tess left the room" went along as if Tess had written it.
+- The made-up screens are `chat-events` and, without the rule, `chat-events-before`.
+
 ## 9. What landed when
 
 **On `witly-dev`, December 2026, not yet in `witly`:** What Witly knows (§7.8, seam #54), suggestions for one chosen message (§7, seam #52a), Your devices, the connected apps as one list, the regrouped Settings, the new look of the inbox, which apps are still bringing in chats, the later changes to creating images and videos, and Ask Witly's answers in a bubble. To see what else there is: `git log --merges origin/witly..origin/witly-dev`.
@@ -891,6 +913,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 - `popular`, `popular-gifs`, `popular-more` (the second page never comes), `popular-report-failed`, `popular-searching`, `popular-nothing`, `popular-limit`, `popular-failed`, `popular-offline` and `popular-no-chat` (opened from no chat, so Send asks for one, in a list with Priya on WhatsApp and on Instagram) are popular memes and GIFs, all drawn by the app itself. In them only "karaoke" finds something. `send-to` is that list at once. `stickers-popular` is a popular idea beside the card, with the switches of `stickers`. On made-up data `WITLY_POPULAR` isn't needed: a screen that answers `GET /klipy` has them.
 - `stickers` is that chat in the whole app with two ideas for pictures beside the card, and Make starts one. It needs `WITLY_IDEA_CARD=1` and `WITLY_MAKE=1`, and `WITLY_CREATIONS=1` for the card of what is being made. `stickers-one` has one and `stickers-plain` two without an emoji. The others differ in what comes after Make: `stickers-gone`, `stickers-price` (always the same new price), `stickers-later`, `stickers-busy`, `stickers-credits` and `stickers-failed`. `make-idea`, `make-idea-price` and `make-idea-later` are the Make sheet by itself, as a sticker opens it.
 - `chat-look` is a chat with a link on both sides, a message that wasn't sent, and one that waits behind it. `WITLY_CHAT=group` is a group, with a mention, and `WITLY_CHAT=files` a chat with a file and a voice message on both sides, and at the end a file with a long name and an email address below it. Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1`, or it looks like today's. `WITLY_CHAT=reading` makes the first chat one that is only for reading, in `chat-look`, `chat-idea`, `chat` and `in-chat`. In `chat-look` and `chat-idea` Back leads to an empty page; on an iPad there is no Back, as in the app. To open "Photos and files" from the chat, start `chat` with `WITLY_CHAT=files`, `WITLY_LOOK=1`, `WITLY_IDEA_CARD=1` and, for the new page, `WITLY_CHAT_INFO=1`: in `chat-look` the menu opens, but its rows lead nowhere.
+- `chat-events` is a group in which people joined, left, were removed and changed their name, without the rows that are hidden (§8.7). `chat-events-before` is the same with all of them.
 - With `WITLY_BAR=1`, `app` is Chats, `app_requests` the same with an invitation that waits, `app_requests_come` where it comes after 6 seconds (`WITLY_LATER=` for another time), such as behind an open chat, `settings` You, `askTab` Ask Witly (the new page with `WITLY_ASK=1`), `askTabNoCredits` the same with no credits left, `searchTab` Find a chat (from iOS 26), `searchTabNoHits` the same by itself without a match, `youPage` a page inside You and `chat` a chat, the last two without the bar.
 - `location` is a chat in which somebody sent where they are, a place and their live location, in an app without a key for maps (seam #108). Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1`.
 - `plus`, `photos-off` and `voice-recording`, with their other states, are the + menu and the bar for a voice message (§7.10).
