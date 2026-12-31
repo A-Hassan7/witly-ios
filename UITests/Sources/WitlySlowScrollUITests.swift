@@ -38,8 +38,8 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     // MARK: - The Make sheet
     
-    func testMakeSheetFromPhotosAndShape() {
-        checkSlowScroll("make-picture", from: "Photos and shape")
+    func testMakeSheetFromPopular() {
+        checkSlowScroll("make-picture", from: "Popular memes and GIFs")
     }
     
     /// This one costs credits.
@@ -47,15 +47,23 @@ final class WitlySlowScrollUITests: XCTestCase {
         checkSlowScroll("make-picture", from: "Make", start: .end)
     }
     
-    func testMakeOptionsFromWhoGetsMyPhotos() {
-        checkSlowScroll("make-options", from: "Who gets my photos?", start: .end)
+    func testMakeSheetFromWhoGetsMyPhotos() {
+        checkSlowScroll("make-photo", from: whoGetsMyPhotos, start: .end)
+    }
+    
+    func testMakeOptionsFromDone() {
+        checkSlowScroll("make-options", from: "Done", start: .end)
     }
     
     func testMakeSheetTap() {
-        checkTap("make-picture", on: "Photos and shape")
+        checkTap("make-picture", on: "Popular memes and GIFs")
         checkTap("make-picture", on: "Make", start: .end)
-        checkTap("make-options", on: "Who gets my photos?", start: .end)
+        checkTap("make-photo", on: whoGetsMyPhotos, start: .end)
+        checkTap("make-options", on: "Done", start: .end)
     }
+    
+    /// All of the line is the button.
+    private let whoGetsMyPhotos = "Your photo and words go to the provider. Who gets my photos?"
     
     func testATapStillPutsTheCursorIntoTheMakeSheet() {
         let app = launch("make-picture")

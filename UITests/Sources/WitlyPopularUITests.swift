@@ -141,7 +141,8 @@ final class WitlyPopularUITests: XCTestCase {
         let app = open("make-credits")
         let link = app.buttons["Popular memes and GIFs"]
         XCTAssertTrue(link.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["See credits"].exists)
+        XCTAssertTrue(app.buttons["witly-make-price"].label.contains("Short by"))
+        XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
         attach(app, "Make-Without-Credits")
         link.tap()
         XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
@@ -225,7 +226,7 @@ final class WitlyPopularUITests: XCTestCase {
         // The other idea comes to the front: a meme to make.
         assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
         sticker.tap()
-        let title = app.staticTexts["Make something"]
+        let title = app.buttons["witly-make-kind"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         
         app.buttons["Popular memes and GIFs"].tap()
