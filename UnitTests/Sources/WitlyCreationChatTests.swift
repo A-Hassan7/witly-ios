@@ -225,7 +225,7 @@ struct WitlyCreationChatTests {
         
         // One about a chat, opened again over the inbox.
         let conversation = assistant.conversation(for: .inbox)
-        conversation.open(id: "1", roomID: sam, entries: [])
+        conversation.open(id: "1", roomID: sam, saved: .init(entries: []))
         conversation.ask("Draw the moon")
         try await waitUntil { !conversation.isAnswering }
         

@@ -230,7 +230,7 @@ struct WitlyCreationHandlerTests {
         let inbox = assistant.conversation(for: .inbox)
         #expect(inbox.creationsRoomID == nil)
         // A past question about a chat: everything shows, and new things are for that chat.
-        inbox.open(id: "1", roomID: sam, entries: [])
+        inbox.open(id: "1", roomID: sam, saved: .init(entries: []))
         #expect(inbox.creationsRoomID == nil)
         #expect(inbox.creationScope == .room(id: sam))
     }

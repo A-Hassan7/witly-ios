@@ -273,7 +273,7 @@ struct WitlyKnowsForgetTests {
         let history = ForgetHistoryService()
         let assistant = makeAssistant(service, history: history)
         let conversation = assistant.conversation(for: .inbox)
-        conversation.open(id: "1", roomID: nil, entries: [.init(type: "question", text: "When does Sam land?")])
+        conversation.open(id: "1", roomID: nil, saved: .init(entries: [.init(type: "question", text: "When does Sam land?")]))
         let page = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: assistant.knows.loader, messageDuration: .seconds(60))
         await page.load()
         let line = try #require(page.card.lines.first { $0.memoryID == "a" })
@@ -298,7 +298,7 @@ struct WitlyKnowsForgetTests {
         let history = ForgetHistoryService()
         let assistant = makeAssistant(service, history: history)
         let conversation = assistant.conversation(for: .inbox)
-        conversation.open(id: "1", roomID: nil, entries: [.init(type: "question", text: "When does Sam land?")])
+        conversation.open(id: "1", roomID: nil, saved: .init(entries: [.init(type: "question", text: "When does Sam land?")]))
         let page = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: assistant.knows.loader, messageDuration: .seconds(60))
         await page.load()
         let line = try #require(page.card.lines.first { $0.memoryID == "a" })
@@ -316,7 +316,7 @@ struct WitlyKnowsForgetTests {
         #expect(page.message == nil)
         
         // What was asked in the meantime goes too, once the next try finds the line gone.
-        conversation.open(id: "2", roomID: nil, entries: [.init(type: "question", text: "When does Sam land?")])
+        conversation.open(id: "2", roomID: nil, saved: .init(entries: [.init(type: "question", text: "When does Sam land?")]))
         service.gone()
         await model.tryAgain()
         
