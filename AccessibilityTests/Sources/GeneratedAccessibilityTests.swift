@@ -1047,6 +1047,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WitlyKnowsTraceScreen_Previews")
     }
 
+    func testWitlyKnowsWhyPage() async throws {
+        try await performAccessibilityAudit(named: "WitlyKnowsWhyPage_Previews")
+    }
+
     func testWitlyMakeSomethingScreen() async throws {
         try await performAccessibilityAudit(named: "WitlyMakeSomethingScreen_Previews")
     }

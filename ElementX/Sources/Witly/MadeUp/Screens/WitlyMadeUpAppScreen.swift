@@ -343,7 +343,8 @@ private struct WitlyMadeUpSourceLoader: WitlyAskSourceLoaderProtocol {
         guard let chat = WitlyMadeUp.chats.first(where: { $0.id == source.roomID }),
               let message = chat.messages.first(where: { $0.id == source.eventID }) else { return nil }
         return .init(name: WitlyAskSourceLoader.name(sender: message.sender?.name ?? L10n.commonYou, room: chat.name, isDirect: !chat.isGroup, isOwn: message.sender == nil),
-                     avatar: .room(id: chat.id, name: chat.name, avatarURL: nil), platform: chat.platform, date: message.date, text: message.text)
+                     avatar: .room(id: chat.id, name: chat.name, avatarURL: nil), platform: chat.platform, date: message.date, text: message.text,
+                     sender: message.sender?.name ?? L10n.commonYou)
     }
     
     func roomName(for roomID: String) -> String? {

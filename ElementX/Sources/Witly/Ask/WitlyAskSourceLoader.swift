@@ -39,7 +39,9 @@ struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
                                      avatar: info.avatar,
                                      platform: clientProxy.roomSummaryForIdentifier(source.roomID)?.platform ?? .unknown,
                                      date: Date(timeIntervalSince1970: TimeInterval(event.timestamp()) / 1000),
-                                     text: String(text.characters))
+                                     text: String(text.characters),
+                                     // A chat with one person has the name that the user knows.
+                                     sender: info.isDirect && !isOwn ? roomName : senderName)
     }
     
     func roomName(for roomID: String) -> String? {

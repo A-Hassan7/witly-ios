@@ -234,4 +234,6 @@ struct WitlyAskSourcePreview: Equatable {
     var platform = WitlyPlatformIdentity.unknown
     let date: Date
     let text: String
+    /// Only who wrote it, for a page that is about one chat.
+    var sender: String?
 }

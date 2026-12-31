@@ -255,6 +255,7 @@ enum TestablePreviewsDictionary {
             "WitlyKnowsPadlock_Previews" : WitlyKnowsPadlock_Previews.self,
             "WitlyKnowsPreviews_Previews" : WitlyKnowsPreviews_Previews.self,
             "WitlyKnowsTraceScreen_Previews" : WitlyKnowsTraceScreen_Previews.self,
+            "WitlyKnowsWhyPage_Previews" : WitlyKnowsWhyPage_Previews.self,
             "WitlyMakeSomethingScreen_Previews" : WitlyMakeSomethingScreen_Previews.self,
             "WitlyOnboardingAccountSetupScreen_Previews" : WitlyOnboardingAccountSetupScreen_Previews.self,
             "WitlyOnboardingAuthScreen_Previews" : WitlyOnboardingAuthScreen_Previews.self,

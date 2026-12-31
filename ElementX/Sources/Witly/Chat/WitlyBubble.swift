@@ -81,6 +81,11 @@ struct WitlyBubble: Equatable {
         return EdgeInsets(top: between, leading: side, bottom: between, trailing: side)
     }
     
+    /// The fill of a message that the user was brought to, such as from a note of Witly's. Nil with today's themes.
+    static var focusFill: Color? {
+        WitlyRedesign.chatAccent()?.tint
+    }
+    
     /// On an iPad or in a wide window.
     static let maxWidth: CGFloat = 560
     
@@ -121,6 +126,15 @@ extension View {
                 }
             }
             .witlyWidthLimit(WitlyBubble.maxWidth)
+    }
+    
+    /// The line around a message that the user was brought to. Nothing with today's themes, which mark the whole row.
+    func witlyFocusLine(_ isFocussed: Bool, isOutgoing: Bool) -> some View {
+        overlay {
+            if isFocussed, let bubble = WitlyBubble(isOutgoing: isOutgoing) {
+                bubble.shape.strokeBorder(bubble.accent.text, lineWidth: 2)
+            }
+        }
     }
     
     /// Never wider than this, and otherwise as wide as without it. A `maxWidth` in a frame would take up all of it.

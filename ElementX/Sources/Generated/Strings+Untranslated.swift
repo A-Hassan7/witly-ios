@@ -1563,8 +1563,28 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsTraceYourWordsTitle: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_trace_your_words_title") }
     /// Why?
     internal static var screenWitlyKnowsWhy: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why") }
+    /// About %1$@
+    internal static func screenWitlyKnowsWhyAbout(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_about", String(describing: p1))
+    }
+    /// This shows what’s available now. It may have changed since the ideas were made.
+    internal static var screenWitlyKnowsWhyFoot: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_foot") }
+    /// From this chat
+    internal static var screenWitlyKnowsWhyFromChat: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_from_chat") }
+    /// What shaped the ideas?
+    internal static var screenWitlyKnowsWhyHeading: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_heading") }
+    /// This message is no longer available.
+    internal static var screenWitlyKnowsWhyMessageGone: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_message_gone") }
+    /// No saved source for this note.
+    internal static var screenWitlyKnowsWhyNoSource: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_no_source") }
     /// Why these replies?
     internal static var screenWitlyKnowsWhyTheseReplies: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_these_replies") }
+    /// Witly used recent messages and your instructions.
+    internal static var screenWitlyKnowsWhyUsed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_used") }
+    /// Witly used recent messages.
+    internal static var screenWitlyKnowsWhyUsedMessages: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_used_messages") }
+    /// You wrote this.
+    internal static var screenWitlyKnowsWhyWrote: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_why_wrote") }
     /// you
     internal static var screenWitlyKnowsYou: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_you") }
     /// Your own page

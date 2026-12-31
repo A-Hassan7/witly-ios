@@ -1832,6 +1832,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyKnowsWhyPage() async throws {
+        for (index, preview) in WitlyKnowsWhyPage_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyMakeSomethingScreen() async throws {
         for (index, preview) in WitlyMakeSomethingScreen_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)

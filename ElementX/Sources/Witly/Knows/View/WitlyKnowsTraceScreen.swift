@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Compound
 import Observation
 import SwiftUI
@@ -19,11 +20,23 @@ final class WitlyKnowsTraceModel {
     private(set) var state: WitlyKnowsState<WitlyKnowsTrace> = .loading
     /// The topics that are open.
     private var openRows: Set<RowID> = []
+    /// The note that shows its source, in the new look. One at a time.
+    private(set) var openNoteID: WitlyKnowsWhyNote.ID?
     
     @ObservationIgnored private let loader: WitlyKnowsLoader
+    @ObservationIgnored private var cancellable: AnyCancellable?
     
     var changeCount: Int {
         loader.changeCount
+    }
+    
+    /// What the new look shows. Nothing Witly learned in a chat that it has been switched off in, whatever was loaded before.
+    var shownTrace: WitlyKnowsTrace? {
+        guard var trace = state.value else { return nil }
+        if loader.chatsOff.isOff(subject.roomID) {
+            trace.topics = []
+        }
+        return trace
     }
     
     /// "Describe Sam", when the user hasn't. Nil for a chat without a name to use.
@@ -34,10 +47,19 @@ final class WitlyKnowsTraceModel {
     init(subject: WitlyKnowsTraceSubject, loader: WitlyKnowsLoader) {
         self.subject = subject
         self.loader = loader
+        guard case .replies = subject else { return }
+        // What was forgotten is gone at once, and not only when the rest has loaded again.
+        cancellable = loader.forgottenRooms
+            .filter { $0 == subject.roomID }
+            .sink { [weak self] _ in self?.state = .loading }
     }
     
     func load() async {
-        state = await state.updated { try await loader.trace(of: subject) }
+        let changeCount = loader.changeCount
+        let loaded = await state.updated { try await loader.trace(of: subject) }
+        // Something was saved or forgotten meanwhile, so this may still have it. The screen loads again.
+        guard changeCount == loader.changeCount else { return }
+        state = loaded
     }
     
     func retry() async {
@@ -51,6 +73,10 @@ final class WitlyKnowsTraceModel {
     
     func toggle(_ row: RowID) {
         openRows.formSymmetricDifference([row])
+    }
+    
+    func toggleNote(_ id: WitlyKnowsWhyNote.ID) {
+        openNoteID = openNoteID == id ? nil : id
     }
 }
 
@@ -126,15 +152,57 @@ struct WitlyKnowsTraceScreen: View {
     let model: WitlyKnowsTraceModel
     let lock: WitlyKnowsLock
     let mediaProvider: MediaProviderProtocol?
+    /// Reads the message behind a note.
+    var sources: WitlyAskSourceLoaderProtocol?
     let onOpen: (WitlyKnowsSubject) -> Void
     var onDescribe: () -> Void = { }
+    var onOpenRules: () -> Void = { }
+    var onOpenMessage: (WitlyContextSource) -> Void = { _ in }
+    /// Each time it appears, also when coming back from a message. Cancelled when it goes.
+    var onShown: () async -> Void = { }
     var onClose: (() -> Void)?
+    
+    @Environment(\.witlyShowsNewKnows) private var isNewLook
+    
+    /// The page under an answer of Ask Witly looks like today's in both looks.
+    private var showsWhyPage: Bool {
+        if case .replies = model.subject { isNewLook } else { false }
+    }
     
     private var page: WitlyKnowsSubject {
         .chat(roomID: model.subject.roomID)
     }
     
     var body: some View {
+        Group {
+            if showsWhyPage {
+                WitlyKnowsWhyPage(model: model, lock: lock, mediaProvider: mediaProvider, sources: sources,
+                                  onOpenKnows: { onOpen(page) }, onOpenRules: onOpenRules, onOpenMessage: onOpenMessage)
+            } else {
+                form
+            }
+        }
+        .navigationTitle(UntranslatedL10n.screenWitlyKnowsWhyTheseReplies)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close, action: onClose)
+                }
+            }
+        }
+        .witlyKnowsPrivacy(lock)
+        // Today's page has all of it as today, also the parts it shares with the other pages.
+        .environment(\.witlyShowsNewKnows, showsWhyPage)
+        // Also runs when coming back from a page, once something was saved there, and once the lock opens.
+        .task(id: lock.isOpen ? model.changeCount : nil) {
+            guard lock.isOpen else { return }
+            await model.load()
+        }
+        .task { await onShown() }
+    }
+    
+    private var form: some View {
         Form {
             if let trace = model.state.value {
                 sentenceSection(trace)
@@ -148,23 +216,6 @@ struct WitlyKnowsTraceScreen: View {
             }
         }
         .compoundList()
-        .navigationTitle(UntranslatedL10n.screenWitlyKnowsWhyTheseReplies)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let onClose {
-                ToolbarItem(placement: .cancellationAction) {
-                    ToolbarButton(role: .close, action: onClose)
-                }
-            }
-        }
-        .witlyKnowsPrivacy(lock)
-        // All of it as today, also the parts it shares with the pages, until it has its own new look.
-        .environment(\.witlyShowsNewKnows, false)
-        // Also runs when coming back from a page, once something was saved there, and once the lock opens.
-        .task(id: lock.isOpen ? model.changeCount : nil) {
-            guard lock.isOpen else { return }
-            await model.load()
-        }
     }
     
     private func sentenceSection(_ trace: WitlyKnowsTrace) -> some View {

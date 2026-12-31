@@ -74,7 +74,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
             bubble
         }
         .padding(WitlyBubble.spacing ?? EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8)) // WITLY SEAM (chat look)
-        .highlightedTimelineItem(isFocussed)
+        .highlightedTimelineItem(isFocussed && WitlyBubble.focusFill == nil) // WITLY SEAM (chat look)
         .overlay { selectionOverlay }
         .animation(.elementDefault.disabledDuringTests(), value: isMessageSelectionActive)
         .onPreferenceChange(ContentScanningFailurePreferenceKey.self) { contentScanningFailure = $0 }
@@ -266,8 +266,15 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                                   context: context)
             .bubbleBackground(isOutgoing: timelineItem.isOutgoing,
                               insets: timelineItem.bubbleInsets(hasContentScanningFailure: hasContentScanningFailure),
-                              color: hasContentScanningFailure ? .compound.bgCriticalSubtle : timelineItem.bubbleBackgroundColor,
+                              color: hasContentScanningFailure ? .compound.bgCriticalSubtle : witlyBubbleColor,
                               borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : nil)
+            .witlyFocusLine(isFocussed, isOutgoing: timelineItem.isOutgoing) // WITLY SEAM (chat look)
+    }
+    
+    /// WITLY SEAM (chat look): a picture has no bubble, also when the user was brought to it.
+    private var witlyBubbleColor: Color? {
+        guard isFocussed, let fill = WitlyBubble.focusFill, timelineItem.bubbleBackgroundColor != nil else { return timelineItem.bubbleBackgroundColor }
+        return fill
     }
     
     var contentWithReply: some View {
