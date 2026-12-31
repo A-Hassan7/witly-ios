@@ -14,6 +14,7 @@ typealias SecureBackupKeyBackupScreenViewModelType = StateStoreViewModelV2<Secur
 class SecureBackupKeyBackupScreenViewModel: SecureBackupKeyBackupScreenViewModelType, SecureBackupKeyBackupScreenViewModelProtocol {
     private let secureBackupController: SecureBackupControllerProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol?
+    private var witlyHasTried = false // WITLY SEAM (backup-off)
     
     private var actionsSubject: PassthroughSubject<SecureBackupKeyBackupScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupKeyBackupScreenViewModelAction, Never> {
@@ -30,6 +31,10 @@ class SecureBackupKeyBackupScreenViewModel: SecureBackupKeyBackupScreenViewModel
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
                 switch state {
+                case .unknown where self?.witlyHasTried == false:
+                    // WITLY SEAM (backup-off): it turned out to be off already. Element shows the loading sign for good.
+                    self?.dismissLoadingIndicator()
+                    self?.actionsSubject.send(.done)
                 case .disabling, .enabling, .unknown:
                     self?.showLoadingIndicator()
                 default:
@@ -48,9 +53,8 @@ class SecureBackupKeyBackupScreenViewModel: SecureBackupKeyBackupScreenViewModel
         case .cancel:
             actionsSubject.send(.done)
         case .toggleBackup:
-            guard secureBackupController.keyBackupState.value == .enabled else {
-                fatalError("Tried disabling backup when not enabled")
-            }
+            // WITLY SEAM (backup-off): Element crashes here. The page may just be closing, and after a failed try the state is unknown.
+            guard secureBackupController.keyBackupState.value == .enabled || witlyHasTried else { return }
             
             state.bindings.alertInfo = .init(id: .init(),
                                              title: L10n.screenKeyBackupDisableConfirmationTitle,
@@ -65,6 +69,7 @@ class SecureBackupKeyBackupScreenViewModel: SecureBackupKeyBackupScreenViewModel
     // MARK: - Private
     
     private func disableBackup() {
+        witlyHasTried = true // WITLY SEAM (backup-off)
         Task {
             switch await secureBackupController.disable() {
             case .success:

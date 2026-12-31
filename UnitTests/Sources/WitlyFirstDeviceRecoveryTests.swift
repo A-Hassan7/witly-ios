@@ -91,16 +91,17 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(!recovery().isUnfinished)
     }
     
-    /// After a set-up that is finished, and one that was cut off before anything was written.
-    @Test(arguments: [true, false])
-    func aBackupThatTheUserSwitchedOffIsNotMadeAgain(isFinished: Bool) async throws {
+    /// After a set-up that is finished, and one that was cut off before anything was written. At the next start the SDK reports
+    /// the deleted backup as enabled, until its first upload is refused.
+    @Test(arguments: [true, false], [BackupState.enabled, .unknown])
+    func aBackupThatTheUserSwitchedOffIsNotMadeAgain(isFinished: Bool, reported: BackupState) async throws {
         becomeVerified()
         server.state.withLock { $0.isBackupLocked = !isFinished }
         await signUp()
         #expect(recovery().isUnfinished == !isFinished)
         server.state.withLock {
             // What the SDK's switch leaves on the homeserver.
-            ($0.backup, $0.isBackupLocked, $0.isBackupKept, $0.isBackupDeleted) = (.unknown, false, false, true)
+            ($0.backup, $0.isBackupLocked, $0.isBackupKept, $0.isBackupDeleted) = (reported, false, false, true)
             ($0.remote, $0.recovery, $0.isSwitchedOff) = (.absent, .disabled, true)
         }
         let calls = server.enableCalls

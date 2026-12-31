@@ -181,7 +181,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             return .failure(.failedDisablingBackup)
         }
         
-        witlyBackupIsCertain?() // WITLY SEAM (backup-off): an unfinished repair would make a new one.
+        witlyBackupChoice?.switchedOff() // WITLY SEAM (backup-off)
         return .success(())
     }
     
@@ -282,9 +282,13 @@ class SecureBackupController: SecureBackupControllerProtocol {
                 MXLog.info("Resetting recovery key")
             }
             
-            // WITLY SEAM (backup-off): the SDK would take the deleted backup for a working one, and the key would open nothing.
-            if witlyIsBackupLeftOver {
-                try await encryption.enableBackups()
+            // WITLY SEAM (backup-off): the SDK may take a deleted backup for a working one, and the key would open nothing. It
+            // forgets that one only once a new one is made. If another device's backup is there instead, this fails.
+            if witlyBackupChoice != nil {
+                let isBackupOnServer = try await encryption.backupExistsOnServer()
+                if !isBackupOnServer || witlyIsBackupLeftOver {
+                    try await encryption.enableBackups()
+                }
             }
             
             let keyUploadErrored = Mutex(false)

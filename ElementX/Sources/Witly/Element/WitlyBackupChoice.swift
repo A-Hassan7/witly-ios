@@ -17,16 +17,21 @@ struct WitlyBackupChoice {
     let isOffOnPhone: @MainActor () async -> Bool?
     /// Nil when the homeserver doesn't say.
     let isOffOnServer: @MainActor () async -> Bool?
+    /// The user has just done it. A repair of the identity that isn't finished would make a new backup at the next start.
+    let switchedOff: @MainActor () -> Void
 }
 
 extension WitlyBackupChoice {
-    init(client: ClientProtocol, ownKeys: WitlyOwnKeys = .init()) {
+    init(client: ClientProtocol, ownKeys: WitlyOwnKeys = .init(), letGo: WitlyBackupLetGo = .shared) {
         self.init(isOffOnPhone: {
             guard let content = try? await client.accountData(eventType: WitlyOwnKeys.backupSettingType) else { return nil }
             return WitlyOwnKeys.isSwitchedOff(Data(content.utf8))
         }, isOffOnServer: {
             guard let session = try? client.session() else { return nil }
             return await ownKeys.isBackupSwitchedOff(for: session)
+        }, switchedOff: {
+            guard let session = try? client.session() else { return }
+            letGo.set(nil, for: session)
         })
     }
 }
