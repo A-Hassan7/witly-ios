@@ -80,6 +80,45 @@ struct WitlyFingerTests {
         #expect(count == 2)
     }
     
+    @Test("A finger that rests holds a button once, and the press when it lifts does nothing")
+    func holding() {
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        finger.touched(at: 400)
+        finger.moved(to: 405)
+        #expect(!finger.isHolding())
+        #expect(finger.holds())
+        #expect(!finger.holds())
+        finger.lifted()
+        press()
+        #expect(count == 0)
+        finger.touched(at: 400)
+        finger.lifted()
+        press()
+        #expect(count == 1)
+    }
+    
+    @Test("A finger that scrolls holds nothing, and neither does a press without a finger")
+    func holdingNothing() {
+        #expect(!finger.holds())
+        finger.touched(at: 400)
+        finger.moved(to: 380)
+        #expect(!finger.holds())
+        finger.lifted()
+        #expect(!finger.holds())
+        #expect(!finger.isHolding())
+    }
+    
+    @Test("A press counts again 0.3 seconds after the finger that held has lifted")
+    func timeAfterHolding() {
+        finger.touched(at: 400)
+        #expect(finger.holds())
+        #expect(finger.isHolding(at: now + .seconds(60)))
+        finger.lifted(at: now)
+        #expect(finger.isHolding(at: now + .milliseconds(299)))
+        #expect(!finger.isHolding(at: now + .milliseconds(300)))
+    }
+    
     @Test("A press without a touch counts before the first one, and later than 0.3 seconds after a scroll")
     func withoutTouch() {
         #expect(!finger.isScrolling(at: now))

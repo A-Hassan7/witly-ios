@@ -89,6 +89,27 @@ final class WitlySlowScrollUITests: XCTestCase {
         checkTap("inbox_held", on: "Mute")
     }
     
+    // MARK: - Photos and files of a chat
+    
+    /// It isn't in a sheet, but a finger that rests there opens the details.
+    func testPhotosAndFilesFromAPhoto() {
+        checkSlowScroll("chatMedia", from: "Image")
+    }
+    
+    func testPhotosAndFilesFromAFile() {
+        checkSlowScroll("chatFiles", from: lastFile, start: .end)
+    }
+    
+    func testPhotosAndFilesTap() {
+        checkTap("chatMedia", on: "Image")
+        checkTap("chatFiles", on: lastFile, start: .end)
+    }
+    
+    /// VoiceOver reads the size after the name.
+    private var lastFile: String {
+        "Rehearsal notes.txt, " + Int64(4000).formatted(.byteCount(style: .file))
+    }
+    
     // MARK: - Helpers
     
     /// Moves the finger by less than the height of a button, in one and a half seconds.
