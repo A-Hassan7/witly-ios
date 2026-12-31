@@ -262,11 +262,13 @@ struct WitlyBoardRow: View {
     var needsYou = false
     /// The action opens another page.
     var leads = true
+    /// What it does has begun. It can't be tapped again until that is done.
+    var isBusy = false
     /// Nil for a row that only tells something.
     var action: (() -> Void)?
     
     init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, isDanger: Bool = false,
-         needsYou: Bool = false, leads: Bool = true, action: (() -> Void)? = nil) {
+         needsYou: Bool = false, leads: Bool = true, isBusy: Bool = false, action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
         self.note = note
@@ -274,6 +276,7 @@ struct WitlyBoardRow: View {
         self.isDanger = isDanger
         self.needsYou = needsYou
         self.leads = leads
+        self.isBusy = isBusy
         self.action = action
     }
     
@@ -281,6 +284,8 @@ struct WitlyBoardRow: View {
         if let action {
             Button(action: action) { content }
                 .buttonStyle(WitlyBoardPressedStyle())
+                .disabled(isBusy)
+                .accessibilityValue(Text(L10n.commonLoading), isEnabled: isBusy)
         } else {
             content.accessibilityElement(children: .combine)
         }
@@ -292,7 +297,10 @@ struct WitlyBoardRow: View {
         } icon: {
             WitlyBoardIconView(icon: icon, isDanger: isDanger)
         } end: {
-            if action != nil, leads {
+            if isBusy {
+                ProgressView()
+                    .accessibilityHidden(true)
+            } else if action != nil, leads {
                 WitlyBoardChevron()
             }
         }

@@ -23,7 +23,8 @@ struct WitlyAccountScreen: View {
                     .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.settingsRow)
             }
             WitlyBoardGroup(foot: UntranslatedL10n.screenWitlyAccountLogOutFoot) {
-                WitlyBoardRow(icon: .compound(\.leave), title: UntranslatedL10n.screenWitlyAccountLogoutTitle, leads: false) {
+                WitlyBoardRow(icon: .compound(\.leave), title: UntranslatedL10n.screenWitlyAccountLogoutTitle, leads: false,
+                              isBusy: context.viewState.isCheckingLogout) {
                     context.send(viewAction: .logout)
                 }
                 .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.logout)

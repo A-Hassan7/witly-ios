@@ -59,6 +59,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
     private var witlyYouSubscription: AnyCancellable? // WITLY SEAM (tabs)
+    private let witlyLogoutRun = WitlyLogoutRun() // WITLY SEAM (logout-run)
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
@@ -687,7 +688,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             case .clearCache:
                 actionsSubject.send(.clearCache)
             case .runLogoutFlow:
-                Task {
+                witlyLogoutRun.start { // WITLY SEAM (logout-run): in place of Element's `Task`, so that a second tap does nothing.
                     self.navigationTabCoordinator.setSheetCoordinator(nil)
                     
                     // The sheet needs to be dismissed before the alert can be shown
@@ -710,6 +711,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         } else {
             subscription.store(in: &cancellables)
         }
+        
+        coordinator.witlyIsCheckingLogout = witlyLogoutRun.isRunning // WITLY SEAM (logout-run)
         
         coordinator.handleAppRoute(.settings, animated: false)
         

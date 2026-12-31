@@ -1439,6 +1439,51 @@ extension WitlyBarTests {
     }
 }
 
+extension WitlyBarTests {
+    @Test
+    func aSecondTapOnLogOutAsksOnce() async throws {
+        let app = App()
+        var isAnswered = false
+        app.clientProxy.witlyUnsentMessageCountClosure = {
+            while !isAnswered {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return 0
+        }
+        app.tabs.selectedTab = .witlyYou
+        try app.settingsViewModel().context.send(viewAction: .witlyAccountManagement)
+        try await waitUntil { app.you.stackCoordinators.last is WitlyAccountManagementScreenCoordinator }
+        let page = try #require(app.you.stackCoordinators.last)
+        let context = try #require(Mirror(reflecting: page).descendant("viewModel") as? WitlyAccountManagementScreenViewModel).context
+        #expect(!context.viewState.isCheckingLogout)
+        
+        // Before the check has begun, and while it runs.
+        context.send(viewAction: .logout)
+        #expect(context.viewState.isCheckingLogout)
+        context.send(viewAction: .logout)
+        try await waitUntil { app.clientProxy.witlyUnsentMessageCountCallsCount == 1 }
+        context.send(viewAction: .logout)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.root.alertInfo == nil)
+        #expect(context.viewState.isCheckingLogout)
+        
+        isAnswered = true
+        try await waitUntil { app.root.alertInfo != nil && !context.viewState.isCheckingLogout }
+        let question = try #require(app.root.alertInfo)
+        #expect(question.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.root.alertInfo?.id == question.id)
+        #expect(app.clientProxy.isOnlyDeviceLeftCallsCount == 1)
+        #expect(app.clientProxy.witlyUnsentMessageCountCallsCount == 1)
+        
+        // After Cancel the row works again.
+        app.root.alertInfo = nil
+        context.send(viewAction: .logout)
+        try await waitUntil { app.root.alertInfo != nil }
+        #expect(app.clientProxy.witlyUnsentMessageCountCallsCount == 2)
+    }
+}
+
 /// The signed-in app on invented chats.
 private final class App {
     let root = NavigationRootCoordinator()

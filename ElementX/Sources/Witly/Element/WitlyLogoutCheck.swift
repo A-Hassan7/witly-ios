@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 
 /// The check of `UserSessionFlowCoordinator.runLogoutFlow()` for the places that log out without it: "Forgot PIN?" on a locked
@@ -73,6 +74,27 @@ final class WitlyLogoutCheck {
             try? await Task.sleep(for: .milliseconds(500))
         }
         return .witlyLogOut(id: id, title: title, warning: message, unsent: unsent, logOut: logOut)
+    }
+}
+
+/// What happens between a tap on Log out and the question, which can take seconds. It runs once at a time, so a second tap
+/// doesn't ask twice.
+@MainActor
+final class WitlyLogoutRun {
+    private let isRunningSubject = CurrentValueSubject<Bool, Never>(false)
+    
+    /// For the row that shows it.
+    var isRunning: CurrentValuePublisher<Bool, Never> {
+        isRunningSubject.asCurrentValuePublisher()
+    }
+    
+    func start(_ check: @escaping @MainActor () async throws -> Void) {
+        guard !isRunningSubject.value else { return }
+        isRunningSubject.send(true)
+        Task {
+            try? await check()
+            isRunningSubject.send(false)
+        }
     }
 }
 
