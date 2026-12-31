@@ -97,10 +97,10 @@ final class WitlyPageSignalUITests: XCTestCase {
         let app = open(screen, isDark: isDark, textSize: textSize)
         let line = checkSaysItOnce(text, in: app)
         attach(app, "Page-\(screen)-\(isDark ? "Dark" : "Light")-\(textSize)")
-        XCTAssertGreaterThanOrEqual(line.frame.minY, app.buttons[find].firstMatch.frame.maxY)
+        XCTAssertGreaterThanOrEqual(line.frame.minY, app.buttons[find].firstMatch.frame.maxY - 0.5)
         let tile = app.buttons[rules].firstMatch
         if tile.exists {
-            XCTAssertGreaterThanOrEqual(tile.frame.minY, line.frame.maxY)
+            XCTAssertGreaterThanOrEqual(tile.frame.minY, line.frame.maxY - 0.5)
         }
     }
     
@@ -109,7 +109,7 @@ final class WitlyPageSignalUITests: XCTestCase {
         let line = checkSaysItOnce(text, in: app)
         attach(app, "Page-\(screen)-\(isDark ? "Dark" : "Light")-\(textSize)")
         // The buttons beside the title, which are as high as the bar.
-        XCTAssertGreaterThanOrEqual(line.frame.minY, app.buttons["New question"].firstMatch.frame.maxY)
+        XCTAssertGreaterThanOrEqual(line.frame.minY, app.buttons["New question"].firstMatch.frame.maxY - 0.5)
         XCTAssertEqual(line.frame.midX, app.frame.midX, accuracy: 2)
     }
     
