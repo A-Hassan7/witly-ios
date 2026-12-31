@@ -7,6 +7,7 @@
 //
 
 @testable import ElementX
+import Foundation
 import MatrixRustSDK
 import MatrixRustSDKMocks
 import Testing
@@ -212,6 +213,20 @@ final class RoomSummaryProviderTests {
     }
     
     @Test
+    func unreadableLastMessageHasATimeButNoPreview() async throws {
+        setup()
+        let unreadable = makeRoom(id: "!unreadable:example.com", lastMessage: .unableToDecrypt(msg: .unknown))
+        let removed = makeRoom(id: "!removed:example.com", lastMessage: .redacted)
+        
+        try await sendRooms([.append(values: [unreadable, removed])], count: 2)
+        
+        let summaries = roomSummaryProvider.roomListPublisher.value
+        #expect(summaries.map(\.lastMessageDate) == [Date(timeIntervalSince1970: 1000), Date(timeIntervalSince1970: 1000)])
+        #expect(summaries.first?.lastMessage == nil)
+        #expect(summaries.last?.lastMessage != nil)
+    }
+    
+    @Test
     func reachingTheBottomAddsAPage() async throws {
         // Given a provider showing its first page of rooms.
         setup(roomListPageSize: 10)
@@ -274,6 +289,15 @@ final class RoomSummaryProviderTests {
         room.idReturnValue = "!room:example.com"
         room.latestEventReturnValue = LatestEventValue.none
         room.roomInfoThrowableError = ClientProxyMockError.generic
+        return room
+    }
+    
+    private func makeRoom(id: String, lastMessage: MsgLikeKind) -> RoomSDKMock {
+        let room = RoomSDKMock(.init())
+        room.idReturnValue = id
+        room.roomInfoReturnValue = .mock(id: id)
+        room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: "@alice:example.com", isOwn: false, profile: .pending,
+                                              content: .msgLike(content: .init(kind: lastMessage, inReplyTo: nil, threadRoot: nil, threadSummary: nil)))
         return room
     }
     
