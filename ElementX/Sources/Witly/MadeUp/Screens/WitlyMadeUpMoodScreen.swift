@@ -11,7 +11,7 @@ import SwiftUI
 /// as well), 8, or up to 30 for a row that is full on an iPhone on its side too. `WITLY_IDEA=long` makes the first idea a long one, `WITLY_IDEA=short`
 /// one of a single line, and `WITLY_IDEA=pictures` puts two ideas for pictures beside the card.
 /// `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
-final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
+class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     enum Case: String {
         /// The first mood is chosen.
         case first
@@ -29,6 +29,8 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
         case thinking
         case failed
         case credits
+        /// The credits are running low, which it says once the round is there.
+        case low
         /// The mood was switched off meanwhile.
         case gone
         /// The menu of the mascot, with an idea and without one.
@@ -39,15 +41,21 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     fileprivate static let unknownMood = WitlyMood(id: "brand_new", name: "Brand new", emoji: "🪩")
     fileprivate static let hasPictures = ProcessInfo.witlySetting("WITLY_IDEA") == "pictures"
     
-    private let shown = ProcessInfo.witlySetting("WITLY_MOOD").flatMap(Case.init) ?? .first
     private let count = ProcessInfo.witlySetting("WITLY_MOODS").flatMap(Int.init) ?? 5
     
     override class var name: String {
         "chat-moods"
     }
     
+    fileprivate var shown: Case {
+        ProcessInfo.witlySetting("WITLY_MOOD").flatMap(Case.init) ?? .first
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
-        let answers = super.answers.merging(roundAnswers) { $1 }
+        var answers = super.answers.merging(roundAnswers) { $1 }
+        if shown == .low {
+            answers["GET /ai/credits"] = .init(#"{"tokens_allocated": 2000000, "tokens_remaining": 12000, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#)
+        }
         return Self.hasPictures ? answers.merging(WitlyMadeUp.stickerAnswers(WitlyMadeUp.ideas)) { $1 } : answers
     }
     
@@ -102,6 +110,32 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     }
 }
 
+/// `WITLY_MOOD=low` with a name of its own, for pictures from a cloud simulator.
+final class WitlyMadeUpLowCreditsScreen: WitlyMadeUpMoodScreen {
+    override class var name: String {
+        "chatCreditsLow"
+    }
+    
+    override fileprivate var shown: Case {
+        .low
+    }
+}
+
+/// The menu of the mascot without an idea and without credits.
+final class WitlyMadeUpNoCreditsMenuScreen: WitlyMadeUpMoodScreen {
+    override class var name: String {
+        "chatMenuNoCredits"
+    }
+    
+    override fileprivate var shown: Case {
+        .menuEmpty
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /ai/credits": .init(#"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#)]) { $1 }
+    }
+}
+
 private struct WitlyMadeUpMoodView: View {
     let shown: WitlyMadeUpMoodScreen.Case
     let roundAnswers: [String: WitlyMadeUpAnswer]
@@ -136,7 +170,7 @@ private struct WitlyMadeUpMoodView: View {
             try? await Task.sleep(for: .milliseconds(100))
         }
         switch shown {
-        case .first, .longNames, .menuEmpty:
+        case .first, .low, .longNames, .menuEmpty:
             break
         case .last, .extra:
             for _ in suggestions.state.cards.dropFirst() {

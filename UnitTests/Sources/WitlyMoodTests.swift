@@ -386,7 +386,6 @@ struct WitlyMoodTests {
         try await Task.sleep(for: .milliseconds(100))
         #expect(MoodURLProtocol.server.asked.count == 1)
         #expect(viewModel.moodInProgress == nil)
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
     }
     
     // MARK: - One more
@@ -906,15 +905,6 @@ struct WitlyMoodTests {
         #expect(viewModel.fieldMascotLabel == "Reply ideas")
     }
     
-    @Test("A tap that costs credits says so at once, for a moment")
-    func saysUsesCredits() async throws {
-        let viewModel = try await finishedRound(creditsStay: .milliseconds(200))
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
-        viewModel.moodTapped(Self.mood("dry"))
-        #expect(viewModel.ideaCard?.saysUsesCredits == true)
-        try await waitUntil { viewModel.ideaCard?.saysUsesCredits == false }
-    }
-    
     @Test("Nothing is asked for in a chat that is only for reading by now, or where Witly was switched off", arguments: [true, false])
     func noOneMore(isOnlyForReading: Bool) async throws {
         let viewModel = try await finishedRound()
@@ -927,7 +917,6 @@ struct WitlyMoodTests {
         viewModel.refreshIdea()
         #expect(viewModel.moodInProgress == nil)
         #expect(viewModel.state.phase == .ready)
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
@@ -1078,9 +1067,7 @@ struct WitlyMoodTests {
         MoodURLProtocol.server.moodsLeft = ["kind"]
         let viewModel = try await finishedRound()
         viewModel.moodTapped(Self.mood("dry"))
-        #expect(viewModel.ideaCard?.saysUsesCredits == true)
         try await waitUntil { viewModel.moodInProgress == nil }
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         #expect(viewModel.ideaCard?.note == .moodGone)
         #expect(viewModel.idea?.text == "First")
         #expect(viewModel.isIdeaShowing)
@@ -1111,9 +1098,7 @@ struct WitlyMoodTests {
         MoodURLProtocol.server.moreStatus = 402
         let viewModel = try await finishedRound()
         viewModel.moodTapped(Self.mood("dry"))
-        #expect(viewModel.ideaCard?.saysUsesCredits == true)
         try await waitUntil { viewModel.moodInProgress == nil }
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         #expect(viewModel.ideaCard?.note == .outOfCredits)
         #expect(viewModel.assistant.credits.isUsedUp)
         #expect(viewModel.state.phase == .ready)
@@ -1144,9 +1129,9 @@ struct WitlyMoodTests {
           arguments: [(1, 2), (300, 3)] as [(TimeInterval, Int)])
     func lostOneMore(later: TimeInterval, asked: Int) async throws {
         MoodURLProtocol.server.moreLosses = 1
-        let viewModel = try await finishedRound(creditsStay: .milliseconds(1))
+        let viewModel = try await finishedRound()
         viewModel.moodTapped(Self.mood("dry"))
-        try await waitUntil { viewModel.moodInProgress == nil && viewModel.ideaCard?.saysUsesCredits == false }
+        try await waitUntil { viewModel.moodInProgress == nil }
         #expect(viewModel.ideaCard?.note == .failed)
         #expect(viewModel.state.cards.count == 3)
         #expect(MoodURLProtocol.server.asked.count == 2)
@@ -1154,7 +1139,6 @@ struct WitlyMoodTests {
         clock.now += later
         viewModel.tryAgain()
         #expect(viewModel.moodInProgress == "dry")
-        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 3), "only when it costs some")
         try await waitUntil { viewModel.moodInProgress == nil }
         #expect(viewModel.idea?.text == "One more")
         #expect(MoodURLProtocol.server.asked.count == asked)
@@ -1180,7 +1164,6 @@ struct WitlyMoodTests {
         clock.now += later
         viewModel.tryAgain()
         #expect(viewModel.state.phase == .generating)
-        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 2), "only when it costs some")
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
@@ -1243,10 +1226,8 @@ struct WitlyMoodTests {
         #expect(viewModel.state.phase == .generating)
         try await waitUntil { viewModel.state.phase == .failed }
         #expect(MoodURLProtocol.server.asked.count == 1)
-        #expect(viewModel.ideaCard?.saysUsesCredits == false)
         
         viewModel.tryAgain()
-        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 2), "only when it costs some")
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(MoodURLProtocol.server.asked.count == asked)
     }
@@ -1465,17 +1446,17 @@ struct WitlyMoodTests {
     }
     
     /// The card has been there for a second, so a tap on a mood counts.
-    private func finishedRound(timelineController: TimelineControllerMock = .init(.init()),
-                               creditsStay: Duration = WitlyTokens.Stay.shortMessage) async throws -> WitlyRoomSuggestionsViewModel {
-        let viewModel = makeViewModel(timelineController: timelineController, creditsStay: creditsStay)
+    private func finishedRound(timelineController: TimelineControllerMock = .init(.init()), assistant: WitlyAssistant? = nil,
+                               lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel(timelineController: timelineController, assistant: assistant, lowCreditsStay: lowCreditsStay)
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         clock.now += 1
         return viewModel
     }
     
-    private func makeViewModel(timelineController: TimelineControllerMock = .init(.init()),
-                               creditsStay: Duration = WitlyTokens.Stay.shortMessage,
+    private func makeViewModel(timelineController: TimelineControllerMock = .init(.init()), assistant: WitlyAssistant? = nil,
+                               lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo,
                                keyboardWait: Duration = .seconds(0.7)) -> WitlyRoomSuggestionsViewModel {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MoodURLProtocol.self]
@@ -1486,8 +1467,201 @@ struct WitlyMoodTests {
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),
                                              styleControlsStore: WitlyStyleControlsStore(),
-                                             ideaCard: .init(composer: composer.context, creditsStay: creditsStay, keyboardWait: keyboardWait),
+                                             assistant: assistant ?? .inert(),
+                                             ideaCard: .init(composer: composer.context, lowCreditsStay: lowCreditsStay, keyboardWait: keyboardWait),
                                              now: { [clock] in clock.now })
+    }
+}
+
+// MARK: - AI credits
+
+extension WitlyMoodTests {
+    /// What the server says is left.
+    private final class Balance {
+        /// Nil if it can't be counted.
+        var remaining: Int?
+        private(set) var loads = 0
+        
+        init(_ remaining: Int?) {
+            self.remaining = remaining
+        }
+        
+        var assistant: WitlyAssistant {
+            .inert { [self] in
+                loads += 1
+                return .init(tokensRemaining: remaining, tokensAllocated: remaining == nil ? nil : 2_000_000, lastResetAt: nil, resetPeriod: "month")
+            }
+        }
+    }
+    
+    /// One more idea, until its credits are counted.
+    private func oneMore(_ number: Int, in viewModel: WitlyRoomSuggestionsViewModel, _ balance: Balance) async throws {
+        clock.now += 1
+        MoodURLProtocol.server.more = Self.card("more:\(number)", "More \(number)", mood: "dry")
+        let loads = balance.loads
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.idea?.text == "More \(number)" && balance.loads == loads + 1 }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    
+    @Test("With plenty of credits, or a balance that nobody knows, no idea says anything about them", arguments: [nil, 20000, 1_900_000] as [Int?])
+    func plentyOfCredits(remaining: Int?) async throws {
+        let balance = Balance(remaining)
+        let viewModel = try await finishedRound(assistant: balance.assistant)
+        try await waitUntil { balance.loads == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        
+        try await oneMore(1, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        #expect(balance.loads == 2, "once for each thing that used some")
+    }
+    
+    @Test("It says once that they run low, then once a day at most, and again when they run low after a refill")
+    func creditsRunLow() async throws {
+        let balance = Balance(25000)
+        let viewModel = try await finishedRound(assistant: balance.assistant)
+        try await waitUntil { balance.loads == 1 }
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        
+        balance.remaining = 19999
+        try await oneMore(1, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true)
+        viewModel.openCredits()
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false, "the user went to see them")
+        
+        balance.remaining = 15000
+        try await oneMore(2, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false, "not on every idea")
+        clock.now += 23 * 60 * 60
+        try await oneMore(3, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        clock.now += 60 * 60
+        try await oneMore(4, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true, "the next day")
+        viewModel.ideaCard?.putLowCreditsAway()
+        
+        balance.remaining = 2_000_000
+        try await oneMore(5, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        balance.remaining = 10000
+        try await oneMore(6, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true)
+    }
+    
+    @Test("A round of the first ideas says it as well, for a moment")
+    func roundRunsLow() async throws {
+        let viewModel = try await finishedRound(assistant: Balance(12000).assistant, lowCreditsStay: .milliseconds(300))
+        try await waitUntil { viewModel.ideaCard?.saysCreditsAreLow == true }
+        try await waitUntil { viewModel.ideaCard?.saysCreditsAreLow == false }
+    }
+    
+    @Test("Under a sheet it isn't said, and the next idea can still say it")
+    func lowUnderASheet() async throws {
+        let balance = Balance(12000)
+        let assistant = balance.assistant
+        assistant.isPanelPresented = true
+        let viewModel = try await finishedRound(assistant: assistant)
+        try await waitUntil { balance.loads == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        
+        assistant.isPanelPresented = false
+        try await oneMore(1, in: viewModel, balance)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == true)
+    }
+    
+    @Test("The balance is asked for only once the round has ended, as the server takes the credits just before that")
+    func balanceAfterTheRound() async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        viewModel.generate()
+        try await waitUntil { !viewModel.state.suggestions.isEmpty }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(balance.loads == 0)
+        MoodURLProtocol.server.isLossHeld = false
+        try await waitUntil { viewModel.state.phase != .generating }
+    }
+    
+    @Test("Used up: the server isn't asked, the ideas stay, and once there are more the next tap makes one")
+    func usedUp() async throws {
+        let balance = Balance(5000)
+        let assistant = balance.assistant
+        let viewModel = try await finishedRound(assistant: assistant)
+        try await waitUntil { viewModel.ideaCard?.saysCreditsAreLow == true }
+        balance.remaining = 0
+        await assistant.credits.refresh()
+        
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        #expect(viewModel.moodInProgress == nil)
+        try await waitUntil { balance.loads == 3 }
+        viewModel.generate()
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.cards.count == 3)
+        try await waitUntil { balance.loads == 4 }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        // The other ideas of the round are free, which doesn't bring the credits back.
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.idea?.text == "Second")
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        viewModel.stepIdea(by: -1)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        
+        balance.remaining = 2_000_000
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.ideaCard?.note == nil }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        try await oneMore(1, in: viewModel, balance)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("The menu of the mascot says that there are no credits where it says else that an idea uses some")
+    func menuWithoutCredits() {
+        #expect(WitlyMascotMenuRow.idea.subtitle(hasNoCredits: true) == "Out of AI credits")
+        #expect(WitlyMascotMenuRow.idea.subtitle(hasNoCredits: false) == "Uses AI credits")
+        #expect(WitlyMascotMenuRow.ask.subtitle(hasNoCredits: true) == nil)
+    }
+    
+    @Test("A round that nobody asked for waits without a word until there are credits")
+    func automaticRoundWhileUsedUp() async throws {
+        let balance = Balance(0)
+        let assistant = balance.assistant
+        await assistant.credits.refresh()
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { balance.loads == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.ideaCard?.note == nil)
+        #expect(MoodURLProtocol.server.asked.isEmpty)
+        
+        balance.remaining = 2_000_000
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A refusal takes the notice away, for a round and for one more", arguments: [true, false])
+    func refusalTakesTheNoticeAway(isRound: Bool) async throws {
+        let viewModel = isRound ? makeViewModel() : try await finishedRound()
+        viewModel.ideaCard?.sayCreditsAreLow()
+        if isRound {
+            MoodURLProtocol.server.repliesEvents = "event: error\ndata: {\"code\":\"credit_exceeded\",\"message\":\"Token budget exceeded\"}\n\n"
+            viewModel.generate()
+        } else {
+            MoodURLProtocol.server.moreStatus = 402
+            viewModel.moodTapped(Self.mood("dry"))
+        }
+        try await waitUntil { viewModel.ideaCard?.note == .outOfCredits }
+        #expect(viewModel.ideaCard?.saysCreditsAreLow == false)
+        #expect(viewModel.assistant.credits.isUsedUp)
     }
 }
 

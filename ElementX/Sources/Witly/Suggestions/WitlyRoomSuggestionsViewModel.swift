@@ -128,6 +128,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The mood that one more idea is being made in.
     @Published private(set) var moodInProgress: WitlyMood.ID?
     private var oneMoreTask: Task<Void, Never>?
+    /// Looks whether there are credits again.
+    private var creditsTask: Task<Void, Never>?
     /// What "Try again" is for, when it isn't the round.
     private var failedMood: WitlyMood?
     /// What the server made for credits, or is making, until all of it is here. When the connection breaks it can be read again.
@@ -221,6 +223,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         watcher.onNewOwnMessage = { [weak self] in
             // Reading again would bring ideas from before the user's answer.
             self?.forgetPaidAnswers()
+            // An automatic round that waits for the credits would be too late.
+            self?.creditsTask?.cancel()
             self?.ideaCard?.userAnswered()
         }
         watcher.onShouldGenerate = { [weak self] in
@@ -358,6 +362,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// - Parameter isAutomatic: nobody asked for these. Witly then looks for ideas only now and then.
     func generate(customIntent: String? = nil, isAutomatic: Bool = false) {
         guard !isOff, canStartRound else { return }
+        guard !assistant.credits.isUsedUp else { return creditsAreUsedUp(isAutomatic: isAutomatic) }
         cancelRound()
         let replyTo = replyTarget
         roundReplyID = replyID
@@ -444,6 +449,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     func openCredits() {
+        ideaCard?.putLowCreditsAway()
         assistant.actions.send(.showCredits)
     }
     
@@ -531,7 +537,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             topCardChanged()
             makeOneMore(in: mood)
         } else {
-            makeNewRound()
+            regenerate()
         }
     }
     
@@ -541,14 +547,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             latestRound.show(failedMood.id)
             makeOneMore(in: failedMood)
         } else if !readRoundAgain() {
-            makeNewRound()
-        }
-    }
-    
-    private func makeNewRound() {
-        regenerate()
-        if state.phase == .generating {
-            ideaCard?.creditsAreUsed()
+            regenerate()
         }
     }
     
@@ -608,6 +607,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     private func topCardChanged() {
         topCardSince = now()
+        // An idea of the same round is free, but there still are no credits for a new one.
+        guard ideaCard?.note != .outOfCredits || !assistant.credits.isUsedUp else { return }
         ideaCard?.clearNote()
     }
     
@@ -616,12 +617,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard !isOff, canStartRound, state.canMakeMore(in: mood.id) else { return }
         ideaCard?.expectIdea()
         guard moodInProgress == nil else { return }
+        let paid = paidIdeas[mood.id].flatMap { $0.isKept(at: now()) ? $0 : nil }
+        guard paid != nil || !assistant.credits.isUsedUp else { return creditsAreUsedUp(isAutomatic: false) }
         moodInProgress = mood.id
         failedMood = nil
-        let paid = paidIdeas[mood.id].flatMap { $0.isKept(at: now()) ? $0 : nil }
-        if paid == nil {
-            ideaCard?.creditsAreUsed()
-        }
         WitlyLog.info("suggestions: one more for room \(roomID) (paid already: \(paid != nil))")
         // The same request as for the round, but with the newest messages.
         let round = latestRound
@@ -630,6 +629,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             await self?.styleControlsStore.load(within: .seconds(1))
             guard let self, !Task.isCancelled else { return }
             guard !isOff else { return turnedOff() }
+            var isAnswered = false
             do {
                 let events: AsyncThrowingStream<WitlyAIStreamEvent, Error>
                 if let paid {
@@ -642,10 +642,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                     paidIdeas[mood.id] = .init(streamKey: more.streamKey, askedAt: now())
                     events = more.events
                 }
-                for try await event in events {
+                for try await event in events where !isAnswered {
                     guard !Task.isCancelled else { return }
-                    return receivedOneMore(event, in: mood)
+                    isAnswered = true
+                    // Goes on until the stream ends, as the server takes the credits only after the idea.
+                    oneMoreTask = nil
+                    receivedOneMore(event, in: mood)
+                    if case .serverError = event { return }
                 }
+                guard !isAnswered else { return loadCredits() }
                 guard !Task.isCancelled else { return }
                 // The connection closed without a word.
                 if paid != nil {
@@ -653,6 +658,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 }
                 oneMoreFailed(in: mood, code: nil)
             } catch {
+                guard !isAnswered else { return loadCredits() }
                 guard !Task.isCancelled else { return }
                 if paid != nil, Self.isSilence(error) {
                     paidIdeas[mood.id] = nil
@@ -691,12 +697,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         case "witly_off":
             turnedOutToBeOff()
         case "credit_exceeded":
-            ideaCard?.creditsAreNotUsed()
+            ideaCard?.putLowCreditsAway()
             oneMoreEnded(in: mood, with: .outOfCredits)
             assistant.credits.requestWasRefused()
         case "mood_gone":
             // What there is in this mood stays.
-            ideaCard?.creditsAreNotUsed()
             latestRound.endMood(mood.id)
             oneMoreEnded(in: mood, with: .moodGone)
             endMoodsThatAreGone()
@@ -792,15 +797,52 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             roundReplyID = replyID
             card.expectIdea()
         } else if state.phase == .outOfCredits {
-            card.expectIdea()
-            card.roundEnded(with: .outOfCredits)
+            creditsAreUsedUp(isAutomatic: false)
         } else if !readRoundAgain() {
             generate()
         }
     }
     
+    /// The server would refuse, so it isn't asked, and the ideas that are there stay. It says whether there are credits again, for the next tap.
+    /// A round that nobody asked for goes on then.
+    private func creditsAreUsedUp(isAutomatic: Bool) {
+        if !isAutomatic {
+            if let ideaCard {
+                ideaCard.putLowCreditsAway()
+                ideaCard.expectIdea()
+                ideaCard.roundEnded(with: .outOfCredits)
+            } else {
+                cancelRound()
+                latestRound = .init(phase: .outOfCredits, request: latestRound.request, replyTo: replyTarget)
+            }
+        }
+        creditsTask?.cancel()
+        creditsTask = Task { [weak self, credits = assistant.credits] in
+            await credits.lookForMore()
+            guard let self, !Task.isCancelled, !credits.isUsedUp else { return }
+            if !isAutomatic {
+                if ideaCard?.note == .outOfCredits {
+                    ideaCard?.clearNote()
+                }
+            } else if replyTarget == nil {
+                generate(isAutomatic: true)
+            }
+        }
+    }
+    
+    /// After something that was paid for.
+    private func loadCredits() {
+        Task { [weak self, credits = assistant.credits] in
+            await credits.refresh()
+            // Under a sheet nobody would see it, and it is said once a day at most.
+            guard let self, let ideaCard, !assistant.isPanelPresented, credits.takeLowNotice(now: now()) else { return }
+            ideaCard.sayCreditsAreLow()
+        }
+    }
+    
     private func cancelRound() {
         forgetPaidAnswers()
+        creditsTask?.cancel()
         generationTask?.cancel()
         ideasTask?.cancel()
         endOneMore()
@@ -841,6 +883,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         } else {
             latestRound.phase = .ready
             hideEndedCards()
+            loadCredits()
         }
     }
     
@@ -862,6 +905,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             hasSkippedCards = true
         case .done:
             WitlyLog.info("suggestions: generation done for room \(roomID) (\(latestRound.suggestions.count) suggestions)")
+            loadCredits()
             if latestRound.suggestions.isEmpty, hasSkippedCards {
                 // Nothing went wrong, and trying again would only cost credits.
                 latestRound = .init(replyTo: latestRound.replyTo)
@@ -921,6 +965,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                                                 request: latestRound.request, replyTo: latestRound.replyTo)
         ideaCard?.roundEnded(with: isOutOfCredits ? .outOfCredits : .failed)
         if isOutOfCredits {
+            ideaCard?.putLowCreditsAway()
             assistant.credits.requestWasRefused()
         }
     }

@@ -56,11 +56,7 @@ struct WitlyCreationPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { handler.isShown = true }
         .onDisappear { handler.isShown = false }
-        .task {
-            if assistant.credits.remaining == nil {
-                await assistant.credits.refresh()
-            }
-        }
+        .task { await assistant.credits.loadIfNeeded() }
     }
     
     // MARK: - Private

@@ -664,6 +664,7 @@ final class WitlySignOutCleanupTests {
             WitlyAnsweredMessages(userID: userID, defaults: defaults).answered(.distantFuture, in: "!a:b")
             WitlyKeptQuestions(userID: userID, keychain: keptQuestions)
                 .keep(.init(request: .init(streamKey: "key"), question: "Who is in?", conversationID: "1", roomID: nil))
+            _ = WitlyLowCreditsMemory(userID: userID, defaults: defaults).take(now: .now)
         }
         WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
         await cleanup.sessionStarted()
@@ -680,6 +681,7 @@ final class WitlySignOutCleanupTests {
         #expect(forgottenSentFiles == 1, sourceLocation: sourceLocation)
         #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
         #expect(WitlyAnsweredMessages(userID: account.userID, defaults: defaults).date(for: "!a:b") != .distantFuture, sourceLocation: sourceLocation)
+        #expect(WitlyLowCreditsMemory(userID: account.userID, defaults: defaults).take(now: .now), sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
         #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(WitlyKeptQuestions(userID: account.userID, keychain: keptQuestions).questions.isEmpty, sourceLocation: sourceLocation)
@@ -697,6 +699,7 @@ final class WitlySignOutCleanupTests {
         #expect(identities.hasLostIdentity(deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(WitlyAnsweredMessages(userID: otherAccount.userID, defaults: defaults).date(for: "!a:b") == .distantFuture, sourceLocation: sourceLocation)
         #expect(WitlyKeptQuestions(userID: otherAccount.userID, keychain: keptQuestions).questions.count == 1, sourceLocation: sourceLocation)
+        #expect(!WitlyLowCreditsMemory(userID: otherAccount.userID, defaults: defaults).take(now: .now), sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: otherAccount.userID, defaults: defaults).record != nil, sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
         #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)

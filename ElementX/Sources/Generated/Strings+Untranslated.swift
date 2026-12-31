@@ -448,6 +448,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyDetailsFoot(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_foot", String(describing: p1))
     }
+    /// AI credits are running low
+    internal static var screenWitlyIdeasCreditsLow: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_credits_low") }
     /// Couldn’t get suggestions.
     internal static var screenWitlyIdeasFailed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_failed") }
     /// Get an idea
@@ -470,8 +472,6 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Mood
     internal static var screenWitlyIdeasMoods: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_moods") }
-    /// New idea · Uses AI credits
-    internal static var screenWitlyIdeasNew: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_new") }
     /// Got nothing. This one’s all you.
     internal static var screenWitlyIdeasNothing: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_nothing") }
     /// Witly has 1 idea

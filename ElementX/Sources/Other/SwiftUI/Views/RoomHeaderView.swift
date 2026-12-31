@@ -91,7 +91,7 @@ struct RoomHeaderView: View {
                 VerificationBadge(verificationState: verificationState, size: .xSmall, relativeTo: .compound.bodyMDSemibold)
             }
             
-            if let historySharingIcon {
+            if let historySharingIcon = Self.historySharingIcon(roomHistorySharingState) {
                 CompoundIcon(historySharingIcon, size: .xSmall, relativeTo: .compound.bodyMDSemibold)
                     .foregroundStyle(roomHistorySharingState == .shared ? .compound._iconSharedHistory : .compound.iconInfoPrimary) // WITLY SEAM (on-accent text)
             }
@@ -105,8 +105,11 @@ struct RoomHeaderView: View {
             .accessibilityIdentifier(A11yIdentifiers.roomScreen.avatar)
     }
     
-    private var historySharingIcon: KeyPath<CompoundIcons, Image>? {
-        switch roomHistorySharingState {
+    // WITLY SEAM (chat look)
+    /// None in the new look. A thread has this view there too, while a chat has `WitlyChatTitle`.
+    static func historySharingIcon(_ state: RoomHistorySharingState?, isNewLook: Bool = WitlyRedesign.chatAccent() != nil) -> KeyPath<CompoundIcons, Image>? {
+        guard !isNewLook else { return nil }
+        return switch state {
         case .none, .hidden: nil
         case .shared: \.history
         case .worldReadable: \.userProfileSolid

@@ -66,7 +66,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         self.parameters = parameters
         model = WitlyBoardModel(userSession: parameters.userSession, appLockService: parameters.appLockService,
                                 notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
-                                accountService: parameters.accountService, devicesService: parameters.devicesService,
+                                credits: parameters.assistant.credits, devicesService: parameters.devicesService,
                                 recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage),
                                 checkSavedCopy: { await parameters.checkSavedCopy(parameters.userSession.clientProxy) })
     }

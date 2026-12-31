@@ -685,9 +685,9 @@ struct WitlyIdeasTests {
         try await waitUntil { !viewModel.saysIdeaIsGone }
         #expect(try !hasNotice(chat))
         
-        viewModel.ideaCard?.creditsAreUsed()
+        viewModel.ideaCard?.sayCreditsAreLow()
         #expect(try hasNotice(chat))
-        viewModel.ideaCard?.creditsAreNotUsed()
+        viewModel.ideaCard?.putLowCreditsAway()
         #expect(try !hasNotice(chat))
     }
     

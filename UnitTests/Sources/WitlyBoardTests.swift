@@ -717,6 +717,20 @@ struct WitlyBoardTests {
                      clientProxy: clientProxy)
     }
     
+    /// The app's credits, with this answer of the server.
+    private static func credits(_ result: Result<WitlyCreditsState, Error>) -> WitlyCredits {
+        WitlyCredits {
+            switch try result.get() {
+            case .available(let remaining, let allocated, _):
+                .init(tokensRemaining: remaining, tokensAllocated: allocated, lastResetAt: nil, resetPeriod: nil)
+            case .noAllocation:
+                .init(tokensRemaining: 0, tokensAllocated: 0, lastResetAt: nil, resetPeriod: nil)
+            case .loading, .unavailable:
+                throw URLError(.timedOut)
+            }
+        }
+    }
+    
     private func makeModel(platforms: FakePlatforms = .init([.whatsapp: .connected, .instagram: .connected, .slack: .connected]),
                            credits: Result<WitlyCreditsState, Error> = .success(.available(remaining: 1_981_816, allocated: 2_000_000, resetDate: nil)),
                            devices: Result<[WitlyDevice], Error> = .success([.init(id: "1", name: "iPhone", lastActiveAt: nil, isThisDevice: true),
@@ -733,7 +747,7 @@ struct WitlyBoardTests {
         let notificationCenter = UserNotificationCenterMock()
         notificationCenter.authorizationStatusReturnValue = notifications
         return .init(userSession: userSession, appLockService: appLock, notificationCenter: notificationCenter,
-                     platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
+                     platformsService: platforms, credits: Self.credits(credits), devicesService: FakeDevices(result: devices),
                      appsInterval: .milliseconds(5), recentConnections: recentConnections,
                      recoverySaveCheck: .init(clientProxy: clientProxy, storage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed),
                                               isOnFirstTry: { isOnFirstTry })) { .works }
@@ -780,18 +794,6 @@ private nonisolated struct FakePlatforms: WitlyPlatformsService {
     
     func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
         throw CancellationError()
-    }
-}
-
-private nonisolated struct FakeAccount: WitlyAccountServiceProtocol {
-    let result: Result<WitlyCreditsState, Error>
-    
-    func identity() async throws -> WitlyAccountIdentity {
-        throw CancellationError()
-    }
-    
-    func credits() async throws -> WitlyCreditsState {
-        try result.get()
     }
 }
 
