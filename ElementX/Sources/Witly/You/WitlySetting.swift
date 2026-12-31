@@ -161,7 +161,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .deleteAccount: "deletion undone verify identity confirm close remove cancel erase"
         case .profile: "cancel display name picture photo avatar save take choose camera"
         case .status: "save cancel emoji clear custom meeting away focus"
-        case .help: "about support privacy policy terms version legal copyright acceptable use testing licence"
+        case .help: "about support version legal copyright licence" + (WitlyDevOnly.showsPolicies ? " privacy policy terms acceptable use testing" : "")
         case .report: "attach view bug issue screenshot logs contact feedback send describe"
         case .developerOptions: "labs advanced debug"
         case .creations: "images pictures videos memes photos made"

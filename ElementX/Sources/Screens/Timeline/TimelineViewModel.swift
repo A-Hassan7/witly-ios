@@ -1191,11 +1191,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .encryptionForwarder(let message):
             state.bindings.alertInfo = .init(id: type,
                                              title: message,
-                                             primaryButton: .init(title: L10n.actionOk, action: nil),
-                                             secondaryButton: .init(title: L10n.actionLearnMore) { [weak self] in
-                                                 guard let self else { return }
-                                                 appMediator.open(userSettings.app.historySharingDetailsURL)
-                                             })
+                                             primaryButton: .init(title: L10n.actionOk, action: nil)) // WITLY SEAM (no Element links)
         case .witlyWaiting: // WITLY SEAM (waiting-messages)
             state.bindings.alertInfo = .init(id: type,
                                              title: UntranslatedL10n.screenWitlyChatWaitingMessage,

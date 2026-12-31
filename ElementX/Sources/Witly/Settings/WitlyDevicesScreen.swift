@@ -196,7 +196,7 @@ struct WitlyDeviceSignOutScreen: View {
             .padding(.horizontal, 16)
         } bottomContent: {
             VStack(spacing: 16) {
-                Button(role: .destructive) {
+                WitlySteadyButton(role: .destructive) {
                     context.send(viewAction: .confirmSignOut)
                 } label: {
                     if context.viewState.isSigningOut {
@@ -209,7 +209,7 @@ struct WitlyDeviceSignOutScreen: View {
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.confirm)
                 
-                Button(L10n.actionCancel) { context.send(viewAction: .cancelSignOut) }
+                WitlySteadyButton(L10n.actionCancel) { context.send(viewAction: .cancelSignOut) }
                     .buttonStyle(.compound(.tertiary))
             }
             .disabled(context.viewState.isSigningOut)
