@@ -54,10 +54,11 @@ struct WitlyInboxTop: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onTitleHeight($0) }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyInboxBarSpace.name)) } action: { onTitleFrame($0) }
                 .contentShape(.rect)
                 .onTapGesture(perform: onTapTitle)
                 .scaleEffect(1 - shrunk * (1 - WitlyInboxBarRoom.slimTitleSize / WitlyInboxBarRoom.titleSize(at: dynamicTypeSize)), anchor: .leading)
+                // After the scale, so that it is always the frame at the top of the list. Inside, some versions of iOS report the shrunk one.
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyInboxBarSpace.name)) } action: { onTitleFrame($0) }
             if let waiting {
                 WitlyWaitingRequestsButton(waiting: waiting, isBesideTitle: true, mediaProvider: mediaProvider, action: onShowRequests)
                     .modifier(fadesWithTitle)

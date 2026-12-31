@@ -202,6 +202,28 @@ struct WitlyInboxTopLayoutTests {
         #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 40), pageTop: 60) == 0)
     }
     
+    /// The slim bar works out itself how far the title has shrunk.
+    @Test(arguments: [0, 0.5, 1] as [CGFloat])
+    func theFrameOfTheTitleIsTheOneAtTheTopOfTheList(shrunk: CGFloat) throws {
+        let (frame, atTheTop) = try (titleFrame(shrunk: shrunk), titleFrame(shrunk: 0))
+        #expect(frame.width > 60)
+        #expect(frame == atTheTop)
+    }
+    
+    private func titleFrame(shrunk: CGFloat) throws -> CGRect {
+        var frame = CGRect.zero
+        let top = WitlyInboxTop(title: "Chats", waiting: nil, mediaProvider: nil, shrunk: shrunk, onTitleFrame: { frame = $0 }, onShowRequests: { })
+            .frame(width: 390, height: 200, alignment: .topLeading)
+            .coordinateSpace(.named(WitlyInboxBarSpace.name))
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = .init(x: 0, y: 0, width: 390, height: 200)
+        window.rootViewController = UIHostingController(rootView: top)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        return frame
+    }
+    
     /// Where the parts are in a top 300 points wide. Each is 60 wide and 44 high.
     private func starts(_ parts: [WitlyInboxTopPart], offset: CGFloat, isStacked: Bool = false) throws -> [WitlyInboxTopPart: CGPoint] {
         let views = Dictionary(uniqueKeysWithValues: parts.map { ($0, UIView()) })
