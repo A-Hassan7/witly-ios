@@ -899,35 +899,47 @@ struct WitlyIdeaCardMovementTests {
         card.putAway()
         #expect(!card.isUp)
         #expect(!card.goesAtOnce)
-        #expect(card.keptHeight == nil)
+        #expect(card.keptRoom == nil)
     }
     
-    @Test("An idea that is chosen goes at once, and the messages stay until the keyboard comes")
+    @Test("An idea that is chosen goes at once, and the messages stay until the keyboard is there")
     func chosen() async throws {
         let card = try await cardThatIsUp()
+        card.roomHeight = 700
         card.use("An idea")
         #expect(composer.context.plainComposerText.string == "An idea")
         #expect(!card.isUp)
         #expect(card.goesAtOnce)
-        #expect(card.keptHeight == 180)
+        #expect(card.keptRoom == .init(height: 180, roomHeight: 700))
         
-        // Without the card, but the messages stay where they were.
+        // Without the card, and then with the keyboard on its way: what is kept doesn't change, as the layout takes the keyboard from it.
         card.heightBelowChat = 60
-        try await Task.sleep(for: .seconds(0.1))
-        #expect(card.keptHeight == 180)
         notificationCenter.post(name: UIResponder.keyboardWillShowNotification, object: nil)
-        try await waitUntil { card.keptHeight == nil }
+        card.roomHeight = 400
+        try await Task.sleep(for: .seconds(0.1))
+        #expect(card.keptRoom == .init(height: 180, roomHeight: 700))
+        notificationCenter.post(name: UIResponder.keyboardDidShowNotification, object: nil)
+        try await waitUntil { card.keptRoom == nil }
         
         card.open()
         #expect(!card.goesAtOnce, "the next one shrinks again when it is put away")
+    }
+    
+    @Test("The keyboard takes its height from the room that is kept", arguments: [(700, 180), (650, 130), (520, 0), (300, 0), (800, 180)] as [(CGFloat, CGFloat)])
+    func keyboardTakesRoom(room: CGFloat, height: CGFloat) {
+        let kept = WitlyIdeaCard.KeptRoom(height: 180, roomHeight: 700)
+        #expect(kept.height(in: room) == height)
+        #expect(kept.height(in: nil) == 180)
+        #expect(kept.height(in: .infinity) == 180)
+        #expect(WitlyIdeaCard.KeptRoom(height: 180, roomHeight: nil).height(in: room) == 180)
     }
     
     @Test("Without a keyboard on the screen the messages move by themselves")
     func chosenWithoutKeyboard() async throws {
         let card = try await cardThatIsUp(keyboardWait: .seconds(0.05))
         card.use("An idea")
-        #expect(card.keptHeight == 180)
-        try await waitUntil { card.keptHeight == nil }
+        #expect(card.keptRoom?.height == 180)
+        try await waitUntil { card.keptRoom == nil }
     }
     
     @Test("With the keyboard there already nothing waits for it")
@@ -937,7 +949,7 @@ struct WitlyIdeaCardMovementTests {
         #expect(card.isFieldFocused)
         card.use("An idea")
         #expect(card.goesAtOnce)
-        try await waitUntil { card.keptHeight == nil }
+        try await waitUntil { card.keptRoom == nil }
     }
     
     @Test("Words that don't come from the card keep no room")
@@ -945,51 +957,72 @@ struct WitlyIdeaCardMovementTests {
         let card = makeCard()
         card.heightBelowChat = 60
         card.use("An idea")
-        #expect(card.keptHeight == nil)
+        #expect(card.keptRoom == nil)
         card.undo()
-        #expect(card.keptHeight == nil)
+        #expect(card.keptRoom == nil)
     }
     
-    @Test("What is below the chat keeps its height, with the message field at its end")
-    func keptRoom() async throws {
+    /// The chat ends at 320 with the card. Lower than that the keyboard hasn't reached it, and else it ends above the field.
+    @Test("The messages go straight to their place above the keyboard, and the field stays at the end",
+          arguments: [(500, 320), (440, 320), (380, 320), (300, 240)] as [(CGFloat, CGFloat)])
+    func keptRoom(room: CGFloat, endOfChat: CGFloat) async throws {
         let card = makeCard(keyboardWait: .seconds(3600))
+        let phone = Phone()
         let frames = OSAllocatedUnfairLock<[String: CGRect]>(initialState: [:])
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: Color.red
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("room")) } action: { frame in frames.withLock { $0["chat"] = frame } }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    CardStandIn(card: card)
-                    Color.blue.frame(height: 60)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("room")) } action: { frame in frames.withLock { $0["field"] = frame } }
-                }
-                .witlyKeepsRoom(card)
-            }
-            .frame(width: 300, height: 500)
-            .coordinateSpace(.named("room")))
+        window.rootViewController = UIHostingController(rootView: PhoneStandIn(phone: phone, card: card, frames: frames))
         window.isHidden = false
         defer { window.isHidden = true }
         
         card.open()
-        try await waitUntil { card.heightBelowChat == 180 }
+        try await waitUntil { card.heightBelowChat == 180 && card.roomHeight == 500 }
         card.use("An idea")
         try await waitUntil { card.heightBelowChat == 60 }
+        phone.room = room
+        try await waitUntil { card.roomHeight == room }
         try await Task.sleep(for: .seconds(0.1))
-        #expect(card.keptHeight == 180)
-        #expect(try abs(#require(frames.withLock { $0["field"] }).maxY - 500) < 0.5)
-        #expect(try abs(#require(frames.withLock { $0["field"] }).height - 60) < 0.5)
+        
+        #expect(card.keptRoom != nil)
+        let field = try #require(frames.withLock { $0["field"] })
+        #expect(abs(field.maxY - room) < 0.5)
+        #expect(abs(field.height - 60) < 0.5)
+        #expect(try abs(#require(frames.withLock { $0["below"] }).minY - endOfChat) < 0.5)
     }
     
     // MARK: - Helpers
     
-    private struct CardStandIn: View {
+    @Observable
+    final class Phone {
+        /// What the keyboard leaves.
+        var room: CGFloat = 500
+    }
+    
+    /// As `RoomScreen` stacks them.
+    private struct PhoneStandIn: View {
+        let phone: Phone
         let card: WitlyIdeaCard
+        let frames: OSAllocatedUnfairLock<[String: CGRect]>
         
         var body: some View {
-            if card.isUp {
-                Color.green.frame(height: 120)
-            }
+            Color.red
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 0) {
+                        if card.isUp {
+                            Color.green.frame(height: 120)
+                        }
+                        measured("field", Color.blue.frame(height: 60))
+                    }
+                    .witlyKeepsRoom(card)
+                    .background { measured("below", Color.clear) }
+                }
+                .witlyRoomForCard(card)
+                .frame(width: 300, height: phone.room)
+                .coordinateSpace(.named("room"))
+        }
+        
+        private func measured(_ name: String, _ view: some View) -> some View {
+            view.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("room")) } action: { frame in frames.withLock { $0[name] = frame } }
         }
     }
     

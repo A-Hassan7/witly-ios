@@ -93,7 +93,9 @@ struct WitlyIdeaCardArea: View {
                                  moodInProgress: viewModel.moodInProgress, onTap: viewModel.moodTapped)
                         .padding(.horizontal, WitlyTokens.Space.chatEdge)
                         .padding(.bottom, WitlyMoodRow.spaceBelow)
-                        .transition(reduceMotion ? .identity : .opacity)
+                        // Hardly to be seen at first, while the card passes behind it and the messages aren't out of its place yet.
+                        .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(WitlyTokens.Motion.moodsCome),
+                                                                           removal: .opacity))
                 }
             }
         }
@@ -154,7 +156,7 @@ extension View {
         }
     }
     
-    /// Keeps the height of all that is below the chat for a moment after an idea was chosen, see `WitlyIdeaCard.keptHeight`. In a chat
+    /// Keeps the height of all that is below the chat for a moment after an idea was chosen, see `WitlyIdeaCard.keptRoom`. In a chat
     /// without the card nothing changes.
     @ViewBuilder
     func witlyKeepsRoom(_ card: WitlyIdeaCard?) -> some View {
@@ -183,10 +185,26 @@ private struct WitlyKeptRoom: ViewModifier {
     let card: WitlyIdeaCard
     
     func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.heightBelowChat = $0 }
-            // The message field is at its end, and a longer idea in it takes from the room that is kept.
-            .frame(minHeight: card.keptHeight, alignment: .bottom)
+        WitlyKeptRoomLayout(room: card.keptRoom) {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.heightBelowChat = $0 }
+        }
+    }
+}
+
+/// At least as high as the room that is kept, with the message field at its end. A longer idea in the field takes from that room.
+struct WitlyKeptRoomLayout: Layout {
+    /// Nil for no more than what is in it.
+    let room: WitlyIdeaCard.KeptRoom?
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let size = subviews.first?.sizeThatFits(proposal) else { return .zero }
+        // What is proposed is the room between the top bar and the keyboard.
+        return .init(width: size.width, height: max(size.height, room?.height(in: proposal.height) ?? 0))
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: .init(x: bounds.midX, y: bounds.maxY), anchor: .bottom, proposal: proposal)
     }
 }
 

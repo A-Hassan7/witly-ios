@@ -28,6 +28,23 @@ final class WitlyIdeaCard {
         case formatted(html: String)
     }
     
+    /// The height of all that is below the chat, as it was with the card.
+    ///
+    /// The keyboard takes its own height from it, in the layout. So the message field goes up through the empty place first, and the messages
+    /// go only as far as they have to, in one movement with the keyboard. A change of its own, however soon after the keyboard's, would
+    /// first send them too far up.
+    nonisolated struct KeptRoom: Equatable {
+        let height: CGFloat
+        /// The `roomHeight` of that moment.
+        let roomHeight: CGFloat?
+        
+        /// - Parameter room: The same as it is now, which the keyboard makes lower.
+        func height(in room: CGFloat?) -> CGFloat {
+            guard let roomHeight, let room, room.isFinite else { return height }
+            return max(0, height - max(0, roomHeight - room))
+        }
+    }
+    
     private struct Field: Equatable {
         var plainText = ""
         var formattedText = ""
@@ -60,9 +77,9 @@ final class WitlyIdeaCard {
     private(set) var isUp = false
     /// Whether the card goes without shrinking into the mascot, as its words are in the field now.
     @ObservationIgnored private(set) var goesAtOnce = false
-    /// Of all that is below the chat, from the moment an idea is chosen until the keyboard comes. Without it the messages would drop into
-    /// the place of the card, and then rise with the keyboard.
-    private(set) var keptHeight: CGFloat?
+    /// From the moment an idea is chosen until the keyboard is there. Without it the messages would drop into the place of the card, and
+    /// then rise with the keyboard.
+    private(set) var keptRoom: KeptRoom?
     /// The same as it is now. Set by `witlyKeepsRoom(_:)`.
     @ObservationIgnored var heightBelowChat: CGFloat = 0
     private(set) var note: Note?
@@ -261,8 +278,8 @@ final class WitlyIdeaCard {
     /// The mascot gets its idea with this opening. It has the face already for one that waited, and doesn't move beside a draft.
     @ObservationIgnored private var isWinking = false
     @ObservationIgnored private var upTask: Task<Void, Never>?
-    @ObservationIgnored private var keptHeightTask: Task<Void, Never>?
-    @ObservationIgnored private var keyboardCancellable: AnyCancellable?
+    @ObservationIgnored private var keptRoomTask: Task<Void, Never>?
+    @ObservationIgnored private var keyboardCancellables = Set<AnyCancellable>()
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     /// - Parameters:
@@ -581,14 +598,12 @@ final class WitlyIdeaCard {
     
     private func comeUp() {
         goesAtOnce = false
-        guard !UIAccessibility.isReduceMotionEnabled else {
-            isUp = true
-            return
-        }
+        // With Reduce Motion there is no wink and no movement, but the same wait: the other ideas of the round come within it. Without it the
+        // card would be there first, and then its moods, with a jump of the messages for each.
         upTask = Task { [weak self, delay = isWinking ? cardDelay : Self.nextFrame] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            WitlyTokens.Motion.play(WitlyTokens.Motion.cardRoom) { self?.isUp = true }
+            WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom) { self?.isUp = true }
         }
     }
     
@@ -605,37 +620,27 @@ final class WitlyIdeaCard {
         guard isUp else { return }
         goesAtOnce = true
         guard heightBelowChat > 0 else { return }
-        keptHeight = heightBelowChat
-        // The keyboard is there already, or it says when it comes.
-        if !isFieldFocused {
-            keyboardCancellable = notificationCenter.publisher(for: UIResponder.keyboardWillShowNotification)
-                .sink { [weak self] _ in self?.keyboardComes() }
-        }
-        keptHeightTask?.cancel()
-        keptHeightTask = Task { [weak self, wait = isFieldFocused ? Self.nextFrame : keyboardWait] in
+        keptRoom = .init(height: heightBelowChat, roomHeight: roomHeight)
+        guard !isFieldFocused else { return giveRoomBack(after: Self.nextFrame) }
+        giveRoomBack(after: keyboardWait)
+        notificationCenter.publisher(for: UIResponder.keyboardWillShowNotification)
+            .sink { [weak self, keyboardWait] _ in self?.giveRoomBack(after: keyboardWait) }
+            .store(in: &keyboardCancellables)
+        notificationCenter.publisher(for: UIResponder.keyboardDidShowNotification)
+            .sink { [weak self] _ in self?.giveRoomBack(after: .zero) }
+            .store(in: &keyboardCancellables)
+    }
+    
+    /// With the keyboard there, usually all of it was given back already and nothing moves.
+    private func giveRoomBack(after wait: Duration) {
+        keptRoomTask?.cancel()
+        keptRoomTask = Task { [weak self] in
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
-            self?.giveRoomBack(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom)
+            self?.keyboardCancellables = []
+            WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom) { self?.keptRoom = nil }
         }
     }
-    
-    /// The messages move with the keyboard, also with Reduce Motion, as the keyboard does.
-    private func keyboardComes() {
-        keptHeightTask?.cancel()
-        // Not in the middle of what SwiftUI is drawing: it may be on its way to put the cursor into the field.
-        keptHeightTask = Task { [weak self] in
-            guard !Task.isCancelled else { return }
-            self?.giveRoomBack(Self.keyboard)
-        }
-    }
-    
-    private func giveRoomBack(_ animation: Animation?) {
-        keyboardCancellable = nil
-        WitlyTokens.Motion.play(animation) { keptHeight = nil }
-    }
-    
-    /// As the keyboard of iOS moves.
-    private static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
     
     // MARK: - The words
     

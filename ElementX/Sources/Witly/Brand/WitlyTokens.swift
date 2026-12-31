@@ -218,6 +218,8 @@ nonisolated enum WitlyTokens {
         static let cardColour = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.75)
         /// The messages glide up for the card, or down once its room isn't needed any more.
         static let cardRoom = Animation.easeOut(duration: 0.25)
+        /// The row of moods under the card, from the same moment.
+        static let moodsCome = Animation.easeIn(duration: 0.25)
         /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
         static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70
