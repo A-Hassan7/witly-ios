@@ -199,7 +199,7 @@ struct WitlyKeptRoomLayout: Layout {
     
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let size = subviews.first?.sizeThatFits(proposal) else { return .zero }
-        // What is proposed is the room between the top bar and the keyboard.
+        // What is proposed is the room between the top bar and the keyboard, or the height that this gave before.
         return .init(width: size.width, height: max(size.height, room?.height(in: proposal.height) ?? 0))
     }
     

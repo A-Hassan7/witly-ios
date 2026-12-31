@@ -925,10 +925,11 @@ struct WitlyIdeaCardMovementTests {
         #expect(!card.goesAtOnce, "the next one shrinks again when it is put away")
     }
     
-    @Test("The keyboard takes its height from the room that is kept", arguments: [(700, 180), (650, 130), (520, 0), (300, 0), (800, 180)] as [(CGFloat, CGFloat)])
+    @Test("The keyboard takes its height from the room that is kept", arguments: [(700, 180), (650, 130), (520, 0), (300, 0), (800, 180), (130, 130), (180, 180)] as [(CGFloat, CGFloat)])
     func keyboardTakesRoom(room: CGFloat, height: CGFloat) {
         let kept = WitlyIdeaCard.KeptRoom(height: 180, roomHeight: 700)
         #expect(kept.height(in: room) == height)
+        #expect(kept.height(in: height) == height, "SwiftUI places it with what it answered")
         #expect(kept.height(in: nil) == 180)
         #expect(kept.height(in: .infinity) == 180)
         #expect(WitlyIdeaCard.KeptRoom(height: 180, roomHeight: nil).height(in: room) == 180)

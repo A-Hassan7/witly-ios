@@ -38,9 +38,13 @@ final class WitlyIdeaCard {
         /// The `roomHeight` of that moment.
         let roomHeight: CGFloat?
         
-        /// - Parameter room: The same as it is now, which the keyboard makes lower.
+        /// - Parameter room: The same as it is now, which the keyboard makes lower. SwiftUI asks twice: first with the room, and when it
+        ///   places the view with the height that it got for an answer. So nothing is taken from a height that isn't more than what is kept,
+        ///   or the field would stand at the upper end. A real room can be that low on an iPhone on its side. There the messages are out of
+        ///   sight until the keyboard is there, as they mostly were behind the card.
         func height(in room: CGFloat?) -> CGFloat {
             guard let roomHeight, let room, room.isFinite else { return height }
+            guard room > height else { return room }
             return max(0, height - max(0, roomHeight - room))
         }
     }
