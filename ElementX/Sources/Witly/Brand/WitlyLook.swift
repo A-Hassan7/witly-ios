@@ -26,6 +26,8 @@ final class WitlyLook {
     @ObservationIgnored var accentDidChange: ((WitlyAccent) -> Void)?
     
     @ObservationIgnored private let defaults: UserDefaults?
+    /// Not for a made-up screen that was asked for in a colour.
+    @ObservationIgnored private var followsTheme = true
     
     private static let mascotKey = "witly.mascot"
     /// Where `WitlyThemeStore` keeps today's theme, so that a choice made there counts here.
@@ -49,12 +51,21 @@ final class WitlyLook {
         accentDidChange?(accent)
     }
     
+    /// While the Look page is off, the parts of the redesign that show have the colour of today's theme, and not one of their own beside
+    /// it. This isn't kept, so what was chosen under Look is there again once that page is.
+    func follow(_ theme: WitlyColorScheme) {
+        guard followsTheme else { return }
+        accent = theme.id == WitlyColorScheme.midnight.id ? .mint : .violet
+    }
+    
     #if DEBUG
     /// For made-up screens: always the same, unless it is started with `WITLY_MASCOT=mochi1` or `WITLY_COLOUR=blue`.
     static func madeUp(mascot: String?, colour: String?) -> WitlyLook {
         let look = WitlyLook(defaults: nil)
         look.select(mascot.flatMap(WitlyMascot.init) ?? .dub)
-        look.select(colour.flatMap(WitlyAccent.init) ?? .coral)
+        let accent = colour.flatMap(WitlyAccent.init)
+        look.select(accent ?? .coral)
+        look.followsTheme = accent == nil
         return look
     }
     #endif
