@@ -121,6 +121,9 @@ struct WitlyConnectionNoticeTests {
         let sheet = UIViewController()
         sheet.modalPresentationStyle = .pageSheet
         sheet.sheetPresentationController?.detents = [.custom { _ in 200 }]
+        // Higher than the bar behind it. A full sheet can start as high as that page, and with a usual bar both places would be the same.
+        let bar = WitlyTopBarMark.MarkView(frame: CGRect(x: 0, y: 0, width: 300, height: 90))
+        sheet.view.addSubview(bar)
         (isOverPresentedPage ? page : pages).present(sheet, animated: false)
         try await waitUntil { sheet.view.window != nil && top(of: sheet.view) > window.bounds.midY }
         #expect(place.cover === behind)
@@ -129,7 +132,9 @@ struct WitlyConnectionNoticeTests {
         
         sheet.sheetPresentationController?.detents = [.large()]
         try await waitUntil { place.cover === sheet.view }
-        #expect(try #require(WitlyConnectionNotice.Spot(in: chats)).down > before.down)
+        let pulledUp = try #require(WitlyConnectionNotice.Spot(in: chats))
+        #expect(abs(pulledUp.down + window.safeAreaInsets.top - bar.convert(bar.bounds, to: window).maxY - 8) < 1)
+        #expect(pulledUp != before)
     }
     
     @Test("During a call over chat info the message is as Element has it, and is back below the bar after it")
