@@ -1287,6 +1287,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxDisconnected(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_disconnected", String(describing: p1))
     }
+    /// Draft:
+    internal static var screenWitlyInboxDraft: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_draft") }
     /// They’ll appear as they arrive. This takes a few minutes.
     internal static var screenWitlyInboxEmptyBringingInMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_bringing_in_message") }
     /// Bringing in your chats
@@ -1333,6 +1335,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxMuted: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_muted") }
     /// No chats yet
     internal static var screenWitlyInboxNoChats: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_chats") }
+    /// Hold a chat, then tap Favourite.
+    internal static var screenWitlyInboxNoFavouritesMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_favourites_message") }
+    /// No favourites yet
+    internal static var screenWitlyInboxNoFavouritesTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_favourites_title") }
     /// Ask Witly instead
     internal static var screenWitlyInboxNoHitsAsk: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_hits_ask") }
     /// No “%1$@”

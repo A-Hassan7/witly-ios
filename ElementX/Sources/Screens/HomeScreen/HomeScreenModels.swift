@@ -243,6 +243,9 @@ struct HomeScreenRoom: Identifiable, Equatable {
     /// Witly: locally proven bridge platform, `unknown` is never labelled.
     var platform: WitlyPlatformIdentity = .unknown
     
+    /// WITLY SEAM (drafts): what was typed and not sent, set by `WitlyDrafts` for Witly's own lists.
+    var witlyDraft: String?
+    
     var displayedLastMessage: AttributedString? {
         if isTombstoned {
             AttributedString(UntranslatedL10n.screenWitlyChatReplacedListDescription)

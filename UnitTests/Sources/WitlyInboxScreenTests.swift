@@ -78,7 +78,10 @@ struct WitlyInboxScreenTests {
         #expect(reason(.init(filters: [.unreads], app: .slack), .none) == .allReadHere)
         #expect(reason(.init(filters: [.unreads, .favourites]), .onlyQuiet) == .allReadHere)
         #expect(reason(.init(filters: [.unreads, .favourites]), .notifying) == .allReadHere)
-        #expect(reason(.init(filters: [.favourites]), .none) == .nothingHere)
+        #expect(reason(.init(filters: [.favourites]), .none) == .noFavourites)
+        // There may be some in another app, or that are no group.
+        #expect(reason(.init(filters: [.favourites], app: .slack), .none) == .nothingHere)
+        #expect(reason(.init(filters: [.favourites, .rooms]), .none) == .nothingHere)
         #expect(reason(.init(app: .slack), .onlyQuiet) == .nothingHere)
         
         #expect(WitlyInboxNoMatch.allRead.message == "Go outside 🌤️")
@@ -87,6 +90,8 @@ struct WitlyInboxScreenTests {
         #expect(WitlyInboxNoMatch.allReadHere.title == "All read")
         #expect(WitlyInboxNoMatch.allReadHere.message == "Try another filter.")
         #expect(WitlyInboxNoMatch.nothingHere.title == "No chats here")
+        #expect(WitlyInboxNoMatch.noFavourites.title == "No favourites yet")
+        #expect(WitlyInboxNoMatch.noFavourites.message == "Hold a chat, then tap Favourite.")
     }
     
     @Test

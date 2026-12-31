@@ -169,6 +169,8 @@ enum WitlyInboxNoMatch: Equatable {
     /// Without any filter: the user has no chats, only requests or invitations.
     case noChatsButRequests(Int)
     case nothingHere
+    /// No chat is a favourite, and no other filter could be the reason.
+    case noFavourites
     /// The chosen app is connected, and none of its chats is on the phone yet.
     case noChatsOfAppYet
     /// The same, while its chats are being brought in.
@@ -194,7 +196,9 @@ enum WitlyInboxNoMatch: Equatable {
             default: break
             }
         }
-        guard selection.filters.contains(.unreads) else { return .nothingHere }
+        guard selection.filters.contains(.unreads) else {
+            return selection == .init(filters: [.favourites]) ? .noFavourites : .nothingHere
+        }
         return switch news {
         case .unknown: nil
         case .notifying where selection == .init(filters: [.unreads]): nil
@@ -219,7 +223,7 @@ enum WitlyInboxNoMatch: Equatable {
     var mascot: WitlyMascotState {
         switch self {
         case .allRead, .onlyQuiet, .allReadHere: .read
-        case .onlyRequests, .onlyRequestsAndQuiet, .nothingHere: .none
+        case .onlyRequests, .onlyRequestsAndQuiet, .nothingHere, .noFavourites: .none
         case .noChatsOfAppYet, .noChatsButRequests: .rest
         case .bringingInChatsOfApp: .think
         }
@@ -231,6 +235,7 @@ enum WitlyInboxNoMatch: Equatable {
         case .onlyRequests: UntranslatedL10n.screenWitlyInboxOnlyRequestsTitle
         case .onlyRequestsAndQuiet(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchTitle
+        case .noFavourites: UntranslatedL10n.screenWitlyInboxNoFavouritesTitle
         case .noChatsOfAppYet, .noChatsButRequests: UntranslatedL10n.screenWitlyInboxEmptyNoneTitle
         case .bringingInChatsOfApp: UntranslatedL10n.screenWitlyInboxEmptyBringingInTitle
         }
@@ -242,6 +247,7 @@ enum WitlyInboxNoMatch: Equatable {
         case .onlyQuiet, .onlyRequestsAndQuiet: UntranslatedL10n.screenWitlyInboxOnlyQuietMessage
         case .onlyRequests(let count), .noChatsButRequests(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .allReadHere, .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchMessage
+        case .noFavourites: UntranslatedL10n.screenWitlyInboxNoFavouritesMessage
         case .noChatsOfAppYet: UntranslatedL10n.screenWitlyInboxEmptyNoneMessage
         case .bringingInChatsOfApp: UntranslatedL10n.screenWitlyInboxEmptyBringingInMessage
         }
