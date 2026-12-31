@@ -138,6 +138,10 @@ private final nonisolated class SlowContextService: WitlyContextServiceProtocol 
         ""
     }
     
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        nil
+    }
+    
     func brief(roomID: String) async throws -> WitlyContextSections {
         try await Task.sleep(for: .milliseconds(Int.random(in: 1...6)))
         let isFirst = asked.withLock { $0.insert(roomID).inserted }

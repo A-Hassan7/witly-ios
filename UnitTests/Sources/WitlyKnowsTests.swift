@@ -44,6 +44,22 @@ struct WitlyKnowsTests {
     }
     
     @Test
+    func allBriefsDecodeAndAnOlderServerIsToldApart() async throws {
+        KnowsURLProtocol.responses = ["/context/briefs": (200, #"""
+        {"briefs":[{"room_id":"!a:b","written_at":null,"brief":{"is_group":false,"sections":{"tone":[{"id":"m1","text":"Jokes a lot","basis":"stated","sources":["$1"],"last_seen":5000,"title":null,"date":null}]}}}],"not_included":["!c:d"]}
+        """#)]
+        let line = WitlyContextLine(memoryID: "m1", text: "Jokes a lot", sources: [.init(roomID: "!a:b", eventID: "$1")], lastSeen: Date(timeIntervalSince1970: 5))
+        #expect(try await makeService().allBriefs() == .init(briefs: ["!a:b": .init(sections: ["tone": [line]])], notIncluded: ["!c:d"]))
+        
+        KnowsURLProtocol.responses = ["/context/briefs": (404, #"{"detail":"Not Found"}"#)]
+        #expect(try await makeService().allBriefs() == nil)
+        
+        // Any other failure says nothing about the server's age.
+        KnowsURLProtocol.responses = ["/context/briefs": (503, "{}")]
+        await #expect(throws: AGChatAPIError.self) { try await makeService().allBriefs() }
+    }
+    
+    @Test
     func theSummaryDecodesWithTheChatOfEachSource() async throws {
         KnowsURLProtocol.responses = ["/context/summary": (200, #"""
         {"summary":{"sections":{"about":[{"text":"Nurse","basis":"stated","sources":[["!a:b","$1"]],"last_seen":null}]}}}
@@ -323,7 +339,7 @@ struct WitlyKnowsTests {
     func theListHasOnlyChatsWithSomethingToShow() async throws {
         let overview = try await makeLoader().overview()
         
-        #expect(overview.knowsYou)
+        #expect(!overview.isEmpty)
         #expect(overview.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
     }
     
@@ -391,6 +407,146 @@ struct WitlyKnowsTests {
             // Those under way when it gave up are still answered.
             #expect(service.asked < 45)
         }
+    }
+    
+    // MARK: - All chats in one request
+    
+    @Test
+    func oneRequestAnswersForAllChats() async throws {
+        let chats = Self.manyChats
+        // The others have nothing, and one that isn't in the inbox stays out.
+        var known = Self.manyKnown
+        known.briefs = known.briefs.filter { $0.key == chats[3].id || $0.key == chats[150].id }
+        known.briefs["!elsewhere:example.com"] = WitlyPreviewContextService.samples.briefs[sam]
+        let service = SteppedContextService(known, answersAll: true)
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory(chats: chats))
+        let overview = try await loader.overview()
+        
+        #expect(overview.entries.map(\.id) == [chats[3].id, chats[150].id])
+        #expect(!overview.isIncomplete)
+        #expect(service.askedForAll == 1)
+        #expect(service.asked == 0)
+        // Nobody waits for what Witly knows about the user when there is someone to show.
+        #expect(service.askedForSummary == 0)
+        
+        // All are in memory now, also those with nothing.
+        _ = try await loader.overview()
+        #expect(service.askedForAll == 1)
+        #expect(service.asked == 0)
+        
+        // One that changed is asked for by itself.
+        loader.changed(roomID: chats[3].id)
+        #expect(try await loader.overview().entries.count == 2)
+        #expect(service.askedForAll == 1)
+        #expect(service.asked == 1)
+    }
+    
+    @Test
+    func theListIsTheSameFromBothKindsOfServer() async throws {
+        for known in [WitlyPreviewContextService.samples, .incomplete, .noneChecked, .init()] {
+            var overviews: [WitlyKnowsOverview] = []
+            for answersAll in [true, false] {
+                let service = SteppedContextService(known, answersAll: answersAll)
+                try await overviews.append(WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples).overview())
+                #expect(service.askedForAll == 1)
+                #expect(service.asked == (answersAll ? known.brokenBriefs.count : WitlyPreviewKnowsDirectory.samples.chats.count))
+                #expect(service.askedForSummary == (overviews.last?.entries.isEmpty == true ? 1 : 0))
+            }
+            #expect(overviews[0] == overviews[1])
+        }
+    }
+    
+    @Test
+    func whatIsNotInTheAnswerIsAskedForByItself() async throws {
+        let mum = "!mum:example.com"
+        let service = SteppedContextService(.samples, held: [mum], answersAll: true)
+        service.current.brokenBriefs = [mum: AGChatAPIError(status: 503, detail: "")]
+        let model = WitlyKnowsListModel(loader: .init(service: service, directory: WitlyPreviewKnowsDirectory.samples))
+        model.showsAll = true
+        let load = Task { await model.load() }
+        defer { load.cancel() }
+        
+        // The others show meanwhile, and nothing says that Witly knows nothing about this one.
+        try await waitUntil { model.entries.count == 4 && service.asked == 1 }
+        #expect(model.remainder == .loading)
+        service.release([mum])
+        await load.value
+        #expect(model.entries.filter(\.isFailed).map(\.id) == [mum])
+        #expect(model.remainder == .tryAgain(isMissingChats: false))
+        
+        // Only that one is tried again.
+        service.current = .samples
+        model.checkAgain()
+        await model.load()
+        #expect(model.entries.filter(\.isFailed).isEmpty)
+        #expect(model.remainder == nil)
+        #expect(service.askedForAll == 1)
+        #expect(service.asked == 2)
+    }
+    
+    @Test
+    func whenTheRequestForAllFailsTheListSaysThatChatsAreMissing() async throws {
+        let service = SteppedContextService(.samples, held: [SteppedContextService.all], answersAll: true)
+        let model = WitlyKnowsListModel(loader: .init(service: service, directory: WitlyPreviewKnowsDirectory.samples))
+        model.showsAll = true
+        let load = Task { await model.load() }
+        defer { load.cancel() }
+        try await waitUntil { service.askedForAll == 1 }
+        service.current.error = AGChatAPIError(status: 500, detail: "")
+        service.release([SteppedContextService.all])
+        await load.value
+        // What the user wrote themselves is still something.
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football"])
+        #expect(model.remainder == .tryAgain(isMissingChats: true))
+        #expect(service.asked == 0)
+        
+        service.current.error = nil
+        model.checkAgain()
+        await model.load()
+        #expect(model.entries.count == 5)
+        #expect(model.remainder == nil)
+    }
+    
+    @Test
+    func nothingOfTheAnswerIsKeptOnceTheLockHasClosed() async throws {
+        let service = SteppedContextService(.samples, held: [SteppedContextService.all], answersAll: true)
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        let model = WitlyKnowsListModel(loader: loader)
+        model.showsAll = true
+        // Not cancelled, so that only the lock can stop it.
+        let load = Task { await model.load() }
+        try await waitUntil { service.askedForAll == 1 }
+        
+        loader.forget()
+        service.release([SteppedContextService.all])
+        await load.value
+        // Only the user's own texts, from before.
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football"])
+        #expect(service.asked == 0)
+        
+        // Nothing was kept, so all are asked for again.
+        await model.load()
+        #expect(model.entries.count == 5)
+        #expect(service.askedForAll == 2)
+        #expect(service.asked == 0)
+    }
+    
+    @Test
+    func anAnswerFromBeforeAForgetOrOffDoesNotCount() async throws {
+        let mum = "!mum:example.com", jo = "!jo:example.com"
+        let service = SteppedContextService(.samples, held: [SteppedContextService.all], answersAll: true)
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        let load = Task { try await loader.overview() }
+        try await waitUntil { service.askedForAll == 1 }
+        service.answersHeldWith(service.current)
+        service.current.briefs[mum] = nil
+        await loader.forgot(roomID: mum)
+        loader.chatsOff.changed(jo, isOff: true)
+        service.release([SteppedContextService.all])
+        
+        #expect(try await load.value.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya"])
+        // The one with the Forget was asked for once more, the one that is off never.
+        #expect(service.asked == 1)
     }
     
     @Test
@@ -1051,7 +1207,7 @@ struct WitlyKnowsTests {
     }
 }
 
-/// What it answers can change, and the chats in `held` get no answer until they are released.
+/// As a server that has to be asked chat by chat, unless it `answersAll`. What it answers can change, and the chats in `held` get no answer until they are released.
 private final nonisolated class SteppedContextService: WitlyContextServiceProtocol {
     private struct State {
         var current: WitlyPreviewContextService
@@ -1059,11 +1215,19 @@ private final nonisolated class SteppedContextService: WitlyContextServiceProtoc
         /// What the chats answer that are held now.
         var older: [String: WitlyPreviewContextService] = [:]
         var asked = 0
+        var askedForAll = 0
+        var askedForSummary = 0
     }
+    
+    /// In `held`, for the answer about all chats.
+    static let all = "all"
+    
+    private let answersAll: Bool
     
     private let state: OSAllocatedUnfairLock<State>
     
-    init(_ service: WitlyPreviewContextService, held: Set<String> = []) {
+    init(_ service: WitlyPreviewContextService, held: Set<String> = [], answersAll: Bool = false) {
+        self.answersAll = answersAll
         state = .init(uncheckedState: .init(current: service, held: held))
     }
     
@@ -1075,6 +1239,14 @@ private final nonisolated class SteppedContextService: WitlyContextServiceProtoc
     /// How many briefs were asked for.
     var asked: Int {
         state.withLockUnchecked { $0.asked }
+    }
+    
+    var askedForAll: Int {
+        state.withLockUnchecked { $0.askedForAll }
+    }
+    
+    var askedForSummary: Int {
+        state.withLockUnchecked { $0.askedForSummary }
     }
     
     func hold(_ roomIDs: Set<String>) {
@@ -1104,15 +1276,27 @@ private final nonisolated class SteppedContextService: WitlyContextServiceProtoc
     
     func brief(roomID: String) async throws -> WitlyContextSections {
         state.withLockUnchecked { $0.asked += 1 }
-        while state.withLockUnchecked({ $0.held.contains(roomID) }) {
+        return try await released(roomID).brief(roomID: roomID)
+    }
+    
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        state.withLockUnchecked { $0.askedForAll += 1 }
+        guard answersAll else { return nil }
+        return try await released(Self.all).allBriefs()
+    }
+    
+    /// What answers once this isn't held any more.
+    private func released(_ id: String) async throws -> WitlyPreviewContextService {
+        while state.withLockUnchecked({ $0.held.contains(id) }) {
             try await Task.sleep(for: .milliseconds(2))
         }
-        let older = state.withLockUnchecked { $0.older.removeValue(forKey: roomID) }
-        return try await (older ?? current).brief(roomID: roomID)
+        let older = state.withLockUnchecked { $0.older.removeValue(forKey: id) }
+        return older ?? current
     }
     
     func summary() async throws -> WitlyContextSections {
-        try await current.summary()
+        state.withLockUnchecked { $0.askedForSummary += 1 }
+        return try await current.summary()
     }
     
     func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
