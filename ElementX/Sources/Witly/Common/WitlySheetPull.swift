@@ -72,6 +72,14 @@ final class WitlySheetPull {
         isSheetHeld = !isTaken && !turnedOff.isEmpty
     }
     
+    /// Stops what else follows the finger, until it lifts: a SwiftUI button, whose gesture the sheet's own pull stops but another one doesn't.
+    /// Not what scrolls or has text, and not what only watches from the window, such as `WitlyFingerMoveWatch`.
+    func stop(_ gestures: [UIGestureRecognizer]) {
+        let stopped = gestures.filter { $0.isEnabled && !($0.view is UIWindow || $0.view is UIScrollView || $0.view is UITextField) }
+        stopped.forEach { $0.isEnabled = false }
+        turnedOff += stopped
+    }
+    
     func lifted() {
         turnedOff.forEach { $0.isEnabled = true }
         turnedOff = []
@@ -204,7 +212,7 @@ struct WitlySheetPullWatch: UIViewRepresentable {
     }
     
     /// Sees every touch, like the one of `WitlyFingerMoveWatch`. It recognizes only what the sheet's own pull would have, so that this cancels
-    /// the touch for a button in the same way.
+    /// the touch for a UIKit button in the same way, such as the grey handle.
     final class Recognizer: UIGestureRecognizer {
         private let pull = WitlySheetPull()
         /// The first one. Others don't count while it is down.
@@ -220,6 +228,7 @@ struct WitlySheetPullWatch: UIViewRepresentable {
             guard let touch, touches.contains(touch) else { return }
             pull.moved(to: touch.location(in: nil).y)
             if state == .possible, pull.takesFinger {
+                pull.stop(touch.gestureRecognizers ?? [])
                 cancelsTouchesInView = true
                 state = .began
             } else if state == .began || state == .changed {

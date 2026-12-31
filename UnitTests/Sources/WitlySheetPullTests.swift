@@ -120,6 +120,32 @@ struct WitlySheetPullTests {
         pull.lifted()
     }
     
+    @Test("A finger that is taken stops the gestures of buttons until it lifts, but not what scrolls, has text or only watches")
+    func otherGestures() async throws {
+        defer { window.isHidden = true }
+        _ = try await present(.large())
+        let list = try #require(row.superview as? UIScrollView)
+        let button = UITapGestureRecognizer()
+        let off = UITapGestureRecognizer()
+        off.isEnabled = false
+        bar.addGestureRecognizer(button)
+        bar.addGestureRecognizer(off)
+        let others = [list, field, window].map { view in
+            let gesture = UITapGestureRecognizer()
+            view.addGestureRecognizer(gesture)
+            return gesture
+        }
+        pull.touched(bar, at: 60)
+        pull.moved(to: 40)
+        pull.stop([button, off] + others + [list.panGestureRecognizer])
+        #expect(!button.isEnabled)
+        #expect(isOn(others))
+        #expect(list.panGestureRecognizer.isEnabled)
+        pull.lifted()
+        #expect(button.isEnabled)
+        #expect(!off.isEnabled, "It was off before")
+    }
+    
     @Test("A finger on text is never taken, as it may be moving the cursor, but the sheet stays where it is")
     func text() async throws {
         defer { window.isHidden = true }
