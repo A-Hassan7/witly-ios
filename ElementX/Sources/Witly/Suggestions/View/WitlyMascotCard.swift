@@ -150,6 +150,7 @@ private struct WitlyMascotCardHint: View {
             .frame(minHeight: WitlyTokens.tapSize)
             .accessibilityIdentifier(WitlyMascotCardA11yIdentifiers.hint)
             
+            // precheck:ignore steady-buttons: beside the message field and outside of the ScrollView, where a drag scrolls nothing (§13)
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 17, weight: .semibold))
