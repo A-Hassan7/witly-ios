@@ -19,6 +19,8 @@ final class WitlyRequests: ObservableObject {
     @Published private(set) var requests: [HomeScreenRoom] = []
     @Published private(set) var requestIDs: Set<String> = []
     @Published private(set) var invitations: [HomeScreenRoom] = []
+    /// Both together, the newest first.
+    @Published private(set) var waiting: [HomeScreenRoom] = []
     /// There may be requests that aren't known yet.
     @Published private(set) var isLooking = true
     /// There may be requests that couldn't be asked about.
@@ -127,6 +129,11 @@ final class WitlyRequests: ObservableObject {
         let invitations = chats.filter { $0.joinRequestType?.isInvite == true }.map { HomeScreenRoom(summary: $0) }
         if invitations != self.invitations {
             self.invitations = invitations
+        }
+        // In the order of the chats, which is that of their newest message.
+        let waiting = chats.filter { isRequest[$0.id] == true || $0.joinRequestType?.isInvite == true }.map { HomeScreenRoom(summary: $0) }
+        if waiting != self.waiting {
+            self.waiting = waiting
         }
         // Before the first chats have come, nothing is known.
         let isUnknown = instagramChats.contains { isRequest[$0.id] == nil }

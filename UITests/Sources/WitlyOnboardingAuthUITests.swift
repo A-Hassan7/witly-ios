@@ -21,7 +21,7 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         XCTAssertTrue(google.waitForExistence(timeout: 10))
         for card in [google, apple, microsoft, email, mobile] {
             XCTAssertTrue(card.isHittable)
-            XCTAssertGreaterThanOrEqual(card.frame.height, 52)
+            XCTAssertGreaterThanOrEqual(card.frame.height, 52 - 0.5) // 52 can come back as 51.99999999999997.
             XCTAssertEqual(card.frame.width, google.frame.width, accuracy: 1)
         }
         XCTAssertFalse(app.textFields["witlyEmailField"].exists)

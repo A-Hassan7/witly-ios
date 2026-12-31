@@ -424,6 +424,25 @@ struct WitlyIdeasTests {
         #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
     }
     
+    @Test("Where a quiet line leaves no room for two lines of the idea, they go with the card, and come back with it")
+    func stickersBesideNote() async throws {
+        let viewModel = try await roundWithCard()
+        let card = try #require(viewModel.ideaCard)
+        card.leastHeight = 83
+        card.leastHeightBesideNote = 146
+        card.fieldHeight = 60
+        card.roomHeight = 300
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 120
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+    }
+    
     @Test("Without a reply there is no card, and nothing peeks out")
     func stickersWithoutReply() async throws {
         IdeasURLProtocol.server.replies = []

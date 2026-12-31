@@ -117,10 +117,16 @@ final class WitlyMadeUpCreditsScreen: WitlyMadeUpBoardScreen {
     }
 }
 
-/// Flirting, as the search opens it.
+/// Flirting, as the search opens it while Developer options show it.
 final class WitlyMadeUpBoardFlirtingScreen: WitlyMadeUpBoardScreen {
     override class var name: String {
         "boardFlirting"
+    }
+    
+    override var parameters: WitlyBoardCoordinatorParameters {
+        let userSettings = UserSettings.mock()
+        userSettings.app.witlyFlirtingEnabled = true
+        return WitlyMadeUp.boardParameters(userSettings: userSettings)
     }
     
     override var setting: WitlySetting? {
@@ -167,7 +173,7 @@ final class WitlyMadeUpFindFlirtingScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        WitlyFindPreview.view(query: "Flirting")
+        WitlyFindPreview.view(query: "Flirting", showsFlirting: true)
     }
 }
 
@@ -182,8 +188,8 @@ final class WitlyMadeUpFindNothingScreen: WitlyMadeUpScreen {
 }
 
 private enum WitlyFindPreview {
-    static func view(query: String) -> AnyView {
-        AnyView(ElementNavigationStack { WitlyFindSettingScreen(query: query, hidden: []) { _ in } })
+    static func view(query: String, showsFlirting: Bool = false) -> AnyView {
+        AnyView(ElementNavigationStack { WitlyFindSettingScreen(query: query, hidden: { showsFlirting ? [] : [.flirting] }, onOpen: { _ in }) })
     }
 }
 

@@ -301,8 +301,6 @@
 "screen_witly_platforms_not_connected" = "Not connected";
 "screen_witly_platforms_stopped" = "Stopped";
 "screen_witly_platforms_stopped_message" = "New messages aren’t arriving. Reconnect to resume.";
-/* Localazy: change %1$@ -> %1$s */
-"screen_witly_platforms_stopped_foot" = "To remove %1$@, reconnect it first.";
 "screen_witly_platforms_unfinished" = "Setup didn’t finish";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_unfinished_message" = "Try setting up %1$@ again.";

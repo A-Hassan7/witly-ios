@@ -25,12 +25,21 @@ enum ShareSheetFlowCoordinatorAction {
 
 /// Shares a payload to the rooms the user picks, previewing any media before it's sent.
 class ShareSheetFlowCoordinator: FlowCoordinatorProtocol {
-    private let payload: ShareExtensionPayload
+    let payload: ShareExtensionPayload // WITLY SEAM (onboarding): not private, to offer it again.
     private let userSession: UserSessionProtocol
     private let sessionsPublisher: CurrentValuePublisher<[UserSessionProtocol], Never>
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let appMediator: AppMediatorProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    
+    /// WITLY SEAM (onboarding): how many chats have got the media, or are getting it.
+    private var witlyMediaChatCount = 0
+    /// WITLY SEAM (onboarding): whether chats have got the share, or are getting it. That goes on if the sheet closes, so
+    /// offering the share again would send it twice.
+    var witlyIsSent: Bool {
+        let roomSelectionScreen = navigationStackCoordinator.rootCoordinator as? RoomSelectionScreenCoordinator
+        return witlyMediaChatCount > 0 || roomSelectionScreen?.witlyIsSendingText == true
+    }
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -100,6 +109,13 @@ class ShareSheetFlowCoordinator: FlowCoordinatorProtocol {
                                            mediaSenders: [MediaSenderProtocol],
                                            userSession: UserSessionProtocol,
                                            continuation: AsyncStream<Int>.Continuation) {
+        let mediaSenders = mediaSenders.map { sender in // WITLY SEAM (onboarding)
+            WitlyShareMediaSender(sender: sender) { [weak self] in
+                self?.witlyMediaChatCount += 1
+            } onFailure: { [weak self] in
+                self?.witlyMediaChatCount -= 1
+            }
+        }
         let parameters = MediaUploadPreviewScreenCoordinatorParameters(mediaURLs: mediaURLs,
                                                                        caption: nil,
                                                                        title: mediaURLs.count == 1 ? mediaURLs.first?.lastPathComponent : nil,

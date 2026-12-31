@@ -75,6 +75,8 @@ struct WitlyGroupDetailsScreen: View {
     private func field(_ title: String, hint: String, text: Binding<String>, isMultiline: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             WitlyBoardHeading(title: title)
+                // The field has the same name.
+                .accessibilityHidden(true)
             WitlyPageField(hint: hint, name: title, text: text, minHeight: isMultiline ? 90 : 50, isMultiline: isMultiline, wrapsLargeText: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

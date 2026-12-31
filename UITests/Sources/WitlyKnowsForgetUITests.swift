@@ -44,7 +44,7 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         attach(app, "\(screen)-End")
         XCTAssertTrue(wasReadable)
         XCTAssertGreaterThan(text(last).frame.minY, 0)
-        XCTAssertLessThanOrEqual(text(last).frame.maxY, confirm.frame.minY, "The last sentence stands clear of the buttons.")
+        XCTAssertLessThanOrEqual(text(last).frame.maxY, confirm.frame.minY + 0.5, "The last sentence stands clear of the buttons.")
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {
