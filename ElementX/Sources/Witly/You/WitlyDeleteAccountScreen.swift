@@ -328,7 +328,7 @@ struct WitlyDeleteAccountScreen: View {
     
     /// Apple's own look: black on light, white on dark.
     private func appleButton(_ title: String) -> some View {
-        Button { context.send(viewAction: .submitReauthentication) } label: {
+        WitlySteadyButton { context.send(viewAction: .submitReauthentication) } label: {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(colorScheme == .dark ? .black : .white)
@@ -429,6 +429,8 @@ struct WitlyDeleteAccountScreen: View {
                 button()
                 WitlyTextButton(title: L10n.actionCancel) { context.send(viewAction: .close) }
             }
+            // A swipe from the edge can start on them, and lift over them.
+            .witlySteadyButtons()
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 4)

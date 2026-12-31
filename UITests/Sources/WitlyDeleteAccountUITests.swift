@@ -100,6 +100,36 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         XCTAssertNotEqual(self.field(in: app).value as? String, "DELETE")
     }
     
+    /// The red button starts close to the edge, so a finger can start and lift on it.
+    func testASwipeOverTheRedButtonDeletesNothing() {
+        let app = launch("deleteAccount", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        let deleting = app.staticTexts["Deleting your account…"].firstMatch
+        let delete = typeTheWord(in: app)
+        for start in [1.0, 22] {
+            for velocity in [XCUIGestureVelocity.slow, .fast] {
+                for distance in [60.0, 260] {
+                    if !delete.exists {
+                        typeTheWord(in: app)
+                    }
+                    let finger = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: start, dy: delete.frame.midY))
+                    finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(.init(dx: distance, dy: 0)), withVelocity: velocity, thenHoldForDuration: 0)
+                    XCTAssertFalse(deleting.waitForExistence(timeout: 1.5), "From \(start), \(distance) points, \(velocity)")
+                    if start == 1, distance == 260 {
+                        XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.exists, "This one leads back, \(velocity)")
+                    }
+                }
+            }
+        }
+        
+        // A tap still does it.
+        if !delete.exists {
+            typeTheWord(in: app)
+        }
+        delete.tap()
+        XCTAssertTrue(deleting.waitForExistence(timeout: 5))
+    }
+    
     /// What went wrong shows with the check, whichever step it was.
     func testWhatWentWrong() {
         var app = launch("deleteAccountNotSignedIn", .light)
@@ -155,6 +185,18 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         app.buttons["Verify identity"].firstMatch.tapWhenThere()
         app.buttons["Continue with Google"].firstMatch.tapWhenThere()
         XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
+    /// From the check to the page with the red button, which can be pressed then.
+    @discardableResult
+    private func typeTheWord(in app: XCUIApplication) -> XCUIElement {
+        verify(in: app)
+        let field = field(in: app)
+        field.tap()
+        field.typeText("DELETE")
+        let delete = app.buttons["witly-account-delete-submit"].firstMatch
+        XCTAssertTrue(delete.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        return delete
     }
     
     /// Once the page before it is gone.
