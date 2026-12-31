@@ -97,7 +97,7 @@ struct ActiveCallTimelineItemView: View {
             Spacer()
             
             VStack(spacing: 4) {
-                if !isJoined {
+                if !isJoined, WitlyDevOnly.showsCalls { // WITLY SEAM (dev only)
                     Button { context?.send(viewAction: .joinActiveCall(isVoiceCall: isVoiceCall)) } label: {
                         Text(L10n.actionJoin)
                             .font(.compound.bodyMDSemibold)

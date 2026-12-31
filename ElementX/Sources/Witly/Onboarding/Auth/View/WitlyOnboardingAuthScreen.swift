@@ -6,14 +6,13 @@
 import Compound
 import SwiftUI
 
-/// The auth step of Witly onboarding: Google, Apple, Microsoft, email + password or phone sign-in
-/// against Supabase. The chooser (`WitlyOnboardingAuthMode.chooser`) shows three equal-weight,
-/// native-styled provider rows (Google/Apple/Microsoft) followed by "Email & password" and "Mobile
-/// number" entries that only open their dedicated forms once tapped — nothing is submitted from the
-/// chooser itself. Apple, Microsoft and Passkey are always shown; while unavailable they're only
-/// dimmed, and tapping one explains exactly why rather than silently doing nothing or falling back
-/// to another provider. Once a form is open, the navigation bar's back button returns to the
-/// chooser (not the intro) — see `goBack` in the view model.
+/// The auth step of Witly onboarding: Google, Apple, email + password or phone sign-in against
+/// Supabase. The chooser (`WitlyOnboardingAuthMode.chooser`) shows two equal-weight, native-styled
+/// provider rows (Google/Apple) followed by "Email & password" and "Mobile number" entries that only
+/// open their dedicated forms once tapped — nothing is submitted from the chooser itself. Apple is
+/// always shown; while unavailable it's only dimmed, and tapping it explains exactly why rather than
+/// silently doing nothing or falling back to another provider. Once a form is open, the navigation
+/// bar's back button returns to the chooser (not the intro) — see `goBack` in the view model.
 struct WitlyOnboardingAuthScreen: View {
     @Bindable var context: WitlyOnboardingAuthViewModel.Context
     
@@ -187,13 +186,6 @@ struct WitlyOnboardingAuthScreen: View {
                     context.send(viewAction: .continueWithApple)
                 }
                 .accessibilityIdentifier("witlyAppleProviderRow")
-                
-                WitlyAuthChoiceCard(title: "Continue with Microsoft", icon: .microsoft, layout: .provider,
-                                    isAvailable: context.viewState.capabilities.isMicrosoftSignInEnabled,
-                                    accessibilityHint: "Signs in with your Microsoft account") {
-                    context.send(viewAction: .continueWithMicrosoft)
-                }
-                .accessibilityIdentifier("witlyMicrosoftProviderRow")
             }
             
             HStack(spacing: 12) {
@@ -217,15 +209,6 @@ struct WitlyOnboardingAuthScreen: View {
                     context.send(viewAction: .showMobileNumber)
                 }
                 .accessibilityIdentifier("witlyMobileNumberRow")
-                
-                // No passkey ceremony exists in this handrolled Auth REST client, so the row is
-                // always dimmed and tapping it routes to the explanation screen.
-                WitlyAuthChoiceCard(title: "Passkey", icon: .system("person.badge.key"), layout: .entry,
-                                    isAvailable: false,
-                                    accessibilityHint: "Explains passkey availability") {
-                    context.send(viewAction: .tappedUnsupportedProvider(.passkey))
-                }
-                .accessibilityIdentifier("witlyPasskeyRow")
             }
         }
     }
