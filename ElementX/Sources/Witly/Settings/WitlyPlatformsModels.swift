@@ -165,6 +165,11 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         self == .connected || self == .connectedImportingHistory
     }
     
+    /// A stopped app doesn't have to be connected again first.
+    var allowsRemoval: Bool {
+        isConnected || self == .disconnected
+    }
+    
     var allowsConnect: Bool {
         switch self {
         case .notConfigured, .readyToLink, .disconnected: true
@@ -320,8 +325,15 @@ struct WitlyPlatformPresentation: Equatable {
             self.init(status: "Removing…", tone: .progress)
         case .queued:
             self.init(status: "Removing…", tone: .progress, note: "This can take a few minutes.")
+        case .failed where row.status == .checking:
+            self.init(status: UntranslatedL10n.screenWitlyPlatformsDescriptionChecking, tone: .progress)
+        case .failed where row.status == .unknown:
+            // Such as offline. What can be done depends on how the app is, so that comes first.
+            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown, action: .refresh)
         case .failed:
-            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: "Please try again.")
+            // A stopped app can still be connected again, which is also the way out if it can't be removed.
+            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: "Please try again.",
+                      action: isConnectable && row.status == .disconnected ? .reconnect : nil)
         case .removed, .idle:
             if !isConnectable, row.status.allowsConnect {
                 self.init(status: row.status == .disconnected ? "Disconnected" : "Not connected",

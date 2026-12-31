@@ -16,6 +16,8 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     var file: Data?
     /// Never comes, to keep a screen waiting.
     var isMissing = false
+    /// What other requests get from then on, by method and path.
+    var changes: [String: WitlyMadeUpAnswer] = [:]
     
     init(_ json: String, status: Int = 200) {
         self.json = json
@@ -58,8 +60,11 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
         guard let url = request.url else { return }
         let name = "\(request.httpMethod ?? "GET") \(url.path())"
         let query = url.query(percentEncoded: false) ?? ""
-        let answer = Self.answers.withLock { $0["\(name)?\(query)"] ?? $0[name] }
-            ?? .init(#"{"detail": "Not in the made-up data"}"#, status: 404)
+        let answer = Self.answers.withLock { answers in
+            let answer = answers["\(name)?\(query)"] ?? answers[name]
+            answers.merge(answer?.changes ?? [:]) { $1 }
+            return answer
+        } ?? .init(#"{"detail": "Not in the made-up data"}"#, status: 404)
         guard !answer.isMissing, let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
                                                                 headerFields: ["Content-Type": "application/json"]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
