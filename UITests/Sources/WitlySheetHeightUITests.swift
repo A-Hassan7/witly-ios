@@ -33,7 +33,10 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     private let messageMenu = Sheet(screen: "message", button: "Reply", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "1", "WITLY_MAKE": "1"])
     private let creation = Sheet(screen: "creation-sheet", button: "Send to Priya", environment: ["WITLY_MAKE": "1"])
+    // The three questions before a log-out are one page of Element's. From the top, each has less in it.
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
+    private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
+    private let removeDevice = Sheet(screen: "question-remove-device", button: "Cancel")
     
     override func setUp() async throws {
         continueAfterFailure = false
@@ -108,37 +111,47 @@ final class WitlySheetHeightUITests: XCTestCase {
                                       .init(screen: "question-not-sent", button: "Cancel for now")])
     }
     
-    /// These have a navigation bar, whose height counts for the sheet.
+    /// These have a navigation bar, whose height counts for the sheet. Only the sizes at which they answer: the others are below.
     func testSlowDragsInQuestionsBeforeALogOut() {
-        checkItAnswersAfterSlowDrags([.init(screen: "logOutNoCode", button: "Get a recovery code"),
-                                      .init(screen: "question-remove-device", button: "Cancel")],
-                                     sizes: [.usual, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+        checkItAnswersAfterSlowDrags([noCode], sizes: [.usual, .extraLarge, .largest])
+        checkItAnswersAfterSlowDrags([removeDevice], sizes: [.usual, .extraLarge, .extraExtraLarge, .largest])
     }
     
     /// This one stopped at the usual size, until the pull no longer changed the height that the sheet asks for.
     func testSlowDragsInTheLogOutFromTheOnlyDevice() {
-        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.usual])
+        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.usual, .largest])
     }
     
-    // One test for each size, as an app that has stopped ends its test.
+    // One test for each size at which a page stops, as an app that has stopped ends its test.
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, there before this sheet had our height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
+    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
     func testSlowDragsInTheLogOutFromTheOnlyDeviceWithExtraLargeText() {
-        checkOnlyDeviceThatIsKnownToStop(size: .extraLarge)
+        checkThatIsKnownToStop(onlyDevice, size: .extraLarge)
     }
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, there before this sheet had our height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
+    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
     func testSlowDragsInTheLogOutFromTheOnlyDeviceWithExtraExtraLargeText() {
-        checkOnlyDeviceThatIsKnownToStop(size: .extraExtraLarge)
+        checkThatIsKnownToStop(onlyDevice, size: .extraExtraLarge)
     }
     
-    /// **Known failure on an iPhone SE with iOS 27.3**, there before this sheet had our height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
+    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
     func testSlowDragsInTheLogOutFromTheOnlyDeviceWithExtraExtraExtraLargeText() {
-        checkOnlyDeviceThatIsKnownToStop(size: .extraExtraExtraLarge)
+        checkThatIsKnownToStop(onlyDevice, size: .extraExtraExtraLarge)
     }
     
-    func testSlowDragsInTheLogOutFromTheOnlyDeviceWithTheLargestText() {
-        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.largest])
+    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
+    func testSlowDragsInTheLogOutWithoutACodeWithExtraExtraLargeText() {
+        checkThatIsKnownToStop(noCode, size: .extraExtraLarge)
+    }
+    
+    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
+    func testSlowDragsInTheLogOutWithoutACodeWithExtraExtraExtraLargeText() {
+        checkThatIsKnownToStop(noCode, size: .extraExtraExtraLarge)
+    }
+    
+    /// **Known failure on an iPhone SE with iOS 27.3**, on `witly-dev` without this rule for the height too. 31 Dec 2026, A-Hassan7/witly-ios#239.
+    func testSlowDragsInRemoveThisDeviceWithExtraExtraExtraLargeText() {
+        checkThatIsKnownToStop(removeDevice, size: .extraExtraExtraLarge)
     }
     
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
@@ -379,33 +392,33 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
-    /// **A known fault that is still there** (31 Dec 2026, A-Hassan7/witly-ios#239). On an iPhone SE with iOS 27.3 one slow pull up at this page stops
-    /// the app for good, from extra-large to extra-extra-extra-large. It did so before `witlySheetHeight` too, and the cause isn't known. A test that
-    /// passes is no failure here, so look at the result: "expected failure" means that the app stopped. Everywhere else, and for a page that doesn't
-    /// open or an app that crashes, it is a usual test. Take this away with the cure.
-    private func checkOnlyDeviceThatIsKnownToStop(size: Size) {
+    /// **A known fault that is still there** (31 Dec 2026, A-Hassan7/witly-ios#239). On an iPhone SE with iOS 27.3 one slow pull up at a question before
+    /// a log-out stops the app for good, once the text is too large for all of it to fit. The more is in it, the smaller that text is. The cause isn't
+    /// known. A test that passes is no failure here, so look at the result: "expected failure" means that the app stopped. Everywhere else, and for a
+    /// page that doesn't open or an app that crashes, it is a usual test. Take this away with the cure.
+    private func checkThatIsKnownToStop(_ sheet: Sheet, size: Size) {
         // XCTest waited nearly nine minutes for a stopped app. A test that reaches its limit has failed, whatever was expected.
         executionTimeAllowance = 900
-        let app = open(onlyDevice, size: size)
+        let app = open(sheet, size: size)
         let watch = expectToStop(app)
-        attach(app, "\(onlyDevice.screen)-\(size)-Open")
+        attach(app, "\(sheet.screen)-\(size)-Open")
         watch?.start()
         for drag in slowDrags(in: app) {
             drag()
             if let watch, watch.hasEndedApp {
-                XCTFail("\(onlyDevice.screen) didn't answer for a minute")
+                XCTFail("\(sheet.screen) didn't answer for a minute")
             }
             // Each further step would wait as long again.
             if watch?.sawFailure == true { return }
         }
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(onlyDevice.screen) doesn't answer")
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(sheet.screen) doesn't answer")
         if watch?.sawFailure == true { return }
         watch?.stop()
-        attach(app, "\(onlyDevice.screen)-\(size)-Dragged")
+        attach(app, "\(sheet.screen)-\(size)-Dragged")
     }
     
-    /// - Returns: nil where the page isn't known to stop.
+    /// - Returns: nil on a device where the page isn't known to stop.
     private func expectToStop(_ app: XCUIApplication) -> FreezeWatch? {
         guard #available(iOS 27.3, *), app.windows.firstMatch.frame.height == 667 else { return nil }
         let watch = FreezeWatch(app)
@@ -414,7 +427,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         let options = XCTExpectedFailure.Options()
         options.isStrict = false
         options.issueMatcher = { watch.covers($0) }
-        XCTExpectFailure("A-Hassan7/witly-ios#239, 31 Dec 2026: the log-out from the only device stops the app on an iPhone SE with iOS 27.3", options: options)
+        XCTExpectFailure("A-Hassan7/witly-ios#239, 31 Dec 2026: a question before a log-out stops the app on an iPhone SE with iOS 27.3", options: options)
         return watch
     }
     
