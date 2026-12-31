@@ -549,6 +549,10 @@ final nonisolated class ForgetService: WitlyContextServiceProtocol {
         }
     }
     
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        nil
+    }
+    
     func brief(roomID: String) async throws -> WitlyContextSections {
         try record(.brief)
         if off.contains(roomID) {

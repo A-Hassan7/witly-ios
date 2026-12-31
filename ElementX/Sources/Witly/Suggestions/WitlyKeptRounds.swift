@@ -5,6 +5,21 @@
 
 import Foundation
 
+/// What Witly looks for ideas beside. Asked again for the same replies, the server gives the look that there is, from the first: Witly never
+/// looks twice for them.
+struct WitlyIdeaLook {
+    /// The request ID of the replies.
+    let repliesID: String
+    let isRefresh: Bool
+    /// When the replies were asked for.
+    let askedAt: Date
+    
+    /// The server gives none for replies that are older.
+    func canBeAsked(at date: Date) -> Bool {
+        date.timeIntervalSince(askedAt) < 120
+    }
+}
+
 /// The last reply ideas of each chat, for when the user comes back to it: they have been paid for. Only in memory, so they are gone
 /// once the app is closed or the account signs out. `WitlyRoomSuggestionsViewModel` says what is kept and until when.
 final class WitlyKeptRounds {
@@ -13,6 +28,8 @@ final class WitlyKeptRounds {
         /// Set once one of its ideas was put into the message field: the date of the user's newest message then. A newer one of theirs
         /// ends the round, also when they had left with the idea as a draft.
         let ideaUsedAfter: Date?
+        /// Set if Witly was still looking for ideas beside it when the chat was left.
+        var look: WitlyIdeaLook?
     }
     
     private var rounds: [String: Kept] = [:]
@@ -32,6 +49,11 @@ final class WitlyKeptRounds {
         var round = round
         round.phase = .ready
         rounds[roomID] = .init(round: round, ideaUsedAfter: ideaUsedAfter)
+    }
+    
+    /// For the round that is kept there.
+    func keep(_ look: WitlyIdeaLook, in roomID: String) {
+        rounds[roomID]?.look = look
     }
     
     func forget(_ roomID: String) {
