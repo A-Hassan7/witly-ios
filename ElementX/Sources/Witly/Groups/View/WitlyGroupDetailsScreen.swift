@@ -59,6 +59,7 @@ struct WitlyGroupDetailsScreen: View {
         }
         .padding(.top, 10)
         .frame(maxWidth: .infinity)
+        .witlySteadyButtons()
     }
     
     /// As in `RoomDetailsEditScreen`.

@@ -214,7 +214,7 @@ struct WitlyOnboardingConnectScreen: View {
                         .foregroundColor(.compound.textCriticalPrimary)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("witlyConnectErrorMessage")
-                    Button(L10n.actionRetry) {
+                    WitlySteadyButton(L10n.actionRetry) {
                         context.send(viewAction: .retryPrepare)
                     }
                     .buttonStyle(.compound(.primary))
@@ -249,6 +249,7 @@ struct WitlyOnboardingConnectScreen: View {
                 }
             }
             .padding(.horizontal, 16)
+            .witlySteadyButtons()
         } bottomContent: {
             if context.viewState.phase == .ready {
                 WitlySteadyButton(L10n.actionContinue) {
@@ -291,6 +292,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .witlyDialogField()
             }
             .padding(.horizontal, 16)
+            .witlySteadyButtons()
         } bottomContent: {
             VStack(spacing: 12) {
                 if let errorMessage = context.viewState.errorMessage {
@@ -342,6 +344,7 @@ struct WitlyOnboardingConnectScreen: View {
                 }
             }
             .padding(.horizontal, 16)
+            .witlySteadyButtons()
         } bottomContent: {
             WitlySteadyButton(L10n.actionStartOver) {
                 context.send(viewAction: .startOver)
@@ -658,7 +661,7 @@ struct WitlyOnboardingConnectScreen: View {
                   showsStartOver: true) {
             VStack(spacing: 8) {
                 ForEach(options, id: \.self) { option in
-                    Button {
+                    WitlySteadyButton {
                         context.send(viewAction: .chooseSlackWorkspace(option))
                     } label: {
                         Text(verbatim: option)
@@ -751,6 +754,7 @@ struct WitlyOnboardingConnectScreen: View {
                 fieldContent
             }
             .padding(.horizontal, 16)
+            .witlySteadyButtons()
         } bottomContent: {
             VStack(spacing: 12) {
                 if let errorMessage = context.viewState.errorMessage {
@@ -824,7 +828,7 @@ private struct WitlyWhatsAppPairingCodeButton: View {
     @State private var lastCopiedAt: Date?
     
     var body: some View {
-        Button {
+        WitlySteadyButton {
             // Temporary and local only: this code is used to link a WhatsApp account.
             UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: code]],
                                           options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])

@@ -102,7 +102,7 @@ final class WitlyMadeUpForwardScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpForwardView())
+        WitlyMadeUpForwardView().witlyMadeUpSheetIfAsked()
     }
 }
 

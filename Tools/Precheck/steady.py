@@ -2,7 +2,7 @@
 
 It reads the members of each type (`body`, `private var row`, `private func shelf()`) and goes from one to the next by name: a member of the same type,
 or another view, whose `body` comes next. So it knows what is inside a sheet, a `ScrollView` or `.witlySteadyButtons()`, also over several files.
-It doesn't know what a coordinator presents, or what is handed in as a closure.
+It doesn't know what a coordinator presents, or what is handed in as a closure, except to a frame such as `WitlyKnowsPage`, which puts it in its `ScrollView`.
 """
 
 import re
@@ -12,7 +12,7 @@ from change import body, without_comments
 
 FOLDER = "ElementX/Sources/Witly"
 # These ask the finger themselves, once `witlySteadyButtons()` is around them.
-SHARED = {"WitlySteadyButton", "WitlyMainButton", "WitlyTextButton", "WitlyQuietButton", "WitlyBoardRow", "WitlyRow"}
+SHARED = {"WitlySteadyButton", "WitlyMainButton", "WitlyTextButton", "WitlyQuietButton", "WitlyBoardRow", "WitlyRow", "WitlyPillButton", "WitlyPrimaryButton"}
 BUTTON = re.compile(r"(?<![.\w])(Button|Witly\w*Button|WitlyBoardRow|WitlyRow)\s*(?=[({])")
 # What reaches a real person or costs credits, by the names in the button's action.
 SENDS = re.compile(r"\b(?:\w+\.)*(send|onSend|sendNow|share|confirm|onConfirm|make|order|startMaking|refreshAll\w*|moodTapped|giveHint|generate|regenerate)\b(?!\w*:)(?!\(viewAction)")
@@ -20,6 +20,7 @@ SENDS = re.compile(r"\b(?:\w+\.)*(send|onSend|sendNow|share|confirm|onConfirm|ma
 APART = re.compile(r"(?:(?<![.\w])Menu|\.(?:toolbar|safeAreaInset|safeAreaBar|alert|confirmationDialog|sheet|fullScreenCover|popover|contextMenu|swipeActions|accessibilityActions|accessibilityAction))\b\s*(?=[({])")
 SHEET = re.compile(r"\.(sheet|popover)\b\s*(?=[({])")
 SCROLL = re.compile(r"(?<![.\w])(?:Witly\w*)?ScrollView\b")
+STEADY = re.compile(r"\.witlySteadyButtons\((?:hasSwitch: true)?\)|\.environment\(\\\.witlyFinger\b")
 IS_SHEET = re.compile(r"\.(presentationDetents|presentationDragIndicator|witlySheetHeight)\b")
 
 Part = namedtuple("Part", "path type name start end whole")
@@ -132,12 +133,43 @@ class Views:
                       and any(IS_SHEET.search(self.codes[path], first, last) for first, last in self.cut(self.codes[path], part.start, part.end))]
         return found
     
+    def frames(self, pattern, find):
+        """The views that show the one closure they get in one of these spans of their own, such as a page whose `content` scrolls."""
+        own = {}
+        for span in self.spans(pattern, find):
+            own.setdefault(span[1], []).append(span)
+        found = set()
+        for kind, spans in own.items():
+            shown = by_path(self.reach(spans))
+            for part in self.parts.get((kind, "body"), ()):
+                code = self.codes[part.path]
+                if (re.findall(r"@ViewBuilder\s+(?:private\s+)?(?:let|var)\s+(\w+)", code[slice(*part.whole)]) == ["content"]
+                        and any(inside(shown, part.path, match.start()) for match in re.compile(r"(?<![.\w])content\b").finditer(code, *part.whole))):
+                    found.add(kind)
+        return found
+    
+    def handed_to(self, frames):
+        """What these get as their closure."""
+        if not frames:
+            return []
+        return list(self.spans(re.compile(r"(?<![.\w])(?:{})\b\s*(?=[({{])".format("|".join(sorted(frames)))), after))
+    
     def spans(self, pattern, find):
         for path, parts in self.in_path.items():
             for part in parts:
                 for match in pattern.finditer(self.codes[path], part.start, part.end):
                     start, end = find(self.codes[path], match)
                     yield path, part.type, start, end
+
+
+def after(code, match):
+    """The arguments and closures of a call."""
+    return match.end(), call_end(code, match.end())
+
+
+def before(code, match):
+    """What a modifier belongs to."""
+    return receiver(code, match.start()), match.start()
 
 
 def inside(spans, path, position):
@@ -155,9 +187,9 @@ def unsteady(change):
     """Every button that a slow drag can press by mistake."""
     views = Views(change)
     in_sheet = by_path(views.reach(views.sheets()))
-    scrolls = [span for span in views.spans(SCROLL, lambda code, match: (match.end(), call_end(code, match.end()))) if inside(in_sheet, span[0], span[2])]
+    scrolls = [span for span in [*views.spans(SCROLL, after), *views.handed_to(views.frames(SCROLL, after))] if inside(in_sheet, span[0], span[2])]
     scrolling = by_path(views.reach(scrolls))
-    steady = by_path(views.reach(views.spans(re.compile(r"\.witlySteadyButtons\((?:hasSwitch: true)?\)|\.environment\(\\\.witlyFinger\b"), lambda code, match: (receiver(code, match.start()), match.start()))))
+    steady = by_path(views.reach([*views.spans(STEADY, before), *views.handed_to(views.frames(STEADY, before))]))
     
     seen = set()
     # A button of ours asks the finger only if it is made of one that does.

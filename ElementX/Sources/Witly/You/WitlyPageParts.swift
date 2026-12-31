@@ -20,6 +20,8 @@ struct WitlyPage<Content: View>: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 6)
             .padding(.bottom, 24)
+            // The page can be in a sheet, as the connected apps from Ask Witly.
+            .witlySteadyButtons()
         }
         .scrollDismissesKeyboard(.interactively)
         .background { WitlyTokens.paper.ignoresSafeArea() }

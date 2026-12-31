@@ -346,7 +346,7 @@ private struct WitlyKnowsPageTopicRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     WitlyKnowsLargeCountRow(count: topic.lines.count, label: [title, topic.preview].filter { !$0.isEmpty }.joined(separator: ", ")) {
