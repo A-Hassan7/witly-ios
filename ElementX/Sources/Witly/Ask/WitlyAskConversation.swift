@@ -606,6 +606,7 @@ final class WitlyAskConversation {
             switch error {
             case .helpLimit(let limit):
                 credits.requestWasRefused(helpLimit: limit)
+                AccessibilityNotification.Announcement("\(limit.title). \(limit.message(at: .now))").post()
             case .outOfCredits:
                 // The server would have said that today's free questions are used up.
                 credits.helpWasPossible()

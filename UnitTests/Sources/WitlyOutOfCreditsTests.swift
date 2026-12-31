@@ -254,17 +254,22 @@ struct WitlyOutOfCreditsTests {
     
     /// The limit ends at midnight UTC.
     @Test("The time of new free questions is that of the phone",
-          arguments: [("Europe/London", -60, "You’ll get 30 more tomorrow."),
-                      ("America/New_York", -60, "You’ll get 30 more at 19:00."),
-                      ("Europe/Berlin", -120, "You’ll get 30 more tomorrow at 01:00."),
+          arguments: [("Europe/London", "en_GB", -60, "You’ll get 30 more tomorrow."),
+                      ("America/New_York", "en_GB", -60, "You’ll get 30 more at 19:00."),
+                      ("Europe/Berlin", "en_GB", -120, "You’ll get 30 more tomorrow at 01:00."),
                       // Midnight has passed there.
-                      ("Europe/Berlin", -30, "You’ll get 30 more at 01:00."),
-                      ("Asia/Kolkata", -60, "You’ll get 30 more at 05:30.")])
-    func theTimeOfNewQuestions(zone: String, minutes: Int, message: String) throws {
+                      ("Europe/Berlin", "en_GB", -30, "You’ll get 30 more at 01:00."),
+                      ("Asia/Kolkata", "en_GB", -60, "You’ll get 30 more at 05:30."),
+                      // The time ends with a full stop there.
+                      ("America/Toronto", "en_CA", -60, "You’ll get 30 more at 7:00 p.m."),
+                      ("Europe/Berlin", "en_CA", -120, "You’ll get 30 more tomorrow at 1:00 a.m.")])
+    func theTimeOfNewQuestions(zone: String, locale: String, minutes: Int, message: String) throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: zone))
         let limit = WitlyHelpLimit(questions: 30, resetsAt: Self.midnight)
-        #expect(limit.message(at: Self.midnight + Double(minutes * 60), calendar: calendar, locale: Locale(identifier: "en_GB")) == message)
+        let shown = limit.message(at: Self.midnight + Double(minutes * 60), calendar: calendar, locale: Locale(identifier: locale))
+        // The space before "p.m." is a narrow one in some versions of iOS.
+        #expect(shown.replacing(/\s/, with: " ") == message)
     }
     
     /// Of the redesign and of today's look, each with its usual title.
