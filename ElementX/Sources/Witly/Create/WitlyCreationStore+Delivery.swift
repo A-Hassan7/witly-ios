@@ -49,6 +49,12 @@ extension WitlyCreationStore {
         creations.forEach { memory.putAway($0.id) }
     }
     
+    /// Why it wasn't made, for VoiceOver. Nil for one that was stopped, here or on another device: nothing went wrong.
+    func problemToSay(about id: WitlyCreation.ID) -> WitlyCreationProblem? {
+        guard let creation = creation(id: id), creation.reason != "cancelled" else { return nil }
+        return creation.problem
+    }
+    
     /// What was made for this chat only, or everything.
     func creations(madeFor roomID: String?) -> [WitlyCreation] {
         guard let roomID else { return creations }

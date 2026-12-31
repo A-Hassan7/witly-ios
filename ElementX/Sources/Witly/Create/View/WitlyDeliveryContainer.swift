@@ -90,7 +90,7 @@ struct WitlyDeliveryContainer: View {
         .onChange(of: store.deliveries(in: viewModel.roomID)) { old, _ in
             // One of several that failed isn't among them any more.
             for creation in old where creation.isInProgress {
-                guard let problem = store.creation(id: creation.id)?.problem else { continue }
+                guard let problem = store.problemToSay(about: creation.id) else { continue }
                 AccessibilityNotification.Announcement(problem.newTexts.title).post()
             }
         }
@@ -130,7 +130,12 @@ struct WitlyDeliveryContainer: View {
     
     private func makingPage(_ id: WitlyCreation.ID) -> some View {
         ElementNavigationStack {
-            WitlyCreationPage(id: id, assistant: assistant, place: place, onClose: { sheet = nil }, onCreations: { sheet = .all }, onOpenTool: { draft in
+            WitlyCreationPage(id: id, assistant: assistant, place: place, onClose: {
+                // Not another one that was opened while this one was being stopped or deleted.
+                if case .making(id) = sheet {
+                    sheet = nil
+                }
+            }, onCreations: { sheet = .all }, onOpenTool: { draft in
                 // Not if it was closed while the photos were loading.
                 if case .making(id) = sheet {
                     sheet = .make(draft, from: id)

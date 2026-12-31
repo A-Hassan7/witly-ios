@@ -68,6 +68,26 @@ extension WitlyMadeUp {
         return answers
     }
     
+    /// The picture that is being made is done the 13th time the app asks, some 40 seconds after the chat has opened.
+    static var slowlyFinishedAnswers: [String: WitlyMadeUpAnswer] {
+        var made = runningPicture
+        made.status = .done
+        made.credits = 1000
+        made.finishedAt = .now
+        made.result = readyMeme.result
+        let path = "GET /create/\(made.id)"
+        var all = answers(with: [made])
+        var next = all[path]
+        for _ in 0..<12 {
+            var answer = WitlyMadeUpAnswer(json(object(runningPicture)))
+            answer.changes = next.map { [path: $0] } ?? [:]
+            next = answer
+        }
+        all[path] = next
+        all["GET /create"] = nil
+        return all
+    }
+    
     private static func picture(number: Int, height: Int) -> Data {
         let size = CGSize(width: 1024, height: height)
         let colors: [UIColor] = [.systemIndigo, .systemTeal, .systemOrange, .systemPink, .systemGreen]
@@ -130,13 +150,24 @@ final class WitlyMadeUpCreationsReadyScreen: WitlyMadeUpCreationReadyScreen {
     }
 }
 
-final class WitlyMadeUpCreationMakingScreen: WitlyMadeUpCreationReadyScreen {
+class WitlyMadeUpCreationMakingScreen: WitlyMadeUpCreationReadyScreen {
     override class var name: String {
         "creation-making"
     }
     
     override var creation: WitlyCreation {
         WitlyMadeUp.runningPicture
+    }
+}
+
+/// It gets ready after 40 seconds, which is time enough to open its page and ask to stop it.
+final class WitlyMadeUpCreationFinishesScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "creation-finishes"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.slowlyFinishedAnswers) { $1 }
     }
 }
 

@@ -42,6 +42,28 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["witly-creation-card-close"].waitForNonExistence(timeout: 5), "Its card goes too.")
     }
     
+    /// There is nothing left to stop then, and the page below is the finished one.
+    func testTheQuestionGoesOnceItIsReady() {
+        let app = open("creation-finishes")
+        openCard(app, title: "Making your picture…")
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        stop.tap()
+        let question = app.alerts["Stop making this picture?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        attach(app, "Question-Before")
+        
+        XCTAssertTrue(question.waitForNonExistence(timeout: 60))
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertFalse(stop.exists)
+        attach(app, "Question-After")
+        // Nothing lies over the page any more, so it can be closed.
+        app.navigationBars["Your creation"].buttons.firstMatch.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+    }
+    
     func testSeveralOnOneLine() {
         let app = open("creationsMaking")
         openCard(app, title: "Making 2")

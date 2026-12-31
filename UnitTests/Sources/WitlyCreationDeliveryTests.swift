@@ -170,6 +170,10 @@ struct WitlyCreationDeliveryTests {
         let next = makeStore(MakingServer([gone, cancelled, failed]))
         await next.refresh()
         #expect(next.delivery(in: sam)?.id == "failed")
+        // VoiceOver only says that something wasn't made when it went wrong.
+        #expect(next.problemToSay(about: "failed") != nil)
+        #expect(next.problemToSay(about: "cancelled") == nil)
+        #expect(next.creation(id: "cancelled")?.problem != nil)
     }
     
     @Test

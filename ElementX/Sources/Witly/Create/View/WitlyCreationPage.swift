@@ -21,6 +21,8 @@ struct WitlyCreationPage: View {
     @State private var height: CGFloat = 700
     @State private var asksToDelete = false
     @State private var asksToStop = false
+    /// Stays while the question goes away, which has its name in it.
+    @State private var creationToStop: WitlyCreation?
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Grows with the text, as the faces of Good and Not funny do.
@@ -54,6 +56,20 @@ struct WitlyCreationPage: View {
         .background(WitlyTokens.paper)
         .navigationTitle(UntranslatedL10n.screenWitlyCreationsOneTitle)
         .navigationBarTitleDisplayMode(.inline)
+        // Not on its button, which goes once the creation is ready. The question then goes too, as there is nothing left to stop.
+        .alert(UntranslatedL10n.screenWitlyCreationsStopTitle(creationToStop.map { store.name(of: $0.kind).lowercased() } ?? ""),
+               isPresented: $asksToStop, presenting: creationToStop) { creation in
+            Button(L10n.actionStop, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
+            Button(UntranslatedL10n.screenWitlyCreationsStopKeep, role: .cancel) { }
+                .keyboardShortcut(.defaultAction)
+        } message: { _ in
+            Text(UntranslatedL10n.screenWitlyCreationsStopMessage)
+        }
+        .onChange(of: store.creation(id: id)?.isInProgress) { _, isInProgress in
+            if isInProgress != true {
+                asksToStop = false
+            }
+        }
         .onAppear { handler.isShown = true }
         .onDisappear { handler.isShown = false }
         .task {
@@ -96,16 +112,12 @@ struct WitlyCreationPage: View {
         let hint = creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint
         return WitlyCreationMessage(mascot: .think, isAnimated: true, title: title, message: hint) {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onCreations)
-            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop) { asksToStop = true }
-                .accessibilityIdentifier("witly-creation-stop")
-                .padding(.top, 4)
-                .alert(UntranslatedL10n.screenWitlyCreationsStopTitle(name), isPresented: $asksToStop) {
-                    Button(L10n.actionStop, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
-                    Button(UntranslatedL10n.screenWitlyCreationsStopKeep, role: .cancel) { }
-                        .keyboardShortcut(.defaultAction)
-                } message: {
-                    Text(UntranslatedL10n.screenWitlyCreationsStopMessage)
-                }
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop) {
+                creationToStop = creation
+                asksToStop = true
+            }
+            .accessibilityIdentifier("witly-creation-stop")
+            .padding(.top, 4)
             WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
         }
         .padding(.top, 48)
