@@ -127,6 +127,22 @@ final class WitlyInboxUITests: XCTestCase {
         }
     }
     
+    /// Only pictures: the mascot has no words, so a test can't find it. Which page is there is in `UserSessionFlowCoordinatorTests`.
+    func testTheEmptySideOfAWideIPhoneShowsTheMascot() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for isDark in [false, true] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = XCUIApplication()
+            app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "app",
+                                     "WITLY_REDESIGN": "1", "WITLY_DARK": isDark ? "1" : "0"]
+            app.launch()
+            XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            try XCTSkipUnless(app.frame.width > 900, "Only an iPhone Pro Max on its side has room for a chat beside the list")
+            attach(app, "Empty-Side-\(isDark ? "Dark" : "Light")")
+        }
+    }
+    
     // MARK: - Requests
     
     /// It opens a page, so a tap doesn't choose it.
