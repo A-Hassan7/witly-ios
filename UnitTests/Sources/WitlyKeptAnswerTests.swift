@@ -429,6 +429,176 @@ struct WitlyKeptAnswerTests {
         #expect(gone.saves == 0)
     }
     
+    // MARK: - A question that never got to the server
+    
+    @Test
+    func aQuestionWithoutAConnectionIsBackInTheFieldAfterTheAppWasClosed() async throws {
+        let conversation = makeAssistant().conversation(for: .inbox)
+        try await failOffline(in: conversation)
+        #expect(kept.questions.map(\.isUnsent) == [true])
+        conversation.takeBackUnsentQuestion()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(kept.questions.count == 1, "Saving the conversation without it changes nothing")
+        
+        let next = makeAssistant().conversation(for: .inbox)
+        #expect(next.text == question)
+        #expect(next.isEmpty)
+        #expect(!next.isOffline, "Nobody knows yet whether there is a connection")
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(service.asked == 1, "Only the user sends it again")
+        #expect(service.readKeys.isEmpty)
+    }
+    
+    /// The app was closed before it knew that there is no connection.
+    @Test(arguments: [true, false])
+    func aQuestionThatTheServerDoesNotKnowComesBack(isConversationSaved: Bool) async throws {
+        if isConversationSaved {
+            try await saveQuestion()
+        }
+        kept.keep(.init(question: question, conversationID: "past", roomID: "!sam:example.com", questionID: "q1", sentAt: .now))
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .room(id: "!sam:example.com"))
+        try await waitUntil { service.readKeys == ["none"] }
+        #expect(conversation.text.isEmpty, "It may have been taken")
+        
+        service.finishUnknown()
+        try await waitUntil { conversation.text == question }
+        #expect(assistant.conversation(for: .inbox).text.isEmpty)
+        #expect(kept.questions.map(\.isUnsent) == [true])
+        #expect(service.readHistories == [nil])
+        #expect(service.asked == 0)
+    }
+    
+    /// The server took it, and only its conversation is left by now.
+    @Test(arguments: [true, false])
+    func aQuestionThatWasTakenDoesNotComeBack(hasKey: Bool) async throws {
+        let answer = hasKey ? [] : [WitlyAskSavedEntry(type: "answer", text: "At six.", found: true)]
+        try await history.save(id: "past", roomID: nil, entries: [.init(type: "question", text: question)] + answer)
+        kept.keep(.init(request: hasKey ? .init(streamKey: "key-1", requestID: "q1") : nil, question: question, conversationID: "past",
+                        roomID: nil, questionID: "q1", sentAt: .now))
+        let assistant = makeAssistant()
+        try await waitUntil { service.readKeys.count == 1 }
+        service.finishUnknown()
+        try await waitUntil { kept.questions.isEmpty }
+        #expect(assistant.conversation(for: .inbox).text.isEmpty)
+    }
+    
+    /// Deleted, or a chat it used was switched off.
+    @Test
+    func aQuestionWhoseConversationIsGoneDoesNotComeBack() async throws {
+        kept.keep(.init(question: question, conversationID: "past", roomID: nil, questionID: "q1", sentAt: .now))
+        let assistant = makeAssistant(history: GoneHistoryService())
+        try await waitUntil { service.readKeys.count == 1 }
+        service.finishUnknown()
+        try await waitUntil { kept.questions.isEmpty }
+        #expect(assistant.conversation(for: .inbox).text.isEmpty)
+    }
+    
+    @Test
+    func sendingOrEmptyingTheFieldEndsIt() async throws {
+        kept.keep(unsentQuestion())
+        let conversation = makeAssistant().conversation(for: .inbox)
+        conversation.text = question + " And Priya?"
+        #expect(kept.questions.count == 1)
+        conversation.send()
+        try await waitUntil { isTaken }
+        #expect(kept.questions.map(\.question) == [question + " And Priya?"])
+        #expect(kept.questions.map(\.isUnsent) == [nil])
+        service.fail(with: .failed)
+        try await waitUntil { kept.questions.isEmpty }
+        
+        kept.keep(unsentQuestion())
+        let next = makeAssistant().conversation(for: .inbox)
+        #expect(next.text == question)
+        next.text = " "
+        #expect(kept.questions.isEmpty)
+    }
+    
+    /// What is typed stays then, and so does this.
+    @Test
+    func openingAPastConversationKeepsItAndSendsNothing() async throws {
+        try await saveQuestion()
+        kept.keep(unsentQuestion())
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .inbox)
+        try await assistant.open(#require(history.saved.first?.conversation), in: conversation)
+        try await Task.sleep(for: .milliseconds(50))
+        
+        #expect(!conversation.isAnswering)
+        #expect(conversation.text == question)
+        #expect(kept.questions.count == 1)
+        #expect(service.asked == 0)
+        #expect(service.readKeys.isEmpty)
+        conversation.startOver()
+        #expect(kept.questions.isEmpty)
+    }
+    
+    @Test
+    func itNeverTakesThePlaceOfWhatIsTyped() async throws {
+        try await saveQuestion()
+        kept.keep(.init(question: question, conversationID: "past", roomID: nil, questionID: "q1", sentAt: .now))
+        let conversation = makeAssistant().conversation(for: .inbox)
+        try await waitUntil { service.readKeys.count == 1 }
+        conversation.text = "Who is in?"
+        service.finishUnknown()
+        try await waitUntil { kept.questions.first?.isUnsent == true }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(conversation.text == "Who is in?")
+        conversation.text = ""
+        #expect(kept.questions.count == 1, "It waits for the next start")
+        #expect(makeAssistant().conversation(for: .inbox).text == question)
+    }
+    
+    /// The user pressed "New question" before the app knew that there is no connection.
+    @Test
+    func aQuestionThatWasLeftWithoutAConnectionIsKept() async throws {
+        service.holdsReplies = true
+        let conversation = makeAssistant().conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 }
+        conversation.startOver()
+        service.refuseFirst(with: .offline)
+        try await waitUntil { kept.questions.first?.isUnsent == true }
+        #expect(makeAssistant().conversation(for: .inbox).text == question)
+    }
+    
+    @Test(arguments: Ending.allCases)
+    func anUnsentQuestionGoesFromTheFieldToo(ending: Ending) async throws {
+        try await saveQuestion()
+        kept.keep(unsentQuestion(roomID: "!sam:example.com"))
+        let assistant = makeAssistant()
+        let conversation = assistant.conversation(for: .room(id: "!sam:example.com"))
+        #expect(conversation.text == question)
+        
+        try await end(ending, in: assistant)
+        #expect(kept.questions.isEmpty)
+        #expect(conversation.text.isEmpty)
+    }
+    
+    @Test
+    func anUnsentQuestionOfAChatThatIsOffDoesNotComeBack() {
+        let knows = WitlyKnows.inert()
+        knows.loader.chatsOff.changed("!sam:example.com", isOff: true)
+        kept.keep(unsentQuestion(roomID: "!sam:example.com"))
+        let assistant = makeAssistant(knows: knows)
+        #expect(kept.questions.isEmpty)
+        #expect(assistant.conversation(for: .room(id: "!sam:example.com")).text.isEmpty)
+    }
+    
+    @Test
+    func anUnsentQuestionSurvivesTheAppAndGoesAtASignOut() {
+        let keychain = Keychain(service: "tests.\(UUID().uuidString)")
+        defer { try? keychain.removeAll() }
+        let userID = "@\(UUID().uuidString):example.com"
+        WitlyKeptQuestions(userID: userID, keychain: keychain).keep(unsentQuestion())
+        
+        let conversation = makeAssistant(kept: WitlyKeptQuestions(userID: userID, keychain: keychain)).conversation(for: .inbox)
+        #expect(conversation.text == question)
+        WitlyKeptQuestions.remove(userID: userID, from: keychain)
+        #expect(conversation.text.isEmpty)
+        #expect(WitlyKeptQuestions(userID: userID, keychain: keychain).questions.isEmpty)
+    }
+    
     // MARK: - Nothing comes back
     
     @Test(arguments: Ending.allCases)
@@ -633,6 +803,19 @@ struct WitlyKeptAnswerTests {
         .init(request: .init(streamKey: "key-1"), question: question, conversationID: "past", roomID: roomID)
     }
     
+    private func unsentQuestion(roomID: String? = nil) -> WitlyKeptQuestion {
+        .init(question: question, conversationID: "past", roomID: roomID, questionID: "q1", sentAt: .now, isUnsent: true)
+    }
+    
+    /// The phone has no connection when the question is sent.
+    private func failOffline(in conversation: WitlyAskConversation) async throws {
+        service.holdsReplies = true
+        conversation.ask(question)
+        try await waitUntil { service.asked == 1 }
+        service.refuseFirst(with: .offline)
+        try await waitUntil { !conversation.isAnswering }
+    }
+    
     /// What the server has when the app was closed right after asking.
     private func saveQuestion() async throws {
         try await history.save(id: "past", roomID: nil, entries: [.init(type: "question", text: question)])
@@ -803,7 +986,7 @@ struct WitlyAskReconnectingTests {
     @Test
     func aQuestionThatNeverArrivedIsNotSentWhileNobodyIsThere() async throws {
         StreamURLProtocol.state.withLock { $0.statusReplies = Array(repeating: .status(404), count: 100) }
-        #expect(try await find(askedSecondsAgo: 0, key: nil) == [.saved(orElse: .failed)])
+        #expect(try await find(askedSecondsAgo: 0, key: nil) == [.unknown])
         #expect((20...60).contains(clock.waited), "Until then it may still arrive")
         #expect(StreamURLProtocol.state.withLock { $0.questionIDs }.isEmpty)
     }
@@ -821,7 +1004,7 @@ struct WitlyAskReconnectingTests {
     @Test
     func aQuestionFromLongAgoIsNotSent() async throws {
         StreamURLProtocol.state.withLock { $0.statusReplies = [.status(404)] }
-        #expect(try await find(askedSecondsAgo: 60 * 60, key: nil, history: []) == [.saved(orElse: .failed)])
+        #expect(try await find(askedSecondsAgo: 60 * 60, key: nil, history: []) == [.unknown])
         #expect(StreamURLProtocol.state.withLock { $0.questionIDs }.isEmpty)
     }
     
@@ -970,6 +1153,14 @@ private final class WaitingAskService: WitlyAskServiceProtocol {
     func finishSaved(orElse error: WitlyAskError) {
         for continuation in waiting {
             continuation.yield(.saved(orElse: error))
+            continuation.finish()
+        }
+        waiting = []
+    }
+    
+    func finishUnknown() {
+        for continuation in waiting {
+            continuation.yield(.unknown)
             continuation.finish()
         }
         waiting = []

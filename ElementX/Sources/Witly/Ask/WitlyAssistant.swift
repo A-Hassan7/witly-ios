@@ -69,7 +69,7 @@ final class WitlyAssistant {
     @ObservationIgnored var isPanelPresented = false
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
-    /// The questions whose answers are still to come, also after the app was closed.
+    /// The questions whose answers are still to come, also after the app was closed, and those that couldn't be sent.
     @ObservationIgnored private let kept: WitlyKeptQuestions
     @ObservationIgnored private let reader: WitlyAskReader
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
@@ -143,7 +143,10 @@ final class WitlyAssistant {
         knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
         knows.loader.chatsOff.onSwitchedOff = { [weak self] in self?.chatWasSwitchedOff() }
         kept.onClosed = { [weak self] in self?.forget(id: nil) }
+        reader.onUnsent = { [weak self] in self?.bringBack($0) }
         kept.remove { $0.roomID.map(knows.loader.chatsOff.isOff) ?? false }
+        // The latest first, as a field has room for one.
+        kept.questions.reversed().filter { $0.isUnsent == true }.forEach(bringBack)
         if !kept.questions.isEmpty {
             Task { [weak self] in
                 // Before any answer is read: a chat may have been switched off on another device since.
@@ -294,8 +297,13 @@ final class WitlyAssistant {
     
     /// A page that waits for the answer reads it itself. If both did, each would save the conversation.
     private func readUnlessShown(_ question: WitlyKeptQuestion) {
-        guard !conversations.values.contains(where: { $0.id == question.conversationID }) else { return }
+        guard question.isUnsent != true, !conversations.values.contains(where: { $0.id == question.conversationID }) else { return }
         reader.read(question)
+    }
+    
+    /// Puts a question that never got to the server into the field it belongs to. Only the user sends it again.
+    private func bringBack(_ question: WitlyKeptQuestion) {
+        conversation(for: question.roomID.map { .room(id: $0) } ?? .inbox).bringBack(question)
     }
     
     /// Also the answers that are still to come. Nil for all conversations.
@@ -307,15 +315,22 @@ final class WitlyAssistant {
         }
         kept.remove { id == nil || $0.conversationID == id }
         conversations.values.filter { id == nil || $0.id == id }.forEach { $0.forget() }
+        if let id {
+            conversations.values.forEach { $0.dropUnsentQuestion(of: id) }
+        }
     }
     
     /// On any device. Witly looks in all chats for any question, so an answer that is still to come can say something from that
-    /// chat wherever it was asked. All open conversations close, as after a Forget. Only what is typed on an empty page stays.
+    /// chat wherever it was asked. All open conversations close, as after a Forget. Only what is typed on an empty page stays,
+    /// unless it is a question about that chat that couldn't be sent.
     private func chatWasSwitchedOff() {
         leftRounds.forget(where: knows.loader.chatsOff.isOff)
         reader.stopAll()
         kept.remove { _ in true }
-        conversations.values.filter { !$0.isEmpty }.forEach { $0.forget() }
+        let isOff = knows.loader.chatsOff.isOff
+        conversations.values
+            .filter { !$0.isEmpty || $0.hasUnsentQuestion && $0.roomID.map(isOff) == true }
+            .forEach { $0.forget() }
     }
     
     // MARK: - Creations and sources

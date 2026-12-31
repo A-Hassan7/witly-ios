@@ -142,8 +142,7 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
             } else if let question {
                 request = try await send(question, isKnown: true)
             } else {
-                // It never arrived, or it was so long ago that only its conversation is left.
-                continuation.yield(.saved(orElse: .failed))
+                continuation.yield(.unknown)
                 return
             }
             continuation.yield(.taken(request))

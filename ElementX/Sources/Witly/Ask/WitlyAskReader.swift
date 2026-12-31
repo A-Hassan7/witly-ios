@@ -17,6 +17,8 @@ final class WitlyAskReader {
     private var tasks: [String: Task<Void, Never>] = [:]
     /// Questions that the user left before the server had taken them.
     private var asking: [String: Task<Void, Never>] = [:]
+    /// The question never got to the server. It is still kept.
+    var onUnsent: (WitlyKeptQuestion) -> Void = { _ in }
     
     /// - Parameter onEnded: a question has its answer or gets none, so the credits may have changed.
     init(service: WitlyAskServiceProtocol, history: WitlyAskHistory, kept: WitlyKeptQuestions, patience: WitlyAskPatience, onEnded: @escaping () -> Void) {
@@ -44,14 +46,19 @@ final class WitlyAskReader {
         tasks[id] = Task { [weak self, service, history, kept, patience] in
             let result = await Self.read(question, service: service, history: history, kept: kept, patience: patience)
             guard !Task.isCancelled else { return }
-            // Otherwise the app looks again when it is started the next time, or when the question is opened.
-            if result != .undecided {
-                kept.remove(question)
+            switch result {
+            case .answered, .failed: kept.remove(question)
+            case .unsent: kept.keepUnsent(question)
+            // The app looks again when it is started the next time, or when the question is opened.
+            case .undecided: break
             }
             if result != .answered {
                 WitlyLog.info("ask: a kept question got no answer")
             }
             self?.tasks[id] = nil
+            if result == .unsent {
+                self?.onUnsent(question)
+            }
             self?.onEnded()
         }
     }
@@ -76,6 +83,8 @@ final class WitlyAskReader {
         case answered
         /// Or it couldn't be saved.
         case failed
+        /// It never got to the server.
+        case unsent
         /// The server couldn't be asked.
         case undecided
     }
@@ -90,6 +99,7 @@ final class WitlyAskReader {
                 case .taken(let request): taken = question.taken(as: request)
                 case .answer(let found): answer = found
                 case .saved: return .answered
+                case .unknown: return await resultOfUnknown(taken, history: history)
                 case .step: break
                 }
             }
@@ -109,6 +119,25 @@ final class WitlyAskReader {
             retry = isEarly ? 0 : retry + 1
         }
         return .failed
+    }
+    
+    /// The server doesn't know the question. Only one that it never took, and whose conversation has no answer, wasn't sent.
+    private static func resultOfUnknown(_ question: WitlyKeptQuestion, history: WitlyAskHistory) async -> Result {
+        guard question.request == nil else { return .failed }
+        do {
+            let conversation = try await history.service.conversation(id: question.conversationID)
+            let scope = question.roomID.map { WitlyAskScope.room(id: $0) } ?? .inbox
+            guard !conversation.isEnded,
+                  WitlyAskConversation.answer(to: question.question, in: conversation.entries, scope: scope).isEmpty else { return .failed }
+            return .unsent
+        } catch {
+            return switch (error as? AGChatAPIError)?.status {
+            // The connection was gone before the conversation was saved.
+            case 404: .unsent
+            case 410: .failed
+            default: .undecided
+            }
+        }
     }
     
     /// False if the server couldn't be reached. One that refuses the conversation, as it was deleted, is done as well.

@@ -70,6 +70,9 @@ final class WitlyAskConversation {
             // "Try again" would have nothing to send.
             if !hasText {
                 isOffline = false
+                // It was sent, or the user doesn't want it any more.
+                unsentQuestion.map(kept.remove)
+                unsentQuestion = nil
             }
         }
     }
@@ -97,6 +100,8 @@ final class WitlyAskConversation {
     @ObservationIgnored var onLeftWhileAsking: (String, Task<Void, Never>) -> Void = { $1.cancel() }
     /// The question that the server has taken and not answered yet.
     @ObservationIgnored private var awaited: WitlyKeptQuestion?
+    /// The kept question that the text in the field comes from. The user may have changed the text since, which isn't kept.
+    @ObservationIgnored private var unsentQuestion: WitlyKeptQuestion?
     /// The question that got no answer because the conversation has ended.
     @ObservationIgnored private var refusedQuestion: String?
     @ObservationIgnored private var hasAskedForArea = false
@@ -243,8 +248,11 @@ final class WitlyAskConversation {
     /// Closes the conversation, such as for the start page. What is typed stays, as it isn't part of it yet.
     func leave() {
         let draft = text
+        let unsent = unsentQuestion
+        unsentQuestion = nil
         startOver()
         text = draft
+        unsentQuestion = unsent
     }
     
     /// The same as `startOver()` without going on for an answer that is still to come.
@@ -267,7 +275,26 @@ final class WitlyAskConversation {
         entries.removeLast(2)
         text = question
         isOffline = true
+        unsentQuestion = kept.question(in: id).flatMap { $0.isUnsent == true ? $0 : nil }
         save()
+    }
+    
+    /// The same for one from before the app was closed. It never takes the place of something else, and is kept until there is room for it.
+    func bringBack(_ question: WitlyKeptQuestion) {
+        guard isEmpty, !hasText, photo == nil else { return }
+        text = question.question
+        unsentQuestion = question
+    }
+    
+    /// Whether the text in the field is from a question that couldn't be sent.
+    var hasUnsentQuestion: Bool {
+        unsentQuestion != nil
+    }
+    
+    /// The conversation that it was asked in was deleted.
+    func dropUnsentQuestion(of conversationID: String) {
+        guard unsentQuestion?.conversationID == conversationID else { return }
+        text = ""
     }
     
     /// The Make sheet that Witly suggested in its latest answer, until something was made with it.
@@ -315,7 +342,8 @@ final class WitlyAskConversation {
         self.roomID = roomID
         entries = Self.entries(from: saved.entries, scope: creationScope)
         pastEntries = Set(entries.map(\.id))
-        if let question = kept.question(in: id) {
+        // One that wasn't sent isn't sent by opening its conversation.
+        if let question = kept.question(in: id), question.isUnsent != true {
             wait(for: question)
         }
         if saved.isEnded {
@@ -387,7 +415,7 @@ final class WitlyAskConversation {
     private func save() {
         guard !isDeleted else { return }
         // Its answer is among the entries, or it was replaced by another question.
-        let answered = isAnswering || isUndecided ? nil : kept.question(in: id)
+        let answered = isAnswering || isUndecided ? nil : kept.question(in: id).flatMap { $0.isUnsent == true ? nil : $0 }
         guard let save = history.save(id: id, roomID: roomID, entries: Self.savedEntries(from: entries)) else { return }
         Task { [weak self, kept, id] in
             let result = await save.value
@@ -438,10 +466,15 @@ final class WitlyAskConversation {
         save()
         let ids = WitlyAskIDs(conversationID: id)
         let asked = WitlyKeptQuestion(question: question, conversationID: id, roomID: roomID, questionID: ids.questionID, sentAt: .now)
+        // The app can be closed while the area is looked up.
+        kept.keep(asked.unsent())
         listen(in: entry.id, for: asked) { [weak self, service, kept, area] in
             let rough = await area.current()
             // Nothing was sent yet, so it can still be dropped.
-            guard !Task.isCancelled, self?.isWaiting(in: entry.id) == true else { return nil }
+            guard !Task.isCancelled, self?.isWaiting(in: entry.id) == true else {
+                kept.remove(asked)
+                return nil
+            }
             // Before it is sent: the app can be closed before the server says that it took it.
             kept.keep(asked)
             return service.ask(question, ids: ids, roomID: asked.roomID, history: history, area: rough)
@@ -513,6 +546,9 @@ final class WitlyAskConversation {
                     case .saved(let error):
                         guard let self, isWaiting(in: id) else { return kept.remove(asked) }
                         try await takeSavedAnswer(to: asked, in: id, orElse: error)
+                    case .unknown:
+                        guard let self, isWaiting(in: id) else { return kept.remove(asked) }
+                        try await takeSavedAnswer(to: asked, in: id, orElse: .failed)
                     case .step, .answer:
                         await self?.received(event, in: id)
                     }
@@ -524,6 +560,8 @@ final class WitlyAskConversation {
                 let error = error as? WitlyAskError ?? .failed
                 if let self, isWaiting(in: id) {
                     finished(id, error: error)
+                } else if error == .offline {
+                    kept.keepUnsent(asked)
                 } else if error != .undecided {
                     // The user left it before the server had taken it.
                     kept.remove(asked)
@@ -535,7 +573,7 @@ final class WitlyAskConversation {
     private func received(_ event: WitlyAskEvent, in id: Entry.ID) async {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch event {
-        case .taken, .saved:
+        case .taken, .saved, .unknown:
             break
         case .step(let step):
             // The stream sends a step again after the connection was lost.
@@ -587,7 +625,9 @@ final class WitlyAskConversation {
         
         if case .progress = entries[index].content {
             entries[index].content = .problem(error ?? .failed)
-            if error != .undecided {
+            if error == .offline, !isEnded {
+                kept.question(in: self.id).map(kept.keepUnsent)
+            } else if error != .undecided {
                 kept.question(in: self.id).map(kept.remove)
             }
             if isEnded || error == .ended {

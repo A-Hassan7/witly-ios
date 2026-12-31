@@ -197,6 +197,8 @@ nonisolated enum WitlyAskEvent: Equatable, Sendable {
     /// The question is finished, and the stream is gone. If it was answered, the answer is in its saved conversation. Otherwise
     /// `orElse` is what went wrong.
     case saved(orElse: WitlyAskError)
+    /// The server doesn't know the question: it never arrived, or it was so long ago that only its conversation is left.
+    case unknown
     
     /// Returns nil for an event this app doesn't know. Throws for an answer it can't read and for `error`.
     init?(_ event: WitlyAIRawStreamEvent) throws {
