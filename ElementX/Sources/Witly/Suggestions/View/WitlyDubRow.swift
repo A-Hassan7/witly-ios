@@ -197,6 +197,7 @@ private struct WitlyDubHint: View {
             }
         }
         .onAppear { isFocused = true }
+        .onChange(of: isFocused) { card.isRowHintFocused = isFocused && card.row == .hint }
     }
     
     private func send() {

@@ -24,7 +24,13 @@ extension View {
                 .environment(\.witlyMessageField, viewModel)
                 .onChange(of: hasField, initial: true) { ideaCard.hasField = hasField }
                 .onChange(of: isShown, initial: true) { ideaCard.isFieldShown = isShown }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { ideaCard.fieldHeight = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    // Without it the field would come back at once, and go again.
+                    if !ideaCard.isHintInPlaceOfField {
+                        ideaCard.fieldHeight = height
+                    }
+                }
+                .modifier(WitlyFieldGivesWay(card: ideaCard))
         } else {
             self
         }
@@ -42,6 +48,15 @@ extension View {
     /// - Parameter isInCorner: Whether the sign is in the corner of a quoted message, and not on a line with other words.
     func witlyHeaderCloseArea(isInCorner: Bool = false) -> some View {
         modifier(WitlyHeaderCloseArea(isInCorner: isInCorner))
+    }
+}
+
+/// A view of its own, so that the chat isn't built anew for it.
+private struct WitlyFieldGivesWay: ViewModifier {
+    let card: WitlyIdeaCard
+    
+    func body(content: Content) -> some View {
+        content.collapsedInPlace(card.isHintInPlaceOfField)
     }
 }
 

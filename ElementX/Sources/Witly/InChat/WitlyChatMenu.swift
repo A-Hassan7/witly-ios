@@ -88,11 +88,15 @@ struct WitlyChatMenuButton: View {
                 viewModel.openChatMenu()
                 finger.follow(viewModel.chatMenuSlide)
             }
+            .accessibilityHidden(true)
         }
-        .background { WitlyFingerMoveWatch(finger: finger) }
+        // Neither may be found in place of the button.
+        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { viewModel.chatMenuX = $0 }
         .accessibilityLabel(UntranslatedL10n.screenWitlyChatMenuTitle)
         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.menu)
+        // Where VoiceOver taps. In the bar the system doesn't always find a place by itself.
+        .accessibilityActivationPoint(.center)
         // VoiceOver needs no finger.
         .accessibilityAction(.default, toggle)
         .accessibilityFocused($isFocused)
