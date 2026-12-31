@@ -1304,6 +1304,36 @@ extension WitlyKnowsTests {
     }
     
     @Test
+    func aForgetOrOffWhileThePageAsksAgainIsNotUndoneByTheOlderAnswer() async throws {
+        let mum = "!mum:example.com", jo = "!jo:example.com"
+        let service = SteppedContextService(.samples, answersAll: true)
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        await WitlyKnowsListModel(loader: loader).load()
+        
+        service.hold([SteppedContextService.all])
+        let model = WitlyKnowsListModel(loader: loader)
+        model.showsAll = true
+        let load = Task { await model.load() }
+        defer { load.cancel() }
+        try await waitUntil { service.askedForAll == 2 }
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
+        
+        // The answer on its way still has both.
+        service.answersHeldWith(service.current)
+        service.current.briefs[mum] = nil
+        await loader.forgot(roomID: mum)
+        loader.chatsOff.changed(jo, isOff: true)
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya"])
+        
+        service.release([SteppedContextService.all])
+        await load.value
+        #expect(model.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya"])
+        #expect(model.remainder == nil)
+        // The one with the Forget was asked for once more, the one that is off never.
+        #expect(service.asked == 1)
+    }
+    
+    @Test
     func openingThePageAgainDoesNotAskAnOlderServerForEveryChat() async {
         let service = SteppedContextService(.samples)
         let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
