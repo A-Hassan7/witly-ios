@@ -114,12 +114,14 @@ final class WitlyEmptyInbox {
     
     init(service: any WitlyPlatformsService,
          state: WitlyEmptyInboxState? = nil,
+         report: WitlyAppsReport? = nil,
          isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
          recentConnections: WitlyRecentConnections = .shared,
          interval: Duration = .seconds(10),
          calmInterval: Duration = .seconds(60)) {
         self.service = service
         self.state = state
+        self.report = report
         connectable = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
         self.recentConnections = recentConnections
         self.interval = interval

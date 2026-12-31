@@ -303,14 +303,37 @@ struct WitlyPlatformsTests {
         cancellable.cancel()
     }
     
-    @Test
-    func aLinkedPlatformThatLaterReadsLoggedOutIsDisconnected() async {
-        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"))),
-                                              .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))])
+    /// The chats decide, as in Chats, You and Flirting, and not what this page saw before.
+    @Test(arguments: [true, false])
+    func aLinkedPlatformThatLaterReadsLoggedOutIsDisconnectedIfItHasChats(hasChats: Bool) async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                                   .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))])
+        let viewModel = WitlyPlatformsViewModel(service: service, appsWithChats: Just(hasChats ? [.whatsapp] : []).eraseToAnyPublisher())
         await viewModel.refresh()
         await viewModel.refresh()
         
+        #expect(status(.whatsapp, in: viewModel) == (hasChats ? .disconnected : .readyToLink))
+    }
+    
+    /// Right after the start the server may answer before the chats are there.
+    @Test
+    func chatsThatComeOrGoLaterChangeOnlyAnAppWithNobodyLoggedIn() async {
+        let chats = CurrentValueSubject<Set<WitlyPlatformIdentity>, Never>([])
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT"),
+                                                                         bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))])
+        let viewModel = WitlyPlatformsViewModel(service: service, appsWithChats: chats.eraseToAnyPublisher())
+        chats.send([.whatsapp])
+        #expect(status(.whatsapp, in: viewModel) == .checking)
+        chats.send([])
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .readyToLink)
+        
+        chats.send([.whatsapp, .slack])
         #expect(status(.whatsapp, in: viewModel) == .disconnected)
+        #expect(status(.slack, in: viewModel) == .notConfigured)
+        chats.send([])
+        #expect(status(.whatsapp, in: viewModel) == .readyToLink)
+        #expect(status(.instagram, in: viewModel) == .disconnected)
     }
     
     // MARK: - Loading
@@ -970,14 +993,14 @@ struct WitlyPlatformsTests {
         #expect(viewModel.state.accounts == ["+447700900123"])
     }
     
-    /// It was connected on this page before, so the page says "Disconnected".
+    /// Its chats are still there, so the page says "Disconnected".
     @Test
     func afterARemovalThePageAsksAgainWhoIsLoggedIn() async {
         let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))),
                                                    .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))],
                                            removals: [.failure(Outage())],
                                            logins: [.success([.init(name: nil, profile: .init(phone: "+447700900123"))]), .success([])])
-        let viewModel = WitlyPlatformsViewModel(service: service)
+        let viewModel = WitlyPlatformsViewModel(service: service, appsWithChats: Just([.whatsapp]).eraseToAnyPublisher())
         await viewModel.refresh()
         viewModel.context.send(viewAction: .openDetail(.whatsapp))
         await viewModel.loadAccounts()
@@ -1051,6 +1074,7 @@ struct WitlyPlatformsTests {
     func aDoubleTapOpensOneReport() throws {
         let stack = NavigationStackCoordinator()
         let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 appsWithChats: Just([]).eraseToAnyPublisher(),
                                                  diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
         flow.onReport = { stack.push(BlankFormCoordinator()) }
         flow.start()
@@ -1076,6 +1100,7 @@ struct WitlyPlatformsTests {
     func theSheetOverTheInboxOpensOneReport(canReport: Bool) throws {
         let stack = NavigationStackCoordinator()
         let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 appsWithChats: Just([]).eraseToAnyPublisher(),
                                                  diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
         if canReport {
             flow.onReport = { stack.push(BlankFormCoordinator()) }
@@ -1102,6 +1127,7 @@ struct WitlyPlatformsTests {
         let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))), .init(result: success())], removals: [.success(.completed)])
         let stack = NavigationStackCoordinator()
         let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 appsWithChats: Just([]).eraseToAnyPublisher(),
                                                  diagnostics: .live(dsn: nil), service: service)
         flow.start()
         let list = try #require(stack.stackCoordinators.first as? WitlyPlatformsCoordinator)
@@ -1137,6 +1163,7 @@ struct WitlyPlatformsTests {
         let service = FakePlatformsService(loads: [.init(result: success())])
         let stack = NavigationStackCoordinator()
         let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 appsWithChats: Just([]).eraseToAnyPublisher(),
                                                  diagnostics: .live(dsn: nil), service: service)
         flow.start()
         let list = try #require(stack.stackCoordinators.first as? WitlyPlatformsCoordinator)

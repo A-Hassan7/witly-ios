@@ -11,8 +11,9 @@ import MatrixRustSDK
 nonisolated struct WitlyClientRoomListing: WitlyPlatformRoomListing {
     let client: ClientProtocol
     
+    /// Without the chats that the user left or was removed from: the phone still knows them, but they are in no list any more.
     func rooms() -> [WitlyPlatformRoomSource] {
-        client.rooms().map { room in
+        client.rooms().filter { !$0.membership().witlyIsOver }.map { room in
             let id = room.id()
             return WitlyPlatformRoomSource(id: id) {
                 guard let info = try? await room.roomInfo() else { return nil }
@@ -30,11 +31,14 @@ extension ClientProtocol {
     /// `RoomSummaryProvider`: no left rooms, and a space only as an invite.
     var witlyHasListableRooms: Bool {
         rooms().contains { room in
-            switch room.membership() {
-            case .invited: true
-            case .joined, .knocked: !room.isSpace()
-            case .left, .banned: false
-            }
+            let membership = room.membership()
+            return !membership.witlyIsOver && (membership == .invited || !room.isSpace())
         }
+    }
+}
+
+private nonisolated extension Membership {
+    var witlyIsOver: Bool {
+        self == .left || self == .banned
     }
 }

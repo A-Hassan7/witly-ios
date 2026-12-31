@@ -71,6 +71,49 @@ final class WitlyNewUserUITests: XCTestCase {
         }
     }
     
+    /// The same on Connected apps. The chats stay when the app is removed, and then nothing says that it stopped.
+    func testAnAccountThatIsGoneStoppedOnConnectedAppsUntilItIsRemoved() {
+        for appearance in Appearance.allCases {
+            let app = launch("appsSignedOut", appearance)
+            let row = app.buttons["witlyPlatformOpen.WhatsApp"].firstMatch
+            let stopped = NSPredicate(format: "label CONTAINS 'Stopped'")
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            wait(for: [expectation(for: stopped, evaluatedWith: row)], timeout: 10)
+            attach(app, "appsSignedOut", appearance)
+            
+            row.tap()
+            XCTAssertTrue(app.staticTexts["WhatsApp stopped"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Reconnect"].firstMatch.isHittable)
+            let remove = app.buttons["witlyPlatformRemove.WhatsApp"].firstMatch
+            XCTAssertTrue(remove.exists)
+            attach(app, "appsSignedOut-Page", appearance)
+            
+            remove.tap()
+            let confirm = app.buttons["Remove WhatsApp"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            confirm.tap()
+            XCTAssertTrue(remove.waitForNonExistence(timeout: 10), "The page closes")
+            wait(for: [expectation(for: NSCompoundPredicate(notPredicateWithSubpredicate: stopped), evaluatedWith: row)], timeout: 10)
+            // Also after the list has asked the server how the app is.
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertFalse(stopped.evaluate(with: row), row.label)
+            XCTAssertFalse(app.staticTexts["Couldn’t remove WhatsApp"].exists)
+            attach(app, "appsSignedOut-Removed", appearance)
+        }
+    }
+    
+    /// The same on Flirting, which shows it only without a chat to list.
+    func testAnAccountThatIsGoneStoppedOnFlirting() {
+        for appearance in Appearance.allCases {
+            let app = launch("flirting-signed-out", appearance)
+            XCTAssertTrue(app.staticTexts["WhatsApp stopped"].firstMatch.waitForExistence(timeout: 20))
+            let reconnect = app.buttons["witly-flirting-connect_app"].firstMatch
+            XCTAssertTrue(reconnect.exists)
+            XCTAssertEqual(reconnect.label, "Reconnect")
+            attach(app, "flirting-signed-out", appearance)
+        }
+    }
+    
     func testChatsWithOnlyStoppedAppsOffersToReconnect() {
         for appearance in Appearance.allCases {
             let app = launch("inbox_stopped_three", appearance)
