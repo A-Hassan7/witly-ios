@@ -1062,7 +1062,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenRecoveryKeySaveKeyDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_key_description") }
     /// Save your recovery code somewhere safe
     internal static var screenRecoveryKeySaveTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_title") }
-    /// You will not be able to access your new recovery code after this step.
+    /// Keep it somewhere safe. You’ll need it to open your old messages on a new phone.
     internal static var screenRecoveryKeySetupConfirmationDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_confirmation_description") }
     /// Have you saved your recovery code?
     internal static var screenRecoveryKeySetupConfirmationTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_setup_confirmation_title") }

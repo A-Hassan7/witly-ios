@@ -184,7 +184,7 @@ class ClientProxy: ClientProxyProtocol {
         }, witlyBackupIsCertain: { [client] in // WITLY SEAM (own-devices)
             guard let userID = try? client.userId(), let deviceID = try? client.deviceId() else { return }
             WitlyBackupLetGo.shared.backupIsCertain(userID: userID, deviceID: deviceID)
-        })
+        }, witlyBackupChoice: WitlyBackupChoice(client: client)) // WITLY SEAM (backup-off)
         
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
