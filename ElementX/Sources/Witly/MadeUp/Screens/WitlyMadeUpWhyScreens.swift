@@ -96,8 +96,8 @@ private extension WitlyMadeUp {
     static var whyService: WitlyPreviewContextService {
         let priya = chats[0]
         let team = chat("Sunday five-a-side")
-        func line(_ title: String, _ text: String, from eventID: String?, in chat: Chat, isGuess: Bool = false) -> WitlyContextLine {
-            .init(memoryID: title, title: title, text: text, isGuess: isGuess, sources: eventID.map { [.init(roomID: chat.id, eventID: $0)] } ?? [])
+        func line(_ title: String, _ text: String, from eventIDs: String..., in chat: Chat, isGuess: Bool = false) -> WitlyContextLine {
+            .init(memoryID: title, title: title, text: text, isGuess: isGuess, sources: eventIDs.map { .init(roomID: chat.id, eventID: $0) })
         }
         return .init(notes: [.init(kind: .instructions, text: "Keep it friendly and short."),
                              .init(kind: .chat, roomID: priya.id, text: "My oldest friend. We met at school."),
@@ -105,8 +105,10 @@ private extension WitlyMadeUp {
                      briefs: [
                          priya.id: .init(sections: [
                              "history": [line("Friday is karaoke night.", "Seven people are coming.", from: priya.messages[0].id, in: priya)],
-                             "in_jokes": [line("Jonah wants the whole song.", "All six minutes of it.", from: priya.messages[3].id, in: priya)],
-                             "relationship": [line("Priya likes a dry joke.", "The drier the better.", from: nil, in: priya, isGuess: true),
+                             "in_jokes": [line("Jonah wants the whole song.", "All six minutes of it.",
+                                              from: priya.messages[3].id, priya.messages[2].id, priya.messages[1].id, priya.messages[0].id,
+                                               in: priya)],
+                             "relationship": [line("Priya likes a dry joke.", "The drier the better.", in: priya, isGuess: true),
                                               line("You usually offer to sing together.", "She picks the song.", from: "$gone", in: priya)],
                              "me": [line("You organise the nights out.", "And the taxi home.", from: priya.messages[1].id, in: priya)]
                          ]),

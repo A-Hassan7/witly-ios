@@ -22,6 +22,8 @@ final class WitlyKnowsTraceModel {
     private var openRows: Set<RowID> = []
     /// The note that shows its source, in the new look. One at a time.
     private(set) var openNoteID: WitlyKnowsWhyNote.ID?
+    /// Whether that note shows all messages behind it, and not only the newest.
+    private(set) var showsAllMessages = false
     
     @ObservationIgnored private let loader: WitlyKnowsLoader
     @ObservationIgnored private var cancellable: AnyCancellable?
@@ -77,6 +79,11 @@ final class WitlyKnowsTraceModel {
     
     func toggleNote(_ id: WitlyKnowsWhyNote.ID) {
         openNoteID = openNoteID == id ? nil : id
+        showsAllMessages = false
+    }
+    
+    func showAllMessages() {
+        showsAllMessages = true
     }
 }
 

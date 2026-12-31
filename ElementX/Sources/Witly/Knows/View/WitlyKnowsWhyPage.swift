@@ -21,6 +21,8 @@ struct WitlyKnowsWhyPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.witlyAccent) private var accent
     @ScaledMetric private var arrowSize = 16.0
+    /// The first of the older messages, once they show.
+    @AccessibilityFocusState private var focusedMessage: WitlyContextSource?
     
     var body: some View {
         Group {
@@ -159,10 +161,16 @@ struct WitlyKnowsWhyPage: View {
     @ViewBuilder
     private func source(of note: WitlyKnowsWhyNote) -> some View {
         switch note.source {
-        case .message(let source):
-            WitlyKnowsWhyMessage(source: source, loader: sources, isUnlocked: lock.isOpen) { onOpenMessage(source) }
-                // Another message starts from nothing.
-                .id(source)
+        case .messages(let messages):
+            VStack(spacing: 8) {
+                ForEach(model.showsAllMessages ? messages : Array(messages.prefix(1)), id: \.self) { source in
+                    WitlyKnowsWhyMessage(source: source, loader: sources, isUnlocked: lock.isOpen) { onOpenMessage(source) }
+                        .accessibilityFocused($focusedMessage, equals: source)
+                }
+                if messages.count > 1, !model.showsAllMessages {
+                    showAll(messages)
+                }
+            }
         case .rules:
             WitlyKnowsWhyButton(title: UntranslatedL10n.screenWitlyKnowsWhyWrote, note: UntranslatedL10n.screenWitlyKnowsPageRules, action: onOpenRules)
         case .words:
@@ -170,6 +178,24 @@ struct WitlyKnowsWhyPage: View {
         case .unknown:
             WitlyKnowsWhyText(text: UntranslatedL10n.screenWitlyKnowsWhyNoSource)
         }
+    }
+    
+    /// Opens the older messages in its place.
+    private func showAll(_ messages: [WitlyContextSource]) -> some View {
+        WitlySteadyButton {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { model.showAllMessages() }
+            // The button is gone, so VoiceOver goes on with what came in its place.
+            focusedMessage = messages[1]
+        } label: {
+            Text(UntranslatedL10n.screenWitlyKnowsForgetShowAll(messages.count))
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(accent.text)
+                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+                .padding(.horizontal, 13)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("witly-why-show_all")
     }
     
     // MARK: - The person
@@ -360,6 +386,8 @@ struct WitlyKnowsWhyPage_Previews: PreviewProvider, TestablePreview {
         page().previewDisplayName("Notes")
         page().dynamicTypeSize(.accessibility3).previewDisplayName("Notes, large text")
         page(sam, opens: .chat).previewDisplayName("A message")
+        page(sam, severalMessages, opens: .chat).previewDisplayName("Several messages")
+        page(sam, severalMessages, opens: .chat, showsAll: true).previewDisplayName("Several messages, all")
         page(sam, opens: .rules).previewDisplayName("A rule")
         page(football, opens: .about).previewDisplayName("A group, own words")
         page("!new:example.com", .init()).previewDisplayName("Only the messages")
@@ -367,8 +395,14 @@ struct WitlyKnowsWhyPage_Previews: PreviewProvider, TestablePreview {
         page(sam, .init(error: URLError(.notConnectedToInternet))).previewDisplayName("Offline")
     }
     
+    static let severalMessages = WitlyPreviewContextService(briefs: [
+        sam: .init(sections: ["history": [.init(title: "Sam borrowed your drill", text: "For the shelf in the hall",
+                                                sources: (1...4).map { .init(roomID: sam, eventID: "$\($0)") })]])
+    ])
+    
     /// - Parameter opens: the group of which the last note is open.
-    static func page(_ roomID: String = sam, _ service: WitlyPreviewContextService = .samples, opens kind: WitlyKnowsWhyGroup.Kind? = nil) -> some View {
+    static func page(_ roomID: String = sam, _ service: WitlyPreviewContextService = .samples, opens kind: WitlyKnowsWhyGroup.Kind? = nil,
+                     showsAll: Bool = false) -> some View {
         let knows = WitlyKnows.preview(service: service)
         let model = WitlyKnowsTraceModel(subject: .replies(roomID: roomID), loader: knows.loader)
         return ElementNavigationStack {
@@ -379,6 +413,9 @@ struct WitlyKnowsWhyPage_Previews: PreviewProvider, TestablePreview {
             await model.load()
             if let kind, let note = model.shownTrace?.whyGroups.first(where: { $0.kind == kind })?.notes.last {
                 model.toggleNote(note.id)
+                if showsAll {
+                    model.showAllMessages()
+                }
             }
         }
     }

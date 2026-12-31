@@ -172,6 +172,24 @@ final class TimelineViewModelTests {
         #expect(viewModel.context.viewState.timelineState.focussedEvent == .init(eventID: "t4", appearance: .immediate))
     }
     
+    /// WITLY SEAM (chat look)
+    @Test
+    func theMarkOnAFocussedItemGoesByItself() async throws {
+        let timelineController = TimelineControllerMock(.init(timelineItems: [TextRoomTimelineItem(eventID: "t1")]))
+        let viewModel = makeViewModel(focussedEventID: "t1", timelineController: timelineController)
+        #expect(viewModel.context.viewState.timelineState.witlyMarkedEventID == "t1")
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.witlyMarkedEventID == nil }
+        viewModel.context.send(viewAction: .scrolledToFocussedItem)
+        #expect(viewModel.context.viewState.timelineState.witlyMarkedEventID == "t1", "It shows for a moment first")
+        try await deferred.fulfill()
+        #expect(viewModel.context.viewState.timelineState.focussedEvent?.eventID == "t1", "Only the mark goes")
+        
+        // Another jump to the same message marks it again.
+        await viewModel.focusOnEvent(eventID: "t1")
+        #expect(viewModel.context.viewState.timelineState.witlyMarkedEventID == "t1")
+    }
+    
     @Test
     func focusLoadedItem() async throws {
         // Given a room with 3 items loaded in a live timeline.

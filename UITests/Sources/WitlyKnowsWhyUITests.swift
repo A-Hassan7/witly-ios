@@ -85,6 +85,38 @@ final class WitlyKnowsWhyUITests: XCTestCase {
         }
     }
     
+    /// The older messages open in the place of the button, for this note only.
+    func testOlderMessagesOpenInPlace() {
+        for isDark in [false, true] {
+            let app = launch("why", isDark: isDark)
+            let note = note("Jonah wants the whole song.", in: app)
+            XCTAssertTrue(note.waitForExistence(timeout: 20))
+            note.tap()
+            let showAll = app.buttons["witly-why-show_all"].firstMatch
+            XCTAssertTrue(showAll.waitForExistence(timeout: 5))
+            XCTAssertEqual(showAll.label, "Show all 4")
+            let messages = app.buttons.matching(identifier: "witly-why-source")
+            XCTAssertEqual(messages.count, 1)
+            attach(app, "why-older-closed-\(isDark ? "Dark" : "Light")")
+            
+            bringIntoView(showAll, in: app)
+            showAll.tap()
+            XCTAssertTrue(messages.element(boundBy: 3).waitForExistence(timeout: 5))
+            XCTAssertFalse(showAll.exists)
+            for (index, text) in ["the WHOLE thing", "bohemian rhapsody", "i'm listening", "karaoke friday"].enumerated() {
+                XCTAssertTrue(messages.element(boundBy: index).label.contains(text), "\(messages.element(boundBy: index).label) isn't \(text)")
+            }
+            attach(app, "why-older-open-\(isDark ? "Dark" : "Light")")
+            
+            if !note.isHittable {
+                app.swipeDown()
+            }
+            note.tap()
+            note.tap()
+            XCTAssertTrue(showAll.waitForExistence(timeout: 5), "Opened again it shows the newest only")
+        }
+    }
+    
     func testASlowDragPressesNothing() {
         let app = launch("why")
         let note = note("Friday is karaoke night.", in: app)
@@ -122,8 +154,10 @@ final class WitlyKnowsWhyUITests: XCTestCase {
             
             XCTAssertTrue(options.waitForExistence(timeout: 10), "The chat is on top")
             XCTAssertFalse(source.exists)
-            Thread.sleep(forTimeInterval: 1)
+            // At once, as the line fades after two seconds.
             attach(app, "why-message-\(isDark ? "Dark" : "Light")")
+            Thread.sleep(forTimeInterval: 3)
+            attach(app, "why-message-later-\(isDark ? "Dark" : "Light")")
             
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(source.waitForExistence(timeout: 10), "The same note is still open")

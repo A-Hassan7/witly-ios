@@ -59,14 +59,46 @@ struct WitlyKnowsWhyTests {
                                                                                 "relationship": [.init(text: "Friends", isGuess: true)]])])
         let notes = try await makeLoader(service).trace(of: .replies(roomID: sam)).whyGroups.flatMap(\.notes)
         
-        // The newest message, as the backend lists it first.
-        #expect(notes.map(\.source) == [.message(sources[0]), .rules, .unknown, .words])
+        // The newest message first, as the backend lists them.
+        #expect(notes.map(\.source) == [.messages(sources), .rules, .unknown, .words])
         #expect(notes.map(\.title) == ["Karaoke", "Keep it short", "Friends", "Oldest friend"])
         #expect(notes.map(\.text) == ["On Friday", nil, nil, nil])
         #expect(notes.map(\.isGuess) == [false, false, true, false])
     }
     
+    @Test
+    func theSecondTextNeverRepeatsTheNote() {
+        func added(_ text: String, to title: String) -> String? {
+            WitlyKnowsTrace.added(by: text, to: title)
+        }
+        #expect(added("Seven people are coming.", to: "Friday is karaoke night.") == "Seven people are coming.")
+        #expect(added("Friday is karaoke night", to: "Friday is karaoke night.") == nil)
+        #expect(added("On Friday it's KARAOKE night.", to: "Friday is karaoke night.") == nil)
+        #expect(added("Friday is karaoke night. Seven people are coming.", to: "Friday is karaoke night.") == "Seven people are coming.")
+        // The name alone is no repetition.
+        #expect(added("Marcus books the pitch", to: "Marcus") == "Marcus books the pitch")
+        #expect(added("Café am Markt", to: "Cafe am Markt") == nil)
+        #expect(added("", to: "Karaoke") == nil)
+    }
+    
     // MARK: - The page
+    
+    @Test
+    func olderMessagesShowOnlyWhenAskedForAndOnlyForThatNote() async throws {
+        let model = WitlyKnowsTraceModel(subject: .replies(roomID: sam), loader: makeLoader(service(["history", "tone"])))
+        await model.load()
+        let notes = try #require(model.shownTrace).whyGroups.flatMap(\.notes)
+        
+        model.toggleNote(notes[0].id)
+        #expect(!model.showsAllMessages)
+        model.showAllMessages()
+        // As when coming back from a message.
+        await model.load()
+        #expect(model.showsAllMessages)
+        
+        model.toggleNote(notes[1].id)
+        #expect(!model.showsAllMessages)
+    }
     
     @Test
     func oneNoteIsOpenAtATimeAndStaysOpenAfterLoadingAgain() async throws {

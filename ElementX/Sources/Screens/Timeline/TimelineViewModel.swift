@@ -17,6 +17,7 @@ typealias TimelineViewModelType = StateStoreViewModel<TimelineViewState, Timelin
 // swiftlint:disable:next type_body_length
 class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private enum Constants {
+        static let witlyMarkDuration = Duration.seconds(2) // WITLY SEAM (chat look)
         static let paginationEventLimit: UInt16 = 20
         static let detachedTimelineSize: UInt16 = 100
         static let focusTimelineToastIndicatorID = "RoomScreenFocusTimelineToastIndicator"
@@ -50,6 +51,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private var paginateBackwardsTask: Task<Void, Never>?
     private var paginateForwardsTask: Task<Void, Never>?
     @CancellableTask private var particleEffectTask: Task<Void, Never>?
+    
+    @CancellableTask private var witlyUnmarkTask: Task<Void, Never>? // WITLY SEAM (chat look)
     
     private let reactionEffectsStartDate = Date()
     private var playedReactionEffects: Set<ReactionSender> = []
@@ -355,8 +358,18 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         if var focussedEvent = state.timelineState.focussedEvent {
             focussedEvent.appearance = .hasAppeared
             state.timelineState.focussedEvent = focussedEvent
+            witlyUnmarkLater(focussedEvent) // WITLY SEAM (chat look)
             hideFocusLoadingIndicator()
             analyticsService.signpost.finishTransaction(.notificationToMessage)
+        }
+    }
+    
+    /// WITLY SEAM (chat look): the line around the message goes by itself. Another jump, also to the same message, starts again.
+    private func witlyUnmarkLater(_ event: TimelineState.FocussedEvent) {
+        witlyUnmarkTask = Task { [weak self] in
+            try? await Task.sleep(for: Constants.witlyMarkDuration)
+            guard !Task.isCancelled, let self, state.timelineState.focussedEvent == event else { return }
+            state.timelineState.focussedEvent?.witlyIsMarked = false
         }
     }
     
@@ -1457,6 +1470,7 @@ extension EnvironmentValues {
     @Entry var timelineContext: TimelineViewModel.Context?
     /// An event ID which will be non-nil when a timeline item should show as focussed.
     @Entry var focussedEventID: String?
+    @Entry var witlyMarkedEventID: String? // WITLY SEAM (chat look)
 }
 
 private enum SlashCommand: String, CaseIterable {
