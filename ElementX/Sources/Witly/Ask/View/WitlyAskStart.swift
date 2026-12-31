@@ -71,7 +71,10 @@ struct WitlyAskStart: View {
             }
             ForEach(list.conversations.prefix(Self.maxRecent)) { conversation in
                 WitlyAskPastRow(conversation: conversation, roomName: list.roomName(for: conversation), isOpening: list.openingID == conversation.id) {
-                    Task { hasOpeningFailed = await !list.open(conversation) }
+                    Task {
+                        let isOpen = await list.open(conversation)
+                        hasOpeningFailed = !isOpen && list.hasFailed
+                    }
                 }
             }
         }

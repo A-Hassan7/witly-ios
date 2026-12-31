@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Observation
 
 /// A past conversation, as the list shows it.
 nonisolated struct WitlyAskPastConversation: Equatable, Sendable, Decodable, Identifiable {
@@ -112,12 +113,18 @@ nonisolated enum WitlyAskSaveResult: Sendable {
     case failed
 }
 
-/// Saves conversations one after the other, so that an older version can't replace a newer one.
+/// Saves conversations one after the other, so that an older version can't replace a newer one. It also knows what was
+/// deleted, so that no list goes on showing that, also when it can't be loaded again.
+@Observable
 final class WitlyAskHistory {
     static let maxEntries = 500
     
-    let service: WitlyAskHistoryServiceProtocol
-    private var lastSave: Task<WitlyAskSaveResult, Never>?
+    @ObservationIgnored let service: WitlyAskHistoryServiceProtocol
+    /// The server never takes one of them back.
+    private(set) var deletedIDs: Set<String> = []
+    /// How often all of them were deleted. A list from before that has nothing left to show.
+    private(set) var deletionsOfAll = 0
+    @ObservationIgnored private var lastSave: Task<WitlyAskSaveResult, Never>?
     
     init(service: WitlyAskHistoryServiceProtocol) {
         self.service = service
@@ -151,12 +158,14 @@ final class WitlyAskHistory {
     
     func delete(id: String) async throws {
         try await service.delete(id: id)
+        deletedIDs.insert(id)
     }
     
     /// Waits for a new conversation that is still being saved, which would be missed otherwise.
     func deleteAll() async throws {
         await waitForSaves()
         try await service.deleteAll()
+        deletionsOfAll += 1
     }
 }
 

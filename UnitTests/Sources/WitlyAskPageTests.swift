@@ -377,6 +377,103 @@ struct WitlyAskPageTests {
         #expect(conversation.entries.count == 2)
     }
     
+    /// Also a question that never left the phone, which is back in the field.
+    @Test
+    func openingARecentQuestionKeepsWhatIsTyped() async throws {
+        let assistant = makeAssistant(SwitchableAskService(), history: WitlyPreviewAskHistoryService(saved: .samples))
+        let conversation = assistant.conversation(for: .inbox)
+        let list = WitlyAskHistoryList(conversation: conversation, assistant: assistant)
+        await list.load()
+        conversation.text = "Who else"
+        
+        let past = try #require(list.conversations.first)
+        #expect(await list.open(past))
+        #expect(conversation.id == "1")
+        #expect(!conversation.isEmpty)
+        #expect(conversation.text == "Who else")
+    }
+    
+    @Test
+    func aQuestionThatWasAskedMeanwhileStaysOnThePage() async throws {
+        let history = HeldHistoryService()
+        let assistant = makeAssistant(SwitchableAskService(), history: history)
+        let conversation = assistant.conversation(for: .inbox)
+        let list = WitlyAskHistoryList(conversation: conversation, assistant: assistant)
+        await list.load()
+        let past = try #require(list.conversations.first)
+        let id = conversation.id
+        
+        let opening = Task { await list.open(past) }
+        try await waitUntil { history.isAsked }
+        conversation.ask(question)
+        history.isHeld = false
+        
+        let isOpen = await opening.value
+        #expect(!isOpen)
+        #expect(!list.hasFailed)
+        #expect(conversation.id == id)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(conversation.entries.count == 2)
+        // Nothing was asked since, so now it opens.
+        #expect(await list.open(past))
+        #expect(conversation.id == past.id)
+    }
+    
+    /// What is only typed meanwhile doesn't stop it.
+    @Test
+    func aRecentQuestionOpensWhileTheUserTypes() async throws {
+        let history = HeldHistoryService()
+        let assistant = makeAssistant(SwitchableAskService(), history: history)
+        let conversation = assistant.conversation(for: .inbox)
+        let list = WitlyAskHistoryList(conversation: conversation, assistant: assistant)
+        await list.load()
+        let past = try #require(list.conversations.first)
+        
+        let opening = Task { await list.open(past) }
+        try await waitUntil { history.isAsked }
+        conversation.text = "Who else"
+        history.isHeld = false
+        
+        #expect(await opening.value)
+        #expect(conversation.id == past.id)
+        #expect(conversation.text == "Who else")
+    }
+    
+    /// The start page and the past questions each have a list.
+    @Test
+    func aDeletedQuestionGoesFromTheStartPageAtOnce() async throws {
+        let history = WitlyPreviewAskHistoryService(saved: .samples)
+        let assistant = makeAssistant(SwitchableAskService(), history: history)
+        let conversation = assistant.conversation(for: .inbox)
+        let start = WitlyAskHistoryList(conversation: conversation, assistant: assistant)
+        let past = WitlyAskHistoryList(conversation: conversation, assistant: assistant)
+        await start.load()
+        await past.load()
+        #expect(start.conversations.map(\.id) == ["1", "2"])
+        
+        try await past.delete(#require(past.conversations.first))
+        #expect(past.conversations.map(\.id) == ["2"])
+        #expect(start.conversations.map(\.id) == ["2"])
+        // Loading again fails.
+        history.isBroken = true
+        await start.loadLatest()
+        #expect(start.conversations.map(\.id) == ["2"])
+        
+        history.isBroken = false
+        await past.deleteAll()
+        #expect(start.conversations.isEmpty)
+        history.isBroken = true
+        await start.loadLatest()
+        #expect(start.conversations.isEmpty)
+        
+        // What is asked after that shows again.
+        history.isBroken = false
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        await start.loadLatest()
+        #expect(start.conversations.map(\.title) == [question])
+    }
+    
     // MARK: - The parts of an answer
     
     @Test
@@ -554,8 +651,9 @@ struct WitlyAskPageTests {
         WitlyAskPage(conversation: assistant.conversation(for: room.map { .room(id: $0.id) } ?? .inbox), assistant: assistant, room: room)
     }
     
-    private func makeAssistant(_ service: SwitchableAskService, credits: Int = 1_000_000) -> WitlyAssistant {
-        WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(), historyService: WitlyPreviewAskHistoryService(),
+    private func makeAssistant(_ service: SwitchableAskService, credits: Int = 1_000_000,
+                               history: WitlyAskHistoryServiceProtocol = WitlyPreviewAskHistoryService()) -> WitlyAssistant {
+        WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(), historyService: history,
                        loadCredits: { .init(tokensRemaining: credits, tokensAllocated: 2_000_000) }, sources: WitlyPreviewSourceLoader())
     }
     
@@ -573,6 +671,40 @@ struct WitlyAskPageTests {
         for try await _ in service.ask(question, roomID: nil, history: [], area: nil) { }
     }
 }
+
+/// Takes its time with what was said in a past conversation, until `isHeld` is off.
+private final class HeldHistoryService {
+    var isHeld = true
+    private(set) var isAsked = false
+    private let kept = WitlyPreviewAskHistoryService(saved: .samples)
+    
+    func conversations(roomID: String?, before: String?) async throws -> WitlyAskHistoryPage {
+        try await kept.conversations(roomID: roomID, before: before)
+    }
+    
+    func entries(id: String) async throws -> [WitlyAskSavedEntry] {
+        isAsked = true
+        while isHeld {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        return try await kept.entries(id: id)
+    }
+    
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+        try await kept.save(id: id, roomID: roomID, entries: entries)
+    }
+    
+    func delete(id: String) async throws {
+        try await kept.delete(id: id)
+    }
+    
+    func deleteAll() async throws {
+        try await kept.deleteAll()
+    }
+}
+
+/// Apart from the class, which would leave the main actor otherwise.
+extension HeldHistoryService: WitlyAskHistoryServiceProtocol { }
 
 /// Fails with `error` while there is one, and answers otherwise.
 @MainActor

@@ -205,7 +205,7 @@ final class WitlyAskConversation {
         isDeleted = false
     }
     
-    /// Back to the start page. What is typed stays, as the user only leaves the conversation.
+    /// Closes the conversation, such as for the start page. What is typed stays, as it isn't part of it yet.
     func leave() {
         let draft = text
         startOver()
@@ -272,9 +272,10 @@ final class WitlyAskConversation {
         areaPrompt = nil
     }
     
-    /// Goes on with a past conversation, and with waiting for its answer. The one that was here stays in the history.
+    /// Goes on with a past conversation, and with waiting for its answer. The one that was here stays in the history, and what is
+    /// typed in the field.
     func open(id: String, roomID: String?, entries saved: [WitlyAskSavedEntry]) {
-        startOver()
+        leave()
         self.id = id
         self.roomID = roomID
         entries = Self.entries(from: saved, scope: creationScope)

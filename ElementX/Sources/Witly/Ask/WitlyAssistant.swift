@@ -207,9 +207,15 @@ final class WitlyAssistant {
     
     // MARK: - History
     
-    /// Shows a past conversation in place of this one.
+    /// Shows a past conversation in place of this one. Throws a `CancellationError` if the user asked something or left it meanwhile:
+    /// what they did last counts, and that question would go from the page.
     func open(_ past: WitlyAskPastConversation, in conversation: WitlyAskConversation) async throws {
         guard conversation.id != past.id else { return }
+        let id = conversation.id
+        let questions = Set(conversation.entries.filter(\.isQuestion).map(\.id))
+        func checkIsWanted() throws {
+            guard conversation.id == id, questions.isSuperset(of: conversation.entries.filter(\.isQuestion).map(\.id)) else { throw CancellationError() }
+        }
         // From here on this conversation waits for its answer, if one is still to come.
         await reader.waitUntilAsked(past.id)
         reader.stop(past.id)
@@ -220,14 +226,16 @@ final class WitlyAssistant {
         let entries: [WitlyAskSavedEntry]
         do {
             entries = try await history.service.entries(id: past.id)
+            try checkIsWanted()
+            // In two places at once, the older version could be saved over the newer one.
+            conversations.values.filter { $0.id == past.id }.forEach { $0.leave() }
+            await reader.waitUntilAsked(past.id)
+            reader.stop(past.id)
+            try checkIsWanted()
         } catch {
             kept.question(in: past.id).map(readUnlessShown)
             throw error
         }
-        // In two places at once, the older version could be saved over the newer one.
-        conversations.values.filter { $0.id == past.id }.forEach { $0.startOver() }
-        await reader.waitUntilAsked(past.id)
-        reader.stop(past.id)
         conversation.open(id: past.id, roomID: past.roomID, entries: entries)
     }
     
