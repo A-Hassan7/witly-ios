@@ -1,0 +1,101 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// Connected apps, on made-up data: nothing reaches a server.
+@MainActor
+class WitlyConnectedAppsUITests: XCTestCase {
+    /// Today's pages, then those of the redesign.
+    func testAStoppedAppIsRemovedAndItsPageCloses() {
+        for isRedesign in [false, true] {
+            let app = launch("appsRemove", isRedesign: isRedesign)
+            openInstagram(in: app)
+            let remove = app.buttons["witlyPlatformRemove.Instagram"].firstMatch
+            XCTAssertTrue(remove.waitForExistence(timeout: 10))
+            remove.tap()
+            
+            let confirm = app.buttons["Remove Instagram"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            attach(app, "Remove-Question-\(isRedesign ? "New" : "Today")")
+            confirm.tap()
+            
+            XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["WhatsApp"].firstMatch.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Removed-\(isRedesign ? "New" : "Today")")
+            XCTAssertFalse(app.staticTexts["Couldn’t remove Instagram"].exists)
+        }
+    }
+    
+    /// The made-up server refuses it.
+    func testAStoppedAppThatCouldNotBeRemovedKeepsReconnect() {
+        for (screen, isRedesign) in [("oneAppStoppedToday", false), ("oneAppStopped", true)] {
+            let app = launch(screen, isRedesign: isRedesign)
+            let remove = app.buttons["witlyPlatformRemove.Slack"].firstMatch
+            XCTAssertTrue(remove.waitForExistence(timeout: 20))
+            remove.tap()
+            let confirm = app.buttons["Remove Slack"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            confirm.tap()
+            
+            XCTAssertTrue(app.staticTexts["Couldn’t remove Slack"].firstMatch.waitForExistence(timeout: 10))
+            // Also after the page has asked the server how the app is.
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "\(screen)-Not-Removed")
+            XCTAssertTrue(app.buttons[isRedesign ? "Reconnect" : "Reconnect Slack"].firstMatch.exists)
+            XCTAssertTrue(remove.exists)
+            if isRedesign {
+                XCTAssertTrue(app.buttons["Report a problem"].firstMatch.exists)
+            }
+        }
+    }
+    
+    /// The page always has a button for what can be done then.
+    func testAfterAFailedRemovalThereIsAlwaysAWayOn() {
+        for (screen, status, button) in [("appsRemoveOffline", "Couldn’t remove Instagram", "Try again"), ("appsRemoveSignedOut", "Not connected", "Connect")] {
+            for isRedesign in [false, true] {
+                let app = launch(screen, isRedesign: isRedesign)
+                openInstagram(in: app)
+                let remove = app.buttons["witlyPlatformRemove.Instagram"].firstMatch
+                XCTAssertTrue(remove.waitForExistence(timeout: 10))
+                remove.tap()
+                let confirm = app.buttons["Remove Instagram"].firstMatch
+                XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+                confirm.tap()
+                
+                XCTAssertTrue(app.staticTexts[status].firstMatch.waitForExistence(timeout: 10), "\(screen), redesign: \(isRedesign)")
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "\(screen)-\(isRedesign ? "New" : "Today")")
+                XCTAssertTrue(app.buttons[isRedesign ? button : "\(button) Instagram"].firstMatch.isHittable, "\(screen), redesign: \(isRedesign)")
+            }
+        }
+    }
+    
+    // MARK: - Private
+    
+    private func openInstagram(in app: XCUIApplication) {
+        let name = app.staticTexts["Instagram"].firstMatch
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Instagram'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        (name.exists ? name : row).tap()
+    }
+    
+    private func launch(_ screen: String, isRedesign: Bool) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_BOARD": isRedesign ? "1" : "0"]
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

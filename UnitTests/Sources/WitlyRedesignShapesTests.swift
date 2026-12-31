@@ -189,6 +189,21 @@ struct WitlyRedesignShapesTests {
         }
     }
     
+    /// The button that is only text, under a main button or beside one.
+    @MainActor
+    @Test(arguments: WitlyAccent.allCases, [UIUserInterfaceStyle.light, .dark])
+    func aTextButtonCanBeReadAndIsGreyWhileInactive(accent: WitlyAccent, style: UIUserInterfaceStyle) {
+        for isDestructive in [false, true] {
+            let button = WitlyTextButton(title: "Cancel", isDestructive: isDestructive) { }
+            let inactive = button.color(isEnabled: false, accent: accent)
+            #expect(inactive == WitlyTokens.muted)
+            #expect(button.color(isEnabled: true, accent: accent) != inactive)
+            for isEnabled in [true, false] {
+                #expect(contrast(button.color(isEnabled: isEnabled, accent: accent), WitlyTokens.paper, style) >= 4.5)
+            }
+        }
+    }
+    
     @Test
     func theBarIsOff() {
         #expect(!WitlyRedesign.showsBar)

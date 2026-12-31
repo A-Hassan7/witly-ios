@@ -107,7 +107,7 @@ private struct WitlyRulesForm: View {
                     WitlyMainButton(title: L10n.actionSave, action: save)
                         .disabled(!editor.canSave)
                         .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
-                    WitlyBoardTextButton(title: L10n.actionCancel) { dismiss() }
+                    WitlyTextButton(title: L10n.actionCancel) { dismiss() }
                         .disabled(editor.isSaving)
                 }
             }
@@ -154,6 +154,7 @@ private struct WitlyRulesForm: View {
             }
             TextField(UntranslatedL10n.screenWitlySettingsRulesPlaceholder, text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical)
                 .foregroundStyle(WitlyTokens.ink)
+                .accessibilityLabel(UntranslatedL10n.screenWitlySettingsRulesPlaceholder)
                 .focused($isFocused)
                 .disabled(editor.isSaving)
                 .accessibilityIdentifier(WitlyBoardA11yIdentifiers.rulesText)

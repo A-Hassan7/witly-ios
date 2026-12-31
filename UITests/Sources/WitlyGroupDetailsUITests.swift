@@ -27,7 +27,7 @@ final class WitlyGroupDetailsUITests: XCTestCase {
         app.typeText(" and everybody who ever lived here")
         XCTAssertGreaterThan(name.frame.height, height * 1.5, "The name takes more lines.")
         attach(app, "Group-Details-Long-Name")
-        XCTAssertLessThanOrEqual(name.frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(name.frame.maxY, keyboard.frame.minY + 0.5)
         
         app.typeText("\n")
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))

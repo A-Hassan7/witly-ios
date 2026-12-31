@@ -76,6 +76,31 @@ final class WitlyOnboardingDiagnosticsUITests: XCTestCase {
         XCTAssertEqual(record(in: app), expected)
     }
     
+    /// Two answers come at once and are the same, the third takes two seconds. Each has one alert.
+    func testReportThatIsNotSentCanBeTriedAgainUntilItIs() {
+        let app = launch(.witlyDiagnosticsNotSent)
+        
+        let whatsApp = app.buttons["witlyConnectWhatsAppRow"]
+        XCTAssertTrue(whatsApp.waitForExistence(timeout: 10))
+        whatsApp.tap()
+        
+        XCTAssertTrue(app.alerts[offerTitle].waitForExistence(timeout: 10))
+        app.alerts.buttons["Share diagnostics"].tap()
+        for attempt in 1...2 {
+            // The alert of the attempt before has to be gone by then.
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertTrue(app.alerts["Diagnostics not sent"].waitForExistence(timeout: 10), "attempt \(attempt)")
+            app.alerts.buttons["Try again"].tap()
+        }
+        XCTAssertTrue(app.alerts["Diagnostics sent"].waitForExistence(timeout: 10))
+        app.alerts.buttons["OK"].tap()
+        
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "It shows once.")
+        XCTAssertEqual(record(in: app), expectedRecord(flow: "whatsapp_connect", stage: "bridge_prepare", code: "bridge_failed"))
+        XCTAssertTrue(app.buttons["witlyConnectRetryButton"].isHittable)
+    }
+    
     // MARK: - Helpers
     
     private func launch(_ screen: UITestsScreenIdentifier) -> XCUIApplication {
