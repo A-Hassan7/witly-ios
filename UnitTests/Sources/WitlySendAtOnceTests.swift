@@ -174,7 +174,8 @@ struct WitlySendAtOnceTests {
         #expect(countWhenSending == 0, "The chat goes to its end before the picture is there")
         #expect(sender.sent.count == 1)
         #expect(sender.sent.first?.caption == nil)
-        #expect(sender.sent.first?.media.url.lastPathComponent == file.lastPathComponent)
+        // Element prepares a copy, with the usual ending of its type: .jpeg.
+        #expect(sender.sent.first?.media.url.deletingPathExtension().lastPathComponent == file.deletingPathExtension().lastPathComponent)
         #expect(isCounted == isSent)
         #expect(indicators.submitIndicatorDelayCallsCount == (isSent ? 0 : 1))
     }
