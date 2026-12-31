@@ -184,6 +184,7 @@ final class WitlyPopularUITests: XCTestCase {
         send.tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
         XCTAssertTrue(title.waitForNonExistence(timeout: 5), "The Make sheet goes too.")
+        XCTAssertTrue(app.buttons[A11yIdentifiers.mediaUploadPreviewScreen.send].waitForExistence(timeout: 10), "The chat's preview opens.")
         attach(app, "Popular-Sent-From-Make")
     }
     

@@ -164,7 +164,7 @@ struct WitlyKlipyClientTests {
     }
     
     @Test("Only a connection that failed counts as none, to KLIPY and to our server")
-    func noConnection() async throws {
+    func noConnection() async {
         KlipyURLProtocol.klipy = [(KlipyURLProtocol.noConnection, "")]
         await #expect(throws: WitlyKlipyError.noConnection) { try await client.trending(.gif) }
         KlipyURLProtocol.server = [(KlipyURLProtocol.noConnection, "")]
