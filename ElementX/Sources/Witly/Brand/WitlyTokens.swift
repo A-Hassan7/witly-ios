@@ -237,7 +237,7 @@ nonisolated enum WitlyTokens {
         
         /// Without a movement in unit and preview tests, as `withElementAnimation`. That has none on made-up data either, where this one
         /// moves as in the app, so that it can be filmed.
-        static func play(_ animation: Animation?, _ changes: () -> Void) {
+        @MainActor static func play(_ animation: Animation?, _ changes: () -> Void) {
             if ProcessInfo.showsWitlyMadeUp {
                 withAnimation(animation, changes)
             } else {
