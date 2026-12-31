@@ -84,6 +84,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskFromHelp: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_from_help") }
     /// What’s up?
     internal static var screenWitlyAskHello: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_hello") }
+    /// You can still ask how Witly works.
+    internal static var screenWitlyAskHelpHint: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_help_hint") }
+    /// That’s today’s %1$@ free help questions
+    internal static func screenWitlyAskHelpLimitTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_help_limit_title", String(describing: p1))
+    }
+    /// You’ll get %1$@ more at %2$@.
+    internal static func screenWitlyAskHelpLimitToday(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_help_limit_today", String(describing: p1), String(describing: p2))
+    }
+    /// You’ll get %1$@ more tomorrow.
+    internal static func screenWitlyAskHelpLimitTomorrow(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_help_limit_tomorrow", String(describing: p1))
+    }
+    /// You’ll get %1$@ more tomorrow at %2$@.
+    internal static func screenWitlyAskHelpLimitTomorrowAt(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_help_limit_tomorrow_at", String(describing: p1), String(describing: p2))
+    }
     /// Delete all
     internal static var screenWitlyAskHistoryDeleteAll: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_delete_all") }
     /// Delete all past questions and answers?

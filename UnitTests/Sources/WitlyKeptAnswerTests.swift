@@ -890,6 +890,17 @@ struct WitlyAskReconnectingTests {
         await #expect(throws: WitlyAskError.outOfCredits) { try await ask() }
     }
     
+    @Test("The same refusal, with and without the end of today's free questions")
+    func aRefusalSaysWhetherTheFreeQuestionsAreUsedUp() async {
+        let refusal = #"{"detail": {"code": "credit_exceeded", "message": "", "balance": {"tokens_remaining": 0}"#
+        let limit = WitlyHelpLimit(questions: 30, resetsAt: Date(timeIntervalSince1970: 1_798_761_600))
+        StreamURLProtocol.state.withLock {
+            $0.questionReplies = [.refused(refusal + #", "daily_limit": {"questions": 30, "resets_at": "2027-01-01T00:00:00+00:00"}}}"#), .refused(refusal + "}}")]
+        }
+        await #expect(throws: WitlyAskError.helpLimit(limit)) { try await ask() }
+        await #expect(throws: WitlyAskError.outOfCredits) { try await ask() }
+    }
+    
     @Test
     func aStreamStaysOpenUntilAnAnswerIsDue() {
         let patience = WitlyAskPatience()
@@ -1223,6 +1234,8 @@ private final nonisolated class StreamURLProtocol: URLProtocol {
         /// The connection breaks before a reply is there.
         case lost
         case status(Int)
+        /// For lack of credits.
+        case refused(String)
     }
     
     enum StatusReply {
@@ -1289,6 +1302,7 @@ private final nonisolated class StreamURLProtocol: URLProtocol {
         case .offline: client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
         case .lost: client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
         case .status(let status): respond(at: url, "{}", status: status)
+        case .refused(let json): respond(at: url, json, status: 402)
         }
     }
     

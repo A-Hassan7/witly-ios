@@ -58,6 +58,13 @@ extension WitlyMadeUp {
     static let makeAnswer = WitlyAskAnswer(text: "You’ll see a preview here. You choose whether to send it.",
                                            create: .init(kind: .image, prompt: "Jonah in a cape at karaoke"))
     
+    /// The free questions about Witly are used up until midnight UTC, as on the server.
+    static var helpLimit: WitlyHelpLimit {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return .init(questions: 30, resetsAt: calendar.startOfDay(for: .now).addingTimeInterval(24 * 60 * 60))
+    }
+    
     static var pastQuestions: [WitlyPreviewAskHistoryService.Saved] {
         [("What did we say about Friday?", "!priya:example.com", 40), ("Who’s bringing the cake?", nil, 4 * 24 * 60),
          ("What was that café called?", "!flatnodrama:example.com", 400 * 24 * 60)].map { title, roomID, minutes in
@@ -74,7 +81,7 @@ extension WitlyMadeUp {
                        creationService: WitlyPreviewCreationService(creations: []),
                        historyService: WitlyPreviewAskHistoryService(saved: past),
                        loadCredits: { .init(tokensRemaining: credits, tokensAllocated: 2_000_000,
-                                            lastResetAt: try? Date("2026-12-01T00:00:00Z", strategy: .iso8601), resetPeriod: "month") },
+                                            lastResetAt: try? Date("2026-12-01T00:00:00Z", strategy: .iso8601), resetPeriod: "month", helpAnswers: true) },
                        sources: MadeUpSourceLoader(),
                        area: WitlyAskArea(userID: me.id, locator: MadeUpLocator(), defaults: nil),
                        thumbnails: WitlyPreviewThumbnailLoader())
