@@ -358,12 +358,26 @@ final class WitlyIdeaCard {
         "room: \(roomWithoutNote.map { "\(Int($0))" } ?? "not measured"), card: \(Int(leastHeight)), line: \(Int(lowCreditsHeight)), note: \(note != nil)"
     }
     
-    /// Another page is on top of the chat, or it was closed. Set by `WitlyIdeaCardArea`.
-    @ObservationIgnored var isPageGone = false
+    /// Another page is on top of the chat, or it was closed.
+    @ObservationIgnored private(set) var isPageGone = false
+    /// The `WitlyIdeaCardArea` that appeared last.
+    @ObservationIgnored private var area: AnyHashable?
     
     /// Also by a sheet of any kind.
     var isChatCovered: Bool {
         isPageGone || lively.isCovered()
+    }
+    
+    /// - Parameter area: Which view it is. The chat can be built anew with the same card, as when a window gets wider, and the new view can appear
+    ///   before the old one has gone.
+    func appeared(area: AnyHashable) {
+        self.area = area
+        isPageGone = false
+    }
+    
+    func disappeared(area: AnyHashable) {
+        guard area == self.area else { return }
+        isPageGone = true
     }
     
     /// Whether the menu of the mascot is there, in place of the card. An idea that comes meanwhile waits.

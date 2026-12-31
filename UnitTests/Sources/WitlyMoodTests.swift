@@ -1671,16 +1671,62 @@ extension WitlyMoodTests {
         if isBySheet {
             card.lively.isCovered = { true }
         } else {
-            card.isPageGone = true
+            card.appeared(area: "another")
+            card.disappeared(area: "another")
         }
         card.roomHeight = 700
         try await Task.sleep(for: .milliseconds(100))
         #expect(!card.saysCreditsAreLow)
         
         card.lively.isCovered = { false }
-        card.isPageGone = false
+        card.appeared(area: "another")
         try await oneMore(1, in: viewModel, balance)
         #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Room that comes under another page is used on the way back")
+    func lowAfterAnotherPage() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        let chat = try #require(window.rootViewController)
+        window.rootViewController = nil
+        let pages = UINavigationController(rootViewController: chat)
+        window.rootViewController = pages
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp && !card.isPageGone }
+        try await Task.sleep(for: .milliseconds(100))
+        
+        pages.pushViewController(UIViewController(), animated: false)
+        try await waitUntil { card.isPageGone }
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+        
+        pages.popViewController(animated: false)
+        try await waitUntil { card.saysCreditsAreLow }
+    }
+    
+    @Test("A chat that is built anew is there, also when its new view appears before the old one has gone")
+    func newViewBeforeTheOldOneHasGone() {
+        let card = WitlyIdeaCard(composer: composer.context)
+        #expect(!card.isChatCovered)
+        card.appeared(area: "narrow")
+        card.appeared(area: "wide")
+        card.disappeared(area: "narrow")
+        #expect(!card.isChatCovered)
+        card.disappeared(area: "wide")
+        #expect(card.isChatCovered)
+        
+        // The other order.
+        card.appeared(area: "narrow")
+        card.disappeared(area: "narrow")
+        card.appeared(area: "wide")
+        #expect(!card.isChatCovered)
     }
     
     @Test("The line about low credits takes its height from the card's room, and stays away where the card or the row would have to go")

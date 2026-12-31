@@ -50,11 +50,13 @@ struct WitlyIdeaCardArea: View {
         // Most buttons here cost credits or lead away, and a finger that slowly moves over one must not press it.
         .environment(\.witlyFinger, finger)
         .onAppear {
-            card.isPageGone = false
+            card.appeared(area: ObjectIdentifier(finger))
             finger.onTouch = { [weak viewModel = viewModel] in viewModel?.swipeHint.cancel() }
+            // The room can have come while another page was on top.
+            sayIfCreditsHavePlace()
         }
         .onDisappear {
-            card.isPageGone = true
+            card.disappeared(area: ObjectIdentifier(finger))
             viewModel.swipeHint.cancel()
         }
         .onChange(of: ideaToSwipe, initial: true) { offerSwipeHint() }
@@ -74,11 +76,7 @@ struct WitlyIdeaCardArea: View {
                 AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasCreditsLow).post()
             }
         }
-        .onChange(of: viewModel.hasPlaceForLowCredits) {
-            if viewModel.hasPlaceForLowCredits {
-                viewModel.sayIfCreditsAreLow()
-            }
-        }
+        .onChange(of: viewModel.hasPlaceForLowCredits) { sayIfCreditsHavePlace() }
         .onChange(of: viewModel.isCardUp, initial: true) {
             if viewModel.isCardUp {
                 viewModel.cardIsThere()
@@ -165,6 +163,12 @@ struct WitlyIdeaCardArea: View {
     /// Nil while nothing should say that it can be swiped. Each reply starts the wait anew.
     private var ideaToSwipe: WitlySuggestion.ID? {
         scenePhase == .active ? viewModel.ideaToSwipe : nil
+    }
+    
+    private func sayIfCreditsHavePlace() {
+        if viewModel.hasPlaceForLowCredits {
+            viewModel.sayIfCreditsAreLow()
+        }
     }
     
     private func offerSwipeHint() {
