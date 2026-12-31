@@ -32,3 +32,18 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WITLY_DEV $(WITLY_DEV_ALSO)
     sources:
     - path: Resources
+  UITests:
+    settings:
+      base:
+        # The screens with made-up data have their names only with DEBUG, also in the tests.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(WITLY_DEV_ALSO)
+
+schemes:
+  UITests:
+    # The test plan names ElementX.xcodeproj, so it finds no tests in WitlyDev.xcodeproj. The language and region are the plan's.
+    test:REPLACE:
+      config: Debug
+      language: en
+      region: GB
+      targets:
+      - UITests

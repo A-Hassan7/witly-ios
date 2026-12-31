@@ -428,9 +428,26 @@ class ClientProxy: ClientProxyProtocol {
     /// WITLY SEAM (unsent-messages)
     var witlyUnsentMessagesTimeout = Duration.seconds(3)
     
+    /// WITLY SEAM (unsent-messages): what is on its way into a queue. Every `TimelineProxy` of this session reports to it.
+    let witlySends = WitlySendsInProgress()
+    
+    /// WITLY SEAM (unsent-messages): what is in the queues, and what hasn't got there yet. A send that gets there in between
+    /// could be in both numbers or in none, so then it looks again.
+    func witlyUnsentMessageCount() async -> Int? {
+        for _ in 1...3 {
+            let finished = witlySends.finishedCount
+            guard let queued = await witlyQueuedMessageCount() else { return nil }
+            if witlySends.finishedCount == finished {
+                return queued + witlySends.count
+            }
+        }
+        MXLog.error("Failed counting unsent messages, as more and more are being sent")
+        return nil
+    }
+    
     /// WITLY SEAM (unsent-messages): before the SDK returns the subscription, it reports everything that is in the queues as new.
     /// It waits for a queue that is busy, for over a minute on a bad connection. The question before a log-out can't.
-    func witlyUnsentMessageCount() async -> Int? {
+    private func witlyQueuedMessageCount() async -> Int? {
         let unsent = OSAllocatedUnfairLock(initialState: [String: Set<String>]())
         let count = ExpiringTaskRunner { [client] in
             let subscription = try await client.subscribeToSendQueueUpdates(listener: SDKListener { roomID, update in
@@ -1444,7 +1461,8 @@ class ClientProxy: ClientProxyProtocol {
                                                           room: room,
                                                           userSettings: userSettings,
                                                           analyticsService: analyticsService,
-                                                          eventStringBuilder: eventStringBuilder)
+                                                          eventStringBuilder: eventStringBuilder,
+                                                          witlySends: witlySends)
                 
                 return .joined(roomProxy)
             case .left:

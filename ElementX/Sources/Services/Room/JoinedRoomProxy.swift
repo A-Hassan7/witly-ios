@@ -17,6 +17,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
     private let userSettings: UserSettings
     private let analyticsService: AnalyticsServiceProtocol
     private let eventStringBuilder: RoomEventStringBuilder
+    private let witlySends: WitlySendsInProgress // WITLY SEAM (unsent-messages)
     
     private var roomInfoObservationToken: TaskHandle?
     // periphery:ignore - required for instance retention in the rust codebase
@@ -86,12 +87,14 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
          room: RoomProtocol,
          userSettings: UserSettings,
          analyticsService: AnalyticsServiceProtocol,
-         eventStringBuilder: RoomEventStringBuilder) async throws {
+         eventStringBuilder: RoomEventStringBuilder,
+         witlySends: WitlySendsInProgress) async throws { // WITLY SEAM (unsent-messages)
         self.roomListService = roomListService
         self.room = room
         self.userSettings = userSettings
         self.analyticsService = analyticsService
         self.eventStringBuilder = eventStringBuilder
+        self.witlySends = witlySends
         
         infoSubject = try await .init(RoomInfoProxy(roomInfo: room.roomInfo()))
         
@@ -102,7 +105,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
                                                                                                          dateDividerMode: .daily,
                                                                                                          trackReadReceipts: .messageLikeEvents,
                                                                                                          reportUtds: true)),
-                                           kind: .live)
+                                           kind: .live, witlySends: witlySends)
         openRoomSpan?.finish()
         
         Task {
@@ -175,7 +178,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
                                                                                             reportUtds: true))
             openRoomSpan?.finish()
             
-            return .success(TimelineProxy(timeline: sdkTimeline, kind: .detached))
+            return .success(TimelineProxy(timeline: sdkTimeline, kind: .detached, witlySends: witlySends))
         } catch let error as FocusEventError {
             switch error {
             case .InvalidEventId(_, let error):
@@ -203,7 +206,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
                                                                                             trackReadReceipts: .messageLikeEvents,
                                                                                             reportUtds: true))
             
-            let timeline = TimelineProxy(timeline: sdkTimeline, kind: .thread(rootEventID: eventID))
+            let timeline = TimelineProxy(timeline: sdkTimeline, kind: .thread(rootEventID: eventID), witlySends: witlySends)
             await timeline.subscribeForUpdates()
             
             return .success(timeline)
@@ -255,7 +258,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
                                                                                             trackReadReceipts: .disabled,
                                                                                             reportUtds: true))
             
-            let timeline = TimelineProxy(timeline: sdkTimeline, kind: .media(presentation))
+            let timeline = TimelineProxy(timeline: sdkTimeline, kind: .media(presentation), witlySends: witlySends)
             await timeline.subscribeForUpdates()
             
             return .success(timeline)
@@ -286,7 +289,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
                                                                                                     trackReadReceipts: .disabled,
                                                                                                     reportUtds: true))
                     
-                    let timeline = TimelineProxy(timeline: sdkTimeline, kind: .pinned)
+                    let timeline = TimelineProxy(timeline: sdkTimeline, kind: .pinned, witlySends: witlySends)
                     
                     await timeline.subscribeForUpdates()
                     innerPinnedEventsTimeline = timeline

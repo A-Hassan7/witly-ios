@@ -120,7 +120,8 @@ struct JoinedRoomProxyTests {
                                                   room: room,
                                                   userSettings: userSettings,
                                                   analyticsService: AnalyticsServiceMock(.init()),
-                                                  eventStringBuilder: makeEventStringBuilder())
+                                                  eventStringBuilder: makeEventStringBuilder(),
+                                                  witlySends: .init())
         
         let loadedMembers = deferFulfillment(roomProxy.membersPublisher.map { $0.map(\.userID) }) { $0 == members.map(\.userId) }
         try await loadedMembers.fulfill()
