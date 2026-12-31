@@ -26,7 +26,17 @@ struct WitlyKnowsEditorScreen: View {
                     form
                 }
             }
-            .witlyKnowsPrivacy(lock)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // The page has its Cancel in itself, where the cover is over it.
+                if isNewLook, lock.isCovered {
+                    ToolbarItem(placement: .cancellationAction) {
+                        ToolbarButton(role: .close) { model.editor = nil }
+                            .disabled(editor.isSaving)
+                    }
+                }
+            }
+            .witlyKnowsPrivacy(lock, title: isNewLook ? UntranslatedL10n.screenWitlyKnowsYourWords : model.editorTitle(for: editor.note))
         }
         .interactiveDismissDisabled(editor.hasChanges)
         .onAppear { isFocused = true }
@@ -59,8 +69,6 @@ struct WitlyKnowsEditorScreen: View {
         .scrollDismissesKeyboard(.interactively)
         // Also behind the keyboard, which has see-through corners.
         .background { Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea() }
-        .navigationTitle(model.editorTitle(for: editor.note))
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.actionCancel) { model.editor = nil }
@@ -68,7 +76,7 @@ struct WitlyKnowsEditorScreen: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(L10n.actionSave) { Task { await model.save() } }
-                    .disabled(!editor.canSave)
+                    .disabled(!editor.canSave || lock.isCovered)
             }
         }
     }

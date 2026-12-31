@@ -59,6 +59,17 @@ final class WitlyMadeUpKnowsLockedScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
+/// Face ID was cancelled, so the cover has "Unlock". A tap on it opens the list.
+final class WitlyMadeUpKnowsUnlockScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsUnlock"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(isOpen: false, isRefused: true)
+    }
+}
+
 final class WitlyMadeUpKnowsPersonScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsPerson"

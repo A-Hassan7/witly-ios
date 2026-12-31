@@ -103,7 +103,7 @@ struct WitlyKnowsForgetScreen: View {
         .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(model.isForgetting)
-        .modifier(Privacy(lock: lock))
+        .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
         .task(id: lock?.isOpen) {
             guard lock?.isOpen != false else { return }
             await model.check()
@@ -254,10 +254,11 @@ struct WitlyKnowsForgetScreen: View {
     
     private struct Privacy: ViewModifier {
         let lock: WitlyKnowsLock?
+        let onClose: (() -> Void)?
         
         func body(content: Content) -> some View {
             if let lock {
-                content.witlyKnowsPrivacy(lock)
+                content.witlyKnowsPrivacy(lock, onClose: onClose)
             } else {
                 content
             }

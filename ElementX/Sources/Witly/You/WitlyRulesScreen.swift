@@ -42,9 +42,8 @@ struct WitlyRulesScreen: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { WitlyTokens.paper.ignoresSafeArea() }
-            .navigationTitle(UntranslatedL10n.screenWitlySettingsRulesTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .witlyKnowsPrivacy(lock)
+            .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlySettingsRulesTitle)
             // Nothing is asked for before the user has proved it's them.
             .task(id: lock.isOpen) {
                 guard lock.isOpen else { return }

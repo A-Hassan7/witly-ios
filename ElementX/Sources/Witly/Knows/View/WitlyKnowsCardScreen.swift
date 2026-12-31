@@ -348,7 +348,6 @@ struct WitlyKnowsCardScreen: View {
                 form
             }
         }
-        .navigationTitle(model.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The name is right below. The title is for the back button of the next screen.
@@ -368,7 +367,7 @@ struct WitlyKnowsCardScreen: View {
         .witlyKnowsForget($forgetting, model: model, lock: lock)
         .witlyChatSwitch(model.chatSwitch, lock: lock)
         .onChange(of: model.isOff) { Task { await model.offChanged() } }
-        .witlyKnowsPrivacy(lock)
+        .witlyKnowsPrivacy(lock, title: model.name)
         .task(id: lock.isOpen) {
             guard lock.isOpen else { return }
             await model.load()

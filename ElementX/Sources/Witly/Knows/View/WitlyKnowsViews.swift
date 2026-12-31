@@ -12,6 +12,7 @@ enum WitlyKnowsA11yIdentifiers {
     static let settingsRow = "witly-settings-knows"
     static let chatInfoRow = "witly-chat_info-knows"
     static let infoButton = "witly-knows-info"
+    static let unlock = "witly-knows-unlock"
     static let list = "witly-knows-list"
     static let offListRow = "witly-knows-off_row"
     static let forgetChat = "witly-knows-forget_chat"
@@ -67,13 +68,19 @@ struct WitlyKnowsInfoButton: View {
 
 extension View {
     /// Covers a screen while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
-    func witlyKnowsPrivacy(_ lock: WitlyKnowsLock) -> some View {
-        modifier(WitlyKnowsPrivacyModifier(lock: lock))
+    ///
+    /// The navigation bar stays above the cover, with its Back or ×. So give the title here and not in a `navigationTitle`: it can be
+    /// a person's name, and is hidden with the rest. Nothing else in the bar may say what is behind the lock.
+    /// - Parameter onClose: For a sheet without a navigation bar, to have a × above the cover too.
+    func witlyKnowsPrivacy(_ lock: WitlyKnowsLock, title: String? = nil, onClose: (() -> Void)? = nil) -> some View {
+        modifier(WitlyKnowsPrivacyModifier(lock: lock, title: title, onClose: onClose))
     }
 }
 
 private struct WitlyKnowsPrivacyModifier: ViewModifier {
     let lock: WitlyKnowsLock
+    let title: String?
+    let onClose: (() -> Void)?
     
     /// Stays a moment longer than the lock is closed, for the padlock to open.
     @State private var isLockShown: Bool
@@ -82,8 +89,10 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    init(lock: WitlyKnowsLock) {
+    init(lock: WitlyKnowsLock, title: String?, onClose: (() -> Void)?) {
         self.lock = lock
+        self.title = title
+        self.onClose = onClose
         _isLockShown = State(initialValue: !lock.isOpen)
     }
     
@@ -106,11 +115,11 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
             .accessibilityHidden(isCovered)
             .overlay {
                 if isCovered {
-                    WitlyKnowsLockCover(pose: pose)
+                    WitlyKnowsLockCover(pose: pose, canUnlock: lock.canAskAgain, onUnlock: { Task { await lock.askAgain() } }, onClose: onClose)
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            .toolbarVisibility(isCovered ? .hidden : .automatic, for: .navigationBar)
+            .modifier(WitlyKnowsTitle(title: title, isCovered: isCovered))
             .task(id: lock.isOpen) {
                 guard lock.isOpen else {
                     isLockShown = true
@@ -131,6 +140,22 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
             }
             .onAppear(perform: lock.screenAppeared)
             .onDisappear(perform: lock.screenDisappeared)
+    }
+}
+
+private struct WitlyKnowsTitle: ViewModifier {
+    let title: String?
+    let isCovered: Bool
+    
+    func body(content: Content) -> some View {
+        if let title {
+            content
+                .navigationTitle(isCovered ? "" : title)
+                // Before iOS 26 the back button says the title of the page before, which can be a name too.
+                .toolbarRole(isCovered ? .editor : .automatic)
+        } else {
+            content
+        }
     }
 }
 

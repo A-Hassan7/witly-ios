@@ -132,6 +132,63 @@ struct WitlyKnowsTests {
         #expect(await lock.check() == .refused)
         #expect(!lock.isOpen)
         #expect(events == [.refused])
+        #expect(lock.canAskAgain)
+    }
+    
+    @Test("The cover offers to ask again only once the iPhone's question is gone")
+    func unlockWaitsForTheQuestionToGo() async {
+        let service = makeAppLock(.cancelled)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        #expect(!lock.canAskAgain, "Nobody was asked yet")
+        
+        var couldAskAgain = false
+        service.verifyDeviceOwnerReasonClosure = { [center] _ in
+            center.post(name: UIApplication.willResignActiveNotification, object: nil)
+            couldAskAgain = lock.canAskAgain
+            return .cancelled
+        }
+        _ = await lock.check()
+        #expect(!couldAskAgain)
+        #expect(!lock.canAskAgain, "Face ID is still in front")
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(lock.canAskAgain)
+        
+        // While it asks again there is no button either.
+        await lock.askAgain()
+        #expect(!couldAskAgain)
+        #expect(service.verifyDeviceOwnerReasonCallsCount == 2)
+        
+        lock.startOver()
+        #expect(!lock.canAskAgain, "Another page asks by itself")
+    }
+    
+    @Test
+    func unlockOpensIt() async {
+        let service = makeAppLock(.cancelled)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        _ = await lock.check()
+        
+        service.verifyDeviceOwnerReasonReturnValue = .verified
+        await lock.askAgain()
+        #expect(lock.isOpen)
+        #expect(!lock.isCovered)
+        #expect(!lock.canAskAgain)
+    }
+    
+    /// The passcode was turned off meanwhile. Opening the page again asks for the PIN, or to set one.
+    @Test(arguments: [AppLockDeviceOwnerResult.appLockPINRequired, .unavailable])
+    func unlockWithoutAPasscodeClosesTheScreens(result: AppLockDeviceOwnerResult) async {
+        let service = makeAppLock(.cancelled)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        _ = await lock.check()
+        var events = [WitlyKnowsLock.Event]()
+        let cancellable = lock.events.sink { events.append($0) }
+        defer { cancellable.cancel() }
+        
+        service.verifyDeviceOwnerReasonReturnValue = result
+        await lock.askAgain()
+        #expect(events == [.closeScreens])
+        #expect(!lock.isOpen)
     }
     
     @Test
@@ -189,7 +246,7 @@ struct WitlyKnowsTests {
     }
     
     @Test
-    func comingBackWithoutPassingClosesTheScreens() async throws {
+    func comingBackWithoutPassingKeepsTheCover() async throws {
         let lock = makeLock(.cancelled)
         var isClosing = false
         let cancellable = lock.events.sink { event in
@@ -202,8 +259,10 @@ struct WitlyKnowsTests {
         lock.screenAppeared()
         
         leaveAndReturn()
-        try await waitUntil { isClosing }
+        #expect(!lock.canAskAgain, "It asks by itself first")
+        try await waitUntil { lock.canAskAgain }
         #expect(lock.isCovered)
+        #expect(!isClosing)
     }
     
     @Test
@@ -365,9 +424,16 @@ struct WitlyKnowsTests {
         // The screen with the padlock.
         #expect(refused.stack.stackCoordinators.count == 1)
         #expect(refused.lock.isCovered)
-        try await waitUntil { refused.stack.stackCoordinators.isEmpty }
+        // It stays covered, with "Unlock".
+        try await waitUntil { refused.lock.canAskAgain }
+        #expect(refused.stack.stackCoordinators.count == 1)
         #expect(refused.service.verifyDeviceOwnerReasonCallsCount == 1)
-        #expect(!refused.lock.isOpen)
+        #expect(refused.lock.isCovered)
+        
+        refused.service.verifyDeviceOwnerReasonReturnValue = .verified
+        await refused.lock.askAgain()
+        #expect(!refused.lock.isCovered)
+        #expect(refused.stack.stackCoordinators.count == 1)
         
         let passed = makeFlow(.verified)
         passed.flow.open(.card(.chat(roomID: sam)))
@@ -410,7 +476,7 @@ struct WitlyKnowsTests {
     }
     
     @Test
-    func theScreensGoWhenTheUserComesBackWithoutPassing() async throws {
+    func theScreensGoWhenNobodyCanBeAskedOverThem() async throws {
         let flow = makeFlow(.verified)
         flow.flow.open(.list)
         try await waitUntil { flow.lock.isOpen }
