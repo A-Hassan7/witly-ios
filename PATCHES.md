@@ -380,7 +380,14 @@ The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `
 | [A-Hassan7/matrix-rust-sdk](https://github.com/A-Hassan7/matrix-rust-sdk/tree/own-unsigned-devices-26.12.17), branch `own-unsigned-devices-26.12.17` | The source: a sharing strategy that leaves out an unsigned device of our own user, and three calls on `Encryption` (accept an own device by ID and key, clear these acceptances, retry the messages up to a given age that own devices blocked). An optional limit for the age of what follows by itself once a failed message is retried, edited or removed (`set_send_queue_max_waiting_age` on `Client`); it holds for messages, not for edits, reactions, votes and the like. The time of a message that isn't sent is when it was queued. The order of the room list: the last message decides, and not a change of settings, joining, a reaction, or an edit, which keeps the time of its message. A message that can't be decrypted counts. Rooms without a message come last, by name. Calls on `ClientBuilder` for a limit of the requests that look for the last message, and for message types that count only if they are listed, also for unread messages |
 | [A-Hassan7/matrix-rust-components-swift](https://github.com/A-Hassan7/matrix-rust-components-swift), one release per build | The built library, as Element's repository of the same name does it. `project.yml` names the version |
 
-Keep it to what the SDK itself has to do. Nothing about Witly or this app belongs there.
+Keep it to what the SDK itself has to do. Nothing about Witly or this app belongs there, with one exception, the next paragraph.
+
+**A tenth commit is on the source branch, for the next release `26.12.17-witly.5`:** `f1d2dba3`. The SDK's own filter for a chat's timeline
+(`default_event_filter`) drops every message type it doesn't know before the app sees it, and what the app can set only takes more away. So the
+commit lets message types through that start with `com.witly.notice.`, the notices of our bridges, which arrive as `MessageType.other`. The start
+of the type is written into the SDK, the same as `WitlyLastMessage.noticePrefix`. At an update of the SDK, pick it after the nine, and look at
+whether the filter still drops types it doesn't know. The test is `test_default_filter_keeps_bridge_notices`. The pull request that takes that
+release adds the commit to the list above and to the command below.
 
 **Security advisories:** a fix in the SDK reaches the app only once we build it ourselves. Somebody has to follow
 [the SDK's advisories](https://github.com/matrix-org/matrix-rust-sdk/security/advisories) for our build; the Matrix Officer is asked to. After one, build
