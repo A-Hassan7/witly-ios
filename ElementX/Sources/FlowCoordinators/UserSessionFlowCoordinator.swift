@@ -680,8 +680,14 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     /// WITLY SEAM (logout-confirm): in You on top of the page Account, where the question before a log-out was, and Back leads there.
     /// The route would start You over.
     private func witlyShowRecovery() {
-        guard witlyTabs?.isYouInFront == true else { return handleAppRoute(.chatBackupSettings, animated: true) }
-        settingsFlowCoordinator?.handleAppRoute(.chatBackupSettings, animated: true)
+        guard let witlyTabs else { return handleAppRoute(.chatBackupSettings, animated: true) }
+        witlyTabs.afterAlert { [weak self, weak witlyTabs] in
+            guard witlyTabs?.isYouInFront == true else {
+                self?.handleAppRoute(.chatBackupSettings, animated: true)
+                return
+            }
+            self?.settingsFlowCoordinator?.handleAppRoute(.chatBackupSettings, animated: true)
+        }
     }
     
     /// WITLY SEAM (tabs): You has what Settings has, from the start and not as a sheet.

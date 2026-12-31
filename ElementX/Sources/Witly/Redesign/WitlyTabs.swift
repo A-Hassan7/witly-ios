@@ -136,6 +136,23 @@ final class WitlyTabs {
             && youStack.sheetCoordinator == nil && youStack.fullScreenCoverCoordinator == nil
     }
     
+    /// For the button of an alert over the tabs that opens a page. Its action runs while the alert may still be closing, and a page that opens
+    /// in that moment can stay empty as well. Nothing opens if the user went to another tab meanwhile.
+    func afterAlert(_ open: @escaping () -> Void) {
+        let tab = navigationTabCoordinator.selectedTab
+        Task { [weak self] in
+            // Not for ever, as something else may be open there.
+            for _ in 0..<40 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard self?.isPageCovered() == true else { break }
+            }
+            // SwiftUI may notice a little later than UIKit.
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self, navigationTabCoordinator.selectedTab == tab else { return }
+            open()
+        }
+    }
+    
     /// Selects You for one page of it. Back goes to where the user came from, see `visitEnded`, so a chat that is open over the search stays.
     /// - Parameter open: opens the page, a moment later if a page of You was open.
     func visitYou(_ open: @escaping () -> Void) {

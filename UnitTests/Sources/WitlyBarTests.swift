@@ -1413,13 +1413,51 @@ extension WitlyBarTests {
         #expect(button.title == "Get a recovery code")
         button.action?()
         
+        try await waitUntil { app.you.stackCoordinators.count == 2 }
         #expect(app.tabs.selectedTab == .witlyYou)
-        #expect(app.you.stackCoordinators.count == 2)
         #expect(app.you.stackCoordinators.first === account)
         #expect(app.you.stackCoordinators.last is SecureBackupScreenCoordinator)
         
         app.you.pop()
         #expect(app.you.stackCoordinators.last === account)
+    }
+    
+    /// The button's action can run before the alert is gone, and a page that opens in that moment can stay empty.
+    @Test
+    func theRecoveryCodeWaitsUntilTheAlertIsGone() async throws {
+        let app = App()
+        app.clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        let window = try await app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        await app.flow.runLogoutFlow()
+        let button = try #require(app.root.alertInfo?.verticalButtons?.first)
+        try await waitUntil { window.rootViewController?.presentedViewController != nil }
+        
+        button.action?()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(app.you.stackCoordinators.count == 1)
+        
+        app.root.alertInfo = nil
+        try await waitUntil { app.you.stackCoordinators.count == 2 }
+        #expect(window.rootViewController?.presentedViewController == nil)
+        #expect(app.you.stackCoordinators.last is SecureBackupScreenCoordinator)
+    }
+    
+    /// On an iPad the bar can be tapped before the page opens.
+    @Test
+    func theRecoveryCodeStaysAwayIfTheUserIsElsewhere() async throws {
+        let app = App()
+        app.clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        app.tabs.selectedTab = .witlyYou
+        await app.flow.runLogoutFlow()
+        try #require(app.root.alertInfo?.verticalButtons?.first).action?()
+        app.tabs.selectedTab = .chats
+        
+        try await Task.sleep(for: .seconds(1))
+        #expect(app.tabs.selectedTab == .chats)
+        #expect(app.you.stackCoordinators.isEmpty)
     }
     
     /// On an iPad a page of You can still be open behind another tab. You shows its first page before the new one opens.
