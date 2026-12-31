@@ -7,7 +7,7 @@ import SwiftUI
 
 extension View {
     /// For a sheet that is as high as its content, in place of `presentationDetents`. If the content doesn't fit on the screen the sheet
-    /// is a usual large one, so what is in it has to scroll.
+    /// is a usual large one, so what is in it has to scroll. On an iPhone without a notch it ends below the status bar instead (`WitlySheetRoom`).
     ///
     /// What is in it always bounces, also if it fits, which is how iOS does it by itself. **Never `.scrollBounceBehavior(.basedOnSize)` in a
     /// sheet**, however high: on an iPhone SE with iOS 27.3 one slow pull up stopped the app for good. As the pulled sheet went back, its scroll view
@@ -102,7 +102,7 @@ nonisolated struct WitlySheetLimit: Equatable {
 
 /// The room for a sheet. It comes from the window alone, so no sheet can change it.
 nonisolated struct WitlySheetRoom: Equatable {
-    /// A sheet less than this below the status bar is a large one. More than iOS needs, as it doesn't say how high a sheet can be at most.
+    /// A sheet less than this below the status bar is a large one, or ends here. More than iOS needs, as it doesn't say how high a sheet can be at most.
     static let spare: CGFloat = 40
     /// What shows of the page behind above a sheet on an iPhone on its side.
     static let strip: CGFloat = 44
@@ -113,6 +113,9 @@ nonisolated struct WitlySheetRoom: Equatable {
     var bottomInset: CGFloat = 0
     /// An iPhone. An iPad has room for a sheet either way.
     var isOnItsSide = false
+    /// An iPhone without a notch, such as the SE. A large sheet starts right at the status bar there, so a pull lifts it over the bar, and what
+    /// is free at its top changes with every step. With iOS 27.3 that can go on without end, and the app stops.
+    var hasLowStatusBar = false
     
     /// How high a sheet can be without being a large one.
     var highest: CGFloat {
@@ -128,9 +131,19 @@ nonisolated struct WitlySheetRoom: Equatable {
         if isOnItsSide, standsLowOnItsSide {
             return [.height(min(height?.rounded(.up) ?? .infinity, highestOnItsSide))]
         }
-        guard let height = height?.rounded(.up) else { return others.isEmpty ? [.large] : others }
+        guard let height = height?.rounded(.up) else { return others.isEmpty ? [largest] : others }
         // The others are left out too: each would be lower than what is in it.
-        return fits(height) ? others.union([.height(height)]) : [.large]
+        return fits(height) ? others.union([.height(height)]) : [largest]
+    }
+    
+    /// For a sheet that takes all the room there is.
+    private var largest: PresentationDetent {
+        staysBelowStatusBar ? .height(highest) : .large
+    }
+    
+    /// On its side such an iPhone has no status bar.
+    private var staysBelowStatusBar: Bool {
+        hasLowStatusBar && !isOnItsSide
     }
     
     private var highestOnItsSide: CGFloat {
@@ -140,8 +153,10 @@ nonisolated struct WitlySheetRoom: Equatable {
 
 extension WitlySheetRoom {
     init(_ window: UIWindow) {
+        // With a notch it is 44 or more.
+        let hasLowStatusBar = window.traitCollection.userInterfaceIdiom == .phone && window.safeAreaInsets.top < 44
         self.init(windowHeight: window.bounds.height, topInset: window.safeAreaInsets.top, bottomInset: window.safeAreaInsets.bottom,
-                  isOnItsSide: window.traitCollection.verticalSizeClass == .compact)
+                  isOnItsSide: window.traitCollection.verticalSizeClass == .compact, hasLowStatusBar: hasLowStatusBar)
     }
     
     /// The same for a sheet that UIKit presents. It also needs `prefersEdgeAttachedInCompactHeight`.
@@ -151,7 +166,9 @@ extension WitlySheetRoom {
             let low = min(height, highestOnItsSide)
             return .custom { _ in low }
         }
-        return fits(height) ? .custom { _ in height } : .large()
+        if fits(height) { return .custom { _ in height } }
+        let highest = highest
+        return staysBelowStatusBar ? .custom { _ in highest } : .large()
     }
     
     /// That of the window in use, until the sheet is in one.

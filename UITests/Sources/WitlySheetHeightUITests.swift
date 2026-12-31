@@ -113,24 +113,27 @@ final class WitlySheetHeightUITests: XCTestCase {
                                      sizes: [.usual, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
-    /// This one stopped at the usual size, until the pull no longer changed the height that the sheet asks for.
+    /// This one stopped at the usual size, and from extra-extra-large on, where it takes all the room there is. One test for each size, as an
+    /// app that has stopped ends its test.
     func testSlowDragsInTheLogOutFromTheOnlyDevice() {
         checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.usual])
     }
     
-    // From here on it is a large sheet, and **known to stop** on an iPhone SE with iOS 27.3: see `expectOnlyDeviceToStop`.
-    // One test for each size, as an app that has stopped ends its test.
-    
     func testSlowDragsInTheLogOutFromTheOnlyDeviceWithLargeText() {
-        checkOnlyDeviceAsALargeSheet(size: .extraExtraLarge)
+        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.extraExtraLarge])
     }
     
     func testSlowDragsInTheLogOutFromTheOnlyDeviceWithLargerText() {
-        checkOnlyDeviceAsALargeSheet(size: .extraExtraExtraLarge)
+        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.extraExtraExtraLarge])
     }
     
     func testSlowDragsInTheLogOutFromTheOnlyDeviceWithTheLargestText() {
-        checkOnlyDeviceAsALargeSheet(size: .largest)
+        checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.largest])
+    }
+    
+    /// Nobody has tried this one yet. It is a page of Element's in a large sheet without `witlySheetHeight`, so it starts right at the status bar.
+    func testSlowDragsInALargeSheetOfElements() {
+        checkItAnswersAfterSlowDrags([.init(screen: "logOutCodeChecked", button: "Log out")], sizes: [.usual, .extraExtraLarge, .largest])
     }
     
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
@@ -369,27 +372,6 @@ final class WitlySheetHeightUITests: XCTestCase {
                 attach(app, "\(sheet.screen)-\(size)-Dragged")
             }
         }
-    }
-    
-    private func checkOnlyDeviceAsALargeSheet(size: Size) {
-        let app = open(onlyDevice, size: size)
-        expectOnlyDeviceToStop(in: app)
-        dragSlowly(in: app, onlyDevice, size: size)
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(onlyDevice.screen) doesn't answer")
-        attach(app, "\(onlyDevice.screen)-\(size)-Dragged")
-    }
-    
-    /// **A known fault that is still there.** On an iPhone SE with iOS 27.3 this page stopped the app for good in the first slow pull up at
-    /// extra-extra-large. Nobody has tried the two larger sizes yet. The cause isn't proven. A test that passes is no failure here, so look at the
-    /// result: "expected failure" means that the app stopped. Everywhere else, and for a page that doesn't open or an app that crashes, it is a
-    /// usual test. Take this away with the cure.
-    private func expectOnlyDeviceToStop(in app: XCUIApplication) {
-        guard #available(iOS 27.3, *), app.windows.firstMatch.frame.height == 667 else { return }
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        options.issueMatcher = { !$0.compactDescription.contains("crashed") }
-        XCTExpectFailure("The log-out from the only device stops the app as a large sheet on an iPhone SE with iOS 27.3", options: options)
     }
     
     /// 300 points up in two seconds, twice, as that was enough. Then back down.
