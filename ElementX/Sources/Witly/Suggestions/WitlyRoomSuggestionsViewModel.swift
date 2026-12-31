@@ -476,7 +476,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             leaveRound()
         }
         roundReplyID = replyID
-        let isSameRound = latestRound.replyTo?.eventID == replyTo?.eventID && !isRoundOver && ideaCard?.isDone != true
+        // With a newer message in the chat Witly can look again, and what it found before that is out of date.
+        let isSameRound = latestRound.replyTo?.eventID == replyTo?.eventID && !isRoundOver && ideaCard?.isDone != true && !canLookForMakeSheet
         let ideas = isSameRound ? latestRound.ideas : []
         if replyTo == nil {
             // First, as it counts as answered then. If this round fails, those from before it must not come back.
