@@ -143,7 +143,8 @@ final class WitlyKnowsLoader {
         let members = await directory.members(of: roomID)
         let memberIDs = Set(members.map(\.id))
         let chats = directory.chats.filter { !chatsOff.isOff($0.id) && $0.contactID.map(memberIDs.contains) ?? false }
-        let failure = try await loadBriefs(of: chats.map(\.id))
+        // Nothing on the page says that some are missing, so one failed request must not take everyone's card.
+        let failure = try await loadBriefs(of: chats.map(\.id), asksOneByOneAfterFailure: true)
         
         let entries = try await entries(for: chats, notes: notes)
         if let failure, entries.isEmpty {
@@ -310,7 +311,8 @@ final class WitlyKnowsLoader {
     
     /// Loads those that aren't in memory. Returns why, when after that not one of them is. A chat that Witly knows nothing
     /// about counts as loaded, so without an error there can still be some missing. `onAnswer` gets the chats of each answer.
-    private func loadBriefs(of roomIDs: [String], onAnswer: ([String]) -> Void = { _ in }) async throws -> Error? {
+    private func loadBriefs(of roomIDs: [String], asksOneByOneAfterFailure: Bool = false,
+                            onAnswer: ([String]) -> Void = { _ in }) async throws -> Error? {
         // One that failed is asked for by itself, as that waits longer for its answer.
         if roomIDs.count(where: { briefs[$0] == nil && !failedRoomIDs.contains($0) }) > 1 {
             do {
@@ -318,9 +320,11 @@ final class WitlyKnowsLoader {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // Asking chat by chat would only fail more often.
                 WitlyLog.warning("knows: the chats could not be loaded")
-                return roomIDs.contains { briefs[$0] != nil } ? nil : error
+                // Asking for hundreds of chats one by one would most often only fail more often.
+                guard asksOneByOneAfterFailure else {
+                    return roomIDs.contains { briefs[$0] != nil } ? nil : error
+                }
             }
         }
         return try await loadBriefsOneByOne(of: roomIDs, onAnswer: onAnswer)

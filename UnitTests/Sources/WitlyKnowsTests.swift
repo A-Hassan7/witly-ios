@@ -558,6 +558,22 @@ struct WitlyKnowsTests {
         #expect(people.others == ["Ife", "Lena", "Marcus", "Tom"])
     }
     
+    @Test
+    func aGroupKeepsItsCardsWhenTheRequestForAllFails() async throws {
+        let service = SteppedContextService(.samples, held: [SteppedContextService.all], answersAll: true)
+        service.current.brokenBriefs = ["!priya:example.com": AGChatAPIError(status: 500, detail: "")]
+        // Only the request for all fails with this.
+        service.answersHeldWith(.init(error: AGChatAPIError(status: 500, detail: "")))
+        service.release([SteppedContextService.all])
+        let people = try await WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples).people(in: "!football:example.com")
+        
+        // One that fails by itself costs only its own card.
+        #expect(service.askedForAll == 1)
+        #expect(people.talkMost.map(\.chat.name) == ["Sam", "Jo"])
+        #expect(people.alsoHere.isEmpty)
+        #expect(people.others == ["Ife", "Lena", "Marcus", "Priya", "Tom"])
+    }
+    
     // MARK: - Screens
     
     @Test
