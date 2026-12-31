@@ -1969,6 +1969,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreationsCardSeveralMaking(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_making", p1)
     }
+    /// %1$d ready
+    internal static func screenWitlyCreationsCardSeveralReady(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_several_ready", p1)
+    }
     /// Saved or sent copies stay where they are.
     internal static var screenWitlyCreationsDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_delete_message") }
     /// Delete this for good?

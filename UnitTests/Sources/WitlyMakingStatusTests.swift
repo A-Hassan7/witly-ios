@@ -86,7 +86,7 @@ struct WitlyMakingStatusTests {
         
         // It says so for as long as the other one is being made.
         await server.finish(first)
-        try await waitUntil { words(status) == "Picture ready" }
+        try await waitUntil { words(status) == "2 ready" }
         try await waitUntil { pictures(status) == [first, second] }
         
         // Opening one leaves the other.
