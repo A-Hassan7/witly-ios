@@ -38,6 +38,19 @@ extension TimelineItemSender {
     }
 }
 
+extension UserProfile {
+    /// Where somebody is invited or a chat with them is started. Nil for people on Matrix, who keep their ID there: anybody can take
+    /// another person's name, so only the ID tells two of them apart.
+    var witlyNameFromAnotherApp: String? {
+        WitlyBridgeIdentity.isFromAnotherApp(userID: id) ? witlyName : nil
+    }
+    
+    /// For a sentence about the person: with the ID in brackets on Matrix, and the ID alone without a name there.
+    var witlyInvitedName: String {
+        witlyNameFromAnotherApp ?? displayName.map { L10n.commonNameAndId($0, id) } ?? id
+    }
+}
+
 extension RoomMemberDetailsScreenViewState {
     /// Element's rule, which leaves out the people from other apps, and not for a bridge's bot either.
     var witlyShowsVerify: Bool {
@@ -53,6 +66,17 @@ extension KnockRequestProxyProtocol {
     /// The name, else the phone number, else nil.
     var witlyKnownName: String? {
         WitlyPersonName.known(displayName, of: userID)
+    }
+}
+
+/// The banner in a group for those who ask to join. In the new look it says what the page behind it says, and no ID.
+extension KnockRequestInfo {
+    func witlyShownName(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String {
+        isNewLook ? WitlyPersonName.shown(displayName, of: userID) : displayName ?? userID
+    }
+    
+    func witlyShownID(isNewLook: Bool = WitlyRedesign.showsChatInfo) -> String? {
+        isNewLook || displayName == nil ? nil : userID
     }
 }
 

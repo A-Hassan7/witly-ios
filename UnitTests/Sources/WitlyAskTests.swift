@@ -13,24 +13,59 @@ struct WitlyAskTests {
     
     @Test
     func aGeneralAnswerSaysItIsNotFromTheChats() {
-        #expect(WitlyAskAnswer(text: "17 times 3 is 51.").showsNotFromChatsNote)
+        #expect(WitlyAskAnswer(text: "17 times 3 is 51.").note == .notFromChats)
     }
     
     @Test
     func anAnswerWithSourcesHasNoNote() {
         let answer = WitlyAskAnswer(text: "On Friday [1].", sources: [.init(number: 1, roomID: "!a:b", eventID: "$1")])
-        #expect(!answer.showsNotFromChatsNote)
+        #expect(answer.note == nil)
     }
     
     @Test
     func somethingNotFoundInTheChatsHasNoNote() {
-        #expect(!WitlyAskAnswer(text: "I couldn't find that in your chats.", found: false).showsNotFromChatsNote)
+        #expect(WitlyAskAnswer(text: "I couldn't find that in your chats.", found: false).note == nil)
     }
     
     @Test
     func aRequestToCreateHasNoNote() {
         let answer = WitlyAskAnswer(text: "Add a photo.", create: .init(kind: .image, prompt: "A boat"))
-        #expect(!answer.showsNotFromChatsNote)
+        #expect(answer.note == nil)
+    }
+    
+    @Test
+    func onlyTheServersMarkTakesTheLineAway() throws {
+        #expect(try answer(#"{"text":"Hi!","sources":[],"found":true,"nothing_to_check":true}"#).note == nil)
+        // From an older server, and whatever isn't the mark. The text alone changes nothing.
+        for rest in ["", #","nothing_to_check":false"#, #","nothing_to_check":null"#, #","nothing_to_check":"yes""#, #","nothing_to_check":{}"#] {
+            #expect(try answer(#"{"text":"Hi!","sources":[],"found":true\#(rest)}"#).note == .notFromChats)
+        }
+    }
+    
+    @Test
+    func anAnswerFromTheHelpSaysSo() throws {
+        #expect(try answer(#"{"text":"In Witly, open Settings.","help":{"sections":["whatsapp.connect"],"contact":null}}"#).note == .fromHelp)
+        #expect(try answer(#"{"text":"I don't have an answer to that about Witly.","help":{"sections":[],"contact":null}}"#).note == .fromHelp)
+        #expect(try answer(#"{"text":"In Witly, open Settings.","help":null}"#).note == .notFromChats)
+        #expect(WitlyAskOrigin.fromHelp.text == "From Witly’s help")
+    }
+    
+    @Test
+    func theLineIsTheSameInASavedConversation() throws {
+        let entries: [WitlyAskConversation.Entry] = [.init(content: .question("Hi", photo: nil)),
+                                                     .init(content: .answer(.init(text: "Hi!", hasNothingToCheck: true))),
+                                                     .init(content: .answer(.init(text: "Open Settings.", isFromHelp: true))),
+                                                     .init(content: .answer(.init(text: "17 times 3 is 51.")))]
+        let data = try JSONEncoder().encode(WitlyAskConversation.savedEntries(from: entries))
+        let saved = try JSONDecoder().decode([WitlyAskSavedEntry].self, from: data)
+        
+        #expect(saved.map(\.nothingToCheck) == [nil, true, nil, nil])
+        #expect(saved.map(\.help) == [nil, nil, true, nil])
+        #expect(notes(in: WitlyAskConversation.entries(from: saved, scope: .inbox)) == [nil, .fromHelp, .notFromChats])
+        
+        // Saved by an app that didn't know the marks.
+        let old = try JSONDecoder().decode([WitlyAskSavedEntry].self, from: Data(#"[{"type":"answer","text":"Hi!","sources":[],"found":true}]"#.utf8))
+        #expect(notes(in: WitlyAskConversation.entries(from: old, scope: .inbox)) == [.notFromChats])
     }
     
     // MARK: - Decoding
@@ -491,6 +526,18 @@ struct WitlyAskTests {
     
     private func raw(_ name: String, _ json: String) -> WitlyAIRawStreamEvent {
         .init(name: name, data: Data(json.utf8))
+    }
+    
+    private func answer(_ json: String) throws -> WitlyAskAnswer {
+        try JSONDecoder().decode(WitlyAskAnswer.self, from: Data(json.utf8))
+    }
+    
+    /// Of the answers only.
+    private func notes(in entries: [WitlyAskConversation.Entry]) -> [WitlyAskOrigin?] {
+        entries.compactMap { entry in
+            guard case let .answer(answer) = entry.content else { return nil }
+            return .some(answer.note)
+        }
     }
     
     private func makeConversation(_ service: RecordingAskService,

@@ -456,6 +456,88 @@ struct WitlyAccountDeletionTests {
         }
     }
     
+    // MARK: The pages of the redesign
+    
+    /// What is sent, and when, is that of today's page.
+    @Test
+    func theNewPagesSendNothingOfTheirOwn() async {
+        let service = MockDeletionService(now: referenceDate)
+        let viewModel = makeViewModel(service: service)
+        service.progress = [.notRequested]
+        await viewModel.open()
+        var pages = WitlyDeletionPages(step: viewModel.state.step)
+        #expect(pages.shown(at: viewModel.state.step) == .whatChanges)
+        #expect(service.calls == ["progress"])
+        
+        pages.goOn()
+        #expect(pages.shown(at: viewModel.state.step) == .check)
+        #expect(service.calls == ["progress"], "Continue only shows the next page")
+        
+        await viewModel.begin()
+        pages.follow(viewModel.state.step, hasFailed: false)
+        #expect(pages.shown(at: viewModel.state.step) == .check)
+        #expect(service.calls == ["progress", "challenge"])
+        
+        await viewModel.submitReauthentication()
+        pages.follow(viewModel.state.step, hasFailed: false)
+        #expect(pages.shown(at: viewModel.state.step) == .confirm)
+        #expect(service.calls == ["progress", "challenge", "sign-in"])
+        
+        viewModel.context.confirmation = "DELETE"
+        await viewModel.submitDeletion()
+        #expect(service.calls == ["progress", "challenge", "sign-in", "delete"])
+    }
+    
+    @Test
+    func afterGoingBackTheUserHasToProveAgainWhoTheyAre() async {
+        let service = MockDeletionService(now: referenceDate)
+        let viewModel = makeViewModel(service: service)
+        await viewModel.begin()
+        await viewModel.submitReauthentication()
+        var pages = WitlyDeletionPages(step: .confirm)
+        
+        pages.goBack(from: .confirm)
+        #expect(pages.shown(at: viewModel.state.step) == .check)
+        pages.goBack(from: .check)
+        #expect(pages.shown(at: viewModel.state.step) == .whatChanges)
+        pages.goOn()
+        #expect(pages.shown(at: viewModel.state.step) == .check)
+        #expect(!viewModel.state.canSubmitDeletion)
+        #expect(service.calls == ["challenge", "sign-in"], "Back sends nothing")
+        
+        await viewModel.begin()
+        pages.follow(viewModel.state.step, hasFailed: false)
+        #expect(viewModel.state.step == .reauthenticate)
+        #expect(pages.shown(at: viewModel.state.step) == .check)
+        #expect(service.calls == ["challenge", "sign-in", "challenge"])
+        #expect(service.deleteCalls == 0)
+    }
+    
+    @Test
+    func anAnswerThatComesAfterGoingBackMovesNoPage() {
+        var pages = WitlyDeletionPages(step: .reauthenticate)
+        pages.goBack(from: .check)
+        pages.follow(.confirm, hasFailed: false)
+        #expect(pages.shown(at: .confirm) == .whatChanges)
+    }
+    
+    @Test
+    func theLastPageNeverShowsWithoutTheCheck() {
+        let pages = WitlyDeletionPages(step: .confirm)
+        #expect(pages.shown(at: .confirm) == .confirm)
+        #expect(pages.shown(at: .explain) == .check)
+        #expect(pages.shown(at: .reauthenticate) == .check)
+    }
+    
+    /// The words for it show there, with "Verify identity" to start again.
+    @Test(arguments: [(WitlyAccountDeletionStep.explain, true, WitlyDeletionPages.Page.check), (.reauthenticate, true, .check), (.explain, false, .whatChanges)])
+    func aDeletionThatFailedLeadsBackToTheCheck(step: WitlyAccountDeletionStep, hasFailed: Bool, page: WitlyDeletionPages.Page) {
+        var pages = WitlyDeletionPages(step: .confirm)
+        pages.follow(.deleting, hasFailed: false)
+        pages.follow(step, hasFailed: hasFailed)
+        #expect(pages.shown(at: step) == page)
+    }
+    
     @Test
     func wrongOrDifferentlyCasedConfirmationSendsNothing() async {
         let service = MockDeletionService(now: referenceDate)
@@ -830,6 +912,8 @@ private final class MockDeletionService: WitlyAccountDeletionServiceProtocol {
     /// The answers in turn, then `done`.
     var progress = [WitlyDeletionProgress]()
     
+    /// All of them, in their order.
+    private(set) var calls = [String]()
     private(set) var progressCalls = 0
     private(set) var challengeCalls = 0
     private(set) var deleteCalls = 0
@@ -846,25 +930,31 @@ private final class MockDeletionService: WitlyAccountDeletionServiceProtocol {
     
     func requestChallenge() async throws -> WitlyDeletionChallenge {
         challengeCalls += 1
+        calls.append("challenge")
         if let challengeError {
             throw challengeError
         }
         return try challengeResult.get()
     }
     
-    func startReauthentication(_ method: WitlyReauthMethod) async throws { }
+    func startReauthentication(_ method: WitlyReauthMethod) async throws {
+        calls.append("code")
+    }
     
     func completeReauthentication(_ method: WitlyReauthMethod, secret: String) async throws -> WitlyFreshCredential {
-        try reauthResult.get()
+        calls.append("sign-in")
+        return try reauthResult.get()
     }
     
     func deletionProgress() async -> WitlyDeletionProgress {
         progressCalls += 1
+        calls.append("progress")
         return progress.isEmpty ? .done : progress.removeFirst()
     }
     
     func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws {
         deleteCalls += 1
+        calls.append("delete")
         lastDeletedChallengeID = challenge.challengeID
         if let deleteError {
             throw deleteError

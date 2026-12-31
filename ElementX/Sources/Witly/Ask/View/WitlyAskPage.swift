@@ -89,6 +89,9 @@ struct WitlyAskPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+                // Over a chat Element's message stands below this bar, as on every page there.
+                .witlySaysConnection(room == nil ? WitlyPageSignal.ask : nil)
+                .witlyConnectionLine(WitlyPageSignal.ask, isOverAChat: room != nil)
             messages
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
@@ -152,6 +155,7 @@ struct WitlyAskPage: View {
         .padding(.leading, WitlyTokens.Space.screenEdge + 2)
         .padding(.trailing, WitlyTokens.Space.screenEdge - 6)
         .padding(.vertical, 6)
+        .witlyIsTopBar()
     }
     
     private func headerButton(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, action: @escaping () -> Void) -> some View {
@@ -533,6 +537,7 @@ private struct WitlyAskField: View {
             // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,
             // below the field.
             .geometryGroup()
+            // precheck:ignore steady-buttons: beside the message field and outside of the ScrollView, where a drag scrolls nothing (§13)
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .medium))

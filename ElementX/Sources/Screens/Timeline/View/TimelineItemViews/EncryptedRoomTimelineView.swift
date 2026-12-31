@@ -43,14 +43,24 @@ struct EncryptedRoomTimelineView: View {
 
 struct RoomTimelineViewPlaceholderLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            configuration.icon
-                .foregroundColor(.compound.iconSecondary)
-            configuration.title
-                .font(.compound.bodyLG.italic())
-                .foregroundColor(.compound.textSecondary)
+        PlaceholderLabel(configuration: configuration)
+    }
+    
+    private struct PlaceholderLabel: View {
+        @Environment(\.witlyBubble) private var witlyBubble // WITLY SEAM (chat look)
+        
+        let configuration: LabelStyleConfiguration
+        
+        var body: some View {
+            HStack(alignment: .top, spacing: 8) {
+                configuration.icon
+                    .foregroundColor(witlyBubble?.time ?? .compound.iconSecondary)
+                configuration.title
+                    .font(.compound.bodyLG.italic())
+                    .foregroundColor(witlyBubble?.time ?? .compound.textSecondary)
+            }
+            .padding(.horizontal, 4)
         }
-        .padding(.horizontal, 4)
     }
 }
 

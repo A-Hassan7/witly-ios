@@ -83,6 +83,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The app the chat is from, for its top bar.
     @Published var platform = WitlyPlatformIdentity.unknown
+    /// For its top bar too.
+    let connection = WitlyChatConnection()
     
     /// The idea in the Make sheet.
     @Published var ideaToMake: WitlyIdea? {

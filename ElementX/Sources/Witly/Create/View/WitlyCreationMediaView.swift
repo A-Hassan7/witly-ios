@@ -44,7 +44,7 @@ struct WitlyCreationMediaView: View {
     @ViewBuilder
     private var content: some View {
         if let image {
-            Button { isFullScreen = true } label: {
+            WitlySteadyButton { isFullScreen = true } label: {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -71,7 +71,7 @@ struct WitlyCreationMediaView: View {
             .accessibilityHint(UntranslatedL10n.screenWitlyCreateFullScreen)
             .accessibilityAddTraits(.isButton)
         } else if hasFailed {
-            Button(L10n.actionTryAgain) { Task { await load() } }
+            WitlySteadyButton(L10n.actionTryAgain) { Task { await load() } }
                 .font(.compound.bodySMSemibold)
                 .foregroundStyle(WitlyBrand.colorScheme.accentText)
         } else {
@@ -154,7 +154,7 @@ struct WitlyCreationCaption: View {
     }
     
     private func description(_ prompt: String) -> some View {
-        Button {
+        WitlySteadyButton {
             withAnimation { isExpanded.toggle() }
         } label: {
             HStack(alignment: .bottom, spacing: 4) {
@@ -207,7 +207,7 @@ struct WitlyCreationActions: View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Button { send(to: roomID) } label: {
+                    WitlySteadyButton { send(to: roomID) } label: {
                         HStack(spacing: 6) {
                             CompoundIcon(\.sendSolid, size: .xSmall, relativeTo: .compound.bodySMSemibold)
                             Text(recipientName.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? L10n.actionSend)

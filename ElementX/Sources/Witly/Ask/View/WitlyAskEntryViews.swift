@@ -149,20 +149,20 @@ struct WitlyAskAnswerView: View {
             }
             
             // The tool below follows from what the user asked, not from their messages.
-            if answer.create == nil, hasReferences || answer.showsNotFromChatsNote || onKnows != nil {
+            if answer.create == nil, hasReferences || answer.note != nil || onKnows != nil {
                 footer
             }
         }
         .witlyAnswerBubble()
     }
     
-    /// One quiet line: what the answer is based on, or that it isn't based on the chats.
+    /// One quiet line: what the answer is based on, or that it is from Witly's help or not from the chats.
     private var footer: some View {
         HStack(spacing: 16) {
             if hasReferences {
                 referencesButton
-            } else if answer.showsNotFromChatsNote {
-                Text(UntranslatedL10n.screenWitlyAskNotFromChats)
+            } else if let note = answer.note {
+                Text(note.text)
                     .font(.compound.bodySM)
                     .foregroundStyle(.compound.textSecondary)
             }
@@ -179,7 +179,7 @@ struct WitlyAskAnswerView: View {
     
     private var referencesButton: some View {
         let isShowingAll = references == .all
-        return Button {
+        return WitlySteadyButton {
             withAnimation { references = isShowingAll ? .hidden : .all }
         } label: {
             HStack(spacing: 4) {
@@ -197,7 +197,7 @@ struct WitlyAskAnswerView: View {
     }
     
     private var copyButton: some View {
-        Button(action: copy) {
+        WitlySteadyButton(action: copy) {
             CompoundIcon(isCopied ? \.check : \.copy, size: .small, relativeTo: .compound.bodySM)
                 .foregroundStyle(.compound.iconSecondary)
                 .frame(minWidth: 44, minHeight: 32)
@@ -296,7 +296,7 @@ struct WitlyAskSourceView: View {
     @State private var content = Content.loading
     
     var body: some View {
-        Button(action: onOpen) {
+        WitlySteadyButton(action: onOpen) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text("\(source.number)")

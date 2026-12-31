@@ -80,6 +80,10 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
     private func membersSuggestions(suggestionTrigger: SuggestionTrigger,
                                     members: [RoomMemberProxyProtocol],
                                     ownUserID: String) -> [SuggestionItem] {
+        // WITLY SEAM (person names)
+        let platform = WitlyPlatformIdentity.ofRoom(roomProxy)
+        let members = platform == .unknown ? members : members.withoutWitlyBots
+        let sameNames = members.filter { $0.userID != ownUserID && $0.membership == .join }.witlySameNames
         var membersSuggestion = members
             .compactMap { member -> SuggestionItem? in
                 guard member.userID != ownUserID,
@@ -87,7 +91,10 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
                       Self.shouldIncludeMember(userID: member.userID, displayName: member.displayName, searchText: suggestionTrigger.text) else {
                     return nil
                 }
-                return .init(suggestionType: .user(.init(id: member.userID, displayName: member.displayName, avatarURL: member.avatarURL, status: member.status)),
+                let person = WitlyListedPerson(id: member.userID, name: member.displayName,
+                                               hasSameName: member.witlyHasSameName || sameNames.contains(member.displayName ?? ""), platform: platform)
+                return .init(suggestionType: .user(.init(id: member.userID, displayName: platform == .unknown ? member.displayName : person.name,
+                                                         avatarURL: member.avatarURL, status: member.status, witlyDistinction: person.distinction)),
                              range: suggestionTrigger.range, rawSuggestionText: suggestionTrigger.text)
             }
         
