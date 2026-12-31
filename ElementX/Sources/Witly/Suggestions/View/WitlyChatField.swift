@@ -219,8 +219,18 @@ struct WitlyFieldMascotButton: View {
         viewModel.fieldMascot
     }
     
+    private var size: CGFloat {
+        isInRow ? Self.sizeInRow : WitlyTokens.tapSize
+    }
+    
     var body: some View {
-        let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
+        // Always this large in the field and in the row, whatever else is on the mascot.
+        Color.clear
+            .frame(width: size, height: size)
+            .overlay { button }
+    }
+    
+    private var button: some View {
         // Not a `Button`, which would also take the end of a hold for a tap.
         WitlyMascotView(state, size: isInRow ? 34 : 28, isAnimated: state != .idea || card.movesForIdea)
             .frame(width: size, height: size)
