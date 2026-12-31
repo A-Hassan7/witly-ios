@@ -75,6 +75,10 @@ extension WitlyMadeUp.Chat {
                                                   ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite,
                                                   powerLevelsConfiguration: .init(canUserSendMessage: canWrite)))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
+        if platform != .unknown {
+            // The bridge's bot makes the chats from its app.
+            (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.creators = ["@\(platform.rawValue)bot:example.com"]
+        }
         // Element's mock has no answer for it, and stops the app once something is typed.
         roomProxy.saveDraftThreadRootEventIDReturnValue = .success(())
         // Nor for this one, which is asked before a chat opens at a message. `ClientProxyMock` gives its own chats the same.

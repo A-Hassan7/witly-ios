@@ -185,6 +185,17 @@ final class ComposerToolbarViewModelTests {
         #expect(attachment?.pillData?.type == .user(userID: userID))
     }
     
+    @Test("Of two people with the same name the one that was tapped is mentioned")
+    func mentionOfTheRightPerson() {
+        viewModel.context.composerFormattingEnabled = false
+        for userID in ["@whatsapp_447700900001:example.com", "@whatsapp_lid-1001:example.com"] {
+            viewModel.state.bindings.plainComposerText = NSAttributedString(string: "@te")
+            let suggestion = SuggestionItem(suggestionType: .user(.init(id: userID, displayName: "Tess", avatarURL: nil)), range: .init(location: 0, length: 3), rawSuggestionText: "te")
+            viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
+            #expect(viewModel.state.bindings.plainComposerText.attribute(.MatrixUserID, at: 0, effectiveRange: nil) as? String == userID)
+        }
+    }
+    
     @Test
     func roomMentionPillInRTE() async {
         viewModel.context.send(viewAction: .composerAppeared)

@@ -120,6 +120,50 @@ struct WitlyPersonNameTests {
         #expect(SearchScreenMessage(result, roomSummary: room, isOutgoing: false).senderName == shown)
     }
     
+    @Test("A list has an ID under the name only between people on Matrix, and only if two have the same name", arguments: [
+        .init(id: "@whatsapp_447700900142:made.up", name: "Robin", platform: .whatsapp, expected: ["Robin", nil, "+44 7700 900142"]),
+        .init(id: "@whatsapp_447700900142:made.up", name: nil, platform: .whatsapp, expected: ["+44 7700 900142", nil, nil]),
+        .init(id: "@whatsapp_lid-1002:made.up", name: "Robin", platform: .whatsapp, expected: ["Robin", nil, nil]),
+        .init(id: "@instagram_1001:made.up", name: nil, platform: .instagram, expected: ["Unknown person", nil, nil]),
+        .init(id: "@slack_t1-u2:made.up", name: "Robin", platform: .slack, expected: ["Robin", nil, nil]),
+        .init(id: "@robin:made.up", name: "Robin", platform: .slack, expected: ["Robin", nil, nil]),
+        .init(id: "@robin:made.up", name: nil, platform: .whatsapp, expected: ["Unknown person", nil, nil]),
+        .init(id: "@instagram_1001:made.up", name: "Robin", platform: .unknown, expected: ["Robin", nil, nil]),
+        .init(id: "@robin:made.up", name: "Robin", platform: .unknown, expected: ["Robin", "@robin:made.up", "@robin:made.up"]),
+        .init(id: "@robin:made.up", name: nil, platform: .unknown, expected: ["@robin:made.up", nil, nil])
+    ] as [Listed])
+    func listedPerson(_ listed: Listed) {
+        let person = WitlyListedPerson(id: listed.id, name: listed.name, hasSameName: true, platform: listed.platform)
+        #expect([person.name, person.address, person.distinction] == listed.expected, "The name, the line for who reacted, and the line after @")
+        
+        let only = WitlyListedPerson(id: listed.id, name: listed.name, hasSameName: false, platform: listed.platform)
+        #expect(only.name == person.name)
+        #expect(only.address == nil)
+        #expect(only.distinction == nil)
+    }
+    
+    @Test("The list of who reacted knows the app of the chat, and whose name somebody else has too")
+    func membersOfTheTimeline() throws {
+        let tess = RoomMemberProxyMock(with: .init(userID: "@tess:example.com", displayName: "Tess", isNameAmbiguous: true, membership: .join))
+        let kofi = RoomMemberProxyMock(with: .init(userID: "@kofi:example.com", displayName: "Kofi", membership: .join))
+        let roomProxy = JoinedRoomProxyMock(.init(name: "Flat 4", members: [tess, kofi], ownUserID: "@me:example.com"))
+        try #require(roomProxy.infoPublisher.value as? RoomInfoProxyMock).creators = ["@slackbot:example.com"]
+        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@me:example.com"))))
+        let viewModel = TimelineViewModel(roomProxy: roomProxy,
+                                          timelineController: TimelineControllerMock(.init()),
+                                          userSession: userSession,
+                                          mediaPlayerProvider: MediaPlayerProviderMock(),
+                                          userIndicatorController: UserIndicatorControllerMock(),
+                                          appMediator: AppMediatorMock(.init()),
+                                          analyticsService: AnalyticsServiceMock(.init()),
+                                          emojiProvider: EmojiProvider(userSettings: .mock()),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                          timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        #expect(viewModel.state.witlyPlatform == .slack)
+        #expect(viewModel.state.members["@tess:example.com"]?.witlyHasSameName == true)
+        #expect(viewModel.state.members["@kofi:example.com"]?.witlyHasSameName == false)
+    }
+    
     @Test("Somebody who leaves is called by the same rule")
     func memberWhoLeaves() {
         let text = RoomStateEventStringBuilder(userID: "@me:made.up").buildString(for: .left, reason: nil, memberUserID: hidden, memberDisplayName: "whatsapp_lid-1002",
@@ -160,6 +204,14 @@ struct WitlyPersonNameTests {
     private func member(_ id: String, _ name: String?, isAmbiguous: Bool = false) -> RoomMember {
         RoomMember(userId: id, displayName: name, avatarUrl: nil, status: nil, call: nil, membership: .join, isNameAmbiguous: isAmbiguous,
                    powerLevel: .value(value: 0), isIgnored: false, suggestedRoleForPowerLevel: .user, membershipChangeReason: nil, isServiceMember: false)
+    }
+    
+    /// Somebody in a list, with the name, the line for who reacted, and the line after "@" if somebody else has the name too.
+    nonisolated struct Listed {
+        let id: String
+        let name: String?
+        let platform: WitlyPlatformIdentity
+        let expected: [String?]
     }
 }
 

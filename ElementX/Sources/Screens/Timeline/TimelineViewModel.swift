@@ -448,7 +448,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         state.members = members.reduce(into: [String: RoomMemberState]()) { dictionary, member in
             dictionary[member.userID] = RoomMemberState(displayName: member.displayName,
                                                         avatarURL: member.avatarURL,
-                                                        status: member.status)
+                                                        status: member.status,
+                                                        witlyHasSameName: member.witlyHasSameName) // WITLY SEAM (person names)
             if member.userID == roomProxy.ownUserID {
                 currentUserProxy = member
             }
@@ -458,6 +459,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private func updateRoomInfo(_ roomInfo: RoomInfoProxyProtocol) {
         state.pinnedEventIDs = roomInfo.pinnedEventIDs
         state.isDM = roomInfo.isDM
+        state.witlyPlatform = .ofRoom(roomProxy) // WITLY SEAM (person names)
         state.linkPreviewsMode = LinkPreviewMode(roomInfo: roomInfo, userSettings: userSettings)
         
         if let powerLevels = roomInfo.powerLevels {

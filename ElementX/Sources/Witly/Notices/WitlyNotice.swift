@@ -340,7 +340,7 @@ extension RoomEventStringBuilder {
     }
 }
 
-private extension WitlyPlatformIdentity {
+extension WitlyPlatformIdentity {
     static func ofRoom(_ roomProxy: JoinedRoomProxyProtocol) -> WitlyPlatformIdentity {
         .ofRoom(creators: roomProxy.infoPublisher.value.creators, ownUserID: roomProxy.ownUserID)
     }

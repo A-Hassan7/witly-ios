@@ -81,6 +81,11 @@ final class WitlyMadeUpOpenChat {
         timeline.context.send(viewAction: .itemSendInfoTapped(itemID: itemID))
     }
     
+    /// The list of who reacted.
+    func showReactions(of itemID: TimelineItemIdentifier, key: String) {
+        timeline.context.send(viewAction: .displayReactionSummary(itemID: itemID, key: key))
+    }
+    
     /// With the card, returns once the message field is there.
     func waitUntilOpen() async {
         while suggestions.ideaCard?.fieldHeight == 0, !Task.isCancelled {
