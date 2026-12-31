@@ -31,6 +31,8 @@ struct WitlyTurnOffSheet: View {
             }
             .witlyFadesWhereCut(height: Self.fadeHeight)
             buttons(words)
+                // Nothing scrolls here, but the sheet follows the finger, so the button stays under it.
+                .witlySteadyButtons()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
         }
         .modifier(Privacy(lock: lock))
@@ -105,7 +107,7 @@ struct WitlyTurnOffSheet: View {
                 WitlyMainButton(title: L10n.actionTryAgain) { Task { await model.tryAgain() } }
                     .accessibilityIdentifier("witly-off-try_again")
             case .turnOff(let deletes):
-                Button(role: deletes ? .destructive : nil) {
+                WitlySteadyButton(role: deletes ? .destructive : nil) {
                     Task { await model.forget() }
                 } label: {
                     HStack(spacing: 8) {
