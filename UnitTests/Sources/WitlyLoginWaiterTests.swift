@@ -5,6 +5,7 @@
 
 @testable import ElementX
 import Foundation
+import Synchronization
 import Testing
 
 /// A made-up backend for a login that waits for the user to approve it in another app. The replies to the
@@ -96,9 +97,22 @@ private nonisolated let completeStep = step("""
 private let gone = AGChatAPIError(status: 400, detail: "x", code: "M_NOT_FOUND")
 private let dropped = URLError(.networkConnectionLost)
 
-private func quickTiming(limit: TimeInterval = 60, serverFailures: Int = 10, statusChecks: Int = 3,
+/// A clock that only moves when a test says so.
+private final nonisolated class TestClock: Sendable {
+    private let date = Mutex(Date(timeIntervalSince1970: 0))
+    
+    var now: Date {
+        date.withLock { $0 }
+    }
+    
+    func advance(by seconds: TimeInterval) {
+        date.withLock { $0 += seconds }
+    }
+}
+
+private func quickTiming(firstPause: TimeInterval = 0.001, serverFailures: Int = 10, statusChecks: Int = 3,
                          freshRequest: TimeInterval = 0) -> WitlyLoginWaiter.Timing {
-    .init(limit: limit, firstPause: 0.001, longestPause: 0.002, serverFailures: serverFailures, statusPause: 0.001,
+    .init(limit: 1800, firstPause: firstPause, longestPause: max(firstPause, 0.002), serverFailures: serverFailures, statusPause: 0.001,
           statusChecks: statusChecks, freshRequest: freshRequest)
 }
 
@@ -116,10 +130,11 @@ private func eventually(_ condition: @MainActor () async -> Bool) async -> Bool 
 @MainActor
 struct WitlyLoginWaiterTests {
     private func answer(from api: FakeWaitingAPI, timing: WitlyLoginWaiter.Timing = quickTiming(),
-                        waiter: WitlyLoginWaiter? = nil) async throws -> LoginStep? {
-        try await (waiter ?? WitlyLoginWaiter(timing: timing)).answer {
-            try await api.submitBridgeLoginStep(service: .instagram, loginId: "l1", stepId: "approve",
-                                                stepType: "display_and_wait", data: [:])
+                        waiter: WitlyLoginWaiter? = nil, clock: TestClock = .init(), taking seconds: TimeInterval = 0) async throws -> LoginStep? {
+        try await (waiter ?? WitlyLoginWaiter(timing: timing) { clock.now }).answer {
+            clock.advance(by: seconds)
+            return try await api.submitBridgeLoginStep(service: .instagram, loginId: "l1", stepId: "approve",
+                                                       stepType: "display_and_wait", data: [:])
         } status: {
             try await api.bridgeStatus(service: .instagram)
         }
@@ -193,13 +208,66 @@ struct WitlyLoginWaiterTests {
         let api = FakeWaitingAPI(replies: Array(repeating: .failure(dropped), count: 10), statuses: [status])
         
         if isConnected {
-            #expect(try await answer(from: api, timing: quickTiming(limit: 0)) == nil)
+            #expect(try await answer(from: api, taking: 1800) == nil)
         } else {
-            let error = await #expect(throws: AGChatAPIError.self) { try await answer(from: api, timing: quickTiming(limit: 0)) }
+            let error = await #expect(throws: AGChatAPIError.self) { try await answer(from: api, taking: 1800) }
             #expect(error.map { WitlyInstagramLoginError.classify($0) } == .expired)
         }
         #expect(await api.waits.count == 1)
         #expect(await api.statusReads == 1)
+    }
+    
+    @Test("The same step again at once: the next request comes after a pause and within the same limits")
+    func sameStepAtOnce() async {
+        let clock = TestClock()
+        let api = FakeWaitingAPI(replies: Array(repeating: .success(approvalStep), count: 200), statuses: ["LOGGING_IN"])
+        let waiter = WitlyLoginWaiter(timing: quickTiming()) { clock.now }
+        
+        // Each answer comes after 10 seconds, too quick for a real wait. 1800 seconds are the limit.
+        var error: AGChatAPIError?
+        while error == nil {
+            do {
+                #expect(try await answer(from: api, waiter: waiter, clock: clock, taking: 10)?.stepId == "approve")
+            } catch let thrown as AGChatAPIError {
+                error = thrown
+            } catch {
+                Issue.record(error)
+                return
+            }
+        }
+        
+        #expect(error.map { WitlyInstagramLoginError.classify($0) } == .expired)
+        #expect(await api.waits.count == 180)
+    }
+    
+    @Test("The next wait starts at once after a real wait, and after a pause otherwise", arguments: [(30, 2), (29, 1)])
+    func pauseBeforeTheNextWait(seconds: TimeInterval, requests: Int) async throws {
+        let clock = TestClock()
+        let api = FakeWaitingAPI(replies: [.success(approvalStep)])
+        let waiter = WitlyLoginWaiter(timing: quickTiming(firstPause: 60)) { clock.now }
+        #expect(try await answer(from: api, waiter: waiter, clock: clock, taking: seconds)?.stepId == "approve")
+        
+        let task = Task { try await answer(from: api, waiter: waiter, clock: clock) }
+        if requests == 2 {
+            #expect(await eventually { await api.waits.count == 2 })
+        } else {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        
+        #expect(await api.waits.count == requests)
+        task.cancel()
+    }
+    
+    @Test("Failures of the server are counted across waits")
+    func serverFailuresAcrossWaits() async throws {
+        let failure = Result<LoginStep, any Error>.failure(AGChatAPIError(status: 500, detail: "x"))
+        let api = FakeWaitingAPI(replies: [failure, .success(approvalStep), failure, failure, failure])
+        let waiter = WitlyLoginWaiter(timing: quickTiming(serverFailures: 3))
+        
+        #expect(try await answer(from: api, waiter: waiter)?.stepId == "approve")
+        await #expect(throws: AGChatAPIError.self) { try await answer(from: api, waiter: waiter) }
+        
+        #expect(await api.waits.count == 4)
     }
     
     @Test("Asking again now replaces a request that hangs")
@@ -249,18 +317,22 @@ struct WitlyLoginWaiterTests {
 /// The same on the connect page: what the user sees while the waiting request breaks off and is repeated.
 @MainActor
 struct WitlyLoginWaitingPageTests {
-    private func makeViewModel(_ api: FakeWaitingAPI) -> WitlyOnboardingConnectViewModel {
+    private func makeViewModel(_ api: FakeWaitingAPI, timing: WitlyLoginWaiter.Timing = quickTiming()) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareBridge: { }, prepareInstagramBridge: { },
                                         whatsAppLogin: api, instagramLogin: WitlyInstagramLogin(api: api),
-                                        loginWaitTiming: quickTiming())
+                                        loginWaitTiming: timing)
     }
     
-    private func waitForApproval(_ viewModel: WitlyOnboardingConnectViewModel, _ api: FakeWaitingAPI) async {
+    private func logInToInstagram(_ viewModel: WitlyOnboardingConnectViewModel) async {
         viewModel.process(viewAction: .connectInstagram)
         #expect(await eventually { viewModel.state.phase == .instagramLogin })
         viewModel.context.instagramUsername = "someone"
         viewModel.context.instagramPassword = "pw"
         viewModel.process(viewAction: .submitInstagramCredentials)
+    }
+    
+    private func waitForApproval(_ viewModel: WitlyOnboardingConnectViewModel, _ api: FakeWaitingAPI) async {
+        await logInToInstagram(viewModel)
         #expect(await eventually { await api.openWaits == 1 })
     }
     
@@ -298,6 +370,26 @@ struct WitlyLoginWaitingPageTests {
         #expect(viewModel.state.errorMessage == nil)
         #expect(await api.starts == 1)
         #expect(await api.waits.count == 4)
+    }
+    
+    @Test("Two approvals in a row: the page doesn't ask in a rush, and asks at once when the app comes back")
+    func sameStepAgain() async {
+        let api = FakeWaitingAPI(first: credentialsStep, replies: [.success(approvalStep)])
+        let viewModel = makeViewModel(api, timing: quickTiming(firstPause: 60))
+        await logInToInstagram(viewModel)
+        #expect(await eventually { await api.waits.count == 1 })
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await api.waits.count == 1)
+        #expect(isWaiting(viewModel))
+        #expect(viewModel.state.errorMessage == nil)
+        
+        viewModel.process(viewAction: .enteredBackground)
+        viewModel.process(viewAction: .becameActive)
+        
+        #expect(await eventually { await api.openWaits == 1 })
+        #expect(await api.waits.count == 2)
+        #expect(await api.starts == 1)
+        viewModel.process(viewAction: .skip)
     }
     
     @Test("Without the background nothing is sent again")
