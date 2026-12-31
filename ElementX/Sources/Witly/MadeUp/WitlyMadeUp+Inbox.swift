@@ -9,12 +9,19 @@ import Foundation
 
 extension WitlyMadeUp {
     /// A room list that filters as the SDK does. Element's mock only knows people and groups.
-    static func roomList(_ summaries: [RoomSummary]) -> RoomSummaryProviderMock {
+    /// - Parameter later: all of them after some time. `WITLY_LATER` says after how many seconds. Not together with a filter.
+    static func roomList(_ summaries: [RoomSummary], later: [RoomSummary]? = nil) -> RoomSummaryProviderMock {
         let provider = RoomSummaryProviderMock(.init(state: .loaded(summaries)))
         let shown = CurrentValueSubject<[RoomSummary], Never>(summaries)
         provider.roomListPublisher = shown.asCurrentValuePublisher()
         provider.setFilterClosure = { filter in
             shown.send(summaries.filter { filter.shows($0) })
+        }
+        if let later {
+            Task {
+                try? await Task.sleep(for: .seconds(WitlyMadeUp.laterDelay))
+                shown.send(later)
+            }
         }
         return provider
     }

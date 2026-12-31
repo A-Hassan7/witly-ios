@@ -36,7 +36,7 @@ struct WitlyStyleControlsView: View {
                         .padding(.top, 24)
                 } else {
                     VStack(alignment: .leading, spacing: 20) {
-                        ForEach(viewModel.styleControls) { control in
+                        ForEach(viewModel.styleControlsStore.shown(viewModel.styleControls)) { control in
                             controlRow(control)
                         }
                     }

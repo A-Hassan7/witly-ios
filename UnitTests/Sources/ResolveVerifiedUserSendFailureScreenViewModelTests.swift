@@ -50,6 +50,72 @@ struct ResolveVerifiedUserSendFailureScreenViewModelTests {
         try await verifyResolving(viewModel: viewModel, userIDs: userIDs)
     }
     
+    // MARK: Witly: the user's own devices
+    
+    @Test
+    func ownUnsignedDeviceCannotBeAccepted() async throws {
+        // Given a failure because of the user's own unconfirmed device.
+        let viewModel = makeViewModel(with: .hasUnsignedDevice(devices: [roomProxy.ownUserID: ["DEVICE1"]]))
+        #expect(viewModel.context.viewState.isYou)
+        #expect(!viewModel.context.viewState.witlyCanResolve)
+        #expect(viewModel.context.viewState.witlySubtitle == nil)
+        
+        // When trying to send the message anyway, then nothing happens.
+        let deferred = deferFailure(viewModel.actionsPublisher, timeout: .seconds(1)) { $0 == .dismiss }
+        viewModel.context.send(viewAction: .resolveAndResend)
+        try await deferred.fulfill()
+        #expect(!roomProxy.ignoreDeviceTrustAndResendDevicesSendHandleCalled)
+    }
+    
+    @Test
+    func sendingAnywayLeavesOwnDevicesOut() async throws {
+        // Given a failure because of the user's own device and one of somebody else.
+        let viewModel = makeViewModel(with: .hasUnsignedDevice(devices: [roomProxy.ownUserID: ["DEVICE1"], "@alice:matrix.org": ["DEVICE2"]]))
+        #expect(!viewModel.context.viewState.isYou)
+        #expect(viewModel.context.viewState.witlyCanResolve)
+        #expect(viewModel.context.viewState.witlySubtitle == viewModel.context.viewState.subtitle)
+        
+        // When sending the message anyway.
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .dismiss }
+        viewModel.context.send(viewAction: .resolveAndResend)
+        try await deferred.fulfill()
+        
+        // Then only the device of the other person is accepted.
+        #expect(roomProxy.ignoreDeviceTrustAndResendDevicesSendHandleReceivedArguments?.devices == ["@alice:matrix.org": ["DEVICE2"]])
+    }
+    
+    @Test
+    func ownChangedIdentityCannotBeAccepted() async throws {
+        // Given a failure because of the user's own changed identity.
+        let viewModel = makeViewModel(with: .changedIdentity(users: [roomProxy.ownUserID]))
+        #expect(viewModel.context.viewState.isYou)
+        #expect(!viewModel.context.viewState.witlyCanResolve)
+        #expect(viewModel.context.viewState.witlySubtitle == nil)
+        
+        // When trying to send the message anyway, then nothing happens.
+        let deferred = deferFailure(viewModel.actionsPublisher, timeout: .seconds(1)) { $0 == .dismiss }
+        viewModel.context.send(viewAction: .resolveAndResend)
+        try await deferred.fulfill()
+        #expect(!roomProxy.withdrawVerificationAndResendUserIDsSendHandleCalled)
+    }
+    
+    @Test
+    func sendingAnywayLeavesTheOwnIdentityOut() async throws {
+        // Given a failure because of the user's own changed identity and the one of somebody else.
+        let viewModel = makeViewModel(with: .changedIdentity(users: [roomProxy.ownUserID, "@alice:matrix.org"]))
+        #expect(!viewModel.context.viewState.isYou)
+        #expect(viewModel.context.viewState.witlyCanResolve)
+        #expect(viewModel.context.viewState.witlySubtitle == viewModel.context.viewState.subtitle)
+        
+        // When sending the message anyway.
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .dismiss }
+        viewModel.context.send(viewAction: .resolveAndResend)
+        try await deferred.fulfill()
+        
+        // Then only the identity of the other person is accepted.
+        #expect(roomProxy.withdrawVerificationAndResendUserIDsSendHandleReceivedArguments?.userIDs == ["@alice:matrix.org"])
+    }
+    
     // MARK: Helpers
     
     private func makeViewModel(with failure: TimelineItemSendFailure.VerifiedUser) -> ResolveVerifiedUserSendFailureScreenViewModel {
