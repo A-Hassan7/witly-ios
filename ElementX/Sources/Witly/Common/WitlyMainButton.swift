@@ -15,7 +15,7 @@ struct WitlyMainButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 8) {
                 if isBusy {
                     ProgressView()

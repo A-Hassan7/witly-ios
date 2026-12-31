@@ -412,13 +412,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReportLeaveFailedMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_leave_failed_message") }
     /// Unable to leave chat
     internal static var screenWitlyChatReportLeaveFailedTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_leave_failed_title") }
-    /// Report this message?
+    /// Report
     internal static var screenWitlyChatReportMessageTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_message_title") }
     /// It comes back when something new happens in it.
     internal static var screenWitlyChatReportRemoveNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_remove_note") }
     /// Send report
     internal static var screenWitlyChatReportSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_send") }
-    /// Report this chat?
+    /// Report
     internal static var screenWitlyChatReportTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_title") }
     /// Chat reported
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }

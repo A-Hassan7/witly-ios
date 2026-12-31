@@ -55,12 +55,45 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         try XCTSkipIf(isWitlyDev, "Witly Dev has it.")
         continueAfterFailure = false
         
-        let app = launch(["WITLY_REDESIGN": "0"])
+        let app = launch(["WITLY_REDESIGN": "0", "WITLY_DEVELOPER_OPTIONS": "1"])
         openDeveloperOptionsFromTodaysSettings(in: app)
         for _ in 0..<4 {
             XCTAssertFalse(app.buttons[row].exists)
             app.swipeUp()
         }
+    }
+    
+    /// As users get it. A debug build has them switched on from the start, so this is also somebody who had them before.
+    func testTheNormalAppHasNoDeveloperOptions() throws {
+        try XCTSkipIf(isWitlyDev, "Witly Dev has them.")
+        continueAfterFailure = false
+        
+        var app = launch(["WITLY_REDESIGN": "0"])
+        tap(app.buttons[avatar].firstMatch)
+        checkTapsDoNothing(option: app.buttons["settings_developer-options"].firstMatch, in: app)
+        attach(app, "No-Developer-Options-Todays-Look")
+        
+        app = launch(["WITLY_REDESIGN": "1"])
+        tap(you(in: app))
+        tap(scroll(to: app.buttons["witly-board-help"].firstMatch, in: app))
+        checkTapsDoNothing(option: app.buttons["witly-board-developerOptions"].firstMatch, in: app)
+        attach(app, "No-Developer-Options-New-Look")
+    }
+    
+    /// In today's look, which has a button to start one in every chat.
+    func testOnlyWitlyDevHasCalls() {
+        continueAfterFailure = false
+        var app = launch(["WITLY_REDESIGN": "0"])
+        openChat(in: app)
+        XCTAssertEqual(app.buttons["Start a voice call"].firstMatch.waitForExistence(timeout: 5), isWitlyDev)
+        XCTAssertEqual(app.buttons["Start a video call"].firstMatch.exists, isWitlyDev)
+        attach(app, isWitlyDev ? "Calls" : "No-Calls")
+        
+        // So the names above are right.
+        app = launch(["WITLY_REDESIGN": "0", "WITLY_CALLS": "1"])
+        openChat(in: app)
+        XCTAssertTrue(app.buttons["Start a voice call"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Start a video call"].firstMatch.exists)
     }
     
     // MARK: - Helpers
@@ -85,6 +118,23 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         tap(scroll(to: app.buttons["witly-board-help"].firstMatch, in: app))
         let version = app.descendants(matching: .any).matching(.init(format: "label BEGINSWITH 'Version'")).firstMatch
         showDeveloperOptions(from: version, option: app.buttons["witly-board-developerOptions"].firstMatch, in: app)
+    }
+    
+    /// Twice, as seven taps would hide what is there.
+    private func checkTapsDoNothing(option: XCUIElement, in app: XCUIApplication) {
+        let version = app.descendants(matching: .any).matching(.init(format: "label BEGINSWITH 'Version'")).firstMatch
+        _ = scroll(to: version, in: app)
+        XCTAssertTrue(version.isHittable)
+        XCTAssertFalse(option.exists)
+        for _ in 0..<2 {
+            version.tap(withNumberOfTaps: 7, numberOfTouches: 1)
+            XCTAssertFalse(option.waitForExistence(timeout: 3))
+        }
+    }
+    
+    private func openChat(in app: XCUIApplication) {
+        tap(app.buttons.matching(.init(format: "label CONTAINS 'Priya'")).firstMatch)
+        XCTAssertTrue(app.buttons["room-name"].firstMatch.waitForExistence(timeout: 20))
     }
     
     /// Seven taps hide them too, and a debug build has them from the start. Made-up data forgets the taps with each start.

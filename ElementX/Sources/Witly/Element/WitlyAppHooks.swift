@@ -23,6 +23,6 @@ enum WitlyAppHooks {
         #else
         appHooks.registerUserSessionHook(WitlyUserSessionHook())
         #endif
-        // appSettingsHook / clientFactoryHook land in iP1 (session handoff + rebrand config).
+        appHooks.registerAppSettingsHook(WitlyAppSettingsHook())
     }
 }
