@@ -425,7 +425,7 @@ struct WitlyChatInfoScreen: View {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyChatInfoGroup) {
                 pageRow(\.user, L10n.commonPeople, value: peopleCount, .processTapPeople)
                     .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.people)
-                if state.canEditBaseInfo {
+                if model.canChangeDetails(state) {
                     row(\.edit, UntranslatedL10n.screenWitlyChatInfoGroupDetails, .processTapEdit)
                 }
                 if state.canEditRolesOrPermissions {

@@ -173,6 +173,12 @@ final class WitlyChatInfoModel {
         state.witlyIsGroup && state.canSeeSecurityAndPrivacy && !isFromAnotherApp
     }
     
+    /// Whether "Group details" has something to change: what the user may change and the app has.
+    func canChangeDetails(_ state: RoomDetailsScreenViewState) -> Bool {
+        state.canEditBaseInfo && (state.canEditRoomName || state.canEditRoomTopic && platform.witlyHasTopics
+            || state.canEditRoomAvatar && platform.witlyHasGroupPictures)
+    }
+    
     private func lookForPolls() {
         let messages = roomProxy.timeline.timelineItemProvider
         hasPoll = messages.itemProxies.contains(where: \.isWitlyPoll)

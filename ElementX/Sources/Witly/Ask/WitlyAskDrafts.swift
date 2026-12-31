@@ -8,7 +8,8 @@ import Foundation
 /// What was typed to Ask Witly and not sent, so that closing the app doesn't lose it, as in a chat. One text for each place it is asked in.
 ///
 /// It is one small file per account on this iPhone only: in no backup, not synced and never sent anywhere. A text leaves it once it is
-/// sent or emptied. All go when the user makes Witly forget, deletes all past questions, signs out or deletes the app.
+/// sent or emptied, and that of a chat also when Witly is switched off there. All go when the user makes Witly forget, deletes all past
+/// questions, signs out or deletes the app.
 final class WitlyAskDrafts {
     /// The folder of the app itself, beside its chats.
     static var directory: URL {
@@ -55,8 +56,12 @@ final class WitlyAskDrafts {
         save()
     }
     
+    func remove(roomID: String) {
+        keep("", for: .room(id: roomID))
+    }
+    
+    /// Also a file that couldn't be read.
     func removeAll() {
-        guard !texts.isEmpty else { return }
         texts = [:]
         save()
     }

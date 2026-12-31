@@ -63,6 +63,45 @@ final class WitlyAskDraftTests {
         #expect(files.isEmpty)
     }
     
+    @Test("Switching Witly off in a chat takes what was typed there, whether its page is open or not", arguments: [true, false])
+    func afterSwitchingOff(isOpen: Bool) {
+        let mum = WitlyAskScope.room(id: "!mum:example.com")
+        let before = makeAssistant()
+        before.conversation(for: .inbox).text = "Who is in?"
+        before.conversation(for: sam).text = "When does Sam land?"
+        before.conversation(for: mum).text = "When is dinner?"
+        
+        let assistant = isOpen ? before : makeAssistant()
+        assistant.knows.loader.chatsOff.changed("!sam:example.com", isOff: true)
+        assistant.knows.loader.chatsOff.changed("!sam:example.com", isOff: false)
+        
+        for assistant in [assistant, makeAssistant()] {
+            #expect(assistant.conversation(for: sam).text.isEmpty)
+            #expect(assistant.conversation(for: .inbox).text == "Who is in?")
+            #expect(assistant.conversation(for: mum).text == "When is dinner?")
+        }
+    }
+    
+    @Test("What was typed in a chat that is off goes when the app starts, also without a connection")
+    func afterStartingWithAChatOff() {
+        makeAssistant().conversation(for: sam).text = "When does Sam land?"
+        let knows = WitlyKnows.inert()
+        knows.loader.chatsOff.changed("!sam:example.com", isOff: true)
+        _ = makeAssistant(knows: knows)
+        
+        #expect(files.isEmpty)
+    }
+    
+    @Test("A file that can't be read goes too")
+    func anUnreadableFile() async throws {
+        makeAssistant().conversation(for: sam).text = "When does Sam land?"
+        let file = try directory.appending(component: #require(files.first))
+        try Data("not readable".utf8).write(to: file)
+        try await makeAssistant().deleteAllConversations()
+        
+        #expect(files.isEmpty)
+    }
+    
     @Test("A sign-out takes what was typed, and a page that is still open brings nothing back")
     func afterSigningOut() {
         let conversation = makeAssistant().conversation(for: .inbox)

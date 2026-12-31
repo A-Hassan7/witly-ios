@@ -135,7 +135,10 @@ final class WitlyAssistant {
             .sink { [credits] _ in Task { await credits.refresh() } }
             .store(in: &cancellables)
         // Also while the chat isn't open. What was made before isn't offered when Witly is on again.
-        knows.loader.chatsOff.onChange = { [keptRounds] in $0.forEach(keptRounds.forget) }
+        knows.loader.chatsOff.onChange = { [weak self, keptRounds] roomIDs in
+            roomIDs.forEach(keptRounds.forget)
+            self?.forgetDrafts(in: roomIDs)
+        }
         knows.loader.forgottenRooms
             .sink { [keptRounds, leftRounds] in
                 keptRounds.forget($0)
@@ -147,6 +150,7 @@ final class WitlyAssistant {
         knows.loader.chatsOff.onSwitchedOff = { [weak self] in self?.chatWasSwitchedOff() }
         kept.onClosed = { [weak self] in self?.forget(id: nil) }
         kept.remove { $0.roomID.map(knows.loader.chatsOff.isOff) ?? false }
+        forgetDrafts(in: knows.loader.chatsOff.roomIDs)
         if !kept.questions.isEmpty {
             Task { [weak self] in
                 // Before any answer is read: a chat may have been switched off on another device since.
@@ -316,12 +320,21 @@ final class WitlyAssistant {
     }
     
     /// On any device. Witly looks in all chats for any question, so an answer that is still to come can say something from that
-    /// chat wherever it was asked. All open conversations close, as after a Forget. Only what is typed on an empty page stays.
+    /// chat wherever it was asked. All open conversations close, as after a Forget. What is typed on an
+    /// empty page stays, except in that chat itself (`forgetDrafts`).
     private func chatWasSwitchedOff() {
         leftRounds.forget(where: knows.loader.chatsOff.isOff)
         reader.stopAll()
         kept.remove { _ in true }
         conversations.values.filter { !$0.isEmpty }.forEach { $0.forget() }
+    }
+    
+    /// What was typed in chats where Witly is off, whether their page was opened since the app started or not.
+    private func forgetDrafts(in roomIDs: [String]) {
+        for roomID in roomIDs {
+            conversations[.room(id: roomID)]?.text = ""
+            drafts.remove(roomID: roomID)
+        }
     }
     
     // MARK: - Creations and sources

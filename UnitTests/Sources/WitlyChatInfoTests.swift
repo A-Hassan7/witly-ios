@@ -377,6 +377,20 @@ struct WitlyChatInfoTests {
         #expect(!model.showsPolls && !model.canChangeAccess(state))
     }
     
+    @Test("Group details have no row where the app has nothing of what the user may change")
+    func detailsWithNothingToChange() {
+        var state = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
+        (state.canEditRoomName, state.canEditRoomTopic, state.canEditRoomAvatar) = (false, true, false)
+        #expect(!makeModel(roomProxy: flat.roomProxy, platform: .instagram).canChangeDetails(state))
+        #expect(makeModel(roomProxy: flat.roomProxy, platform: .whatsapp).canChangeDetails(state))
+        
+        (state.canEditRoomTopic, state.canEditRoomAvatar) = (false, true)
+        #expect(!makeModel(roomProxy: flat.roomProxy, platform: .slack).canChangeDetails(state))
+        
+        state.canEditRoomName = true
+        #expect(WitlyPlatformIdentity.allCases.allSatisfy { makeModel(roomProxy: flat.roomProxy, platform: $0).canChangeDetails(state) })
+    }
+    
     @Test("The row for polls comes with the first poll, while chat info is open")
     func aPollArrives() async throws {
         let messages = TimelineItemProviderMock()
