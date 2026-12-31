@@ -9,6 +9,7 @@ import MatrixRustSDK
 import MatrixRustSDKMocks
 import SwiftUI
 import Testing
+import WysiwygComposer
 
 /// The menu of a held message. Every person, chat and message is invented.
 struct WitlyMessageMenuTests {
@@ -430,6 +431,139 @@ struct WitlyMessageMenuTests {
         #expect(sent == action)
     }
     
+    @Test("What writes no message leaves a reply or an edit in progress as it is, with its text", arguments: [false, true])
+    func otherActionsWhileWriting(isEdit: Bool) {
+        let item = text(isOutgoing: true)
+        let actions: [TimelineItemMenuAction] = [.copy, .copyCaption, .copyPermalink, .translate, .forward(itemID: item.id), .react, .toggleReaction(key: "👍"),
+                                                 .pin, .unpin, .viewSource, .report, .redact(isMedia: false), .removeCaption, .endPoll(pollStartID: "$poll"),
+                                                 .replyInThread, .viewInRoomTimeline, .downloadMedia, .makeSomething]
+        for action in actions {
+            let composer = ComposerToolbarViewModel.mock()
+            let mode: ComposerMode = isEdit ? .edit(originalEventOrTransactionID: .eventID("$other"), type: .default) : reply(to: "$other")
+            composer.process(timelineAction: .setMode(mode: mode))
+            composer.context.plainComposerText = .init(string: "home by 8")
+            
+            _ = handledActions(of: action, on: item, composer: composer)
+            
+            #expect(composer.state.composerMode == mode, "\(action)")
+            #expect(composer.context.plainComposerText.string == "home by 8", "\(action)")
+        }
+    }
+    
+    @Test("Reply and Edit still take the field over", arguments: [false, true])
+    func writingActionsWhileReplying(isEdit: Bool) {
+        let item = text(isOutgoing: true)
+        let composer = ComposerToolbarViewModel.mock()
+        composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
+        composer.context.plainComposerText = .init(string: "home by 8")
+        
+        _ = handledActions(of: isEdit ? .edit : .reply(isThread: false), on: item, composer: composer)
+        
+        #expect(composer.state.composerMode.isEdit == isEdit)
+        #expect(composer.state.composerMode.replyEventID == (isEdit ? nil : "$text"))
+        #expect(composer.context.plainComposerText.string == (isEdit ? "ok but who's telling him" : "home by 8"))
+    }
+    
+    @Test("Reply and Suggest end an edit, and its text doesn't become the text of the reply", arguments: [false, true])
+    func replyWhileEditing(isSuggest: Bool) {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("$other"), type: .default)))
+        composer.process(timelineAction: .setText(plainText: "home by 8", htmlText: nil))
+        
+        _ = handledActions(of: isSuggest ? .suggestReply : .reply(isThread: false), on: text(), composer: composer)
+        
+        #expect(composer.state.composerMode.replyEventID == "$text")
+        #expect(composer.context.plainComposerText.string.isEmpty)
+    }
+    
+    @Test("What was in the field before the edit comes back below the new quote", arguments: [false, true])
+    func replyWhileEditingAfterWriting(isSuggest: Bool) {
+        let draftService = ComposerDraftServiceMock(.init())
+        var draft: ComposerDraftProxy?
+        draftService.saveVolatileDraftClosure = { draft = $0 }
+        draftService.loadVolatileDraftClosure = { draft }
+        draftService.getReplyEventIDClosure = { .success(.init(details: .notLoaded(eventID: $0), isThreaded: false)) }
+        let composer = ComposerToolbarViewModel(roomProxy: JoinedRoomProxyMock(.init()),
+                                                wysiwygViewModel: WysiwygComposerViewModel(),
+                                                completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init()),
+                                                mediaProvider: MediaProviderMock(.init()),
+                                                mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
+                                                userSettings: .mock(),
+                                                analyticsService: AnalyticsServiceMock(.init()),
+                                                composerDraftService: draftService)
+        composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
+        composer.process(timelineAction: .setText(plainText: "My words", htmlText: nil))
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("$sent"), type: .default)))
+        composer.process(timelineAction: .setText(plainText: "home by 8", htmlText: nil))
+        
+        _ = handledActions(of: isSuggest ? .suggestReply : .reply(isThread: false), on: text(), composer: composer)
+        #expect(composer.state.composerMode.replyEventID == "$text")
+        #expect(composer.context.plainComposerText.string == "My words")
+        #expect(draftService.clearVolatileDraftCallsCount == 1)
+        
+        // Only Suggest gives the earlier reply its quote back, never the edit.
+        composer.process(timelineAction: .witlyIdeasPutAway)
+        #expect(composer.state.composerMode.replyEventID == (isSuggest ? "$other" : "$text"))
+        #expect(composer.context.plainComposerText.string == "My words")
+    }
+    
+    @Test("Ideas about another message that are put away give the reply its own quote back")
+    func suggestWhileReplying() {
+        let composer = ComposerToolbarViewModel.mock()
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.onPutAway = { composer.process(timelineAction: .witlyIdeasPutAway) }
+        composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
+        composer.context.plainComposerText = .init(string: "home by 8")
+        
+        let handled = handledActions(of: .suggestReply, on: text(), composer: composer)
+        #expect(handled.contains {
+            if case .suggestReply(eventID: "$text") = $0 {
+                true
+            } else {
+                false
+            }
+        })
+        #expect(composer.state.composerMode.replyEventID == "$text")
+        
+        card.open()
+        card.putAway()
+        #expect(composer.state.composerMode == reply(to: "$other"))
+        #expect(composer.context.plainComposerText.string == "home by 8")
+    }
+    
+    @Test("Ideas about one message after another, once put away, give back the reply that was being written, without the keyboard")
+    func putIdeasAway() {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
+        composer.process(timelineAction: .setText(plainText: "My words", htmlText: nil))
+        
+        composer.process(timelineAction: .witlyReplyForIdeas(mode: reply(to: "$first")))
+        composer.process(timelineAction: .witlyReplyForIdeas(mode: reply(to: "$second")))
+        #expect(composer.state.composerMode == reply(to: "$second"))
+        composer.process(timelineAction: .removeFocus)
+        
+        composer.process(timelineAction: .witlyIdeasPutAway)
+        #expect(composer.state.composerMode == reply(to: "$other"))
+        #expect(composer.context.plainComposerText.string == "My words")
+        #expect(!composer.state.bindings.composerFocused)
+    }
+    
+    @Test("The new quote stays once the text was changed below it, or the user chose it with Reply", arguments: [false, true])
+    func putIdeasAwayAfterGoingOn(isTyping: Bool) {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.process(timelineAction: .setMode(mode: reply(to: "$other")))
+        composer.context.plainComposerText = .init(string: "My words")
+        composer.process(timelineAction: .witlyReplyForIdeas(mode: reply(to: "$first")))
+        
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "Other words")
+        } else {
+            composer.process(timelineAction: .setMode(mode: reply(to: "$first")))
+        }
+        composer.process(timelineAction: .witlyIdeasPutAway)
+        #expect(composer.state.composerMode == reply(to: "$first"))
+    }
+    
     @Test("Deleting asks first, also for what never left the phone")
     func delete() {
         let own = text(isOutgoing: true)
@@ -724,9 +858,15 @@ struct WitlyMessageMenuTests {
             .makeActions()
     }
     
-    /// What Element's handler asks for, besides changes to the message field.
+    private func reply(to eventID: String) -> ComposerMode {
+        .reply(eventID: eventID, replyDetails: .loaded(sender: .init(id: "@priya:example.com"), eventID: eventID, eventContent: .message(.text(.init(body: "when are you back?")))),
+               isThread: false)
+    }
+    
+    /// What Element's handler asks for, besides changes to the message field, which go to `composer`.
     private func handledActions(of action: TimelineItemMenuAction, on item: EventBasedTimelineItemProtocol,
-                                timelineController: TimelineControllerMock? = nil) -> [TimelineInteractionHandlerAction] {
+                                timelineController: TimelineControllerMock? = nil,
+                                composer: ComposerToolbarViewModel? = nil) -> [TimelineInteractionHandlerAction] {
         let userSession = UserSessionMock(.init())
         let voiceMessageRecorder = VoiceMessageRecorderMock()
         voiceMessageRecorder.isRecording = false
@@ -743,7 +883,8 @@ struct WitlyMessageMenuTests {
                                                  timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         var handled: [TimelineInteractionHandlerAction] = []
         let cancellable = handler.actions.sink { action in
-            if case .composer = action {
+            if case .composer(let action) = action {
+                composer?.process(timelineAction: action)
                 return
             }
             handled.append(action)

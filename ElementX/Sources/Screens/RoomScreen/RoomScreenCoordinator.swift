@@ -118,6 +118,9 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         let ideaCard: WitlyIdeaCard? = WitlyRedesign.showsIdeaCard ? .init(composer: composerViewModel.context,
                                                                            hasField: WitlyIdeaCard.canTakeIdea(in: parameters.roomProxy.infoPublisher.value)) : nil
         
+        ideaCard?.onPutAway = { [weak composerViewModel] in composerViewModel?.process(timelineAction: .witlyIdeasPutAway) } // WITLY SEAM (reply stays)
+        ideaCard?.onBringBack = { [weak composerViewModel] in composerViewModel?.process(timelineAction: .witlyIdeasBroughtBack) } // WITLY SEAM (reply stays)
+        
         // WITLY SEAM: independent of the composer/timeline view models above — see
         // ElementX/Sources/Witly/AGENTS.md and PATCHES.md for why this reuses `timelineController`
         // and `shareText(_:)` rather than adding further core seams.
