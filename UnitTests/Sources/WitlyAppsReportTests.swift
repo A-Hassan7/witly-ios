@@ -144,6 +144,10 @@ struct WitlyAppsReportTests {
         let signedOut = report([.whatsapp: .readyToLink])
         #expect(signedOut.listEnd(appsWithChats: [.whatsapp]) == nil)
         #expect(signedOut.listEnd(appsWithChats: [.slack]) == .connectApp)
+        // Just signed in to, which the server doesn't know yet.
+        let recentConnections = WitlyRecentConnections()
+        recentConnections.record(.whatsapp)
+        #expect(signedOut.listEnd(appsWithChats: [.whatsapp], recentConnections: recentConnections) == .newChat)
         
         var notWorking = report([.whatsapp: .needsAttention])
         notWorking.failed = [.whatsapp]

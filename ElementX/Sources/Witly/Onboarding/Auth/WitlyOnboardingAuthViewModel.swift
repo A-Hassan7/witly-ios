@@ -12,12 +12,10 @@ typealias WitlyOnboardingAuthViewModelType = StateStoreViewModelV2<WitlyOnboardi
 /// password (working, against Supabase's real signup/confirm/password-grant contracts — branches on
 /// `state.intent` between `signUpWithEmailPassword`/`signInWithEmailPassword`), email/phone OTP
 /// (working, phone is the only mechanism for "Mobile number"; email OTP is kept as an explicit
-/// fallback off the email + password screen), Apple/Microsoft (routed through the same
-/// Supabase-authorize OAuth `signIn(with:)` as Google with explicit provider IDs `apple`/`azure`,
-/// but only ever invoked once `WitlyAuthCapabilities` confirms the corresponding flag is enabled —
-/// otherwise routed to the honest `unsupportedProvider` explanation, never silently to Google), and
-/// passkey (always routed to `unsupportedProvider` — see `WitlyUnsupportedAuthProvider.passkey`,
-/// no local ceremony exists to wire up). On success it establishes the `WitlySession` (persisted
+/// fallback off the email + password screen), and Apple (routed through the same Supabase-authorize
+/// OAuth `signIn(with:)` as Google, but only ever invoked once `WitlyAuthCapabilities` confirms its
+/// flag is enabled — otherwise routed to the honest `unsupportedProvider` explanation, never silently
+/// to Google). On success it establishes the `WitlySession` (persisted
 /// independently of Element's Matrix keychain — see `WitlySession`) and notifies the flow
 /// coordinator via `.authenticated`.
 final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, WitlyOnboardingAuthViewModelProtocol {
@@ -67,14 +65,6 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
                 return
             }
             Task { await signIn(with: .apple) }
-        case .continueWithMicrosoft:
-            guard state.capabilities.isMicrosoftSignInEnabled else {
-                state.mode = .unsupportedProvider(.microsoft)
-                return
-            }
-            Task { await signIn(with: .microsoft) }
-        case .tappedUnsupportedProvider(let provider):
-            state.mode = .unsupportedProvider(provider)
         case .showEmailPassword:
             state.mode = .emailPassword
         case .showMobileNumber:
