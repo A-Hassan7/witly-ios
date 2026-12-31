@@ -55,6 +55,8 @@ struct WitlyBubble: Equatable {
         isOutgoing ? accent.onBubble : accent.text
     }
     
+    /// Of the time and of whatever else is quieter than the text, such as "Message removed". Element's grey is too weak in the
+    /// user's own bubble.
     var time: Color {
         text.opacity(0.78)
     }

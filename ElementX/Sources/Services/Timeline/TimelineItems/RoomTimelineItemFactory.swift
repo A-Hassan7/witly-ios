@@ -36,6 +36,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             return nil
         }
         
+        // WITLY SEAM (person names): with the app, for the names in the row.
+        let eventItemProxy = EventTimelineItemProxy(item: eventItemProxy.item, uniqueID: eventItemProxy.id.uniqueID, witlyPlatform: witlyPlatform)
         let isOutgoing = eventItemProxy.isOwn
         
         switch eventItemProxy.content {
@@ -98,7 +100,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         case .pending:
             return .init(details: .loading(eventID: details.eventId()), isThreaded: isThreaded)
         case let .ready(timelineItem, senderID, senderProfile, _, _):
-            let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile)
+            let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
             
             let replyContent: TimelineEventContent
             
@@ -841,7 +843,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         case .pending:
             return .loading
         case .ready(let content, let senderID, let senderProfile, _, _):
-            let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile)
+            let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
             
             let latestEventContent: TimelineEventContent = switch content {
             case .msgLike(let messageLikeContent):
