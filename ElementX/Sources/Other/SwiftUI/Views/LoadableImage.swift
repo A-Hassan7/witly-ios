@@ -158,7 +158,7 @@ private struct LoadableImageContent<TransformerView: View, PlaceholderView: View
                 return
             }
             
-            await contentLoader.load()
+            await contentLoader.load(mediaSource) // WITLY SEAM (sent-photo)
         }
         .onDisappear {
             guard contentLoader.content == nil else {
@@ -273,7 +273,7 @@ private class ContentLoader: ObservableObject {
     }
     
     private let mediaProvider: MediaProviderProtocol?
-    private let mediaSource: MediaSourceProxy
+    private var mediaSource: MediaSourceProxy
     private let size: CGSize?
     private var imageLoadingCancellable: AnyCancellable?
     
@@ -302,9 +302,13 @@ private class ContentLoader: ObservableObject {
         self.mediaProvider = mediaProvider
     }
     
-    func load() async {
+    /// WITLY SEAM (sent-photo): loads from the source that the item has now. This loader stays while a message is sent, and the source
+    /// it started with is gone once the upload has ended.
+    func load(_ mediaSource: MediaSourceProxy) async {
+        self.mediaSource = mediaSource
+        
         if isGIF {
-            if case let .success(data) = await mediaProvider?.loadImageDataFromSource(mediaSource) {
+            if case let .success(data) = await mediaProvider?.loadImageDataFromSource(mediaSource), cachedContent == nil {
                 cachedContent = .gifData(data)
             }
         } else {
@@ -315,7 +319,7 @@ private class ContentLoader: ObservableObject {
             
             imageLoadingCancellable = task.asCancellable()
             
-            if let image = try? await task.value {
+            if let image = try? await task.value, cachedContent == nil {
                 cachedContent = .image(image)
             }
         }
