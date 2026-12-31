@@ -28,6 +28,8 @@ final class WitlyTabs {
     var restartYou: () -> Void = { }
     /// The tab that a page of You was opened from, such as the AI credits from Ask Witly. Nil once You starts over or its tab is tapped.
     private var visitedFrom: HomeTab?
+    /// How long the first page of You shows before another page opens in place of one that was open. A sheet over that one closes meanwhile.
+    private let pause: Duration
     /// Whether anything is open over the bar, also a sheet that a page shows by itself.
     var isPageCovered: () -> Bool = { false }
     
@@ -44,9 +46,10 @@ final class WitlyTabs {
     private(set) var foundChat: WitlyFoundChatFlowCoordinator?
     
     init(userSession: UserSessionProtocol, assistant: WitlyAssistant, navigationTabCoordinator: NavigationTabCoordinator<HomeTab>,
-         hasSearch: Bool = WitlyRedesign.barHasSearch) {
+         hasSearch: Bool = WitlyRedesign.barHasSearch, pause: Duration = .milliseconds(600)) {
         self.navigationTabCoordinator = navigationTabCoordinator
         self.assistant = assistant
+        self.pause = pause
         ask = WitlyAskTabCoordinator(assistant: assistant, mediaProvider: userSession.mediaProvider)
         picture = WitlyTabPicture(profile: userSession.clientProxy.userProfilePublisher, mediaProvider: userSession.mediaProvider)
         searchStack = hasSearch ? NavigationStackCoordinator() : nil
@@ -123,19 +126,52 @@ final class WitlyTabs {
     }
     
     /// Selects You with its first page, wherever the user was in it.
-    func showYou() {
+    /// - Parameter open: opens another page of it then, a moment later if a page of You was open.
+    func showYou(_ open: @escaping () -> Void = { }) {
         closeFoundChat()
+        let hadPages = Self.hasPushedPages(youStack)
         selectYou()
+        openPage(waits: hadPages, open)
     }
     
-    /// Selects You for one page of it, which the caller opens then. Back goes to where the user came from, see `visitEnded`, so a chat
-    /// that is open over the search stays.
-    func visitYou() {
-        let selectedTab = navigationTabCoordinator.selectedTab
+    /// Whether You is in front and no coordinator has anything open over it, so that a page can open on top of the one that shows.
+    ///
+    /// **Never start You over and open a page in the same moment while one of its pages shows.** SwiftUI then sees one page in the place of
+    /// another, and the new one can stay empty but for its title.
+    var isYouInFront: Bool {
+        navigationTabCoordinator.selectedTab == .witlyYou
+            && navigationTabCoordinator.sheetCoordinator == nil && navigationTabCoordinator.fullScreenCoverCoordinator == nil
+            && youStack.sheetCoordinator == nil && youStack.fullScreenCoverCoordinator == nil
+    }
+    
+    /// For the button of an alert over the tabs that opens a page. Its action runs while the alert may still be closing, and a page that opens
+    /// in that moment can stay empty as well. Nothing opens if the user went to another tab meanwhile.
+    func afterAlert(_ open: @escaping () -> Void) {
+        let tab = navigationTabCoordinator.selectedTab
+        Task { [weak self] in
+            // Not for ever, as something else may be open there.
+            for _ in 0..<40 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard self?.isPageCovered() == true else { break }
+            }
+            // SwiftUI may notice a little later than UIKit.
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self, navigationTabCoordinator.selectedTab == tab else { return }
+            open()
+        }
+    }
+    
+    /// Selects You for one page of it. Back goes to where the user came from, see `visitEnded`, so a chat that is open over the search stays.
+    /// - Parameter open: opens the page, a moment later if a page of You was open.
+    func visitYou(_ open: @escaping () -> Void) {
         // Asked for once more, such as by a second quick tap.
+        guard !isVisitInFront else { return }
+        let selectedTab = navigationTabCoordinator.selectedTab
         let origin = selectedTab == .witlyYou ? visitedFrom : selectedTab
+        let hadPages = Self.hasPushedPages(youStack)
         selectYou()
         visitedFrom = origin
+        openPage(waits: hadPages, open)
     }
     
     /// The page that was opened with `visitYou` is closed, by the user or because You starts over.
@@ -254,6 +290,11 @@ final class WitlyTabs {
         foundChat?.isOpen == true || Self.hasPushedPages(searchStack)
     }
     
+    /// Whether the page that was opened with `visitYou` shows, with nothing over it.
+    private var isVisitInFront: Bool {
+        visitedFrom != nil && isYouInFront && youStack.stackCoordinators.count == 1 && !isPageCovered()
+    }
+    
     /// Whatever You has over it is left alone, like Settings when that is a sheet.
     private var canLeave: Bool {
         guard navigationTabCoordinator.fullScreenCoverCoordinator == nil,
@@ -284,6 +325,17 @@ final class WitlyTabs {
             startYouOver()
         }
         navigationTabCoordinator.selectedTab = .witlyYou
+    }
+    
+    /// After You was started over.
+    private func openPage(waits: Bool, _ open: @escaping () -> Void) {
+        guard waits else { return open() }
+        Task { [weak self, pause] in
+            try? await Task.sleep(for: pause)
+            // The user, or another request, may have opened something else.
+            guard let self, isYouInFront, !Self.hasPushedPages(youStack) else { return }
+            open()
+        }
     }
     
     private func startYouOver() {
