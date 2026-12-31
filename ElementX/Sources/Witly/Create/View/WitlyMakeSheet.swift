@@ -23,9 +23,6 @@ struct WitlyMakeSheet: View {
         case bill
     }
     
-    /// A little longer than iOS takes to bring a sheet up.
-    private static let comingUp: Duration = .milliseconds(700)
-    
     let assistant: WitlyAssistant
     /// The message it is made from. It is only shown, and never sent anywhere.
     let quote: String?
@@ -64,6 +61,8 @@ struct WitlyMakeSheet: View {
     @AccessibilityFocusState private var isTickFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     /// - Parameters:
     ///   - draft: what is filled in already.
@@ -110,12 +109,26 @@ struct WitlyMakeSheet: View {
         497 - room.bottomInset
     }
     
+    /// iOS can lose a height that changes while it brings the sheet up, as from Ask Witly, and SwiftUI doesn't pass the same one on again. So one
+    /// point more once it is up. All of the height is known before anything is measured, so that is asked for from the start.
+    private var askedHeight: CGFloat {
+        if room.isShort || WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass) {
+            return .infinity
+        }
+        return hasComeUp ? height + 1 : height
+    }
+    
     var body: some View {
         pages
             .environment(\.witlyMakeRoom, room)
             .background(WitlyTokens.input.ignoresSafeArea())
             // On its side the iPhone has no room for a low one, and the × shows at once.
-            .witlySheetHeight(hasComeUp ? height + 1 : height, standsLowOnItsSide: false)
+            .witlySheetHeight(askedHeight, standsLowOnItsSide: false)
+            .background {
+                WitlySheetIsUp { hasComeUp = true }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             // It has a × instead.
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(WitlyTokens.Make.corner)
@@ -133,13 +146,6 @@ struct WitlyMakeSheet: View {
             .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
             // Prices and limits can have changed since the last time.
             .task { await assistant.refresh() }
-            .task {
-                // A height that changes while the sheet comes up can be lost, and the same one again isn't passed on. So one point more.
-                try? await Task.sleep(for: Self.comingUp)
-                if !Task.isCancelled {
-                    hasComeUp = true
-                }
-            }
             .onAppear {
                 countShownIdeas()
                 form.sheetCameUp()
