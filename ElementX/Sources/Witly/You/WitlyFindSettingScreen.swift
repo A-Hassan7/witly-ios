@@ -16,15 +16,19 @@ struct WitlyFindSettingScreen: View {
     
     @Environment(\.witlyAccent) private var accent
     
+    /// Developer options, which this page leads to, can hide Flirting or show it again.
+    @ObservedObject var styleControls: WitlyStyleControlsStore
     /// Those that this build or this account doesn't have.
-    let hidden: Set<WitlySetting>
+    let findHidden: () -> Set<WitlySetting>
     let onOpen: (WitlySetting) -> Void
     
     @State private var query: String
     @FocusState private var isFocused: Bool
     
-    init(query: String = "", hidden: Set<WitlySetting>, onOpen: @escaping (WitlySetting) -> Void) {
-        self.hidden = hidden
+    init(query: String = "", styleControls: WitlyStyleControlsStore = .init(), hidden: @escaping () -> Set<WitlySetting>,
+         onOpen: @escaping (WitlySetting) -> Void) {
+        self.styleControls = styleControls
+        findHidden = hidden
         self.onOpen = onOpen
         _query = State(initialValue: query)
     }
@@ -88,6 +92,7 @@ struct WitlyFindSettingScreen: View {
     
     @ViewBuilder
     private var suggestions: some View {
+        let hidden = findHidden()
         WitlyBoardHeading(title: UntranslatedL10n.screenWitlySettingsFindTry)
             .padding(.top, 6)
         WitlyWrappingRow(spacing: 8) {
@@ -115,7 +120,7 @@ struct WitlyFindSettingScreen: View {
     
     @ViewBuilder
     private var results: some View {
-        let found = WitlySetting.matching(query, hidden: hidden)
+        let found = WitlySetting.matching(query, hidden: findHidden())
         if found.isEmpty {
             WitlyBoardMessage(mascot: .none, title: UntranslatedL10n.screenWitlySettingsFindNone, message: UntranslatedL10n.screenWitlySettingsFindNoneMessage,
                               actionTitle: UntranslatedL10n.screenWitlySettingsFindClear, isMainAction: false) { query = "" }
@@ -170,7 +175,7 @@ private struct WitlyWrappingRow: Layout {
 struct WitlyFindSettingScreen_Previews: PreviewProvider {
     static var previews: some View {
         ForEach(["", "lock", "zebra"], id: \.self) { query in
-            ElementNavigationStack { WitlyFindSettingScreen(query: query, hidden: []) { _ in } }
+            ElementNavigationStack { WitlyFindSettingScreen(query: query, hidden: { [] }, onOpen: { _ in }) }
                 .previewDisplayName(query.isEmpty ? "Suggestions" : query)
         }
     }

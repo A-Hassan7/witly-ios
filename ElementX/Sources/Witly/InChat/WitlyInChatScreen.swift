@@ -93,7 +93,7 @@ struct WitlyInChatScreen: View {
         return UntranslatedL10n.screenWitlyChatPageOnlyHereNamed(model.chatName)
     }
     
-    /// Nothing at all without any, as when the server lists none or can't be reached.
+    /// Nothing at all without any, as when the server lists none or can't be reached, or while Flirting is hidden.
     @ViewBuilder
     private var switches: some View {
         if !styleControls.switches.isEmpty {
@@ -123,6 +123,8 @@ enum WitlyInChatA11yIdentifiers {
     static let turnOff = "witly-in_chat-turn_off"
     /// On "Flirting", without an app or with one that stopped.
     static let connectApp = "witly-flirting-connect_app"
+    /// In Developer options.
+    static let flirtingOption = "witly-developer-flirting"
     
     static func control(_ id: String) -> String {
         "witly-in_chat-control-\(id)"

@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// The whole app on the invented chats, in the bottom bar with `WITLY_BAR=1`. A subclass opens it on one of its screens.
@@ -56,7 +57,8 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         }
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
-        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration)
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
+                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id)))
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
@@ -91,6 +93,36 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
     }
 }
 
+/// With an invitation that waits. Requests need a real homeserver.
+class WitlyMadeUpAppRequestsScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "app_requests"
+    }
+    
+    /// Whether it comes only after some seconds, such as while a chat is open.
+    var comesLater: Bool {
+        false
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        let chats = WitlyMadeUp.chats.map(\.summary)
+        let all = [WitlyMadeUp.invitation(to: "Park run", from: WitlyMadeUp.nina)] + chats
+        clientProxy.staticRoomSummaryProvider = comesLater ? WitlyMadeUp.roomList(chats, later: all) : WitlyMadeUp.roomList(all)
+        return clientProxy
+    }
+}
+
+final class WitlyMadeUpAppRequestsComeScreen: WitlyMadeUpAppRequestsScreen {
+    override class var name: String {
+        "app_requests_come"
+    }
+    
+    override var comesLater: Bool {
+        true
+    }
+}
+
 final class WitlyMadeUpAppOfflineScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "app_offline"
@@ -106,7 +138,8 @@ final class WitlyMadeUpAppOfflineScreen: WitlyMadeUpAppScreen {
 extension WitlyMadeUp {
     /// The app's own, signed in with the made-up account. Only what would leave the app is replaced: the check that it's the
     /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
-    static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero) -> WitlyAssistant {
+    static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero,
+                          showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()) -> WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
@@ -123,6 +156,7 @@ extension WitlyMadeUp {
                               loadCredits: { try await apiClient.getCredits() },
                               sources: sources,
                               knows: knows,
+                              styleControls: .init(showsFlirting: showsFlirting),
                               thumbnails: WitlyPreviewThumbnailLoader(),
                               creationMemory: creationMemory)
     }
