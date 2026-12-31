@@ -22,6 +22,10 @@ import UIKit.UIGestureRecognizerSubclass
     private(set) var content = Content()
     /// How far the list is scrolled, for `WitlyInboxBar`. Only as far as its shape can change, so that nothing is drawn again further down.
     private(set) var scrolled: CGFloat = 0
+    /// Whether chats can be under the bar. The list can come to rest a fraction of a point below its top.
+    var isScrolled: Bool {
+        scrolled > 0.5
+    }
     
     @ObservationIgnored weak var scrollView: UIScrollView?
     @ObservationIgnored var reduceMotion = false
