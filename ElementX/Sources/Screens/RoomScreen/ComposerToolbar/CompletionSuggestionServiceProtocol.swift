@@ -33,6 +33,7 @@ struct SuggestionItem: Identifiable, Equatable {
         let displayName: String?
         let avatarURL: URL?
         var status = UserStatus()
+        var witlyDistinction: String? // WITLY SEAM (person names): only if two people have the same name.
     }
     
     struct Room: Equatable {
@@ -82,7 +83,7 @@ struct SuggestionItem: Identifiable, Equatable {
         case .allUsers:
             PillUtilities.atRoom
         case .user(let user):
-            user.displayName == nil ? nil : user.id
+            user.witlyDistinction // WITLY SEAM (person names)
         case .room(let room):
             room.canonicalAlias
         }

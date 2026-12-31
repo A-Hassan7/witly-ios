@@ -122,6 +122,14 @@ struct WitlyOtherAppTests {
         #expect(member.context.viewState.witlyOtherApp == nil)
     }
     
+    @Test("The made-up page of a person from WhatsApp doesn't offer to verify them")
+    func madeUpPersonInGroup() async throws {
+        let member = WitlyMadeUp.personInGroup
+        try await deferFulfillment(member.context.$viewState) { $0.memberDetails != nil && $0.verificationState == .notVerified }.fulfill()
+        #expect(member.context.viewState.memberDetails?.name == "Priya")
+        #expect(!member.context.viewState.showVerifyIdentitySection)
+    }
+    
     // MARK: - Calls in the top bar of a chat
     
     @Test("A running call can be joined in every look, and the redesign has no button to start one")

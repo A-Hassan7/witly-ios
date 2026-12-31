@@ -49,6 +49,7 @@ struct WitlyBoardScreen: View {
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .witlyFindsWindowButtons()
+        .witlySaysConnection(WitlyPageSignal.you)
         .sheet(isPresented: $areNeedsPresented) {
             WitlyBoardNeedsSheet(needs: model.needs) { need in
                 areNeedsPresented = false
@@ -70,6 +71,11 @@ struct WitlyBoardScreen: View {
     // MARK: - Top
     
     private var top: some View {
+        titleRow
+            .witlyConnectionLine(WitlyPageSignal.you)
+    }
+    
+    private var titleRow: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 title.lineLimit(1).fixedSize()
@@ -373,9 +379,8 @@ struct WitlyBoardNeedsSheet: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background { WitlyTokens.paper.ignoresSafeArea() }
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
     }
 }

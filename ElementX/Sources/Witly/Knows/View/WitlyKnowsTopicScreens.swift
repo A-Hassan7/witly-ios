@@ -22,9 +22,8 @@ struct WitlyKnowsTopicsScreen: View {
                 form
             }
         }
-        .navigationTitle(UntranslatedL10n.screenWitlyKnowsEverything)
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsEverything)
         .navigationBarTitleDisplayMode(.inline)
-        .witlyKnowsPrivacy(lock)
     }
     
     private var form: some View {
@@ -76,10 +75,11 @@ struct WitlyKnowsTopicScreen: View {
                 form
             }
         }
-        .navigationTitle(look.title(of: kind, for: model.chat))
+        .witlyKnowsMessages(of: model)
+        // The private one can have the person's name in it.
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, privateTitle: look.title(of: kind, for: model.chat))
         .navigationBarTitleDisplayMode(.inline)
-        .witlyKnowsForget($forgetting, model: model, lock: lock)
-        .witlyKnowsPrivacy(lock)
+        .witlyKnowsForget($forgetting, lock: lock)
         .task(id: lock.isOpen) {
             guard lock.isOpen, kind == .people else { return }
             await model.loadPeople()

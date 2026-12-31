@@ -32,10 +32,10 @@ class WitlyMadeUpKnowsScreen: WitlyMadeUpScreen {
         return newLook(stackCoordinator.toPresentable())
     }
     
-    /// The switch is for the app as it is today. These screens are only ever the new ones.
+    /// The switch is for the app as it is today. These screens are the new ones, unless they are started with `WITLY_KNOWS=0`.
     fileprivate func newLook(_ view: some View) -> AnyView {
         WitlyMadeUp.scrollIfAsked()
-        return AnyView(view.environment(\.witlyShowsNewKnows, true))
+        return AnyView(view.environment(\.witlyShowsNewKnows, ProcessInfo.witlySetting("WITLY_KNOWS") != "0"))
     }
 }
 
@@ -49,6 +49,39 @@ final class WitlyMadeUpKnowsEmptyScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
+/// The server can't check some of the chats.
+final class WitlyMadeUpKnowsIncompleteScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsIncomplete"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(unchecked: Array(WitlyMadeUp.chats.dropFirst(2)))
+    }
+}
+
+/// The server has answered for the first chats only.
+final class WitlyMadeUpKnowsAnsweringScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsAnswering"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(waiting: Array(WitlyMadeUp.chats.dropFirst(3)))
+    }
+}
+
+/// It can't check any it knows something about, and nothing else is known.
+final class WitlyMadeUpKnowsUncheckedScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsUnchecked"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(isEmpty: true, unchecked: Array(WitlyMadeUp.chats.prefix(2)))
+    }
+}
+
 final class WitlyMadeUpKnowsLockedScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsLocked"
@@ -59,6 +92,28 @@ final class WitlyMadeUpKnowsLockedScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
+/// Face ID was cancelled, so the cover has "Unlock". A tap on it opens the list.
+final class WitlyMadeUpKnowsUnlockScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsUnlock"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(isOpen: false, isRefused: true)
+    }
+}
+
+/// Open, until the app is left. Face ID is cancelled on the way back, and a tap on "Unlock" passes.
+final class WitlyMadeUpKnowsRefusedScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsRefused"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(isRefused: true)
+    }
+}
+
 final class WitlyMadeUpKnowsPersonScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsPerson"
@@ -66,6 +121,17 @@ final class WitlyMadeUpKnowsPersonScreen: WitlyMadeUpKnowsScreen {
     
     override var destination: WitlyKnowsDestination {
         .card(.chat(roomID: WitlyMadeUp.chats[0].id))
+    }
+}
+
+/// "Why these replies?", which has today's look only.
+final class WitlyMadeUpKnowsTraceScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsTrace"
+    }
+    
+    override var destination: WitlyKnowsDestination {
+        .trace(.replies(roomID: WitlyMadeUp.chats[0].id))
     }
 }
 

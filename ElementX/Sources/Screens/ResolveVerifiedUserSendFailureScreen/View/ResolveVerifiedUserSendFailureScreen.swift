@@ -25,8 +25,8 @@ struct ResolveVerifiedUserSendFailureScreen: View {
             .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
             .readFrame($sheetFrame)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.height(sheetFrame.height)])
+        .witlySheetHeight(sheetFrame.height) // WITLY SEAM (sheet height)
+        .presentationDragIndicator(.visible) // WITLY SEAM (sheet height)
     }
     
     var header: some View {

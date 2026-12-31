@@ -217,7 +217,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
     }
     
     func threadListService() -> RoomThreadListServiceProxyProtocol {
-        RoomThreadListProxy(threadListService: room.threadListService(), eventStringBuilder: eventStringBuilder)
+        RoomThreadListProxy(threadListService: room.threadListService(), eventStringBuilder: eventStringBuilder.witlyMaking(linesOf: self)) // WITLY SEAM (person names)
     }
     
     func loadOrFetchEventDetails(for eventID: String) async -> Result<TimelineEvent, RoomProxyError> {

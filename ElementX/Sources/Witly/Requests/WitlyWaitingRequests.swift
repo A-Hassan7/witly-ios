@@ -15,10 +15,15 @@ struct WitlyWaitingRequests: Equatable {
         /// Nil if there is only a number or an ID, or nothing.
         let name: String?
         let avatarURL: URL?
+        
+        /// Shows the sign for a person, which is the same for everybody.
+        var isSign: Bool {
+            name == nil && avatarURL == nil
+        }
     }
     
     let count: Int
-    /// The newest first.
+    /// Of the newest two, the newest first. Only one if both would be the sign for a person, which would look cut off.
     let faces: [Face]
     /// Whom they are from, if that can be said of all of them.
     let senders: [String]
@@ -36,7 +41,8 @@ struct WitlyWaitingRequests: Equatable {
     init?(_ rooms: [HomeScreenRoom], hidesInviteAvatars: Bool = false) {
         guard !rooms.isEmpty else { return nil }
         count = rooms.count
-        faces = rooms.prefix(2).map { Face($0, hidesInviteAvatars: hidesInviteAvatars) }
+        let newest = rooms.prefix(2).map { Face($0, hidesInviteAvatars: hidesInviteAvatars) }
+        faces = newest.allSatisfy(\.isSign) ? Array(newest.prefix(1)) : newest
         let senders = rooms.count > 2 ? [] : rooms.compactMap(Self.sender)
         self.senders = senders.count == rooms.count ? senders : []
     }
@@ -55,9 +61,8 @@ struct WitlyWaitingRequests: Equatable {
     /// Nil for an ID, for a phone number, and for what a bridge calls somebody without a name.
     /// - Parameter id: of the person where it is known. The ID of a chat doesn't say which app it is from, so its name stays.
     fileprivate static func name(_ name: String?, of id: String) -> String? {
-        guard let name = WitlyBridgeIdentity.knownName(name, of: id)?.trimmingCharacters(in: .whitespacesAndNewlines), let first = name.first, name != id,
-              name != id.dropFirst().prefix(while: { $0 != ":" }), !"@!#+".contains(first),
-              !name.allSatisfy({ $0.isNumber || $0.isWhitespace || "()-./".contains($0) }) else { return nil }
+        guard let name = WitlyPersonName.known(name, of: id), let first = name.first, name != id.dropFirst().prefix(while: { $0 != ":" }),
+              !"@!#".contains(first), !WitlyPersonName.isNumber(name) else { return nil }
         return name
     }
 }

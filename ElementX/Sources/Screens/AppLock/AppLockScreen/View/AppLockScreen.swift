@@ -41,8 +41,11 @@ struct AppLockScreen: View {
                 AppLockScreenPINKeypad(pinCode: $context.pinCode)
             }
         } bottomContent: {
-            Button(L10n.screenAppLockForgotPin) {
+            Button {
                 context.send(viewAction: .forgotPIN)
+            } label: {
+                Text(L10n.screenAppLockForgotPin)
+                    .witlyTapArea() // WITLY SEAM (tap area)
             }
             .font(.compound.bodyMDSemibold)
         }

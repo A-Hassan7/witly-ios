@@ -12,6 +12,7 @@ struct ReactionsSummaryView: View {
     let reactions: [AggregatedReaction]
     let members: [String: RoomMemberState]
     let mediaProvider: MediaProviderProtocol?
+    var witlyPlatform = WitlyPlatformIdentity.unknown // WITLY SEAM (person names)
     
     @State var selectedReactionKey: String
     private var selectedReaction: AggregatedReaction? {
@@ -59,7 +60,8 @@ struct ReactionsSummaryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(selectedReaction.senders) { sender in
-                        ReactionSummarySenderView(sender: sender, member: members[sender.id], mediaProvider: mediaProvider)
+                        ReactionSummarySenderView(sender: sender, member: members[sender.id], isOwn: sender.id == selectedReaction.accountOwnerID,
+                                                  platform: witlyPlatform, mediaProvider: mediaProvider)
                             .padding(.horizontal, 16)
                     }
                 }
@@ -104,32 +106,37 @@ private struct ReactionSummaryButton: View {
 private struct ReactionSummarySenderView: View {
     var sender: ReactionSender
     var member: RoomMemberState?
+    let isOwn: Bool
+    let platform: WitlyPlatformIdentity
     let mediaProvider: MediaProviderProtocol?
     
-    var displayName: String {
-        member?.displayName ?? sender.id
+    // WITLY SEAM (person names)
+    private var person: WitlyListedPerson {
+        .init(id: sender.id, name: member?.displayName ?? (isOwn ? L10n.commonYou : nil), hasSameName: member?.witlyHasSameName ?? false, platform: platform)
     }
     
     var body: some View {
         HStack(spacing: 8) {
             LoadableAvatarImage(url: member?.avatarURL,
-                                name: displayName,
+                                name: person.name,
                                 contentID: sender.id,
                                 avatarSize: .user(on: .timeline),
                                 mediaProvider: mediaProvider)
             
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text(displayName)
+                    Text(person.name)
                         .font(.compound.bodyMDSemibold)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(sender.timestamp.formattedMinimal())
                         .font(.compound.bodyXS)
                         .foregroundColor(.compound.textSecondary)
                 }
-                Text(sender.id)
-                    .font(.compound.bodySM)
-                    .foregroundColor(.compound.textSecondary)
+                if let address = person.address {
+                    Text(address)
+                        .font(.compound.bodySM)
+                        .foregroundColor(.compound.textSecondary)
+                }
             }
         }
         

@@ -6096,6 +6096,49 @@ open class ClientBuilderSDKMock: MatrixRustSDK.ClientBuilder, @unchecked Sendabl
         }
     }
 
+    //MARK: - latestEventBackPaginationLimit
+
+    private let latestEventBackPaginationLimitLimitCallsCountLock = NSLock()
+    private var latestEventBackPaginationLimitLimitUnderlyingCallsCount = 0
+    open var latestEventBackPaginationLimitLimitCallsCount: Int {
+        get { latestEventBackPaginationLimitLimitCallsCountLock.withLock { latestEventBackPaginationLimitLimitUnderlyingCallsCount } }
+        set { latestEventBackPaginationLimitLimitCallsCountLock.withLock { latestEventBackPaginationLimitLimitUnderlyingCallsCount = newValue } }
+    }
+    open var latestEventBackPaginationLimitLimitCalled: Bool {
+        return latestEventBackPaginationLimitLimitCallsCount > 0
+    }
+    private let latestEventBackPaginationLimitLimitReceivedLimitLock = NSLock()
+    private var latestEventBackPaginationLimitLimitUnderlyingReceivedLimit: UInt32?
+    open var latestEventBackPaginationLimitLimitReceivedLimit: UInt32? {
+        get { latestEventBackPaginationLimitLimitReceivedLimitLock.withLock { latestEventBackPaginationLimitLimitUnderlyingReceivedLimit } }
+        set { latestEventBackPaginationLimitLimitReceivedLimitLock.withLock { latestEventBackPaginationLimitLimitUnderlyingReceivedLimit = newValue } }
+    }
+    private let latestEventBackPaginationLimitLimitReceivedInvocationsLock = NSLock()
+    private var latestEventBackPaginationLimitLimitUnderlyingReceivedInvocations: [UInt32] = []
+    open var latestEventBackPaginationLimitLimitReceivedInvocations: [UInt32] {
+        get { latestEventBackPaginationLimitLimitReceivedInvocationsLock.withLock { latestEventBackPaginationLimitLimitUnderlyingReceivedInvocations } }
+        set { latestEventBackPaginationLimitLimitReceivedInvocationsLock.withLock { latestEventBackPaginationLimitLimitUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let latestEventBackPaginationLimitLimitReturnValueLock = NSLock()
+    open var latestEventBackPaginationLimitLimitUnderlyingReturnValue: ClientBuilder!
+    open var latestEventBackPaginationLimitLimitReturnValue: ClientBuilder! {
+        get { latestEventBackPaginationLimitLimitReturnValueLock.withLock { latestEventBackPaginationLimitLimitUnderlyingReturnValue } }
+        set { latestEventBackPaginationLimitLimitReturnValueLock.withLock { latestEventBackPaginationLimitLimitUnderlyingReturnValue = newValue } }
+    }
+    open var latestEventBackPaginationLimitLimitClosure: ((UInt32) -> ClientBuilder)?
+
+    open override func latestEventBackPaginationLimit(limit: UInt32) -> ClientBuilder {
+        latestEventBackPaginationLimitLimitCallsCountLock.withLock { latestEventBackPaginationLimitLimitUnderlyingCallsCount += 1 }
+        latestEventBackPaginationLimitLimitReceivedLimit = limit
+        latestEventBackPaginationLimitLimitReceivedInvocationsLock.withLock { latestEventBackPaginationLimitLimitUnderlyingReceivedInvocations.append(limit) }
+        if let latestEventBackPaginationLimitLimitClosure = latestEventBackPaginationLimitLimitClosure {
+            return latestEventBackPaginationLimitLimitClosure(limit)
+        } else {
+            return latestEventBackPaginationLimitLimitReturnValue
+        }
+    }
+
     //MARK: - requestConfig
 
     private let requestConfigConfigCallsCountLock = NSLock()
@@ -6136,6 +6179,49 @@ open class ClientBuilderSDKMock: MatrixRustSDK.ClientBuilder, @unchecked Sendabl
             return requestConfigConfigClosure(config)
         } else {
             return requestConfigConfigReturnValue
+        }
+    }
+
+    //MARK: - restrictedMessageTypes
+
+    private let restrictedMessageTypesPrefixCountedCallsCountLock = NSLock()
+    private var restrictedMessageTypesPrefixCountedUnderlyingCallsCount = 0
+    open var restrictedMessageTypesPrefixCountedCallsCount: Int {
+        get { restrictedMessageTypesPrefixCountedCallsCountLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingCallsCount } }
+        set { restrictedMessageTypesPrefixCountedCallsCountLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingCallsCount = newValue } }
+    }
+    open var restrictedMessageTypesPrefixCountedCalled: Bool {
+        return restrictedMessageTypesPrefixCountedCallsCount > 0
+    }
+    private let restrictedMessageTypesPrefixCountedReceivedArgumentsLock = NSLock()
+    private var restrictedMessageTypesPrefixCountedUnderlyingReceivedArguments: (prefix: String, counted: [String])?
+    open var restrictedMessageTypesPrefixCountedReceivedArguments: (prefix: String, counted: [String])? {
+        get { restrictedMessageTypesPrefixCountedReceivedArgumentsLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingReceivedArguments } }
+        set { restrictedMessageTypesPrefixCountedReceivedArgumentsLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingReceivedArguments = newValue } }
+    }
+    private let restrictedMessageTypesPrefixCountedReceivedInvocationsLock = NSLock()
+    private var restrictedMessageTypesPrefixCountedUnderlyingReceivedInvocations: [(prefix: String, counted: [String])] = []
+    open var restrictedMessageTypesPrefixCountedReceivedInvocations: [(prefix: String, counted: [String])] {
+        get { restrictedMessageTypesPrefixCountedReceivedInvocationsLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingReceivedInvocations } }
+        set { restrictedMessageTypesPrefixCountedReceivedInvocationsLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let restrictedMessageTypesPrefixCountedReturnValueLock = NSLock()
+    open var restrictedMessageTypesPrefixCountedUnderlyingReturnValue: ClientBuilder!
+    open var restrictedMessageTypesPrefixCountedReturnValue: ClientBuilder! {
+        get { restrictedMessageTypesPrefixCountedReturnValueLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingReturnValue } }
+        set { restrictedMessageTypesPrefixCountedReturnValueLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingReturnValue = newValue } }
+    }
+    open var restrictedMessageTypesPrefixCountedClosure: ((String, [String]) -> ClientBuilder)?
+
+    open override func restrictedMessageTypes(prefix: String, counted: [String]) -> ClientBuilder {
+        restrictedMessageTypesPrefixCountedCallsCountLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingCallsCount += 1 }
+        restrictedMessageTypesPrefixCountedReceivedArguments = (prefix: prefix, counted: counted)
+        restrictedMessageTypesPrefixCountedReceivedInvocationsLock.withLock { restrictedMessageTypesPrefixCountedUnderlyingReceivedInvocations.append((prefix: prefix, counted: counted)) }
+        if let restrictedMessageTypesPrefixCountedClosure = restrictedMessageTypesPrefixCountedClosure {
+            return restrictedMessageTypesPrefixCountedClosure(prefix, counted)
+        } else {
+            return restrictedMessageTypesPrefixCountedReturnValue
         }
     }
 

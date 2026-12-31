@@ -372,7 +372,7 @@ final nonisolated class AppSettings: @unchecked Sendable {
     var mentionsFilterEnabled: Bool
     
     /// Puts the invites filter first while there are invites and hides it when there are none.
-    @UserPreference(defaultValue: false)
+    @UserPreference(defaultValue: true) // WITLY SEAM (inbox defaults)
     var prominentInvitesFilterEnabled: Bool
     
     /// Configuration to enable only signed device isolation mode for  crypto. In this mode only devices signed by their owner will be considered in e2ee rooms.
