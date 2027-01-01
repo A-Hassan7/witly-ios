@@ -56,6 +56,95 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         }
     }
     
+    /// An account without a recovery code or another device. The page once offered only "Try again", which did nothing that showed.
+    func testAnAccountThatNothingCanOpenCanBeDeleted() {
+        for appearance in Appearance.allCases {
+            for size in ["L", "AccessibilityXXXL"] {
+                let app = launch("lockedAccount", appearance, size: size)
+                XCTAssertTrue(app.staticTexts["Your messages are locked"].firstMatch.waitForExistence(timeout: 20))
+                let delete = app.buttons["witly-locked-account-delete"].firstMatch
+                XCTAssertTrue(delete.waitForExistence(timeout: 10))
+                XCTAssertEqual(delete.label, "Delete account")
+                attach(app, "locked-\(size)", appearance)
+                
+                let unchanged = app.staticTexts["We checked again, and nothing has changed."].firstMatch
+                XCTAssertFalse(unchanged.exists)
+                scroll(to: app.buttons["Try again"].firstMatch, in: app).tap()
+                XCTAssertTrue(unchanged.waitForExistence(timeout: 10))
+                XCTAssertTrue(app.staticTexts["Your messages are locked"].exists)
+                attach(app, "locked-checked-again-\(size)", appearance)
+                
+                XCTAssertTrue(delete.waitForExistence(timeout: 5))
+                scroll(to: delete, in: app).tap()
+                XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 10), "It starts at the first step")
+                attach(app, "locked-delete-\(size)", appearance)
+            }
+        }
+    }
+    
+    func testAnAccountThatNothingCanOpenSaysThatTheServerDoesNotAnswer() {
+        let app = launch("lockedAccount", .light, settings: ["WITLY_IDENTITY": "offline"])
+        let again = app.buttons["Try again"].firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 20))
+        again.tap()
+        XCTAssertTrue(app.staticTexts["Witly can’t connect right now. Try again in a moment."].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["witly-locked-account-delete"].firstMatch.exists)
+        attach(app, "locked-no-answer", .light)
+    }
+    
+    /// Nobody who has lost their recovery code ends at "Confirm your digital identity".
+    func testALostCodeLeadsToAWayOn() {
+        for appearance in Appearance.allCases {
+            for size in ["L", "AccessibilityXXXL"] {
+                let app = launch("lostCode", appearance, size: size)
+                openLostCode("I can’t find my code", in: app, size: size, appearance)
+                XCTAssertTrue(text("so look for it first: in your password manager", in: app).exists)
+                XCTAssertTrue(app.buttons["Enter recovery code"].firstMatch.exists)
+                
+                scroll(to: app.buttons["witly-lost-code-delete"].firstMatch, in: app)
+                attach(app, "lost-code-end-\(size)", appearance)
+                app.buttons["witly-lost-code-delete"].firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 10), "It starts at the first step")
+            }
+        }
+    }
+    
+    func testWithoutACodeOrAnotherDeviceThereIsAWayOn() {
+        for (offer, question, message, button) in [("both", "I don’t have either", "so look for them first", "Enter recovery code"),
+                                                   ("device", "I don’t have another device", "so look for an old one first", "Use another device")] {
+            for size in ["L", "AccessibilityXXXL"] {
+                let app = launch("lostCode", .light, size: size, settings: ["WITLY_IDENTITY": offer])
+                openLostCode(question, in: app, size: "\(offer)-\(size)", .light)
+                XCTAssertTrue(text(message, in: app).exists)
+                XCTAssertTrue(app.buttons[button].firstMatch.exists)
+                XCTAssertEqual(app.buttons["witly-lost-code-delete"].firstMatch.label, "Delete account")
+                
+                app.navigationBars.buttons.firstMatch.tap()
+                XCTAssertTrue(app.buttons["witly-lost-code-question"].firstMatch.waitForExistence(timeout: 10), "Back leads to the first page")
+            }
+        }
+    }
+    
+    private func openLostCode(_ question: String, in app: XCUIApplication, size: String, _ appearance: Appearance) {
+        let button = app.buttons["witly-lost-code-question"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        XCTAssertEqual(button.label, question)
+        attach(app, "lost-code-question-\(size)", appearance)
+        scroll(to: button, in: app).tap()
+        XCTAssertTrue(app.buttons["witly-lost-code-delete"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Your messages are locked"].firstMatch.exists)
+        attach(app, "lost-code-\(size)", appearance)
+    }
+    
+    /// With the largest text the buttons scroll.
+    @discardableResult
+    private func scroll(to button: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        for _ in 0..<8 where !button.isHittable {
+            app.swipeUp()
+        }
+        return button
+    }
+    
     /// Back leads one page back and empties the field, and then the user has to verify again.
     func testGoingBack() {
         let app = launch("deleteAccount", .light)
@@ -211,10 +300,10 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
     
-    private func launch(_ screen: String, _ appearance: Appearance, size: String = "L") -> XCUIApplication {
+    private func launch(_ screen: String, _ appearance: Appearance, size: String = "L", settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1", "WITLY_DARK": appearance == .dark ? "1" : "0"]
+                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1", "WITLY_DARK": appearance == .dark ? "1" : "0"].merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
         app.launch()
         return app

@@ -179,12 +179,8 @@ class ClientProxy: ClientProxyProtocol {
         
         notificationSettings = await NotificationSettingsProxy(notificationSettings: client.getNotificationSettings())
         
-        secureBackupController = SecureBackupController(encryption: client.encryption(), witlyKeepCode: { [client] in // WITLY SEAM (kept-code)
-            await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
-        }, witlyBackupIsCertain: { [client] in // WITLY SEAM (own-devices)
-            guard let userID = try? client.userId(), let deviceID = try? client.deviceId() else { return }
-            WitlyBackupLetGo.shared.backupIsCertain(userID: userID, deviceID: deviceID)
-        }, witlyBackupChoice: WitlyBackupChoice(client: client)) // WITLY SEAM (backup-off)
+        // WITLY SEAM (kept-code, own-devices, backup-off, new-code)
+        secureBackupController = SecureBackupController(witlyClient: client)
         
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
@@ -321,6 +317,15 @@ class ClientProxy: ClientProxyProtocol {
     }
     
     /// WITLY SEAM (kept-code)
+    private(set) lazy var witlyReminder = WitlyCodeReminder(clientProxy: self)
+    
+    /// WITLY SEAM (kept-code)
+    func witlyAccountDataNow(_ type: String) async -> WitlyCodeReminder.Answer {
+        guard let session = try? client.session() else { return .unclear }
+        return await WitlyOwnKeys().accountData(type, for: session)
+    }
+    
+    /// WITLY SEAM (kept-code)
     var witlyRecoveryCodeCheck: WitlyRecoveryCodeCheck? {
         (try? client.session()).map { WitlyRecoveryCodeCheck(session: $0) }
     }
@@ -421,6 +426,11 @@ class ClientProxy: ClientProxyProtocol {
     func witlyBridgeNotes(of roomIDs: [String], timeLimit: TimeInterval = 10) async -> [String: WitlyBridgeNote] {
         guard let session = try? client.session() else { return [:] }
         return await WitlyBridgeNotes(timeLimit: timeLimit).notes(of: roomIDs, session: session)
+    }
+    
+    /// WITLY SEAM (alerts)
+    var witlyAlertServer: WitlyAlertServer? {
+        (try? client.session()).map(WitlyAlertServer.init(session:))
     }
     
     /// WITLY SEAM (real block)
@@ -1168,6 +1178,17 @@ class ClientProxy: ClientProxyProtocol {
                     }
                 }
             }
+            .store(in: &cancellables)
+        
+        // WITLY SEAM (lost-backup, new-code): after a start without a connection nobody has asked the server about the backup, or about a new code.
+        // Another phone can have brought the backup back while this app was away.
+        homeserverReachabilityPublisher
+            .removeDuplicates()
+            .dropFirst()
+            .filter { $0 == .reachable }
+            .map { _ in }
+            .merge(with: SecureBackupController.witlyAppIsActive)
+            .sink { [weak self] _ in (self?.secureBackupController as? SecureBackupController)?.witlyConnectionIsBack() }
             .store(in: &cancellables)
         
         if canSubscribeToUserProfile {

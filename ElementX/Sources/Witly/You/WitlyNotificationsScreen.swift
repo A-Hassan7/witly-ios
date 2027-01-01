@@ -67,16 +67,18 @@ struct WitlyNotificationsScreen: View {
                     }
                 }
             }
+            if isOn {
+                WitlyToggleRow(icon: .compound(\.visibilityOn), title: UntranslatedL10n.screenWitlySettingsAlertsText,
+                               note: UntranslatedL10n.screenWitlySettingsAlertsTextNote,
+                               isOn: binding(\.witlyShowsMessageText, sends: .witlyShowsMessageTextChanged))
+            }
         }
     }
     
     private var allDevices: some View {
         WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsAlertsAllDevices) {
             row(.allChats, value: rules.chosen?.witlyName)
-            WitlyToggleRow(icon: .compound(\.plus), title: L10n.screenNotificationSettingsInviteForMeLabel,
-                           isOn: binding(\.invitationsEnabled, sends: .invitationsChanged))
-                .disabled(context.viewState.settings?.invitationsEnabled == nil)
-            WitlyToggleRow(icon: .compound(\.chat), title: UntranslatedL10n.screenWitlySettingsAlertsEveryone,
+            WitlyToggleRow(icon: .compound(\.mention), title: UntranslatedL10n.screenWitlySettingsAlertsEveryone,
                            note: UntranslatedL10n.screenWitlySettingsAlertsEveryoneNote,
                            isOn: binding(\.roomMentionsEnabled, sends: .roomMentionChanged))
                 .disabled(context.viewState.settings?.roomMentionsEnabled == nil)

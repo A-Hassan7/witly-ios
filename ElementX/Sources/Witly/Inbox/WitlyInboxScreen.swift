@@ -541,6 +541,10 @@ struct WitlyInboxScreen: View {
         }
     }
     
+    private var hasNotices: Bool {
+        emptyInbox.stoppedApps(appsWithChats: platforms) != nil || emptyInbox.report?.appsNotWorking != nil
+    }
+    
     /// Element's own, until the redesign has them.
     @ViewBuilder
     private var banner: some View {
@@ -548,6 +552,8 @@ struct WitlyInboxScreen: View {
             Group {
                 if case let .show(state) = context.viewState.securityBannerMode {
                     HomeScreenRecoveryKeyConfirmationBanner(state: state, context: context)
+                } else if context.viewState.witlyShowsCodeReminder, !hasNotices {
+                    HomeScreenRecoveryKeyConfirmationBanner(state: context.viewState.witlyHasUnseenCode ? .witlyUnseenCode : .witlyKeepCode, context: context)
                 }
             }
             // The banners have no side margins of their own.

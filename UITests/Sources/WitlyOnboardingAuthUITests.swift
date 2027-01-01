@@ -18,6 +18,7 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         let mobile = app.buttons["witlyMobileNumberRow"]
         
         XCTAssertTrue(google.waitForExistence(timeout: 10))
+        waitUntilItsFrameIsStill(mobile)
         for card in [google, apple, email, mobile] {
             XCTAssertTrue(card.isHittable)
             XCTAssertGreaterThanOrEqual(card.frame.height, 52 - 0.5) // 52 can come back as 51.99999999999997.
@@ -85,12 +86,39 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         XCTAssertEqual(email.value as? String, "dora", "The other field has the keyboard now")
         let submit = app.buttons["witlySubmitEmailPasswordButton"]
         attach(app, "Keyboard-Password")
-        XCTAssertLessThanOrEqual(submit.frame.maxY, keyboardTop(app) + 1, "The button \(submit.frame), the keyboard from \(keyboardTop(app))")
+        XCTAssertLessThanOrEqual(submit.frame.maxY, keyboardTop(app) - 10, "The button \(submit.frame), the keyboard from \(keyboardTop(app))")
         
         beside(password, in: app).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         submit.tap()
-        XCTAssertTrue(app.staticTexts["witlyAuthErrorMessage"].waitForExistence(timeout: 5))
+        let error = app.staticTexts["witlyAuthErrorMessage"]
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        
+        // The error makes the form higher than the room above the keyboard. It scrolls by itself then, to both buttons.
+        for (field, name) in [(email, "Email"), (password, "Password")] {
+            field.tap()
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "Keyboard-\(name)-With-An-Error")
+            let lowest = app.buttons["Use a code instead"].firstMatch
+            XCTAssertLessThanOrEqual(lowest.frame.maxY, keyboardTop(app) - 10, "\(name): the button \(lowest.frame), the keyboard from \(keyboardTop(app))")
+            XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, "\(name): the field \(field.frame)")
+        }
+    }
+    
+    /// Run it on an iPhone SE: there the keyboard covered the lower half of the field.
+    func testTheCodeShowsAtTheLargestTextSize() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "signIn", "WITLY_SIGN_IN": "code"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let code = app.textFields["witlyCodeField"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 20))
+        openKeyboard(in: app, from: code)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Keyboard-Code-Largest-Text")
+        // The grey around the text, which isn't a part of the field for a test, is 11 points high.
+        XCTAssertLessThanOrEqual(code.frame.maxY + 11, keyboardTop(app), "The field \(code.frame), the keyboard from \(keyboardTop(app))")
+        XCTAssertGreaterThanOrEqual(code.frame.minY - 11, app.navigationBars.firstMatch.frame.maxY - 1, "The field \(code.frame)")
     }
     
     /// Types something, and puts the keyboard away in each way. What was typed has to stay.
@@ -147,6 +175,18 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         // The form slides in.
         Thread.sleep(forTimeInterval: 1)
         return app
+    }
+    
+    /// Right after the launch the app is still zooming open on a busy Mac, and everything measures smaller. The last card moves the most.
+    private func waitUntilItsFrameIsStill(_ element: XCUIElement) {
+        let end = Date.now.addingTimeInterval(10)
+        var before: CGRect?
+        while Date.now < end {
+            let now = element.frame
+            if now == before { return }
+            before = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {

@@ -11,17 +11,24 @@ import MatrixRustSDK
 
 // sourcery: AutoMockable
 nonisolated protocol NSEUserSessionProtocol {
+    var userID: String { get }
     var userSettings: UserSettings { get }
     var inviteAvatarsVisibility: InviteAvatars { get async }
     var mediaPreviewVisibility: MediaPreviews { get async }
     var threadsEnabled: Bool { get }
+    var mediaProvider: MediaProviderProtocol { get }
+    /// WITLY SEAM (alerts): nil if the session can't be read.
+    var witlyServer: WitlyAlertServer? { get }
+    
+    func notificationItemProxy(roomID: String, eventID: String) async -> NotificationItemProxyProtocol?
+    func roomForIdentifier(_ roomID: String) -> Room?
 }
 
 final nonisolated class NSEUserSession: NSEUserSessionProtocol {
     let userSettings: UserSettings
     private let baseClient: ClientProtocol
     private let notificationClient: NotificationClient
-    private let userID: String
+    let userID: String
     private(set) lazy var mediaProvider: MediaProviderProtocol = MediaProvider(mediaLoader: MediaLoader(client: baseClient),
                                                                                imageCache: .onlyOnDisk,
                                                                                homeserverReachabilityPublisher: nil)
@@ -51,6 +58,11 @@ final nonisolated class NSEUserSession: NSEUserSessionProtocol {
     
     var threadsEnabled: Bool {
         userSettings.app.threadsEnabled
+    }
+    
+    /// WITLY SEAM (alerts)
+    var witlyServer: WitlyAlertServer? {
+        (try? baseClient.session()).map(WitlyAlertServer.init(session:))
     }
     
     init(credentials: KeychainCredentials,
@@ -85,23 +97,37 @@ final nonisolated class NSEUserSession: NSEUserSessionProtocol {
             
             switch notificationStatus {
             case .event(let notification):
+                // WITLY SEAM (alerts): the SDK's name of a group without one holds the IDs of its people.
+                let roomName: String? = if notification.roomInfo.isDm {
+                    nil
+                } else {
+                    try? await roomForIdentifier(roomID)?.roomInfo().witlyDisplayName
+                }
                 return NotificationItemProxy(notificationItem: notification,
                                              receiverID: userID,
-                                             roomID: roomID)
+                                             roomID: roomID,
+                                             witlyRoomName: roomName)
             case .eventNotFound:
                 MXLog.error("Notification event not found - roomID: \(roomID) eventID: \(eventID)")
-                return nil
+                return await witlyUnreadable(roomID: roomID) // WITLY SEAM (alerts): the phone was woken for it.
             case .eventFilteredOut:
                 MXLog.warning("Notification event filtered out - roomID: \(roomID) eventID: \(eventID)")
-                return nil
+                // WITLY SEAM (alerts)
+                guard let room = roomForIdentifier(roomID) else { return nil }
+                return await WitlyRoomAlertItem.notice(eventID, in: room, receiverID: userID, client: baseClient)
             case .eventRedacted:
                 MXLog.warning("Notification event redacted - roomID: \(roomID) eventID: \(eventID)")
                 return nil
             }
         } catch {
             MXLog.error("Could not get notification's content creating an empty notification instead, error: \(error)")
-            return EmptyNotificationItemProxy(roomID: roomID, receiverID: userID)
+            return await witlyUnreadable(roomID: roomID) // WITLY SEAM (alerts)
         }
+    }
+    
+    /// WITLY SEAM (alerts)
+    private func witlyUnreadable(roomID: String) async -> NotificationItemProxyProtocol {
+        await WitlyRoomAlertItem.unreadable(roomID: roomID, receiverID: userID, room: roomForIdentifier(roomID))
     }
     
     func roomForIdentifier(_ roomID: String) -> Room? {

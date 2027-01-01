@@ -65,6 +65,7 @@ class EncryptionSettingsUITests: XCTestCase {
         
         // Change the recovery key.
         app.buttons[A11yIdentifiers.secureBackupScreen.recoveryKey].tap()
+        app.buttons[A11yIdentifiers.alertInfo.primaryButton].firstMatch.tap() // WITLY SEAM (new-code): it asks first.
         // The updated key is generated straight away as well.
         try await app.assertScreenshot(step: Step.changeRecovery)
         

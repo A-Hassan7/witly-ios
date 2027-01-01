@@ -14,11 +14,16 @@ struct WitlyOnboardingConnectCoordinatorParameters {
     var prepareSlackBridge: (@Sendable () async throws -> Void)?
     var instagramLogin: WitlyInstagramLogin?
     var diagnostics: WitlyDiagnosticsReporter = .unavailable
+    var isSlackLoginEnabled = WitlyConfig.isSlackLoginEnabled
     /// When set, the picker is skipped and this platform's login starts straight away.
     var initialPlatform: WitlyConnectPlatform?
+    /// In onboarding, where the picker is below the app's page.
+    var isFirstApp = false
 }
 
-enum WitlyOnboardingConnectCoordinatorAction {
+enum WitlyOnboardingConnectCoordinatorAction: Equatable {
+    /// In the picker.
+    case chose(WitlyConnectPlatform)
     case connected
     case skipped
 }
@@ -28,6 +33,10 @@ enum WitlyOnboardingConnectCoordinatorAction {
 final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyOnboardingConnectViewModelProtocol
     private var cancellables = Set<AnyCancellable>()
+    
+    var context: WitlyOnboardingConnectViewModelType.Context {
+        viewModel.context
+    }
     
     private let actionsSubject: PassthroughSubject<WitlyOnboardingConnectCoordinatorAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyOnboardingConnectCoordinatorAction, Never> {
@@ -41,8 +50,10 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
                                                     prepareInstagramBridge: parameters.prepareInstagramBridge,
                                                     prepareSlackBridge: parameters.prepareSlackBridge,
                                                     instagramLogin: parameters.instagramLogin,
+                                                    isSlackLoginEnabled: parameters.isSlackLoginEnabled,
                                                     diagnostics: parameters.diagnostics,
                                                     initialPlatform: parameters.initialPlatform,
+                                                    isFirstApp: parameters.isFirstApp,
                                                     recentConnections: .shared,
                                                     leftLogins: .shared)
     }
@@ -50,6 +61,8 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     func start() {
         viewModel.actionsPublisher.sink { [weak self] action in
             switch action {
+            case .chose(let platform):
+                self?.actionsSubject.send(.chose(platform))
             case .connected:
                 self?.actionsSubject.send(.connected)
             case .skipped:

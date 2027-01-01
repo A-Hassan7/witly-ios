@@ -72,6 +72,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
         .witlySheetHeight(witlyHeight, standsLowOnItsSide: !mode.showsCloseButton)
         .presentationDragIndicator(mode.showsCloseButton ? .automatic : .visible)
         .alert(item: $context.alertInfo)
+        .modifier(WitlyLogOutSaysBusy(context: context)) // WITLY SEAM (log-out question)
     }
     
     private var content: some View {
@@ -99,6 +100,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
         if case let .waitingToStart(hasStalled) = mode {
             Spacer()
             ProgressView()
+                .accessibilityLabel(L10n.commonLoading) // WITLY SEAM (log-out question)
             
             if hasStalled {
                 Text(L10n.commonPleaseCheckInternetConnection)
@@ -108,12 +110,15 @@ struct SecureBackupLogoutConfirmationScreen: View {
         } else if case let .backupOngoing(progress) = mode {
             Spacer()
             ProgressView(value: progress)
+                .accessibilityLabel(L10n.commonLoading) // WITLY SEAM (log-out question)
         }
     }
     
     private var buttons: some View {
         VStack(spacing: 16) {
             switch mode {
+            case _ where context.viewState.witlySaysNewCode != nil: // WITLY SEAM (new-code)
+                WitlyNewCodeButtons(context: context)
             case .confirmationOnly:
                 WitlySteadyButton(L10n.actionRemove, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
@@ -144,6 +149,8 @@ struct SecureBackupLogoutConfirmationScreen: View {
                     }
                     .buttonStyle(.compound(.tertiary))
                 }
+            case .noRecovery where context.viewState.witlyLosesAccount: // WITLY SEAM (log-out question)
+                WitlyNoBackupButtons(context: context)
             case .noRecovery:
                 // WITLY SEAM (log-out question)
                 WitlySteadyButton { // WITLY SEAM (slow scroll)
@@ -160,13 +167,19 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             case .waitingToStart, .backupOngoing:
                 // WITLY SEAM (log-out question)
-                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
-                    context.send(viewAction: .logout)
+                if !context.viewState.witlyWaitsForNewBackup {
+                    WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
+                        context.send(viewAction: .logout)
+                    }
+                    .buttonStyle(.compound(.primary))
+                    .accessibilityValue(L10n.commonLoading)
+                    .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
                 }
-                .buttonStyle(.compound(.primary))
-                .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
-            case .offline:
-                WitlyLogOutOfflineButtons(context: context) // WITLY SEAM (log-out question)
+            // WITLY SEAM (log-out question)
+            case .offline, .witlySlowBackup:
+                WitlyLogOutOfflineButtons(context: context)
+            case .witlyNoBackup:
+                WitlyNoBackupButtons(context: context)
             }
         }
         .modifier(WitlyLogOutQuestionRest(context: context)) // WITLY SEAM (log-out question)
@@ -194,6 +207,9 @@ struct SecureBackupLogoutConfirmationScreen_Previews: PreviewProvider, TestableP
     static let waitingViewModel = makeViewModel(mode: .waitingToStart(hasStalled: false))
     static let ongoingViewModel = makeViewModel(mode: .backupOngoing(progress: 0.5))
     static let offlineViewModel = makeViewModel(mode: .offline)
+    // WITLY SEAM (log-out question)
+    static let slowBackupViewModel = makeViewModel(mode: .witlySlowBackup)
+    static let noBackupViewModel = makeViewModel(mode: .witlyNoBackup)
     
     static var previews: some View {
         ElementNavigationStack {
@@ -235,12 +251,24 @@ struct SecureBackupLogoutConfirmationScreen_Previews: PreviewProvider, TestableP
         }
         .previewDisplayName("Offline")
         .snapshotPreferences(expect: offlineViewModel.context.observe(\.viewState.mode).map { $0 == .offline })
+        
+        // WITLY SEAM (log-out question)
+        ElementNavigationStack {
+            SecureBackupLogoutConfirmationScreen(context: slowBackupViewModel.context)
+        }
+        .previewDisplayName("Slow backup")
+        .snapshotPreferences(expect: slowBackupViewModel.context.observe(\.viewState.mode).map { $0 == .witlySlowBackup })
+        
+        ElementNavigationStack {
+            SecureBackupLogoutConfirmationScreen(context: noBackupViewModel.context)
+        }
+        .previewDisplayName("No backup")
     }
     
     static func makeViewModel(mode: SecureBackupLogoutConfirmationScreenViewMode) -> SecureBackupLogoutConfirmationScreenViewModel {
         let clientProxy = ClientProxyMock(.init(homeserverReachability: mode == .offline ? .unreachable : .reachable))
         let secureBackupController = SecureBackupControllerMock()
-        secureBackupController.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
+        secureBackupController.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(mode == .witlyNoBackup ? .unknown : .enabled).asCurrentValuePublisher() // WITLY SEAM (log-out question)
         
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { uploadStateSubject in
             if case .backupOngoing = mode {
@@ -256,7 +284,9 @@ struct SecureBackupLogoutConfirmationScreen_Previews: PreviewProvider, TestableP
         
         // The later modes are reached by attempting to log out from the first one.
         let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                                                      mode: mode.isInitial ? mode : .saveRecoveryKey)
+                                                                      mode: mode.isInitial ? mode : .saveRecoveryKey,
+                                                                      // WITLY SEAM (log-out question): or the pages that wait become the slow one.
+                                                                      witlySlowTime: mode == .witlySlowBackup ? .zero : .seconds(600))
         
         if !mode.isInitial {
             viewModel.context.send(viewAction: .logout)

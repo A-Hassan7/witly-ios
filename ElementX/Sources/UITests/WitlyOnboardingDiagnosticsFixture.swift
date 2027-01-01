@@ -21,28 +21,31 @@ enum WitlyOnboardingDiagnosticsFixture {
                                                 environment: "debug")
         let session = WitlySession(keychainService: "witly.uitests.diagnostics.session")
         
-        let content: CoordinatorProtocol
+        let navigationStackCoordinator = NavigationStackCoordinator()
+        var flow: WitlyFirstAppFlow?
         switch id {
         case .witlyDiagnosticsSignUp:
             let configuration = URLSessionConfiguration.ephemeral
             configuration.protocolClasses = [WitlyUITestsServiceUnavailableURLProtocol.self]
             let authService = SupabaseAuthService(urlSession: URLSession(configuration: configuration))
-            content = WitlyOnboardingAuthCoordinator(parameters: .init(witlySession: session,
-                                                                       presentationAnchor: UIWindow(),
-                                                                       intent: .signUp,
-                                                                       authService: authService,
-                                                                       diagnostics: reporter))
+            navigationStackCoordinator.setRootCoordinator(WitlyOnboardingAuthCoordinator(parameters: .init(witlySession: session,
+                                                                                                           presentationAnchor: UIWindow(),
+                                                                                                           intent: .signUp,
+                                                                                                           authService: authService,
+                                                                                                           diagnostics: reporter)))
         case .witlyDiagnosticsWhatsAppConnect, .witlyDiagnosticsNotSent:
-            content = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: session,
-                                                                          prepareBridge: { throw WitlyBridgeConnectError.failed("synthetic") },
-                                                                          diagnostics: reporter))
+            navigationStackCoordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
+            let firstAppFlow = WitlyFirstAppFlow(navigationStackCoordinator: navigationStackCoordinator,
+                                                 parameters: .init(witlySession: session,
+                                                                   prepareBridge: { throw WitlyBridgeConnectError.failed("synthetic") },
+                                                                   diagnostics: reporter)) { }
+            firstAppFlow.start()
+            flow = firstAppFlow
         default:
             return nil
         }
         
-        let navigationStackCoordinator = NavigationStackCoordinator()
-        navigationStackCoordinator.setRootCoordinator(WitlyUITestsDiagnosticsHostCoordinator(content: content, recorder: recorder))
-        return navigationStackCoordinator
+        return WitlyUITestsDiagnosticsHostCoordinator(content: navigationStackCoordinator, flow: flow, recorder: recorder)
     }
 }
 
@@ -140,10 +143,13 @@ private final nonisolated class WitlyUITestsServiceUnavailableURLProtocol: URLPr
 
 private final class WitlyUITestsDiagnosticsHostCoordinator: CoordinatorProtocol {
     private let content: CoordinatorProtocol
+    /// Only kept.
+    private let flow: WitlyFirstAppFlow?
     private let recorder: WitlyUITestsDiagnosticsRecorder
     
-    init(content: CoordinatorProtocol, recorder: WitlyUITestsDiagnosticsRecorder) {
+    init(content: CoordinatorProtocol, flow: WitlyFirstAppFlow?, recorder: WitlyUITestsDiagnosticsRecorder) {
         self.content = content
+        self.flow = flow
         self.recorder = recorder
     }
     

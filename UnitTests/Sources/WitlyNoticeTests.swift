@@ -76,6 +76,8 @@ struct WitlyNoticeTests {
     func callAndHuddle() throws {
         let call = try #require(makeNotice("call", from: priya))
         #expect(call.title == "WhatsApp call")
+        let instagramCall = try #require(makeNotice("call", from: kofi))
+        #expect(instagramCall.title == "Instagram call")
         #expect(call.secondLine == nil)
         let huddle = try #require(makeNotice("huddle", from: leila))
         #expect(huddle.title == "Huddle started")

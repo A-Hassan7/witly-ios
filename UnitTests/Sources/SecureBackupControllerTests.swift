@@ -22,6 +22,8 @@ struct SecureBackupControllerTests {
         encryption.backupStateListenerListenerReturnValue = TaskHandleSDKMock()
         encryption.recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
         encryption.recoveryStateReturnValue = .unknown // WITLY SEAM (log-out question)
+        encryption.backupStateReturnValue = .unknown // WITLY SEAM (kept-code)
+        encryption.restoreMissingBackupRecoveryKeyReturnValue = .backupExists // WITLY SEAM (kept-code)
         controller = SecureBackupController(encryption: encryption)
     }
     

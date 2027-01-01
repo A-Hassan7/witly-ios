@@ -4,13 +4,38 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// A new recovery code, in a sheet as in the app. It has more in it than any other page with its buttons at the lower edge.
+/// With `WITLY_CODE=offline` the first try has no connection, with `lost` it ends before the answer, and with `unclear` that was so before the page
+/// was opened. Each has a code from before, and the second try works. With `found` the answer comes by itself after five seconds.
 final class WitlyMadeUpNewRecoveryCodeScreen: WitlyMadeUpScreen {
     private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
-        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled))
-        controller.generateRecoveryKeyReturnValue = "EsTM njec uHYA yHmh dQdW Nj4o bNRU 9jMN XGMc KUNM UFr5 R8GY"
+        let firstTry: SecureBackupControllerError? = switch ProcessInfo.witlySetting("WITLY_CODE") {
+        case "offline": .witlyNotConnected
+        case "lost", "found": .witlyAnswerLost
+        case "unclear": .witlyStillChecking
+        default: nil
+        }
+        let code = "EsTM njec uHYA yHmh dQdW Nj4o bNRU 9jMN XGMc KUNM UFr5 R8GY"
+        let controller = SecureBackupControllerMock(.init(recoveryState: firstTry == nil ? .disabled : .enabled))
+        controller.generateRecoveryKeyReturnValue = code
+        if let firstTry {
+            controller.activateRecoveryKeyClosure = { [weak controller] in
+                controller?.activateRecoveryKeyCallsCount == 1 ? .failure(firstTry) : .success(())
+            }
+            controller.witlyUnclearCode = .replacesOld
+        }
+        if ProcessInfo.witlySetting("WITLY_CODE") == "found" {
+            let recovery = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled)
+            controller.recoveryState = recovery.asCurrentValuePublisher()
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                (controller.witlyUnclearCode, controller.witlyTakenCode) = (nil, code)
+                recovery.send(.enabled)
+            }
+        }
         return .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(), isModallyPresented: true)
     }()
     
@@ -24,6 +49,35 @@ final class WitlyMadeUpNewRecoveryCodeScreen: WitlyMadeUpScreen {
                 SecureBackupRecoveryKeyScreen(context: viewModel.context)
             }
         })
+    }
+}
+
+private extension ProcessInfo {
+    /// What happens to a typed code: `WITLY_CODE=wrong`, `unclear`, `closed` (right, but not for the backup), or anything else for no connection.
+    static var witlyTypedCodeError: SecureBackupControllerError {
+        switch witlySetting("WITLY_CODE") {
+        case "wrong": .failedConfirmingRecoveryKey
+        case "unclear": .witlyCodeUnclear
+        case "closed": .witlyBackupStaysClosed
+        default: .witlyNotConnected
+        }
+    }
+}
+
+/// The check of a typed recovery code, without a connection, so nobody can say anything about the code. Also with `WITLY_CODE=wrong`, `unclear` and `closed`.
+final class WitlyMadeUpCheckRecoveryCodeScreen: WitlyMadeUpScreen {
+    private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
+        let controller = SecureBackupControllerMock(.init())
+        controller.checkRecoveryKeyReturnValue = .failure(ProcessInfo.witlyTypedCodeError)
+        return .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(), isModallyPresented: true, isCheckingKey: true)
+    }()
+    
+    override static var name: String {
+        "checkRecoveryCode"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.page(SecureBackupRecoveryKeyScreen(context: viewModel.context), keeping: viewModel)
     }
 }
 
@@ -64,10 +118,14 @@ final class WitlyMadeUpEncryptionResetScreen: WitlyMadeUpScreen {
     }
 }
 
-/// A code of the user's that this phone doesn't have, to be typed in.
+/// A code of the user's that this phone doesn't have, to be typed in. It never works, with `WITLY_CODE` as above.
 final class WitlyMadeUpEnterRecoveryCodeScreen: WitlyMadeUpScreen {
-    private let viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: SecureBackupControllerMock(.init(recoveryState: .incomplete)),
-                                                                   userIndicatorController: UserIndicatorControllerMock(), isModallyPresented: true)
+    private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .incomplete))
+        let error = ProcessInfo.witlyTypedCodeError
+        controller.confirmRecoveryKeyClosure = { _ in .failure(error) }
+        return .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(), isModallyPresented: true)
+    }()
     
     override class var name: String {
         "enterRecoveryCode"
@@ -120,9 +178,21 @@ final class WitlyMadeUpEncryptionResetPasswordScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The page that asks for the PIN, a full page as in the app.
+/// The page that asks for the PIN, a full page as in the app. With `WITLY_LOG_OUT=codeUnclear` or `codeUnseen` "Forgot PIN?" speaks of a new
+/// recovery code (`WitlyMadeUp.newCodeToLogOutWith`).
 class WitlyMadeUpEnterPINScreen: WitlyMadeUpScreen {
-    private lazy var viewModel = AppLockScreenViewModel(appLockService: AppLockServiceMock.mock(), mode: mode)
+    private lazy var viewModel: AppLockScreenViewModel = {
+        let appLockService = AppLockServiceMock.mock()
+        appLockService.witlyLogoutCheck.clientProxy = clientProxy
+        return AppLockScreenViewModel(appLockService: appLockService, mode: mode)
+    }()
+    
+    /// The check doesn't hold it.
+    private let clientProxy: ClientProxyMock? = WitlyMadeUp.newCodeToLogOutWith.map {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.secureBackupController = $0
+        return clientProxy
+    }
     
     var mode: AppLockScreenMode {
         .appUnlock

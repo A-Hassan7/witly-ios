@@ -197,6 +197,11 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    // WITLY SEAM (kept-code): the page "Recovery code", with `onClose` as above.
+    func presentWitlyRecovery(onClose: @escaping () -> Void) {
+        startEncryptionSettingsFlow(witlyOnClose: onClose)
+    }
+    
     // WITLY SEAM (quick taps): Element's lines from `.bugReport` above, with a guard. See PATCHES.md.
     func presentBugReport() { // Not private, for the tests.
         // A second quick tap. The page needs its coordinator to close after sending.
@@ -286,7 +291,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.push(coordinator)
     }
     
-    private func startEncryptionSettingsFlow() {
+    private func startEncryptionSettingsFlow(witlyOnClose: (() -> Void)? = nil) { // WITLY SEAM (kept-code)
         // WITLY SEAM (quick taps): a second one does nothing, as the page needs its coordinator for its buttons.
         guard encryptionSettingsFlowCoordinator == nil else { return }
         let coordinator = EncryptionSettingsFlowCoordinator(parameters: .init(userSession: flowParameters.userSession,
@@ -297,6 +302,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             case .complete:
                 // The flow coordinator tidies up the stack, no need to do anything.
                 self?.encryptionSettingsFlowCoordinator = nil
+                witlyOnClose?() // WITLY SEAM (kept-code)
             }
         }
         .store(in: &cancellables)

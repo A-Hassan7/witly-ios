@@ -60,6 +60,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
     private var witlyYouSubscription: AnyCancellable? // WITLY SEAM (tabs)
     private let witlyLogoutRun = WitlyLogoutRun() // WITLY SEAM (logout-run)
+    var witlyClock: any Clock<Duration> = ContinuousClock() // WITLY SEAM (log-out question): for the tests
     private let witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> // WITLY SEAM (chat-signal)
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
@@ -81,11 +82,18 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
     private let witlyAcceptedDeletion: WitlyAcceptedDeletion
+    /// The first pages were done while the account was being deleted over them, so they close with that page.
+    private var witlyOnboardingEndsWithDeletion = false
     /// Over everything else: while the app goes on with a deletion it was closed during, and always with the bar.
     private var witlyDeletionCoordinator: WitlyAccountDeletionScreenCoordinator?
     /// From sending the request until the user has read how it ended.
     private var witlyStaysOnDeletion: Bool {
         witlyDeletionCoordinator != nil && witlyIsDeletingAccountSubject.value
+    }
+    
+    /// It is over the first pages after a sign-in, which stay behind it. Nothing else may open as long as those are there.
+    private var witlyIsDeletionOverOnboarding: Bool {
+        witlyDeletionCoordinator != nil && onboardingStackCoordinator.fullScreenCoverCoordinator != nil
     }
     
     // WITLY SEAM (assistant): Ask Witly's sheet, and the ways from there into the app. See PATCHES.md.
@@ -118,6 +126,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.witlyShowCredits() // WITLY SEAM (board)
+    } showRecoveryCode: { [weak self] in
+        self?.witlyVisitRecovery() // WITLY SEAM (kept-code)
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
     }
@@ -138,7 +148,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     var witlyIsCovered: Bool {
         guard !witlyIsMakingRoom else { return true }
         // With the bar, a deletion that isn't sent yet makes room for a route, see `clearPresentedSheets`.
-        if witlyTabs != nil, witlyDeletionCoordinator != nil {
+        if witlyTabs != nil, witlyDeletionCoordinator != nil, !witlyIsDeletionOverOnboarding {
             return witlyStaysOnDeletion
         }
         return navigationTabCoordinator.fullScreenCoverCoordinator != nil
@@ -430,6 +440,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     navigationTabCoordinator.selectedTab = .chats
                 case .showSettings:
                     handleAppRoute(.settings, animated: true)
+                case .witlyShowRecovery: // WITLY SEAM (lost-backup)
+                    handleAppRoute(.chatBackupSettings, animated: true)
                 case .switchAccount(let userID):
                     // Disable animations to stop a weird toolbar transition right next to the interaction.
                     actionsSubject.send(.switchAccount(userID: userID, animated: false))
@@ -514,10 +526,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 case .requestPresentation(let animated):
                     navigationTabCoordinator.setFullScreenCoverCoordinator(onboardingStackCoordinator, animated: animated)
                 case .dismiss:
+                    guard !(witlyStaysOnDeletion && witlyIsDeletionOverOnboarding) else { // WITLY SEAM (account-deletion)
+                        witlyOnboardingEndsWithDeletion = true
+                        return
+                    }
+                    witlyCloseAccountDeletion()
                     navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
                     actionsSubject.send(.witlyCoverClosed) // WITLY SEAM (onboarding)
                 case .logoutWithoutConfirmation:
                     actionsSubject.send(.logout)
+                case .witlyDeleteAccount: // WITLY SEAM (account-deletion)
+                    witlyShowAccountDeletion(isOverOnboarding: true)
                 }
             }
             .store(in: &cancellables)
@@ -621,13 +640,21 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     private func witlyCloseAccountDeletion() {
         guard witlyDeletionCoordinator != nil else { return }
+        let isOverOnboarding = witlyIsDeletionOverOnboarding
         witlyDeletionCoordinator = nil
-        navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+        if isOverOnboarding {
+            onboardingStackCoordinator.setFullScreenCoverCoordinator(nil)
+        }
+        if !isOverOnboarding || witlyOnboardingEndsWithDeletion {
+            witlyOnboardingEndsWithDeletion = false
+            navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+        }
         witlyIsDeletingAccountSubject.send(false)
     }
     
     /// Covers the bar too, as nothing else may be reached until the user has read how it ended.
-    func witlyShowAccountDeletion(isResumed: Bool = false) { // Not private, for the tests.
+    /// - Parameter isOverOnboarding: From "Confirm your digital identity", which is there again when the user closes it.
+    func witlyShowAccountDeletion(isResumed: Bool = false, isOverOnboarding: Bool = false) { // Not private, for the tests.
         let session = WitlySession()
         let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
                                                                 acceptedDeletion: witlyAcceptedDeletion,
@@ -657,7 +684,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let navigationStackCoordinator = NavigationStackCoordinator()
         navigationStackCoordinator.setRootCoordinator(coordinator)
-        navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: !isResumed)
+        if isOverOnboarding {
+            onboardingStackCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator)
+        } else {
+            navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: !isResumed)
+        }
     }
     
     // MARK: - Settings
@@ -674,6 +705,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         witlyCloseAccountDeletion()
         witlyTabs.visitYou { [weak self, weak witlyTabs] in
             self?.settingsFlowCoordinator?.presentWitlyCredits { witlyTabs?.visitEnded() }
+        }
+    }
+    
+    /// WITLY SEAM (kept-code): from the card in Chats. Back goes to Chats again, as it does from the credits.
+    private func witlyVisitRecovery() {
+        guard let witlyTabs else { return handleAppRoute(.chatBackupSettings, animated: true) }
+        guard !witlyStaysOnDeletion else { return }
+        witlyAssistantNavigator.dismissSheet(animated: false)
+        witlyCloseAccountDeletion()
+        witlyTabs.visitYou { [weak self, weak witlyTabs] in
+            self?.settingsFlowCoordinator?.presentWitlyRecovery { witlyTabs?.visitEnded() }
         }
     }
     
@@ -799,50 +841,67 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
+        await WitlyLogoutCheck.settleNewCode(userSession.clientProxy) // WITLY SEAM (new-code): what follows depends on the code that counts.
+        
+        // WITLY SEAM (log-out question): the page of the only device says so when no backup runs and a new code starts one. The server is asked
+        // first, as the SDK also reports a backup that is gone.
+        await WitlyLogoutCheck.waitWhileBackupChanges(userSession.clientProxy, clock: witlyClock)
+        let isBackupOnServer = await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
+        let hasNoCode = await WitlyLogoutCheck.recoveryState(userSession.clientProxy) == .disabled
+        if isLastDevice, await WitlyLogoutCheck.newCodeStartsBackup(userSession.clientProxy) {
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: true, witlyHasNoCode: hasNoCode)
+        }
+        
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         // WITLY SEAM (log-out question): none of these questions waits for the backup, so they only come once it has everything, which is known
         // at once. In every other case the page asks. It comes at the end anyway when this is the only device and all is in order.
-        let isInOrder = secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
-        if !isLastDevice || !isInOrder, await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy) {
+        if !isLastDevice || !witlyIsInOrder, await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy) {
             return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasOtherDevice: !isLastDevice)
         }
-        let logOut: () -> Void = { [weak self] in self?.witlyLogOut(isWarned: !isInOrder) }
+        guard !isLastDevice || !witlyIsInOrder else {
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false)
+        }
+        
+        // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.
         let recoveryState = await WitlyLogoutCheck.recoveryState(userSession.clientProxy)
+        // The last upload can show that the backup is gone.
+        let isStillThere = WitlyLogoutCheck.isBackupWorking(userSession.clientProxy) ? isBackupOnServer : await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
+        let risk = WitlyLogoutCheck.Risk(isBackupOnServer: isStillThere, recoveryState: recoveryState)
+        // WITLY SEAM (log-out question): without a code and another device nobody gets back in, and the page says so.
+        if isLastDevice, recoveryState == .disabled, WitlyLogoutCheck.saysLostAccount(userSession.clientProxy, risk: risk, isOffline: witlyIsOffline) {
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: risk == .noBackup, witlyHasNoCode: true)
+        }
+        let words: WitlyLogoutCheck.Words? = switch risk {
+        case .none, .unfinishedBackup: nil
+        case .noBackup: .noBackup
+        case .unknownBackup: .unknownBackup
+        case .noRecovery: .init(title: L10n.screenSignoutRecoveryDisabledTitle,
+                                message: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice, recoveryState: recoveryState))
+        }
+        
         // WITLY SEAM (logout-confirm): without a code, the page behind this button offers one, but only while the backup is on.
         // It stays "Settings" when there is a code that this device doesn't have, or when that isn't known.
         let offersCode = secureBackupController.recoveryState.value == .disabled && secureBackupController.keyBackupState.value == .enabled
         let settings = AlertInfoButton(title: offersCode ? L10n.bannerSetUpRecoverySubmit : L10n.commonSettings) { [weak self] in
             self?.witlyShowRecovery()
         }
-        
-        // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.
-        let isBackupWorking = WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
-        guard isLastDevice || secureBackupController.recoveryState.value != .enabled || !isBackupWorking else {
-            // WITLY SEAM: customer logout wording instead of "Remove this device".
-            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), unsent: unsent, logOut: logOut)
-            return
-        }
-        
-        guard secureBackupController.recoveryState.value == .enabled else {
-            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
-                                                               title: L10n.screenSignoutRecoveryDisabledTitle,
-                                                               // WITLY SEAM (own-devices)
-                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice,
-                                                                                                 recoveryState: recoveryState),
-                                                               unsent: unsent, instead: settings, logOut: logOut)
-            return
-        }
-        
-        guard isBackupWorking else { // WITLY SEAM (own-devices)
-            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
-                                                               title: L10n.screenSignoutKeyBackupDisabledTitle,
-                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, instead: settings, logOut: logOut)
-            return
-        }
-        
-        startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false)
+        // WITLY SEAM: customer logout wording instead of "Remove this device".
+        let newCode = WitlyLogoutCheck.newCode(userSession.clientProxy) // WITLY SEAM (new-code)
+        navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), words: words, newCode: newCode, unsent: unsent, instead: witlyIsInOrder ? nil : settings,
+                                                           showCode: { [weak self] in self?.witlyShowRecovery() },
+                                                           logOut: { [weak self] in self?.witlyLogOut(isWarned: words != nil) })
+    }
+    
+    /// WITLY SEAM (log-out question)
+    private var witlyIsOffline: Bool {
+        userSession.clientProxy.homeserverReachabilityPublisher.value != .reachable
+            || flowParameters.appMediator.networkMonitor.reachabilityPublisher.value != .reachable
+    }
+    
+    /// WITLY SEAM (log-out question): as far as the phone knows.
+    private var witlyIsInOrder: Bool {
+        userSession.clientProxy.secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
     }
     
     /// WITLY SEAM (log-out question): the question can have stood there for long, so this looks at the backup once more, and asks again if it
@@ -851,9 +910,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func witlyLogOut(isWarned: Bool) {
         witlyLogoutRun.start { [weak self] in
             guard let self else { return }
+            await WitlyLogoutCheck.waitWhileBackupChanges(userSession.clientProxy, clock: witlyClock)
+            let isBackupOnServer = isWarned ? nil : await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
             let isUnfinished = await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy)
-            let isInOrder = userSession.clientProxy.secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
-            guard isUnfinished || !isWarned && !isInOrder else {
+            guard isUnfinished || !isWarned && (!witlyIsInOrder || isBackupOnServer != true) else {
                 actionsSubject.send(.logout)
                 return
             }
@@ -868,8 +928,22 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    /// WITLY SEAM (new-code): the page of the only device closes first, as the page with the code can't open while another one is over the app.
+    private func witlyShowCodeAfterPage() {
+        navigationTabCoordinator.setSheetCoordinator(nil)
+        Task { [weak self] in
+            if self?.witlyTabs == nil { // `WitlyTabs.afterAlert` waits by itself.
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            self?.witlyShowRecovery()
+        }
+    }
+    
     /// - Parameter witlyHasOtherDevice: WITLY SEAM (log-out question): then the page doesn't say that this is the only one.
-    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool, witlyHasOtherDevice: Bool = false) {
+    /// - Parameter witlyHasNoBackup: WITLY SEAM (log-out question): then the page says that no backup runs.
+    /// - Parameter witlyHasNoCode: WITLY SEAM (log-out question): as far as the phone knows, while the SDK can't say.
+    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool, witlyHasOtherDevice: Bool = false, witlyHasNoBackup: Bool = false,
+                                             witlyHasNoCode: Bool = false) {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = SecureBackupLogoutFlowCoordinator(parameters: .init(userSession: userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
@@ -877,7 +951,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                               hasOtherVerifiedDevice: hasOtherVerifiedDevice,
                                                                               // WITLY SEAM (log-out question)
                                                                               witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher,
-                                                                              witlyHasOtherDevice: witlyHasOtherDevice))
+                                                                              witlyHasOtherDevice: witlyHasOtherDevice,
+                                                                              witlyHasNoBackup: witlyHasNoBackup,
+                                                                              witlyHasNoCodeOnPhone: witlyHasNoCode))
         
         coordinator.actionsPublisher
             .sink { [weak self] action in
@@ -886,6 +962,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 switch action {
                 case .cancel:
                     navigationTabCoordinator.setSheetCoordinator(nil)
+                case .witlyShowCode: // WITLY SEAM (new-code)
+                    witlyShowCodeAfterPage()
                 case .logout:
                     actionsSubject.send(.logout)
                 }

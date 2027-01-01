@@ -26,6 +26,16 @@ private nonisolated func backup(signedBy keys: [String], version: String = "7", 
     return (200, #"{"version":"\#(version)","count":\#(count),"auth_data":{"public_key":"x","signatures":{"\#(user)":{\#(signatures)}}}}"#)
 }
 
+/// - Parameter devices: With the keys that have signed each.
+private nonisolated func accountKeys(devices: [String: [String]], identitySigners: [String] = []) -> (Int, String) {
+    func signatures(_ signers: [String]) -> String {
+        #""signatures":{"\#(user)":{\#(signers.map { #""ed25519:\#($0)":"x""# }.joined(separator: ","))}}"#
+    }
+    let devices = devices.map { #""\#($0)":{\#(signatures($1))}"# }.joined(separator: ",")
+    let identity = #"{"keys":{"ed25519:mine":"mine"},\#(signatures(identitySigners))}"#
+    return (200, #"{"device_keys":{"\#(user)":{\#(devices)}},"master_keys":{"\#(user)":\#(identity)},"self_signing_keys":{"\#(user)":{"keys":{"ed25519:signing":"signing"}}}}"#)
+}
+
 private nonisolated let mine = backup(signedBy: ["FIRST", "mine"])
 
 /// Every name and key is invented.
@@ -104,6 +114,57 @@ nonisolated struct WitlyOwnKeysTests {
     @Test(arguments: [(0, ""), (200, ""), (200, "{}"), (404, notFound.1), (502, notFound.1), identity("mine")])
     func anUnclearAnswerIsNotAMissingSignature(answer: (Int, String)) async {
         #expect(await !ownKeys(identity: answer, backup: mine).isSignatureMissing(for: session, masterKey: "mine"))
+    }
+    
+    // MARK: Another device to confirm with
+    
+    /// The devices beside this one, with the keys that have signed each.
+    @Test(arguments: [([:], WitlyOwnKeys.OtherDevices.noneConfirmed),
+                      (["SECOND": ["SECOND"]], .noneConfirmed),
+                      (["SECOND": ["SECOND", "older"]], .noneConfirmed),
+                      (["WITLYAIAB12CD34EF": ["WITLYAIAB12CD34EF", "signing"]], .noneConfirmed),
+                      (["SECOND": ["SECOND", "signing"]], .oneConfirmed),
+                      (["SECOND": ["SECOND"], "THIRD": ["THIRD", "signing"]], .oneConfirmed)] as [([String: [String]], WitlyOwnKeys.OtherDevices)])
+    func onlyAnotherDeviceThatTheIdentityHasSignedCounts(others: [String: [String]], outcome: WitlyOwnKeys.OtherDevices) async {
+        let answer = accountKeys(devices: others.merging(["FIRST": ["FIRST"]]) { $1 })
+        #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == outcome)
+    }
+    
+    /// Its own confirmation got lost at the sign-up, but it has the identity's keys.
+    @Test
+    func anotherDeviceThatMadeTheIdentityCounts() async {
+        let devices = ["FIRST": ["FIRST"], "SECOND": ["SECOND"]]
+        for (signers, outcome) in [(["SECOND"], WitlyOwnKeys.OtherDevices.oneConfirmed), (["GONE"], .noneConfirmed), (["mine"], .noneConfirmed)] {
+            let answer = accountKeys(devices: devices, identitySigners: signers)
+            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == outcome)
+        }
+    }
+    
+    /// The SDK may say so only later.
+    @Test
+    func aDeviceThatIsConfirmedItselfNeedsNoOther() async {
+        let answer = accountKeys(devices: ["FIRST": ["FIRST", "signing"]], identitySigners: ["FIRST"])
+        #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == .notNeeded)
+    }
+    
+    /// It may still finish, unless it has lost the identity's keys. Another device is better.
+    @Test
+    func aDeviceThatMadeTheIdentityWithoutBeingConfirmedIsTold() async {
+        let alone = accountKeys(devices: ["FIRST": ["FIRST"], "SECOND": ["SECOND"]], identitySigners: ["FIRST"])
+        #expect(await ownKeys(identity: alone, backup: mine).otherDevices(for: session) == .onlyThisOne)
+        let withAnother = accountKeys(devices: ["FIRST": ["FIRST"], "SECOND": ["SECOND", "signing"]], identitySigners: ["FIRST"])
+        #expect(await ownKeys(identity: withAnother, backup: mine).otherDevices(for: session) == .oneConfirmed)
+    }
+    
+    @Test
+    func whatTheHomeserverDoesNotSayAboutTheDevicesIsNoAnswer() async {
+        for answer in [(0, ""), (200, ""), (200, "{}"), (404, notFound.1), (502, notFound.1)] {
+            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == nil)
+        }
+        // It leaves out what it can't look up.
+        for answer in [(200, #"{"device_keys":{}}"#), (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}}}"#), identity("mine")] {
+            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == .unclear)
+        }
     }
     
     @Test

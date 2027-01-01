@@ -82,6 +82,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
          loginWaitTiming: WitlyLoginWaiter.Timing = .init(),
          diagnostics: WitlyDiagnosticsReporter = .unavailable,
          initialPlatform: WitlyConnectPlatform? = nil,
+         isFirstApp: Bool = false,
          recentConnections: WitlyRecentConnections = .init(),
          leftLogins: WitlyLeftLogins? = nil) {
         self.recentConnections = recentConnections
@@ -110,9 +111,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         self.slackCooldown = slackCooldown
         self.loginWaitTiming = loginWaitTiming
         self.diagnostics = diagnostics
-        super.init(initialViewState: .init(isSlackOffered: isSlackLoginEnabled, bindings: .init()))
+        super.init(initialViewState: .init(isFirstApp: isFirstApp, isSlackOffered: isSlackLoginEnabled, bindings: .init()))
         
-        // Entered for a specific platform (Settings): skip the picker.
+        // Entered for a specific platform: skip the picker.
         if let initialPlatform {
             state.platform = initialPlatform
             if initialPlatform == .slack, !isSlackLoginEnabled {
@@ -139,15 +140,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         clearDiagnostics()
         
         switch viewAction {
-        case .connectWhatsApp:
-            state.platform = .whatsapp
-            prepare()
-        case .connectInstagram:
-            state.platform = .instagram
-            prepare()
-        case .connectSlack:
-            state.platform = .slack
-            prepare()
+        case .choose(let platform):
+            actionsSubject.send(.chose(platform))
         case .retryPrepare:
             prepare()
         case .confirmReady:
@@ -314,7 +308,10 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
+    /// Only what this page offers. The choice of the first app shares the reporter with the page of the app on top of it, and goes out of sight
+    /// when that may already have a report to offer.
     private func clearDiagnostics() {
+        guard state.diagnosticsPrompt != nil else { return }
         state.diagnosticsPrompt = nil
         diagnostics.discard()
     }

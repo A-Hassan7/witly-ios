@@ -130,6 +130,7 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                                                   userIDsPublisher: userIDsSubject.asCurrentValuePublisher(),
                                                   appSettings: appSettings)
         let sessionVerificationManager = SessionVerificationManager()
+        WitlyUnfinishedSetup().removeLeftSignIn(from: keychainController) // WITLY SEAM (onboarding), before the saved sign-ins are read
         let witly = WitlyRootFlow(signOut: WitlySignOut()) // WITLY SEAM (onboarding, sign-out)
         userSessionManager = UserSessionManager(userSessionStore: userSessionStore,
                                                 userIDsSubject: userIDsSubject,

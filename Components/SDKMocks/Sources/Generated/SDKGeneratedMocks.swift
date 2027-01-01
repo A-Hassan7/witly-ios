@@ -7723,6 +7723,53 @@ open class EncryptionSDKMock: MatrixRustSDK.Encryption, @unchecked Sendable {
         }
     }
 
+    //MARK: - restoreMissingBackup
+
+    open var restoreMissingBackupRecoveryKeyThrowableError: Error?
+    private let restoreMissingBackupRecoveryKeyCallsCountLock = NSLock()
+    private var restoreMissingBackupRecoveryKeyUnderlyingCallsCount = 0
+    open var restoreMissingBackupRecoveryKeyCallsCount: Int {
+        get { restoreMissingBackupRecoveryKeyCallsCountLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingCallsCount } }
+        set { restoreMissingBackupRecoveryKeyCallsCountLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingCallsCount = newValue } }
+    }
+    open var restoreMissingBackupRecoveryKeyCalled: Bool {
+        return restoreMissingBackupRecoveryKeyCallsCount > 0
+    }
+    private let restoreMissingBackupRecoveryKeyReceivedRecoveryKeyLock = NSLock()
+    private var restoreMissingBackupRecoveryKeyUnderlyingReceivedRecoveryKey: String?
+    open var restoreMissingBackupRecoveryKeyReceivedRecoveryKey: String? {
+        get { restoreMissingBackupRecoveryKeyReceivedRecoveryKeyLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingReceivedRecoveryKey } }
+        set { restoreMissingBackupRecoveryKeyReceivedRecoveryKeyLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingReceivedRecoveryKey = newValue } }
+    }
+    private let restoreMissingBackupRecoveryKeyReceivedInvocationsLock = NSLock()
+    private var restoreMissingBackupRecoveryKeyUnderlyingReceivedInvocations: [String] = []
+    open var restoreMissingBackupRecoveryKeyReceivedInvocations: [String] {
+        get { restoreMissingBackupRecoveryKeyReceivedInvocationsLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingReceivedInvocations } }
+        set { restoreMissingBackupRecoveryKeyReceivedInvocationsLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let restoreMissingBackupRecoveryKeyReturnValueLock = NSLock()
+    open var restoreMissingBackupRecoveryKeyUnderlyingReturnValue: MissingBackupOutcome!
+    open var restoreMissingBackupRecoveryKeyReturnValue: MissingBackupOutcome! {
+        get { restoreMissingBackupRecoveryKeyReturnValueLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingReturnValue } }
+        set { restoreMissingBackupRecoveryKeyReturnValueLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingReturnValue = newValue } }
+    }
+    open var restoreMissingBackupRecoveryKeyClosure: ((String) async throws -> MissingBackupOutcome)?
+
+    open override func restoreMissingBackup(recoveryKey: String) async throws -> MissingBackupOutcome {
+        if let error = restoreMissingBackupRecoveryKeyThrowableError {
+            throw error
+        }
+        restoreMissingBackupRecoveryKeyCallsCountLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingCallsCount += 1 }
+        restoreMissingBackupRecoveryKeyReceivedRecoveryKey = recoveryKey
+        restoreMissingBackupRecoveryKeyReceivedInvocationsLock.withLock { restoreMissingBackupRecoveryKeyUnderlyingReceivedInvocations.append(recoveryKey) }
+        if let restoreMissingBackupRecoveryKeyClosure = restoreMissingBackupRecoveryKeyClosure {
+            return try await restoreMissingBackupRecoveryKeyClosure(recoveryKey)
+        } else {
+            return restoreMissingBackupRecoveryKeyReturnValue
+        }
+    }
+
     //MARK: - startDehydratedDevices
 
     open var startDehydratedDevicesRecoveryKeySettingsThrowableError: Error?
