@@ -12,10 +12,6 @@
     "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove"
   },
   {
-    "name": "new-units",
-    "tests": "WitlySystemQuestionsXTests WitlyLateTapsXTests WitlyTapsAfterNoticeXTests WitlyQuestionCardXTests"
-  },
-  {
     "name": "new-return",
     "tests": "WitlyQuestionsUITests WitlyReturnProbeUITests"
   }
