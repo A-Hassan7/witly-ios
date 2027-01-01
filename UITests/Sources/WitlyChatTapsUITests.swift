@@ -97,7 +97,7 @@ final class WitlyChatTapsUITests: XCTestCase {
         
         // Holding the text opens the menu of the message as before.
         message.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: Self.toText, dy: 0)).press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Copy"].firstMatch.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(app.buttons[hasNewLook ? "Copy" : "Copy text"].firstMatch.waitForExistence(timeout: 5), line: line)
     }
     
     private func checkBackground(hasNewLook: Bool, line: UInt = #line) {
