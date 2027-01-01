@@ -215,24 +215,59 @@ struct WitlyAskPageTests {
         #expect(abs(changed[2] - usual[0]) < 1)
     }
     
+    @Test("The keyboard stays when the text size changes", arguments: ["", "Who else is coming on Friday?"])
+    func theFieldKeepsTheKeyboard(text: String) async throws {
+        let window = try openPage(text: text)
+        let keyWindow = window.windowScene?.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            keyWindow?.makeKey()
+        }
+        try await change(window, to: .large)
+        let field = try #require(textView(in: window))
+        try #require(field.becomeFirstResponder())
+        try await Task.sleep(for: .milliseconds(500))
+        
+        for size in [UIContentSizeCategory.accessibilityExtraExtraExtraLarge, .large, .extraLarge] {
+            try await change(window, to: size)
+            let current = try #require(textView(in: window))
+            #expect(current.isFirstResponder, "at \(size.rawValue)")
+            #expect(current.text == text)
+            if !text.isEmpty {
+                #expect(current === field, "A new field breaks off a word that is still being composed")
+            }
+        }
+    }
+    
     /// How high the field of an open page is at one text size after the other.
     private func fieldHeights(_ sizes: [UIContentSizeCategory], text: String) async throws -> [CGFloat] {
-        let assistant = makeAssistant(SwitchableAskService())
-        assistant.conversation(for: .inbox).text = text
-        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
-        window.rootViewController = UIHostingController(rootView: NavigationStack { page(assistant) })
+        let window = try openPage(text: text)
         window.isHidden = false
         defer { window.isHidden = true }
         
         var heights = [CGFloat]()
         for size in sizes {
-            window.traitOverrides.preferredContentSizeCategory = size
-            window.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(500))
+            try await change(window, to: size)
             try heights.append(#require(textView(in: window)).bounds.height)
         }
         return heights
+    }
+    
+    private func openPage(text: String) throws -> UIWindow {
+        let assistant = makeAssistant(SwitchableAskService())
+        assistant.conversation(for: .inbox).text = text
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.rootViewController = UIHostingController(rootView: NavigationStack { page(assistant) })
+        return window
+    }
+    
+    private func change(_ window: UIWindow, to size: UIContentSizeCategory) async throws {
+        window.traitOverrides.preferredContentSizeCategory = size
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
     }
     
     /// SwiftUI's field is one of these when it can have more than one line.

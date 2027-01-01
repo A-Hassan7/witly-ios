@@ -650,6 +650,10 @@ struct WitlyAskPage: View {
 private struct WitlyAskField: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// A new number makes a new field.
+    @State private var emptyFieldNumber = 0
+    /// Another number of lines makes SwiftUI measure the field again.
+    @State private var hasSpareLine = false
     
     @Binding var text: String
     let placeholder: String
@@ -708,7 +712,7 @@ private struct WitlyAskField: View {
                         TextField("", text: $text, axis: .vertical)
                             .foregroundStyle(WitlyTokens.ink)
                             .tint(accent.text)
-                            .lineLimit(1...5)
+                            .lineLimit(1...(hasSpareLine ? 6 : 5))
                             .focused(isFocused)
                             // On a keyboard with that key.
                             .onKeyPress(.escape) {
@@ -717,8 +721,7 @@ private struct WitlyAskField: View {
                             }
                             .accessibilityLabel(placeholder)
                     }
-                    // A new field for a new text size: the old one stayed as high as it was with larger text.
-                    .id(dynamicTypeSize)
+                    .id(emptyFieldNumber)
                     .contentShape(Rectangle())
                     // Also on the second line of the placeholder.
                     .onTapGesture { isFocused.wrappedValue = true }
@@ -730,12 +733,7 @@ private struct WitlyAskField: View {
             .padding(.leading, 15)
             .padding(.trailing, 13)
             .frame(minHeight: WitlyTokens.tapSize)
-            .onChange(of: dynamicTypeSize) {
-                // The keyboard goes with the old field. Off first, as setting it to what it still is may change nothing.
-                guard isFocused.wrappedValue else { return }
-                isFocused.wrappedValue = false
-                Task { isFocused.wrappedValue = true }
-            }
+            .onChange(of: dynamicTypeSize) { measureAgain() }
             .background(WitlyTokens.field, in: field)
             .witlyFieldMark(isInUse: isFocused.wrappedValue, in: field)
             // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,
@@ -754,6 +752,22 @@ private struct WitlyAskField: View {
             .accessibilityLabel(UntranslatedL10n.screenWitlyAskSendQuestion)
         }
         .padding(.horizontal, onAdd == nil ? WitlyTokens.Space.screenEdge : 9)
+    }
+    
+    /// By itself the field stays as high as it was with larger text, until the next letter.
+    private func measureAgain() {
+        if !text.isEmpty {
+            // The same field, as a new one would break off a word that is still being composed, such as in Japanese.
+            Task { hasSpareLine.toggle() }
+            return
+        }
+        // Read before the old field goes, as the keyboard goes with it.
+        let hadKeyboard = isFocused.wrappedValue
+        emptyFieldNumber += 1
+        guard hadKeyboard else { return }
+        // Off first, as setting it to what it still is may change nothing.
+        isFocused.wrappedValue = false
+        Task { isFocused.wrappedValue = true }
     }
     
     /// A pill while it has one line.
