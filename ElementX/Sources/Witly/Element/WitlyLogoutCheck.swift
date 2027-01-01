@@ -33,10 +33,28 @@ final class WitlyLogoutCheck {
         return !letGo.isBackupUncertain(userID: clientProxy.userID, deviceID: clientProxy.deviceID ?? "")
     }
     
+    /// The state of the recovery. Without a connection the SDK can't say, and after a start without one it may not look again for long. Then
+    /// what the last sync left on the phone counts, if it says that there is no code.
+    static func recoveryState(_ clientProxy: ClientProxyProtocol?) async -> SecureBackupRecoveryState {
+        guard let backup = clientProxy?.secureBackupController else { return .unknown }
+        guard backup.recoveryState.value == .unknown, await backup.witlyHasCodeOnPhone() == false else { return backup.recoveryState.value }
+        // It can have become known meanwhile.
+        return backup.recoveryState.value == .unknown ? .disabled : backup.recoveryState.value
+    }
+    
+    /// Whether the backup runs but hasn't got everything yet, also when that isn't clear in time. Only the page of the only device logs out then,
+    /// as it waits for the backup, or says that it isn't finished. `false` without a recovery code or a working backup: there the question says
+    /// that the messages are lost, and nothing can be waited for.
+    static func isBackupUnfinished(_ clientProxy: ClientProxyProtocol?, timeout: Duration = .seconds(1)) async -> Bool {
+        guard isBackupWorking(clientProxy), await recoveryState(clientProxy) != .disabled, await !isBackedUp(clientProxy, timeout: timeout) else { return false }
+        return isBackupWorking(clientProxy) // Asked again, as the last upload can show that the backup is gone.
+    }
+    
     /// What a user loses who logs out without a working recovery. "This is your only device" is only said when that is known.
-    static func message(_ clientProxy: ClientProxyProtocol?, isOnlyDevice: Bool) -> String {
+    /// - Parameter recoveryState: From `recoveryState(_:)`. Without it the SDK's own counts.
+    static func message(_ clientProxy: ClientProxyProtocol?, isOnlyDevice: Bool, recoveryState: SecureBackupRecoveryState? = nil) -> String {
         let isGuess = clientProxy.map { WitlyOwnDevices.isGuess(userID: $0.userID, deviceID: $0.deviceID ?? "") } ?? true
-        return if clientProxy?.secureBackupController.recoveryState.value == .disabled {
+        return if (recoveryState ?? clientProxy?.secureBackupController.recoveryState.value) == .disabled {
             UntranslatedL10n.screenWitlyLogOutNoCode
         } else if isOnlyDevice, !isGuess {
             L10n.screenSignoutKeyBackupDisabledSubtitle
@@ -47,7 +65,6 @@ final class WitlyLogoutCheck {
     
     /// `false` while that isn't known, such as offline.
     private func isOnlyDevice() async -> Bool {
-        guard clientProxy?.secureBackupController.recoveryState.value != .disabled else { return false } // Its message doesn't depend on it.
         let check = ExpiringTaskRunner { @MainActor [weak self] in
             await self?.clientProxy?.isOnlyDeviceLeft()
         }
@@ -56,11 +73,11 @@ final class WitlyLogoutCheck {
     }
     
     /// Whether the keys of the newest messages are on the server. With none left to send that is known at once, also offline.
-    private func isBackedUp() async -> Bool {
-        let wait = ExpiringTaskRunner { @MainActor [weak self] in
-            await self?.clientProxy?.secureBackupController.waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
+    private static func isBackedUp(_ clientProxy: ClientProxyProtocol?, timeout: Duration) async -> Bool {
+        let wait = ExpiringTaskRunner { @MainActor [weak clientProxy] in
+            await clientProxy?.secureBackupController.waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
         }
-        guard case .success? = try? await wait.run(timeout: backupTimeout) else { return false }
+        guard case .success? = try? await wait.run(timeout: timeout) else { return false }
         return true
     }
     
@@ -75,16 +92,19 @@ final class WitlyLogoutCheck {
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.
     /// It has no Settings button, as Settings can't be opened from there.
     func warning<ID: Hashable>(id: ID, isAfterAlert: Bool = true, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
-        let isUploaded = losesMessages ? false : await isBackedUp()
+        let isUnfinished = await Self.isBackupUnfinished(clientProxy, timeout: backupTimeout)
         let unsent = await Self.unsentMessages(clientProxy)
         let title, message: String
-        if losesMessages { // Asked again, as the last upload can show that the backup is gone.
-            title = L10n.screenSignoutRecoveryDisabledTitle
-            message = await Self.message(clientProxy, isOnlyDevice: isOnlyDevice())
-        } else if !isUploaded {
+        if isUnfinished { // Also while nobody knows about the recovery, as the other warning says that a code brings the chats back.
             let isOffline = clientProxy?.homeserverReachabilityPublisher.value != .reachable
             title = isOffline ? L10n.screenSignoutKeyBackupOfflineTitle : L10n.screenSignoutKeyBackupOngoingTitle
             message = isOffline ? L10n.screenSignoutKeyBackupOfflineSubtitle : L10n.screenSignoutKeyBackupOngoingSubtitle
+        } else if losesMessages {
+            title = L10n.screenSignoutRecoveryDisabledTitle
+            let recoveryState = await Self.recoveryState(clientProxy)
+            // Without a code the message doesn't depend on the other devices.
+            let isOnlyDevice = recoveryState == .disabled ? false : await isOnlyDevice()
+            message = Self.message(clientProxy, isOnlyDevice: isOnlyDevice, recoveryState: recoveryState)
         } else if unsent == nil {
             return nil
         } else {

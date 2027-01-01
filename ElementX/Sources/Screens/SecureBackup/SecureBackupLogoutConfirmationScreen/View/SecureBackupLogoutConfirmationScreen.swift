@@ -131,15 +131,19 @@ struct SecureBackupLogoutConfirmationScreen: View {
                     context.send(viewAction: .logout)
                 }
                 
-                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { // WITLY SEAM (slow scroll)
-                    context.send(viewAction: .checkRecoveryKey)
+                if context.viewState.witlyOffersCodeCheck {
+                    WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { // WITLY SEAM (slow scroll)
+                        context.send(viewAction: .checkRecoveryKey)
+                    }
+                    .buttonStyle(.compound(.secondary))
                 }
-                .buttonStyle(.compound(.secondary))
                 
-                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { // WITLY SEAM (slow scroll)
-                    context.send(viewAction: .generateRecoveryKey)
+                if context.viewState.witlyOffersNewCode {
+                    WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { // WITLY SEAM (slow scroll)
+                        context.send(viewAction: .generateRecoveryKey)
+                    }
+                    .buttonStyle(.compound(.tertiary))
                 }
-                .buttonStyle(.compound(.tertiary))
             case .noRecovery:
                 // WITLY SEAM (log-out question)
                 WitlySteadyButton { // WITLY SEAM (slow scroll)
@@ -165,6 +169,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 WitlyLogOutOfflineButtons(context: context) // WITLY SEAM (log-out question)
             }
         }
+        .modifier(WitlyLogOutQuestionRest(context: context)) // WITLY SEAM (log-out question)
         .disabled(context.viewState.witlyIsCheckingBackup) // WITLY SEAM (log-out question)
         .readHeight($buttonsHeight)
     }
