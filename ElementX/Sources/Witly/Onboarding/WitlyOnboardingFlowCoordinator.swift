@@ -26,6 +26,8 @@ struct WitlyOnboardingFlowCoordinatorParameters {
     var unfinishedSetup = WitlyUnfinishedSetup()
     /// How long the set-up may take before the user can leave it.
     var usualSetupTime = Duration.seconds(120)
+    /// How long the early answer about the connected apps counts. After that, another phone may have connected one.
+    var appsAnswerLifetime = Duration.seconds(30)
     /// In the place of the servers and the Matrix SDK, for tests.
     var setupSteps: WitlyOnboardingSetupSteps?
 }
@@ -61,6 +63,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// is only shown once it's ready, so the bridge can share its history keys with this device.
     private var sessionGate: WitlyOnboardingSessionGate?
     private var setupStartedAt: ContinuousClock.Instant?
+    /// Whether an app is connected, asked while the session is still being opened.
+    private var earlyAppsQuestion: (askedAt: ContinuousClock.Instant, task: Task<Bool?, Never>)?
     /// The page of that wait, "Setting up", while it shows. Taken away before this flow itself closes it, so that anything else is Back.
     private var setupPage: WitlyOnboardingAccountSetupCoordinator?
     /// Cleans up after a set-up that was left. The next one waits for it.
@@ -168,7 +172,10 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// Only once the session is ready, and for as long as it takes: without an answer nobody is sent to "Connect", as they
     /// might connect an app a second time.
     private func finishSetup(of gate: WitlyOnboardingSessionGate) async {
-        var isConnected = await hasConnectedBridge()
+        var isConnected = await earlyAppsAnswer()
+        if isConnected == nil, sessionGate === gate {
+            isConnected = await hasConnectedBridge()
+        }
         while isConnected == nil, sessionGate === gate {
             guard await witlySession.isAuthenticated else {
                 await leaveSetupIfSignedOut()
@@ -194,6 +201,19 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             navigationStackCoordinator.pop()
             presentConnect()
         }
+    }
+    
+    /// As soon as the server runs, so that nobody waits for the answer once the session is ready.
+    private func askEarlyAboutApps() {
+        guard !Task.isCancelled else { return }
+        earlyAppsQuestion?.task.cancel()
+        earlyAppsQuestion = (.now, Task { [weak self] in await self?.hasConnectedBridge() })
+    }
+    
+    /// `nil` without an answer, or if it is too old.
+    private func earlyAppsAnswer() async -> Bool? {
+        guard let question = earlyAppsQuestion.take(), ContinuousClock.now - question.askedAt < parameters.appsAnswerLifetime else { return nil }
+        return await question.task.value
     }
     
     /// True only when the bridge has actually completed a login before (`login_status == CONNECTED`), and `nil` without an
@@ -361,14 +381,16 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         }, readiness: steps?.readiness ?? { clientProxy in
             await WitlyEncryptionReadiness().prepare(clientProxy: clientProxy)
         })
-        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning, endingTask, unfinishedSetup = parameters.unfinishedSetup] in
+        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning, endingTask, unfinishedSetup = parameters.unfinishedSetup, weak self] in
             await endingTask?.value
             let credentials: WitlyInstallationMatrixCredentials
             if let steps {
+                self?.askEarlyAboutApps()
                 credentials = try await steps.provision()
             } else {
                 guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
                 try await provisioning.waitForHomeserverReady()
+                self?.askEarlyAboutApps()
                 credentials = try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
             }
             // What is saved from here on is a new sign-in, which the next start of the app must not take for the old one.
@@ -397,6 +419,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         guard let gate = sessionGate else { return }
         sessionGate = nil
         gate.cancel()
+        earlyAppsQuestion.take()?.task.cancel()
         // The app can be closed during the wait. Its next start then removes the sign-in.
         let unfinishedSetup = parameters.unfinishedSetup
         let leftUserID = gate.holdsKeys ? gate.userID : nil
