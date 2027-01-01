@@ -381,9 +381,10 @@ struct WitlyMessageMenuTests {
         // A fade that comes, or doesn't go, is there by then.
         try await Task.sleep(for: .milliseconds(700))
         
-        let end = insets.top + 300
-        let difference = contrast(in: window, rows: (end - 30)..<(end - 1))
         let fades = contentHeight > 300 && !isAtEnd
+        // A fade goes down to the edge of the screen.
+        let end = insets.top + 300 + (fades ? insets.bottom : 0)
+        let difference = contrast(in: window, rows: (end - 30)..<(end - 1))
         #expect(fades ? difference > 100 : difference < 5)
     }
     
