@@ -19,6 +19,8 @@ import UIKit.UIGestureRecognizerSubclass
         var hasMaking = false
         /// The line that WhatsApp waits for the phone.
         var isWaitingForPhone = false
+        /// The line that chats are being brought in, in the same place. Never both.
+        var isImporting = false
     }
     
     private(set) var content = Content()

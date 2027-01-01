@@ -31,6 +31,8 @@ extension WitlyMadeUp {
         case none, always
         /// Until `laterDelay` is over.
         case atFirst
+        /// Never: chats are being brought in until `laterDelay` is over.
+        case importing
     }
     
     /// - Parameters:
@@ -48,6 +50,8 @@ extension WitlyMadeUp {
         return WitlyPhoneWait(trouble: trouble.eraseToAnyPublisher(), interval: .seconds(1)) {
             switch wait {
             case .none: nil
+            case .importing where Date.now > later: #"{"state": "complete", "phone_progress": 100}"#
+            case .importing: #"{"state": "importing", "phone_progress": 45}"#
             case .atFirst where Date.now > later: #"{"state": "importing", "phone_progress": 45}"#
             case .always, .atFirst: #"{"state": "importing", "waiting_for_phone": true, "phone_progress": 40}"#
             }

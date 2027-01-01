@@ -23,17 +23,37 @@ final class WitlyPhoneWaitUITests: XCTestCase {
         checkLine(isDark: false, textSize: "AccessibilityXXXL")
     }
     
-    /// The chats move back up.
-    func testTheLineGoesOnceThePhoneGoesOn() {
+    /// Then it says in the same place that chats are being brought in.
+    func testTheLineChangesOnceThePhoneGoesOn() {
         let app = open("inbox_waiting_for_phone_goes", later: 8)
         let line = line(in: app)
         XCTAssertTrue(line.waitForExistence(timeout: 20))
-        let unread = app.buttons["Unread"].firstMatch
-        let place = unread.frame.minY
+        let place = line.frame.minY
         XCTAssertTrue(line.waitForNonExistence(timeout: 20))
+        let importing = app.staticTexts["witly-inbox-importing"].firstMatch
+        XCTAssertTrue(importing.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Phone-Gone")
-        XCTAssertLessThan(unread.frame.minY, place - 10)
+        XCTAssertEqual(importing.frame.minY, place, accuracy: 1)
+    }
+    
+    /// Once all are there the chats move back up.
+    func testTheLineAboutTheImportGoesAtItsEnd() {
+        for isDark in [false, true] {
+            let app = open("inbox_importing", isDark: isDark, later: 12)
+            let line = app.staticTexts["witly-inbox-importing"].firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Importing-\(isDark ? "Dark" : "Light")")
+            XCTAssertEqual(line.label, "Bringing in your chats…")
+            XCTAssertEqual(line.frame.midX, app.frame.midX, accuracy: 2)
+            let unread = app.buttons["Unread"].firstMatch
+            let place = unread.frame.minY
+            XCTAssertLessThanOrEqual(line.frame.maxY, place + 0.5)
+            XCTAssertTrue(line.waitForNonExistence(timeout: 25))
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertLessThan(unread.frame.minY, place - 10)
+        }
     }
     
     func testNoSignalGoesFirst() {
