@@ -46,9 +46,9 @@ struct WitlySteadyButton<Label: View>: View {
     var body: some View {
         if let finger {
             Button(role: role, action: finger.pressing(after: rest, action)) { label }
-                // VoiceOver and others need no finger, so what the last one did doesn't matter to them.
+                // VoiceOver and others need no finger, so what the last one did doesn't matter to them. A rest does.
                 .accessibilityAction(.default) {
-                    if isEnabled {
+                    if isEnabled, rest?.takesPress() != false {
                         action()
                     }
                 }

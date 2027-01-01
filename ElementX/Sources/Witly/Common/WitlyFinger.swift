@@ -25,8 +25,9 @@ final class WitlyFinger {
     private var hasHeld = false
     private var isBeside = false
     private var liftedAt: ContinuousClock.Instant?
-    /// When it went down, or the last one did.
-    private(set) var touchedAt: ContinuousClock.Instant?
+    /// When the finger went down that a press would come from now: the last one that lifted or went down. Another one can rest on the screen
+    /// all the while.
+    fileprivate(set) var touchedAt: ContinuousClock.Instant?
     private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
     private var touchedArea: WitlyHoldArea.AreaView?
     /// The menu that opened under the finger.
@@ -128,11 +129,15 @@ final class WitlyFinger {
     fileprivate func touched(_ touch: UITouch, isBeside: Bool) {
         onTouch?()
         let point = touch.location(in: nil)
-        // The app can hear of it late, while it is busy drawing.
-        let delay = max(0, ProcessInfo.processInfo.systemUptime - touch.timestamp)
-        touched(at: point.y, x: point.x, isBeside: isBeside, time: ContinuousClock.now - .seconds(delay))
+        touched(at: point.y, x: point.x, isBeside: isBeside, time: Self.start(of: touch))
         touchedArea = areas.allObjects.first { $0.contains(touch) }
         touchedArea?.touched(by: self)
+    }
+    
+    /// The app can hear of it late, while it is busy drawing.
+    fileprivate static func start(of touch: UITouch) -> ContinuousClock.Instant {
+        let delay = max(0, ProcessInfo.processInfo.systemUptime - touch.timestamp)
+        return ContinuousClock.now - .seconds(delay)
     }
     
     private func isRecent(at now: ContinuousClock.Instant) -> Bool {
@@ -142,12 +147,14 @@ final class WitlyFinger {
 
 /// Buttons that come up where another one was take no tap for a second, as it may have been meant for that one. They look as always.
 /// It is for what can't be taken back, such as Send. Set it as `witlyTapRest` on these buttons, which have to be a `WitlySteadyButton` inside
-/// `witlySteadyButtons()`. VoiceOver, a keyboard and others that need no finger press at once.
+/// `witlySteadyButtons()`. Each press that isn't taken starts the second again, or the last of many quick taps would count. VoiceOver finds and
+/// reads the buttons as always, but waits as well: its focus can go from the old button to the new one by itself. A keyboard presses at once.
 final class WitlyTapRest {
     nonisolated static let time: Duration = .seconds(1)
     
     private var isWaiting = false
     private var end: ContinuousClock.Instant?
+    private var time = WitlyTapRest.time
     
     /// The buttons have changed. They take nothing until `shown`.
     func began() {
@@ -158,6 +165,7 @@ final class WitlyTapRest {
     func shown(for time: Duration = WitlyTapRest.time, at now: ContinuousClock.Instant = .now) {
         guard isWaiting else { return }
         isWaiting = false
+        self.time = time
         end = now + time
     }
     
@@ -167,9 +175,17 @@ final class WitlyTapRest {
         return end.map { start >= $0 } ?? true
     }
     
+    /// Asked once for each press. If it isn't taken the second starts again, from when the press began: so a finger that was held for long
+    /// doesn't add to it, and after a pause of a second the next press always counts.
+    func takesPress(begunAt start: ContinuousClock.Instant = .now) -> Bool {
+        guard !takesTap(begunAt: start) else { return true }
+        end = end.map { max($0, start + time) }
+        return false
+    }
+    
     func takesPress(of finger: WitlyFinger, at now: ContinuousClock.Instant = .now) -> Bool {
         guard finger.isDownOrJustLifted(at: now), let start = finger.touchedAt else { return true }
-        return takesTap(begunAt: start)
+        return takesPress(begunAt: start)
     }
 }
 
@@ -219,8 +235,15 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         
         /// The first one. Others don't count while it is down.
         private var touch: UITouch?
+        /// When each one that is down went down, for `WitlyFinger.touchedAt`.
+        private var starts: [ObjectIdentifier: ContinuousClock.Instant] = [:]
         
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            for touch in touches {
+                let start = WitlyFinger.start(of: touch)
+                starts[ObjectIdentifier(touch)] = start
+                finger?.touchedAt = start
+            }
             guard touch == nil, let first = touches.first else { return }
             touch = first
             finger?.touched(first, isBeside: page.map { !$0.bounds.contains(first.location(in: $0)) } ?? false)
@@ -242,6 +265,7 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         
         override func reset() {
             super.reset()
+            starts = [:]
             lift(isCancelled: true)
         }
         
@@ -255,6 +279,11 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         }
         
         private func end(_ touches: Set<UITouch>, isCancelled: Bool) {
+            for touch in touches {
+                if let start = starts.removeValue(forKey: ObjectIdentifier(touch)) {
+                    finger?.touchedAt = start
+                }
+            }
             guard let touch, touches.contains(touch) else { return }
             lift(isCancelled: isCancelled)
             // It never recognizes anything.

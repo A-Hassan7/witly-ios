@@ -931,6 +931,12 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertFalse(send.waitForNonExistence(timeout: 3), "The tap has sent it.")
         XCTAssertTrue(send.isEnabled, "It looks as always.")
         attach(app, "Send-Rests-\(name)")
+        Thread.sleep(forTimeInterval: 2)
+        send.tap()
+        // More than twelve seconds after it came up, and less than twelve after the last tap.
+        Thread.sleep(forTimeInterval: 7)
+        send.tap()
+        XCTAssertFalse(send.waitForNonExistence(timeout: 3), "Somebody who keeps tapping has sent it.")
         Thread.sleep(forTimeInterval: 12)
         send.tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
