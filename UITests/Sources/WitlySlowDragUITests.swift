@@ -30,6 +30,8 @@ final class WitlySlowDragUITests: XCTestCase {
         var size = Size.usual
         var distances: [CGFloat] = [40, -40]
         var isSideways = false
+        /// Scrolled to its end first. A button that is half under the fade can be found, but takes no tap.
+        var isAtItsEnd = false
     }
     
     // MARK: - Requests and invitations
@@ -516,7 +518,7 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private static let turningOff = Sheet(screen: "knowsTurnOff", title: "Turn Witly off in this chat?", size: .accessibility)
+    private static let turningOff = Sheet(screen: "knowsTurnOff", title: "Turn Witly off in this chat?", size: .accessibility, isAtItsEnd: true)
     private static let newCode = Sheet(screen: "newRecoveryCode", title: "Save your recovery code somewhere safe", size: .largest)
     private static let today = ["WITLY_REDESIGN": "0"]
     private static let panel = Sheet(screen: "today-panel", title: "Suggestions for", environment: today)
@@ -656,6 +658,12 @@ final class WitlySlowDragUITests: XCTestCase {
         XCTAssertTrue(line(of: sheet, in: app).waitForExistence(timeout: 20), "\(sheet.screen) didn't open")
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
+        if sheet.isAtItsEnd {
+            for _ in 0..<2 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
         return app
     }
     

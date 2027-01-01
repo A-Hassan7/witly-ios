@@ -370,3 +370,65 @@ struct WitlyFingerTests {
         }
     }
 }
+
+// MARK: - A fade
+
+extension WitlyFingerTests {
+    @Test("The outer half of a fade hides what is there")
+    func whatAFadeHides() {
+        let faded = WitlyFadedEdges(bottom: 30)
+        #expect(!faded.hides(0, height: 840))
+        #expect(!faded.hides(824, height: 840), "It can be seen clearly enough")
+        #expect(faded.hides(826, height: 840))
+        #expect(faded.hides(850, height: 840))
+        
+        // Scrolled to its end.
+        #expect(!WitlyFadedEdges(bottom: 0).hides(839, height: 840))
+        #expect(WitlyFadedEdges(bottom: 0).hides(862, height: 840))
+        // Where only the upper edge fades, nothing is cut off below.
+        let top = WitlyFadedEdges(top: 16)
+        #expect(top.hides(7, height: 840))
+        #expect(!top.hides(9, height: 840))
+        #expect(!top.hides(-5, height: 840))
+        #expect(!top.hides(862, height: 840))
+    }
+    
+    @Test("A finger that goes down on what a fade hides presses and holds nothing, and the next one does")
+    func touchingAFade() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
+        let sheetAbove = UIView(frame: page.frame)
+        let scrollView = UIView(frame: .init(x: 0, y: 100, width: 300, height: 600))
+        page.addSubview(scrollView)
+        window.addSubview(page)
+        window.addSubview(sheetAbove)
+        let place = WitlyFadePlace()
+        place.view = scrollView
+        place.edges = .init(bottom: 40)
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        recognizer.fades = [place]
+        
+        var presses = 0
+        let press = finger.pressing { presses += 1 }
+        func tap(y: CGFloat, on view: UIView) {
+            let touch = Touch(x: 50, y: y, view: view)
+            recognizer.touchesBegan([touch], with: .init())
+            recognizer.touchesEnded([touch], with: .init())
+            press()
+        }
+        tap(y: 690, on: page)
+        tap(y: 730, on: page)
+        #expect(presses == 0)
+        tap(y: 670, on: page)
+        #expect(presses == 1)
+        tap(y: 690, on: sheetAbove)
+        #expect(presses == 2, "A sheet over the page has no fade")
+        
+        let resting = Touch(x: 50, y: 690, view: page)
+        recognizer.touchesBegan([resting], with: .init())
+        #expect(!finger.holds())
+        recognizer.touchesEnded([resting], with: .init())
+    }
+}
