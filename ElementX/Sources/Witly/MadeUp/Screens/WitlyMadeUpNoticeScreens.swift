@@ -73,6 +73,20 @@ final class WitlyMadeUpDeletionTapScreen: WitlyMadeUpScreen {
     }
 }
 
+/// A chat with a notice above its message field that stays. "Undo" takes it away.
+final class WitlyMadeUpNoticeAboveFieldScreen: WitlyMadeUpScreen {
+    private let chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0])
+    
+    override class var name: String {
+        "chat-notice-above-field"
+    }
+    
+    override var view: AnyView {
+        AnyView(chat.screen
+            .overlay { WitlyUndoIndicatorView(indicator: .init(text: UntranslatedL10n.screenWitlyInboxMuted) { }) })
+    }
+}
+
 private struct WitlyMadeUpNoticesView: View {
     @State private var chat: WitlyMadeUpOpenChat
     private let tappedItemID: TimelineItemIdentifier?

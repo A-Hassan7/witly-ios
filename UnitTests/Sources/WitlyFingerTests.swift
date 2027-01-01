@@ -965,6 +965,51 @@ extension WitlyFingerTests {
         }
     }
     
+    @Test("Below a navigation bar a scrolled page fades out, and nothing of it shows behind the bar")
+    func fadeBelowTheBar() async throws {
+        let counter = Counter()
+        let page = NavigationStack {
+            ScrollView {
+                Color.black
+                    .frame(height: 2000)
+                    .background { Probe(counter: counter) }
+            }
+            .witlyDialogFades(true)
+            .background(.white)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+        }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(rootView: page)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        
+        let place = try #require(counter.place)
+        let view = try #require(place.view)
+        #expect(place.edges.top == 0, "Not before it is scrolled")
+        let scrollView = try #require(Self.scrollView(in: window))
+        scrollView.setContentOffset(.init(x: 0, y: 500), animated: false)
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(place.edges.top == 40)
+        let bar = Int(view.convert(CGPoint.zero, to: nil).y)
+        try #require(bar > 40)
+        let rows = try Self.darkness(of: window)
+        for row in (bar - 40)..<(bar - 1) {
+            #expect(rows[row] < 0.05, "\(bar - row) above the lower edge of the bar")
+        }
+        #expect(abs(rows[bar + 20] - 0.5) < 0.1)
+        #expect(rows[bar + 50] > 0.95)
+    }
+    
+    private static func scrollView(in view: UIView) -> UIScrollView? {
+        (view as? UIScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+    
     /// Of each row of points, in its middle: 1 for black and 0 for white.
     private static func darkness(of window: UIWindow) throws -> [CGFloat] {
         let format = UIGraphicsImageRendererFormat()

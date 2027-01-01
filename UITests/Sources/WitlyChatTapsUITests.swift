@@ -49,6 +49,34 @@ final class WitlyChatTapsUITests: XCTestCase {
         checkText(hasNewLook: false)
     }
     
+    /// Right above it, with the keyboard open and on its side too.
+    func testANoticeStandsAboveTheMessageField() {
+        for hasNewLook in [true, false] {
+            let app = open("chat-notice-above-field", hasNewLook: hasNewLook)
+            defer { XCUIDevice.shared.orientation = .portrait }
+            let name = hasNewLook ? "New" : "Today"
+            let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+            XCTAssertTrue(app.buttons["witly-undo"].firstMatch.waitForExistence(timeout: 20))
+            checkNotice(above: field, in: app, "Notice-\(name)")
+            
+            field.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            checkNotice(above: field, in: app, "Notice-\(name)-Keyboard")
+            XCUIDevice.shared.orientation = .landscapeLeft
+            checkNotice(above: field, in: app, "Notice-\(name)-Side-Keyboard")
+            XCUIDevice.shared.orientation = .portrait
+        }
+    }
+    
+    /// 12 above the message field, which has some space of its own around its text. The notice has 4 points around "Undo".
+    private func checkNotice(above field: XCUIElement, in app: XCUIApplication, _ name: String) {
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, name)
+        let gap = field.frame.minY - app.buttons["witly-undo"].firstMatch.frame.maxY - 4
+        XCTAssertGreaterThanOrEqual(gap, 11, name)
+        XCTAssertLessThanOrEqual(gap, 40, name)
+    }
+    
     func testCopyingAMessageSaysSo() {
         let app = open("chat-short")
         let message = text(Self.theirs, in: app)
