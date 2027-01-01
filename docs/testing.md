@@ -107,6 +107,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `cgfloat-expect` | A `Double` compared with a `CGFloat` in `#expect` | 226 |
 | `test-imports` | A test without the import of the mocks, Combine or Foundation | 168, 189, 199, 203 |
 | `test-arguments-actor` | Test arguments that belong to the main actor | 211, 228 |
+| `private-type` | A private type that something outside of it has to see: the parameter of a function or test that isn't private, or an `@Observable` class inside another type | 336, 356 |
 | `name-twice` | A new type with the name of another one in the same target, also one that the base has got meanwhile | 167, 237 |
 | `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()` | 250, 253, 255 |
 | `takes-pulls` | In a sheet, something that stays in place beside what scrolls, without `.witlyTakesPulls()`. **Only warns:** the text doesn't show whether the sheet gets its full height, and on a small iPhone `WitlySheetPull` holds such a pull back too | 255, 275 |
