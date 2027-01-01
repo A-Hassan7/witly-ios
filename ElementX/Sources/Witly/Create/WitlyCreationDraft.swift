@@ -103,9 +103,10 @@ final class WitlyCreationDraft: Identifiable {
         self.seconds = seconds
     }
     
-    convenience init(request: WitlyCreationRequest, scope: WitlyAskScope, photos: [WitlyCreationPhoto] = [], requestID: String? = nil) {
+    convenience init(request: WitlyCreationRequest, scope: WitlyAskScope, photos: [WitlyCreationPhoto] = [], missingPhotos: MissingPhotos? = nil,
+                     requestID: String? = nil) {
         self.init(scope: scope, kind: request.kind, prompt: request.prompt, photos: photos,
-                  aspectRatio: request.aspectRatio, seconds: request.seconds, requestID: requestID)
+                  aspectRatio: request.aspectRatio, seconds: request.seconds, missingPhotos: missingPhotos, requestID: requestID)
     }
     
     convenience init(idea: WitlyIdea, scope: WitlyAskScope) {

@@ -161,6 +161,8 @@ final class WitlyDubUITests: XCTestCase {
             XCTAssertTrue(title.waitForExistence(timeout: 10), kind)
             XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
             attach(app, "dubMake-Sheet-\(kind)")
+            // It takes no tap for 0.7 seconds once it opens.
+            Thread.sleep(forTimeInterval: 0.8)
             app.buttons["witly-make-close"].tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 5), kind)
         }
@@ -187,6 +189,7 @@ final class WitlyDubUITests: XCTestCase {
                 XCTAssertEqual(words.hasPrefix("Jonah taking the stage."), kind != "video", "\(kind): \(words)")
                 XCTAssertEqual(words.hasPrefix("The spotlight swings"), kind == "video", "\(kind): \(words)")
                 attach(app, "dubMakeIdeas-\(kind)-\(isDark ? "Dark" : "Light")")
+                Thread.sleep(forTimeInterval: 0.8)
                 app.buttons["witly-make-close"].tap()
                 XCTAssertTrue(meme.waitForNonExistence(timeout: 5), kind)
             }
@@ -568,6 +571,8 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(element("witly-make-looking", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["On my way"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Not today"].firstMatch.exists)
+        // It takes no tap for 0.7 seconds once it opens.
+        Thread.sleep(forTimeInterval: 0.8)
     }
     
     /// Nothing in the row or on the card leaves the screen, and it all stands above the message field.

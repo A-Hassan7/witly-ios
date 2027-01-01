@@ -21,6 +21,9 @@ struct SecureBackupLogoutFlowCoordinatorParameters {
     let navigationStackCoordinator: NavigationStackCoordinator
     /// Whether the user has another verified device, to decide if they need to be warned about anything.
     let hasOtherVerifiedDevice: Bool
+    // WITLY SEAM (log-out question)
+    let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
+    var witlyHasOtherDevice = false
 }
 
 /// Confirms the user wants to log out, warning them about anything they could lose and letting them check or create a recovery key first.
@@ -29,6 +32,9 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let hasOtherVerifiedDevice: Bool
+    // WITLY SEAM (log-out question)
+    private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
+    private let witlyHasOtherDevice: Bool
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -64,6 +70,8 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
         userIndicatorController = parameters.userIndicatorController
         navigationStackCoordinator = parameters.navigationStackCoordinator
         hasOtherVerifiedDevice = parameters.hasOtherVerifiedDevice
+        witlyNetwork = parameters.witlyNetwork
+        witlyHasOtherDevice = parameters.witlyHasOtherDevice
         
         stateMachine = .init(state: .initial)
         configureStateMachine()
@@ -114,11 +122,14 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentConfirmationScreen() {
-        let secureBackupController = userSession.clientProxy.secureBackupController
+        let recoveryState = userSession.clientProxy.secureBackupController.recoveryState.value
+        // WITLY SEAM (log-out question): while it isn't known, or not in order, the page doesn't say that there is no code.
         let mode = SecureBackupLogoutConfirmationScreenViewMode(hasOtherVerifiedDevice: hasOtherVerifiedDevice,
-                                                                recoveryState: secureBackupController.recoveryState.value)
+                                                                recoveryState: recoveryState == .disabled ? .disabled : .enabled)
         
-        let parameters = SecureBackupLogoutConfirmationScreenCoordinatorParameters(userSession: userSession, mode: mode)
+        let parameters = SecureBackupLogoutConfirmationScreenCoordinatorParameters(userSession: userSession, mode: mode, witlyNetwork: witlyNetwork,
+                                                                                   witlyHasOtherDevice: witlyHasOtherDevice,
+                                                                                   witlyFollowsRecovery: !hasOtherVerifiedDevice)
         let coordinator = SecureBackupLogoutConfirmationScreenCoordinator(parameters: parameters)
         
         coordinator.actions

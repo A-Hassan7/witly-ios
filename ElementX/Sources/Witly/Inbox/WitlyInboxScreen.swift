@@ -276,7 +276,9 @@ struct WitlyInboxScreen: View {
             // The page Requests shows them while it is open: a screen that isn't on top can't.
             .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .modifier(WitlyInboxRemoveQuestion(context: context, removal: removal))
-            .modifier(WitlyFoundInvitationSheet(question: $question, answers: invitationAnswers))
+            .modifier(WitlyFoundInvitationSheet(question: $question, answers: invitationAnswers, words: context.witlySearch) { id in
+                rooms.contains { $0.id == id }
+            })
             .track(screen: .Home)
             .onAppear {
                 isOnScreen = true

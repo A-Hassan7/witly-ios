@@ -38,7 +38,9 @@ final class WitlySheetHeightUITests: XCTestCase {
     // The three questions before a log-out are one page of Element's. From the top, each has less in it.
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
     private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
+    private let offline = Sheet(screen: "logOutOffline", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
     private let removeDevice = Sheet(screen: "question-remove-device", button: "Cancel")
+    private let deleteBackup = Sheet(screen: "deleteBackup", button: "Cancel")
     
     override func setUp() async throws {
         continueAfterFailure = false
@@ -437,6 +439,14 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkItAnswersAfterSlowDrags([.init(screen: "newRecoveryCode", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
+    func testSlowDragsOnTheLogOutWithoutAConnection() {
+        checkItAnswersAfterSlowDrags([offline], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    func testSlowDragsWhereTheBackupIsDeleted() {
+        checkItAnswersAfterSlowDrags([deleteBackup], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
     func testSlowDragsInTheResetOfTheEncryption() {
         checkItAnswersAfterSlowDrags([.init(screen: "encryptionReset", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
@@ -449,6 +459,61 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// Its button stays in place at every size but the accessibility ones. It is a full page, where nobody saw the app stop.
     func testSlowDragsInTheLockPage() {
         checkItAnswersAfterSlowDrags([.init(screen: "enterPIN", button: "Forgot PIN?")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    // MARK: - A red button at the lower edge
+    
+    func testRemoveThisDeviceTakesNoTapBeforeItsWordShows() {
+        checkThatItWaitsForItsWord("Remove", on: removeDevice)
+    }
+    
+    /// With a short name all of it fits.
+    func testSignOutOfAnotherDeviceTakesNoTapBeforeItsWordShows() {
+        checkThatItWaitsForItsWord("Sign out", on: .init(screen: "devicesSignOut", button: "Cancel", environment: ["WITLY_DEVICE": "long"]))
+    }
+    
+    /// Its title has more than one line with the largest text, and the last one counts. That is about 45 above the lower edge of the button: 14 of
+    /// space and half a line. The places leave room for 10 more or less.
+    func testDeletingTheBackupTakesNoTapBeforeItsWordsShow() {
+        let app = open(deleteBackup, size: .largest)
+        let button = app.buttons["secure_backup_key_backup-delete_key_storage"].firstMatch
+        let question = app.alerts["Are you sure you want to delete your encrypted backup?"].firstMatch
+        let edge = app.windows.firstMatch.frame.maxY
+        let height = button.frame.height
+        XCTAssertGreaterThan(height, 84, "The finger has to go down above the fade, or this proves nothing")
+        
+        bring(button, to: edge + 40 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 40, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "deleteBackup-Without-The-Last-Line")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertFalse(question.waitForExistence(timeout: 2), "It was pressed before its words could be read")
+        
+        bring(button, to: edge + 8 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 8, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "deleteBackup-Words")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "It did nothing once its words could be read")
+    }
+    
+    /// With the same places as above, as its button has the same space around its words.
+    func testLogOutAnywayTakesNoTapBeforeItsWordsShow() {
+        let app = open(offline, size: .largest)
+        let button = app.buttons["Log out anyway"].firstMatch
+        let edge = app.windows.firstMatch.frame.maxY
+        let height = button.frame.height
+        XCTAssertGreaterThan(height, 84, "The finger has to go down above the fade, or this proves nothing")
+        
+        bring(button, to: edge + 40 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 40, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "logOutOffline-Without-The-Last-Line")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertFalse(app.staticTexts["Logged out"].waitForExistence(timeout: 2), "It was pressed before its words could be read")
+        
+        bring(button, to: edge + 8 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 8, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "logOutOffline-Words")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertTrue(app.staticTexts["Logged out"].waitForExistence(timeout: 5), "It did nothing once its words could be read")
     }
     
     // MARK: - With the keyboard open
@@ -495,7 +560,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             let side = app.windows.firstMatch.frame.height
             let field = app.textFields.firstMatch
             for _ in 0..<4 where !field.isHittable {
-                app.swipeUp()
+                swipe(.up, in: app)
                 Thread.sleep(forTimeInterval: 1)
             }
             field.tap()
@@ -707,7 +772,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             // To the end. A half visible button can be pressed already.
             for _ in 0..<6 {
                 let before = cancel.frame.minY
-                app.swipeUp()
+                swipe(.up, in: app)
                 Thread.sleep(forTimeInterval: 1)
                 if abs(cancel.frame.minY - before) < 1 { break }
             }
@@ -715,6 +780,42 @@ final class WitlySheetHeightUITests: XCTestCase {
             XCTAssertLessThanOrEqual(cancel.frame.maxY, app.windows.firstMatch.frame.maxY + 0.5, "Cancel has to be in view at the end")
             cancel.tap()
             XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "Cancel has to close it")
+        }
+    }
+    
+    /// The same for the questions with an X, and for the page without a connection. Their buttons covered the warning.
+    func testThePagesBeforeALogOutCanBeReadOnItsSide() {
+        for isDark in [false, true] {
+            for page in pagesBeforeALogOut {
+                let app = openOnItsSide(page, size: .usual, isDark: isDark)
+                let window = app.windows.firstMatch.frame
+                let buttons = page.buttons.map { app.buttons[$0].firstMatch.frame }
+                attachScreen("Side-\(page.sheet.screen)-\(isDark ? "Dark" : "Light")")
+                checkTheWords(page.title, page.text, in: app, areAbove: buttons.map(\.minY).min() ?? 0)
+                XCTAssertLessThanOrEqual(buttons.map(\.maxY).max() ?? .infinity, window.maxY + 0.5, "The buttons have to be in view")
+                XCTAssertTrue(app.buttons["Close"].firstMatch.isHittable, "The X has to stay")
+            }
+        }
+    }
+    
+    /// Here not all of it fits, so it scrolls, with the buttons below the words.
+    func testThePagesBeforeALogOutScrollOnItsSideWithLargeText() throws {
+        for page in pagesBeforeALogOut {
+            let app = openOnItsSide(page, size: .largest, isDark: false)
+            attachScreen("Side-\(page.sheet.screen)-Largest")
+            let text = text(page.text, in: app)
+            XCTAssertTrue(text.exists)
+            let top = page.buttons.map { app.buttons[$0].firstMatch.frame.minY }.min() ?? 0
+            XCTAssertLessThanOrEqual(text.frame.maxY, top + 0.5, "A button covers the text")
+            let last = try app.buttons[XCTUnwrap(page.buttons.last)].firstMatch
+            for _ in 0..<10 {
+                let before = last.frame.minY
+                swipe(.up, in: app)
+                Thread.sleep(forTimeInterval: 1)
+                if abs(last.frame.minY - before) < 1 { break }
+            }
+            attachScreen("Side-\(page.sheet.screen)-Largest-End")
+            XCTAssertLessThanOrEqual(last.frame.maxY, app.windows.firstMatch.frame.maxY + 0.5, "The last button has to be in view at the end")
         }
     }
     
@@ -770,6 +871,30 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    private struct PageBeforeALogOut {
+        let sheet: Sheet
+        let title: String
+        let text: String
+        /// As they are below each other.
+        let buttons: [String]
+    }
+    
+    private var pagesBeforeALogOut: [PageBeforeALogOut] {
+        [.init(sheet: onlyDevice, title: "Do you have your recovery code?", text: "This is your only device",
+               buttons: ["Log out", "Check my recovery code", "Get a new code"]),
+         .init(sheet: noCode, title: "You’re about to lose access", text: "You don’t have a recovery code yet",
+               buttons: ["Get a recovery code", "Log out anyway"]),
+         .init(sheet: offline, title: "Your backup isn’t finished", text: "Witly can’t connect right now, and",
+               buttons: ["Stay signed in", "Log out anyway"])]
+    }
+    
+    private func openOnItsSide(_ page: PageBeforeALogOut, size: Size, isDark: Bool) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        var sheet = page.sheet
+        sheet.environment["WITLY_DARK"] = isDark ? "1" : "0"
+        return open(sheet, size: size)
+    }
+    
     private func openRemoveDevice(size: Size, isDark: Bool) -> XCUIApplication {
         XCUIDevice.shared.orientation = .landscapeLeft
         return open(.init(screen: "question-remove-device", button: "Cancel", environment: ["WITLY_DARK": isDark ? "1" : "0"]), size: size)
@@ -777,8 +902,16 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     /// The title and, below it, the text are in the window and end above the buttons.
     private func checkTheQuestion(in app: XCUIApplication, isAbove buttons: CGFloat) {
-        let title = app.staticTexts["Remove this device from your account?"].firstMatch
-        let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Make sure you always have access")).firstMatch
+        checkTheWords("Remove this device from your account?", "Make sure you always have access", in: app, areAbove: buttons)
+    }
+    
+    private func text(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+    
+    private func checkTheWords(_ titleStart: String, _ textStart: String, in app: XCUIApplication, areAbove buttons: CGFloat) {
+        let title = text(titleStart, in: app)
+        let text = text(textStart, in: app)
         XCTAssertTrue(title.exists && text.exists)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(title.frame), "The title has to be in view")
         XCTAssertLessThanOrEqual(title.frame.maxY, text.frame.minY + 0.5)
@@ -793,6 +926,23 @@ final class WitlySheetHeightUITests: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: element.frame.midX, dy: element.frame.midY))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 280)))
         XCTAssertTrue(element.waitForNonExistence(timeout: 5), "Pulling it down has to close it")
+    }
+    
+    private enum Direction { case up, down }
+    
+    /// With an iPhone 17 on its side, `app.swipeUp()` goes from (201, 65) to the top edge: 201 is the middle of the upright screen. On a page with a
+    /// navigation bar the finger is on the bar, and nothing scrolls. So there it goes over the middle of the window, half as far as that is high.
+    private func swipe(_ direction: Direction, in app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
+        guard window.width > window.height else {
+            direction == .up ? app.swipeUp() : app.swipeDown()
+            return
+        }
+        let middle = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: window.midX, dy: window.midY))
+        let low = middle.withOffset(.init(dx: 0, dy: window.height / 4))
+        let high = middle.withOffset(.init(dx: 0, dy: -window.height / 4))
+        let (start, end) = direction == .up ? (low, high) : (high, low)
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0)
     }
     
     /// As fast as a finger flicks, which presses nothing.
@@ -951,14 +1101,39 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCTAssertTrue(hasMovedThePage, "\(sheet.screen): no pull had to move the page at any size, so nothing shows that they were on it")
     }
     
+    /// With the largest text, where the page scrolls. The fade is 40 high, so the middle of the word has to be 20 above the edge.
+    private func checkThatItWaitsForItsWord(_ title: String, on sheet: Sheet) {
+        let app = open(sheet, size: .largest)
+        // Exactly this: a line of the page behind can end with the same words.
+        let button = app.buttons[title].firstMatch
+        let edge = app.windows.firstMatch.frame.maxY
+        let half = button.frame.height / 2
+        XCTAssertGreaterThan(half, 30, "The finger has to go down above the fade, or this proves nothing")
+        
+        bring(button, to: edge - 8 - half, in: app)
+        XCTAssertEqual(button.frame.midY, edge - 8, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "\(sheet.screen)-Half-A-Word")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 6)).tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(button.exists && button.isEnabled, "\(title) was pressed before its word could be read")
+        
+        bring(button, to: edge - 32 - half, in: app)
+        XCTAssertEqual(button.frame.midY, edge - 32, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "\(sheet.screen)-Word")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.midY)).tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 5), "\(title) did nothing once its word could be read")
+    }
+    
     /// Scrolls until the upper edge of the button is there. Slowly, and the finger rests at the end, so that nothing goes on by itself.
-    private func bring(_ button: XCUIElement, to y: CGFloat, above keyboard: XCUIElement, in app: XCUIApplication) {
+    private func bring(_ button: XCUIElement, to y: CGFloat, above keyboard: XCUIElement? = nil, in app: XCUIApplication) {
         for _ in 0..<30 {
             let way = button.frame.minY - y
             guard abs(way) > 3 else { return }
             // The first points of a drag don't scroll.
             let step = min(max(way, -150), 150) + (way > 0 ? 10 : -10)
-            let start = lowOnThePage(above: keyboard, in: app).withOffset(.init(dx: 0, dy: min(step, 0)))
+            let low = keyboard.map { lowOnThePage(above: $0, in: app) }
+                ?? app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 1)).withOffset(.init(dx: 8, dy: -60))
+            let start = low.withOffset(.init(dx: 0, dy: min(step, 0)))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -step)), withVelocity: abs(way) < 50 ? 60 : 300, thenHoldForDuration: 0.3)
             Thread.sleep(forTimeInterval: 0.3)
         }
@@ -996,11 +1171,11 @@ final class WitlySheetHeightUITests: XCTestCase {
             return
         }
         // XCTest also calls a button hittable that the fade at the lower edge hides, and there it takes no tap.
-        for swipe in 0..<8 where !button.isHittable || (swipe < 4 && button.frame.midY > app.frame.maxY - 60) {
-            if swipe < 4 {
-                app.swipeUp()
+        for attempt in 0..<8 where !button.isHittable || (attempt < 4 && button.frame.midY > app.frame.maxY - 60) {
+            if attempt < 4 {
+                swipe(.up, in: app)
             } else {
-                app.swipeDown()
+                swipe(.down, in: app)
             }
             Thread.sleep(forTimeInterval: 1)
         }

@@ -271,6 +271,167 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("Without a connection \"Log out anyway\" rests where \"Log out\" was, and \"Stay signed in\" doesn't", arguments: [true, false])
+    func logOutAnywayRests(isResting: Bool) async throws {
+        let secureBackupController = SecureBackupControllerMock()
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        let clientProxy = ClientProxyMock(.init(homeserverReachability: .unreachable))
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey)
+        var (stays, logOuts) = (0, 0)
+        let cancellable = viewModel.actions.sink { action in
+            switch action {
+            case .cancel: stays += 1
+            case .logout: logOuts += 1
+            case .checkRecoveryKey, .generateRecoveryKey: break
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            viewModel.context.send(viewAction: .logout)
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            let logOut = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway))
+            if isResting {
+                // The rest has begun to count by then.
+                try await Task.sleep(for: .milliseconds(300))
+                _ = logOut.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(logOuts == 0)
+                let stay = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyLogoutOfflineStay))
+                _ = stay.accessibilityActivate()
+                try await waitUntil { stays == 1 }
+            } else {
+                try await waitUntil {
+                    _ = logOut.accessibilityActivate()
+                    return logOuts > 0
+                }
+            }
+        }
+    }
+    
+    @Test("With VoiceOver too somebody who presses again and again gets to send in the end")
+    func voiceOverHasTheLimitToo() async throws {
+        let rest = WitlyTapRest()
+        rest.began()
+        let view = WitlyMainButton(title: "Send") { presses.count += 1 }
+            .environment(\.witlyTapRest, rest)
+            .witlySteadyButtons()
+        try await withWindow(showing: view) { window in
+            let button = try await pulled("Send", in: window)
+            let start = ContinuousClock.now
+            rest.shown(at: start)
+            while presses.count == 0, ContinuousClock.now - start < .seconds(8) {
+                _ = button.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            #expect(presses.count == 1)
+            #expect(ContinuousClock.now - start >= .seconds(3))
+        }
+    }
+    
+    @Test("A press that isn't taken doesn't make the button fainter", arguments: [true, false])
+    func pressThatIsNotTaken(isResting: Bool) throws {
+        let (finger, rest) = (WitlyFinger(), WitlyTapRest())
+        if isResting {
+            rest.began()
+        }
+        finger.touched(at: 400)
+        let pressed = Color.black.frame(width: 4, height: 4)
+            .witlyPressed(true, opacity: 0.5)
+            .environment(\.witlyFinger, finger)
+            .environment(\.witlyTapRest, rest)
+        #expect(try abs(alpha(of: pressed) - (isResting ? 1 : 0.5)) < 0.05)
+    }
+    
+    @Test("Good and Not funny are fainter while the page can't be used, such as while it sends")
+    func ratingWhileBusy() throws {
+        let creation = WitlyCreation(id: "made-up", kind: .image, status: .done, createdAt: .now)
+        let rating = WitlyCreationRatingView(creation: creation, store: .init(service: WitlyPreviewCreationService())).frame(width: 320, height: 50)
+        let usual = try alpha(of: rating)
+        #expect(usual > 0.2)
+        #expect(try alpha(of: rating.disabled(true)) < usual * 0.7)
+    }
+    
+    @Test("When the connection is back the buttons of the question rest, so a tap on \"Log out anyway\" doesn't get a new code", arguments: [true, false])
+    func questionRestsAfterOffline(isResting: Bool) async throws {
+        let secureBackupController = SecureBackupControllerMock()
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        let reachability = CurrentValueSubject<HomeserverReachability, Never>(.unreachable)
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.homeserverReachabilityPublisher = reachability.asCurrentValuePublisher()
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey)
+        var newCodes = 0
+        let cancellable = viewModel.actions.sink { action in
+            if case .generateRecoveryKey = action {
+                newCodes += 1
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            viewModel.context.send(viewAction: .logout)
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            reachability.send(.reachable)
+            try await waitUntil { window.accessibleButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) != nil }
+            let newCode = try #require(window.accessibleButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate))
+            if isResting {
+                _ = newCode.accessibilityActivate()
+                // The rest has begun to count by then.
+                try await Task.sleep(for: .milliseconds(300))
+                _ = newCode.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(newCodes == 0)
+            } else {
+                try await waitUntil {
+                    _ = newCode.accessibilityActivate()
+                    return newCodes > 0
+                }
+            }
+        }
+    }
+    
+    @Test("When the recovery is no longer in order only \"Log out\" stays on the page, upright and on its side", arguments: [UserInterfaceSizeClass.regular, .compact])
+    func onlyLogOutWithoutARecoveryInOrder(height: UserInterfaceSizeClass) async throws {
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled)
+        let secureBackupController = SecureBackupControllerMock(.init())
+        secureBackupController.recoveryState = recoveryState.asCurrentValuePublisher()
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey,
+                                                                      witlyFollowsRecovery: true)
+        let codeButtons = [L10n.screenSignoutSaveRecoveryKeyActionCheck, L10n.screenSignoutSaveRecoveryKeyActionGenerate]
+        try await withWindow(showing: SecureBackupLogoutConfirmationScreen(context: viewModel.context).environment(\.verticalSizeClass, height)) { window in
+            try await waitUntil { codeButtons.allSatisfy { window.accessibleButton($0) != nil } }
+            recoveryState.send(.incomplete)
+            try await waitUntil { codeButtons.allSatisfy { window.accessibleButton($0) == nil } }
+            #expect(window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle) != nil)
+            #expect(viewModel.context.viewState.mode == .saveRecoveryKey)
+        }
+    }
+    
+    @Test("While it is busy \"Log out\" has the grey of our other main buttons, in light and dark", arguments: [(ColorScheme.light, [0xED, 0xEF, 0xF2]), (.dark, [0x39, 0x3B, 0x42])])
+    func busyLogOut(scheme: ColorScheme, grey: [Int]) throws {
+        let renderer = ImageRenderer(content: WitlyLogOutButton(isBusy: true) { }.frame(width: 300).environment(\.colorScheme, scheme))
+        let image = try #require(renderer.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: sRGB,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        // In the middle of its height, 20 points from its left end, where no word is.
+        context.draw(image, in: .init(x: -20, y: -image.height / 2, width: image.width, height: image.height))
+        for (part, wanted) in zip(pixel, grey) {
+            #expect(abs(Int(part) - wanted) <= 3, "\(pixel)")
+        }
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")
@@ -283,6 +444,18 @@ struct WitlySteadyButtonTests {
     }
     
     // MARK: - Helpers
+    
+    /// Of all of the view, on average.
+    private func alpha(of view: some View) throws -> Double {
+        let image = try #require(ImageRenderer(content: view).cgImage)
+        let (width, height) = (image.width, image.height)
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: .init(x: 0, y: 0, width: width, height: height))
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let sum = (0..<width * height).reduce(0) { $0 + Int(bytes[$1 * 4 + 3]) }
+        return Double(sum) / Double(width * height * 255)
+    }
     
     private func width(_ title: String) -> CGFloat {
         (title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]).width

@@ -24,6 +24,24 @@ extension View {
     func witlySteadyButtons(hasSwitch: Bool = false) -> some View {
         modifier(WitlySteadyButtons(hasSwitch: hasSwitch))
     }
+    
+    /// For the style of a button: fainter while it is pressed, but not if a `WitlyTapRest` keeps it from taking that press. The plain style
+    /// doesn't know of that, so a button with a `witlyTapRest` needs a style with this, such as `WitlyRestingButtonStyle`.
+    func witlyPressed(_ isPressed: Bool, opacity: Double) -> some View {
+        modifier(WitlyPressedLook(isPressed: isPressed, opacity: opacity))
+    }
+}
+
+private struct WitlyPressedLook: ViewModifier {
+    let isPressed: Bool
+    let opacity: Double
+    
+    @Environment(\.witlyFinger) private var finger
+    @Environment(\.witlyTapRest) private var rest
+    
+    func body(content: Content) -> some View {
+        content.opacity(isPressed && rest?.showsPress(of: finger) != false ? opacity : 1)
+    }
 }
 
 /// A button that a finger presses only if it stays where it is, wherever `witlySteadyButtons()` is around it. Anywhere else it is
@@ -68,6 +86,17 @@ struct WitlySteadyButton<Label: View>: View {
         } else {
             Button(role: role, action: action) { label }
         }
+    }
+}
+
+/// In place of the plain style, for a button with a `witlyTapRest`: a press that isn't taken doesn't show. It is fainter while it is inactive too.
+struct WitlyRestingButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .witlyPressed(configuration.isPressed, opacity: 0.6)
+            .opacity(isEnabled ? 1 : 0.5)
     }
 }
 

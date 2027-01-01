@@ -53,14 +53,35 @@ struct WitlyQuestionCardTests {
         #expect(question.wayOut.title == "OK")
     }
     
-    @Test("The second of two quick taps doesn't answer the question that the first one opened, and later every answer counts")
-    func noAnswerAtFirst() {
-        let start = ContinuousClock.now
-        #expect(!WitlyQuestion.takesAnswer(openedAt: start, now: start))
-        #expect(!WitlyQuestion.takesAnswer(openedAt: start, now: start + .milliseconds(399)))
-        #expect(WitlyQuestion.takesAnswer(openedAt: start, now: start + .milliseconds(400)))
-        #expect(WitlyQuestion.takesAnswer(openedAt: start, now: start + .seconds(3600)))
-        #expect(WitlyQuestion.takesAnswer(openedAt: nil))
+    @Test("An answer is carried out once the card is gone, and only once")
+    func givenAnswer() {
+        let given = WitlyGivenAnswer()
+        given.carryOut()
+        #expect(!given.isWaiting)
+        given.give({ [page] in page.log.append("block") }, holding: nil)
+        given.give({ [page] in page.log.append("cancel") }, holding: nil)
+        #expect(given.isWaiting)
+        #expect(page.log.isEmpty, "Another page can't open before the card is gone.")
+        given.carryOut()
+        #expect(!given.isWaiting)
+        given.carryOut()
+        #expect(page.log == ["block"])
+    }
+    
+    @Test("If the page goes with the card, the answer is carried out all the same, with what it needs")
+    func answerOfAPageThatIsGone() async throws {
+        final class Model { }
+        var model: Model? = Model()
+        weak var held = model
+        var given: WitlyGivenAnswer? = WitlyGivenAnswer()
+        given?.give({ [page] in page.log.append(held == nil ? "lost" : "block") }, holding: model, limit: .milliseconds(50))
+        model = nil
+        given = nil
+        for _ in 0..<300 where page.log.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(page.log == ["block"])
+        #expect(held == nil, "It is let go afterwards.")
     }
     
     @Test("Each alert is shown by one of the two only, and the other one can't close it", arguments: [true, false])

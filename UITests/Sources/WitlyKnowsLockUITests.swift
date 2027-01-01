@@ -137,12 +137,13 @@ final class WitlyKnowsLockUITests: XCTestCase {
         XCTAssertTrue(question.staticTexts["Discard changes?"].exists)
         XCTAssertTrue(question.staticTexts["Unlock first if you want to save them."].exists)
         XCTAssertFalse(question.buttons["Save"].exists)
-        // The card takes no answer in its first 0.4 seconds.
-        Thread.sleep(forTimeInterval: 0.5)
+        // The card takes no tap at first, and its place none for as long after the answer.
+        Thread.sleep(forTimeInterval: 0.8)
         question.buttons["Cancel"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         
         // Once open, what was typed is there and can be saved.
+        Thread.sleep(forTimeInterval: 0.8)
         app.buttons["Unlock"].tap()
         XCTAssertTrue(app.buttons["Unlock"].waitForNonExistence(timeout: 5))
         app.navigationBars.buttons["Back"].firstMatch.tap()
@@ -152,7 +153,54 @@ final class WitlyKnowsLockUITests: XCTestCase {
         attach(app, "Rules-Save-Changes")
     }
     
+    /// The × above the cover asks as Back on Your rules does, in both looks. Nothing typed can be read or saved there.
+    func testUnsavedWordsAreNotSavedOverTheCover() throws {
+        executionTimeAllowance = 600
+        continueAfterFailure = false
+        for isToday in [false, true] {
+            let app = launch("knowsRefused", isDark: false, isToday: isToday)
+            let person = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Priya'")).firstMatch
+            XCTAssertTrue(person.waitForExistence(timeout: 20))
+            person.tap()
+            open(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'In your words'")).firstMatch, in: app)
+            // The box has the cursor from the start.
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            app.typeText("Hello")
+            XCTAssertTrue(try words(in: app).contains { $0.contains("Hello") })
+            
+            leaveAndReturn(app)
+            XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 10))
+            try tapInFront("Close", in: app)
+            let question = app.descendants(matching: .any)["witly-question"].firstMatch
+            XCTAssertTrue(question.buttons["Discard"].waitForExistence(timeout: 5), "What was typed is gone without a question")
+            attach(app, isToday ? "Words-Covered-Leaving-Today" : "Words-Covered-Leaving")
+            XCTAssertTrue(question.staticTexts["Discard changes?"].exists)
+            XCTAssertTrue(question.staticTexts["Unlock first if you want to save them."].exists)
+            XCTAssertFalse(question.buttons["Save"].exists)
+            XCTAssertFalse(try words(in: app).contains { $0.contains("Hello") || $0.contains("My oldest friend") })
+            // The card takes no tap at first, and its place none for as long after the answer.
+            Thread.sleep(forTimeInterval: 0.8)
+            // One answer in each look, as only the first way back is refused here.
+            question.buttons[isToday ? "Discard" : "Cancel"].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 0.8)
+            try tapInFront("Unlock", in: app)
+            if isToday {
+                let left = try settledWords(in: app, containing: "Priya")
+                XCTAssertFalse(left.contains("Cancel"), "The sheet is closed")
+                XCTAssertFalse(left.contains { $0.contains("Hello") })
+            } else {
+                XCTAssertTrue(try settledWords(in: app, containing: "Hello").contains("Cancel"), "What was typed is still there")
+            }
+        }
+    }
+    
     // MARK: - Helpers
+    
+    /// A page behind the sheet can have the same button.
+    private func tapInFront(_ button: String, in app: XCUIApplication) throws {
+        try XCTUnwrap(app.buttons.matching(identifier: button).allElementsBoundByIndex.first { $0.isHittable }, "No \(button)").tap()
+    }
     
     /// Each with something it shows only once it has loaded, in both looks.
     private static let pages = [("knows", "Priya"), ("knowsPerson", "My oldest friend"), ("knowsGroup", "Keep it friendly"), ("knowsYou", "Describe yourself"),

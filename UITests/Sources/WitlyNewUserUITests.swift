@@ -49,7 +49,10 @@ final class WitlyNewUserUITests: XCTestCase {
         }
         
         let app = launch("inbox", .light)
-        XCTAssertTrue(app.staticTexts[Self.newChat].firstMatch.waitForExistence(timeout: 20))
+        let lastChat = scrollToTheLastChat(in: app)
+        let newChat = app.staticTexts[Self.newChat].firstMatch
+        XCTAssertTrue(newChat.waitForExistence(timeout: 20))
+        XCTAssertGreaterThanOrEqual(newChat.frame.minY, lastChat.frame.maxY - 0.5, "It stands after the last chat")
         XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
     }
     
@@ -129,9 +132,12 @@ final class WitlyNewUserUITests: XCTestCase {
         for appearance in Appearance.allCases {
             let app = launch("inbox_stopped_three", appearance)
             XCTAssertTrue(app.buttons["witly-inbox-stopped"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "inbox_stopped_three", appearance)
+            
+            // Both would stand after the last chat.
+            scrollToTheLastChat(in: app)
             XCTAssertFalse(app.staticTexts[Self.newChat].exists)
             XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
-            attach(app, "inbox_stopped_three", appearance)
         }
     }
     
@@ -143,6 +149,43 @@ final class WitlyNewUserUITests: XCTestCase {
             XCTAssertTrue(buttons.allSatisfy(\.exists))
             XCTAssertEqual(buttons.map(\.frame.minY), buttons.map(\.frame.minY).sorted(), "The order stays")
             attach(app, "logOutOnlyDevice", appearance)
+        }
+    }
+    
+    /// The keys can't be backed up, and the page says so. Nothing else comes on top of it.
+    func testLogOutOffline() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutOffline", appearance)
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            logOut.tap()
+            XCTAssertTrue(app.staticTexts["Your backup isn’t finished"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 3))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Witly can’t connect right now, and")).firstMatch.exists)
+            let (stay, logOutAnyway) = (app.buttons["Stay signed in"].firstMatch, app.buttons["Log out anyway"].firstMatch)
+            XCTAssertTrue(stay.exists)
+            XCTAssertTrue(logOutAnyway.exists)
+            XCTAssertGreaterThanOrEqual(logOutAnyway.frame.minY, stay.frame.maxY - 0.5, "The order stays")
+            XCTAssertFalse(logOut.exists)
+            XCTAssertFalse(app.buttons["Remove this device"].exists)
+            XCTAssertTrue(app.buttons["Close"].firstMatch.exists)
+            attach(app, "logOutOffline", appearance)
+        }
+    }
+    
+    func testOfflineOnlyLogOutAnywayLogsOut() {
+        for (button, result) in [("Stay signed in", "Still signed in"), ("Close", "Still signed in"), ("Log out anyway", "Logged out")] {
+            let app = launch("logOutOffline", .light)
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            logOut.tap()
+            XCTAssertTrue(app.buttons["Stay signed in"].firstMatch.waitForExistence(timeout: 10))
+            // Longer than the tap from before counts, which alone never logs out.
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertTrue(app.buttons[button].firstMatch.exists, button)
+            app.buttons[button].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts[result].firstMatch.waitForExistence(timeout: 5), button)
+            attach(app, "logOutOffline-\(button)", .light)
         }
     }
     
@@ -195,6 +238,25 @@ final class WitlyNewUserUITests: XCTestCase {
     
     private func tile(_ setting: String, saying text: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "witly-board-\(setting)", text)).firstMatch
+    }
+    
+    /// Down to the end of the list of all made-up chats, until nothing moves any more. On an iPhone SE they fill the screen, and the list only
+    /// has what is near it, so what comes after them can't be found before.
+    @discardableResult
+    private func scrollToTheLastChat(in app: XCUIApplication) -> XCUIElement {
+        let chat = { (name: String) in app.buttons[A11yIdentifiers.homeScreen.roomName(name)].firstMatch }
+        XCTAssertTrue(chat("Priya").waitForExistence(timeout: 20))
+        let last = chat("Leila")
+        var before: CGFloat?
+        for _ in 0..<6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            let now = last.exists ? last.frame.maxY : nil
+            if let before, let now, abs(now - before) < 0.5 { return last }
+            before = now
+        }
+        XCTFail("The end of the list isn't reached")
+        return last
     }
     
     private func launch(_ screen: String, _ appearance: Appearance, isRedesign: Bool = true) -> XCUIApplication {

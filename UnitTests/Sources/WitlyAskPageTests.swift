@@ -295,6 +295,37 @@ struct WitlyAskPageTests {
         #expect(conversation.tool(after: conversation.entries[1].id) == nil)
     }
     
+    @Test("When the last creation is gone, \"change it\" and \"a video of it\" open the Make sheet with the sentence about its photo",
+          arguments: [.image, .video] as [WitlyCreationKind])
+    func somethingElseOfWhatIsGone(kind: WitlyCreationKind) async throws {
+        let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: kind, prompt: "At night", fromLast: true))
+        let last = WitlyCreation(id: "gone", kind: .image, status: .done, prompt: "A boat", photoIDs: ["photo"], createdAt: .now)
+        let assistant = makeAssistant(SwitchableAskService(answer: answer), creations: [last])
+        let conversation = assistant.conversation(for: .inbox)
+        await assistant.creations.refresh()
+        conversation.add(last)
+        // The server doesn't have it any more.
+        await assistant.creations.forget(id: last.id)
+        conversation.ask("The same at night")
+        try await waitUntil { !conversation.isAnswering }
+        
+        let tool = try #require(conversation.latestTool)
+        #expect(tool.draft.photos.isEmpty)
+        #expect(tool.draft.prompt == "At night")
+        #expect(tool.draft.missingPhotos == .one)
+    }
+    
+    @Test("One from words alone had no photo, so nothing is said about one", arguments: [.image, .video] as [WitlyCreationKind])
+    func somethingElseOfWhatIsGoneAndHadNoPhoto(kind: WitlyCreationKind) async throws {
+        let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: .video, prompt: "At night", fromLast: true))
+        let conversation = makeAssistant(SwitchableAskService(answer: answer)).conversation(for: .inbox)
+        conversation.add(.init(id: "gone", kind: kind, status: .done, prompt: "A boat", createdAt: .now))
+        conversation.ask("The same at night")
+        try await waitUntil { !conversation.isAnswering }
+        let tool = try #require(conversation.latestTool)
+        #expect(tool.draft.missingPhotos == nil)
+    }
+    
     @Test
     func theMakeSheetOpensByItselfButNotWhileTyping() async throws {
         let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: .image, prompt: "A boat"))
@@ -797,9 +828,9 @@ struct WitlyAskPageTests {
         WitlyAskPage(conversation: assistant.conversation(for: room.map { .room(id: $0.id) } ?? .inbox), assistant: assistant, room: room)
     }
     
-    private func makeAssistant(_ service: SwitchableAskService, credits: Int = 1_000_000,
+    private func makeAssistant(_ service: SwitchableAskService, creations: [WitlyCreation] = WitlyPreviewCreationService.samples, credits: Int = 1_000_000,
                                history: WitlyAskHistoryServiceProtocol = WitlyPreviewAskHistoryService()) -> WitlyAssistant {
-        WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(), historyService: history,
+        WitlyAssistant(askService: service, creationService: WitlyPreviewCreationService(creations: creations), historyService: history,
                        loadCredits: { .init(tokensRemaining: credits, tokensAllocated: 2_000_000) }, sources: WitlyPreviewSourceLoader())
     }
     

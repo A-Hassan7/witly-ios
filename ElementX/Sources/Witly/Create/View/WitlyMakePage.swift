@@ -232,6 +232,8 @@ struct WitlyMakePage: View {
     private func makeAnother(like creation: WitlyCreation) -> some View {
         if store.canStartNew {
             WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, icon: "plus") {
+                // A second one would take the place of the first, which closes for it.
+                guard sheet == nil else { return }
                 sheet = .make(.init(scope: destination(of: creation).scope, kind: .meme))
             }
             .disabled(store.isBusy)

@@ -34,7 +34,16 @@ struct SecureBackupLogoutConfirmationScreen: View {
     
     /// WITLY SEAM (sheet height): the buttons would cover the whole question.
     private var witlyIsOnItsSide: Bool {
-        mode == .confirmationOnly && verticalSizeClass == .compact
+        verticalSizeClass == .compact
+    }
+    
+    /// WITLY SEAM (sheet height): on its side a page with a close button fills the screen.
+    private var witlyHeight: CGFloat? {
+        if witlyIsOnItsSide {
+            mode.showsCloseButton ? nil : witlyHeightOnItsSide
+        } else {
+            mode.isInitial ? fittedSheetHeight : nil
+        }
     }
     
     /// The height of the sheet when it is only as tall as its content, which is how the question is shown.
@@ -47,7 +56,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
             if witlyIsOnItsSide {
                 WitlyLogOutQuestionOnItsSide(context: context, height: $witlyHeightOnItsSide)
             } else {
-                FullscreenDialog(topPadding: topPadding, spacing: spacing, witlyButtons: .scrollOnSmallPhone) { // WITLY SEAM (dialog buttons)
+                FullscreenDialog(topPadding: topPadding, spacing: spacing, witlyButtons: .scrollOnSmallPhone, witlyFades: true) { // WITLY SEAM (dialog buttons)
                     content
                 } bottomContent: {
                     buttons
@@ -57,10 +66,10 @@ struct SecureBackupLogoutConfirmationScreen: View {
         .toolbar { toolbar }
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
-        .toolbarVisibility(witlyIsOnItsSide ? .hidden : .visible, for: .navigationBar) // WITLY SEAM (sheet height)
+        .toolbarVisibility(witlyIsOnItsSide && !mode.showsCloseButton ? .hidden : .visible, for: .navigationBar) // WITLY SEAM (sheet height)
         .witlyReadsSheetBar($navigationBarHeight) // WITLY SEAM (sheet height)
         // WITLY SEAM (sheet height): without a close button, "Cancel" can be below the screen on an iPhone on its side.
-        .witlySheetHeight(witlyIsOnItsSide ? witlyHeightOnItsSide : mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: !mode.showsCloseButton)
+        .witlySheetHeight(witlyHeight, standsLowOnItsSide: !mode.showsCloseButton)
         .presentationDragIndicator(mode.showsCloseButton ? .automatic : .visible)
         .alert(item: $context.alertInfo)
     }
@@ -118,21 +127,23 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
-                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
+                WitlyLogOutButton(isBusy: context.viewState.witlyIsCheckingBackup) {
                     context.send(viewAction: .logout)
                 }
-                .buttonStyle(.compound(.primary))
-                .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
                 
-                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { // WITLY SEAM (slow scroll)
-                    context.send(viewAction: .checkRecoveryKey)
+                if context.viewState.witlyOffersCodeCheck {
+                    WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { // WITLY SEAM (slow scroll)
+                        context.send(viewAction: .checkRecoveryKey)
+                    }
+                    .buttonStyle(.compound(.secondary))
                 }
-                .buttonStyle(.compound(.secondary))
                 
-                WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { // WITLY SEAM (slow scroll)
-                    context.send(viewAction: .generateRecoveryKey)
+                if context.viewState.witlyOffersNewCode {
+                    WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { // WITLY SEAM (slow scroll)
+                        context.send(viewAction: .generateRecoveryKey)
+                    }
+                    .buttonStyle(.compound(.tertiary))
                 }
-                .buttonStyle(.compound(.tertiary))
             case .noRecovery:
                 // WITLY SEAM (log-out question)
                 WitlySteadyButton { // WITLY SEAM (slow scroll)
@@ -147,14 +158,19 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.tertiary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
-            case .waitingToStart, .backupOngoing, .offline:
-                WitlySteadyButton(L10n.actionSignout, role: .destructive) { // WITLY SEAM (slow scroll)
+            case .waitingToStart, .backupOngoing:
+                // WITLY SEAM (log-out question)
+                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+            case .offline:
+                WitlyLogOutOfflineButtons(context: context) // WITLY SEAM (log-out question)
             }
         }
+        .modifier(WitlyLogOutQuestionRest(context: context)) // WITLY SEAM (log-out question)
+        .disabled(context.viewState.witlyIsCheckingBackup) // WITLY SEAM (log-out question)
         .readHeight($buttonsHeight)
     }
     
@@ -231,6 +247,9 @@ struct SecureBackupLogoutConfirmationScreen_Previews: PreviewProvider, TestableP
                 uploadStateSubject.send(.uploading(uploadedKeyCount: 50, totalKeyCount: 100))
             }
             
+            // WITLY SEAM (log-out question): offline it fails, and the others are still at it, as the page no longer changes once it is done.
+            guard mode != .offline else { return .failure(.failedUploadingForBackup) }
+            try? await Task.sleep(for: .seconds(60))
             return .success(())
         }
         clientProxy.secureBackupController = secureBackupController

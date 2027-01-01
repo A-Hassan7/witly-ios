@@ -96,7 +96,7 @@ struct WitlyMainButtonStyle: ButtonStyle {
             .tint(colors.text)
             .background(colors.fill, in: shape)
             .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.68 : 1)
+            .witlyPressed(configuration.isPressed, opacity: 0.68)
     }
     
     /// Round ends for a single line. With more lines a capsule would be so round that the first and the last one stick out of it.

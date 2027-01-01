@@ -12,6 +12,7 @@ struct WitlyKnowsEditorScreen: View {
     @Bindable var editor: WitlyKnowsEditor
     let lock: WitlyKnowsLock
     
+    @State private var isLeaving = false
     @FocusState private var isFocused: Bool
     @Environment(\.witlyShowsNewKnows) private var isNewLook
     
@@ -19,7 +20,7 @@ struct WitlyKnowsEditorScreen: View {
         ElementNavigationStack {
             Group {
                 if isNewLook {
-                    WitlyKnowsEditorPage(editor: editor, isFocused: $isFocused, onCancel: { model.editor = nil },
+                    WitlyKnowsEditorPage(editor: editor, isFocused: $isFocused, onCancel: leave,
                                          onSave: { Task { await model.save() } }, onGenerate: generate,
                                          draftNote: UntranslatedL10n.screenWitlyKnowsGenerateFooter(model.nameInSentence), problemText: text(for:))
                 } else {
@@ -36,18 +37,35 @@ struct WitlyKnowsEditorScreen: View {
                 // Cancel goes with what the cover takes away.
                 if lock.isCovered {
                     ToolbarItem(placement: .cancellationAction) {
-                        ToolbarButton(role: .close) { model.editor = nil }
+                        ToolbarButton(role: .close, action: leave)
                             .disabled(editor.isSaving)
                     }
                 }
             }
         }
         .interactiveDismissDisabled(editor.hasChanges)
+        // Also above the cover, from its ×. From there it only leaves, without saving.
+        .witlyQuestion(.init { isLeaving ? leavingQuestion : nil } set: { _ in isLeaving = false })
         .onChange(of: lock.isCovered) { _, isCovered in
+            // It asks something else then.
+            isLeaving = false
             // The keyboard's suggestions would show words of it in the app switcher.
             if isCovered {
                 isFocused = false
             }
+        }
+    }
+    
+    private var leavingQuestion: WitlyQuestion {
+        .leaving(editor, behind: lock) { Task { await model.save() } } onDiscard: { model.editor = nil }
+    }
+    
+    /// Asks first if something was typed, or it would be gone without a word.
+    private func leave() {
+        if editor.hasChanges {
+            isLeaving = true
+        } else {
+            model.editor = nil
         }
     }
     
@@ -77,7 +95,7 @@ struct WitlyKnowsEditorScreen: View {
         .background { Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea() }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.actionCancel) { model.editor = nil }
+                Button(L10n.actionCancel, action: leave)
                     .disabled(editor.isSaving)
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -197,5 +215,21 @@ struct WitlyKnowsEditorScreen: View {
         // Makes room for the draft.
         isFocused = false
         Task { await editor.generate() }
+    }
+}
+
+extension WitlyQuestion {
+    /// Before a page closes on which the user changed one of their own texts. Above the cover nothing can be saved.
+    static func leaving(_ editor: WitlyKnowsEditor, behind lock: WitlyKnowsLock, onSave: @escaping () -> Void,
+                        onDiscard: @escaping () -> Void) -> Self {
+        var answers = [Answer(title: L10n.actionDiscard, isDanger: true, action: onDiscard)]
+        if editor.canSave(behind: lock) {
+            answers.insert(.init(title: L10n.actionSave, action: onSave), at: 0)
+        }
+        return .init(id: "leaving",
+                     title: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardTitle : L10n.dialogUnsavedChangesTitle,
+                     message: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription,
+                     answers: answers,
+                     wayOut: .init(title: L10n.actionCancel))
     }
 }

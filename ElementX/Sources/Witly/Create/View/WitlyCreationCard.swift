@@ -110,7 +110,7 @@ struct WitlyCreationCard: View {
             .background(accent.fill, in: .capsule)
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WitlyRestingButtonStyle())
         .disabled(isBusy)
         .accessibilityIdentifier("witly-creation-card-send")
     }

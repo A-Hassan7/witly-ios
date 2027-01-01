@@ -429,7 +429,7 @@ struct WitlyBoardChevron: View {
 /// For what has a fill of its own, which a plain button wouldn't change while it is held.
 struct WitlyBoardPressedStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+        configuration.label.witlyPressed(configuration.isPressed, opacity: 0.6)
     }
 }
 

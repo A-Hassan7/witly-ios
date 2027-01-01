@@ -79,10 +79,41 @@ final class WitlyLogOutUITests: XCTestCase {
         checkBackLeadsToAccount(from: backup, in: app)
     }
     
+    /// The app was opened without a connection, so it can't know about the recovery, and the newest message isn't backed up.
+    func testOpenedWithoutAConnectionItSaysThatTheBackupIsNotFinished() {
+        for isDark in [false, true] {
+            let appearance = isDark ? "dark" : "light"
+            let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": "openedOffline"])
+            tapLogOut(in: app)
+            XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+            XCTAssertFalse(app.buttons["Check my recovery code"].firstMatch.exists, "It would call the right code incorrect")
+            XCTAssertFalse(app.buttons["Get a new code"].firstMatch.exists, "It would open a page that only says that an error occurred")
+            attach(app, "Opened-offline-question-\(appearance)")
+            
+            app.buttons[A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout].firstMatch.tap()
+            let title = app.staticTexts["Your backup isn’t finished"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Log out anyway"].firstMatch.exists)
+            attach(app, "Opened-offline-not-finished-\(appearance)")
+            
+            app.buttons["Stay signed in"].firstMatch.tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["witly-account-logout"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
     // MARK: - Helpers
     
     /// The question of Log out on the page Account, with something to do before it.
     private func openWarning(in app: XCUIApplication) -> XCUIElement {
+        tapLogOut(in: app)
+        let warning = app.alerts.firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 20))
+        return warning
+    }
+    
+    private func tapLogOut(in app: XCUIApplication) {
         let account = app.buttons["witly-board-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 20))
         if account.frame.midY > app.frame.midY {
@@ -93,10 +124,6 @@ final class WitlyLogOutUITests: XCTestCase {
         let logOut = app.buttons["witly-account-logout"].firstMatch
         XCTAssertTrue(logOut.waitForExistence(timeout: 10))
         logOut.tap()
-        
-        let warning = app.alerts.firstMatch
-        XCTAssertTrue(warning.waitForExistence(timeout: 20))
-        return warning
     }
     
     /// - Parameter element: something on the page Recovery code.

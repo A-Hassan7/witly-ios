@@ -33,6 +33,8 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
     var background: FullscreenDialogBackground?
     /// WITLY SEAM (dialog buttons)
     var witlyButtons = WitlyDialogButtons.scrollWithLargeText
+    /// WITLY SEAM (dialog buttons): for a page with a red button, which waits for its words where the buttons scroll.
+    var witlyFades = false
     
     /// The main content shown at the top of the layout.
     @ViewBuilder var content: () -> Content
@@ -148,6 +150,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
             }
             .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
             .witlyFollowsDialogField() // WITLY SEAM (dialog buttons)
+            .witlyDialogFades(witlyFades) // WITLY SEAM (dialog buttons)
         }
     }
     

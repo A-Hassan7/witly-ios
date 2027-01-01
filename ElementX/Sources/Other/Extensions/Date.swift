@@ -10,21 +10,22 @@ import Foundation
 
 extension Date {
     /// The date formatted with the minimal necessary units given how long ago it occurred.
-    nonisolated func formattedMinimal() -> String {
+    /// Only tests give another `now`. WITLY SEAM (fixed now)
+    nonisolated func formattedMinimal(now: Date = .now) -> String {
         let calendar = Calendar.current
         
-        if calendar.isDateInToday(self) {
+        if calendar.isDate(self, inSameDayAs: now) {
             // Just the time if it was today.
             return formatted(date: .omitted, time: .shortened)
-        } else if calendar.isDateInYesterday(self) {
+        } else if isYesterday(of: now, in: calendar) {
             // Simply "Yesterday" if it was yesterday.
             guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) else { fatalError() }
             return yesterday.formatted(Date.RelativeFormatStyle(presentation: .named, capitalizationContext: .beginningOfSentence))
-        } else if let sixDaysAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: .now)),
+        } else if let sixDaysAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)),
                   sixDaysAgo <= self {
             // The named day if it was in the last 6 days.
             return formatted(.dateTime.weekday(.wide))
-        } else if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: .now),
+        } else if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now),
                   oneYearAgo <= self {
             // The day and month if it was in the past year
             return formatted(.dateTime.day().month())
@@ -55,23 +56,34 @@ extension Date {
     
     /// Similar to ``formattedMinimal`` but returning "Today" instead of the time and
     /// including the year when it the date is from a previous year (rather than over a year ago).
-    func formattedDateSeparator() -> String {
+    /// Only tests give another `now`. WITLY SEAM (fixed now)
+    func formattedDateSeparator(now: Date = .now) -> String {
         let calendar = Calendar.current
         
-        if calendar.isDateInToday(self) || calendar.isDateInYesterday(self) {
-            // Simply "Today" or "Yesterday" if it was today or yesterday.
-            return DateFormatter.relative.string(from: self)
-        } else if let sixDaysAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: .now)),
+        if calendar.isDate(self, inSameDayAs: now) {
+            // Simply "Today" if it was today. The formatter only knows the real today.
+            return DateFormatter.relative.string(from: .now)
+        } else if isYesterday(of: now, in: calendar) {
+            // Simply "Yesterday" if it was yesterday.
+            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: .now) else { fatalError() }
+            return DateFormatter.relative.string(from: yesterday)
+        } else if let sixDaysAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)),
                   sixDaysAgo <= self {
             // The named day if it was in the last 6 days.
             return formatted(.dateTime.weekday(.wide))
-        } else if calendar.component(.year, from: self) == calendar.component(.year, from: .now) {
+        } else if calendar.component(.year, from: self) == calendar.component(.year, from: now) {
             // The day and month if it was this year.
             return formatted(.dateTime.weekday(.wide).day().month(.wide))
         } else {
             // The day, month and year if it is any older.
             return formatted(.dateTime.weekday(.wide).day().month(.wide).year())
         }
+    }
+    
+    /// What `isDateInYesterday` says, for any `now`. WITLY SEAM (fixed now)
+    private nonisolated func isYesterday(of now: Date, in calendar: Calendar) -> Bool {
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else { return false }
+        return calendar.isDate(self, inSameDayAs: yesterday)
     }
     
     /// The date formatted as just the time, for use in timeline items specifically.

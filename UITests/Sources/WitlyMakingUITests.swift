@@ -63,12 +63,15 @@ final class WitlyMakingUITests: XCTestCase {
         let answers = ["Keep going", "Stop"].map { question.buttons[$0].frame }
         XCTAssertEqual(answers[0].width, answers[1].width, accuracy: 1)
         XCTAssertGreaterThanOrEqual(answers[0].height, 44 - 0.5)
+        waitForRest()
         question.buttons["Keep going"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(stop.exists)
         
+        waitForRest()
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        waitForRest()
         question.buttons["Stop"].tap()
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "The pill goes too.")
@@ -112,8 +115,10 @@ final class WitlyMakingUITests: XCTestCase {
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         // At the height of the card, so that it is surely on the page and not above it, where a tap would close that.
+        waitForRest()
         app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: question.frame.midY)).tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        waitForRest()
         
         let keys: [(key: String, flags: XCUIElement.KeyModifierFlags)] = [("\n", []), (".", .command)]
         for (key, flags) in keys {
@@ -121,8 +126,10 @@ final class WitlyMakingUITests: XCTestCase {
             XCTAssertTrue(question.waitForExistence(timeout: 5))
             app.typeKey(key, modifierFlags: flags)
             if !question.waitForNonExistence(timeout: 2) {
+                waitForRest()
                 question.buttons["Keep going"].tap()
                 XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+                waitForRest()
                 stop.tap()
                 XCTAssertTrue(question.waitForExistence(timeout: 5))
                 app.typeKey(key, modifierFlags: flags)
@@ -166,13 +173,18 @@ final class WitlyMakingUITests: XCTestCase {
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         // The page can't be read while it asks.
+        waitForRest()
         question.buttons["Keep going"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        waitForRest()
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        waitForRest()
         question.buttons["Stop"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        // The notice from before goes only once it is stopped.
+        waitForRest()
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
         // Until it stands.
@@ -248,6 +260,27 @@ final class WitlyMakingUITests: XCTestCase {
         checkOnlyALaterTapSends(send, in: app, "Make")
     }
     
+    /// Somebody who taps again and again without a long pause still gets to send: here after 36 seconds, and after three in the app.
+    func testSomebodyWhoKeepsTappingGetsToSend() {
+        let app = open("make-page-finishes")
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 60))
+        let start = Date()
+        var lastTap = start
+        // A pause of twelve seconds would open it as well, so the time between two taps is watched.
+        while send.exists, Date().timeIntervalSince(start) < 70 {
+            send.tap()
+            let pause = Date().timeIntervalSince(lastTap)
+            XCTAssertLessThan(pause, 11, "This Mac is too slow for the test.")
+            lastTap = Date()
+            if send.waitForNonExistence(timeout: 4) {
+                break
+            }
+        }
+        XCTAssertFalse(send.exists, "It never sends.")
+        XCTAssertGreaterThan(Date().timeIntervalSince(start), 30, "It was sent too early.")
+    }
+    
     /// The card in Ask Witly has Send as soon as it is ready, where something else was.
     func testSendInAskWitlyTakesNoTapAtOnce() {
         let app = open("creation-ask-finishes")
@@ -316,12 +349,51 @@ final class WitlyMakingUITests: XCTestCase {
         another.tap()
         XCTAssertTrue(app.buttons["witly-make-order"].waitForExistence(timeout: 10))
         attach(app, "Make-Another")
+        waitForRest()
         // By its identifier, as the page below has a cross with the same name.
         let close = app.buttons["witly-make-close"]
         XCTAssertEqual(close.label, "Close")
         close.tap()
         XCTAssertTrue(app.buttons["witly-make-order"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(another.isHittable)
+    }
+    
+    /// The second tap hit what is above the sheet while that was still coming up, and closed it again.
+    func testTwoQuickTapsLeaveTheMakeSheetOpen() throws {
+        executionTimeAllowance = 600
+        for (screen, button) in [("make-page", "witly-make-another"), ("make-page-not-made", "witly-make-page-try-again"),
+                                 ("creation-not-made", "witly-making-try-again")] {
+            // Nil is a double tap, which is quicker. Its time isn't known.
+            for gap in [nil, 0.3, 0.45, 0.6] as [Double?] {
+                let name = "\(button), \(gap.map { "\($0) s apart" } ?? "a double tap")"
+                let app = open(screen, switches: ["WITLY_MAKE"])
+                // All that is wrong, and not only the first.
+                continueAfterFailure = true
+                let opener = app.buttons[button].firstMatch
+                XCTAssertTrue(opener.waitForExistence(timeout: 20), name)
+                // Until the page stands.
+                Thread.sleep(forTimeInterval: 1)
+                if let gap {
+                    let point = CGPoint(x: opener.frame.midX, y: opener.frame.midY)
+                    try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+                } else {
+                    opener.doubleTap()
+                }
+                let make = app.buttons["witly-make-order"].firstMatch
+                XCTAssertTrue(make.waitForExistence(timeout: 10), name)
+                // Longer than it takes to close.
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "Two-Taps-\(name)")
+                guard make.exists else {
+                    XCTFail("The second tap closed it: \(name)")
+                    continue
+                }
+                XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "The second tap ordered: \(name)")
+                // Now a tap counts.
+                app.buttons["witly-make-close"].firstMatch.tap()
+                XCTAssertTrue(make.waitForNonExistence(timeout: 5), name)
+            }
+        }
     }
     
     /// With very large text Send is right under the picture and in sight, and no empty space stands above the other buttons.
@@ -396,6 +468,7 @@ final class WitlyMakingUITests: XCTestCase {
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         attach(app, "Stop-Question-Below-Note")
+        waitForRest()
         question.buttons["Stop"].tap()
         XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 10))
     }
@@ -484,6 +557,37 @@ final class WitlyMakingUITests: XCTestCase {
             XCTAssertGreaterThan(change.frame.minY, save.frame.maxY, size)
             XCTAssertEqual(app.buttons.matching(identifier: "witly-creation-send").count, 1, size)
         }
+    }
+    
+    /// Only the full screen is dark. On a dark phone nobody would see it.
+    func testThePageIsStillLightAfterTheFullScreen() throws {
+        let app = open("creation-page-sheet", settings: ["WITLY_DARK": "0"])
+        let (picture, _) = creation(in: app)
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        let middle = picture.frame.midY
+        // At the left edge.
+        func color(at height: CGFloat, _ name: String) throws -> [Int] {
+            attach(app, name)
+            return try column(of: XCUIScreen.main.screenshot(), x: 4, in: app)[Int(height)].map(Int.init)
+        }
+        let before = try color(at: middle, "Before-Full-Screen")
+        XCTAssertTrue(before.allSatisfy { $0 > 200 }, "\(before)")
+        
+        picture.tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        // Below the picture, which is as wide as the screen.
+        let fullScreen = try color(at: app.frame.maxY - 40, "Full-Screen")
+        XCTAssertTrue(fullScreen.allSatisfy { $0 < 10 }, "\(fullScreen)")
+        
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        // It stays as it is then, so a moment more changes nothing.
+        Thread.sleep(forTimeInterval: 2)
+        let after = try color(at: middle, "After-Full-Screen")
+        XCTAssertTrue(zip(before, after).allSatisfy { abs($0 - $1) <= 3 }, "It was \(before) and is \(after).")
     }
     
     func testSendIsBesideSaveWithOtherText() {
@@ -1008,6 +1112,12 @@ final class WitlyMakingUITests: XCTestCase {
         return found
     }
     
+    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyRestTime.question`). Nor does the Make sheet
+    /// once it opens (`makeSheet`).
+    private func waitForRest() {
+        Thread.sleep(forTimeInterval: 0.8)
+    }
+    
     /// The card. It is modal, so for a test it is an alert.
     private func question(in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["witly-stop-question"].firstMatch
@@ -1022,6 +1132,7 @@ final class WitlyMakingUITests: XCTestCase {
         stop.tap()
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        waitForRest()
         question.buttons["Stop"].tap()
         let notice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 10))

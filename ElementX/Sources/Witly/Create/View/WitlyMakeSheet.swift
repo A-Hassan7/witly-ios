@@ -45,6 +45,7 @@ struct WitlyMakeSheet: View {
     @State private var isTextComing = false
     @State private var hasSaidLooking = false
     @State private var hasSaidMissingPhotos = false
+    @State private var hasShownMissingPhotos = false
     /// The empty note stays as high as the longer hint of a sheet that waits for an idea, until nothing is in use there.
     @State private var keepsHintRoom = false
     @State private var finger = WitlyFinger()
@@ -142,6 +143,8 @@ struct WitlyMakeSheet: View {
             // Prices and limits can have changed since the last time.
             .task { await assistant.refresh() }
             .onAppear {
+                // The second of two taps on what opened it would close it again, or press something in it.
+                WitlyLateTaps.shared.stop(for: WitlyRestTime.makeSheet)
                 countShownIdeas()
                 form.sheetCameUp()
                 if ideas.isLooking, !hasSaidLooking {
@@ -264,6 +267,9 @@ struct WitlyMakeSheet: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 0) {
+                if saysMissingPhotosFirst {
+                    missingPhotosLine
+                }
                 if let quote {
                     WitlyMakeOrigin(text: quote, author: author)
                         .padding(.top, room.isShort ? 6 : 16)
@@ -278,9 +284,8 @@ struct WitlyMakeSheet: View {
                 WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, keepsHintRoom: keepsHintRoom, focus: $focus,
                               onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
                     .padding(.top, focus == nil || quote != nil ? 16 : 10)
-                if let line = form.missingPhotosLine {
-                    quiet(line)
-                        .accessibilityIdentifier("witly-make-missing-photos")
+                if !saysMissingPhotosFirst {
+                    missingPhotosLine
                 }
                 if !form.usedPhotos.isEmpty {
                     WitlyMakePhotoTick(form: form)
@@ -305,6 +310,22 @@ struct WitlyMakeSheet: View {
             if isKindMenuOpen {
                 WitlyMakeKindMenu(kinds: form.offeredKinds, selection: kind.id, onChoose: choose) { isKindMenuOpen = false }
             }
+        }
+    }
+    
+    /// Where all of the page scrolls, the note is far below the edge as the sheet comes up. So the line stands right under the title there.
+    private var saysMissingPhotosFirst: Bool {
+        WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
+    }
+    
+    /// On a small iPhone it can be out of sight under the note too. It comes into sight only the first time: once the iPhone is turned it stands
+    /// elsewhere, and somebody may be reading or typing further down by then.
+    @ViewBuilder
+    private var missingPhotosLine: some View {
+        if let line = form.missingPhotosLine {
+            quiet(line)
+                .accessibilityIdentifier("witly-make-missing-photos")
+                .modifier(WitlyMakeComesIntoView(value: line, hasCome: $hasShownMissingPhotos))
         }
     }
     

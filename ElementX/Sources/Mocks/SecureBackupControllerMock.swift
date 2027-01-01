@@ -14,6 +14,9 @@ extension SecureBackupControllerMock {
         var recoveryState: SecureBackupRecoveryState = .enabled
         var keyBackupState: SecureBackupKeyBackupState = .enabled
         var witlyIsBackupSwitchedOff: Bool? // WITLY SEAM (backup-off)
+        // WITLY SEAM (log-out question)
+        var witlyHasCodeOnPhone: Bool?
+        var witlyIsBackedUp = true
     }
     
     convenience init(_ configuration: Configuration) {
@@ -24,7 +27,9 @@ extension SecureBackupControllerMock {
         
         let keyBackupStateSubject = CurrentValueSubject<SecureBackupKeyBackupState, Never>(configuration.keyBackupState)
         keyBackupState = .init(keyBackupStateSubject)
-        waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(()) // WITLY SEAM (own-devices)
+        // WITLY SEAM (own-devices, log-out question)
+        waitForKeyBackupUploadUploadStateSubjectReturnValue = configuration.witlyIsBackedUp ? .success(()) : .failure(.failedUploadingForBackup)
+        witlyHasCodeOnPhoneReturnValue = configuration.witlyHasCodeOnPhone
         witlyIsBackupSwitchedOff = configuration.witlyIsBackupSwitchedOff // WITLY SEAM (backup-off)
         
         disableClosure = { [weak self] in

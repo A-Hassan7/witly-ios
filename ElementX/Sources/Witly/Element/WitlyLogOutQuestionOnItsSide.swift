@@ -6,17 +6,31 @@
 import Compound
 import SwiftUI
 
-/// "Remove this device from your account?" on an iPhone on its side. In Element's page the two buttons stay in place over what scrolls, and
-/// there they cover the whole question. Here nothing does: the icon is left out, the buttons are side by side, and all of it scrolls
-/// where large text needs more than the screen has.
+/// The questions before a log-out on an iPhone on its side, and what the page says after them. In Element's page the buttons stay in place
+/// over what scrolls, and there they cover the whole question. Here nothing does: the icon is left out, the buttons are side by side, and
+/// all of it scrolls where large text needs more than the screen has.
 struct WitlyLogOutQuestionOnItsSide: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let context: SecureBackupLogoutConfirmationScreenViewModel.Context
-    /// That of all of it, for the sheet.
+    /// That of all of it, for the sheet of "Remove this device from your account?". With a close button it is a page.
     @Binding var height: CGFloat
     
+    private var mode: SecureBackupLogoutConfirmationScreenViewMode {
+        context.viewState.mode
+    }
+    
     var body: some View {
+        if mode.showsCloseButton {
+            page.witlyFadesWhereCut(height: 40, isUnderBar: true)
+        } else {
+            page
+                .witlyFadesWhereCut(height: 40)
+                .witlyScrollsBelowGrabber(on: .compound.bgCanvasDefault)
+        }
+    }
+    
+    private var page: some View {
         ScrollView {
             VStack(spacing: 16) {
                 VStack(spacing: 8) {
@@ -30,8 +44,13 @@ struct WitlyLogOutQuestionOnItsSide: View {
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                AccountInfoCardView(userProfile: context.viewState.userProfile, mediaProvider: context.mediaProvider)
+                if mode.isInitial {
+                    AccountInfoCardView(userProfile: context.viewState.userProfile, mediaProvider: context.mediaProvider)
+                }
+                progress
                 buttons
+                    .modifier(WitlyLogOutQuestionRest(context: context))
+                    .disabled(context.viewState.witlyIsCheckingBackup)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -39,21 +58,52 @@ struct WitlyLogOutQuestionOnItsSide: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
-        .witlyFadesWhereCut(height: 40)
-        .witlyScrollsBelowGrabber(on: .compound.bgCanvasDefault)
+    }
+    
+    @ViewBuilder
+    private var progress: some View {
+        if case .waitingToStart(let hasStalled) = mode {
+            ProgressView()
+            if hasStalled {
+                Text(L10n.commonPleaseCheckInternetConnection)
+                    .font(.compound.bodySM)
+                    .foregroundStyle(.compound.textPrimary)
+            }
+        } else if case .backupOngoing(let progress) = mode {
+            ProgressView(value: progress)
+        }
     }
     
     @ViewBuilder
     private var buttons: some View {
+        switch mode {
+        case .confirmationOnly:
+            arranged(remove, cancel)
+        case .saveRecoveryKey:
+            arranged(logOut, checkCode, newCode)
+        case .noRecovery:
+            arranged(getCode, logOutAnyway)
+        case .waitingToStart, .backupOngoing:
+            logOut
+        case .offline:
+            WitlyLogOutOfflineButtons(context: context, isInRow: !dynamicTypeSize.isAccessibilitySize)
+        }
+    }
+    
+    /// Below each other in the order of the upright page. In a row the main one is the last.
+    @ViewBuilder
+    private func arranged(_ main: some View, _ second: some View, _ third: some View = EmptyView()) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(spacing: 16) {
-                remove
-                cancel
+                main
+                second
+                third
             }
         } else {
             HStack(spacing: 12) {
-                cancel
-                remove
+                third
+                second
+                main
             }
         }
     }
@@ -67,5 +117,179 @@ struct WitlyLogOutQuestionOnItsSide: View {
     private var cancel: some View {
         WitlySteadyButton(L10n.actionCancel) { context.send(viewAction: .cancel) }
             .buttonStyle(.compound(.tertiary))
+    }
+    
+    private var logOut: some View {
+        WitlyLogOutButton(isBusy: context.viewState.witlyIsCheckingBackup) { context.send(viewAction: .logout) }
+    }
+    
+    @ViewBuilder
+    private var checkCode: some View {
+        if context.viewState.witlyOffersCodeCheck {
+            WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { context.send(viewAction: .checkRecoveryKey) }
+                .buttonStyle(.compound(.secondary))
+        }
+    }
+    
+    @ViewBuilder
+    private var newCode: some View {
+        if context.viewState.witlyOffersNewCode {
+            WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { context.send(viewAction: .generateRecoveryKey) }
+                .buttonStyle(.compound(.tertiary))
+        }
+    }
+    
+    private var getCode: some View {
+        WitlySteadyButton { context.send(viewAction: .generateRecoveryKey) } label: {
+            Label(L10n.bannerSetUpRecoverySubmit, icon: \.key)
+        }
+        .buttonStyle(.compound(.primary))
+    }
+    
+    private var logOutAnyway: some View {
+        WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { context.send(viewAction: .logout) }
+            .buttonStyle(.compound(.tertiary))
+            .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+    }
+}
+
+/// "Log out" on the page of the only device. While it is busy it looks as `WitlyMainButton` does then, and is as high as before.
+struct WitlyLogOutButton: View {
+    var isBusy = false
+    let action: () -> Void
+    
+    private let title = UntranslatedL10n.screenWitlyAccountLogoutTitle
+    
+    var body: some View {
+        WitlySteadyButton(title, role: .destructive, action: action)
+            .buttonStyle(.compound(.primary))
+            .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+            .disabled(isBusy)
+            .overlay {
+                // Over the button, not a colour of it: the press that made it busy still fades in there, and mixed with the grey that was blue.
+                if isBusy {
+                    WitlyMainButtonWords(title: title, isBusy: true)
+                        .font(.compound.bodyLGSemibold)
+                        .minimumScaleFactor(0.5)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(WitlyTokens.onInactive)
+                        .tint(WitlyTokens.onInactive)
+                        .padding(.horizontal, 20)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background {
+                            // Or a thin line of the button shows around it.
+                            Capsule().fill(WitlyTokens.inactive).padding(-0.5)
+                        }
+                        .transition(.identity)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+/// A question can take the place of another page by itself, as when the connection is back. Then its buttons take no tap for a moment, as that
+/// was meant for what stood there.
+struct WitlyLogOutQuestionRest: ViewModifier {
+    @Environment(\.witlyFinger) private var finger
+    @Environment(\.witlyTapRestTime) private var restTime
+    @Environment(\.scenePhase) private var scenePhase
+    
+    let context: SecureBackupLogoutConfirmationScreenViewModel.Context
+    
+    @State private var rest = WitlyTapRest()
+    
+    private var returns: Int {
+        context.viewState.witlyQuestionReturns
+    }
+    
+    /// Which return of the question is on the screen, with nothing over it.
+    private var seenReturn: Int? {
+        returns > 0 && context.viewState.mode.isInitial && scenePhase == .active && context.viewState.bindings.alertInfo == nil ? returns : nil
+    }
+    
+    func body(content: Content) -> some View {
+        Group {
+            if returns > 0, finger == nil {
+                // As in `WitlyLogOutOfflineButtons`.
+                content.witlySteadyButtons()
+            } else {
+                content
+            }
+        }
+        .environment(\.witlyTapRest, returns > 0 && context.viewState.mode.isInitial ? rest : nil)
+        .onChange(of: returns) { rest.began() }
+        .task(id: seenReturn) {
+            guard seenReturn != nil else { return }
+            // Until they are drawn.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            // Shorter where "Log out" looks at the backup first. Without a code the page has "Log out anyway".
+            rest.shown(for: context.viewState.mode == .noRecovery ? restTime : restTime * 0.7)
+        }
+    }
+}
+
+/// The buttons of the page while Witly can't connect. "Log out anyway" comes up where "Log out" was, so it takes no tap for a second.
+struct WitlyLogOutOfflineButtons: View {
+    @Environment(\.witlyFinger) private var finger
+    @Environment(\.witlyTapRestTime) private var restTime
+    @Environment(\.scenePhase) private var scenePhase
+    
+    let context: SecureBackupLogoutConfirmationScreenViewModel.Context
+    /// As on an iPhone on its side, with the main one last.
+    var isInRow = false
+    
+    @State private var rest = WitlyTapRest()
+    
+    /// The second counts from when nothing lies over them.
+    private var isSeen: Bool {
+        scenePhase == .active && context.viewState.bindings.alertInfo == nil
+    }
+    
+    var body: some View {
+        Group {
+            if finger == nil {
+                // Where they stay in place nothing else watches the finger, and the rest needs that.
+                buttons.witlySteadyButtons()
+            } else {
+                buttons
+            }
+        }
+        .onAppear { rest.began() }
+        .task(id: isSeen) {
+            guard isSeen else { return }
+            // Until they are drawn.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            rest.shown(for: restTime)
+        }
+    }
+    
+    @ViewBuilder
+    private var buttons: some View {
+        if isInRow {
+            HStack(spacing: 12) {
+                logOutAnyway
+                stay
+            }
+        } else {
+            VStack(spacing: 16) {
+                stay
+                logOutAnyway
+            }
+        }
+    }
+    
+    private var stay: some View {
+        WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutOfflineStay) { context.send(viewAction: .cancel) }
+            .buttonStyle(.compound(.primary))
+    }
+    
+    private var logOutAnyway: some View {
+        WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { context.send(viewAction: .logout) }
+            .buttonStyle(.compound(.tertiary))
+            .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+            .environment(\.witlyTapRest, rest)
     }
 }

@@ -7,7 +7,8 @@
 import SwiftUI
 import Testing
 
-/// The second of two taps on "Undo" must not press what lies below the notice.
+/// The second of two taps on "Undo" must not press what lies below the notice. One after the other, as all stop taps at the same place.
+@Suite(.serialized)
 struct WitlyTapsAfterNoticeTests {
     private let window: UIWindow
     
@@ -24,14 +25,15 @@ struct WitlyTapsAfterNoticeTests {
         window.isHidden = false
         let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
         try await waitUntil { notice.place?.frame?.contains(center) == true }
-        #expect(!isStopped(at: center), "Undo itself can be tapped")
+        // Undo itself can be tapped, once the test before is over.
+        try await waitUntil { !isStopped(at: center) }
         
         let start = ContinuousClock.now
         notice.id = nil
         try await waitUntil { isStopped(at: center) }
         #expect(!isStopped(at: .init(x: center.x, y: center.y + 150)))
         try await waitUntil { !isStopped(at: center) }
-        #expect(start.duration(to: .now) >= WitlyNoticePlace.stay)
+        #expect(start.duration(to: .now) >= WitlyRestTime.undo)
     }
     
     @Test("A tap on the button counts at once, before its notice has gone")
@@ -41,13 +43,64 @@ struct WitlyTapsAfterNoticeTests {
         window.rootViewController = UIHostingController(rootView: Page(notice: notice))
         window.isHidden = false
         let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
-        try await waitUntil { notice.place?.frame?.contains(center) == true }
+        try await waitUntil { notice.place?.frame?.contains(center) == true && !isStopped(at: center) }
         notice.place?.takeTaps()
         try await waitUntil { isStopped(at: center) }
     }
     
-    /// Its window lets every tap through to the page where nothing is drawn.
-    @Test("Above every page, the window of the notice keeps the taps for a moment")
+    @Test("In a list that can be answered no tap counts for a moment once a row goes, but one that comes stops nothing")
+    func rows() async throws {
+        defer { window.isHidden = true }
+        let list = Rows()
+        window.rootViewController = UIHostingController(rootView: RowsPage(list: list))
+        window.isHidden = false
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { list.isShown && !isStopped(at: center) }
+        
+        list.ids = ["a", "b", "c"]
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!isStopped(at: center))
+        
+        let start = ContinuousClock.now
+        list.ids = ["b", "c"]
+        try await waitUntil { isStopped(at: center) }
+        #expect(!isStopped(at: .init(x: center.x, y: center.y + 150)), "Only in the list")
+        try await waitUntil { !isStopped(at: center) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+        
+        // Such as another question that is open.
+        list.isPaused = true
+        list.ids = ["c"]
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!isStopped(at: center))
+    }
+    
+    #if DEBUG
+    /// `WitlyBlockUITests` can't show it on a fast iPhone: the sheet takes its first tap hardly sooner than its rest is over.
+    @Test("On Requests no tap counts for a moment once the sheet of an invitation opens")
+    func invitationOpens() async throws {
+        defer { window.isHidden = true }
+        window.rootViewController = UIHostingController(rootView: WitlyMadeUpRequestsScreen().view)
+        window.isHidden = false
+        // SwiftUI tells of its buttons only if something asks for them.
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { window.accessibleButton("Park run") != nil && !isStopped(at: center) }
+        let row = try #require(window.accessibleButton("Park run"))
+        
+        let start = ContinuousClock.now
+        #expect(row.accessibilityActivate())
+        try await waitUntil { isStopped(at: center) }
+        // Or nothing has opened.
+        try await waitUntil { window.accessibleButton(L10n.actionDecline) != nil }
+        try await waitUntil { !isStopped(at: center) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+    }
+    #endif
+    
+    /// Its window lets every tap through to the page where nothing is drawn, so the window of the page has to stop them.
+    @Test("Above every page, a tap where the notice stood does nothing for a moment")
     func abovePages() async throws {
         defer { window.isHidden = true }
         let controller = UserIndicatorController()
@@ -66,8 +119,24 @@ struct WitlyTapsAfterNoticeTests {
         let start = ContinuousClock.now
         controller.activeIndicator?.witlyUndo?.onUndo?()
         #expect(controller.activeIndicator == nil)
-        try await waitUntil { !keepsTap(at: point) }
-        #expect(start.duration(to: .now) >= WitlyNoticePlace.stay)
+        try await waitUntil { isStopped(at: point) }
+        try await waitUntil { !isStopped(at: point) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.undo)
+    }
+    
+    /// It is here because it stops taps everywhere, and these tests run one after the other.
+    @Test("The Make sheet takes no tap for a moment once it opens, and nor does what is above it")
+    func makeSheet() async throws {
+        defer { window.isHidden = true }
+        let corner = CGPoint(x: 1, y: 1)
+        try await waitUntil { !isStopped(at: corner) }
+        let start = ContinuousClock.now
+        window.rootViewController = UIHostingController(rootView: WitlyMakeSheet(assistant: WitlyMadeUp.assistant(),
+                                                                                 draft: .init(scope: .inbox, kind: .meme)) { _ in })
+        window.isHidden = false
+        try await waitUntil { isStopped(at: corner) }
+        try await waitUntil { !isStopped(at: corner) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.makeSheet)
     }
     
     // MARK: - Helpers
@@ -107,8 +176,26 @@ struct WitlyTapsAfterNoticeTests {
         }
     }
     
+    @Observable
+    fileprivate final class Rows {
+        var ids = ["a", "b"]
+        var isPaused = false
+        @ObservationIgnored var isShown = false
+    }
+    
+    private struct RowsPage: View {
+        let list: Rows
+        
+        var body: some View {
+            Color.white
+                .frame(width: 200, height: 200)
+                .witlyRestsWhenRowsGo(list.ids, isPaused: list.isPaused)
+                .onAppear { list.isShown = true }
+        }
+    }
+    
     private func isStopped(at point: CGPoint) -> Bool {
-        window.hitTest(point, with: nil) is WitlyTapStopView
+        WitlyLateTaps.shared.stopsTap(at: point)
     }
     
     /// As `PassthroughWindow` decides it.

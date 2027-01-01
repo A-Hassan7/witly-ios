@@ -30,6 +30,8 @@ struct WitlyJoinRequestsScreen: View {
                 }
             }
         }
+        // "Accept" doesn't ask, so a second tap would let in the next person.
+        .witlyRestsWhenRowsGo(state.displayedRequests.map(\.id))
         .alert(item: $context.alertInfo)
     }
 }

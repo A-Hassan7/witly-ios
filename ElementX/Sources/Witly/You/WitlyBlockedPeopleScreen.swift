@@ -38,7 +38,7 @@ struct WitlyBlockedPeopleScreen: View {
             }
         }
         .alert(item: problem)
-        .witlyQuestion(unblockQuestion)
+        .witlyQuestion(unblockQuestion, holding: context.witlyHold)
         .disabled(context.viewState.processingUserID != nil)
     }
     
