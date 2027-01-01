@@ -20,18 +20,60 @@ struct WitlyMainButton: View {
     
     var body: some View {
         WitlySteadyButton(action: action) {
-            HStack(spacing: 8) {
+            WitlyMainButtonLabel(title: title, icon: icon, isBusy: isBusy, isCompact: isCompact)
+        }
+        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
+    }
+}
+
+/// What stands on a main button, also on one that deletes: the title, and a wheel before it while it is busy. It is as high then as before,
+/// or what is above the button would move.
+struct WitlyMainButtonLabel: View {
+    let title: String
+    var icon: String?
+    var isBusy = false
+    /// Such a button is as wide as its title, so that has to stay a plain text.
+    var isCompact = false
+    
+    var body: some View {
+        WitlyMainButtonWords(title: title, icon: icon, isCompact: isCompact)
+            .frame(maxWidth: isCompact ? nil : .infinity)
+            .opacity(isBusy ? 0 : 1)
+            .accessibilityHidden(isBusy)
+            .overlay {
                 if isBusy {
-                    ProgressView()
-                } else if let icon {
-                    Image(systemName: icon)
-                        .font(WitlyTokens.Fonts.bodyStrong)
-                        .accessibilityHidden(true)
+                    WitlyMainButtonWords(title: title, isBusy: true, isCompact: isCompact)
+                        // Where the wheel leaves the title too little room for as few lines.
+                        .minimumScaleFactor(0.5)
                 }
+            }
+    }
+}
+
+/// At the accessibility sizes the title gets smaller until its longest word fits beside the wheel, or "everything" would break within the word.
+struct WitlyMainButtonWords: View {
+    let title: String
+    var icon: String?
+    var isBusy = false
+    var isCompact = false
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            if isBusy {
+                ProgressView()
+            } else if let icon {
+                Image(systemName: icon)
+                    .font(WitlyTokens.Fonts.bodyStrong)
+                    .accessibilityHidden(true)
+            }
+            if dynamicTypeSize.isAccessibilitySize, !isCompact {
+                WitlyWholeWords(text: title, alignment: .center)
+            } else {
                 Text(title)
             }
         }
-        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
     }
 }
 

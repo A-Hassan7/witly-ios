@@ -18,12 +18,11 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     
     /// With the largest text a person can stop right before the buttons, with only the edge of the red one on the screen, under the fade.
     func testAHiddenButtonOfTurnOffTakesNoTap() {
-        // This fade is lower. Further up more than a fifth of the red shows.
-        checkThatAHiddenButtonTakesNoTap(screen: "knowsTurnOff", button: "witly-off-confirm", last: "You can turn it on again", at: [(29, 4), (12, 4)])
+        checkThatAHiddenButtonTakesNoTap(screen: "knowsTurnOff", button: "witly-off-confirm", last: "You can turn it on again", fade: 30)
     }
     
-    /// In the same place as above, but where enough of it shows.
-    func testAPaleButtonOfTurnOffTakesATap() {
+    /// Its first line alone takes no tap, also where that is drawn in full.
+    func testTheRedButtonOfTurnOffTakesATapOnceItsWordsShow() {
         continueAfterFailure = false
         let app = open("knowsTurnOff", size: "UICTContentSizeCategoryAccessibilityXXXL")
         let confirm = app.buttons["witly-off-confirm"]
@@ -31,32 +30,48 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
         let edge = app.frame.maxY
-        bring(confirm, to: edge - 29, in: app)
-        XCTAssertEqual(confirm.frame.minY, edge - 29, accuracy: 4, "The button has to stand there, or this proves nothing")
-        attach(app, "knowsTurnOff-Pale")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: edge - 12)).tap()
+        func tap(at y: CGFloat) {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: y)).tap()
+        }
+        
+        // The fade is 30 high, so the middle of the title is three quarters drawn here, and its last line not at all.
+        let height = confirm.frame.height
+        XCTAssertGreaterThan(height, 105, "It has to have more than one line, or this proves nothing")
+        bring(confirm, to: edge - 22 - height / 2, in: app)
+        XCTAssertEqual(confirm.frame.midY, edge - 22, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "knowsTurnOff-Without-Words")
+        tap(at: confirm.frame.midY - height / 4)
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(confirm.exists && confirm.isEnabled, "It was pressed before its last line could be read.")
+        
+        // The middle of the last line is about 40 above the end of the button, so about 26 above the edge.
+        bring(confirm, to: edge + 14 - height, in: app)
+        XCTAssertEqual(confirm.frame.maxY, edge + 14, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "knowsTurnOff-With-Words")
+        tap(at: confirm.frame.midY)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
     }
     
     func testAHiddenButtonOfForgetEverythingTakesNoTap() {
-        checkThatAHiddenButtonTakesNoTap(screen: "knowsForgetChat", button: "witly-forget-confirm", last: "Some older Ask Witly answers")
+        checkThatAHiddenButtonTakesNoTap(screen: "knowsForgetChat", button: "witly-forget-confirm", last: "Some older Ask Witly answers", fade: 72)
     }
     
+    /// "Forget" has one line only.
     func testAHiddenButtonOfForgetTakesNoTap() {
         checkThatAHiddenButtonTakesNoTap(screen: "knowsForget", button: "witly-forget-confirm", last: "Some older Ask Witly answers")
     }
     
     /// The fade goes when the page comes to its end, and must not change where that is.
     func testTurnOffEndsInOnePlace() {
-        checkThatItEndsInOnePlace(screen: "knowsTurnOff", button: "witly-off-confirm")
+        checkThatItEndsInOnePlace(screen: "knowsTurnOff", name: "off", padding: 8)
     }
     
     func testForgetEverythingEndsInOnePlace() {
-        checkThatItEndsInOnePlace(screen: "knowsForgetChat", button: "witly-forget-confirm")
+        checkThatItEndsInOnePlace(screen: "knowsForgetChat", name: "forget", padding: 12)
     }
     
     func testForgetEndsInOnePlace() {
-        checkThatItEndsInOnePlace(screen: "knowsForget", button: "witly-forget-confirm")
+        checkThatItEndsInOnePlace(screen: "knowsForget", name: "forget", padding: 12)
     }
     
     /// Only at the accessibility sizes do they scroll.
@@ -142,11 +157,13 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         while way > 0 {
             let end = look()
             guard keep.frame.maxY > app.frame.maxY else { break }
-            let isClose = counted.fits && !counted.wasRead && line.frame.maxY - end < app.frame.height * 0.25
+            let isClose = [(counted, line), (ending, text(last))].contains { reading, sentence in
+                reading.fits && !reading.wasRead && sentence.frame.maxY - end < app.frame.height * 0.25
+            }
             let step = isClose ? 0.05 : 0.2
             app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5 - step)),
-                       withVelocity: isClose ? 60 : .default, thenHoldForDuration: 0)
+                       withVelocity: isClose ? 60 : 200, thenHoldForDuration: 0)
             way -= step
         }
         attach(app, "\(screen)-End")
@@ -157,8 +174,11 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         XCTAssertTrue(keep.isHittable)
     }
     
-    /// - Parameter places: How far the button and the tap are above the lower edge of the screen.
-    private func checkThatAHiddenButtonTakesNoTap(screen: String, button: String, last: String, at places: [(CGFloat, CGFloat)] = [(29, 12), (12, 6)]) {
+    /// - Parameters:
+    ///   - fade: how high it is, for a title of several lines: then the button is also brought to where only the last one can't be read.
+    ///   - places: How far the button and the tap are above the lower edge of the screen.
+    private func checkThatAHiddenButtonTakesNoTap(screen: String, button: String, last: String, fade: CGFloat? = nil,
+                                                  at places: [(CGFloat, CGFloat)] = [(29, 12), (24, 18), (12, 6)]) {
         continueAfterFailure = false
         let app = open(screen, size: "UICTContentSizeCategoryAccessibilityXXXL")
         let confirm = app.buttons[button]
@@ -169,6 +189,19 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let edge = app.frame.maxY
         
+        if let fade {
+            // The middle of the title is more than half drawn here, and that of its last line, at least 28 lower, is not.
+            let middle = edge - fade / 2 - 8
+            let height = confirm.frame.height
+            XCTAssertGreaterThan(height, 105, "It has to have more than one line, or this proves nothing")
+            bring(confirm, to: middle - height / 2, in: app)
+            XCTAssertEqual(confirm.frame.midY, middle, accuracy: 4, "The button has to stand there, or this proves nothing")
+            attach(app, "\(screen)-Hidden-Last-Line")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: confirm.frame.midY - height / 4)).tap()
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertTrue(confirm.exists && confirm.isEnabled, "It was pressed before its last line could be read.")
+        }
+        
         for (top, tap) in places {
             bring(confirm, to: edge - top, in: app)
             XCTAssertEqual(confirm.frame.minY, edge - top, accuracy: 4, "The button has to stand there, or this proves nothing")
@@ -176,7 +209,7 @@ final class WitlyKnowsForgetUITests: XCTestCase {
             attach(app, "\(screen)-Hidden-\(Int(top))")
             app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: edge - tap)).tap()
             Thread.sleep(forTimeInterval: 2)
-            XCTAssertTrue(confirm.exists, "A tap on a button that can't be seen pressed it.")
+            XCTAssertTrue(confirm.exists, "A tap on a button whose words can't be read pressed it.")
             XCTAssertTrue(confirm.isEnabled)
             XCTAssertEqual(ending.frame.minY, place.minY, accuracy: 1, "The page has to be as it was.")
         }
@@ -192,48 +225,40 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         XCTAssertLessThan(confirm.frame.minY, before - 50, "A pull from the strip has to scroll.")
     }
     
-    /// However the finger brings it there, and it stays there.
-    private func checkThatItEndsInOnePlace(screen: String, button: String) {
+    /// However the finger brings it there. A slow fling that only just gets there, as a fast one runs over the end and comes back, which hides it
+    /// when the page can go further a moment after the fade has gone.
+    /// - Parameter padding: below the last button.
+    private func checkThatItEndsInOnePlace(screen: String, name: String, padding: CGFloat) {
+        continueAfterFailure = false
         let app = open(screen, size: "UICTContentSizeCategoryAccessibilityXXXL")
-        let confirm = app.buttons[button]
+        let confirm = app.buttons["witly-\(name)-confirm"]
+        let keep = app.buttons["witly-\(name)-keep"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
         
-        /// Where it stands, and a while later.
-        func places(_ name: String) -> [CGFloat] {
-            Thread.sleep(forTimeInterval: 1.5)
-            let first = confirm.frame.minY
-            Thread.sleep(forTimeInterval: 2)
+        /// Moves the finger, and waits until the page stands again and the fade has gone.
+        func place(after distance: CGFloat, velocity: XCUIGestureVelocity, rest: TimeInterval, _ name: String) -> CGFloat {
+            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -distance)), withVelocity: velocity, thenHoldForDuration: rest)
+            Thread.sleep(forTimeInterval: 2.5)
             attach(app, "\(screen)-End-\(name)")
-            return [first, confirm.frame.minY]
-        }
-        /// The finger rests at the end, so nothing goes on by itself.
-        func pull(by distance: CGFloat) {
-            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).withOffset(.init(dx: 0, dy: -distance / 2))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: 300, thenHoldForDuration: 0.3)
-            Thread.sleep(forTimeInterval: 0.5)
+            return confirm.frame.minY
         }
         
-        // To its end and on, whatever the length of the page.
-        for _ in 0..<8 {
-            let before = confirm.frame.minY
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1.5)
-            if abs(confirm.frame.minY - before) < 1 { break }
-        }
-        let swiped = places("Swiped")
-        let end = swiped[1]
-        // Back to where the fade is, and to the end again.
-        pull(by: 200)
-        XCTAssertGreaterThan(confirm.frame.minY, end + 50, "The page has to be away from its end, or this proves nothing")
-        app.swipeUp(velocity: .fast)
-        let flung = places("Flung")
-        pull(by: 200)
-        pull(by: -300)
-        let pulled = places("Pulled")
-        for place in swiped + flung + pulled {
-            XCTAssertEqual(place, end, accuracy: 1, "\(screen): swiped \(swiped), flung \(flung), pulled \(pulled)")
+        // Where the last button ends right above the room for the home indicator.
+        let room: CGFloat = app.frame.height > app.frame.width * 2 ? 34 : 0
+        let end = app.frame.maxY - room - padding - (keep.frame.maxY - confirm.frame.minY)
+        bring(confirm, to: end + 190, in: app)
+        XCTAssertEqual(confirm.frame.minY, end + 190, accuracy: 4, "The button has to stand there, or this proves nothing")
+        let flung = place(after: 76, velocity: 380, rest: 0, "Flung")
+        let pulled = place(after: 50, velocity: 300, rest: 0.3, "Pulled")
+        let pulledAgain = place(after: 150, velocity: 300, rest: 0.3, "Pulled-Again")
+        let places = "\(screen): flung \(flung), pulled \(pulled), again \(pulledAgain), by its height \(end)"
+        // Not only with each other: with the room for the home indicator counted twice from the start, all three are at the same wrong end.
+        for place in [flung, pulled, pulledAgain] {
+            XCTAssertEqual(place, end, accuracy: 1, places)
         }
     }
     

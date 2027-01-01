@@ -73,6 +73,22 @@ enum WitlyBlockWords {
     }
 }
 
+extension WitlyQuestion {
+    /// Before somebody is blocked or unblocked, in the new look. Only blocking is red.
+    static func blocking(title: String, message: String, confirm: String, cancel: String, isBlock: Bool, action: @escaping () -> Void) -> Self {
+        .init(id: title, title: title, message: message, answers: [.init(title: confirm, isDanger: isBlock, action: action)],
+              wayOut: .init(title: cancel), startsAtTitle: true)
+    }
+    
+    /// The same from the alert of Element's "Blocked users", whose button is red.
+    static func unblocking(_ alert: AlertInfo<some Hashable>) -> Self {
+        var question = WitlyQuestion(alert)
+        question.answers = question.answers.map { .init(title: $0.title, action: $0.action) }
+        question.startsAtTitle = true
+        return question
+    }
+}
+
 extension WitlyBlockPlace {
     /// In "Blocked people".
     var text: String {

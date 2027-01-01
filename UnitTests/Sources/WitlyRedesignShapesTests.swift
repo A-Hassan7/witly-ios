@@ -202,6 +202,36 @@ struct WitlyRedesignShapesTests {
         }
     }
     
+    /// In a button in which the longest word just fits beside nothing, as "everything" on an iPhone 17 with the largest text.
+    @MainActor
+    @Test(arguments: [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5])
+    func aBusyMainButtonBreaksNoWord(size: DynamicTypeSize) {
+        func measure(_ view: some View, width: CGFloat) -> CGSize {
+            UIHostingController(rootView: view.dynamicTypeSize(size)).sizeThatFits(in: .init(width: width, height: 2000))
+        }
+        let word = measure(Text("everything").font(WitlyTokens.Fonts.mainButton).fixedSize(), width: 2000).width
+        // With the padding of the button.
+        let width = word.rounded(.up) + 2 * 18 + 2
+        let heights = [false, true].map { isBusy in
+            measure(WitlyMainButtonWords(title: "Forget everything", isBusy: isBusy).witlyMainButtonSize().frame(width: width), width: width).height
+        }
+        // A word that breaks takes a third line.
+        #expect(heights[1] <= heights[0] + 0.5)
+    }
+    
+    /// Lower, or higher, it would move what is above it. 327 is how wide it is in "Forget everything" on an iPhone SE.
+    @MainActor
+    @Test(arguments: DynamicTypeSize.allCases, ["Forget everything", UntranslatedL10n.screenWitlyOffConfirm])
+    func aMainButtonKeepsItsHeightOnceItIsBusy(size: DynamicTypeSize, title: String) {
+        for width in [335, 327, 240] as [CGFloat] {
+            let heights = [false, true].map { isBusy in
+                let button = WitlyMainButton(title: title, isBusy: isBusy) { }.frame(width: width).dynamicTypeSize(size)
+                return UIHostingController(rootView: button).sizeThatFits(in: .init(width: width, height: 2000)).height
+            }
+            #expect(abs(heights[1] - heights[0]) < 0.5, "\(title), \(size), \(width) wide: \(heights)")
+        }
+    }
+    
     /// The button that stands alone, on a page and on a group of rows. Its fill is faint, as in the design: the label carries it.
     @MainActor
     @Test(arguments: WitlyAccent.allCases, [UIUserInterfaceStyle.light, .dark])

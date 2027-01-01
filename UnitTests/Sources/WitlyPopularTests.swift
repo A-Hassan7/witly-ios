@@ -7,6 +7,7 @@ import Combine
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
+import SwiftUI
 import Testing
 
 /// The page for popular memes and GIFs. Everything here is invented, and nothing asks the real KLIPY.
@@ -19,6 +20,25 @@ struct WitlyPopularTests {
     
     init() {
         popular = .init(client: klipy, files: files)
+    }
+    
+    // MARK: - Tabs
+    
+    @Test("Where \"Memes\" doesn't fit, \"GIFs\" gets smaller with it, and at the usual sizes nothing does")
+    func tabsAreEquallyLarge() {
+        // What an iPhone SE has beside the button to close.
+        let narrow = tabsHeight(inWidth: 299, textSize: .accessibility5)
+        #expect(narrow < tabsHeight(inWidth: 600, textSize: .accessibility5) - 2)
+        #expect(narrow > tabsHeight(inWidth: 600, textSize: .accessibility1))
+        
+        #expect(tabsHeight(inWidth: 260, textSize: .large) == 44)
+        #expect(tabsHeight(inWidth: 260, textSize: .xxxLarge) == tabsHeight(inWidth: 600, textSize: .xxxLarge))
+    }
+    
+    /// The higher of the two counts.
+    private func tabsHeight(inWidth width: CGFloat, textSize: DynamicTypeSize) -> CGFloat {
+        let tabs = WitlyPopularTabs(chosen: .meme) { _ in }
+        return UIHostingController(rootView: tabs.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: width, height: 1000)).height
     }
     
     // MARK: - Searching

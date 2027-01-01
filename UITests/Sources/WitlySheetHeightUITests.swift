@@ -453,6 +453,67 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     // MARK: - With the keyboard open
     
+    /// Right above the keyboard only the upper edge of "Remove" shows, without a word.
+    func testRemoveTakesNoTapWhileTheKeyboardCoversItsWords() {
+        let app = open(.init(screen: "question-remove-file", button: "Remove"), size: .largest)
+        let remove = button("Remove", in: app)
+        let field = app.textFields.firstMatch
+        for _ in 0..<4 where !field.isHittable {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(shows(keyboard, in: app), "Without the keyboard on the screen this proves nothing")
+        // Until the page has scrolled.
+        Thread.sleep(forTimeInterval: 2)
+        
+        let end = top(of: keyboard, in: app)
+        let half = remove.frame.height / 2
+        bring(remove, to: end + 12 - half, above: keyboard, in: app)
+        XCTAssertEqual(remove.frame.midY, end + 12, accuracy: 4, "The button has to stand there, or this proves nothing")
+        let edge = remove.frame.minY + 6
+        // The keyboard can have an empty strip of about 15 points above its keys.
+        XCTAssertLessThan(edge, end - 18, "The finger has to go down on the button, or this proves nothing")
+        attach(app, "Remove-File-Without-Words")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: remove.frame.midX, dy: edge)).tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(remove.exists, "It was pressed before its words could be read")
+        XCTAssertTrue(shows(keyboard, in: app, within: 1))
+        
+        bring(remove, to: end - 24 - remove.frame.height, above: keyboard, in: app)
+        attach(app, "Remove-File-With-Words")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: remove.frame.midX, dy: remove.frame.midY)).tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 5), "A tap on its words still removes")
+    }
+    
+    /// Where the keyboard was on the side is the middle of the page upright.
+    func testTheButtonsWorkOnceTheKeyboardHasClosedAndTheIPhoneIsTurned() {
+        for title in ["Cancel", "Remove"] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = open(.init(screen: "question-remove-file", button: title), size: .usual)
+            let side = app.windows.firstMatch.frame.height
+            let field = app.textFields.firstMatch
+            for _ in 0..<4 where !field.isHittable {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            field.tap()
+            XCTAssertTrue(shows(app.keyboards.firstMatch, in: app), "Without the keyboard on the screen this proves nothing")
+            field.typeText("A reason\n")
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertFalse(shows(app.keyboards.firstMatch, in: app, within: 0), "The keyboard has to close, or this proves nothing")
+            
+            XCUIDevice.shared.orientation = .portrait
+            Thread.sleep(forTimeInterval: 2)
+            attachScreen("Remove-File-Turned-\(title)")
+            let button = button(title, in: app)
+            XCTAssertGreaterThan(button.frame.minY, side, "The button has to stand lower than the screen was high, or this proves nothing")
+            button.tap()
+            XCTAssertTrue(button.waitForNonExistence(timeout: 5), "\(title) did nothing")
+        }
+    }
+    
     func testTheRecoveryCodeAndItsButtonShowAboveTheKeyboard() throws {
         try checkTheKeyboard(.init(screen: "enterRecoveryCode", button: "Confirm"))
     }
@@ -890,6 +951,19 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCTAssertTrue(hasMovedThePage, "\(sheet.screen): no pull had to move the page at any size, so nothing shows that they were on it")
     }
     
+    /// Scrolls until the upper edge of the button is there. Slowly, and the finger rests at the end, so that nothing goes on by itself.
+    private func bring(_ button: XCUIElement, to y: CGFloat, above keyboard: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<30 {
+            let way = button.frame.minY - y
+            guard abs(way) > 3 else { return }
+            // The first points of a drag don't scroll.
+            let step = min(max(way, -150), 150) + (way > 0 ? 10 : -10)
+            let start = lowOnThePage(above: keyboard, in: app).withOffset(.init(dx: 0, dy: min(step, 0)))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -step)), withVelocity: abs(way) < 50 ? 60 : 300, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+    
     /// Where a finger that pulls goes down with the keyboard open. Without a bar the keyboard also has an empty strip of about 15 points above its
     /// keys, and a finger there moves nothing, so this is well above that. In the margin, as the text field and the buttons begin 16 points from
     /// the edge.
@@ -973,7 +1047,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 20))
             // Until the menu stands.
             Thread.sleep(forTimeInterval: 1)
-            for _ in 0..<4 where !button.isHittable {
+            for _ in 0..<4 where !button.isHittable || button.frame.maxY > app.frame.maxY - 60 {
                 app.swipeUp()
                 Thread.sleep(forTimeInterval: 1)
             }

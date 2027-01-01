@@ -132,7 +132,7 @@ struct WitlyMenuCard<ID: Hashable, Footer: View>: View {
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: rowsHeight)
-                .witlyFadesWhereCut(height: metrics.rowHeight)
+                .witlyFadesWhereCut(height: WitlyTokens.tapSize)
                 footer
             }
             .padding(WitlyMenuMetrics.padding)
@@ -166,8 +166,7 @@ struct WitlyMenuCard<ID: Hashable, Footer: View>: View {
         VStack(spacing: 0) {
             ForEach(items) { item in
                 WitlyMenuRow(item: item, isFirst: item.id == items.first?.id, isHighlighted: slide.highlighted == AnyHashable(item.id),
-                             metrics: metrics) { onChoose(item.id) }
-                    .background { WitlyMenuPlace(id: item.id, places: slide.places) }
+                             metrics: metrics, places: slide.places) { onChoose(item.id) }
                     .accessibilityFocused($focusedRow, equals: item.id)
             }
         }
@@ -222,6 +221,7 @@ private struct WitlyMenuRow<ID: Hashable>: View {
     let isFirst: Bool
     let isHighlighted: Bool
     let metrics: WitlyMenuMetrics
+    let places: WitlyMenuPlaces
     let action: () -> Void
     
     /// Large words need the whole width.
@@ -243,10 +243,16 @@ private struct WitlyMenuRow<ID: Hashable>: View {
                     .font(font)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .witlyTitleOfButton()
             }
             .padding(.vertical, metrics.rowPadding)
             .padding(.horizontal, metrics.side)
             .frame(maxWidth: .infinity, minHeight: isFirst ? metrics.firstHeight : metrics.rowHeight, alignment: .leading)
+            // In the button, where it knows of the title.
+            .background {
+                WitlyMenuPlace(id: item.id, places: places)
+                    .accessibilityHidden(true)
+            }
         }
         .buttonStyle(WitlyMenuRowStyle(accent: accent, isFirst: isFirst, isDanger: item.isDanger, isHighlighted: isHighlighted))
         .accessibilityHint(item.hint ?? "")

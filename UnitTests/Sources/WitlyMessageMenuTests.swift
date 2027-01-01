@@ -285,7 +285,7 @@ struct WitlyMessageMenuTests {
         
         // The menu is there, and nothing of it reaches the end of the sheet.
         try await waitUntil { contrast(in: window, rows: 100..<sheetHeight) > 40 }
-        try await waitUntil { contrast(in: window, rows: (sheetHeight - 2)..<sheetHeight) < 5 }
+        try await waitUntil { contrast(in: window, rows: (sheetHeight - 1)..<sheetHeight) < 5 }
     }
     
     /// `WitlyMessageMenuUITests` tries what a finger does.

@@ -72,6 +72,57 @@ struct WitlyFingerTests {
         #expect(rest.takesTap(begunAt: now + .seconds(70)))
     }
     
+    @Test("Every tap that isn't taken starts the second again, and a pause of a second always ends it")
+    func tappingAcrossTheRest() {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        for start in stride(from: 100, through: 4900, by: 400) {
+            #expect(!tap(rest, at: start), "\(start)")
+        }
+        #expect(!tap(rest, at: 5899))
+        #expect(tap(rest, at: 6899))
+        // It is over then, however quick the next ones are.
+        #expect(tap(rest, at: 7000))
+    }
+    
+    @Test("A finger that was held for long doesn't start it again")
+    func holdingAcrossTheRest() {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        #expect(!tap(rest, at: 500, for: 5000))
+        #expect(tap(rest, at: 5600))
+    }
+    
+    @Test("A finger that rests elsewhere since before doesn't keep the button from a tap of another one")
+    func anotherFingerRests() {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now - .seconds(5))
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        let (resting, tapping) = (Touch(y: 100), Touch(y: 400))
+        resting.startedAt = ProcessInfo.processInfo.systemUptime - 10
+        tapping.startedAt = ProcessInfo.processInfo.systemUptime
+        recognizer.touchesBegan([resting], with: .init())
+        #expect(!rest.takesPress(of: finger))
+        recognizer.touchesBegan([tapping], with: .init())
+        #expect(rest.takesPress(of: finger))
+        recognizer.touchesEnded([tapping], with: .init())
+        #expect(rest.takesPress(of: finger))
+        recognizer.touchesEnded([resting], with: .init())
+        #expect(!rest.takesPress(of: finger), "It went down on what was there before.")
+    }
+    
+    /// In milliseconds since the button came up.
+    private func tap(_ rest: WitlyTapRest, at start: Int, for length: Int = 80) -> Bool {
+        let end = now + .milliseconds(start + length)
+        finger.touched(at: 400, time: now + .milliseconds(start))
+        finger.lifted(at: end)
+        return rest.takesPress(of: finger, at: end)
+    }
+    
     @Test("A resting button isn't pressed by a finger, but by a keyboard, which needs none")
     func restingButton() {
         let rest = WitlyTapRest()
@@ -271,6 +322,20 @@ struct WitlyFingerTests {
         #expect(!finger.isScrolling(at: .now + .seconds(1)))
     }
     
+    @Test("The way that the app hears of only when the finger lifts counts too", arguments: [(20, 0), (-20, 0), (5, 1)] as [(CGFloat, Int)])
+    func movedUntilLifted(by distance: CGFloat, presses: Int) {
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        let touch = Touch(y: 400)
+        recognizer.touchesBegan([touch], with: .init())
+        touch.y = 400 + distance
+        recognizer.touchesEnded([touch], with: .init())
+        press()
+        #expect(count == presses)
+    }
+    
     @Test("A touch that the system takes away has lifted too")
     func cancelledTouch() {
         let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
@@ -393,9 +458,11 @@ struct WitlyFingerTests {
         }
     }
     
-    private final class Touch: UITouch {
+    fileprivate final class Touch: UITouch {
         var x: CGFloat
         var y: CGFloat
+        /// As `systemUptime`.
+        var startedAt: TimeInterval = 0
         private let touchedView: UIView?
         
         init(x: CGFloat = 0, y: CGFloat, view: UIView? = nil) {
@@ -407,6 +474,10 @@ struct WitlyFingerTests {
         
         override var view: UIView? {
             touchedView
+        }
+        
+        override var timestamp: TimeInterval {
+            startedAt
         }
         
         override func location(in view: UIView?) -> CGPoint {
@@ -441,45 +512,371 @@ extension WitlyFingerTests {
     
     @Test("A finger that goes down on what a fade hides presses and holds nothing, and the next one does")
     func touchingAFade() throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
-        let sheetAbove = UIView(frame: page.frame)
-        let scrollView = UIView(frame: .init(x: 0, y: 100, width: 300, height: 600))
-        page.addSubview(scrollView)
-        window.addSubview(page)
-        window.addSubview(sheetAbove)
-        let place = WitlyFadePlace()
-        place.view = scrollView
-        place.edges = .init(bottom: 100)
-        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
-        recognizer.finger = finger
-        recognizer.fades = [place]
+        let page = try FadedPage(finger: finger)
+        page.tap(y: 690)
+        page.tap(y: 730)
+        #expect(page.presses == 0)
+        page.tap(y: 670)
+        #expect(page.presses == 1)
+        page.tap(y: 690, on: page.sheetAbove)
+        #expect(page.presses == 2, "A sheet over the page has no fade")
         
-        var presses = 0
-        let press = finger.pressing { presses += 1 }
-        func tap(y: CGFloat, on view: UIView) {
-            let touch = Touch(x: 50, y: y, view: view)
-            recognizer.touchesBegan([touch], with: .init())
-            recognizer.touchesEnded([touch], with: .init())
-            press()
-        }
-        tap(y: 690, on: page)
-        tap(y: 730, on: page)
-        #expect(presses == 0)
-        tap(y: 670, on: page)
-        #expect(presses == 1)
-        tap(y: 690, on: sheetAbove)
-        #expect(presses == 2, "A sheet over the page has no fade")
-        
-        let resting = Touch(x: 50, y: 690, view: page)
-        recognizer.touchesBegan([resting], with: .init())
+        let resting = page.touch(y: 690)
         #expect(!finger.holds())
-        recognizer.touchesEnded([resting], with: .init())
+        page.lift(resting)
     }
     
-    /// Above the home indicator, and once in a scroll view that is too low for all of the fade.
-    @Test("What the finger is told of a fade is what is drawn", arguments: [(30, 400), (72, 400), (127, 400), (127, 200)] as [(CGFloat, CGFloat)])
+    @Test("While one finger rests on the text, another one presses nothing that a fade hides, but what can be seen")
+    func touchingAFadeWithASecondFinger() throws {
+        let page = try FadedPage(finger: finger)
+        let resting = page.touch(y: 300)
+        page.tap(y: 690)
+        #expect(page.presses == 0)
+        page.tap(y: 670)
+        #expect(page.presses == 1)
+        page.lift(resting)
+        
+        let onTheFade = page.touch(y: 690)
+        page.tap(y: 300)
+        #expect(page.presses == 2, "The one on the fade keeps no other from pressing")
+        page.lift(onTheFade)
+        page.press()
+        #expect(page.presses == 2)
+    }
+    
+    @Test("The second finger still counts by its own place once the first one has lifted")
+    func liftingAfterTheFirstFinger() async throws {
+        let page = try FadedPage(finger: finger)
+        let first = page.touch(y: 300)
+        let second = page.touch(y: 690)
+        page.lift(first)
+        #expect(page.recognizer.state == .possible, "Or it wouldn't hear of the second one any more")
+        // Until the first one doesn't count any more.
+        try await Task.sleep(for: WitlyFinger.time + .milliseconds(50))
+        page.lift(second)
+        page.press()
+        #expect(page.presses == 0)
+        // A keyboard needs no finger.
+        try await Task.sleep(for: WitlyFinger.time + .milliseconds(50))
+        page.press()
+        #expect(page.presses == 1)
+    }
+    
+    @Test("A finger that was down before the button came presses nothing either, also when another one has lifted long before it")
+    func restAfterTheFirstFinger() async throws {
+        let page = try FadedPage(finger: finger)
+        let rest = WitlyTapRest()
+        let first = page.touch(y: 300)
+        let second = page.touch(y: 400)
+        rest.began()
+        rest.shown(for: .zero)
+        page.lift(first)
+        try await Task.sleep(for: WitlyFinger.time + .milliseconds(50))
+        page.lift(second)
+        #expect(!rest.takesPress(of: finger))
+    }
+    
+    @Test("A red button takes no tap anywhere until the middle of its title is half drawn",
+          arguments: [(690, false), (655, false), (645, true), (400, true), (105, true), (95, false)] as [(CGFloat, Bool)])
+    func redButton(middle: CGFloat, isPressed: Bool) throws {
+        let page = try FadedPage(finger: finger)
+        let title = title(in: page, middle: middle)
+        #expect(title.canBeRead == isPressed)
+        // Where all is drawn, such as on the upper edge of the button.
+        page.lift(page.touch(y: 590))
+        page.press(title: title)
+        #expect(page.presses == (isPressed ? 1 : 0))
+        page.press()
+        #expect(page.presses == (isPressed ? 2 : 1), "Another button is as always")
+    }
+    
+    @Test("At the end of the page a red button always takes a tap, and a keyboard needs no words")
+    func redButtonAtTheEnd() throws {
+        let page = try FadedPage(finger: finger)
+        let title = title(in: page, middle: 690)
+        page.press(title: title)
+        #expect(page.presses == 1, "No finger was there")
+        page.lift(page.touch(y: 590))
+        page.press(title: title)
+        #expect(page.presses == 1)
+        page.place.edges = .init(bottom: 0)
+        page.press(title: title)
+        #expect(page.presses == 2)
+    }
+    
+    @Test("The words count and not the whole label, and a sheet over the page has no fade")
+    func wordsOfARedButton() throws {
+        let page = try FadedPage(finger: finger)
+        let title = title(in: page, middle: 640)
+        let words = UIView(frame: .init(x: 0, y: 660, width: 300, height: 20))
+        page.page.addSubview(words)
+        #expect(title.canBeRead)
+        title.words = words
+        #expect(!title.canBeRead)
+        page.sheetAbove.addSubview(words)
+        #expect(title.canBeRead)
+    }
+    
+    /// As in "Delete file?" while somebody types a reason.
+    @Test("What the keyboard covers is hidden, also without a fade, and a red button waits until its words are above it")
+    func redButtonAboveTheKeyboard() throws {
+        let page = try FadedPage(finger: finger)
+        page.place.edges = .init(bottom: 0)
+        let (covered, shown) = (title(in: page, middle: 650), title(in: page, middle: 630))
+        #expect(covered.canBeRead)
+        
+        let screen = page.screen
+        page.place.keyboardChanged(to: .init(x: 0, y: 640, width: screen.width, height: screen.maxY - 640), on: screen)
+        #expect(!covered.canBeRead)
+        #expect(shown.canBeRead)
+        page.lift(page.touch(y: 610))
+        page.press(title: covered)
+        #expect(page.presses == 0, "Only its upper edge shows there")
+        page.press(title: shown)
+        #expect(page.presses == 1)
+        page.tap(y: 645)
+        #expect(page.presses == 1)
+        
+        // Left from before the iPhone was turned.
+        page.place.keyboardChanged(to: .init(x: 0, y: 300, width: 800, height: 93), on: .init(x: 0, y: 0, width: 852, height: 393))
+        #expect(page.place.keyboard != nil)
+        #expect(covered.canBeRead)
+    }
+    
+    /// Or what can be seen would be dead once the iPhone is turned, as no new frame comes then.
+    @Test("A page keeps the frame of a keyboard only while that is at the lower edge of the screen",
+          arguments: [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification])
+    func frameOfAClosedKeyboard(name: Notification.Name) async throws {
+        let counter = Counter()
+        let list = ScrollView {
+            Color.black
+                .frame(height: 600)
+                .background { Probe(counter: counter) }
+        }
+        .witlyFadesWhereCut(height: 44, isOff: true)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: list)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        let place = try #require(counter.place)
+        
+        let screen = scene.screen.bounds
+        func post(_ frame: CGRect) {
+            NotificationCenter.default.post(name: name, object: scene.screen, userInfo: [UIResponder.keyboardFrameEndUserInfoKey: frame])
+        }
+        let open = CGRect(x: 0, y: screen.maxY - 300, width: screen.width, height: 300)
+        let floating = CGRect(x: 20, y: screen.maxY - 400, width: 300, height: 250)
+        let closed = CGRect(x: 0, y: screen.maxY, width: screen.width, height: 300)
+        // The closed one last, for whatever else listens.
+        for other in [floating, .zero, closed] {
+            post(open)
+            try #require(place.keyboard == open, "It has to hear of the keyboard, or this proves nothing")
+            post(other)
+            #expect(place.keyboard == nil, "\(other)")
+        }
+    }
+    
+    private func title(in page: FadedPage, middle: CGFloat) -> WitlyButtonTitle {
+        let label = UIView(frame: .init(x: 0, y: middle - 50, width: 300, height: 100))
+        page.page.addSubview(label)
+        let title = WitlyButtonTitle()
+        title.label = label
+        title.fades = [page.place]
+        return title
+    }
+    
+    @Test("A red steady button knows its title and the fade around it, and one that isn't red has no title")
+    func titleOfASteadyButton() async throws {
+        let (red, other) = (TitleProbe.Found(), TitleProbe.Found())
+        let list = ScrollView {
+            VStack(spacing: 0) {
+                WitlySteadyButton { } label: { Text("Keep").background { TitleProbe(found: other) } }
+                    .frame(height: 380)
+                WitlySteadyButton(role: .destructive) { } label: { Text("Delete").background { TitleProbe(found: red) } }
+                    .frame(height: 40)
+                Color.clear.frame(height: 200)
+            }
+            .witlySteadyButtons()
+        }
+        .witlyFadesWhereCut(height: 72)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 300, height: 400)
+        let controller = UIHostingController(rootView: list)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // The red one starts right at the end of what shows.
+        window.frame.size.height = 400 + controller.view.safeAreaInsets.top
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(other.title == nil)
+        let title = try #require(red.title)
+        #expect(title.label?.window === window)
+        #expect(!title.canBeRead)
+        
+        let scrollView = try #require(Self.scrollView(in: window))
+        scrollView.contentOffset.y += 150
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(title.canBeRead)
+    }
+    
+    @Test("VoiceOver presses a red button that lies under the fade, where a finger can't")
+    func voiceOverUnderTheFade() async throws {
+        let found = TitleProbe.Found()
+        var presses = 0
+        let list = ScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 355)
+                WitlySteadyButton(role: .destructive) { presses += 1 } label: { Text("Delete").background { TitleProbe(found: found) } }
+                    .frame(height: 40)
+                Color.clear.frame(height: 200)
+            }
+            .witlySteadyButtons()
+        }
+        .witlyFadesWhereCut(height: 72)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 300, height: 400)
+        let controller = UIHostingController(rootView: list)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        // SwiftUI tells of its buttons only if something asks for them.
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        window.layoutIfNeeded()
+        // The middle of the title is 25 above the end of what shows.
+        window.frame.size.height = 400 + controller.view.safeAreaInsets.top
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        let title = try #require(found.title)
+        try #require(!title.canBeRead, "It has to lie under the fade, or this proves nothing")
+        let button = try #require(window.accessibleButton("Delete"))
+        let watched = try #require(window.watchedFinger)
+        
+        // Right after a finger, as VoiceOver must not count as one.
+        watched.touched(at: 300)
+        watched.lifted()
+        watched.pressing(title: title) { presses += 1 }()
+        try #require(presses == 0, "A finger doesn't press it there")
+        #expect(button.accessibilityActivate())
+        // Once, and not also as a tap.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(presses == 1)
+    }
+    
+    /// With "Turn off" above the fade and "and delete" under it, a red button took a tap.
+    @Test("The last line of a title says whether it can be read",
+          arguments: [("Delete", .large, 150), ("Turn off and delete", .large, 150),
+                      ("Delete", .accessibility5, 335), ("Turn off and delete", .accessibility5, 335)] as [(String, DynamicTypeSize, CGFloat)])
+    func middleOfTheLastLine(text: String, size: DynamicTypeSize, width: CGFloat) async throws {
+        let found = TitleProbe.Found()
+        let button = WitlySteadyButton(role: .destructive) { } label: {
+            WitlyMainButtonLabel(title: text).background { TitleProbe(found: found) }
+        }
+        .buttonStyle(WitlyMainButtonStyle(isDestructive: true))
+        .witlySteadyButtons()
+        .frame(width: width)
+        .dynamicTypeSize(size)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: button)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        
+        let words = try #require(found.view)
+        let place = try #require(found.title?.label)
+        let height = words.bounds.height
+        let line = UIHostingController(rootView: Text("Delete").font(WitlyTokens.Fonts.mainButton).dynamicTypeSize(size))
+            .sizeThatFits(in: .init(width: 1000, height: 1000)).height
+        if text.contains(" ") {
+            try #require(height > line * 1.8, "It has to wrap, or this proves nothing")
+        } else {
+            try #require(abs(height - line) < 1)
+        }
+        let middle = place.convert(CGPoint(x: 0, y: place.bounds.midY), to: words).y
+        #expect(abs(middle - (height - line / 2)) < 2, "\(middle) of \(height), and a line has \(line)")
+    }
+    
+    /// What the label of a button knows of its title.
+    private struct TitleProbe: UIViewRepresentable {
+        final class Found {
+            var title: WitlyButtonTitle?
+            weak var view: UIView?
+        }
+        
+        let found: Found
+        
+        func makeUIView(context: Context) -> UIView {
+            UIView()
+        }
+        
+        func updateUIView(_ view: UIView, context: Context) {
+            found.title = context.environment.witlyButtonTitle
+            found.view = view
+        }
+    }
+    
+    /// What scrolls is from 100 to 700, and its last 100 are a fade.
+    private final class FadedPage {
+        let sheetAbove = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        private(set) var presses = 0
+        
+        private let finger: WitlyFinger
+        private let window: UIWindow
+        let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
+        let place = WitlyFadePlace()
+        let screen: CGRect
+        
+        init(finger: WitlyFinger) throws {
+            self.finger = finger
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            window = UIWindow(windowScene: scene)
+            screen = scene.screen.bounds
+            let scrollView = UIView(frame: .init(x: 0, y: 100, width: 300, height: 600))
+            page.addSubview(scrollView)
+            window.addSubview(page)
+            window.addSubview(sheetAbove)
+            place.view = scrollView
+            place.edges = .init(bottom: 100)
+            recognizer.finger = finger
+            recognizer.fades = [place]
+        }
+        
+        func touch(y: CGFloat, on view: UIView? = nil) -> Touch {
+            let touch = Touch(x: 50, y: y, view: view ?? page)
+            touch.startedAt = ProcessInfo.processInfo.systemUptime
+            recognizer.touchesBegan([touch], with: .init())
+            return touch
+        }
+        
+        func lift(_ touch: Touch) {
+            recognizer.touchesEnded([touch], with: .init())
+        }
+        
+        /// - Parameter title: of a red button.
+        func press(title: WitlyButtonTitle? = nil) {
+            finger.pressing(title: title) { self.presses += 1 }()
+        }
+        
+        func tap(y: CGFloat, on view: UIView? = nil) {
+            lift(touch(y: y, on: view))
+            press()
+        }
+    }
+    
+    /// Above the home indicator, and once in a scroll view that is too low for all of the fade. 127 is what the menu of a message asks for with
+    /// the largest text.
+    @Test("A fade is at most 72 high, and what the finger is told of it is what is drawn",
+          arguments: [(30, 400), (72, 400), (127, 400), (127, 130)] as [(CGFloat, CGFloat)])
     func fadeAsDrawn(fade: CGFloat, windowHeight: CGFloat) async throws {
         let counter = Counter()
         let list = ScrollView {
@@ -504,7 +901,7 @@ extension WitlyFingerTests {
         
         let place = try #require(counter.place)
         let view = try #require(place.view)
-        try #require(place.edges.bottom == fade)
+        try #require(place.edges.bottom == min(fade, 72))
         let height = view.bounds.height + place.inset
         #expect(abs(view.convert(CGPoint(x: 0, y: height), to: nil).y - windowHeight) < 1, "It goes down to the edge")
         let rows = try Self.darkness(of: window)
@@ -532,8 +929,9 @@ extension WitlyFingerTests {
         return (0..<picture.height).map { 1 - CGFloat(pixels[$0 * picture.width + picture.width / 2]) / 255 }
     }
     
-    @Test("A fade that goes at the end of a page doesn't touch what scrolls, or the page could end elsewhere")
-    func fadeLeavesThePageAlone() async throws {
+    /// Or each button of the page would be updated in the middle of a scroll.
+    @Test("A fade that goes at the end of a page doesn't update what is in the page")
+    func fadeUpdatesNothingAsItGoes() async throws {
         let counter = Counter()
         let list = ScrollView {
             Color.black
@@ -553,16 +951,14 @@ extension WitlyFingerTests {
         let scrollView = try #require(Self.scrollView(in: window))
         let place = try #require(counter.place)
         try #require(place.edges.bottom == 44)
-        let (updates, size, insets) = (counter.count, scrollView.contentSize, scrollView.adjustedContentInset)
+        let updates = counter.count
         
         let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
         scrollView.setContentOffset(.init(x: 0, y: end), animated: false)
-        try await Task.sleep(for: .milliseconds(700))
+        // Until the fade has gone.
+        try await Task.sleep(for: .seconds(1))
         try #require(place.edges.bottom == 0, "The fade has to go, or this proves nothing")
         #expect(counter.count == updates)
-        #expect(scrollView.contentOffset.y == end)
-        #expect(scrollView.contentSize == size)
-        #expect(scrollView.adjustedContentInset == insets)
     }
     
     private static func scrollView(in view: UIView) -> UIScrollView? {

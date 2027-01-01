@@ -250,8 +250,8 @@ struct WitlySteadyButtonTests {
         }
     }
     
-    @Test("VoiceOver presses a button that rests")
-    func voiceOverNeedsNoRest() async throws {
+    @Test("VoiceOver finds a button that rests, and presses it only after that")
+    func voiceOverRestsToo() async throws {
         let rest = WitlyTapRest()
         rest.began()
         let view = WitlyMainButton(title: "Send") { presses.count += 1 }
@@ -259,6 +259,13 @@ struct WitlySteadyButtonTests {
             .witlySteadyButtons()
         try await withWindow(showing: view) { window in
             let button = try await pulled("Send", in: window)
+            #expect(button.accessibilityTraits.contains(.button))
+            #expect(!button.accessibilityTraits.contains(.notEnabled))
+            _ = button.accessibilityActivate()
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(presses.count == 0)
+            
+            rest.shown(for: .zero)
             #expect(button.accessibilityActivate())
             try await waitUntil { presses.count == 1 }
         }

@@ -20,9 +20,26 @@ struct WitlyQuestion: Identifiable {
     var answers: [Answer] = []
     /// Changes nothing. It is also what a tap beside the card, Return, Escape, and Command and full stop do.
     let wayOut: Answer
+    /// VoiceOver reads the question first, and not the way out. For one whose words have to be heard before the answer.
+    var startsAtTitle = false
+}
+
+extension EnvironmentValues {
+    /// How long a card takes every tap, once it opens and once it was answered. Longer in a UI test, which can need a second for the next tap.
+    @Entry var witlyQuestionRest = WitlyQuestion.rest
 }
 
 extension WitlyQuestion {
+    /// How long the card in the middle of the screen takes every tap without an answer: once it opens, and once it was answered. The second
+    /// of two quick taps would answer a question that nobody has read yet, or press what lies below the card.
+    nonisolated static let rest: Duration = .milliseconds(400)
+    
+    /// By the clock, so that nothing can leave the card without an answer for longer.
+    static func takesAnswer(openedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now, rest: Duration = WitlyQuestion.rest) -> Bool {
+        guard let openedAt else { return true }
+        return openedAt.duration(to: now) >= rest
+    }
+    
     /// - Parameter alert: One whose way out has the role `.cancel`, or is its main button.
     init<T>(_ alert: AlertInfo<T>) {
         let buttons = (alert.verticalButtons ?? []) + [alert.primaryButton, alert.secondaryButton].compactMap(\.self)
@@ -48,7 +65,11 @@ struct WitlyQuestionCard: View {
     let identifier: String
     let onAnswer: (WitlyQuestion.Answer) -> Void
     
-    @AccessibilityFocusState private var isWayOutFocused: Bool
+    private enum Part {
+        case title, wayOut
+    }
+    
+    @AccessibilityFocusState private var focus: Part?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
@@ -66,7 +87,7 @@ struct WitlyQuestionCard: View {
         .accessibilityAction(.escape, leave)
         .accessibilityIdentifier(identifier)
         .background { keys }
-        .onAppear { isWayOutFocused = true }
+        .onAppear { focus = question.startsAtTitle ? .title : .wayOut }
     }
     
     nonisolated static func width(on page: CGSize) -> CGFloat {
@@ -82,6 +103,7 @@ struct WitlyQuestionCard: View {
                     .font(WitlyTokens.Fonts.barTitle)
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($focus, equals: .title)
                 if !question.message.isEmpty {
                     Text(question.message)
                         .font(WitlyTokens.Fonts.preview)
@@ -120,7 +142,7 @@ struct WitlyQuestionCard: View {
         button(question.wayOut)
             // Return never does what the question is about.
             .keyboardShortcut(.defaultAction)
-            .accessibilityFocused($isWayOutFocused)
+            .accessibilityFocused($focus, equals: .wayOut)
     }
     
     private var answers: some View {
@@ -212,8 +234,6 @@ private struct WitlyQuestionModifier: ViewModifier {
         content
             .fullScreenCover(item: $shown, onDismiss: act) { shown in
                 WitlyQuestionPage(question: shown) { answer in
-                    // Only the first counts, also while the card is going.
-                    guard chosen == nil else { return }
                     chosen = answer
                     question = nil
                 }
@@ -233,28 +253,60 @@ private struct WitlyQuestionModifier: ViewModifier {
 
 private struct WitlyQuestionPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.witlyQuestionRest) private var rest
     
     let question: WitlyQuestion
     let onAnswer: (WitlyQuestion.Answer) -> Void
     
     @State private var isVisible = false
+    @State private var openedAt: ContinuousClock.Instant?
+    @State private var chosen: WitlyQuestion.Answer?
     
     var body: some View {
         ZStack {
-            WitlyQuestionVeil { onAnswer(question.wayOut) }
-            GeometryReader { geometry in
-                WitlyQuestionCard(question: question, identifier: WitlyQuestionA11yIdentifiers.card, onAnswer: onAnswer)
-                    .frame(width: WitlyQuestionCard.width(on: geometry.size))
-                    .padding(.vertical, 8)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
+            // Still there when the card can't be seen any more.
+            Color.clear
+                .ignoresSafeArea()
+                .contentShape(.rect)
+                .onTapGesture { }
+                .accessibilityHidden(true)
+            ZStack {
+                WitlyQuestionVeil { choose(question.wayOut) }
+                GeometryReader { geometry in
+                    WitlyQuestionCard(question: question, identifier: WitlyQuestionA11yIdentifiers.card, onAnswer: choose)
+                        .frame(width: WitlyQuestionCard.width(on: geometry.size))
+                        .padding(.vertical, 8)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
             }
+            .opacity(isVisible ? 1 : 0)
+            .accessibilityHidden(chosen != nil)
         }
-        .opacity(isVisible ? 1 : 0)
         .onAppear {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { isVisible = true }
+            openedAt = openedAt ?? .now
+            show(true)
+        }
+        // Goes with the page, so nothing waits for an answer that nobody can give any more.
+        .task(id: chosen != nil) {
+            guard let chosen else { return }
+            try? await Task.sleep(for: rest)
+            if !Task.isCancelled {
+                onAnswer(chosen)
+            }
         }
         .background { WitlyQuestionMark() }
         .presentationBackground(.clear)
+    }
+    
+    /// Only the first counts, also while the card is going, and none as soon as it opens. The buttons look the same all the time.
+    private func choose(_ answer: WitlyQuestion.Answer) {
+        guard chosen == nil, WitlyQuestion.takesAnswer(openedAt: openedAt, rest: rest) else { return }
+        chosen = answer
+        show(false)
+    }
+    
+    private func show(_ isShown: Bool) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { isVisible = isShown }
     }
 }
 

@@ -50,6 +50,7 @@ struct WitlyReadyToastView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .witlyKeepsTapsOfNotice()
         .padding(.horizontal, 16)
         .transition(.move(edge: .top).combined(with: .opacity))
     }

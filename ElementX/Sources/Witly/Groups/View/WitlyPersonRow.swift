@@ -134,13 +134,14 @@ struct WitlyWholeWords: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let text: String
+    var alignment = TextAlignment.leading
     
     var body: some View {
         ViewThatFits(in: .horizontal) {
             ForEach(Self.sizes(from: dynamicTypeSize), id: \.self) { size in
                 WitlyWidestWordLayout {
                     Text(text)
-                        .multilineTextAlignment(.leading)
+                        .multilineTextAlignment(alignment)
                     VStack(spacing: 0) {
                         ForEach(Array(Self.words(in: text).enumerated()), id: \.offset) { word in
                             Text(word.element)
@@ -181,5 +182,10 @@ struct WitlyWidestWordLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews[0].place(at: bounds.origin, proposal: .init(bounds.size))
         subviews[1].place(at: bounds.origin, proposal: .unspecified)
+    }
+    
+    /// Or the words of the second view would count as lines too.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: .init(bounds.size))[explicit: guide]
     }
 }

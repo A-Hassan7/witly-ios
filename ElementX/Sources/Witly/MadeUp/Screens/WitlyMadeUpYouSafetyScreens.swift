@@ -509,13 +509,24 @@ final class WitlyMadeUpBlockedScreen: WitlyMadeUpScreen {
 }
 
 /// In Witly, in the other app, or both. Needs `WITLY_BLOCK=1`, and `WITLY_BRIDGE` says how the bridges answer.
-final class WitlyMadeUpBlockedInAppsScreen: WitlyMadeUpScreen {
-    override static var name: String {
+class WitlyMadeUpBlockedInAppsScreen: WitlyMadeUpScreen {
+    override class var name: String {
         "blockedInApps"
     }
     
     override var view: AnyView {
         WitlyMadeUp.blocked(WitlyMadeUp.clientProxyWithBlockedPeople)
+    }
+}
+
+/// The same, where a question takes every tap for eight seconds, once it opens and once it was answered. For UI tests that tap twice.
+final class WitlyMadeUpBlockedInAppsSlowScreen: WitlyMadeUpBlockedInAppsScreen {
+    override class var name: String {
+        "blockedInAppsSlow"
+    }
+    
+    override var view: AnyView {
+        AnyView(super.view.environment(\.witlyQuestionRest, .seconds(8)))
     }
 }
 

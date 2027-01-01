@@ -96,7 +96,8 @@ struct WitlyCreationCard: View {
                 if isBusy {
                     ProgressView().tint(accent.onFill)
                 } else {
-                    Image(systemName: "paperplane.fill").imageScale(.small)
+                    // As on the page Make, and in the field for a hint.
+                    Image(systemName: "arrow.up").accessibilityHidden(true)
                 }
                 Text(sendTitle ?? L10n.actionSend)
                     .lineLimit(sendTitle == nil ? 1 : 2)

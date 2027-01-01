@@ -294,7 +294,7 @@ struct WitlyBoardRow: View {
     
     var body: some View {
         if let action {
-            WitlySteadyButton(action: action) { content }
+            WitlySteadyButton(role: isDanger ? .destructive : nil, action: action) { content }
                 .buttonStyle(WitlyBoardPressedStyle())
                 .disabled(isBusy)
                 .accessibilityValue(Text(L10n.commonLoading), isEnabled: isBusy)
@@ -347,6 +347,7 @@ struct WitlyBoardRowText: View {
                 Text(title)
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(titleColor)
+                    .witlyTitleOfButton()
                 if let note {
                     Text(note)
                         .font(WitlyTokens.Fonts.note)

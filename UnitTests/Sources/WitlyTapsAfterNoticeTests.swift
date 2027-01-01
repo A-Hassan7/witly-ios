@@ -119,7 +119,7 @@ struct WitlyTapsAfterNoticeTests {
             return name.starts(with: "@")
         } else {
             let hit = window.hitTest(point, with: nil)
-            return hit != nil && hit != window && hit != root
+            return WitlyNoticeTaps.target(at: point, in: window, hit: hit) != nil || (hit != nil && hit != window && hit != root)
         }
     }
     
