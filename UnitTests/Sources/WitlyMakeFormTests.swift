@@ -340,6 +340,37 @@ struct WitlyMakeFormTests {
         #expect(form.content.photos.count == 2)
     }
     
+    // MARK: - Photos that couldn't be loaded
+    
+    @Test
+    func theLineAboutAMissingPhotoGoesOnceOneIsAdded() async {
+        let form = await form(.init(scope: .inbox, prompt: "Moon", missingPhotos: .one))
+        #expect(form.missingPhotosLine == "Your photo didn’t load. Add it again to use it.")
+        #expect(form.canMake, "It can be made without.")
+        #expect(form.quietLine == nil)
+        form.content.prompt = "Two moons"
+        #expect(form.missingPhotosLine != nil)
+        
+        form.content.photos.append(.preview(.red))
+        #expect(form.missingPhotosLine == nil)
+        form.content.photos = []
+        #expect(form.missingPhotosLine == nil, "It doesn't come back.")
+    }
+    
+    @Test
+    func theLineAboutMissingPhotosIsOnlyThereForAKindWithPhotos() async {
+        let photo = WitlyCreationPhoto.preview(.red)
+        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [photo], missingPhotos: .several))
+        #expect(form.missingPhotosLine == "Some photos didn’t load. Add them again to use them.")
+        form.removePhoto(photo)
+        #expect(form.missingPhotosLine != nil, "Nothing was added.")
+        form.content.kind = .meme
+        #expect(form.kind?.id == .meme)
+        #expect(form.missingPhotosLine == nil)
+        
+        #expect(await self.form(.init(scope: .inbox, prompt: "Moon")).missingPhotosLine == nil)
+    }
+    
     // MARK: - The people in the photos
     
     @Test

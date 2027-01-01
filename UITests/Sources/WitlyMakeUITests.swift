@@ -309,6 +309,44 @@ final class WitlyMakeUITests: XCTestCase {
         attach(app, "Make-No-Signal")
     }
     
+    /// What Change opens when a photo is gone: one line where the photo would be, and everything works without it.
+    func testAMissingPhotoIsSaidUnderTheNote() {
+        for (screen, words) in [("make-photo-missing", "Your photo didn’t load. Add it again to use it."),
+                                ("make-photos-missing", "Some photos didn’t load. Add them again to use them.")] {
+            let app = open(screen, textSize: usual)
+            let line = app.staticTexts["witly-make-missing-photos"].firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 10), screen)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, screen)
+            XCTAssertEqual(line.label, words)
+            let photo = app.buttons["witly-make-photo"].firstMatch
+            XCTAssertGreaterThan(line.frame.minY, photo.frame.maxY, screen)
+            XCTAssertLessThan(line.frame.minY - photo.frame.maxY, 40, screen)
+            XCTAssertTrue(app.buttons["witly-make-order"].isEnabled, screen)
+            
+            guard screen == "make-photo-missing" else { continue }
+            app.buttons["witly-make-kind"].firstMatch.tap()
+            let meme = app.buttons["Meme"].firstMatch
+            XCTAssertTrue(meme.waitForExistence(timeout: 5))
+            meme.tap()
+            XCTAssertTrue(line.waitForNonExistence(timeout: 5), "A meme takes no photo.")
+        }
+    }
+    
+    func testTheLineAboutMissingPhotosIsNeverCut() throws {
+        let app = open("make-photos-missing")
+        let line = app.staticTexts["witly-make-missing-photos"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        for _ in 0..<6 where line.frame.maxY > app.frame.maxY - 60 {
+            app.swipeUp()
+        }
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Make-Missing-Photos-Largest")
+        XCTAssertGreaterThanOrEqual(line.frame.minX, app.frame.minX - 0.5)
+        XCTAssertLessThanOrEqual(line.frame.maxX, app.frame.maxX + 0.5)
+        XCTAssertGreaterThanOrEqual(try text(in: line.frame, of: app).lines, 2, "All of it has no room on one line.")
+    }
+    
     func testMakeWaitsForAPhotoThatIsRead() {
         let app = open("make-reading", textSize: usual)
         let make = app.buttons["witly-make-order"].firstMatch

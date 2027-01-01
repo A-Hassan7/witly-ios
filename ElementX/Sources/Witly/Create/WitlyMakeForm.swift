@@ -115,6 +115,9 @@ final class WitlyMakeForm {
                 // Without a balance nothing would tell that there are more.
                 shortage = nil
             }
+            if missingPhotos != nil, content.photos.contains(where: { !oldValue.photos.contains($0) }) {
+                missingPhotos = nil
+            }
             if content.isAgreed, usedPhotos(of: content) != usedPhotos(of: oldValue) {
                 content.isAgreed = false
             }
@@ -157,6 +160,8 @@ final class WitlyMakeForm {
     private var hasNoSignal = false
     /// It was opened from a photo, and that is still wanted.
     private(set) var needsPhoto: Bool
+    /// Photos of the creation that is changed couldn't be loaded, and none was added since.
+    private var missingPhotos: WitlyCreationDraft.MissingPhotos?
     /// The idea that the sheet was opened from.
     private let openedIdeaID: WitlyIdea.ID?
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
@@ -200,6 +205,7 @@ final class WitlyMakeForm {
         scope = draft.scope
         requestID = draft.requestID
         needsPhoto = draft.needsPhoto
+        missingPhotos = draft.missingPhotos
         idea = draft.idea
         openedIdeaID = draft.idea?.id
         content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
@@ -357,6 +363,16 @@ final class WitlyMakeForm {
     var quietLine: String? {
         guard !isStarting, let missing, hasTried || missing.isTooLong else { return nil }
         return missing.line
+    }
+    
+    /// Right under the note, where the photo would be. It doesn't keep anybody from making it without.
+    var missingPhotosLine: String? {
+        guard kind?.takesPhotos == true else { return nil }
+        return switch missingPhotos {
+        case .one: UntranslatedL10n.screenWitlyCreateSheetPhotoMissing
+        case .several: UntranslatedL10n.screenWitlyCreateSheetPhotosMissing
+        case nil: nil
+        }
     }
     
     /// What changed when the user tapped Make, for the line above the price. What is missing comes first.

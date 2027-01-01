@@ -180,6 +180,41 @@ struct WitlyCreationTests {
         #expect(draft.prompt == "Wave")
         #expect(draft.seconds == 8)
         #expect(draft.photos.count == 1)
+        #expect(draft.missingPhotos == nil)
+    }
+    
+    @Test
+    func changingSaysThatPhotosAreMissing() async {
+        let cases: [(gone: [String], missing: WitlyCreationDraft.MissingPhotos?)] = [([], nil), (["b"], .several), (["a", "b"], .several)]
+        for (gone, missing) in cases {
+            let filledIn = await draft(toChangeAVideoOf: ["a", "b"], without: Set(gone))
+            #expect(filledIn.missingPhotos == missing)
+            #expect(filledIn.photos.count == 2 - gone.count)
+            #expect(filledIn.prompt == "Wave")
+            #expect(filledIn.seconds == 8)
+        }
+        #expect(await draft(toChangeAVideoOf: ["a"], without: ["a"]).missingPhotos == .one)
+        #expect(await draft(toChangeAVideoOf: [], without: []).missingPhotos == nil)
+    }
+    
+    private func draft(toChangeAVideoOf photoIDs: [String], without gone: Set<String>) async -> WitlyCreationDraft {
+        let video = WitlyCreation(id: "1", kind: .video, status: .done, prompt: "Wave", photoIDs: photoIDs, seconds: 8, createdAt: .now)
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 800), made: [video], goneFiles: gone))
+        await store.refresh()
+        return await store.draft(toChange: video, scope: .inbox)
+    }
+    
+    /// The finished picture stands in for the photo, which has to be said too.
+    @Test
+    func changingAnImageWithoutItsPhotoStartsFromTheImage() async {
+        let image = WitlyCreation(id: "1", kind: .image, status: .done, prompt: "Moon", photoIDs: ["a"], createdAt: .now,
+                                  result: .init(fileID: "finished", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(86400)))
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 600), made: [image], goneFiles: ["a"]))
+        await store.refresh()
+        
+        let draft = await store.draft(toChange: image, scope: .inbox)
+        #expect(draft.photos.map(\.uploadedID) == ["finished"])
+        #expect(draft.missingPhotos == .one)
     }
     
     @Test
@@ -387,9 +422,11 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     private var listError: AGChatAPIError?
     private var isListHeld = false
     private let file: Data
+    private let goneFiles: Set<String>
     
-    init(file: Data = Data(), made: [WitlyCreation] = []) {
+    init(file: Data = Data(), made: [WitlyCreation] = [], goneFiles: Set<String> = []) {
         self.file = file
+        self.goneFiles = goneFiles
         self.made = made
     }
     
@@ -453,6 +490,7 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     }
     
     func file(id: String) async throws -> Data {
-        file
+        guard !goneFiles.contains(id) else { throw AGChatAPIError(status: 404, detail: "") }
+        return file
     }
 }

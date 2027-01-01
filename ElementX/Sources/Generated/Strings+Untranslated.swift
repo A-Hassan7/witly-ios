@@ -2294,10 +2294,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetPhotoCount(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_count", p1)
     }
+    /// Your photo didn’t load. Add it again to use it.
+    internal static var screenWitlyCreateSheetPhotoMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_missing") }
     /// Photo shape
     internal static var screenWitlyCreateSheetPhotoShape: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shape") }
     /// Your photo and words go to the provider.
     internal static var screenWitlyCreateSheetPhotoShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shared") }
+    /// Some photos didn’t load. Add them again to use them.
+    internal static var screenWitlyCreateSheetPhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_missing") }
     /// Popular memes and GIFs
     internal static var screenWitlyCreateSheetPopular: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular") }
     /// Popular

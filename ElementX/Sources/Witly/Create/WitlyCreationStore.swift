@@ -348,16 +348,20 @@ final class WitlyCreationStore {
                 return photos
             }
         }
-        guard let creation = creation(id: id) else { return [] }
-        return await photo(from: creation).map { [$0] } ?? []
+        return await finishedPhoto(of: id)
     }
     
-    /// Everything this was made with, to change it. The photos are downloaded again after the app was restarted.
+    /// Everything this was made with, to change it. The photos are downloaded again after the app was restarted. If some of them can't
+    /// be, which is usual as the server keeps them for 24 hours only, the draft says so.
     func draft(toChange creation: WitlyCreation, scope: WitlyAskScope) async -> WitlyCreationDraft {
-        let photos = creation.kind == .image ? await photos(for: .image, from: creation.id) : await originalPhotos(of: creation.id)
+        let own = await originalPhotos(of: creation.id)
         let origin = origins[creation.id]
+        let count = origin?.photos.count ?? creation.photoIDs?.count ?? 0
+        let missing: WitlyCreationDraft.MissingPhotos? = own.count >= count ? nil : count == 1 ? .one : .several
+        let photos = own.isEmpty && creation.kind == .image ? await finishedPhoto(of: creation.id) : own
         return .init(scope: scope, kind: creation.kind, prompt: creation.prompt ?? "", lettering: creation.lettering ?? "", photos: photos,
-                     aspectRatio: origin?.aspectRatio ?? creation.aspectRatio, seconds: origin?.seconds ?? creation.seconds)
+                     aspectRatio: origin?.aspectRatio ?? creation.aspectRatio, seconds: origin?.seconds ?? creation.seconds,
+                     missingPhotos: missing)
     }
     
     /// Those that are still there.
@@ -376,6 +380,11 @@ final class WitlyCreationStore {
     }
     
     // MARK: - Private
+    
+    private func finishedPhoto(of id: WitlyCreation.ID) async -> [WitlyCreationPhoto] {
+        guard let creation = creation(id: id) else { return [] }
+        return await photo(from: creation).map { [$0] } ?? []
+    }
     
     /// Without the request it is still what the user asked for. Without its chat it could be offered in any other, so
     /// `unknown_chat` is a failure.

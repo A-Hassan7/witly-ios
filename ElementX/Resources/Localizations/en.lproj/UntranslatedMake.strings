@@ -125,6 +125,9 @@
 "screen_witly_create_sheet_idea_snail_scene" = "A snail racing down an empty motorway.";
 "screen_witly_create_sheet_idea_snail_lettering" = "Five minutes away";
 "screen_witly_create_sheet_photo_count" = "%1$d photos";
+/* Under the field, when what was made before is changed and the photos it was made from can't be loaded. */
+"screen_witly_create_sheet_photo_missing" = "Your photo didn’t load. Add it again to use it.";
+"screen_witly_create_sheet_photos_missing" = "Some photos didn’t load. Add them again to use them.";
 "screen_witly_create_sheet_photo_shape" = "Photo shape";
 "screen_witly_create_sheet_seconds" = "%1$d sec";
 "screen_witly_create_sheet_change_shape" = "Change shape";
