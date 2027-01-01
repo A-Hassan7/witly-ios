@@ -46,6 +46,11 @@ nonisolated struct WitlyNotice: Hashable {
     ///   - json: The whole event, for the details. Nil in the inbox, which doesn't have it.
     init?(type: String, body: String, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity, json: String? = nil) {
         guard let kind = Self.kind(of: type) else { return nil }
+        self.init(kind: kind, details: .init(json: json), body: body, from: senderID, ownUserID: ownUserID, roomPlatform: roomPlatform)
+    }
+    
+    /// The same for what is known already.
+    init?(kind: Kind, details: WitlyNoticeDetails, body: String, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity) {
         isOwn = senderID == ownUserID
         isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: ownUserID)
         guard isOwn || isFromBot || WitlyBridgeIdentity.isOnOwnServer(senderID, ownUserID: ownUserID) && WitlyBridgeIdentity.isBridgeGhost(userID: senderID) else {
@@ -53,7 +58,7 @@ nonisolated struct WitlyNotice: Hashable {
         }
         
         self.kind = kind
-        details = .init(json: json)
+        self.details = details
         let senderPlatform = WitlyBridgeIdentity.platform(ofBridge: senderID)
         platform = senderPlatform == .unknown ? roomPlatform : senderPlatform
         let words = body.trimmingCharacters(in: .whitespacesAndNewlines)

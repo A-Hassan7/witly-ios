@@ -4071,6 +4071,7 @@
                   "kind": "group",
                   "path": "Notices",
                   "children": [
+                    { "path": "WitlyBridgeSentence.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNoticeView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyResend.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5176,6 +5177,7 @@
             { "path": "WitlyBlockingTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyBoardTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyBridgeNotesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyBridgeSentenceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyButtonRowTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCallWordsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCanonicalAccountTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

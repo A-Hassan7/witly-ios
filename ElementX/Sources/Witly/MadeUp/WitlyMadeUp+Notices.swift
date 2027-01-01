@@ -25,6 +25,22 @@ nonisolated extension WitlyMadeUp {
         return event(.other(msgtype: WitlyNotice.typePrefix + kind, body: body), body: body, id: id, from: sender, json: json, about: failedID, at: date)
     }
     
+    /// What a bridge without kinds writes: an English sentence in an `m.notice`.
+    /// - Parameters:
+    ///   - extra: What the bridge puts beside it.
+    ///   - original: The same of the message in whose place it came, if it is an edit.
+    ///   - isMarked: Whether what is from the user has the mark of the bridge.
+    static func sentence(_ text: String, id: String, from sender: Person, extra: [String: Any] = [:], original: [String: Any]? = nil, isMarked: Bool = true,
+                         at date: Date = .mock) -> TimelineItemProxy {
+        func json(_ extra: [String: Any]) -> String? {
+            let mark: [String: Any] = sender == me && isMarked ? ["fi.mau.double_puppet_source": "mautrix-whatsapp"] : [:]
+            let content = (["msgtype": "m.notice", "body": text] as [String: Any]).merging(mark) { $1 }.merging(extra) { $1 }
+            return (try? JSONSerialization.data(withJSONObject: ["content": content])).flatMap { String(data: $0, encoding: .utf8) }
+        }
+        return event(.notice(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json(extra), originalJSON: original.flatMap(json),
+                     about: nil, at: date)
+    }
+    
     /// Any type that the SDK doesn't know.
     static func event(type: String, body: String, id: String, from sender: Person, json: String, about failedID: String? = nil) -> TimelineItemProxy {
         event(.other(msgtype: type, body: body), body: body, id: id, from: sender, json: json, about: failedID, at: .mock)
@@ -61,16 +77,18 @@ nonisolated extension WitlyMadeUp {
     
     // MARK: - Private
     
-    private static func event(_ type: MessageType, body: String, id: String, from sender: Person, json: String?, about failedID: String?, at date: Date) -> TimelineItemProxy {
-        event(.message(content: .init(msgType: type, body: body, isEdited: false, mentions: nil)), id: id, from: sender, json: json, about: failedID, at: date)
+    private static func event(_ type: MessageType, body: String, id: String, from sender: Person, json: String?, originalJSON: String? = nil, about failedID: String?,
+                              at date: Date) -> TimelineItemProxy {
+        event(.message(content: .init(msgType: type, body: body, isEdited: false, mentions: nil)), id: id, from: sender, json: json, originalJSON: originalJSON, about: failedID,
+              at: date)
     }
     
-    private static func event(_ kind: MsgLikeKind, id: String, from sender: Person, json: String?, about failedID: String?, at date: Date) -> TimelineItemProxy {
+    private static func event(_ kind: MsgLikeKind, id: String, from sender: Person, json: String?, originalJSON: String? = nil, about failedID: String?, at date: Date) -> TimelineItemProxy {
         let isOwn = sender == me
         let profile = ProfileDetails.ready(displayName: sender.name, displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil)
         let content = TimelineItemContent.msgLike(content: .init(kind: kind, inReplyTo: failedID.map { MadeUpReply($0) }, threadRoot: nil, threadSummary: nil))
         let item = EventTimelineItem(configuration: .init(eventID: id, sender: sender.id, senderProfile: profile, isOwn: isOwn, isEditable: isOwn,
-                                                          canBeRepliedTo: true, latestJSON: json, timestamp: date, content: content))
+                                                          canBeRepliedTo: true, latestJSON: json, originalJSON: originalJSON, timestamp: date, content: content))
         return .event(.init(item: item, uniqueID: .init(id)))
     }
 }

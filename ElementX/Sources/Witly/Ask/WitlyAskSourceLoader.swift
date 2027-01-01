@@ -31,15 +31,18 @@ struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
         let builder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(),
                                                                                                      permalinkBuilder: PermalinkBuilder(userSettings: userSettings)),
                                                     style: .plain)
-        let text = builder.buildAttributedString(for: messageType, senderDisplayName: senderName ?? "", isOutgoing: isOwn)
+        let platform = clientProxy.roomSummaryForIdentifier(source.roomID)?.platform ?? .unknown
+        let notice = WitlyNotice(messageType, from: senderID, ownUserID: clientProxy.userID, roomPlatform: platform)
+        let text = notice.map { $0.shortText(by: senderName ?? "") ?? L10n.commonMessage }
+            ?? String(builder.buildAttributedString(for: messageType, senderDisplayName: senderName ?? "", isOutgoing: isOwn).characters)
         
         let info = roomProxy.infoPublisher.value
         let roomName = info.displayName ?? source.roomID
         return WitlyAskSourcePreview(name: Self.name(sender: senderName, room: roomName, isDirect: info.isDirect, isOwn: isOwn),
                                      avatar: info.avatar,
-                                     platform: clientProxy.roomSummaryForIdentifier(source.roomID)?.platform ?? .unknown,
+                                     platform: platform,
                                      date: Date(timeIntervalSince1970: TimeInterval(event.timestamp()) / 1000),
-                                     text: String(text.characters),
+                                     text: text,
                                      // A chat with one person has the name that the user knows.
                                      sender: info.isDirect && !isOwn ? roomName : senderName)
     }

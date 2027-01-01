@@ -78,6 +78,22 @@ struct RoomEventStringBuilderTests {
         #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: true, platform: .whatsapp)) == "New message")
     }
     
+    @Test("A bridge's own sentence has the same preview as its kind, and what a person writes stays")
+    func bridgeSentences() {
+        let direct = stringBuilder.witlyPreviewBuilder(isDirect: true, platform: .whatsapp)
+        func text(_ event: TimelineItemProxy) -> String? {
+            guard case .event(let event) = event else { return nil }
+            return direct.buildAttributedString(for: event)?.string
+        }
+        let priya = WitlyMadeUp.priyaOnWhatsApp
+        let words = "Failed to bridge photo, please view it on the WhatsApp app"
+        #expect(text(WitlyMadeUp.sentence(words, id: "$1", from: priya)) == "Photo")
+        #expect(text(WitlyMadeUp.sentence(words + "\n\nour dog", id: "$2", from: priya)) == "our dog")
+        #expect(text(WitlyMadeUp.sentence("Pinned a message", id: "$3", from: priya)) == "Priya pinned a message in WhatsApp")
+        #expect(text(WitlyMadeUp.sentence("Sent an album with 2 images:", id: "$4", from: priya)) == nil)
+        #expect(text(WitlyMadeUp.text(words, id: "$5", from: priya)) == words)
+    }
+    
     @Test
     func witlyDirectRoomPreviewHasNoSenderPrefixButGroupKeepsIt() {
         let bobMessage = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob")
