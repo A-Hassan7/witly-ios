@@ -1,0 +1,25 @@
+PR 441 at 99d64cb69, WitlyOnboardingLook UI tests on the iPhone SE, iOS 27.0. Run twice.
+=== se-OnboardingLook.xcresult
+
+WitlyOnboardingLookUITests/testCheckYourEmailLeadsToSigningIn()
+  XCTAssertTrue failed
+
+WitlyOnboardingLookUITests/testSigningUpWithAnEmailThatHasAnAccountAtTheLargestTextSize()
+  XCTAssertTrue failed
+
+=== se-OnboardingLook-again.xcresult
+
+WitlyOnboardingLookUITests/testCheckYourEmailLeadsToSigningIn()
+  XCTAssertTrue failed
+
+WitlyOnboardingLookUITests/testSigningUpWithAnEmailThatHasAnAccountAtTheLargestTextSize()
+  XCTAssertTrue failed
+
+
+--- From the run logs, each failed check with file:line
+== ui/se-OnboardingLook.log
+WitlyOnboardingLookUITests.swift:275: error: -[UITests.WitlyOnboardingLookUITests testCheckYourEmailLeadsToSigningIn] : XCTAssertTrue failed
+WitlyOnboardingLookUITests.swift:275: error: -[UITests.WitlyOnboardingLookUITests testSigningUpWithAnEmailThatHasAnAccountAtTheLargestTextSize] : XCTAssertTrue failed
+== ui/se-OnboardingLook-again.log
+WitlyOnboardingLookUITests.swift:275: error: -[UITests.WitlyOnboardingLookUITests testCheckYourEmailLeadsToSigningIn] : XCTAssertTrue failed
+WitlyOnboardingLookUITests.swift:275: error: -[UITests.WitlyOnboardingLookUITests testSigningUpWithAnEmailThatHasAnAccountAtTheLargestTextSize] : XCTAssertTrue failed

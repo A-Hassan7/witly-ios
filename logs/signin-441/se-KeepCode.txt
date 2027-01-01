@@ -1,0 +1,17 @@
+PR 441 at 99d64cb69, WitlyKeepCode UI tests on the iPhone SE, iOS 27.0. Run twice.
+=== se-KeepCode.xcresult
+
+WitlyKeepCodeUITests/testEverythingFitsAtEachTextSize()
+  XCTAssertTrue failed
+
+=== se-KeepCode-again.xcresult
+
+WitlyKeepCodeUITests/testEverythingFitsAtEachTextSize()
+  XCTAssertTrue failed
+
+
+--- From the run logs, each failed check with file:line
+== ui/se-KeepCode.log
+WitlyKeepCodeUITests.swift:169: error: -[UITests.WitlyKeepCodeUITests testEverythingFitsAtEachTextSize] : XCTAssertTrue failed
+== ui/se-KeepCode-again.log
+WitlyKeepCodeUITests.swift:169: error: -[UITests.WitlyKeepCodeUITests testEverythingFitsAtEachTextSize] : XCTAssertTrue failed

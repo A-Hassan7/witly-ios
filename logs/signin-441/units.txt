@@ -1,0 +1,11 @@
+PR 441 at 99d64cb69, unit tests that failed in the whole run, iPhone 17, iOS 27.0.
+Test settingUpIntroducesTheKeyUntilThereIsOne() recorded an issue at SecureBackupRecoveryKeyScreenViewStateTests.swift:27:9: Expectation failed: state.title == L10n.screenRecoveryKeySetupTitle
+Test settingUpIntroducesTheKeyUntilThereIsOne() recorded an issue at SecureBackupRecoveryKeyScreenViewStateTests.swift:28:9: Expectation failed: state.subtitle == L10n.screenRecoveryKeySetupDescription
+Test settingUpIntroducesTheKeyUntilThereIsOne() recorded an issue at SecureBackupRecoveryKeyScreenViewStateTests.swift:29:9: Expectation failed: state.recoveryKeySubtitle == L10n.screenRecoveryKeySetupGenerateKeyDescription
+Test changingIntroducesTheKeyUntilThereIsOne() recorded an issue at SecureBackupRecoveryKeyScreenViewStateTests.swift:45:9: Expectation failed: state.title == L10n.screenRecoveryKeyChangeTitle
+Test changingIntroducesTheKeyUntilThereIsOne() recorded an issue at SecureBackupRecoveryKeyScreenViewStateTests.swift:46:9: Expectation failed: state.subtitle == L10n.screenRecoveryKeyChangeDescription
+Test changingIntroducesTheKeyUntilThereIsOne() recorded an issue at SecureBackupRecoveryKeyScreenViewStateTests.swift:47:9: Expectation failed: state.recoveryKeySubtitle == L10n.screenRecoveryKeyChangeGenerateKeyDescription
+Test fileURL() recorded an issue at VoiceMessageCacheTests.swift:49:25: Issue recorded
+Test cacheCopy() recorded an issue at VoiceMessageCacheTests.swift:72:25: Issue recorded
+Test cacheMove() recorded an issue at VoiceMessageCacheTests.swift:86:25: Issue recorded
+Test "At a start the server is asked, a missing backup no longer counts as one, and a new code makes a new one" recorded an issue at WitlyBackupStaysOffTests.swift:314:9: Expectation failed: await app.witlyIsBackupOnServer() == true
