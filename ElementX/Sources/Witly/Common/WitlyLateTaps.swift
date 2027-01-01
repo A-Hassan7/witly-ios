@@ -217,6 +217,18 @@ extension View {
     }
 }
 
+extension View {
+    /// For a page with an alert whose answer changes the rows below it. They can go later than the alert, and until then the second of two taps
+    /// would open the one that lies under its button.
+    func witlyRestsOnceClosed(_ isPresented: Bool) -> some View {
+        onChange(of: isPresented) { _, isPresented in
+            if !isPresented {
+                WitlyLateTaps.shared.stop(for: WitlyRestTime.question)
+            }
+        }
+    }
+}
+
 private struct WitlyRestWhenRowsGo: ViewModifier {
     let ids: [String]
     let isPaused: Bool

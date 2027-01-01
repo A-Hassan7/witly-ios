@@ -107,14 +107,10 @@ struct WitlyAskHistoryView: View {
             .disabled(list.openingID != nil)
             .listRowBackground(Color.compound.bgCanvasDefault)
             .swipeActions {
-                Button(L10n.actionDelete, role: .destructive) {
-                    Task { await list.delete(conversation) }
-                }
+                Button(L10n.actionDelete, role: .destructive) { delete(conversation) }
             }
             .contextMenu {
-                Button(L10n.actionDelete, systemImage: "trash", role: .destructive) {
-                    Task { await list.delete(conversation) }
-                }
+                Button(L10n.actionDelete, systemImage: "trash", role: .destructive) { delete(conversation) }
             }
             .task {
                 if conversation.id == list.conversations.last?.id {
@@ -124,6 +120,13 @@ struct WitlyAskHistoryView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .witlyRestsWhenRowsGo(list.conversations.map(\.id))
+    }
+    
+    /// Nothing asks first, and the row goes at once, before the server has answered. So the second of two taps would open the next question.
+    private func delete(_ conversation: WitlyAskPastConversation) {
+        WitlyLateTaps.shared.stop(for: WitlyRestTime.question)
+        Task { await list.delete(conversation) }
     }
     
     private var empty: some View {
