@@ -183,4 +183,9 @@ struct WitlyWidestWordLayout: Layout {
         subviews[0].place(at: bounds.origin, proposal: .init(bounds.size))
         subviews[1].place(at: bounds.origin, proposal: .unspecified)
     }
+    
+    /// Or the words of the second view would count as lines too.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: .init(bounds.size))[explicit: guide]
+    }
 }

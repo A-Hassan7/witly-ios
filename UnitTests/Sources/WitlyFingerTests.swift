@@ -770,10 +770,46 @@ extension WitlyFingerTests {
         #expect(presses == 1)
     }
     
+    /// With "Turn off" above the fade and "and delete" under it, a red button took a tap.
+    @Test("The last line of a title says whether it can be read",
+          arguments: [("Delete", .large, 150), ("Turn off and delete", .large, 150),
+                      ("Delete", .accessibility5, 335), ("Turn off and delete", .accessibility5, 335)] as [(String, DynamicTypeSize, CGFloat)])
+    func middleOfTheLastLine(text: String, size: DynamicTypeSize, width: CGFloat) async throws {
+        let found = TitleProbe.Found()
+        let button = WitlySteadyButton(role: .destructive) { } label: {
+            WitlyMainButtonLabel(title: text).background { TitleProbe(found: found) }
+        }
+        .buttonStyle(WitlyMainButtonStyle(isDestructive: true))
+        .witlySteadyButtons()
+        .frame(width: width)
+        .dynamicTypeSize(size)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: button)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        
+        let words = try #require(found.view)
+        let place = try #require(found.title?.label)
+        let height = words.bounds.height
+        let line = UIHostingController(rootView: Text("Delete").font(WitlyTokens.Fonts.mainButton).dynamicTypeSize(size))
+            .sizeThatFits(in: .init(width: 1000, height: 1000)).height
+        if text.contains(" ") {
+            try #require(height > line * 1.8, "It has to wrap, or this proves nothing")
+        } else {
+            try #require(abs(height - line) < 1)
+        }
+        let middle = place.convert(CGPoint(x: 0, y: place.bounds.midY), to: words).y
+        #expect(abs(middle - (height - line / 2)) < 2, "\(middle) of \(height), and a line has \(line)")
+    }
+    
     /// What the label of a button knows of its title.
     private struct TitleProbe: UIViewRepresentable {
         final class Found {
             var title: WitlyButtonTitle?
+            weak var view: UIView?
         }
         
         let found: Found
@@ -784,6 +820,7 @@ extension WitlyFingerTests {
         
         func updateUIView(_ view: UIView, context: Context) {
             found.title = context.environment.witlyButtonTitle
+            found.view = view
         }
     }
     
