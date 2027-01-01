@@ -12,24 +12,33 @@ import Testing
 /// A chat that opens at a message stays there until the user scrolls. `WitlySourceStaysUITests` does it with a finger.
 @MainActor
 struct WitlySourceStaysTests {
+    enum Jump: CaseIterable {
+        /// A source, search result or link in a chat that isn't open.
+        case opening
+        case quotedMessage
+        /// A pin, or a search result or link in the open chat.
+        case loadedMessage, messageThatIsNotLoaded
+    }
+    
+    private final class ShownDate {
+        var date: Date?
+    }
+    
     private static let source = 20
     /// Taller than the page.
     private static let longOne = 10
     private let timelineController: TimelineControllerMock
     private let viewModel: TimelineViewModel
+    private let coordinator: TimelineViewRepresentable.Coordinator
     private let list: TimelineTableViewController
     private let table: UITableView
     private let window: UIWindow
     private let asked = PassthroughSubject<Void, Never>()
     private let wentLive = PassthroughSubject<Void, Never>()
+    private let shownDate = ShownDate()
     
     init() throws {
-        let items = (0..<40).map { number in
-            TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock, isOutgoing: false,
-                                 isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
-                                 content: .init(body: number == Self.longOne ? Array(repeating: "Song", count: 100).joined(separator: "\n") : "Song \(number)"))
-        }
-        timelineController = TimelineControllerMock(.init(timelineItems: items))
+        timelineController = TimelineControllerMock(.init(timelineItems: Self.songs(0..<40)))
         timelineController.paginateForwardsRequestSizeClosure = { [asked] _ in
             asked.send(())
             return .success(())
@@ -47,11 +56,12 @@ struct WitlySourceStaysTests {
                                       emojiProvider: EmojiProvider(userSettings: .mock()),
                                       linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                       timelineControllerFactory: TimelineControllerFactoryMock(.init()))
-        list = TimelineTableViewController(coordinator: .init(viewModelContext: viewModel.context),
+        coordinator = .init(viewModelContext: viewModel.context)
+        list = TimelineTableViewController(coordinator: coordinator,
                                            isScrolledToBottom: .constant(true),
                                            isReadMarkerVisible: .constant(false),
                                            hasNewMessagesAtBottom: .constant(false),
-                                           floatingDate: .constant(nil),
+                                           floatingDate: .init(get: { [shownDate] in shownDate.date }, set: { [shownDate] in shownDate.date = $0 }),
                                            scrollToBottomPublisher: .init(),
                                            scrollToFirstItemForDatePublisher: .init(),
                                            scrollToReadMarkerPublisher: .init(),
@@ -180,6 +190,189 @@ struct WitlySourceStaysTests {
         #expect(table.contentOffset.y <= 0)
     }
     
+    @Test("Under a finger that rests on the list nothing moves, and the message is in its place again once it is gone")
+    func restingFinger() async throws {
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(200))
+        var isTouched = true
+        list.witlyIsTouched = { isTouched }
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        let (below, height) = try (distanceToSource(), heightOfSource())
+        #expect(abs(below - (table.bounds.height - height) / 2) > 2, "The list moved under the finger")
+        
+        isTouched = false
+        try await Task.sleep(for: .milliseconds(500))
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("After a jump to the message that the chat is at already, it still stays in its place")
+    func jumpWithoutWay() async throws {
+        try await openAtSource(isLive: true, forward: .endReached)
+        try await Task.sleep(for: .milliseconds(200))
+        list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .animated)
+        try await Task.sleep(for: .milliseconds(50))
+        list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .hasAppeared)
+        try await Task.sleep(for: .milliseconds(800))
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("The message is in its place in the turn in which the rows come in, so the newest ones aren't seen first", arguments: [false, true])
+    func placedAtOnce(hasRowsFirst: Bool) throws {
+        list.isLive = false
+        if hasRowsFirst {
+            list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
+            list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .immediate)
+        } else {
+            list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .immediate)
+            list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
+        }
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("With the accessibility text sizes a jump shows no date, and the first scroll after it does. With the others both do",
+          arguments: Jump.allCases, [UIContentSizeCategory.large, .accessibilityMedium, .accessibilityExtraExtraExtraLarge])
+    func dateOfJump(jump: Jump, textSize: UIContentSizeCategory) async throws {
+        list.traitOverrides.preferredContentSizeCategory = textSize
+        // As SwiftUI does it, one turn after each change.
+        let updates = viewModel.context.$viewState
+            .receive(on: DispatchQueue.main)
+            .sink { [coordinator, list] _ in coordinator.update(tableViewController: list) }
+        defer { updates.cancel() }
+        try await Task.sleep(for: .milliseconds(800))
+        
+        if jump != .opening {
+            try await scroll()
+            try #require(shownDate.date != nil)
+            try await go(jump)
+            try await Task.sleep(for: .milliseconds(800))
+        }
+        #expect(viewModel.context.viewState.timelineState.focussedEvent?.appearance == .hasAppeared)
+        #expect(table.contentOffset.y > 30, "At the end there is never a date")
+        #expect((shownDate.date == nil) == textSize.isAccessibilityCategory)
+        
+        try await scroll()
+        #expect(shownDate.date != nil)
+    }
+    
+    /// That VoiceOver then goes there takes a look by hand, as a test can't switch it on.
+    @Test("With VoiceOver the row of the message takes the cursor, and only once", arguments: Jump.allCases)
+    func cursorAfterJump(jump: Jump) async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { taken.contains($0) }
+        let updates = viewModel.context.$viewState
+            .receive(on: DispatchQueue.main)
+            .sink { [coordinator, list] _ in coordinator.update(tableViewController: list) }
+        defer { updates.cancel() }
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(taken == ["$\(Self.source)"])
+        
+        if jump != .opening {
+            taken = []
+            try await go(jump)
+            try await Task.sleep(for: .milliseconds(1000))
+            #expect(taken == [jump == .messageThatIsNotLoaded ? "$75" : "$15"])
+        }
+        #expect(list.witlyVoiceOverCursor.request == nil)
+    }
+    
+    /// VoiceOver puts the cursor on "Back" once a page has come in, whatever was asked for before.
+    @Test("A row is asked only once the page is there, nothing is over it, and VoiceOver has found its first place on it")
+    func cursorAfterFirstPlace() async throws {
+        var taken = [String]()
+        var isClear = false
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { taken.contains($0) }
+        list.witlyVoiceOverCursor.timeForFirstPlace = .seconds(60)
+        list.witlyVoiceOverCursor.isPageClear = { isClear }
+        try await openAtSource(forward: .idle)
+        // In the sheet that is over the page.
+        NotificationCenter.default.post(name: UIAccessibility.elementFocusedNotification, object: nil,
+                                        userInfo: [UIAccessibility.focusedElementUserInfoKey: table])
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(taken.isEmpty)
+        
+        isClear = true
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(taken.isEmpty)
+        
+        NotificationCenter.default.post(name: UIAccessibility.elementFocusedNotification, object: nil,
+                                        userInfo: [UIAccessibility.focusedElementUserInfoKey: table])
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(taken.isEmpty)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(taken == ["$\(Self.source)"])
+    }
+    
+    @Test("If the cursor doesn't come, the row is asked once more and then no longer")
+    func cursorThatDoesNotCome() async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { _ in false }
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(taken.count == 1)
+        try await Task.sleep(for: .milliseconds(4000))
+        #expect(taken == ["$\(Self.source)", "$\(Self.source)"])
+    }
+    
+    @Test("A page that goes takes its wish for the cursor along")
+    func cursorOfPageThatGoes() async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { taken.contains($0) }
+        list.witlyVoiceOverCursor.isPageClear = { false }
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(200))
+        list.witlyVoiceOverCursor.pageGoes()
+        list.witlyVoiceOverCursor.isPageClear = { true }
+        list.witlyVoiceOverCursor.pageCame()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(taken.isEmpty)
+    }
+    
+    @Test("Without VoiceOver no row is asked to take the cursor")
+    func noCursorWithoutVoiceOver() async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        list.witlyHasVoiceOver = { false }
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(taken.isEmpty)
+        #expect(list.witlyVoiceOverCursor.request == nil)
+    }
+    
+    @Test("A row that isn't a bubble takes the cursor too, also a second time", arguments: [0, 1, 2, 3])
+    func cursorOnOtherRows(kind: Int) async throws {
+        let id = TimelineItemIdentifier.event(uniqueID: .init("row"), eventOrTransactionID: .eventID("$row"))
+        let sender = TimelineItemSender(id: "@priya:example.com")
+        let state = StateRoomTimelineItem(id: id, body: "Priya joined", timestamp: .mock, isOutgoing: false, isEditable: false, canBeRepliedTo: false, sender: sender)
+        let item: RoomTimelineItemProtocol = switch kind {
+        case 0: state
+        case 1: CollapsibleTimelineItem(items: [state])
+        case 2: CallInviteRoomTimelineItem(id: id, timestamp: .mock, isEditable: false, canBeRepliedTo: false, sender: sender)
+        default: CallNotificationRoomTimelineItem(id: id, timestamp: .mock, sender: sender, isDM: true, isVoiceCall: true,
+                                                  callState: .tombstoned(isDeclinedByMe: false, isDeclined: false))
+        }
+        var taken = [String]()
+        var wanted = 0
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { _ in taken.count == wanted }
+        list.timelineItemsDictionary = [id.uniqueID: .init(item: item, groupStyle: .single)]
+        table.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        
+        for count in 1...2 {
+            wanted = count
+            list.witlyVoiceOverCursor.move(to: "$row")
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(taken.count == count)
+        }
+    }
+    
     @Test("With the keyboard open the message is still above the arrow")
     func lessRoom() async throws {
         try await openAtSource(forward: .idle)
@@ -212,10 +405,54 @@ struct WitlySourceStaysTests {
     
     // MARK: - Helpers
     
+    private static func songs(_ numbers: Range<Int>) -> [TextRoomTimelineItem] {
+        numbers.map { number in
+            TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock, isOutgoing: false,
+                                 isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
+                                 content: .init(body: number == longOne ? Array(repeating: "Song", count: 100).joined(separator: "\n") : "Song \(number)"))
+        }
+    }
+    
+    private func go(_ jump: Jump) async throws {
+        switch jump {
+        case .opening:
+            break
+        case .quotedMessage:
+            viewModel.context.send(viewAction: .focusOnEventID("$15"))
+        case .loadedMessage:
+            await viewModel.focusOnEvent(eventID: "$15")
+        case .messageThatIsNotLoaded:
+            timelineController.focusOnEventTimelineSizeClosure = { [timelineController] _, _ in
+                timelineController.callbacks.send(.updatedTimelineItems(timelineItems: Self.songs(60..<100), isSwitchingTimelines: true))
+                timelineController.callbacks.send(.isLive(false))
+                return .success(())
+            }
+            await viewModel.focusOnEvent(eventID: "$75")
+        }
+    }
+    
+    /// A little, with a finger.
+    private func scroll() async throws {
+        list.scrollViewWillBeginDragging(table)
+        table.contentOffset.y -= 20
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    
     private func checkIsInTheMiddle() throws {
         let (below, height) = try (distanceToSource(), heightOfSource())
         #expect(abs(below - max((table.bounds.height - height) / 2, list.witlyArrowSpace)) < 2)
         #expect(below + height <= table.bounds.height)
+    }
+    
+    /// As on a page that has been there for a while. The cursor comes when the test says so, as there is none.
+    private func standWithVoiceOver(isOnMessage: @escaping (String) -> Bool) {
+        list.witlyHasVoiceOver = { true }
+        let cursor = list.witlyVoiceOverCursor
+        cursor.timeForFirstPlace = .zero
+        cursor.isPageClear = { true }
+        cursor.isOnMessage = { eventID, _ in isOnMessage(eventID) }
+        cursor.pageCame()
     }
     
     /// As `TimelineViewRepresentable.Coordinator` does it, in its order.

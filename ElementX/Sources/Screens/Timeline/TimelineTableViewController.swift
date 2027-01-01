@@ -132,6 +132,9 @@ class TimelineTableViewController: UIViewController {
     private var witlyIsMovingToEvent = false
     /// WITLY SEAM (stays there): for each jump, so that rows whose heights never settle can't keep the list moving.
     private var witlyCorrectionsLeft = 0
+    private var witlyWillLookAgain = false // WITLY SEAM (stays there)
+    /// WITLY SEAM (stays there): a finger is on the list, also one that hasn't moved. Only tests replace it.
+    lazy var witlyIsTouched: () -> Bool = { [tableView] in tableView.isTracking }
     
     var hideTimelineMedia = false {
         didSet {
@@ -299,6 +302,9 @@ class TimelineTableViewController: UIViewController {
             .store(in: &cancellables)
         
         configureDataSource()
+        // WITLY SEAM (stays there)
+        witlyVoiceOverCursor.isPageClear = { [weak self] in self?.witlyIsPageClear ?? false }
+        witlyVoiceOverCursor.isOnMessage = { [weak self] in self?.witlyHasCursor(onMessage: $0, before: $1) ?? false }
         _ = witlyBackgroundTap // WITLY SEAM (background tap)
     }
     
@@ -323,6 +329,13 @@ class TimelineTableViewController: UIViewController {
         super.viewDidAppear(animated)
         sendLastVisibleItemReadReceipt() // WITLY SEAM (read once seen)
         witlySayNewestInView()
+        witlyVoiceOverCursor.pageCame() // WITLY SEAM (stays there)
+    }
+    
+    /// WITLY SEAM (stays there)
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        witlyVoiceOverCursor.pageGoes()
     }
     
     override func viewWillLayoutSubviews() {
@@ -333,7 +346,11 @@ class TimelineTableViewController: UIViewController {
         }
         
         tableView.frame = CGRect(origin: .zero, size: view.frame.size)
-        witlyReturnToHeldEvent() // WITLY SEAM (stays there): also when the keyboard takes half of the page.
+        // WITLY SEAM (stays there): also when the keyboard takes half of the page, and when the rows were there before the list had a size.
+        if let focussedEvent, focussedEvent.appearance == .immediate {
+            witlyPlaceAtOnce(eventID: focussedEvent.eventID)
+        }
+        witlyReturnToHeldEvent()
     }
     
     /// Configures a diffable data source for the timeline's table view.
@@ -368,13 +385,14 @@ class TimelineTableViewController: UIViewController {
                     return cell
                 }
                 
-                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia] in
+                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia, witlyVoiceOverCursor] in
                     RoomTimelineItemView(viewState: viewState)
                         .id(id)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .environmentObject(coordinator.context) // Attempted fix at a crash in TimelineItemContextMenu
                         .environment(\.timelineContext, coordinator.context)
                         .environment(\.shouldAutomaticallyLoadImages, !hideTimelineMedia)
+                        .environment(\.witlyVoiceOverCursor, witlyVoiceOverCursor) // WITLY SEAM (stays there)
                 }
                 .margins(.all, 0) // Margins are handled in the stylers
                 .minSize(height: 1)
@@ -503,8 +521,12 @@ class TimelineTableViewController: UIViewController {
     
     /// Scrolls to the item with the corresponding event ID if loaded in the timeline.
     private func scrollToItem(eventID: String, animated: Bool) {
+        if !animated {
+            witlyPlaceAtOnce(eventID: eventID) // WITLY SEAM (stays there)
+        }
         DispatchQueue.main.async { [weak self] in // Fixes #2805
             guard let self else { return }
+            witlyHideDateOfJump() // WITLY SEAM (stays there)
             if let kvPair = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID }),
                let indexPath = dataSource?.indexPath(for: kvPair.key) {
                 // WITLY SEAM (stays there): Element scrolls to `.top`, the lower edge, where the arrow covers it.
@@ -518,7 +540,7 @@ class TimelineTableViewController: UIViewController {
                     // Once more when the rows around it have been laid out, before the chat counts as being there. Also with VoiceOver.
                     DispatchQueue.main.async { [weak self] in
                         guard let self, focussedEvent?.eventID == eventID else { return }
-                        if !tableView.isDragging, witlyHeldEventID == eventID || !witlyMayHold, let indexPath = dataSource?.indexPath(for: kvPair.key) {
+                        if !witlyIsTouched(), !tableView.isDragging, witlyHeldEventID == eventID || !witlyMayHold, let indexPath = dataSource?.indexPath(for: kvPair.key) {
                             witlyPlace(indexPath)
                         }
                         witlyArrived(at: kvPair.key, animated: false)
@@ -535,9 +557,20 @@ class TimelineTableViewController: UIViewController {
         witlySayNewestInView() // WITLY SEAM (new below): one of the newest messages leaves the list at its end.
         // Ensure VoiceOver focus happens after the scroll animation (if any)
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) { [weak self] in
-            if let self, let indexPath = dataSource?.indexPath(for: id), let cell = tableView.cellForRow(at: indexPath) {
-                UIAccessibility.post(notification: .layoutChanged, argument: cell)
+            self?.witlyEndMoveWithoutAnimation()
+            if let self, let indexPath = dataSource?.indexPath(for: id) {
+                witlyMoveCursor(to: indexPath) // WITLY SEAM (stays there)
             }
+        }
+    }
+    
+    /// WITLY SEAM (stays there): VoiceOver doesn't take a notification with the cell, so the row takes the cursor itself. Without VoiceOver it is as Element does it.
+    private func witlyMoveCursor(to indexPath: IndexPath) {
+        guard let cell = tableView.cellForRow(at: indexPath) else { return }
+        if witlyHasVoiceOver(), let eventID = (cell as? TimelineItemCell)?.item?.identifier.eventID {
+            witlyVoiceOverCursor.move(to: eventID)
+        } else {
+            UIAccessibility.post(notification: .layoutChanged, argument: cell)
         }
     }
     
@@ -567,6 +600,33 @@ class TimelineTableViewController: UIViewController {
             coordinator.send(viewAction: .focusLive)
         }
     }
+    
+    /// WITLY SEAM (stays there)
+    let witlyVoiceOverCursor = WitlyVoiceOverCursor()
+    /// WITLY SEAM (stays there): the page doesn't move in or out, and no sheet or menu is over it, also none that is just closing.
+    private var witlyIsPageClear: Bool {
+        guard transitionCoordinator == nil, var top = viewIfLoaded?.window?.rootViewController else { return false }
+        while let next = top.presentedViewController {
+            top = next
+        }
+        return sequence(first: self as UIViewController, next: \.parent).contains(top)
+    }
+    
+    /// WITLY SEAM (stays there): goes by the place on the page, as VoiceOver's element says nothing about its row. What the cursor was on before,
+    /// such as an arrow, can be over the message.
+    private func witlyHasCursor(onMessage eventID: String, before: NSObject?) -> Bool {
+        guard let element = WitlyVoiceOverCursor.element, element !== before,
+              let id = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID })?.key,
+              let indexPath = dataSource?.indexPath(for: id),
+              let cell = tableView.cellForRow(at: indexPath) else { return false }
+        // Without what is under the bars.
+        let row = cell.convert(cell.bounds, to: view).intersection(view.safeAreaLayoutGuide.layoutFrame)
+        let frame = element.accessibilityFrame
+        return UIAccessibility.convertToScreenCoordinates(row, in: view).contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
+    
+    /// WITLY SEAM (stays there): asked each time, as it can be switched on later. Only tests replace it.
+    var witlyHasVoiceOver: () -> Bool = { UIAccessibility.isVoiceOverRunning }
     
     /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
     /// Asked each time, as they can be switched on later.
@@ -599,6 +659,23 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
+    /// WITLY SEAM (stays there): nothing tells when a finger that hasn't moved is gone.
+    private func witlyLookAgain() {
+        guard !witlyWillLookAgain else { return }
+        witlyWillLookAgain = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.witlyWillLookAgain = false
+            self?.witlyKeepHeldEventInPlace()
+        }
+    }
+    
+    /// WITLY SEAM (stays there): a jump to where the list is already has no animation, so nothing says that it is over.
+    private func witlyEndMoveWithoutAnimation() {
+        guard witlyIsMovingToEvent, !tableView.isScrollAnimating else { return }
+        witlyIsMovingToEvent = false
+        witlyKeepHeldEventInPlace()
+    }
+    
     /// WITLY SEAM (stays there): found by its event, as its row may be a new one. Nil before the list has gone to it.
     private var witlyHeldItemID: TimelineItemIdentifier.UniqueID? {
         guard let witlyHeldEventID, focussedEvent?.appearance == .hasAppeared else { return nil }
@@ -613,6 +690,10 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (stays there)
     private func witlyReturnToHeldEvent(animated: Bool = false) {
         guard witlyMayHold, let id = witlyHeldItemID, let indexPath = dataSource?.indexPath(for: id) else { return }
+        guard !witlyIsTouched() else {
+            witlyLookAgain()
+            return
+        }
         if animated {
             let offset = witlyOffset(for: indexPath)
             if abs(offset - tableView.contentOffset.y) > 1 {
@@ -638,6 +719,29 @@ class TimelineTableViewController: UIViewController {
             guard abs(offset - tableView.contentOffset.y) > 1 else { return }
             tableView.contentOffset.y = offset
         }
+    }
+    
+    /// WITLY SEAM (stays there): in the turn in which the rows come in, so that the end of the list isn't seen first.
+    private func witlyPlaceAtOnce(eventID: String) {
+        guard !tableView.bounds.isEmpty, !witlyIsTouched(),
+              let id = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID })?.key,
+              let indexPath = dataSource?.indexPath(for: id) else { return }
+        witlyPlace(indexPath)
+    }
+    
+    /// WITLY SEAM (stays there): with the accessibility text sizes the date would cover the message that the list went to, so it waits until the
+    /// user scrolls. With VoiceOver it stays, as a thread reads it out. With Switch Control nothing is held, so there it waits for the jump alone.
+    private var witlyJumpHidesDate: Bool {
+        guard traitCollection.preferredContentSizeCategory.isAccessibilityCategory, !UIAccessibility.isVoiceOverRunning else { return false }
+        let isOnItsWay = focussedEvent.map { $0.appearance != .hasAppeared } ?? false
+        return witlyHeldEventID != nil || witlyIsMovingToEvent || (isOnItsWay && !witlyMayHold)
+    }
+    
+    /// WITLY SEAM (stays there): the one from the scrolling before the jump.
+    private func witlyHideDateOfJump() {
+        guard witlyJumpHidesDate, floatingDate != nil else { return }
+        floatingDateHideWorkItem?.cancel()
+        floatingDate = nil
     }
     
     /// WITLY SEAM (stays there): in the middle if the message fits above the arrow, else with its top at the top. The list is upside down.
@@ -732,6 +836,7 @@ class TimelineTableViewController: UIViewController {
 extension TimelineTableViewController: UITableViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         paginatePublisher.send(())
+        let witlyHidesDate = witlyJumpHidesDate // WITLY SEAM (stays there): asked now, as the jump can be over in the next turn.
         
         // Dispatch to fix runtime warning about making changes during a view update.
         DispatchQueue.main.async { [weak self] in
@@ -747,7 +852,7 @@ extension TimelineTableViewController: UITableViewDelegate {
                 }
             }
             
-            if !isScrolledToBottom {
+            if !isScrolledToBottom, !witlyHidesDate, !witlyJumpHidesDate {
                 updateFloatingDate()
             }
             
