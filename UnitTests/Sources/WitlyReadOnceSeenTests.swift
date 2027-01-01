@@ -39,13 +39,17 @@ struct WitlyReadOnceSeenTests {
         #expect(!chat.viewModel.context.viewState.witlyHasNewBelow, "Leaving it marks all of it as read")
     }
     
-    @Test("No receipt goes out for a message that comes in behind another tab, until the user comes back")
-    func anotherTab() async throws {
+    @Test("No receipt goes out for a message that comes in behind another tab or the PIN page, until the user comes back", arguments: [false, true])
+    func anotherTab(isPINPage: Bool) async throws {
         let chat = WitlyNewBelowChat()
         let receipts = Receipts(of: chat)
         try await chat.showList()
         try await Task.sleep(for: .milliseconds(300))
-        chat.goToAnotherTab()
+        if isPINPage {
+            chat.lock()
+        } else {
+            chat.goToAnotherTab()
+        }
         let isNew = deferFulfillment(chat.viewModel.context.$viewState) { $0.witlyHasNewBelow }
         chat.receive(WitlyNewBelowChat.items(0..<41))
         try await isNew.fulfill()
@@ -54,7 +58,11 @@ struct WitlyReadOnceSeenTests {
         #expect(chat.viewModel.context.viewState.witlyHasNewBelow, "Signing out now leaves it unread")
         
         let seen = deferFulfillment(chat.viewModel.context.$viewState) { !$0.witlyHasNewBelow }
-        chat.comeBack()
+        if isPINPage {
+            chat.unlock()
+        } else {
+            chat.comeBack()
+        }
         try await seen.fulfill()
         try await Task.sleep(for: .milliseconds(300))
         #expect(receipts.numbers.last == 40)

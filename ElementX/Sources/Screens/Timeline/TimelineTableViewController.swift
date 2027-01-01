@@ -277,6 +277,16 @@ class TimelineTableViewController: UIViewController {
             }
             .store(in: &cancellables)
         
+        // WITLY SEAM (read once seen): unlocking with the PIN only shows the window again, while the app is active already.
+        NotificationCenter.default.publisher(for: UIWindow.didBecomeVisibleNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notification in
+                guard let self, let window = view.window, notification.object as? UIWindow === window else { return }
+                sendLastVisibleItemReadReceipt()
+                witlySayNewestInView()
+            }
+            .store(in: &cancellables)
+        
         configureDataSource()
         _ = witlyBackgroundTap // WITLY SEAM (background tap)
     }
@@ -641,7 +651,7 @@ class TimelineTableViewController: UIViewController {
     
     /// WITLY SEAM (new below): said again with each new message. The end of a timeline that isn't live may not be the newest one.
     private func witlySayNewestInView() {
-        guard !hasPendingItems, tableView.contentOffset.y <= 0, view.window != nil else { return }
+        guard !hasPendingItems, tableView.contentOffset.y <= 0, witlyIsOnScreen else { return }
         let newest = timelineItemsDictionary.values.reversed().lazy.compactMap { viewState -> String? in
             if case .group(let group) = viewState.type {
                 group.itemIDs.last { $0.eventID != nil }?.eventID
@@ -652,8 +662,13 @@ class TimelineTableViewController: UIViewController {
         coordinator.send(viewAction: .witlySawNewest(eventID: newest, isLive: isLive))
     }
     
+    /// WITLY SEAM (read once seen): behind another tab or page the list has no window, and behind the PIN page its window is hidden.
+    private var witlyIsOnScreen: Bool {
+        view.window?.isHidden == false
+    }
+    
     private func sendLastVisibleItemReadReceipt() {
-        guard view.window != nil else { return } // WITLY SEAM (read once seen): behind another tab or page nothing is in view.
+        guard witlyIsOnScreen else { return } // WITLY SEAM (read once seen)
         // Find the last visible timeline item and send a read receipt for it
         guard let visibleIndexPaths = tableView.indexPathsForVisibleRows else {
             return

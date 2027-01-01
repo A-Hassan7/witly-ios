@@ -406,6 +406,15 @@ final class WitlyNewBelowChat {
         window.layoutIfNeeded()
     }
     
+    /// As `WindowManager` does it for the PIN page.
+    func lock() {
+        window.isHidden = true
+    }
+    
+    func unlock() {
+        window.isHidden = false
+    }
+    
     /// With a finger.
     func scrollToEnd() {
         list.scrollViewWillBeginDragging(table)

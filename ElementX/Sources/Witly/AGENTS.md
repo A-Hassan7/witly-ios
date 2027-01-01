@@ -667,11 +667,11 @@ The pages behind the rows of a group's chat info: People, a person, roles and pe
 - **The arrow to the newest message has a dot while there is a message below that the user hasn't seen** (seam #162, `Chat/WitlyNewBelow.swift`), in every chat, muted or not, and in every build.
   - Only a message from somebody else counts, by the rule that puts a chat in its place in Chats: `WitlyLastMessage.counts` says it once more for the app, so change it together with the SDK's.
   - A chat that opens at an older message has the dot from the start if it is unread. One that opens in the usual way starts at its newest message.
-  - It goes once the newest entry has been in view: the list is at its end and on the screen, and the app is open. The end of a list that isn't live counts once the live timeline has that message too, which can be a little later. The moment at the end before a jump doesn't count, and nor does a message that comes in behind another tab.
+  - It goes once the newest entry has been in view: the list is at its end and on the screen, and the app is open. The end of a list that isn't live counts once the live timeline has that message too, which can be a little later. The moment at the end before a jump doesn't count, and nor does a message that comes in behind another tab or the PIN page.
   - It looks at the live timeline of the chat (`roomProxy.timeline`), as the one around a message knows nothing of new ones.
   - VoiceOver reads the arrow with the value "New messages". Nothing is read out by itself. Element's own dot on this arrow is not used.
 - **A message counts as read only once it has been in view** (seam #163). Our bridges hand a read receipt on, so the other person sees it, and WhatsApp marks everything up to that message.
-  - While a chat is open the list sends a receipt for the lowest message in view: not on its way to a message, not behind another tab or page, and not in the background.
+  - While a chat is open the list sends a receipt for the lowest message in view: not on its way to a message, not behind another tab or page or the PIN page, and not in the background.
   - Leaving a chat marks all of it as read only if the arrow has no dot. Otherwise nothing more is sent, and the chat stays unread in Chats with what wasn't seen. Every way of leaving ends in `RoomScreenCoordinator.stop()`.
   - A chat that opens in the usual way, a request from Instagram too, starts at its newest message and is read as before.
   - **Whatever decides about the dot decides about this as well,** so an entry that can't be seen must never keep it there (`WitlyNewBelow.sawNewest`).
