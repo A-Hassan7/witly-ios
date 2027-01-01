@@ -249,7 +249,10 @@ private struct WitlyMenuRow<ID: Hashable>: View {
             .padding(.horizontal, metrics.side)
             .frame(maxWidth: .infinity, minHeight: isFirst ? metrics.firstHeight : metrics.rowHeight, alignment: .leading)
             // In the button, where it knows of the title.
-            .background { WitlyMenuPlace(id: item.id, places: places) }
+            .background {
+                WitlyMenuPlace(id: item.id, places: places)
+                    .accessibilityHidden(true)
+            }
         }
         .buttonStyle(WitlyMenuRowStyle(accent: accent, isFirst: isFirst, isDanger: item.isDanger, isHighlighted: isHighlighted))
         .accessibilityHint(item.hint ?? "")
