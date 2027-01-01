@@ -382,9 +382,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
                 // WITLY SEAM: a message that can't be read counts for the order, but has nothing to show.
                 if !content.witlyIsUnreadable {
-                    var witlyBuilder = eventStringBuilder
-                    witlyBuilder.witlyMedium = await WitlyMissingMedia.medium(ofLast: content, from: senderID, at: timestamp, in: room) // WITLY SEAM (bridge notices)
-                    attributedLastMessage = witlyBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
+                    attributedLastMessage = eventStringBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 }
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):
