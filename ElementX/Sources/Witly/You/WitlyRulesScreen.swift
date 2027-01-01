@@ -57,6 +57,8 @@ struct WitlyRulesScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             // Also stops the swipe, which would lose what was typed.
             .navigationBarBackButtonHidden(hasChanges)
+            // From "Why these replies?" the page is in a sheet.
+            .interactiveDismissDisabled(hasChanges)
             .toolbar {
                 if hasChanges {
                     ToolbarItem(placement: .navigation) {

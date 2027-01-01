@@ -95,6 +95,27 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         }
     }
     
+    /// From "Why these replies?" the page is in a sheet.
+    func testPullingDownTheSheetOfYourRulesLosesNothing() {
+        // Without changes the same pull closes it, or this would prove nothing.
+        for isTyped in [false, true] {
+            let (app, text) = openRules(inSheet: true)
+            if isTyped {
+                _ = typeHello(in: text, of: app)
+            }
+            let title = app.navigationBars.firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            title.press(forDuration: 0.05, thenDragTo: title.withOffset(.init(dx: 0, dy: app.frame.height * 0.7)))
+            if isTyped {
+                // As long as a sheet needs to close.
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "Rules-Sheet-Pulled")
+                XCTAssertTrue(hasHello(text), "What was typed went with the sheet")
+            } else {
+                XCTAssertTrue(text.waitForNonExistence(timeout: 5), "The pull closes the sheet")
+            }
+        }
+    }
+    
     /// In both looks. Only "Discard" throws it away.
     func testCancelOnInYourWordsAsksOnceSomethingIsTyped() {
         for isToday in [false, true] {
@@ -169,10 +190,13 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     // MARK: - Helpers
     
     /// From the user's own page, so that there is one to go back to.
-    private func openRules() -> (app: XCUIApplication, text: XCUIElement) {
+    private func openRules(inSheet: Bool = false) -> (app: XCUIApplication, text: XCUIElement) {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsYou"]
+        if inSheet {
+            app.launchEnvironment["WITLY_SHEET"] = "1"
+        }
         app.launch()
         
         let row = rulesRow(in: app)
