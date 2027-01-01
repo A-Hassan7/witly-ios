@@ -139,7 +139,64 @@ struct WitlyTapsAfterNoticeTests {
         #expect(start.duration(to: .now) >= WitlyRestTime.makeSheet)
     }
     
+    #if DEBUG
+    @Test("On the options of Make no tap counts for a moment once a chosen photo goes, but Done does")
+    func photosOfMake() async throws {
+        defer { window.isHidden = true }
+        let assistant = WitlyAssistant(askService: WitlyPreviewAskService(),
+                                       creationService: WitlyPreviewCreationService(creations: [], makeKinds: WitlyMadeUp.kinds),
+                                       historyService: WitlyPreviewAskHistoryService(),
+                                       loadCredits: { .init(tokensRemaining: 50000, tokensAllocated: 2_000_000) },
+                                       sources: WitlyPreviewSourceLoader())
+        await assistant.refresh()
+        let draft = WitlyCreationDraft(scope: .inbox, prompt: "A bigger stage", photos: [.preview(.systemTeal), .preview(.systemOrange), .preview(.systemIndigo)])
+        let form = WitlyMakeForm(draft: draft, store: assistant.creations, credits: assistant.credits)
+        window.rootViewController = UIHostingController(rootView: WitlyMakeSheet(assistant: assistant, form: form, page: .options) { _ in })
+        window.isHidden = false
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        try await removesOneAtATime { form.usedPhotos.count }
+        
+        let done = try #require(window.accessibleButton(L10n.actionDone)).accessibilityFrame
+        try form.removePhoto(#require(form.usedPhotos.first))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!isStopped(at: .init(x: done.midX, y: done.midY)))
+    }
+    #endif
+    
+    @Test("In today's tool no tap counts for a moment once a photo goes")
+    func photosOfTodaysTool() async throws {
+        defer { window.isHidden = true }
+        let draft = WitlyCreationDraft(scope: .inbox, prompt: "A bigger stage", photos: [.preview(.systemTeal), .preview(.systemOrange), .preview(.systemIndigo)])
+        let tool = WitlyCreationToolView(draft: draft, assistant: .preview(), style: .sheet) { _ in }
+        window.rootViewController = UIHostingController(rootView: ScrollView { tool.padding(16) })
+        window.isHidden = false
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        try await removesOneAtATime { draft.usedPhotos.count }
+    }
+    
     // MARK: - Helpers
+    
+    /// Presses the first "Remove photo". The next photo comes to its place, and that takes no tap until the rest is over.
+    private func removesOneAtATime(count: () -> Int) async throws {
+        let name = UntranslatedL10n.screenWitlyCreateRemovePhoto
+        try await waitUntil { window.accessibleButton(name) != nil }
+        // Until all that moves as it opens stands still, and its own rest is over.
+        try await Task.sleep(for: .seconds(1))
+        let button = try #require(window.accessibleButton(name))
+        let place = CGPoint(x: button.accessibilityFrame.midX, y: button.accessibilityFrame.midY)
+        try #require(!isStopped(at: place))
+        let before = count()
+        
+        let start = ContinuousClock.now
+        #expect(button.accessibilityActivate())
+        try await waitUntil { isStopped(at: place) }
+        let after = count()
+        #expect(after == before - 1)
+        try await waitUntil { !isStopped(at: place) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+    }
     
     @Observable
     fileprivate final class Notice {

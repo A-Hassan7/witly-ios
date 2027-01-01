@@ -323,7 +323,9 @@ final class WitlyMakeUITests: XCTestCase {
     func testAMissingPhotoIsSaidUnderTheNote() {
         for (screen, words) in [("make-photo-missing", "Your photo didn’t load. Add it again to use it."),
                                 ("make-photos-missing", "Some photos didn’t load. Add them again to use them."),
-                                ("make-photos-replaced", "Your own photos didn’t load. This starts from the finished picture.")] {
+                                ("make-photos-replaced", "Your own photos didn’t load. This starts from the finished picture."),
+                                ("make-picture-missing", "Your picture didn’t load. This starts from your words."),
+                                ("make-meme-missing", "Your meme didn’t load.")] {
             let app = open(screen, textSize: usual)
             let line = app.staticTexts["witly-make-missing-photos"].firstMatch
             XCTAssertTrue(line.waitForExistence(timeout: 10), screen)
@@ -357,6 +359,53 @@ final class WitlyMakeUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(line.frame.minY, app.buttons["witly-make-close"].firstMatch.frame.maxY - 0.5, size)
             XCTAssertLessThanOrEqual(line.frame.maxY, app.frame.maxY + 0.5, size)
             XCTAssertLessThanOrEqual(line.frame.maxY, app.buttons["witly-make-order"].firstMatch.frame.minY + 0.5, size)
+        }
+    }
+    
+    /// Under the title everything starts on the left. Under the note the line is in the middle.
+    func testTheLineAboutMissingPhotosStartsWhereItsNeighboursDo() throws {
+        for size in ["UICTContentSizeCategoryAccessibilityXXXL", "UICTContentSizeCategoryAccessibilityM", usual] {
+            let app = open("make-photos-replaced", textSize: size)
+            let line = app.staticTexts["witly-make-missing-photos"].firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 10), size)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Make-Missing-Photos-Side-\(size)")
+            let edges = try self.edges(in: line.frame, of: app)
+            XCTAssertFalse(edges.isEmpty, size)
+            for edge in edges {
+                if size == usual {
+                    XCTAssertEqual(edge.left, edge.right, accuracy: 6, "In the middle")
+                } else {
+                    // A letter can begin a little further in.
+                    XCTAssertLessThan(edge.left, 12, "On the left: \(size)")
+                }
+            }
+        }
+    }
+    
+    /// The next photo moves into the place of the one that was tapped, and a second quick tap took that one out too.
+    func testASecondQuickTapTakesOutNoOtherPhoto() throws {
+        executionTimeAllowance = 600
+        for (screen, settings) in [("make-options", [:]), ("today-tool-photos", ["WITLY_REDESIGN": "0", "WITLY_MAKE": "0"])] as [(String, [String: String])] {
+            for gap in [0.3, 0.45, 0.6] {
+                let name = "\(screen), \(gap) s apart"
+                let app = open(screen, textSize: usual, settings: settings)
+                // On the options of Make one more button has that name once a single photo is left, and only a photo is selected.
+                let photos = app.buttons.matching(NSPredicate(format: screen == "make-options" ? "label == 'Remove photo' AND isSelected == YES" : "label == 'Remove photo'"))
+                XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 10), name)
+                Thread.sleep(forTimeInterval: 1.5)
+                let count = photos.count
+                XCTAssertGreaterThan(count, 1, name)
+                let first = photos.firstMatch.frame
+                let point = CGPoint(x: first.midX, y: first.midY)
+                try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "Photos-Tapped-Twice-\(name)")
+                XCTAssertEqual(photos.count, count - 1, "One goes, and nothing else: \(name)")
+                // Or that tap had nothing to press.
+                app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: point.x, dy: point.y)).tap()
+                assertBecomesTrue { photos.count == count - 2 }
+            }
         }
     }
     
@@ -557,10 +606,11 @@ final class WitlyMakeUITests: XCTestCase {
         throw XCTSkip("The simulator has to show its own keyboard.")
     }
     
-    private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryAccessibilityXXXL") -> XCUIApplication {
+    private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryAccessibilityXXXL", settings: [String: String] = [:]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_MAKE": "1"]
+            .merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
@@ -597,6 +647,46 @@ final class WitlyMakeUITests: XCTestCase {
     /// What is written in a part of the screen that has one colour behind it: how many lines there are, and the widest gap from left to right
     /// that no line has anything in.
     private func text(in frame: CGRect, of app: XCUIApplication) throws -> (lines: Int, widestGap: CGFloat) {
+        let writing = try self.writing(in: frame, of: app)
+        let columns = (0..<writing.width).filter { x in (0..<writing.height).contains { writing.has(x, $0) } }
+        let gaps = zip(columns, columns.dropFirst()).map { $1 - $0 }
+        return (writing.lines.count, CGFloat(gaps.max() ?? 0) / writing.scale)
+    }
+    
+    /// How far each line of a text is from the left and from the right of its part of the screen.
+    private func edges(in frame: CGRect, of app: XCUIApplication) throws -> [(left: CGFloat, right: CGFloat)] {
+        let writing = try self.writing(in: frame, of: app)
+        return writing.lines.map { rows in
+            let columns = (0..<writing.width).filter { x in rows.contains { writing.has(x, $0) } }
+            return (CGFloat(columns.first ?? 0) / writing.scale, CGFloat(writing.width - 1 - (columns.last ?? 0)) / writing.scale)
+        }
+    }
+    
+    private struct Writing {
+        let width: Int
+        let height: Int
+        let scale: CGFloat
+        let bytes: [UInt8]
+        
+        /// The rows of each line.
+        var lines: [Range<Int>] {
+            var lines: [Range<Int>] = []
+            for y in 0..<height where (0..<width).contains(where: { has($0, y) }) {
+                if let last = lines.last, last.upperBound == y {
+                    lines[lines.count - 1] = last.lowerBound..<(y + 1)
+                } else {
+                    lines.append(y..<(y + 1))
+                }
+            }
+            return lines
+        }
+        
+        func has(_ x: Int, _ y: Int) -> Bool {
+            abs(Int(bytes[y * width + x]) - Int(bytes[0])) > 60
+        }
+    }
+    
+    private func writing(in frame: CGRect, of app: XCUIApplication) throws -> Writing {
         let screen = try XCTUnwrap(app.screenshot().image.cgImage)
         let scale = CGFloat(screen.width) / app.frame.width
         let part = frame.applying(.init(scaleX: scale, y: scale)).integral
@@ -608,15 +698,7 @@ final class WitlyMakeUITests: XCTestCase {
                                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
             context.draw(image, in: .init(x: 0, y: 0, width: width, height: height))
         }
-        let back = Int(bytes[0])
-        func isWritten(_ x: Int, _ y: Int) -> Bool {
-            abs(Int(bytes[y * width + x]) - back) > 60
-        }
-        let rows = (0..<height).map { y in (0..<width).contains { isWritten($0, y) } }
-        let columns = (0..<width).filter { x in (0..<height).contains { isWritten(x, $0) } }
-        let lines = zip([false] + rows, rows).count { !$0 && $1 }
-        let gaps = zip(columns, columns.dropFirst()).map { $1 - $0 }
-        return (lines, CGFloat(gaps.max() ?? 0) / scale)
+        return .init(width: width, height: height, scale: scale, bytes: bytes)
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {

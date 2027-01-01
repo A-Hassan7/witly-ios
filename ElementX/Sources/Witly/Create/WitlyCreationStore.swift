@@ -38,11 +38,16 @@ final class WitlyCreationStore {
     @ObservationIgnored var onAvailabilityChange: ((Bool) -> Void)?
     /// Newest first.
     private(set) var creations: [WitlyCreation] = [] {
-        didSet { madeFromPhotos.formUnion(creations.filter { $0.photoIDs?.isEmpty == false }.map(\.id)) }
+        didSet {
+            madeFromPhotos.formUnion(creations.filter { $0.photoIDs?.isEmpty == false }.map(\.id))
+            finished.formUnion(creations.filter { $0.status == .done }.map(\.id))
+        }
     }
     
     /// Also those that are gone by now: only for these a photo can be missing.
     @ObservationIgnored private var madeFromPhotos: Set<WitlyCreation.ID> = []
+    /// The same for those that were done. Any other has no finished picture that could be missing.
+    @ObservationIgnored private var finished: Set<WitlyCreation.ID> = []
     private(set) var hasLoaded = false
     /// The last load failed, or is being tried again.
     private(set) var loadState = LoadState.loading
@@ -355,8 +360,8 @@ final class WitlyCreationStore {
     }
     
     /// What to make something else of this from: the finished image for a video, and the original photos for a
-    /// changed image while they last, because faces lose detail with every change. Also what of that couldn't be loaded, which has to be said:
-    /// only of one that was made from photos, and not because it isn't finished or the list of them can't be loaded.
+    /// changed image while they last, because faces lose detail with every change. Also what of that couldn't be loaded, which has to be said,
+    /// but not because it isn't finished or the list of them can't be loaded.
     /// - Parameter oldKind: what it was, for one that isn't there any more.
     func photos(for kind: WitlyCreationKind, from id: WitlyCreation.ID,
                 madeAs oldKind: WitlyCreationKind? = nil) async -> (photos: [WitlyCreationPhoto], missing: WitlyCreationDraft.MissingPhotos?) {
@@ -377,13 +382,16 @@ final class WitlyCreationStore {
                 return (own, missing)
             }
         }
-        let finished = await finishedPhoto(of: id)
-        guard finished.isEmpty else {
-            return (finished, missing.map { WitlyCreationDraft.MissingPhotos.replaced(wereSeveral: $0 == .several) })
+        let picture = await finishedPhoto(of: id)
+        guard picture.isEmpty else {
+            return (picture, missing.map { WitlyCreationDraft.MissingPhotos.replaced(wereSeveral: $0 == .several) })
         }
         // One that is being made or wasn't made has no finished picture yet, and that isn't a photo that is missing.
         let isOver = last.map { $0.status == .done } ?? hasLoaded
-        return ([], missing ?? (isOver && madeFromPhotos.contains(id) ? .one : nil))
+        if missing == nil, isOver {
+            missing = madeFromPhotos.contains(id) ? .one : missingPicture(of: id, madeAs: last?.kind ?? oldKind)
+        }
+        return ([], missing)
     }
     
     /// Everything this was made with, to change it. The photos are downloaded again after the app was restarted. If some of them can't
@@ -395,6 +403,8 @@ final class WitlyCreationStore {
             photos = await finishedPhoto(of: creation.id)
             if !photos.isEmpty, let lost = missing {
                 missing = .replaced(wereSeveral: lost == .several)
+            } else if photos.isEmpty, missing == nil {
+                missing = missingPicture(of: creation.id, madeAs: creation.kind)
             }
         }
         return .init(scope: scope, kind: creation.kind, prompt: creation.prompt ?? "", lettering: creation.lettering ?? "", photos: photos,
@@ -425,6 +435,12 @@ final class WitlyCreationStore {
     }
     
     // MARK: - Private
+    
+    /// For one from words alone whose finished picture can't be loaded. Nil for one that never had any, as far as is known here.
+    private func missingPicture(of id: WitlyCreation.ID, madeAs kind: WitlyCreationKind?) -> WitlyCreationDraft.MissingPhotos? {
+        guard finished.contains(id), let kind, kind.medium == .image else { return nil }
+        return .finished(isMeme: kind == .meme)
+    }
     
     private func finishedPhoto(of id: WitlyCreation.ID) async -> [WitlyCreationPhoto] {
         guard let creation = creation(id: id) else { return [] }

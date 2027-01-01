@@ -484,6 +484,58 @@ struct WitlyMakingStatusTests {
     }
 }
 
+/// What "Try again" on the page Make waits for before its sheet comes up.
+@MainActor
+struct WitlyMakePreparingTests {
+    /// Grey and the press that still fades made a colour of their own.
+    @Test("The button doesn't look busy when the sheet is there soon")
+    func soon() async throws {
+        let preparing = WitlyMakePreparing(patience: .milliseconds(200))
+        var wasBusy = false
+        let form = await preparing.run {
+            wasBusy = preparing.takesLong
+            await Task.yield()
+            wasBusy = wasBusy || preparing.takesLong
+            return "form"
+        }
+        #expect(form == "form")
+        #expect(!wasBusy)
+        // Nor afterwards, or it would stay grey.
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!preparing.takesLong)
+    }
+    
+    @Test("It looks busy once the photos take long, until they are there")
+    func late() async {
+        let preparing = WitlyMakePreparing(patience: .milliseconds(20))
+        var wasBusy = false
+        let form = await preparing.run {
+            for _ in 0..<500 where !preparing.takesLong {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            wasBusy = preparing.takesLong
+            return "form"
+        }
+        #expect(form == "form")
+        #expect(wasBusy)
+        #expect(!preparing.takesLong)
+    }
+    
+    @Test("A second tap meanwhile loads nothing")
+    func twice() async {
+        let preparing = WitlyMakePreparing()
+        var second: String?
+        let first = await preparing.run {
+            second = await preparing.run { "second" }
+            return "first"
+        }
+        #expect(first == "first")
+        #expect(second == nil)
+        let third = await preparing.run { "third" }
+        #expect(third == "third")
+    }
+}
+
 /// A backend that also says what the Make sheet needs, and keeps the orders.
 private actor PricedServer: WitlyCreationServiceProtocol {
     private var made: [WitlyCreation]
