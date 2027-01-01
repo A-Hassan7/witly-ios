@@ -18,14 +18,14 @@ class WitlyConnectedAppsUITests: XCTestCase {
             remove.tap()
             
             let question = app.alerts["Remove Instagram?"].firstMatch
-            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
             attach(app, "Remove-Question-\(isRedesign ? "New" : "Today")")
             question.buttons["Cancel"].firstMatch.tap()
             XCTAssertTrue(question.waitForNonExistence(timeout: 5))
             XCTAssertTrue(remove.exists, "Cancel removes nothing.")
             
             remove.tap()
-            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
             question.buttons["Remove Instagram"].firstMatch.tap()
             
             XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
@@ -43,9 +43,9 @@ class WitlyConnectedAppsUITests: XCTestCase {
             let remove = app.buttons["witlyPlatformRemove.Slack"].firstMatch
             XCTAssertTrue(remove.waitForExistence(timeout: 20))
             remove.tap()
-            let confirm = app.alerts["Remove Slack?"].buttons["Remove Slack"].firstMatch
-            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-            confirm.tap()
+            let question = app.alerts["Remove Slack?"].firstMatch
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
+            question.buttons["Remove Slack"].firstMatch.tap()
             
             XCTAssertTrue(app.staticTexts["Couldn’t remove Slack"].firstMatch.waitForExistence(timeout: 10))
             // Also after the page has asked the server how the app is.
@@ -71,9 +71,9 @@ class WitlyConnectedAppsUITests: XCTestCase {
                 let account = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'madeupbakery'")).firstMatch
                 XCTAssertTrue(account.waitForExistence(timeout: 10), "\(screen), redesign: \(isRedesign)")
                 remove.tap()
-                let confirm = app.alerts["Remove Instagram?"].buttons["Remove Instagram"].firstMatch
-                XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-                confirm.tap()
+                let question = app.alerts["Remove Instagram?"].firstMatch
+                XCTAssertTrue(question.waitUntilItTakesAnswers())
+                question.buttons["Remove Instagram"].firstMatch.tap()
                 
                 XCTAssertTrue(app.staticTexts[status].firstMatch.waitForExistence(timeout: 10), "\(screen), redesign: \(isRedesign)")
                 Thread.sleep(forTimeInterval: 2)

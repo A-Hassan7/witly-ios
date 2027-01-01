@@ -6,7 +6,7 @@
 import XCTest
 
 /// `WitlyLateTaps` on a page that counts what came through, on a page, in a sheet and in a cover. What uses it has tests of its own, such as
-/// `WitlyBlockUITests`. They say all that is wrong instead of stopping at the first.
+/// `WitlyBlockUITests`. The questions of iOS are here too. They say all that is wrong instead of stopping at the first.
 ///
 /// What they don't prove: a tap that comes sooner than 0.3 seconds after another one at an exact time, as XCTest can't play that.
 /// `testQuickTapsAfterAnAnswer` taps as quickly as a test can, without saying how quickly that is.
@@ -296,7 +296,108 @@ final class WitlyLateTapsUITests: XCTestCase {
         note("This Mac taps too slowly, so this proved nothing")
     }
     
+    // MARK: - The questions of iOS
+    
+    /// The page before the backup is deleted, where "Delete" comes up over the button that asks. Run it on an iPhone SE, with the largest text.
+    /// Nothing is deleted here, but the page closes.
+    func testALateTapDoesNotAnswerAQuestionOfIOS() throws {
+        for size in ["UICTContentSizeCategoryAccessibilityXXXL", "UICTContentSizeCategoryL"] {
+            let app = launchDeletion(size: size)
+            let opener = bringUp(deleteButton(in: app), in: app)
+            let places = answers(in: app, openedAt: opener)
+            attach(app, "question-\(size)")
+            XCTAssertNotNil(places["Delete"], size)
+            for (name, answer) in places.sorted(by: { $0.key < $1.key }) {
+                for gap in [0.3, 0.45, 0.6, 0.7, 0.8, 0.9] {
+                    try WitlyFingers.play([.tap(opener, at: 0), .tap(answer, at: gap)])
+                    XCTAssertTrue(systemQuestion(in: app).waitUntilItTakesAnswers(), "\(size): \(name) after \(gap) s answered")
+                    guard systemQuestion(in: app).exists else { return }
+                    systemQuestion(in: app).buttons["Cancel"].firstMatch.tap()
+                    XCTAssertTrue(systemQuestion(in: app).waitForNonExistence(timeout: 5), "\(size): after its time Cancel has to count")
+                    XCTAssertTrue(deleteButton(in: app).exists, "\(size): Cancel changes nothing")
+                }
+            }
+            app.coordinate(at: opener).tap()
+            XCTAssertTrue(systemQuestion(in: app).waitUntilItTakesAnswers())
+            systemQuestion(in: app).buttons["Delete"].firstMatch.tap()
+            XCTAssertTrue(deleteButton(in: app).waitForNonExistence(timeout: 5), "\(size): after its time Delete has to count")
+        }
+    }
+    
+    /// Or the test above proves nothing.
+    func testWithoutTheRestALateTapAnswersAQuestionOfIOS() throws {
+        let app = launchDeletion(size: "UICTContentSizeCategoryAccessibilityXXXL", settings: ["WITLY_LATE_ANSWERS": "1"])
+        let opener = bringUp(deleteButton(in: app), in: app)
+        let answer = try XCTUnwrap(answers(in: app, openedAt: opener)["Delete"])
+        for gap in [0.6, 0.7, 0.8] {
+            try WitlyFingers.play([.tap(opener, at: 0), .tap(answer, at: gap)])
+            if deleteButton(in: app).waitForNonExistence(timeout: 2) {
+                note("Without it a tap after \(gap) s answers")
+                return
+            }
+            systemQuestion(in: app).buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(systemQuestion(in: app).waitForNonExistence(timeout: 5))
+        }
+        XCTFail("No late tap has answered")
+    }
+    
+    /// Somebody who can't help tapping again and again isn't locked out: after three seconds at most a tap counts.
+    func testAQuestionOfIOSNeverStaysDead() throws {
+        let app = launchDeletion(size: "UICTContentSizeCategoryAccessibilityXXXL")
+        let opener = bringUp(deleteButton(in: app), in: app)
+        let answer = try XCTUnwrap(answers(in: app, openedAt: opener)["Delete"])
+        try WitlyFingers.play([.tap(opener, at: 0)] + stride(from: 0.6, through: 3.6, by: 0.5).map { .tap(answer, at: $0) })
+        XCTAssertTrue(deleteButton(in: app).waitForNonExistence(timeout: 3))
+    }
+    
     // MARK: - Helpers
+    
+    private func launchDeletion(size: String, settings: [String: String] = [:]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "deleteBackup"].merging(settings) { $1 }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size]
+        app.launch()
+        XCTAssertTrue(deleteButton(in: app).waitForExistence(timeout: 20))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func deleteButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons[A11yIdentifiers.secureBackupKeyBackupScreen.deleteKeyStorage].firstMatch
+    }
+    
+    private func systemQuestion(in app: XCUIApplication) -> XCUIElement {
+        app.alerts.firstMatch
+    }
+    
+    /// With large text it stands below what fits on the screen.
+    /// - Returns: its middle.
+    private func bringUp(_ button: XCUIElement, in app: XCUIApplication) -> CGPoint {
+        for _ in 0..<6 where !button.isHittable || button.frame.maxY > app.frame.maxY + 0.5 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertLessThanOrEqual(button.frame.maxY, app.frame.maxY + 0.5, "The whole button has to be there, or this proves nothing")
+        return middle(of: button)
+    }
+    
+    /// Opens the question, looks where its answers are, and closes it.
+    /// - Returns: only those that a finger reaches. With the largest text the last one can stand below what fits.
+    private func answers(in app: XCUIApplication, openedAt opener: CGPoint) -> [String: CGPoint] {
+        app.coordinate(at: opener).tap()
+        let question = systemQuestion(in: app)
+        XCTAssertTrue(question.waitUntilItTakesAnswers())
+        let places = ["Delete", "Cancel"].reduce(into: [String: CGPoint]()) { places, name in
+            let button = question.buttons[name].firstMatch
+            if button.isHittable {
+                places[name] = middle(of: button)
+            }
+        }
+        question.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        return places
+    }
     
     private func launch(place: String, time: Int? = nil, waitsFor name: String = "state") -> XCUIApplication {
         let app = XCUIApplication()

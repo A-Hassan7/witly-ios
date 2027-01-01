@@ -15,6 +15,7 @@
 enum WitlyAppHooks {
     static func install(into appHooks: AppHooks) {
         appHooks.registerAppCoordinatorHook(WitlyCompoundHook())
+        WitlySystemQuestions.takeNoLateTaps()
         // Only one hook for a signed-in user counts, the last. So what Witly Dev adds goes into the usual one.
         #if WITLY_DEV
         _ = WitlyDevSwitches.atStart // Read now, so that a change counts only after the next start.

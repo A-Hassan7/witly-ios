@@ -89,9 +89,9 @@ final class WitlyNewUserUITests: XCTestCase {
             attach(app, "appsSignedOut-Page", appearance)
             
             remove.tap()
-            let confirm = app.buttons["Remove WhatsApp"].firstMatch
-            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-            confirm.tap()
+            let question = app.alerts.firstMatch
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
+            question.buttons["Remove WhatsApp"].firstMatch.tap()
             XCTAssertTrue(remove.waitForNonExistence(timeout: 10), "The page closes")
             wait(for: [expectation(for: NSCompoundPredicate(notPredicateWithSubpredicate: stopped), evaluatedWith: row)], timeout: 10)
             // Also after the list has asked the server how the app is.

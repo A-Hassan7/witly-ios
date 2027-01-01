@@ -105,3 +105,15 @@ enum WitlyFingers {
         return call(function.call, empty, function.selector)?.takeRetainedValue()
     }
 }
+
+@MainActor
+extension XCUIElement {
+    /// For an alert or a small sheet of iOS. Waits until it is there and takes an answer: at first it takes none, as the second of two taps would
+    /// answer it (`WitlySystemQuestions`). A key doesn't have to wait.
+    func waitUntilItTakesAnswers(timeout: TimeInterval = 5) -> Bool {
+        guard waitForExistence(timeout: timeout) else { return false }
+        // `WitlySystemQuestions.Cover.identifier`, which it has until then.
+        let takesAnswers = XCTNSPredicateExpectation(predicate: .init(format: "identifier != %@", "witly-question-rests"), object: self)
+        return XCTWaiter().wait(for: [takesAnswers], timeout: 5) == .completed
+    }
+}

@@ -62,7 +62,7 @@ final class WitlyBackupUITests: XCTestCase {
             XCTAssertTrue(next.wait(for: \.isEnabled, toEqual: true, timeout: 5))
             next.tap()
             let question = app.alerts["Have you saved your recovery code?"].firstMatch
-            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
             question.buttons["Continue"].firstMatch.tap()
             
             let place = look == .today ? "Settings → Privacy and security → Recovery code" : "You → Privacy and lock → Recovery code"

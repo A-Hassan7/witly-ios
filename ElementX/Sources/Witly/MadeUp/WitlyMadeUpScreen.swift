@@ -57,6 +57,10 @@ class WitlyMadeUpScreen {
     /// Shows the one that `WITLY_SCREEN` asks for, or the whole app.
     static func startRequested(in context: Context) -> CoordinatorProtocol? {
         WitlyCompoundHook().configure()
+        // `WITLY_LATE_ANSWERS=1` leaves it out, to see what a late tap does without it.
+        if ProcessInfo.witlySetting("WITLY_LATE_ANSWERS") != "1" {
+            WitlySystemQuestions.takeNoLateTaps()
+        }
         // Element's UI test mode turns them off.
         UIView.setAnimationsEnabled(true)
         

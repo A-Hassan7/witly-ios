@@ -130,7 +130,7 @@ final class WitlyMessageMenuUITests: XCTestCase {
         scrollToTheEnd(of: app)
         delete(in: app).tap()
         let question = app.alerts["Delete for everyone?"].firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.waitUntilItTakesAnswers())
         attach(app, "Delete-Asks")
         XCTAssertTrue(question.staticTexts["This cannot be undone."].exists)
         XCTAssertTrue(question.buttons["Delete"].exists)

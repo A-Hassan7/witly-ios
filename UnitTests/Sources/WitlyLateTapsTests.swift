@@ -106,3 +106,201 @@ struct WitlyLateTapsTests {
         now + .milliseconds(time)
     }
 }
+
+/// That the questions of iOS take no late tap. What a finger really does is in `WitlyLateTapsUITests`.
+@MainActor
+@Suite(.serialized)
+struct WitlySystemQuestionsTests {
+    private let window: UIWindow
+    private let now = ContinuousClock.now
+    private let point = CGPoint(x: 100, y: 200)
+    
+    init() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window = UIWindow(windowScene: scene)
+        WitlySystemQuestions.takeNoLateTaps()
+    }
+    
+    @Test("Whatever has to be read takes no late tap: an alert with two answers, red or not, and a small sheet with a red one")
+    func whatAsks() {
+        #expect(WitlySystemQuestions.asks(question([.destructive, .cancel])))
+        #expect(WitlySystemQuestions.asks(question([.default, .cancel])))
+        #expect(!WitlySystemQuestions.asks(question([.default])))
+        #expect(!WitlySystemQuestions.asks(question([.cancel])))
+        #expect(WitlySystemQuestions.asks(question([.default, .destructive], style: .actionSheet)))
+        #expect(!WitlySystemQuestions.asks(question([.default, .default], style: .actionSheet)))
+    }
+    
+    @Test("A finger doesn't reach a question until it has stood for a moment, and then it does")
+    func uiKit() async throws {
+        defer { window.isHidden = true }
+        let page = show(UIViewController())
+        let question = question([.destructive, .cancel])
+        page.present(question, animated: false)
+        try await waitUntil { cover != nil }
+        let start = ContinuousClock.now
+        let shown = try #require(cover)
+        #expect(shown.question === question)
+        #expect(window.subviews.last === shown, "It lies over the question")
+        #expect(shown.frame == window.bounds)
+        #expect(shown.point(inside: point, with: Touch()))
+        #expect(!shown.point(inside: point, with: nil), "Something that only asks what is there finds the question")
+        #expect(shown.accessibilityElementsHidden)
+        #expect(question.view.accessibilityIdentifier == WitlySystemQuestions.Cover.identifier)
+        
+        try await waitUntil { cover == nil }
+        // It is seen here a little late.
+        #expect(start.duration(to: .now) >= WitlyRestTime.question - .milliseconds(100))
+        #expect(!shown.point(inside: point, with: Touch()))
+        #expect(question.view.accessibilityIdentifier == nil)
+        #expect(question.presentingViewController != nil, "The question is still there")
+    }
+    
+    @Test("So it is for every alert and small sheet of SwiftUI, without a word about it", arguments: [false, true])
+    func swiftUI(isSheet: Bool) async throws {
+        defer { window.isHidden = true }
+        show(UIHostingController(rootView: Page(isSheet: isSheet, hasTwoAnswers: true)))
+        try await waitUntil { cover != nil }
+        let start = ContinuousClock.now
+        try await waitUntil { cover == nil }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question - .milliseconds(100))
+    }
+    
+    @Test("A message with one button doesn't wait")
+    func message() async throws {
+        defer { window.isHidden = true }
+        let page = UIHostingController(rootView: Page(isSheet: false, hasTwoAnswers: false))
+        show(page)
+        try await waitUntil {
+            #expect(cover == nil)
+            return (page.presentedViewController as? UIAlertController).map { !$0.isBeingPresented } == true
+        }
+        #expect(cover == nil)
+    }
+    
+    @Test("After three seconds every tap counts, also if nobody ever said that the question stands, and whatever was tapped")
+    func hardEnd() {
+        let question = question([.destructive, .cancel])
+        let cover = WitlySystemQuestions.Cover(question: question, now: now)
+        #expect(cover.takesTap(at: point, begunAt: moment(0), now: moment(0)))
+        #expect(cover.takesTap(at: point, begunAt: moment(2900), now: moment(2900)))
+        #expect(!cover.takesTap(at: point, begunAt: moment(2900), now: moment(3000)))
+        #expect(!cover.takesTap(at: point, begunAt: moment(3000), now: moment(3000)))
+        // The three seconds go by when it began to open, not by when it stood.
+        cover.stands()
+        #expect(!cover.takesTap(at: point, begunAt: moment(3000), now: moment(3000)))
+        // The cover doesn't keep it.
+        #expect(cover.question === question)
+    }
+    
+    @Test("It gives way for good to what comes over the question, to another size of the window and to the background", arguments: [.secondQuestion, .turning, .background, .answer] as [WayOut])
+    func givesWay(to wayOut: WayOut) async throws {
+        defer { window.isHidden = true }
+        let page = show(UIViewController())
+        // So that it gets only the one below.
+        let question = question([.cancel])
+        page.present(question, animated: false)
+        try await waitUntil { question.view.window != nil && !question.isBeingPresented }
+        let center = NotificationCenter()
+        let cover = WitlySystemQuestions.Cover(question: question, center: center)
+        cover.lie(over: window)
+        cover.stands()
+        #expect(cover.point(inside: point, with: Touch()))
+        
+        switch wayOut {
+        case .secondQuestion:
+            question.present(self.question([.cancel]), animated: false)
+        case .turning:
+            cover.frame.size = .init(width: window.bounds.height, height: window.bounds.width)
+            cover.layoutIfNeeded()
+        case .background:
+            center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        case .answer:
+            question.dismiss(animated: false)
+        }
+        // At once, and not only once its time is over.
+        #expect(!cover.point(inside: point, with: Touch()))
+        try await waitUntil { cover.superview == nil }
+        cover.stands()
+        #expect(!cover.point(inside: point, with: Touch()))
+    }
+    
+    @Test("A question with a text field keeps its cursor")
+    func textField() async throws {
+        defer { window.isHidden = true }
+        let page = show(UIViewController())
+        window.makeKey()
+        let question = question([.default, .cancel])
+        question.addTextField()
+        page.present(question, animated: false)
+        try await waitUntil { cover != nil && question.textFields?.first?.isFirstResponder == true }
+        try await waitUntil { cover == nil }
+        #expect(question.textFields?.first?.isFirstResponder == true)
+    }
+    
+    // MARK: - Helpers
+    
+    nonisolated enum WayOut {
+        case secondQuestion, turning, background, answer
+    }
+    
+    /// A finger that goes down now, as a window asks with it where it is.
+    private final class Touch: UIEvent {
+        override var type: UIEvent.EventType {
+            .touches
+        }
+        
+        override var timestamp: TimeInterval {
+            ProcessInfo.processInfo.systemUptime
+        }
+    }
+    
+    private struct Page: View {
+        let isSheet: Bool
+        let hasTwoAnswers: Bool
+        
+        var body: some View {
+            Color.clear
+                .alert("Delete this?", isPresented: .constant(!isSheet)) {
+                    Button("Cancel", role: .cancel) { }
+                    if hasTwoAnswers {
+                        Button("Delete", role: .destructive) { }
+                    }
+                }
+                .confirmationDialog("", isPresented: .constant(isSheet)) {
+                    Button("Choose another") { }
+                    Button("Remove", role: .destructive) { }
+                }
+        }
+    }
+    
+    private var cover: WitlySystemQuestions.Cover? {
+        window.subviews.lazy.compactMap { $0 as? WitlySystemQuestions.Cover }.first
+    }
+    
+    @discardableResult
+    private func show(_ page: UIViewController) -> UIViewController {
+        window.rootViewController = page
+        window.isHidden = false
+        return page
+    }
+    
+    private func question(_ answers: [UIAlertAction.Style], style: UIAlertController.Style = .alert) -> UIAlertController {
+        let question = UIAlertController(title: "Delete this?", message: nil, preferredStyle: style)
+        for (index, answer) in answers.enumerated() {
+            question.addAction(.init(title: "Answer \(index)", style: answer))
+        }
+        return question
+    }
+    
+    private func moment(_ time: Int) -> ContinuousClock.Instant {
+        now + .milliseconds(time)
+    }
+    
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<500 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+}
