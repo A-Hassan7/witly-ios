@@ -37,6 +37,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
     private let witlyHasOtherDevice: Bool
     private let witlyHasNoBackup: Bool
+    private var witlyStartsBackup = false
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -145,6 +146,10 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                 case .checkRecoveryKey(let continuation):
                     stateMachine.tryEvent(.checkRecoveryKey, userInfo: continuation)
                 case .generateRecoveryKey(let continuation):
+                    witlyStartsBackup = false // WITLY SEAM (log-out question)
+                    stateMachine.tryEvent(.generateRecoveryKey, userInfo: continuation)
+                case .witlyStartBackup(let continuation): // WITLY SEAM (log-out question)
+                    witlyStartsBackup = true
                     stateMachine.tryEvent(.generateRecoveryKey, userInfo: continuation)
                 case .logout:
                     actionsSubject.send(.logout)
@@ -163,9 +168,15 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                                                                             isCheckingKey: isCheckingKey,
                                                                             presentationContext: .deviceRemoval,
                                                                             // WITLY SEAM (log-out question): there the new backup is waited for first.
-                                                                            witlyEndsOnceSaved: witlyHasNoBackup) { [clientProxy = userSession.clientProxy] in
-            await WitlyLogoutCheck.unsentMessages(clientProxy) // WITLY SEAM (unsent-messages)
-        }
+                                                                            witlyEndsOnceSaved: !isCheckingKey && witlyStartsBackup,
+                                                                            // The page behind says so then, and doesn't go on.
+                                                                            witlyBackupIsGone: { [navigationStackCoordinator] in
+                                                                                navigationStackCoordinator.popToRoot(animated: true)
+                                                                            },
+                                                                            // WITLY SEAM (unsent-messages)
+                                                                            witlyUnsentMessages: { [clientProxy = userSession.clientProxy] in
+                                                                                await WitlyLogoutCheck.unsentMessages(clientProxy)
+                                                                            })
         let coordinator: SecureBackupRecoveryKeyCoordinatorProtocol = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters,
                                                                                                                                   isCheckingKey: isCheckingKey)
         

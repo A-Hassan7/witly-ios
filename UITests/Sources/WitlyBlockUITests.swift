@@ -766,9 +766,23 @@ final class WitlyBlockUITests: XCTestCase {
         return app
     }
     
+    /// Once nothing moves any more, unless what it shows is gone by then.
+    private func attach(_ app: XCUIApplication, _ name: String, waits: Bool = true) {
+        if waits {
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "block-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
+@MainActor
+extension XCTestCase {
     /// Until everything is where it was half a second before. On a busy Mac a page is still coming in when its buttons are there already, and a
     /// tap then misses them. Goes on after ten seconds, as something may never stand still.
-    private func waitUntilStill(_ app: XCUIApplication) {
+    func waitUntilStill(_ app: XCUIApplication) {
         func frames(of element: XCUIElementSnapshot) -> [CGRect] {
             [element.frame] + element.children.flatMap(frames)
         }
@@ -781,16 +795,5 @@ final class WitlyBlockUITests: XCTestCase {
             before = now
             Thread.sleep(forTimeInterval: 0.5)
         }
-    }
-    
-    /// Once nothing moves any more, unless what it shows is gone by then.
-    private func attach(_ app: XCUIApplication, _ name: String, waits: Bool = true) {
-        if waits {
-            Thread.sleep(forTimeInterval: 1)
-        }
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "block-\(name)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

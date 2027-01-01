@@ -283,7 +283,7 @@ struct WitlySteadyButtonTests {
             switch action {
             case .cancel: stays += 1
             case .logout: logOuts += 1
-            case .checkRecoveryKey, .generateRecoveryKey: break
+            case .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup: break
             }
         }
         defer { cancellable.cancel() }
@@ -304,6 +304,43 @@ struct WitlySteadyButtonTests {
                 let stay = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyLogoutOfflineStay))
                 _ = stay.accessibilityActivate()
                 try await waitUntil { stays == 1 }
+            } else {
+                try await waitUntil {
+                    _ = logOut.accessibilityActivate()
+                    return logOuts > 0
+                }
+            }
+        }
+    }
+    
+    /// It can take seconds to come, and nothing else asks there.
+    @Test("A page that opens with \"Log out anyway\" takes no tap on it at first", arguments: [SecureBackupLogoutConfirmationScreenViewMode.witlyNoBackup, .noRecovery],
+          [true, false])
+    func logOutAnywayRestsFromTheStart(mode: SecureBackupLogoutConfirmationScreenViewMode, isResting: Bool) async throws {
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: mode == .noRecovery ? .enabled : .unknown))
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode)
+        var logOuts = 0
+        let cancellable = viewModel.actions.sink { action in
+            if case .logout = action {
+                logOuts += 1
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            let logOut = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway))
+            if isResting {
+                _ = logOut.accessibilityActivate()
+                // The rest has begun to count by then.
+                try await Task.sleep(for: .milliseconds(300))
+                _ = logOut.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(logOuts == 0)
             } else {
                 try await waitUntil {
                     _ = logOut.accessibilityActivate()
@@ -413,7 +450,7 @@ struct WitlySteadyButtonTests {
         let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .witlyNoBackup,
                                                                       witlyFollowsRecovery: true, witlySlowTime: .seconds(600))
         let cancellable = viewModel.actions.sink { action in
-            if case .generateRecoveryKey(let continuation) = action {
+            if case .witlyStartBackup(let continuation) = action {
                 continuation.yield()
             }
         }

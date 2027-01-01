@@ -67,6 +67,13 @@ struct WitlyElementWordsTests {
         #expect(L10n.screenRecoveryKeySetupConfirmationDescription == text)
     }
     
+    @Test("The page with a new code says that it replaces the one before")
+    func aNewCodeReplacesTheOneBefore() {
+        let text = ours["screen_recovery_key_save_description"]
+        #expect(text?.hasSuffix(" It replaces any code you had before.") == true)
+        #expect(L10n.screenRecoveryKeySaveDescription == text)
+    }
+    
     /// The card in the list of chats also shows when nobody can tell whether there is a backup. Its text is that of the recovery page.
     @Test
     func theCardAboutACodeDoesNotSayThatChatsAreBackedUp() {
@@ -202,6 +209,12 @@ struct WitlyElementWordsTests {
         #expect(UntranslatedL10n.screenWitlyLogoutNoBackupMessage ==
             "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. "
             + "Get a new code first. It also starts your backup, and you can log out once that’s finished.")
+        // Where no new code can be had, and in the questions without that page.
+        #expect(UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage ==
+            "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code.")
+        #expect(UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage ==
+            "Witly can’t connect right now. If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. "
+            + "Stay signed in, and get a new code once Witly is connected. That also starts your backup.")
         // The button at the top of "Confirm your digital identity", and the one on the page of the reset.
         #expect(L10n.screenIdentityConfirmationSignOut == "Log out")
         // What other pages say when a device is removed stays as it was.

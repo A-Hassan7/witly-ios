@@ -211,7 +211,8 @@ struct WitlyLogOutSaysBusy: ViewModifier {
 }
 
 /// A question, or the progress of the backup, can take the place of another page by itself, as when the connection is back. Then the buttons take
-/// no tap for a moment, as that was meant for what stood there.
+/// no tap for a moment, as that was meant for what stood there. The same goes for a page that opens with "Log out anyway": it can take seconds
+/// to come, and somebody who taps again meanwhile would log out at once.
 struct WitlyLogOutQuestionRest: ViewModifier {
     @Environment(\.witlyFinger) private var finger
     @Environment(\.witlyTapRestTime) private var restTime
@@ -225,8 +226,13 @@ struct WitlyLogOutQuestionRest: ViewModifier {
         context.viewState.witlyQuestionReturns
     }
     
+    /// Nothing else asks there.
+    private var logsOutAtOnce: Bool {
+        [.noRecovery, .witlyNoBackup].contains(context.viewState.mode)
+    }
+    
     private var rests: Bool {
-        returns > 0 && (context.viewState.mode.isInitial || context.viewState.mode.witlyIsWaiting)
+        (returns > 0 || logsOutAtOnce) && (context.viewState.mode.isInitial || context.viewState.mode.witlyIsWaiting)
     }
     
     /// Which return is on the screen, with nothing over it.
@@ -236,7 +242,7 @@ struct WitlyLogOutQuestionRest: ViewModifier {
     
     func body(content: Content) -> some View {
         Group {
-            if returns > 0, finger == nil {
+            if returns > 0 || logsOutAtOnce, finger == nil {
                 // As in `WitlyLogOutOfflineButtons`.
                 content.witlySteadyButtons()
             } else {
@@ -244,6 +250,11 @@ struct WitlyLogOutQuestionRest: ViewModifier {
             }
         }
         .environment(\.witlyTapRest, rests ? rest : nil)
+        .onAppear {
+            if logsOutAtOnce {
+                rest.began()
+            }
+        }
         .onChange(of: returns) { rest.began() }
         .task(id: seenReturn) {
             guard seenReturn != nil else { return }
@@ -251,7 +262,7 @@ struct WitlyLogOutQuestionRest: ViewModifier {
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled else { return }
             // Shorter where "Log out" looks at the backup first. Without a code, or without a backup, the page has "Log out anyway".
-            rest.shown(for: [.noRecovery, .witlyNoBackup].contains(context.viewState.mode) ? restTime : restTime * 0.7)
+            rest.shown(for: logsOutAtOnce ? restTime : restTime * 0.7)
         }
     }
 }

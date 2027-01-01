@@ -11,6 +11,7 @@ import SwiftUI
 
 enum SecureBackupRecoveryKeyScreenViewModelAction {
     case complete
+    case witlyBackupIsGone // WITLY SEAM (log-out question)
 }
 
 /// Where the screen is being shown, which decides what its final button says.

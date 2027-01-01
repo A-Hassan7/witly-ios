@@ -42,9 +42,9 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
     
     /// WITLY SEAM (log-out question)
     @Test("Opened by the page that says that no backup runs, it ends once the new key is active, without a page that offers to log out",
-          arguments: [true, false])
-    func endsOnceSaved(isActivated: Bool) async throws {
-        let (viewModel, secureBackupController) = makeViewModel(recoveryState: .disabled, presentationContext: .deviceRemoval, unsentMessages: "2", endsOnceSaved: true)
+          arguments: [true, false], [SecureBackupRecoveryState.disabled, .enabled, .incomplete])
+    func endsOnceSaved(isActivated: Bool, recoveryState: SecureBackupRecoveryState) async throws {
+        let (viewModel, secureBackupController) = makeViewModel(recoveryState: recoveryState, presentationContext: .deviceRemoval, unsentMessages: "2", endsOnceSaved: true)
         if !isActivated {
             secureBackupController.activateRecoveryKeyClosure = { .failure(.failedActivatingRecoveryKey) }
         }
@@ -220,6 +220,26 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         #expect(viewModel.context.viewState.title == L10n.screenRecoveryKeyCheckSuccessTitle)
     }
     
+    /// WITLY SEAM (log-out question)
+    @Test("A right key isn't called ready when the server has no backup, or doesn't say, and during a log-out the page behind says so",
+          arguments: [false, nil] as [Bool?], [SecureBackupRecoveryKeyScreenPresentationContext.standard, .deviceRemoval])
+    func correctKeyWithoutABackup(isBackupOnServer: Bool?, presentationContext: SecureBackupRecoveryKeyScreenPresentationContext) async throws {
+        let (viewModel, _) = makeViewModel(isCheckingKey: true, presentationContext: presentationContext, isBackupOnServer: isBackupOnServer)
+        var actions = [SecureBackupRecoveryKeyScreenViewModelAction]()
+        let cancellable = viewModel.actions.sink { actions.append($0) }
+        defer { cancellable.cancel() }
+        viewModel.context.confirmationRecoveryKey = recoveryKey
+        viewModel.context.send(viewAction: .submitCheckedKey)
+        for _ in 0..<300 where actions.isEmpty && viewModel.context.alertInfo == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let isSaidBehind = isBackupOnServer == false && presentationContext == .deviceRemoval
+        #expect(actions == (isSaidBehind ? [.witlyBackupIsGone] : []))
+        #expect((viewModel.context.alertInfo == nil) == isSaidBehind)
+        #expect(!viewModel.context.viewState.isCompleted)
+        #expect(viewModel.context.viewState.keyValidity == .unchecked, "The key isn't wrong.")
+    }
+    
     @Test
     func incorrectKeyIsFlaggedAndDoesNotComplete() async throws {
         let (viewModel, _) = makeViewModel(isCheckingKey: true, checkResult: .failure(.failedConfirmingRecoveryKey))
@@ -279,12 +299,14 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
                                presentationContext: SecureBackupRecoveryKeyScreenPresentationContext = .standard,
                                unsentMessages: String? = nil,
                                endsOnceSaved: Bool = false,
+                               isBackupOnServer: Bool? = true,
                                checkResult: Result<Void, SecureBackupControllerError> = .success(())) -> (SecureBackupRecoveryKeyScreenViewModel, SecureBackupControllerMock) {
         let secureBackupController = SecureBackupControllerMock()
         secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
         secureBackupController.generateRecoveryKeyReturnValue = recoveryKey
         secureBackupController.activateRecoveryKeyReturnValue = .success(())
         secureBackupController.checkRecoveryKeyReturnValue = checkResult
+        secureBackupController.witlyIsBackupOnServerReturnValue = isBackupOnServer // WITLY SEAM (log-out question)
         
         let viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: secureBackupController,
                                                                userIndicatorController: UserIndicatorControllerMock(),

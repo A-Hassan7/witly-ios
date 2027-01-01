@@ -68,6 +68,9 @@
 "screen_witly_logout_code_ready_message" = "You’ll need it to open your old messages when you sign in again.";
 "screen_witly_logout_maybe_unsent" = "You may have unsent messages. If you log out now, they’ll be lost.";
 "screen_witly_logout_no_backup_message" = "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. Get a new code first. It also starts your backup, and you can log out once that’s finished.";
+/* Also where nobody can tell whether there is a backup, under "Log out of Witly?". */
+"screen_witly_logout_no_backup_lost_message" = "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code.";
+"screen_witly_logout_no_backup_offline_message" = "Witly can’t connect right now. If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. Stay signed in, and get a new code once Witly is connected. That also starts your backup.";
 "screen_witly_logout_no_backup_title" = "Your messages aren’t being backed up";
 "screen_witly_logout_offline_message" = "Witly can’t connect right now, and some of your messages aren’t backed up yet. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.";
 "screen_witly_logout_offline_stay" = "Stay signed in";

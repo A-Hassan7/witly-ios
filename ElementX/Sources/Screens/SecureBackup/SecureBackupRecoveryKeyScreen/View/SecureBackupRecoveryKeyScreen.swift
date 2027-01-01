@@ -339,6 +339,7 @@ struct SecureBackupRecoveryKeyScreen_Previews: PreviewProvider, TestablePreview 
         
         backupController.activateRecoveryKeyReturnValue = .success(())
         backupController.checkRecoveryKeyReturnValue = checkResult
+        backupController.witlyIsBackupOnServerReturnValue = true // WITLY SEAM (log-out question)
         
         let viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: backupController,
                                                                userIndicatorController: UserIndicatorControllerMock(),

@@ -22,6 +22,7 @@ enum SecureBackupLogoutConfirmationScreenCoordinatorAction {
     case cancel
     case checkRecoveryKey(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
     case generateRecoveryKey(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
+    case witlyStartBackup(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation) // WITLY SEAM (log-out question)
     case logout
 }
 
@@ -54,6 +55,8 @@ final class SecureBackupLogoutConfirmationScreenCoordinator: CoordinatorProtocol
                 actionsSubject.send(.checkRecoveryKey(continuation))
             case .generateRecoveryKey(let continuation):
                 actionsSubject.send(.generateRecoveryKey(continuation))
+            case .witlyStartBackup(let continuation): // WITLY SEAM (log-out question)
+                actionsSubject.send(.witlyStartBackup(continuation))
             case .logout:
                 actionsSubject.send(.logout)
             }

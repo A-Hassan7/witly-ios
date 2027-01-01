@@ -53,6 +53,10 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         case .keyStorageToggled(let enable):
             let keyBackupState = secureBackupController.keyBackupState.value
             switch (keyBackupState, enable) {
+            // WITLY SEAM (log-out question): the code that there is wouldn't open the new backup, so that one is made with a new code.
+            case (.unknown, true) where secureBackupController.recoveryState.value == .enabled:
+                state.bindings.keyStorageEnabled = keyBackupState.keyStorageToggleState
+                actionsSubject.send(.manageRecoveryKey)
             case (.unknown, true):
                 state.bindings.keyStorageEnabled = keyBackupState.keyStorageToggleState // Reset the toggle in case enabling fails
                 Task { await enableBackup() }

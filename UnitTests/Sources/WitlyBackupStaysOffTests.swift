@@ -265,31 +265,89 @@ struct WitlyBackupStaysOffTests {
     // MARK: Whether a new code starts a backup
     
     /// The page before a log-out promises it. Nobody can where a backup is there that this phone can't open, or where a repair isn't finished.
-    @Test("A new code starts a backup only when it is switched off for the account and the server has none")
+    @Test("A new code starts a backup only when the server has none, and it is switched off for the account or the phone has every key")
     func newCodeStartsABackup() async throws {
         var app = try await openApp(ending: [.enabling, .enabled])
-        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "One runs.")
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == false, "One runs.")
         try await switchOff(app)
-        #expect(await app.witlyNewCodeStartsBackup(asksServer: true))
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == true)
         
         phone.state.withLock { $0.isSwitchedOffAtLastSync = true }
         app = try await openApp(ending: [.enabled, .unknown])
         try await settle()
-        #expect(await app.witlyNewCodeStartsBackup(asksServer: true))
-        #expect(await app.witlyNewCodeStartsBackup(asksServer: false))
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == true)
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: false) == true)
         
         phone.state.withLock { $0.isRepairUnfinished = true }
-        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true))
-        #expect(await !app.witlyNewCodeStartsBackup(asksServer: false))
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == false)
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: false) == false)
         
         phone.state.withLock { ($0.isRepairUnfinished, $0.backup) = (false, 3) }
-        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "That is another device's.")
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == false, "That is another device's.")
         
         phone.state.withLock { ($0.backup, $0.isOffline) = (nil, true) }
-        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "Without an answer the phone is asked next.")
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == nil, "Without an answer the phone is asked next.")
         phone.state.withLock { ($0.isOffline, $0.isSwitchedOff, $0.isSwitchedOffAtLastSync) = (false, false, false) }
-        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "It is missing, but nobody has switched it off.")
-        #expect(await !app.witlyNewCodeStartsBackup(asksServer: false))
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == false, "It is missing, and the phone may not have every key.")
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: false) == false)
+        
+        try await reportRecovery(in: app)
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == true)
+        phone.state.withLock { $0.backup = 3 }
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == false, "It never takes the place of one that is there.")
+    }
+    
+    // MARK: A backup that the server has lost
+    
+    @Test("At a start the server is asked, a missing backup no longer counts as one, and a new code makes a new one")
+    func goneAtAStart() async throws {
+        _ = try await openApp(ending: [.enabling, .enabled])
+        phone.state.withLock { $0.backup = nil }
+        
+        let app = try await openApp(ending: [.enabled, .unknown])
+        try await reportRecovery(in: app)
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == true)
+        #expect(await app.generateRecoveryKey(withPassphrase: nil).isSuccess)
+        #expect(phone.state.withLock { $0.madeBackups == 2 && $0.hasBackup && $0.backupOfCode == $0.backup })
+        #expect(await app.witlyIsBackupOnServer() == true)
+    }
+    
+    @Test("Without an answer nobody says that it is there, and the next look asks again")
+    func goneAndOffline() async throws {
+        _ = try await openApp(ending: [.enabling, .enabled])
+        phone.state.withLock { ($0.backup, $0.isOffline) = (nil, true) }
+        let app = try await openApp(ending: [.enabled])
+        try await settle()
+        #expect(app.keyBackupState.value == .enabled)
+        #expect(await app.witlyIsBackupOnServer() == nil)
+        
+        phone.state.withLock { $0.isOffline = false }
+        #expect(await app.witlyIsBackupOnServer() == false)
+        #expect(app.keyBackupState.value == .unknown)
+    }
+    
+    @Test("An answer about the backup before doesn't count for the new one")
+    func answerAboutTheOneBefore() async throws {
+        let encryption = EncryptionSDKMock(.init())
+        let (answer, hasAnswered) = AsyncStream<Void>.makeStream()
+        encryption.backupExistsOnServerClosure = {
+            for await _ in answer { }
+            return false
+        }
+        let app = SecureBackupController(encryption: encryption)
+        let listener = try #require(encryption.backupStateListenerListenerReceivedListener)
+        listener.onUpdate(status: .enabled)
+        try await waitUntil { app.keyBackupState.value == .enabled }
+        let look = Task { await app.witlyIsBackupOnServer() }
+        try await waitUntil { encryption.backupExistsOnServerCallsCount == 1 }
+        
+        listener.onUpdate(status: .creating)
+        try await waitUntil { app.keyBackupState.value == .enabling }
+        listener.onUpdate(status: .enabled)
+        try await waitUntil { app.keyBackupState.value == .enabled }
+        hasAnswered.finish()
+        #expect(await look.value == nil)
+        #expect(app.keyBackupState.value == .enabled)
     }
     
     // MARK: What the account says
@@ -337,6 +395,18 @@ struct WitlyBackupStaysOffTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         try await Task.sleep(for: .milliseconds(50))
+    }
+    
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+    
+    private func reportRecovery(in app: SecureBackupController) async throws {
+        phone.reportRecovery(.enabled)
+        try await waitUntil { app.recoveryState.value == .enabled }
     }
     
     /// `look` counts how often the homeserver is asked since the start. The first time is about a backup that goes on.
@@ -471,7 +541,11 @@ private final nonisolated class Phone: Sendable {
     }
     
     func reportNoRecovery() {
-        state.withLock { $0.encryption }?.recoveryStateListenerListenerReceivedListener?.onUpdate(status: .disabled)
+        reportRecovery(.disabled)
+    }
+    
+    func reportRecovery(_ recovery: RecoveryState) {
+        state.withLock { $0.encryption }?.recoveryStateListenerListenerReceivedListener?.onUpdate(status: recovery)
     }
     
     /// The SDK forgets the one before only at the end.

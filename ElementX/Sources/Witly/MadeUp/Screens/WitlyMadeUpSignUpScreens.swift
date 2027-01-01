@@ -35,7 +35,7 @@ final class WitlyMadeUpNotificationsQuestionScreen: WitlyMadeUpScreen {
 /// Log out on the only device, with a recovery code.
 class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     fileprivate lazy var viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode,
-                                                                                   witlySlowTime: slowTime)
+                                                                                   witlyFollowsRecovery: followsRecovery, witlySlowTime: slowTime)
     
     override class var name: String {
         "logOutOnlyDevice"
@@ -49,6 +49,11 @@ class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     
     var mode: SecureBackupLogoutConfirmationScreenViewMode {
         .saveRecoveryKey
+    }
+    
+    /// Otherwise the recovery counts as in order.
+    var followsRecovery: Bool {
+        false
     }
     
     /// How long nothing of the backup gets through before the page says so.
@@ -117,7 +122,7 @@ private struct WitlyMadeUpLogOutView: View {
                 case .logout:
                     isLoggedOut = true
                     isPresented = false
-                case .checkRecoveryKey, .generateRecoveryKey:
+                case .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup:
                     break
                 }
             }
@@ -163,7 +168,8 @@ final class WitlyMadeUpLogOutSlowScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     }
 }
 
-/// The same while no backup runs on this phone. `logOut` with `WITLY_LOG_OUT=backupOff` has the way through a new code.
+/// The same while no backup runs on this phone. `logOut` with `WITLY_LOG_OUT=backupOff` has the way through a new code. With
+/// `WITLY_LOG_OUT=offline` there is no connection, and with `noCode` a new code wouldn't start a backup.
 final class WitlyMadeUpLogOutNoBackupScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     override static var name: String {
         "logOutNoBackup"
@@ -171,12 +177,20 @@ final class WitlyMadeUpLogOutNoBackupScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
-        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyNewCodeStartsBackup: true))
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: ProcessInfo.witlySetting("WITLY_LOG_OUT") == "noCode" ? .unknown : .disabled,
+                                                                              keyBackupState: .unknown, witlyNewCodeStartsBackup: true))
+        if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "offline" {
+            clientProxy.homeserverReachabilityPublisher = .init(.unreachable)
+        }
         return clientProxy
     }
     
     override var mode: SecureBackupLogoutConfirmationScreenViewMode {
         .witlyNoBackup
+    }
+    
+    override var followsRecovery: Bool {
+        true
     }
     
     override var view: AnyView {
@@ -192,6 +206,28 @@ final class WitlyMadeUpLogOutNoCodeScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     
     override var mode: SecureBackupLogoutConfirmationScreenViewMode {
         .noRecovery
+    }
+}
+
+/// "Confirm your digital identity", where "Log out" asks. No backup runs on this phone.
+final class WitlyMadeUpConfirmIdentityScreen: WitlyMadeUpScreen {
+    private let viewModel: IdentityConfirmationScreenViewModel = {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(keyBackupState: .unknown))
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = .init(.init(verificationState: .unverified, recoveryState: .enabled))
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock())
+    }()
+    
+    override static var name: String {
+        "confirmIdentity"
+    }
+    
+    override var view: AnyView {
+        AnyView(ElementNavigationStack { [viewModel] in
+            IdentityConfirmationScreen(context: viewModel.context)
+        })
     }
 }
 

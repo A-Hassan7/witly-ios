@@ -139,11 +139,51 @@ struct WitlyLogOutWarningsTests {
         page.client.witlyUnsentMessageCountReturnValue = 1
         page.finish(.success(()))
         try await waitUntil { page.context.alertInfo?.id == .witlyUnsentMessages }
-        #expect(page.mode == .backupOngoing(progress: 1))
+        #expect(page.mode == .saveRecoveryKey, "Behind it is the first question, and no bar that is full.")
         #expect(page.logOuts == 0)
         
-        page.context.alertInfo?.primaryButton.action?()
+        page.answerAlert(.logOut)
+        try await waitUntil { page.waits == 2 }
+        page.finish(.success(()))
         try await waitUntil { page.logOuts == 1 }
+    }
+    
+    @Test("After Cancel under the question about unsent messages nothing logs out by itself: once the backup is finished the page asks",
+          arguments: [true, false])
+    func cancelWhileItWaits(isSlow: Bool) async throws {
+        let page = isSlow ? try await slowPage() : Page()
+        if !isSlow {
+            page.tap(.logout)
+            await page.clock.waitForScheduledSleep()
+        }
+        page.client.witlyUnsentMessageCountReturnValue = 2
+        page.tap(.logout)
+        try await waitUntil { page.context.alertInfo?.id == .witlyUnsentMessages }
+        page.answerAlert(.cancel)
+        page.finish(.success(()))
+        try await waitUntil { page.mode == .saveRecoveryKey }
+        try await page.keeps { $0.logOuts == 0 && $0.mode == .saveRecoveryKey && $0.context.alertInfo == nil }
+        
+        // The next tap is a new one.
+        page.client.witlyUnsentMessageCountReturnValue = 0
+        page.tap(.logout)
+        try await waitUntil { page.waits == 2 }
+        page.finish(.success(()))
+        try await waitUntil { page.logOuts == 1 }
+    }
+    
+    @Test("While the question about unsent messages is open nothing logs out behind it, also when the backup is finished")
+    func finishedUnderTheQuestion() async throws {
+        let page = Page()
+        page.tap(.logout)
+        await page.clock.waitForScheduledSleep()
+        page.client.witlyUnsentMessageCountReturnValue = 2
+        page.tap(.logout)
+        try await waitUntil { page.context.alertInfo?.id == .witlyUnsentMessages }
+        page.finish(.success(()))
+        try await waitUntil { page.mode == .saveRecoveryKey }
+        try await waitUntil { page.context.alertInfo?.id == .witlyUnsentMessages }
+        try await page.keeps { $0.logOuts == 0 }
     }
     
     @Test("After two failures the page says it too, with the error once, and it is tried again every five seconds")
@@ -171,23 +211,54 @@ struct WitlyLogOutWarningsTests {
         try await waitUntil { page.logOuts == 1 }
     }
     
-    /// It can't be made again there, so the page must not say that it carries on. QA still tries what helps.
-    @Test("A backup that is gone is as before: the error, and the next tap logs out", arguments: [true, false])
-    func backupIsGone(isSlowBefore: Bool) async throws {
+    @Test("When the backup disappears while the page waits it says so, and offers a new code where one starts a backup", arguments: [true, false], [true, false])
+    func backupIsGone(isSlowBefore: Bool, newCodeStartsBackup: Bool) async throws {
         let page = isSlowBefore ? try await slowPage() : Page()
+        page.newCodeStartsBackup = newCodeStartsBackup
         if !isSlowBefore {
             page.tap(.logout)
             await page.clock.waitForScheduledSleep()
         }
         page.backup.send(.unknown)
         try await page.fail(2)
-        try await waitUntil { page.context.alertInfo?.id == .backupUploadFailed }
-        #expect(page.mode.witlyIsWaiting)
+        try await checkItSaysThatThereIsNone(page, offersNewCode: newCodeStartsBackup)
         #expect(!page.clock.hasPendingSleep)
-        #expect(page.logOuts == 0)
-        
+    }
+    
+    @Test("When the server has no backup the page says so, though the phone has nothing left to back up, and nothing logs out", arguments: [true, false])
+    func goneFromTheServer(newCodeStartsBackup: Bool) async throws {
+        let page = Page()
+        (page.isOnServer, page.newCodeStartsBackup) = (false, newCodeStartsBackup)
         page.tap(.logout)
+        try await waitUntil { page.waits == 1 }
+        page.finish(.success(()))
+        try await checkItSaysThatThereIsNone(page, offersNewCode: newCodeStartsBackup)
+    }
+    
+    @Test("When the server doesn't say whether it has the backup the page asks once more, and only \"Log out anyway\" there logs out")
+    func serverDoesNotSay() async throws {
+        let page = Page()
+        page.isOnServer = nil
+        page.tap(.logout)
+        try await waitUntil { page.waits == 1 }
+        page.finish(.success(()))
+        try await waitUntil { page.context.alertInfo?.id == .witlyNoBackup }
+        #expect(page.context.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(page.context.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage)
+        #expect(page.mode == .saveRecoveryKey)
+        try await page.keeps { $0.logOuts == 0 }
+        page.answerAlert(.logOut)
         try await waitUntil { page.logOuts == 1 }
+    }
+    
+    @Test("When the check of the code has shown that the backup is gone, the page behind says so", arguments: [true, false])
+    func goneDuringTheCheck(newCodeStartsBackup: Bool) async throws {
+        let page = Page()
+        page.newCodeStartsBackup = newCodeStartsBackup
+        page.tap(.checkRecoveryKey)
+        page.backup.send(.unknown)
+        try page.closeCodePage()
+        try await checkItSaysThatThereIsNone(page, offersNewCode: newCodeStartsBackup)
     }
     
     @Test("While no backup runs the page doesn't say that it carries on")
@@ -219,16 +290,55 @@ struct WitlyLogOutWarningsTests {
     func noBackup(recoveryState: SecureBackupRecoveryState, offersNewCode: Bool) async throws {
         let page = Page(.witlyNoBackup, recovery: recoveryState)
         #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
-        #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupMessage)
+        let words = offersNewCode ? UntranslatedL10n.screenWitlyLogoutNoBackupMessage : UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
+        #expect(page.state.subtitle == words, "It only speaks of a new code where there is the button.")
         #expect(page.state.witlyOffersNewCode == offersNewCode)
         #expect(!page.state.witlyOffersCodeCheck)
         
         page.reachability.send(.unreachable)
-        try await waitUntil { !page.state.witlyOffersNewCode }
+        try await waitUntil { page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage }
+        #expect(!page.state.witlyOffersNewCode)
+        #expect(page.state.witlyQuestionReturns == 1, "The buttons move, so they rest.")
         #expect(page.mode == .witlyNoBackup)
         page.reachability.send(.reachable)
-        try await waitUntil { page.state.witlyOffersNewCode == offersNewCode }
+        try await waitUntil { page.state.subtitle == words }
+        #expect(page.state.witlyOffersNewCode == offersNewCode)
+        #expect(page.state.witlyQuestionReturns == 2)
+        try await page.keeps { $0.mode == .witlyNoBackup && $0.logOuts == 0 }
+    }
+    
+    @Test("Opened without a connection the page says so from the start, and \"Log out anyway\" logs out")
+    func noBackupOffline() async throws {
+        let page = Page(.witlyNoBackup, recovery: .disabled, isOffline: true)
+        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
+        #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage)
+        #expect(!page.state.witlyOffersNewCode)
+        page.tap(.logout)
+        try await waitUntil { page.logOuts == 1 }
+    }
+    
+    /// The SDK does that once it notices that the backup is gone. The phone has every other key, so a new code still works.
+    @Test("When the recovery turns incomplete \"Get a new code\" stays")
+    func recoveryTurnsIncomplete() async throws {
+        let page = Page(.witlyNoBackup, recovery: .enabled)
+        page.recovery.send(.incomplete)
+        try await page.keeps { $0.state.witlyOffersNewCode && $0.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupMessage }
+    }
+    
+    @Test("After a new code that failed the page offers another only where that one would start a backup", arguments: [true, false])
+    func newCodeFailed(startsBackup: Bool) async throws {
+        let page = Page(.witlyNoBackup, recovery: .disabled)
+        page.tap(.generateRecoveryKey)
+        page.newCodeStartsBackup = startsBackup
+        try page.closeCodePage()
+        if startsBackup {
+            try await page.keeps(\.state.witlyOffersNewCode)
+        } else {
+            try await waitUntil { !page.state.witlyOffersNewCode }
+            #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage)
+        }
         #expect(page.mode == .witlyNoBackup)
+        #expect(page.logOuts == 0)
     }
     
     @Test("\"Log out anyway\" there logs out, as there is no backup to wait for")
@@ -289,16 +399,15 @@ struct WitlyLogOutWarningsTests {
         try await page.keeps { $0.logOuts == 0 }
     }
     
-    @Test("When the new backup is gone at once the page asks, with the error")
-    func newBackupIsGone() async throws {
+    @Test("When the new backup is gone at once the page says again that there is none", arguments: [true, false])
+    func newBackupIsGone(newCodeStartsBackup: Bool) async throws {
         let page = Page(.witlyNoBackup, recovery: .disabled)
+        page.newCodeStartsBackup = newCodeStartsBackup
         try await page.saveNewCode()
         page.backup.send(.unknown)
         try await page.fail(2)
-        try await waitUntil { page.context.alertInfo?.id == .backupUploadFailed }
-        #expect(page.mode == .saveRecoveryKey)
+        try await checkItSaysThatThereIsNone(page, offersNewCode: newCodeStartsBackup)
         #expect(!page.state.witlyWaitsForNewBackup)
-        try await page.keeps { $0.logOuts == 0 }
     }
     
     @Test("When a backup starts without a new code the page asks as it does with one", arguments: [SecureBackupRecoveryState.enabled, .disabled])
@@ -322,6 +431,25 @@ struct WitlyLogOutWarningsTests {
         return page
     }
     
+    /// On the page with "Get a new code", or in a question over the first page. Nothing logs out before "Log out anyway".
+    private func checkItSaysThatThereIsNone(_ page: Page, offersNewCode: Bool) async throws {
+        if offersNewCode {
+            try await waitUntil { page.mode == .witlyNoBackup }
+            #expect(page.state.witlyOffersNewCode)
+            #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupMessage)
+            #expect(page.context.alertInfo == nil)
+        } else {
+            try await waitUntil { page.context.alertInfo?.id == .witlyNoBackup }
+            #expect(page.context.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
+            #expect(page.context.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage)
+            #expect(page.context.alertInfo?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+            #expect(page.mode == .saveRecoveryKey)
+        }
+        try await page.keeps { $0.logOuts == 0 }
+        offersNewCode ? page.tap(.logout) : page.answerAlert(.logOut)
+        try await waitUntil { page.logOuts == 1 }
+    }
+    
     private func waitUntilSleeping(_ duration: Duration, _ clock: ManualClock) async throws {
         try await waitUntil { clock.hasPendingSleep }
         #expect(await clock.waitForScheduledSleep() == duration)
@@ -339,14 +467,17 @@ struct WitlyLogOutWarningsTests {
 private final class Page {
     let clock = ManualClock()
     let client = ClientProxyMock(.init(userID: "@user:one.example.com", deviceID: "instwarnings"))
-    let reachability = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
+    let reachability: CurrentValueSubject<HomeserverReachability, Never>
     let backup: CurrentValueSubject<SecureBackupKeyBackupState, Never>
+    let recovery: CurrentValueSubject<SecureBackupRecoveryState, Never>
     let viewModel: SecureBackupLogoutConfirmationScreenViewModel
     private(set) var logOuts = 0
     /// How often the page has waited for the backup.
     private(set) var waits = 0
+    /// What the server says about the backup. Nil when it doesn't.
+    var isOnServer: Bool? = true
+    var newCodeStartsBackup = true
     
-    private let recovery: CurrentValueSubject<SecureBackupRecoveryState, Never>
     private let controller = SecureBackupControllerMock()
     private var uploadState: CurrentValueSubject<SecureBackupSteadyState, Never>?
     private var result: AsyncStream<Result<Void, SecureBackupControllerError>>.Continuation?
@@ -365,7 +496,8 @@ private final class Page {
         state.mode
     }
     
-    init(_ mode: SecureBackupLogoutConfirmationScreenViewMode = .saveRecoveryKey, recovery recoveryState: SecureBackupRecoveryState = .enabled) {
+    init(_ mode: SecureBackupLogoutConfirmationScreenViewMode = .saveRecoveryKey, recovery recoveryState: SecureBackupRecoveryState = .enabled, isOffline: Bool = false) {
+        reachability = .init(isOffline ? .unreachable : .reachable)
         backup = .init(mode == .witlyNoBackup ? .unknown : .enabled)
         recovery = .init(recoveryState)
         controller.keyBackupState = backup.asCurrentValuePublisher()
@@ -384,17 +516,44 @@ private final class Page {
             }
             return .failure(.failedUploadingForBackup)
         }
+        // As `SecureBackupController` does.
+        controller.witlyIsBackupOnServerClosure = { [weak self] in
+            if self?.isOnServer == false {
+                self?.backup.send(.unknown)
+            }
+            return self?.isOnServer
+        }
+        controller.witlyNewCodeStartsBackupAsksServerClosure = { [weak self] _ in self?.newCodeStartsBackup }
         cancellable = viewModel.actions.sink { [weak self] action in
             switch action {
             case .logout: self?.logOuts += 1
-            case .generateRecoveryKey(let continuation): self?.savedCode = continuation
-            case .cancel, .checkRecoveryKey: break
+            case .generateRecoveryKey(let continuation), .witlyStartBackup(let continuation), .checkRecoveryKey(let continuation): self?.savedCode = continuation
+            case .cancel: break
             }
         }
     }
     
     func tap(_ action: SecureBackupLogoutConfirmationScreenViewAction) {
         context.send(viewAction: action)
+    }
+    
+    enum Answer {
+        case logOut, cancel
+    }
+    
+    /// As SwiftUI does it: the question goes, and its action runs.
+    func answerAlert(_ answer: Answer) {
+        let alert = context.alertInfo
+        context.alertInfo = nil
+        switch answer {
+        case .logOut: alert?.primaryButton.action?()
+        case .cancel: alert?.secondaryButton?.action?()
+        }
+    }
+    
+    /// Without a new code, or after the check of one.
+    func closeCodePage() throws {
+        try #require(savedCode).finish()
     }
     
     func report(_ state: SecureBackupSteadyState) {

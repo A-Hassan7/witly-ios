@@ -1126,7 +1126,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenRecoveryKeyCopiedToClipboard: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_copied_to_clipboard") }
     /// Save recovery code
     internal static var screenRecoveryKeySaveAction: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_action") }
-    /// Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe.
+    /// Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe. It replaces any code you had before.
     internal static var screenRecoveryKeySaveDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_description") }
     /// Tap to copy recovery code
     internal static var screenRecoveryKeySaveKeyDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_recovery_key_save_key_description") }
@@ -2920,8 +2920,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_title") }
     /// You may have unsent messages. If you log out now, they’ll be lost.
     internal static var screenWitlyLogoutMaybeUnsent: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_maybe_unsent") }
+    /// If you log out now, you may not be able to open some of your messages again, even if you have a recovery code.
+    internal static var screenWitlyLogoutNoBackupLostMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_no_backup_lost_message") }
     /// If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. Get a new code first. It also starts your backup, and you can log out once that’s finished.
     internal static var screenWitlyLogoutNoBackupMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_no_backup_message") }
+    /// Witly can’t connect right now. If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. Stay signed in, and get a new code once Witly is connected. That also starts your backup.
+    internal static var screenWitlyLogoutNoBackupOfflineMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_no_backup_offline_message") }
     /// Your messages aren’t being backed up
     internal static var screenWitlyLogoutNoBackupTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_no_backup_title") }
     /// Witly can’t connect right now, and some of your messages aren’t backed up yet. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.

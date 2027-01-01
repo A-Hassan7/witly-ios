@@ -77,6 +77,9 @@ struct WitlyRecoveryScreen: View {
             // There is no code without a backup.
             if state == .incomplete || context.viewState.keyBackupState != .unknown {
                 recovery
+            } else if state == .enabled {
+                // The backup is gone, and only a new code makes one that it opens. So nothing says that the code is saved.
+                WitlyBoardGroup(foot: UntranslatedL10n.screenWitlySecurityNewCodeFoot) { newCode }
             }
             if state != .incomplete {
                 backup
@@ -110,10 +113,7 @@ struct WitlyRecoveryScreen: View {
                     if summary.canShowCode {
                         WitlyRecoveryCodeRevealRow(client: clientProxy, isRedesigned: true)
                     }
-                    WitlyBoardRow(icon: .compound(\.restart), title: UntranslatedL10n.screenWitlySecurityNewCode, leads: false) {
-                        context.send(viewAction: .recoveryKey)
-                    }
-                    .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
+                    newCode
                 }
             }
         } else {
@@ -121,6 +121,13 @@ struct WitlyRecoveryScreen: View {
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .accessibilityLabel(L10n.commonLoading)
         }
+    }
+    
+    private var newCode: some View {
+        WitlyBoardRow(icon: .compound(\.restart), title: UntranslatedL10n.screenWitlySecurityNewCode, leads: false) {
+            context.send(viewAction: .recoveryKey)
+        }
+        .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
     }
     
     private func hero(_ summary: WitlyRecoverySummary) -> some View {

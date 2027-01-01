@@ -800,8 +800,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
-        // WITLY SEAM (log-out question): the page of the only device says so when no backup runs and a new code starts one.
+        // WITLY SEAM (log-out question): the page of the only device says so when no backup runs and a new code starts one. The server is asked
+        // first, as the SDK also reports a backup that is gone.
         await WitlyLogoutCheck.waitWhileBackupChanges(userSession.clientProxy, clock: witlyClock)
+        let isBackupOnServer = await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
         if isLastDevice, await WitlyLogoutCheck.newCodeStartsBackup(userSession.clientProxy) {
             return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: true)
         }
@@ -810,46 +812,40 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         // WITLY SEAM (log-out question): none of these questions waits for the backup, so they only come once it has everything, which is known
         // at once. In every other case the page asks. It comes at the end anyway when this is the only device and all is in order.
-        let isInOrder = secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
-        if !isLastDevice || !isInOrder, await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy) {
+        if !isLastDevice || !witlyIsInOrder, await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy) {
             return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasOtherDevice: !isLastDevice)
         }
-        let logOut: () -> Void = { [weak self] in self?.witlyLogOut(isWarned: !isInOrder) }
+        guard !isLastDevice || !witlyIsInOrder else {
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false)
+        }
+        
+        // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.
         let recoveryState = await WitlyLogoutCheck.recoveryState(userSession.clientProxy)
+        // The last upload can show that the backup is gone.
+        let isStillThere = WitlyLogoutCheck.isBackupWorking(userSession.clientProxy) ? isBackupOnServer : await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
+        let words: WitlyLogoutCheck.Words? = switch WitlyLogoutCheck.Risk(isBackupOnServer: isStillThere, recoveryState: recoveryState) {
+        case .none, .unfinishedBackup: nil
+        case .noBackup: .noBackup
+        case .unknownBackup: .unknownBackup
+        case .noRecovery: .init(title: L10n.screenSignoutRecoveryDisabledTitle,
+                                message: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice, recoveryState: recoveryState))
+        }
+        
         // WITLY SEAM (logout-confirm): without a code, the page behind this button offers one, but only while the backup is on.
         // It stays "Settings" when there is a code that this device doesn't have, or when that isn't known.
         let offersCode = secureBackupController.recoveryState.value == .disabled && secureBackupController.keyBackupState.value == .enabled
         let settings = AlertInfoButton(title: offersCode ? L10n.bannerSetUpRecoverySubmit : L10n.commonSettings) { [weak self] in
             self?.witlyShowRecovery()
         }
-        
-        // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.
-        let isBackupWorking = WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
-        guard isLastDevice || secureBackupController.recoveryState.value != .enabled || !isBackupWorking else {
-            // WITLY SEAM: customer logout wording instead of "Remove this device".
-            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), unsent: unsent, logOut: logOut)
-            return
+        // WITLY SEAM: customer logout wording instead of "Remove this device".
+        navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), words: words, unsent: unsent, instead: witlyIsInOrder ? nil : settings) { [weak self] in
+            self?.witlyLogOut(isWarned: words != nil)
         }
-        
-        guard secureBackupController.recoveryState.value == .enabled else {
-            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
-                                                               title: L10n.screenSignoutRecoveryDisabledTitle,
-                                                               // WITLY SEAM (own-devices)
-                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice,
-                                                                                                 recoveryState: recoveryState),
-                                                               unsent: unsent, instead: settings, logOut: logOut)
-            return
-        }
-        
-        guard isBackupWorking else { // WITLY SEAM (own-devices)
-            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
-                                                               title: L10n.screenSignoutKeyBackupDisabledTitle,
-                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, instead: settings, logOut: logOut)
-            return
-        }
-        
-        startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false)
+    }
+    
+    /// WITLY SEAM (log-out question): as far as the phone knows.
+    private var witlyIsInOrder: Bool {
+        userSession.clientProxy.secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
     }
     
     /// WITLY SEAM (log-out question): the question can have stood there for long, so this looks at the backup once more, and asks again if it
@@ -859,9 +855,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         witlyLogoutRun.start { [weak self] in
             guard let self else { return }
             await WitlyLogoutCheck.waitWhileBackupChanges(userSession.clientProxy, clock: witlyClock)
+            let isBackupOnServer = isWarned ? nil : await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
             let isUnfinished = await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy)
-            let isInOrder = userSession.clientProxy.secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
-            guard isUnfinished || !isWarned && !isInOrder else {
+            guard isUnfinished || !isWarned && (!witlyIsInOrder || isBackupOnServer != true) else {
                 actionsSubject.send(.logout)
                 return
             }

@@ -16,6 +16,8 @@ enum SecureBackupLogoutConfirmationScreenViewModelAction {
     case cancel
     case checkRecoveryKey(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
     case generateRecoveryKey(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
+    /// WITLY SEAM (log-out question): a new recovery key that starts the backup. The screen of the key ends once it is saved.
+    case witlyStartBackup(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
     case logout
 }
 
@@ -83,6 +85,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     /// WITLY SEAM (log-out question): "Check my recovery code" and "Get a new code" only show while they can work.
     var witlyOffersCodeCheck = true
     var witlyOffersNewCode = true
+    /// WITLY SEAM (log-out question): the page that says that no backup runs also says how a new code helps, which needs the server.
+    var witlyIsConnected = true
     /// WITLY SEAM (log-out question): a new code has started the backup. The page only offers to log out once that is finished.
     var witlyWaitsForNewBackup = false
     
@@ -133,7 +137,13 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .witlySlowBackup:
             UntranslatedL10n.screenWitlyLogoutSlowMessage
         case .witlyNoBackup:
-            UntranslatedL10n.screenWitlyLogoutNoBackupMessage
+            if !witlyIsConnected {
+                UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage
+            } else if witlyOffersNewCode {
+                UntranslatedL10n.screenWitlyLogoutNoBackupMessage
+            } else {
+                UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
+            }
         }
     }
 }
@@ -145,6 +155,7 @@ struct SecureBackupLogoutConfirmationScreenBindings {
 enum SecureBackupLogoutConfirmationScreenAlertType {
     case backupUploadFailed
     case witlyUnsentMessages // WITLY SEAM (unsent-messages)
+    case witlyNoBackup // WITLY SEAM (log-out question)
 }
 
 enum SecureBackupLogoutConfirmationScreenViewAction {

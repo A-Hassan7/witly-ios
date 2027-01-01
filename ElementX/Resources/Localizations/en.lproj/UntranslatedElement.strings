@@ -40,7 +40,7 @@
 "screen_recovery_key_confirm_title" = "Enter your recovery code";
 "screen_recovery_key_copied_to_clipboard" = "Copied recovery code";
 "screen_recovery_key_save_action" = "Save recovery code";
-"screen_recovery_key_save_description" = "Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe.";
+"screen_recovery_key_save_description" = "Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe. It replaces any code you had before.";
 "screen_recovery_key_save_key_description" = "Tap to copy recovery code";
 "screen_recovery_key_save_title" = "Save your recovery code somewhere safe";
 "screen_recovery_key_setup_confirmation_description" = "Keep it somewhere safe. You’ll need it to open your old messages on a new phone.";

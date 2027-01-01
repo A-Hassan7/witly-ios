@@ -241,8 +241,36 @@ final class WitlyNewUserUITests: XCTestCase {
             }
             XCTAssertFalse(app.buttons["Check my recovery code"].exists)
             attach(app, "logOutNoBackup", appearance)
+            // "Log out anyway" takes no tap for a second.
+            Thread.sleep(forTimeInterval: 2)
             buttons[2].tap()
             XCTAssertTrue(app.staticTexts["Logged out"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
+    /// Nobody can get a new code there, so the text says what to do once Witly is connected.
+    func testLogOutWithoutABackupAndAConnection() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutNoBackup", appearance, settings: ["WITLY_LOG_OUT": "offline"])
+            XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Witly can’t connect right now. If you log out now")).firstMatch.exists)
+            let (stay, logOut) = (app.buttons["Stay signed in"].firstMatch, app.buttons["Log out anyway"].firstMatch)
+            XCTAssertGreaterThanOrEqual(logOut.frame.minY, stay.frame.maxY - 0.5, "The order stays")
+            XCTAssertFalse(app.buttons["Get a new code"].exists)
+            attach(app, "logOutNoBackup-offline", appearance)
+            stay.tap()
+            XCTAssertTrue(app.staticTexts["Still signed in"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
+    func testLogOutWithoutABackupWhereANewCodeWouldNotHelp() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutNoBackup", appearance, settings: ["WITLY_LOG_OUT": "noCode"])
+            XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["If you log out now, you may not be able to open some of your messages again, even if you have a recovery code."].exists)
+            XCTAssertFalse(app.buttons["Get a new code"].exists)
+            XCTAssertTrue(app.buttons["Log out anyway"].exists)
+            attach(app, "logOutNoBackup-noCode", appearance)
         }
     }
     

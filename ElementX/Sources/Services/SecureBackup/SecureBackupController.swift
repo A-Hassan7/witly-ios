@@ -117,6 +117,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     /// WITLY SEAM (backup-off): the SDK reports a backup as enabled that the user has switched off, see `WitlyBackupChoice`.
     private var witlyIsBackupLeftOver = false
     private var witlyLastBackupState = BackupState.unknown
+    private var witlyBackupChanges = 0
     
     /// A backup that is made or opened passes through other states first. One that comes out of nothing is only remembered.
     private func witlyCheckResumedBackup(_ state: BackupState) {
@@ -125,6 +126,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             witlyChoose(isOff: false)
         }
         witlyLastBackupState = state
+        witlyBackupChanges += 1
         witlyIsBackupLeftOver = false
         remoteBackupStateTask = nil // Its answer would be about the state before.
         guard isResumed, let witlyBackupChoice else { return }
@@ -139,7 +141,23 @@ class SecureBackupController: SecureBackupControllerProtocol {
                 witlyIsBackupLeftOver = isOff
                 keyBackupStateSubject.send(isOff ? .unknown : .enabled)
             }
+            // It can also be gone without anybody having switched it off.
+            guard let self, !Task.isCancelled, !witlyIsBackupLeftOver else { return }
+            _ = await witlyIsBackupOnServer()
         }
+    }
+    
+    /// WITLY SEAM (log-out question)
+    func witlyIsBackupOnServer() async -> Bool? {
+        let changes = witlyBackupChanges
+        // An answer about the backup before says nothing about the one that there is now.
+        guard let isOnServer = try? await encryption.backupExistsOnServer(), changes == witlyBackupChanges else { return nil }
+        if !isOnServer, keyBackupStateSubject.value == .enabled {
+            MXLog.warning("The key backup is gone from the homeserver")
+            witlyIsBackupLeftOver = true
+            keyBackupStateSubject.send(.unknown)
+        }
+        return isOnServer
     }
     
     private(set) var witlyIsBackupSwitchedOff: Bool?
@@ -186,11 +204,14 @@ class SecureBackupController: SecureBackupControllerProtocol {
     }
     
     /// WITLY SEAM (log-out question): `false` in two cases, as nobody can promise it there. The homeserver has a backup that this phone can't open:
-    /// the SDK makes no second one. Or it has none although nobody switched it off: the SDK couldn't make one, or a repair hasn't got to it.
-    func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool {
+    /// the SDK makes no second one. Or it has none although nobody switched it off, and the SDK doesn't say that this phone has every key: a new
+    /// code would then lock away less than the old one. Until the SDK notices itself that the backup is gone, it says so.
+    func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool? {
         guard let witlyBackupChoice, keyBackupStateSubject.value == .unknown, !witlyIsSettingUp, !witlyBackupChoice.isRepairUnfinished() else { return false }
         guard asksServer else { return await witlyBackupChoice.isOffOnPhone() == true }
-        guard await witlyBackupChoice.isOffOnServer() == true, let isOnServer = try? await encryption.backupExistsOnServer() else { return false }
+        guard let isOff = await witlyBackupChoice.isOffOnServer() else { return nil }
+        guard isOff || recoveryStateSubject.value == .enabled else { return false }
+        guard let isOnServer = try? await encryption.backupExistsOnServer() else { return nil }
         return !isOnServer && keyBackupStateSubject.value == .unknown
     }
     

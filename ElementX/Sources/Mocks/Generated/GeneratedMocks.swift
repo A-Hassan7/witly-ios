@@ -12185,6 +12185,34 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
             return witlyHasCodeOnPhoneReturnValue
         }
     }
+    //MARK: - witlyIsBackupOnServer
+
+    private let witlyIsBackupOnServerCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyIsBackupOnServerUnderlyingCallsCount = 0
+    var witlyIsBackupOnServerCallsCount: Int {
+        get { witlyIsBackupOnServerCallsCountLock.withLock { witlyIsBackupOnServerUnderlyingCallsCount } }
+        set { witlyIsBackupOnServerCallsCountLock.withLock { witlyIsBackupOnServerUnderlyingCallsCount = newValue } }
+    }
+    var witlyIsBackupOnServerCalled: Bool {
+        return witlyIsBackupOnServerCallsCount > 0
+    }
+
+    private let witlyIsBackupOnServerReturnValueLock = NSLock()
+    private nonisolated(unsafe) var witlyIsBackupOnServerUnderlyingReturnValue: Bool?
+    var witlyIsBackupOnServerReturnValue: Bool? {
+        get { witlyIsBackupOnServerReturnValueLock.withLock { witlyIsBackupOnServerUnderlyingReturnValue } }
+        set { witlyIsBackupOnServerReturnValueLock.withLock { witlyIsBackupOnServerUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var witlyIsBackupOnServerClosure: (() async -> Bool?)?
+
+    @concurrent func witlyIsBackupOnServer() async -> Bool? {
+        witlyIsBackupOnServerCallsCountLock.withLock { witlyIsBackupOnServerUnderlyingCallsCount += 1 }
+        if let witlyIsBackupOnServerClosure = witlyIsBackupOnServerClosure {
+            return await witlyIsBackupOnServerClosure()
+        } else {
+            return witlyIsBackupOnServerReturnValue
+        }
+    }
     //MARK: - witlyNewCodeStartsBackup
 
     private let witlyNewCodeStartsBackupAsksServerCallsCountLock = NSLock()
@@ -12210,14 +12238,14 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
     }
 
     private let witlyNewCodeStartsBackupAsksServerReturnValueLock = NSLock()
-    private nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerUnderlyingReturnValue: Bool!
-    var witlyNewCodeStartsBackupAsksServerReturnValue: Bool! {
+    private nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerUnderlyingReturnValue: Bool?
+    var witlyNewCodeStartsBackupAsksServerReturnValue: Bool? {
         get { witlyNewCodeStartsBackupAsksServerReturnValueLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReturnValue } }
         set { witlyNewCodeStartsBackupAsksServerReturnValueLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerClosure: ((Bool) async -> Bool)?
+    nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerClosure: ((Bool) async -> Bool?)?
 
-    @concurrent func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool {
+    @concurrent func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool? {
         witlyNewCodeStartsBackupAsksServerCallsCountLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingCallsCount += 1 }
         witlyNewCodeStartsBackupAsksServerReceivedAsksServer = asksServer
         witlyNewCodeStartsBackupAsksServerReceivedInvocationsLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReceivedInvocations.append(asksServer) }

@@ -46,10 +46,10 @@ private extension WitlyMadeUp {
          "GET /bridges/\(platform.service.rawValue)/login": #"{"logins": [{"name": "Made Up Bakery", "profile": {"username": "madeupbakery"}}]}"#]
     }
     
-    static func recovery(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true,
+    static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
                          savedCopy: WitlySavedRecoveryCode.Copy = .works) -> AnyView {
         let controller = SecureBackupControllerMock()
-        controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
+        controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
                                                     chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
@@ -424,6 +424,17 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The server has no backup any more, and the phone still has every key.
+final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "recoveryBackupGone"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, backup: .unknown)
+    }
+}
+
 /// There is a code that this phone doesn't have.
 final class WitlyMadeUpRecoveryEnterScreen: WitlyMadeUpScreen {
     override class var name: String {
@@ -574,7 +585,8 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 /// The app with You open. Log out on its page Account looks for unsent messages for as long as it ever does, and then asks.
 /// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code. With `noBackup` the backup is off as well. With `openedOffline`
 /// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished. With `backupOff` this is the only
-/// device, its backup is switched off, and a new code starts one, which takes ten seconds.
+/// device, its backup is switched off, and a new code starts one, which takes ten seconds. With `backupGone` it is the only one too, and the phone
+/// takes its backup for a working one, but the server has none.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -591,13 +603,15 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
         let setting = ProcessInfo.witlySetting("WITLY_LOG_OUT")
-        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline || setting == "backupOff")
+        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline || setting == "backupOff" || setting == "backupGone")
         guard !isOffline else {
             clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .unknown, witlyHasCodeOnPhone: true, witlyIsBackedUp: false))
             return clientProxy
         }
-        guard setting != "backupOff" else {
-            let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyIsBackupSwitchedOff: true,
+        guard setting != "backupOff", setting != "backupGone" else {
+            let isGone = setting == "backupGone"
+            let secureBackupController = SecureBackupControllerMock(.init(recoveryState: isGone ? .enabled : .disabled, keyBackupState: isGone ? .enabled : .unknown,
+                                                                          witlyIsBackupSwitchedOff: !isGone, witlyIsBackupOnServer: !isGone,
                                                                           witlyNewCodeStartsBackup: true))
             secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { await WitlyMadeUp.backUp(reporting: $0) }
             clientProxy.secureBackupController = secureBackupController

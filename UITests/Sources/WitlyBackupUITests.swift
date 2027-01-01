@@ -73,6 +73,18 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
+    /// The phone has every key, but the code from before opens nothing any more.
+    func testWithoutABackupTheRecoveryPageDoesNotSayThatTheCodeIsSaved() {
+        let app = launch("recoveryBackupGone", .redesign)
+        let newCode = app.buttons["Get a new code"].firstMatch
+        XCTAssertTrue(newCode.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "recovery-backup-gone")
+        XCTAssertFalse(app.staticTexts["Code saved"].exists)
+        XCTAssertTrue(text(containing: "A new code replaces the old one.", in: app).exists)
+        XCTAssertEqual(app.switches["Back up my chats"].firstMatch.value as? String, "0")
+    }
+    
     // MARK: - Helpers
     
     private func openChats(_ look: Look, isBackupOff: Bool) -> XCUIApplication {

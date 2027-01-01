@@ -41,7 +41,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
         self.witlyEndsOnceSaved = witlyEndsOnceSaved
         
         super.init(initialViewState: .init(isModallyPresented: isModallyPresented,
-                                           mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode,
+                                           mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode(witlyMakesKey: witlyEndsOnceSaved),
                                            presentationContext: presentationContext,
                                            bindings: .init()))
         
@@ -70,7 +70,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                 switch await secureBackupController.confirmRecoveryKey(state.bindings.confirmationRecoveryKey) {
                 case .success where state.presentationContext == .deviceRemoval:
                     // WITLY SEAM (log-out question): the finished page asks. Element goes on to remove the device at once.
-                    state.isCompleted = true
+                    await witlyFinishCheck()
                 case .success:
                     showSuccessIndicator(title: L10n.screenRecoveryKeyConfirmSuccess)
                     actionsSubject.send(.complete)
@@ -129,11 +129,26 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             
             switch result {
             case .success:
-                state.keyValidity = .unchecked
-                state.isCompleted = true
+                await witlyFinishCheck() // WITLY SEAM (log-out question)
             case .failure:
                 state.keyValidity = .invalid
             }
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): a right key opens nothing when the backup is gone, and the SDK doesn't say so. Without an answer of the
+    /// server nobody can tell, so the page doesn't say that the key is ready.
+    private func witlyFinishCheck() async {
+        let isBackupOnServer = await secureBackupController.witlyIsBackupOnServer()
+        guard !Task.isCancelled else { return }
+        state.keyValidity = .unchecked
+        switch isBackupOnServer {
+        case true?:
+            state.isCompleted = true
+        case false? where state.presentationContext == .deviceRemoval:
+            actionsSubject.send(.witlyBackupIsGone)
+        default:
+            state.bindings.alertInfo = .init(id: .init())
         }
     }
     
@@ -179,11 +194,14 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
 }
 
 private extension SecureBackupRecoveryState {
-    var viewMode: SecureBackupRecoveryKeyScreenViewMode {
+    /// - Parameter witlyMakesKey: WITLY SEAM (log-out question): the recovery turns incomplete once the SDK notices that the backup is gone.
+    func viewMode(witlyMakesKey: Bool) -> SecureBackupRecoveryKeyScreenViewMode {
         switch self {
         case .disabled:
             return .setupRecovery
         case .enabled:
+            return .changeRecovery
+        case .incomplete where witlyMakesKey:
             return .changeRecovery
         case .incomplete:
             return .fixRecovery

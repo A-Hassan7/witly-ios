@@ -104,6 +104,13 @@ final class WitlyBoardModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateRecoveryCode($0) }
             .store(in: &cancellables)
+        clientProxy.secureBackupController.keyBackupState
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                updateRecoveryCode(securityState.value)
+            }
+            .store(in: &cancellables)
         clientProxy.witlyAppsWithChats
             .sink { [weak self] in self?.appsWithChats = $0 }
             .store(in: &cancellables)
@@ -368,7 +375,8 @@ final class WitlyBoardModel {
         case (.notConfirmed, _, _): .notConfirmed
         // Nothing is said about a code that the user doesn't want.
         case (.settingUp, _, _), (.switchedOff, _, _): .unknown
-        case (.settled, _, .enabled): .saved
+        // Without a backup it opens nothing.
+        case (.settled, _, .enabled): clientProxy.secureBackupController.keyBackupState.value == .unknown ? .unknown : .saved
         case (.settled, .verified, .disabled): .missing
         case (.settled, .verified, .incomplete): .notOnThisPhone
         case (.settled, _, _): .unknown

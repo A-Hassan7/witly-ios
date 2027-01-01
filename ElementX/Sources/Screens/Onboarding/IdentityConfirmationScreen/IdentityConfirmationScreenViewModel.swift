@@ -104,7 +104,10 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         // Note: Until the actions are unset, there's a disabled action button with a loading spinner.
         
         guard sessionSecurityState.verificationState == .unverified else {
-            witlyStopAskingBeforeLogout() // WITLY SEAM (log-out question)
+            // WITLY SEAM (log-out question): not while the state isn't known, as just after a start. The page stays then.
+            if sessionSecurityState.verificationState == .verified {
+                witlyStopAskingBeforeLogout()
+            }
             return
         }
         

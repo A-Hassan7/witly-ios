@@ -62,10 +62,14 @@ protocol SecureBackupControllerProtocol {
     /// `recoveryState` is `unknown`, as after a start without a connection. Nil when the phone can't say. Ask `WitlyLogoutCheck.recoveryState`.
     func witlyHasCodeOnPhone() async -> Bool?
     
+    /// WITLY SEAM (log-out question): whether the homeserver has a message backup. The SDK goes on with one that is gone until it has a key to
+    /// upload. Once the answer is no, `keyBackupState` is `unknown`. Nil without a clear answer. Ask `WitlyLogoutCheck.isBackupOnServer`.
+    func witlyIsBackupOnServer() async -> Bool?
+    
     /// WITLY SEAM (log-out question): whether no backup runs here and a new recovery code would start one. That is so when the backup is switched
-    /// off for the account. Ask `WitlyLogoutCheck.newCodeStartsBackup`.
+    /// off for the account, or gone while this phone still has every key. Nil when the server doesn't say. Ask `WitlyLogoutCheck.newCodeStartsBackup`.
     /// - Parameter asksServer: Otherwise what the last sync left on the phone counts.
-    func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool
+    func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool?
     
     func enable() async -> Result<Void, SecureBackupControllerError>
     func disable() async -> Result<Void, SecureBackupControllerError>
