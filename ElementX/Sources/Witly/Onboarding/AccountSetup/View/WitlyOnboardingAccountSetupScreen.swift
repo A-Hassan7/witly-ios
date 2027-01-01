@@ -7,7 +7,7 @@ import SwiftUI
 
 /// I2-2: the account-setup waiting screen. A line that changes stands over an indeterminate bar, under a stable "Setting up your Witly…".
 /// No technical terminology, no percentage/timers — this should feel alive, not frozen, for however long the wait takes. It has no way back,
-/// as the form that made the account is below it. After two minutes, and on the white page after a failure, there is "Log out" instead.
+/// as the form that made the account is below it. After two minutes, and on the white pages after a failure, there is "Log out" instead.
 struct WitlyOnboardingAccountSetupScreen: View {
     private static let remarks = [
         "Getting your chats a comfy little home…",
@@ -30,9 +30,17 @@ struct WitlyOnboardingAccountSetupScreen: View {
         context.viewState.phase == .takingLong
     }
     
+    /// Of the white page, if it shows.
+    private var problemTitle: String? {
+        guard case .failed(let failure) = context.viewState.phase else { return nil }
+        return failure == .accountDeletion ? UntranslatedL10n.screenWitlySetupDeletingTitle : UntranslatedL10n.screenWitlySetupFailedTitle
+    }
+    
     var body: some View {
         Group {
-            if case .failed(let failure) = context.viewState.phase {
+            if case .failed(.accountDeletion) = context.viewState.phase {
+                deleting
+            } else if case .failed(let failure) = context.viewState.phase {
                 failed(failure)
             } else {
                 working
@@ -40,7 +48,7 @@ struct WitlyOnboardingAccountSetupScreen: View {
         }
         .navigationBarBackButtonHidden()
         .interactiveDismissDisabled()
-        .onChange(of: context.viewState.phase.isFailed) {
+        .onChange(of: problemTitle) {
             // Another page in the same place. VoiceOver goes to its title and says that.
             AccessibilityNotification.ScreenChanged().post()
         }
@@ -115,6 +123,19 @@ struct WitlyOnboardingAccountSetupScreen: View {
             .accessibilityIdentifier("witlySetupLogOutButton")
         }
     }
+    
+    private var deleting: some View {
+        WitlyWayInPage(mark: .mascot(.off), title: UntranslatedL10n.screenWitlySetupDeletingTitle,
+                       message: UntranslatedL10n.screenWitlySetupDeletingMessage,
+                       isProblem: true, messageIdentifier: "witlySetupErrorMessage") {
+            EmptyView()
+        } buttons: {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyAccountLogoutTitle) {
+                context.send(viewAction: .logOut)
+            }
+            .accessibilityIdentifier("witlySetupLogOutButton")
+        }
+    }
 }
 
 // MARK: - Previews
@@ -124,6 +145,7 @@ struct WitlyOnboardingAccountSetupScreen_Previews: PreviewProvider, TestablePrev
     static let longViewModel = WitlyOnboardingAccountSetupViewModel.endless(.takingLong)
     static let failedViewModel = WitlyOnboardingAccountSetupViewModel.endless(.failed(.other))
     static let offlineViewModel = WitlyOnboardingAccountSetupViewModel.endless(.failed(.offline))
+    static let deletingViewModel = WitlyOnboardingAccountSetupViewModel.endless(.failed(.accountDeletion))
     
     static var previews: some View {
         WitlyOnboardingAccountSetupScreen(context: viewModel.context)
@@ -134,6 +156,8 @@ struct WitlyOnboardingAccountSetupScreen_Previews: PreviewProvider, TestablePrev
             .previewDisplayName("Failed")
         WitlyOnboardingAccountSetupScreen(context: offlineViewModel.context)
             .previewDisplayName("Failed offline")
+        WitlyOnboardingAccountSetupScreen(context: deletingViewModel.context)
+            .previewDisplayName("Account deletion")
     }
 }
 

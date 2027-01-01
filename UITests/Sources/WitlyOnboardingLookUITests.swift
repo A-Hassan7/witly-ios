@@ -171,9 +171,24 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    func testSettingUpAnAccountThatIsBeingDeleted() {
+        inBothAppearances { appearance in
+            let app = open("settingUp", ["WITLY_SETUP": "deleting"])
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Setting-Up-deleting-\(appearance)")
+            XCTAssertTrue(app.staticTexts["This account is being deleted"].exists)
+            XCTAssertTrue(app.staticTexts["This can take a few minutes. After that, you can create a new one."].exists)
+            XCTAssertTrue(logOut.isHittable)
+            XCTAssertFalse(app.buttons["Try again"].exists)
+            XCTAssertFalse(app.navigationBars.buttons.firstMatch.exists)
+        }
+    }
+    
     /// Run it on an iPhone SE.
     func testSettingUpAtTheLargestTextSize() {
-        for page in ["long", "failed", "offline"] {
+        for page in ["long", "failed", "offline", "deleting"] {
             let app = open("settingUp", ["WITLY_SETUP": page], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
             let logOut = app.buttons["Log out"].firstMatch
             XCTAssertTrue(logOut.waitForExistence(timeout: 20), page)

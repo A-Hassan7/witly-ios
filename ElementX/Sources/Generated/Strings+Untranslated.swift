@@ -2702,12 +2702,20 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPreparingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_title", String(describing: p1))
     }
+    /// This can take a few minutes. After that, you can create a new one.
+    internal static var screenWitlySetupDeletingMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_deleting_message") }
+    /// This account is being deleted
+    internal static var screenWitlySetupDeletingTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_deleting_title") }
     /// Your account is safe. Try again in a moment.
     internal static var screenWitlySetupFailedMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_failed_message") }
     /// Check your internet connection and try again.
     internal static var screenWitlySetupFailedOfflineMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_failed_offline_message") }
     /// Setup didn’t finish
     internal static var screenWitlySetupFailedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_failed_title") }
+    /// You can log in again at any time.
+    internal static var screenWitlySetupLogOutMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_log_out_message") }
+    /// Log out?
+    internal static var screenWitlySetupLogOutTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_log_out_title") }
     /// This is taking longer than usual.
     internal static var screenWitlySetupSlow: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_slow") }
     /// Setting up your Witly…

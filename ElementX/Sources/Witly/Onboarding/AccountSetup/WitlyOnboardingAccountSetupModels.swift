@@ -19,16 +19,8 @@ nonisolated enum WitlyAccountSetupPhase: Equatable {
     case working
     /// Still working, and the user can leave.
     case takingLong
-    /// Another attempt follows by itself, and the page goes on if that works.
+    /// Another attempt follows by itself, and the page goes on if that works. Not for an account that is being deleted.
     case failed(WitlySetupFailure)
-    
-    var isFailed: Bool {
-        if case .failed = self {
-            true
-        } else {
-            false
-        }
-    }
 }
 
 enum WitlyOnboardingAccountSetupViewAction {

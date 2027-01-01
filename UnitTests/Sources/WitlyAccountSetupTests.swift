@@ -32,7 +32,8 @@ struct WitlyAccountSetupTests {
     }
     
     @Test("A failure shows the page for it, with its own text without internet", arguments: [
-        (Failure.server, false, WitlySetupFailure.other), (.noInternet, false, .offline), (.noAnswer, true, .offline), (.noAnswer, false, .other)
+        (Failure.server, false, WitlySetupFailure.other), (.noInternet, false, .offline), (.noAnswer, true, .offline), (.noAnswer, false, .other),
+        (.accountDeletion, false, .accountDeletion), (.accountDeletion, true, .accountDeletion), (.otherRefusal, false, .other)
     ])
     private func failure(_ failure: Failure, isOffline: Bool, expected: WitlySetupFailure) async throws {
         let viewModel = makeViewModel(isOffline: isOffline)
@@ -47,6 +48,28 @@ struct WitlyAccountSetupTests {
         clock.isOver = true
         let unchanged = deferFailure(viewModel.context.observe(\.viewState.phase), timeout: .milliseconds(200)) { $0 == .takingLong }
         try await unchanged.fulfill()
+    }
+    
+    @Test("Nobody asks the server again for an account that is being deleted, so its page stays")
+    func accountDeletion() async {
+        let gate = makeGate(retryInterval: .milliseconds(1))
+        gate.start()
+        server.answer = .failure(Failure.accountDeletion.error)
+        
+        await #expect(throws: AGChatAPIError.self) { _ = try await gate.readySession() }
+        
+        #expect(gate.failurePublisher.value == .accountDeletion)
+        #expect(server.attempts == 1)
+    }
+    
+    @Test("Only a device that this phone never had counts as new")
+    func newDevice() {
+        let store = WitlyCryptoIdentityStore(keychainService: "tests.\(UUID().uuidString)")
+        #expect(store.isNew(deviceID: "DEVICE"))
+        
+        store.save(.init(sessionDirectories: .init(), passphrase: Data()), deviceID: "DEVICE")
+        defer { store.remove(deviceID: "DEVICE") }
+        #expect(!store.isNew(deviceID: "DEVICE"))
     }
     
     @Test("A failure from before the page opened shows at once")
@@ -147,6 +170,7 @@ struct WitlyAccountSetupLogOutTests {
     private let userSessionManager = UserSessionManagerMock(.init())
     private let persistence = FakePersistence()
     private let delegate = FakeDelegate()
+    private let indicators = UserIndicatorControllerMock()
     private let flow: WitlyOnboardingFlowCoordinator
     
     init() {
@@ -160,7 +184,7 @@ struct WitlyAccountSetupLogOutTests {
                                                                 networkMonitor: NetworkMonitorMock(.init()),
                                                                 appSettings: .volatile(),
                                                                 appHooks: AppHooks(),
-                                                                userIndicatorController: UserIndicatorControllerMock()),
+                                                                userIndicatorController: indicators),
                                               witlySession: session)
         flow.delegate = delegate
         flow.start(animated: false)
@@ -180,24 +204,26 @@ struct WitlyAccountSetupLogOutTests {
         #expect(navigationRootCoordinator.alertInfo == nil)
         try await wait { persistence.load() == nil }
         
+        // Without the cancel it would go on with this answer, and end with a session.
         server.answer = .success(())
-        let leftOver = await gate.end()
-        #expect(leftOver == nil)
+        await #expect(throws: CancellationError.self) { _ = try await gate.readySession() }
+        #expect(gate.restoredSession == nil)
         #expect(restores == 0)
         #expect(!userSessionManager.addNewSessionCalled)
         try expectWelcome()
     }
     
-    @Test("Log out on the page after a failure leads to Welcome too")
-    func logOutAfterFailure() async throws {
+    @Test("Log out on the page after a failure leads to Welcome too, also for an account that is being deleted", arguments: [Failure.noInternet, .accountDeletion])
+    private func logOutAfterFailure(_ failure: Failure) async throws {
         let page = try open(makeGate())
         let failed = deferFulfillment(page.context.observe(\.viewState.phase)) { $0.isFailed }
-        server.answer = .failure(URLError(.notConnectedToInternet))
+        server.answer = .failure(failure.error)
         try await failed.fulfill()
         
         page.context.send(viewAction: .logOut)
         
         try expectWelcome()
+        #expect(navigationRootCoordinator.alertInfo == nil)
         try await wait { persistence.load() == nil }
     }
     
@@ -213,13 +239,8 @@ struct WitlyAccountSetupLogOutTests {
         #expect(try stack.stackCoordinators.count == 1)
         #expect(!userSessionManager.logoutUserIDCalled)
         
-        // It looks once more whether it has to warn of something else, and would ask again.
-        for _ in 0..<2 where !userSessionManager.logoutUserIDCalled {
-            let question = navigationRootCoordinator.alertInfo
-            navigationRootCoordinator.alertInfo = nil
-            question?.primaryButton.action?()
-            try await wait { userSessionManager.logoutUserIDCalled || navigationRootCoordinator.alertInfo != nil }
-        }
+        #expect(navigationRootCoordinator.alertInfo?.title != UntranslatedL10n.screenWitlySetupLogOutTitle)
+        try await confirm(navigationRootCoordinator.alertInfo)
         
         try await wait { (try? stack.stackCoordinators.isEmpty) == true }
         try expectWelcome()
@@ -228,10 +249,81 @@ struct WitlyAccountSetupLogOutTests {
         #expect(userSessionManager.logoutUserIDReceivedUserID == gate.restoredSession?.clientProxy.userID)
     }
     
-    @Test("When the setup is done the page goes on by itself, also below the question")
-    func finishBelowTheQuestion() async throws {
+    @Test("If this phone had no chats before, the question is a small one")
+    func logOutWithNewKeys() async throws {
+        let gate = makeGate(isReady: false, isNewDevice: true)
+        let page = try open(gate)
+        server.answer = .success(())
+        try await wait { gate.restoredSession != nil }
+        
+        page.context.send(viewAction: .logOut)
+        
+        let question = try #require(navigationRootCoordinator.alertInfo)
+        #expect(question.title == "Log out?")
+        #expect(question.message == "You can log in again at any time.")
+        #expect(question.primaryButton.title == "Log out")
+        #expect(question.secondaryButton?.title == L10n.actionCancel)
+        #expect(!userSessionManager.logoutUserIDCalled)
+        
+        try await confirm(question)
+        try await wait { (try? stack.stackCoordinators.isEmpty) == true }
+        try expectWelcome()
+        #expect(delegate.logOuts == 1)
+    }
+    
+    @Test("While the session is being opened Log out asks too, and waits for the session to sign it out", arguments: [true, false])
+    func logOutWhileOpening(isNewDevice: Bool) async throws {
+        let opening = FakeServer()
+        let gate = makeGate(isNewDevice: isNewDevice) {
+            // The SDK can't be cancelled either.
+            await Task { _ = try? await opening.provision() }.value
+        }
+        let page = try open(gate)
+        server.answer = .success(())
+        try await wait { opening.attempts == 1 }
+        #expect(gate.restoredSession == nil)
+        
+        page.context.send(viewAction: .logOut)
+        try await wait { navigationRootCoordinator.alertInfo != nil }
+        navigationRootCoordinator.alertInfo?.primaryButton.action?()
+        
+        try await wait { indicators.submitIndicatorDelayCalled }
+        #expect(try stack.stackCoordinators.count == 1)
+        #expect(!userSessionManager.logoutUserIDCalled)
+        
+        opening.answer = .success(())
+        try await wait { (try? stack.stackCoordinators.isEmpty) == true }
+        try expectWelcome()
+        #expect(userSessionManager.addNewSessionCallsCount == 1)
+        #expect(userSessionManager.logoutUserIDReceivedUserID == gate.restoredSession?.clientProxy.userID)
+        #expect(!gate.isReady)
+    }
+    
+    @Test("A log-out that was confirmed goes on when the setup is done just after that", arguments: [true, false])
+    func finishAfterTheAnswer(isNewDevice: Bool) async throws {
         let readiness = FakeServer()
-        let gate = makeWaitingGate { _ = try? await readiness.provision() }
+        let gate = makeWaitingGate(isNewDevice: isNewDevice) { _ = try? await readiness.provision() }
+        let page = try open(gate)
+        server.answer = .success(())
+        try await wait { gate.restoredSession != nil }
+        page.context.send(viewAction: .logOut)
+        try await wait { navigationRootCoordinator.alertInfo != nil }
+        let question = navigationRootCoordinator.alertInfo
+        readiness.answer = .success(())
+        try await wait { (try? stack.stackCoordinators.last is WitlyOnboardingConnectCoordinator) == true }
+        
+        // As if the answer had been on its way.
+        try await confirm(question)
+        
+        try await wait { (try? stack.stackCoordinators.isEmpty) == true }
+        try expectWelcome()
+        #expect(userSessionManager.logoutUserIDCallsCount == 1)
+    }
+    
+    @Test("When the setup is done the page goes on by itself, also below the question", arguments: [true, false])
+    func finishBelowTheQuestion(isNewDevice: Bool) async throws {
+        let readiness = FakeServer()
+        let gate = makeWaitingGate(isNewDevice: isNewDevice) { _ = try? await readiness.provision() }
         let page = try open(gate)
         server.answer = .success(())
         try await wait { gate.restoredSession != nil }
@@ -259,29 +351,43 @@ struct WitlyAccountSetupLogOutTests {
         return try #require(stack.stackCoordinators.last as? WitlyOnboardingAccountSetupCoordinator)
     }
     
+    /// The usual question looks once more whether it has to warn of something else, and would ask again.
+    private func confirm(_ question: AlertInfo<UUID>?) async throws {
+        var question = question
+        for _ in 0..<2 where !userSessionManager.logoutUserIDCalled {
+            navigationRootCoordinator.alertInfo = nil
+            question?.primaryButton.action?()
+            try await wait { userSessionManager.logoutUserIDCalled || navigationRootCoordinator.alertInfo != nil }
+            question = navigationRootCoordinator.alertInfo
+        }
+    }
+    
     private func expectWelcome() throws {
         #expect(try stack.stackCoordinators.isEmpty)
         #expect(try stack.rootCoordinator is WitlyOnboardingIntroCoordinator)
     }
     
     /// - Parameter isReady: otherwise the keys are there, and the session never gets ready.
-    private func makeGate(isReady: Bool = true, onRestore: @escaping () -> Void = { }) -> WitlyOnboardingSessionGate {
-        makeWaitingGate(onRestore: onRestore) {
+    private func makeGate(isReady: Bool = true, isNewDevice: Bool = false, onRestore: @escaping () async -> Void = { }) -> WitlyOnboardingSessionGate {
+        makeWaitingGate(isNewDevice: isNewDevice, onRestore: onRestore) {
             guard !isReady else { return }
             try? await Task.sleep(for: .seconds(3600))
         }
     }
     
-    private func makeWaitingGate(onRestore: @escaping () -> Void = { }, untilReady: @escaping () async -> Void) -> WitlyOnboardingSessionGate {
+    private func makeWaitingGate(isNewDevice: Bool = false, onRestore: (() async -> Void)? = nil,
+                                 untilReady: @escaping () async -> Void) -> WitlyOnboardingSessionGate {
         let session = UserSessionMock(.init())
         let preparer = WitlyMatrixSessionPreparer(restore: { _ in
-            onRestore()
+            await onRestore?()
             return .success(session)
         }, readiness: { _ in
             await untilReady()
             return .success(())
         })
-        return WitlyOnboardingSessionGate(provision: { [server] in try await server.provision() }, preparer: preparer, retryInterval: .seconds(3600))
+        let isNew = { (_: WitlyInstallationMatrixCredentials) in isNewDevice }
+        return WitlyOnboardingSessionGate(provision: { [server] in try await server.provision() }, preparer: preparer,
+                                          retryInterval: .seconds(3600), isNewDevice: isNew)
     }
 }
 
@@ -293,13 +399,15 @@ private func wait(until isRight: () -> Bool) async throws {
 }
 
 private nonisolated enum Failure: CaseIterable {
-    case server, noInternet, noAnswer
+    case server, noInternet, noAnswer, accountDeletion, otherRefusal
     
     var error: Error {
         switch self {
         case .server: WitlyProvisioningError.failed
         case .noInternet: URLError(.notConnectedToInternet)
         case .noAnswer: URLError(.timedOut)
+        case .accountDeletion: AGChatAPIError(status: 403, detail: "Account is pending deletion")
+        case .otherRefusal: AGChatAPIError(status: 403, detail: "A device was signed out. Sign in to Witly again.")
         }
     }
 }
@@ -378,6 +486,16 @@ private final nonisolated class OfflineURLProtocol: URLProtocol {
     }
     
     override func stopLoading() { }
+}
+
+private extension WitlyAccountSetupPhase {
+    var isFailed: Bool {
+        if case .failed = self {
+            true
+        } else {
+            false
+        }
+    }
 }
 
 private extension ProvisionStatusResponse {

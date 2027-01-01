@@ -65,10 +65,16 @@
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
 "screen_witly_preparing_title" = "Getting %1$@ ready…";
 "screen_witly_preparing_message" = "This only takes a moment.";
+/* Somebody signed in again while their account is being deleted. */
+"screen_witly_setup_deleting_message" = "This can take a few minutes. After that, you can create a new one.";
+"screen_witly_setup_deleting_title" = "This account is being deleted";
 /* When the account couldn’t be set up, such as because our server is away. */
 "screen_witly_setup_failed_message" = "Your account is safe. Try again in a moment.";
 "screen_witly_setup_failed_offline_message" = "Check your internet connection and try again.";
 "screen_witly_setup_failed_title" = "Setup didn’t finish";
+/* The question before logging out of a setup that is almost done. */
+"screen_witly_setup_log_out_message" = "You can log in again at any time.";
+"screen_witly_setup_log_out_title" = "Log out?";
 /* After two minutes, in place of the line that changes. */
 "screen_witly_setup_slow" = "This is taking longer than usual.";
 "screen_witly_setup_title" = "Setting up your Witly…";

@@ -45,7 +45,7 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
 }
 
 /// The wait while Witly is being set up, which never ends here. Another page is below it, as in the app. `WITLY_SETUP` shows it after two
-/// minutes (`long`), or after it failed (`failed`, and `offline` without internet).
+/// minutes (`long`), or after it failed (`failed`, and `offline` without internet), or while the account is being deleted (`deleting`).
 final class WitlyMadeUpSettingUpScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingAccountSetupViewModel?
     
@@ -58,6 +58,7 @@ final class WitlyMadeUpSettingUpScreen: WitlyMadeUpScreen {
         case "long": .takingLong
         case "failed": .failed(.other)
         case "offline": .failed(.offline)
+        case "deleting": .failed(.accountDeletion)
         default: .working
         }
         let viewModel = WitlyOnboardingAccountSetupViewModel.endless(phase)

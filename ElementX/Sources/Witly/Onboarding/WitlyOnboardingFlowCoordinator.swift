@@ -135,7 +135,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             if await hasConnectedBridge() {
                 WitlyLog.info("Existing connected bridge found — skipping the platform connect step")
                 skipsConnecting = true
-                if sessionGate?.failurePublisher.value != nil {
+                if let failure = sessionGate?.failurePublisher.value, failure != .accountDeletion { // `finishOnboarding` opens the page for that.
                     showFailureIndicator()
                 }
                 finishOnboarding()
@@ -203,18 +203,31 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     // MARK: - Log out of an unfinished setup
     
-    /// Asks only if this phone already has keys, with the question of every other log-out.
+    /// Asks only if this phone already has keys. If it had no chats before, the small question is enough, and otherwise, or if that isn't
+    /// certain, it is the one of every other log-out.
     private func logOut() {
         guard let gate = sessionGate else { return }
         guard gate.holdsKeys else {
             leaveAccountSetup(gate)
             return
         }
+        guard !gate.hadNoChats else {
+            parameters.navigationRootCoordinator.alertInfo = .witlyLogOut(id: logOutQuestionID,
+                                                                          title: UntranslatedL10n.screenWitlySetupLogOutTitle,
+                                                                          warning: UntranslatedL10n.screenWitlySetupLogOutMessage,
+                                                                          unsent: nil) { [weak self] in
+                self?.leaveAccountSetup(gate)
+            }
+            return
+        }
         
         logoutRun.start { [weak self, logOutQuestionID] in
+            var hasAsked = false
             await WitlyLogoutCheck(clientProxy: gate.restoredSession?.clientProxy, backupTimeout: .seconds(1))
                 .ask(id: logOutQuestionID, show: { [weak self] question in
-                    guard let self, setupCoordinator != nil else { return }
+                    // The setup can be done by now. Then only a log-out that was confirmed goes on, which asks again if it has to warn of more.
+                    guard let self, hasAsked ? sessionGate === gate : setupCoordinator != nil else { return }
+                    hasAsked = true
                     parameters.navigationRootCoordinator.alertInfo = question
                 }, logOut: { [weak self] in
                     self?.leaveAccountSetup(gate)
@@ -222,9 +235,9 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
-    /// Ends on Welcome, also without a connection.
+    /// Ends on Welcome, also without a connection, and also from "Connect your first app", if the setup was done just after the user confirmed.
     private func leaveAccountSetup(_ gate: WitlyOnboardingSessionGate) {
-        guard setupCoordinator != nil else { return }
+        guard sessionGate === gate else { return }
         setupCoordinator = nil
         sessionGate = nil
         
@@ -274,7 +287,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
             try await provisioning.waitForHomeserverReady()
             return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
-        }, preparer: preparer, isOffline: { [networkMonitor = parameters.networkMonitor] in
+        }, preparer: preparer, isNewDevice: { WitlyCryptoIdentityStore().isNew(deviceID: $0.deviceID) }, isOffline: { [networkMonitor = parameters.networkMonitor] in
             networkMonitor.reachabilityPublisher.value == .unreachable
         }, onFailure: { [weak self] in
             guard self?.skipsConnecting == true else { return } // The page "Setting up" says it itself.
@@ -303,6 +316,10 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 delegate?.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
             } catch {
                 WitlyLog.error("Onboarding session not ready: \(error)")
+                if let sessionGate, sessionGate.failurePublisher.value == .accountDeletion {
+                    presentAccountSetup(waitingFor: sessionGate)
+                    return
+                }
                 showFailureIndicator()
             }
         }

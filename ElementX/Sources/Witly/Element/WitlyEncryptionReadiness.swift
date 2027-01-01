@@ -142,10 +142,12 @@ final class WitlyMatrixSessionPreparer {
     }
 }
 
-/// Why an attempt to set up the account ended. Another one always follows by itself.
+/// Why an attempt to set up the account ended. Another one follows by itself, but not for an account that is being deleted.
 nonisolated enum WitlySetupFailure: Equatable {
     /// The iPhone has no internet connection.
     case offline
+    /// The server said that the account is being deleted.
+    case accountDeletion
     case other
 }
 
@@ -161,6 +163,7 @@ final class WitlyOnboardingSessionGate {
     private let provision: Provision
     private let preparer: WitlyMatrixSessionPreparer
     private let retryInterval: Duration
+    private let isNewDevice: (WitlyInstallationMatrixCredentials) -> Bool
     private let isOffline: () -> Bool
     private let onFailure: () -> Void
     private let onReady: OnReady
@@ -176,6 +179,8 @@ final class WitlyOnboardingSessionGate {
     private var task: Task<UserSessionProtocol, Error>?
     private var credentials: WitlyInstallationMatrixCredentials?
     private(set) var isReady = false
+    /// Whether this phone certainly had no chats of the account before this setup.
+    private(set) var hadNoChats = false
     
     var restoredSession: UserSessionProtocol? {
         preparer.restoredSession
@@ -190,15 +195,18 @@ final class WitlyOnboardingSessionGate {
         preparer.restoredSession?.clientProxy.deviceID ?? credentials?.deviceID
     }
     
+    /// - Parameter isNewDevice: whether this phone certainly never had the device. Asked before its session is opened.
     init(provision: @escaping Provision,
          preparer: WitlyMatrixSessionPreparer,
          retryInterval: Duration = .seconds(10),
+         isNewDevice: @escaping (WitlyInstallationMatrixCredentials) -> Bool = { _ in false },
          isOffline: @escaping () -> Bool = { false },
          onFailure: @escaping () -> Void = { },
          onReady: @escaping OnReady = { _, _ in }) {
         self.provision = provision
         self.preparer = preparer
         self.retryInterval = retryInterval
+        self.isNewDevice = isNewDevice
         self.isOffline = isOffline
         self.onFailure = onFailure
         self.onReady = onReady
@@ -244,6 +252,7 @@ final class WitlyOnboardingSessionGate {
                 } else {
                     credentials = try await provision()
                     self.credentials = credentials
+                    hadNoChats = isNewDevice(credentials)
                 }
                 try Task.checkCancellation()
                 if case .success(let session) = await preparer.prepare(credentials: credentials) {
@@ -257,6 +266,12 @@ final class WitlyOnboardingSessionGate {
                 // The server is still at it, so nothing has failed.
                 WitlyLog.warning("Provisioning takes long, asking on")
                 continue
+            } catch let error as AGChatAPIError where error.isAccountBeingDeleted {
+                // Asking on would end in another refusal, once the sign-in is deleted too.
+                WitlyLog.warning("The account is being deleted, so there is nothing to set up")
+                try Task.checkCancellation()
+                failureSubject.send(.accountDeletion)
+                throw error
             } catch {
                 WitlyLog.error("Provisioning failed: \(error)")
                 isConnectionLost = (error as? URLError)?.isWitlyOffline == true
