@@ -11,6 +11,9 @@ rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable a
 ID=$(xcrun simctl create trial-16 com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$rt") || exit 1
 xcrun simctl bootstatus "$ID" -b > "$O/boot.txt" 2>&1 & p=$!; for _ in $(seq 90); do kill -0 $p 2>/dev/null || break; sleep 10; done; kill -0 $p 2>/dev/null && { say "the simulator did not start in 15 minutes"; tail -5 "$O/boot.txt"; exit 1; }
 for _ in $(seq 48); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 6 ] && break; sleep 10; done; say "$rt is up: $(uptime)"
+# Only pictures, without tests.
+case "$NAME" in look-*) xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100; xcrun simctl install "$ID" "$B/Debug-iphonesimulator/ElementX.app" || exit 1
+  LOOK_PART=${NAME#look-} LOOK_WAIT=15 bash looks/look.sh "$ID" "$O/looks"; say "looks done"; find ~/Library/Logs/DiagnosticReports -name '*.ips' -exec cp {} "$O/" \; 2>/dev/null; exit 0;; esac
 set -m # So the tests can be ended with an interrupt.
 only=(); for t in $TESTS; do only+=("-only-testing:UITests/$t"); done; code=0
 [ ${#only[@]} -gt 0 ] || { say "no tests named"; exit 1; }; say "these tests: ${only[*]}"

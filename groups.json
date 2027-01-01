@@ -1,6 +1,10 @@
 [
- {"name": "undo-chat", "tests": "WitlyBlockUITests/testUndoInAChatBetweenTwo WitlyBlockUITests/testASecondTapOnUndoPressesNothingBelowIt WitlyBlockUITests/testTrialUndoPictures"},
- {"name": "undo-inbox", "tests": "WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testTheMutedNoticeStandsAboveTheBar WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain"},
- {"name": "old-undo-chat", "tests": "WitlyBlockUITests/testUndoInAChatBetweenTwo WitlyBlockUITests/testTrialUndoPictures"},
- {"name": "old-undo-inbox", "tests": "WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain"}
+  {
+    "name": "undo",
+    "tests": "WitlyBlockUITests/testUndoInAChatBetweenTwo WitlyBlockUITests/testASecondTapOnUndoPressesNothingBelowIt WitlyBlockUITests/testTrialUndoPictures WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testTheMutedNoticeStandsAboveTheBar WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain"
+  },
+  {
+    "name": "old-undo",
+    "tests": "WitlyBlockUITests/testUndoInAChatBetweenTwo WitlyBlockUITests/testTrialUndoPictures WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain"
+  }
 ]
