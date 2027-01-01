@@ -317,52 +317,6 @@ struct WitlyRequestsTests {
         #expect(viewModel.context.alertInfo?.message == nil)
     }
     
-    @Test
-    func declineAndBlockHasUndoForTheBlock() async throws {
-        let indicators = UserIndicatorControllerMock()
-        let (viewModel, clientProxy) = makeViewModel(isBlockOn: true, indicators)
-        let room = InvitedRoomProxyMock(.init())
-        clientProxy.roomForIdentifierClosure = { _ in .invited(room) }
-        
-        viewModel.context.send(viewAction: .witlyDeclineAndBlock(userID: WitlyMadeUp.nina.id, roomIdentifier: "!invitation-parkrun:example.com"))
-        try await wait { notice(in: indicators) != nil }
-        #expect(notice(in: indicators)?.text == "Blocked only in Witly")
-        #expect(room.rejectInvitationCallsCount == 1)
-        #expect(clientProxy.ignoreUserReceivedInvocations == [WitlyMadeUp.nina.id])
-        
-        // The invitation stays declined.
-        notice(in: indicators)?.onUndo()
-        try await wait { clientProxy.unignoreUserCalled }
-        #expect(clientProxy.unignoreUserReceivedInvocations == [WitlyMadeUp.nina.id])
-        #expect(room.rejectInvitationCallsCount == 1)
-    }
-    
-    @Test
-    func aFailedDeclineBlocksNobody() async throws {
-        let indicators = UserIndicatorControllerMock()
-        let (viewModel, clientProxy) = makeViewModel(isBlockOn: true, indicators)
-        let room = InvitedRoomProxyMock(.init())
-        room.rejectInvitationReturnValue = .failure(.sdkError(URLError(.timedOut)))
-        clientProxy.roomForIdentifierClosure = { _ in .invited(room) }
-        
-        viewModel.context.send(viewAction: .witlyDeclineAndBlock(userID: WitlyMadeUp.nina.id, roomIdentifier: "!invitation-parkrun:example.com"))
-        try await wait { viewModel.context.alertInfo != nil }
-        #expect(!clientProxy.ignoreUserCalled)
-        #expect(notice(in: indicators) == nil)
-    }
-    
-    @Test
-    func withTheSwitchOffDeclineAndBlockOpensThePage() async throws {
-        let (viewModel, clientProxy) = makeViewModel()
-        let opened = deferFulfillment(viewModel.actions) { action in
-            if case .presentDeclineAndBlock(WitlyMadeUp.nina.id, "!invitation-parkrun:example.com") = action { true } else { false }
-        }
-        viewModel.context.send(viewAction: .witlyDeclineAndBlock(userID: WitlyMadeUp.nina.id, roomIdentifier: "!invitation-parkrun:example.com"))
-        try await opened.fulfill()
-        #expect(!clientProxy.roomForIdentifierCalled)
-        #expect(!clientProxy.ignoreUserCalled)
-    }
-    
     // MARK: - Words
     
     @Test
@@ -427,12 +381,8 @@ struct WitlyRequestsTests {
     }
     
     /// With an inbox that doesn't have the invitation in its list.
-    private func makeViewModel(isBlockOn: Bool = false,
-                               _ indicators: UserIndicatorControllerMock = .init()) -> (HomeScreenViewModel, ClientProxyMock) {
+    private func makeViewModel() -> (HomeScreenViewModel, ClientProxyMock) {
         let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.ignoredUsersPublisher = .init([])
-        var blocking = WitlyBlocking(clientProxy: clientProxy)
-        blocking.isOn = isBlockOn
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(WitlyMadeUp.chats.map(\.summary))
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         let viewModel = HomeScreenViewModel(userSession: userSession,
@@ -440,13 +390,8 @@ struct WitlyRequestsTests {
                                             selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                             analyticsService: AnalyticsServiceMock(.init()),
                                             bugReportService: BugReportServiceMock(.init()),
-                                            userIndicatorController: indicators,
-                                            witlyBlocking: blocking)
+                                            userIndicatorController: UserIndicatorControllerMock())
         return (viewModel, clientProxy)
-    }
-    
-    private func notice(in indicators: UserIndicatorControllerMock) -> WitlyUndoIndicator? {
-        indicators.submitIndicatorDelayReceivedInvocations.compactMap(\.indicator.witlyUndo).last
     }
     
     /// Stands in for the homeserver and the bridge, with short delays.

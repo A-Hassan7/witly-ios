@@ -79,19 +79,6 @@ final class WitlyBlockUITests: XCTestCase {
         wait(for: block, toSay: "This won’t change anything in WhatsApp.")
     }
     
-    /// "Decline and block in Witly" in the question about an invitation.
-    func testAnInvitation() {
-        let app = launch("requests_join")
-        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 20))
-        button.tap()
-        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Blocked only in Witly"].firstMatch.exists)
-        attach(app, "invitation")
-        undo(in: app).tap()
-        XCTAssertTrue(undo(in: app).waitForNonExistence(timeout: 2))
-    }
-    
     func testBlockedPeople() {
         let app = launch("blockedInApps")
         for (name, place) in [("Nadia", "Also on WhatsApp"), ("Omar", "Only in Witly"), ("Theo", "Blocked in WhatsApp"),

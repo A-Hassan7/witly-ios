@@ -13,9 +13,6 @@ class WitlyMadeUpRequestsScreen: WitlyMadeUpScreen {
         "requests"
     }
     
-    /// Of the running app, so that what is shown above the page is there too.
-    private var userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock()
-    
     var waiting: [RoomSummary] {
         WitlyMadeUp.waiting
     }
@@ -29,12 +26,7 @@ class WitlyMadeUpRequestsScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpRequestsView(waiting: waiting, question: question, isAnswered: isAnswered, userIndicatorController: userIndicatorController))
-    }
-    
-    override func start(in context: Context) -> CoordinatorProtocol? {
-        userIndicatorController = context.userIndicatorController
-        return super.start(in: context)
+        AnyView(WitlyMadeUpRequestsView(waiting: waiting, question: question, isAnswered: isAnswered))
     }
 }
 
@@ -123,22 +115,18 @@ private struct WitlyMadeUpRequestsView: View {
     private let requests: WitlyRequests
     private let question: WitlyRequestsScreen.Question?
     
-    init(waiting: [RoomSummary], question: WitlyRequestsScreen.Question? = nil, isAnswered: Bool = true,
-         userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock()) {
+    init(waiting: [RoomSummary], question: WitlyRequestsScreen.Question? = nil, isAnswered: Bool = true) {
         let summaries = waiting + WitlyMadeUp.chats.map(\.summary)
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
-        clientProxy.roomForIdentifierClosure = { id in
-            waiting.contains { $0.id == id } ? .invited(InvitedRoomProxyMock(.init(id: id))) : nil
-        }
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         _viewModel = .init(initialValue: HomeScreenViewModel(userSession: userSession,
                                                              availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                              selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                                              analyticsService: AnalyticsServiceMock(.init()),
                                                              bugReportService: BugReportServiceMock(.init()),
-                                                             userIndicatorController: userIndicatorController))
+                                                             userIndicatorController: UserIndicatorControllerMock()))
         requests = WitlyMadeUp.requests(in: summaries, isAnswered: isAnswered)
         self.question = question
     }

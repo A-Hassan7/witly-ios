@@ -159,6 +159,8 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     /// WITLY SEAM (requests)
     private func showWitlyRequests() {
         guard !witlyRequests.isPageOpen else { return }
-        actionsSubject.send(.presentWitlyRequests(WitlyRequestsCoordinator(requests: witlyRequests, context: viewModel.context)))
+        actionsSubject.send(.presentWitlyRequests(WitlyRequestsCoordinator(requests: witlyRequests, context: viewModel.context) { [weak self] userID, roomID in
+            self?.actionsSubject.send(.presentDeclineAndBlock(userID: userID, roomID: roomID))
+        }))
     }
 }

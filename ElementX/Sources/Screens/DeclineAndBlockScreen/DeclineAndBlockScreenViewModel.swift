@@ -16,7 +16,6 @@ class DeclineAndBlockScreenViewModel: DeclineAndBlockScreenViewModelType, Declin
     let roomID: String
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
-    private let witlyBlocking: WitlyBlocking // WITLY SEAM (real block)
     
     private let actionsSubject: PassthroughSubject<DeclineAndBlockScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<DeclineAndBlockScreenViewModelAction, Never> {
@@ -26,13 +25,11 @@ class DeclineAndBlockScreenViewModel: DeclineAndBlockScreenViewModelType, Declin
     init(userID: String,
          roomID: String,
          clientProxy: ClientProxyProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol,
-         witlyBlocking: WitlyBlocking? = nil) {
+         userIndicatorController: UserIndicatorControllerProtocol) {
         self.userID = userID
         self.roomID = roomID
         self.clientProxy = clientProxy
         self.userIndicatorController = userIndicatorController
-        self.witlyBlocking = witlyBlocking ?? .init(clientProxy: clientProxy) // WITLY SEAM (real block)
         super.init(initialViewState: DeclineAndBlockScreenViewState())
     }
     
@@ -65,20 +62,13 @@ class DeclineAndBlockScreenViewModel: DeclineAndBlockScreenViewModelType, Declin
                 shouldShowFailure = await clientProxy.reportRoomForIdentifier(roomID, reason: state.bindings.reportReason).isFailure
             }
             
-            var witlyChange: WitlyBlocking.Change? // WITLY SEAM (real block)
             if state.bindings.shouldBlockUser {
-                let result = await witlyBlocking.block(userID, in: nil)
-                shouldShowFailure = result.isFailure
-                if case .success(.blocked(let change)) = result {
-                    witlyChange = change
-                }
+                shouldShowFailure = await clientProxy.ignoreUser(userID).isFailure
             }
             
             hideLoadingIndicator()
             if shouldShowFailure {
                 showError()
-            } else if let witlyChange { // WITLY SEAM (real block)
-                witlyBlocking.showNotice(witlyChange, bottomPadding: 84, in: userIndicatorController)
             } else {
                 showSuccess()
             }
