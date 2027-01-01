@@ -7,6 +7,7 @@
 
 import Dynamic
 @testable import ElementX
+import Foundation
 import MatrixRustSDK
 import MatrixRustSDKMocks
 import Testing
@@ -45,7 +46,7 @@ nonisolated struct NotificationContentBuilderTests {
         #expect(notificationContent.attachments == [])
     }
     
-    @Test("A mention in a DM is called out with the sender's name")
+    @Test("A mention in a DM looks like any other message")
     mutating func dmMessageNotificationWithMention() async {
         await setupBuilder()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!test:matrix.org",
@@ -65,7 +66,7 @@ nonisolated struct NotificationContentBuilderTests {
         let communicationContext = Dynamic(notificationContent, memberName: "communicationContext")
         // Checking if nil without using asObject always fails
         #expect(communicationContext.displayName.asObject == nil)
-        #expect(communicationContext.sender.displayName == L10n.notificationSenderMentionReply("Alice"))
+        #expect(communicationContext.sender.displayName == "Alice")
         #expect(notificationContent.body == "Hello world!")
         #expect(notificationContent.categoryIdentifier == NotificationConstants.Category.message)
         #expect(notificationContent.threadRootEventID == nil)
@@ -75,7 +76,7 @@ nonisolated struct NotificationContentBuilderTests {
         #expect(notificationContent.attachments == [])
     }
     
-    @Test("A threaded message in a DM is grouped by its thread")
+    @Test("A threaded message in a DM is in the stack of its chat")
     mutating func dmMessageNotificationWithThread() async {
         await setupBuilder()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!test:matrix.org",
@@ -94,18 +95,18 @@ nonisolated struct NotificationContentBuilderTests {
                                                  mediaProvider: mediaProvider)
         
         let communicationContext = Dynamic(notificationContent, memberName: "communicationContext")
-        #expect(communicationContext.displayName == L10n.commonThread)
+        #expect(communicationContext.displayName.asObject == nil)
         #expect(communicationContext.sender.displayName == "Alice")
         #expect(notificationContent.body == "Hello world!")
         #expect(notificationContent.categoryIdentifier == NotificationConstants.Category.message)
         #expect(notificationContent.threadRootEventID != nil)
         #expect(notificationContent.sound != nil)
         // Remember we remove the @ due to an iOS bug
-        #expect(notificationContent.threadIdentifier == "bob:matrix.org!test:matrix.orgthread")
+        #expect(notificationContent.threadIdentifier == "bob:matrix.org!test:matrix.org")
         #expect(notificationContent.attachments == [])
     }
     
-    @Test("A threaded mention in a DM is grouped by its thread and called out with the sender's name")
+    @Test("A threaded mention in a DM is in the stack of its chat")
     mutating func dmMessageNotificationWithThreadAndMention() async {
         await setupBuilder()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!test:matrix.org",
@@ -124,18 +125,18 @@ nonisolated struct NotificationContentBuilderTests {
                                                  mediaProvider: mediaProvider)
         
         let communicationContext = Dynamic(notificationContent, memberName: "communicationContext")
-        #expect(communicationContext.displayName == L10n.commonThread)
-        #expect(communicationContext.sender.displayName == L10n.notificationSenderMentionReply("Alice"))
+        #expect(communicationContext.displayName.asObject == nil)
+        #expect(communicationContext.sender.displayName == "Alice")
         #expect(notificationContent.body == "Hello world!")
         #expect(notificationContent.categoryIdentifier == NotificationConstants.Category.message)
         #expect(notificationContent.threadRootEventID != nil)
         #expect(notificationContent.sound != nil)
         // Remember we remove the @ due to an iOS bug
-        #expect(notificationContent.threadIdentifier == "bob:matrix.org!test:matrix.orgthread")
+        #expect(notificationContent.threadIdentifier == "bob:matrix.org!test:matrix.org")
         #expect(notificationContent.attachments == [])
     }
     
-    @Test("A message in a room shows the room's name and is silent when not noisy")
+    @Test("A message in a room has the room as its title and the sender in its text, and is silent when not noisy")
     mutating func roomMessageNotification() async {
         await setupBuilder()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
@@ -152,9 +153,9 @@ nonisolated struct NotificationContentBuilderTests {
                                                  mediaProvider: mediaProvider)
         let communicationContext = Dynamic(notificationContent, memberName: "communicationContext")
         
-        #expect(communicationContext.displayName == "General")
-        #expect(communicationContext.sender.displayName == "Alice")
-        #expect(notificationContent.body == "Hello world!")
+        #expect(communicationContext.displayName.asObject == nil)
+        #expect(communicationContext.sender.displayName == "General")
+        #expect(notificationContent.body == "Alice: Hello world!")
         #expect(notificationContent.categoryIdentifier == NotificationConstants.Category.message)
         #expect(notificationContent.threadRootEventID == nil)
         #expect(notificationContent.sound == nil)
@@ -163,7 +164,7 @@ nonisolated struct NotificationContentBuilderTests {
         #expect(notificationContent.attachments == [])
     }
     
-    @Test("A mention in a room is called out with the sender's name")
+    @Test("A mention in a room looks like any other message")
     mutating func roomMessageNotificationWithMention() async {
         await setupBuilder()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
@@ -181,9 +182,9 @@ nonisolated struct NotificationContentBuilderTests {
                                                  mediaProvider: mediaProvider)
         
         let communicationContext = Dynamic(notificationContent, memberName: "communicationContext")
-        #expect(communicationContext.displayName == "General")
-        #expect(communicationContext.sender.displayName == L10n.notificationSenderMentionReply("Alice"))
-        #expect(notificationContent.body == "Hello world!")
+        #expect(communicationContext.displayName.asObject == nil)
+        #expect(communicationContext.sender.displayName == "General")
+        #expect(notificationContent.body == "Alice: Hello world!")
         #expect(notificationContent.categoryIdentifier == NotificationConstants.Category.message)
         #expect(notificationContent.threadRootEventID == nil)
         #expect(notificationContent.sound != nil)
@@ -191,7 +192,7 @@ nonisolated struct NotificationContentBuilderTests {
         #expect(notificationContent.attachments == [])
     }
     
-    @Test("A threaded message in a room is grouped by its thread and names the room")
+    @Test("A threaded message in a room is in the stack of its chat")
     mutating func roomMessageNotificationWithThread() async {
         await setupBuilder()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
@@ -209,13 +210,13 @@ nonisolated struct NotificationContentBuilderTests {
                                                  mediaProvider: mediaProvider)
         
         let communicationContext = Dynamic(notificationContent, memberName: "communicationContext")
-        #expect(communicationContext.displayName == L10n.notificationThreadInRoom("General"))
-        #expect(communicationContext.sender.displayName == "Alice")
-        #expect(notificationContent.body == "Hello world!")
+        #expect(communicationContext.displayName.asObject == nil)
+        #expect(communicationContext.sender.displayName == "General")
+        #expect(notificationContent.body == "Alice: Hello world!")
         #expect(notificationContent.categoryIdentifier == NotificationConstants.Category.message)
         #expect(notificationContent.threadRootEventID != nil)
         #expect(notificationContent.sound == nil)
-        #expect(notificationContent.threadIdentifier == "bob:matrix.org!testroom:matrix.orgthread123")
+        #expect(notificationContent.threadIdentifier == "bob:matrix.org!testroom:matrix.org")
         #expect(notificationContent.attachments == [])
     }
     
@@ -224,7 +225,7 @@ nonisolated struct NotificationContentBuilderTests {
         await setupBuilder()
         let event = TimelineEventSDKMock()
         event.eventIdReturnValue = UUID().uuidString
-        event.timestampReturnValue = 0
+        event.timestampReturnValue = Timestamp(Date.now.timeIntervalSince1970 * 1000)
         event.contentReturnValue = .state(content: .beaconInfo)
         
         let notificationItem = NotificationItemProxyMock(.init(event: .timeline(event: event),
@@ -248,12 +249,12 @@ nonisolated struct NotificationContentBuilderTests {
         #expect(notificationContent.sound != nil)
     }
     
-    @Test("Other state events fall back to the generic notification body")
+    @Test("Other state events only say that there is a new message")
     mutating func otherStateEventNotification() async {
         await setupBuilder()
         let event = TimelineEventSDKMock()
         event.eventIdReturnValue = UUID().uuidString
-        event.timestampReturnValue = 0
+        event.timestampReturnValue = Timestamp(Date.now.timeIntervalSince1970 * 1000)
         event.contentReturnValue = .state(content: .roomName)
         
         let notificationItem = NotificationItemProxyMock(.init(event: .timeline(event: event),
@@ -270,10 +271,10 @@ nonisolated struct NotificationContentBuilderTests {
                                                  notificationItem: notificationItem,
                                                  mediaProvider: mediaProvider)
         
-        #expect(notificationContent.body == L10n.notification)
+        #expect(notificationContent.body == "New message")
     }
     
-    @Test("A threaded mention in a room is grouped by its thread and called out with the sender's name")
+    @Test("A threaded mention in a room is in the stack of its chat")
     mutating func roomMessageNotificationWithThreadAndMention() async {
         await setupBuilder()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
@@ -290,13 +291,13 @@ nonisolated struct NotificationContentBuilderTests {
                                                  notificationItem: notificationItem,
                                                  mediaProvider: mediaProvider)
         let communicationContext = Dynamic(notificationContent, memberName: "communicationContext")
-        #expect(communicationContext.displayName == L10n.notificationThreadInRoom("General"))
-        #expect(communicationContext.sender.displayName == L10n.notificationSenderMentionReply("Alice"))
-        #expect(notificationContent.body == "Hello world!")
+        #expect(communicationContext.displayName.asObject == nil)
+        #expect(communicationContext.sender.displayName == "General")
+        #expect(notificationContent.body == "Alice: Hello world!")
         #expect(notificationContent.categoryIdentifier == NotificationConstants.Category.message)
         #expect(notificationContent.threadRootEventID != nil)
         #expect(notificationContent.sound != nil)
-        #expect(notificationContent.threadIdentifier == "bob:matrix.org!testroom:matrix.orgthread123")
+        #expect(notificationContent.threadIdentifier == "bob:matrix.org!testroom:matrix.org")
         #expect(notificationContent.attachments == [])
     }
     
@@ -313,7 +314,7 @@ nonisolated struct NotificationContentBuilderTests {
                                                  notificationItem: notificationItem,
                                                  mediaProvider: mediaProvider)
         
-        #expect(notificationContent.body == "(@bob:matrix.org)\nHello world!")
+        #expect(notificationContent.body == "(@bob:matrix.org)\nAlice: Hello world!")
     }
     
     @Test("An invite to a room that other accounts have joined doesn't show the receiver's ID")

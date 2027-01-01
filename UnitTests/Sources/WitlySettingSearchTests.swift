@@ -64,7 +64,6 @@ struct WitlySettingSearchTests {
         (56, "Notify me for", .notifications),
         (57, "Group chats", .allChats),
         (58, "Direct chats", .allChats),
-        (59, "Invitations", .notifications),
         (60, "Mentions of @room", .notifications),
         (61, "Sound", .sound),
         (62, "Custom sound...", .sound),
@@ -121,8 +120,9 @@ struct WitlySettingSearchTests {
         (113, "Send", .report)
     ]
     
-    /// 1 closed the settings, 8 and 15 were headings, and 14, Element's "Link new device", is hidden.
-    private static let rowsWithoutSetting: Set = [1, 8, 14, 15]
+    /// 1 closed the settings, 8 and 15 were headings, and 14, Element's "Link new device", is hidden. 59 was the switch for invitations,
+    /// which never notify.
+    private static let rowsWithoutSetting: Set = [1, 8, 14, 15, 59]
     
     @Test
     func everyOldRowIsFound() {
@@ -189,6 +189,7 @@ struct WitlySettingSearchTests {
     func everyWordHasToMatch() {
         #expect(WitlySetting.matching("dark slack").isEmpty)
         #expect(WitlySetting.matching("mute zebra").isEmpty)
+        #expect(WitlySetting.matching("Invitations").isEmpty, "There is no setting for them")
         #expect(WitlySetting.matching("").isEmpty)
         #expect(WitlySetting.matching(" … ").isEmpty)
     }

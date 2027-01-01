@@ -55,6 +55,7 @@ struct NotificationSettingsScreenViewStateBindings {
     var callsEnabled = false
     var invitationsEnabled = false
     var showAllRoomListActivity = true
+    var witlyShowsMessageText = true // WITLY SEAM (alerts)
     var alertInfo: AlertInfo<NotificationSettingsScreenErrorType>?
     var shouldShowAlertSounds = false
     var shouldShowCustomAlertTonePicker = false
@@ -109,6 +110,7 @@ enum NotificationSettingsScreenViewAction {
     case callsChanged
     case invitationsChanged
     case showAllRoomListActivityChanged
+    case witlyShowsMessageTextChanged // WITLY SEAM (alerts)
     case close
     case fixConfigurationMismatchTapped
     case selectAlertTone(NotificationTone)

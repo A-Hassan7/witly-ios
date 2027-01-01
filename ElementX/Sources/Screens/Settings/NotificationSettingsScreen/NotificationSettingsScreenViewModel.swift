@@ -39,7 +39,8 @@ class NotificationSettingsScreenViewModel: NotificationSettingsScreenViewModelTy
         self.notificationToneManager = notificationToneManager
         
         let bindings = NotificationSettingsScreenViewStateBindings(enableNotifications: userSettings.account.enableNotifications,
-                                                                   showAllRoomListActivity: userSettings.account.showAllRoomListActivity)
+                                                                   showAllRoomListActivity: userSettings.account.showAllRoomListActivity,
+                                                                   witlyShowsMessageText: userSettings.account.witlyShowsMessageText) // WITLY SEAM (alerts)
         super.init(initialViewState: NotificationSettingsScreenViewState(bindings: bindings,
                                                                          isModallyPresented: isModallyPresented,
                                                                          selectedAlertTone: userSettings.account.selectedNotificationTone ?? userSettings.account.defaultNotificationTone.publisher.value,
@@ -105,6 +106,8 @@ class NotificationSettingsScreenViewModel: NotificationSettingsScreenViewModelTy
             Task { await enableInvitations(state.bindings.invitationsEnabled) }
         case .showAllRoomListActivityChanged:
             userSettings.account.showAllRoomListActivity = state.bindings.showAllRoomListActivity
+        case .witlyShowsMessageTextChanged: // WITLY SEAM (alerts)
+            userSettings.account.witlyShowsMessageText = state.bindings.witlyShowsMessageText
         case .close:
             actionsSubject.send(.close)
         case .fixConfigurationMismatchTapped:

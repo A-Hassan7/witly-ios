@@ -325,6 +325,22 @@ final class NotificationManagerTests {
         #expect(notificationCenter.removeDeliveredNotificationsWithIdentifiersReceivedIdentifiers == ["alice room", "legacy room"])
     }
     
+    @Test("Only the notifications of an account's deleted messages are removed")
+    func removeDeletedMessages() async throws {
+        notificationCenter.deliveredNotificationsReturnValue = try [notification("deleted", roomID: "!room:example.com", receiverID: "@alice:example.com", eventID: "$1"),
+                                                                    notification("there", roomID: "!room:example.com", receiverID: "@alice:example.com", eventID: "$2"),
+                                                                    notification("bob", roomID: "!room:example.com", receiverID: "@bob:example.com", eventID: "$1")]
+        let alice = makeService("@alice:example.com")
+        notificationManager.add(alice.service)
+        
+        await waitForConfirmation("The notification should be removed", timeout: .seconds(10)) { confirm in
+            notificationCenter.removeDeliveredNotificationsWithIdentifiersClosure = { _ in confirm() }
+            alice.actions.send(.witlyRemoveDeleted { alerts in alerts.filter { $0.eventID == "$1" } })
+        }
+        
+        #expect(notificationCenter.removeDeliveredNotificationsWithIdentifiersReceivedIdentifiers == ["deleted"])
+    }
+    
     // MARK: - System
     
     @Test("Showing a local notification adds its request")
@@ -413,9 +429,10 @@ final class NotificationManagerTests {
         return (service, actions)
     }
     
-    private func notification(_ identifier: String, roomID: String, receiverID: String?) throws -> UNNotification {
+    private func notification(_ identifier: String, roomID: String, receiverID: String?, eventID: String? = nil) throws -> UNNotification {
         var userInfo: [AnyHashable: Any] = [NotificationConstants.UserInfoKey.roomIdentifier: roomID]
         userInfo[NotificationConstants.UserInfoKey.receiverIdentifier] = receiverID
+        userInfo[NotificationConstants.UserInfoKey.eventIdentifier] = eventID
         return try UNNotification.with(userInfo: userInfo, identifier: identifier)
     }
 }

@@ -411,6 +411,11 @@ class ClientProxy: ClientProxyProtocol {
         return await WitlyBridgeNotes(timeLimit: timeLimit).notes(of: roomIDs, session: session)
     }
     
+    /// WITLY SEAM (alerts)
+    var witlyAlertServer: WitlyAlertServer? {
+        (try? client.session()).map(WitlyAlertServer.init(session:))
+    }
+    
     /// WITLY SEAM (real block)
     func witlyBlockedSince(in roomID: String) async -> Date? {
         guard let session = try? client.session() else { return nil }

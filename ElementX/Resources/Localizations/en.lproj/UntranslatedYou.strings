@@ -257,6 +257,8 @@
 "screen_witly_settings_recovery_not_confirmed" = "Not confirmed";
 /* The recovery works, but this phone has no code for it, or an old one. */
 "screen_witly_settings_recovery_not_here" = "Not on this phone";
+"screen_witly_settings_alerts_text" = "Show message text";
+"screen_witly_settings_alerts_text_note" = "When it’s off, alerts only say who wrote.";
 "screen_witly_settings_alerts_off_iphone" = "All Witly alerts are muted on this iPhone.";
 "screen_witly_settings_alerts_off_ipad" = "All Witly alerts are muted on this iPad.";
 "screen_witly_settings_alerts_blocked_iphone" = "Your iPhone is blocking Witly alerts.";

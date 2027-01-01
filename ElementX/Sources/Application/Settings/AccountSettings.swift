@@ -53,6 +53,10 @@ final nonisolated class AccountSettings: @unchecked Sendable {
     @UserPreference(defaultValue: true)
     var enableNotifications: Bool
     
+    /// WITLY SEAM (alerts): whether a notification says what somebody wrote. Only for this device.
+    @UserPreference(defaultValue: true)
+    var witlyShowsMessageText: Bool
+    
     /// The sound played when delivering noisy notifications. If nil, use ``defaultNotificationTone``.
     @UserPreference
     var selectedNotificationTone: NotificationTone?

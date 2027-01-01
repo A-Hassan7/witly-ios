@@ -672,6 +672,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyNoticeHuddleEnded: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_huddle_ended") }
     /// Join it in Slack.
     internal static var screenWitlyNoticeHuddleNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_huddle_note") }
+    /// Instagram call
+    internal static var screenWitlyNoticeInstagramCall: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_instagram_call") }
     /// %1$@ kept a message
     internal static func screenWitlyNoticeKept(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_kept", String(describing: p1))
@@ -3326,6 +3328,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsAlertsOwnRule: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_own_rule") }
     /// Tell me about
     internal static var screenWitlySettingsAlertsTellMe: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_tell_me") }
+    /// Show message text
+    internal static var screenWitlySettingsAlertsText: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_text") }
+    /// When it’s off, alerts only say who wrote.
+    internal static var screenWitlySettingsAlertsTextNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_text_note") }
     /// All chats
     internal static var screenWitlySettingsAllChats: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_all_chats") }
     /// Setup needed

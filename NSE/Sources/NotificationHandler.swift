@@ -12,10 +12,11 @@ import Synchronization
 import UserNotifications
 
 nonisolated class NotificationHandler {
-    private let userSession: NSEUserSession
+    private let userSession: NSEUserSessionProtocol
     private let contentHandler: (UNNotificationContent) -> Void
     private var notificationContent: UNMutableNotificationContent
     private let tag: String
+    private let witlyCenter: WitlyAlertCenter // WITLY SEAM (alerts)
     
     private let notificationContentBuilder: NotificationContentBuilder
     
@@ -26,15 +27,19 @@ nonisolated class NotificationHandler {
         userSession.userSettings
     }
     
-    init(userSession: NSEUserSession,
+    init(userSession: NSEUserSessionProtocol,
          contentHandler: @escaping (UNNotificationContent) -> Void,
          notificationContent: UNMutableNotificationContent,
          isRoomJoinedByOtherAccounts: Bool,
+         witlyCenter: WitlyAlertCenter = .init(),
          tag: String) {
         self.userSession = userSession
         self.contentHandler = contentHandler
         self.notificationContent = notificationContent
         self.tag = tag
+        self.witlyCenter = witlyCenter
+        // WITLY SEAM (alerts): what shows if the time runs out.
+        notificationContent.witlyShowUnreadable(sound: userSession.userSettings.account.notificationSound)
         
         let eventStringBuilder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(),
                                                                                                                 permalinkBuilder: PermalinkBuilder(userSettings: userSession.userSettings),
@@ -56,8 +61,25 @@ nonisolated class NotificationHandler {
             return
         }
         
+        // WITLY SEAM (alerts)
+        let witlyServer = userSession.witlyServer
+        let witlyCleaner = witlyServer.map { WitlyAlertCleaner(receiverID: userSession.userID, server: $0, center: witlyCenter) }
+        async let witlyOuterEvent = witlyServer?.event(eventID, in: roomID)
+        async let witlyRemovedCount = witlyCleaner?.clean()
+        let chat = await WitlyRoomAlertItem.unreadable(roomID: roomID, receiverID: userSession.userID, room: userSession.roomForIdentifier(roomID))
+        notificationContent.title = WitlyAlert(of: chat, text: nil, showsText: false).title
+        
         guard let notificationItemProxy = await userSession.notificationItemProxy(roomID: roomID, eventID: eventID) else {
             MXLog.error("\(tag) Failed retrieving notification item")
+            await witlyUncount(witlyRemovedCount)
+            discardNotification()
+            return
+        }
+        
+        let outerEvent = await witlyOuterEvent
+        await witlyUncount(witlyRemovedCount)
+        guard outerEvent?.rings ?? true else {
+            MXLog.info("\(tag) The event is marked as silent, an edit or deleted, discarding.")
             discardNotification()
             return
         }
@@ -71,9 +93,13 @@ nonisolated class NotificationHandler {
                 return
             }
             
-            await notificationContentBuilder.process(notificationContent: &notificationContent,
+            // WITLY SEAM (alerts): a copy of the reference, as `handleTimeExpiration` may read the property meanwhile.
+            var content = notificationContent
+            await notificationContentBuilder.process(notificationContent: &content,
                                                      notificationItem: notificationItemProxy,
-                                                     mediaProvider: userSession.mediaProvider)
+                                                     mediaProvider: userSession.mediaProvider,
+                                                     witlySentAt: outerEvent?.sentAt)
+            notificationContent = content
             
             deliverNotification()
         }
@@ -87,6 +113,12 @@ nonisolated class NotificationHandler {
     }
     
     // MARK: - Private
+    
+    /// WITLY SEAM (alerts): for the notifications that went away.
+    private func witlyUncount(_ count: Int?) {
+        guard let count, count > 0 else { return }
+        userSettings.app.lastKnownBadgeCount = max(0, userSettings.app.lastKnownBadgeCount - count)
+    }
     
     private func deliverNotification() {
         notificationContent.badge = NSNumber(value: incrementBadgeCount())
@@ -119,8 +151,15 @@ nonisolated class NotificationHandler {
     
     private func preprocessNotification(_ itemProxy: NotificationItemProxyProtocol) async -> NotificationProcessingResult {
         guard case let .timeline(event) = itemProxy.event else {
+            // WITLY SEAM (alerts): only bridges invite anybody, and the message itself alerts.
+            if case .invite = itemProxy.event {
+                return .unsupportedShouldDiscard
+            }
             return .shouldDisplay
         }
+        
+        // WITLY SEAM (alerts): what the user sent from another device.
+        guard itemProxy.senderID != itemProxy.receiverID else { return .unsupportedShouldDiscard }
         
         switch try? event.content() {
         case .messageLike(let messageContent):
@@ -130,12 +169,8 @@ nonisolated class NotificationHandler {
                  .sticker:
                 return .shouldDisplay
             case .roomMessage(let messageType, _):
-                switch messageType {
-                case .emote, .image, .audio, .video, .file, .notice, .text, .location, .gallery:
-                    return .shouldDisplay
-                case .other:
-                    return .unsupportedShouldDiscard
-                }
+                // WITLY SEAM (alerts): not the small lines that a bridge writes.
+                return WitlyAlert.counts(messageType, from: itemProxy.senderID, ownUserID: itemProxy.receiverID) ? .shouldDisplay : .unsupportedShouldDiscard
             case .roomRedaction(let redactedEventID, _):
                 guard let redactedEventID else {
                     MXLog.error("Unable to handle redact notification due to missing event ID")
