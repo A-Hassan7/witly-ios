@@ -163,7 +163,7 @@ final class WitlyFinger {
     }
     
     /// The app can hear of it late, while it is busy drawing.
-    fileprivate static func start(of touch: UITouch) -> ContinuousClock.Instant {
+    static func start(of touch: UITouch) -> ContinuousClock.Instant {
         let delay = max(0, ProcessInfo.processInfo.systemUptime - touch.timestamp)
         return ContinuousClock.now - .seconds(delay)
     }
