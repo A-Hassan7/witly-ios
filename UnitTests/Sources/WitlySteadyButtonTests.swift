@@ -305,6 +305,15 @@ struct WitlySteadyButtonTests {
         #expect(try abs(alpha(of: pressed) - (isResting ? 1 : 0.5)) < 0.05)
     }
     
+    @Test("Good and Not funny are fainter while the page can't be used, such as while it sends")
+    func ratingWhileBusy() throws {
+        let creation = WitlyCreation(id: "made-up", kind: .image, status: .done, createdAt: .now)
+        let rating = WitlyCreationRatingView(creation: creation, store: .init(service: WitlyPreviewCreationService())).frame(width: 320, height: 50)
+        let usual = try alpha(of: rating)
+        #expect(usual > 0.2)
+        #expect(try alpha(of: rating.disabled(true)) < usual * 0.7)
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")
@@ -318,14 +327,16 @@ struct WitlySteadyButtonTests {
     
     // MARK: - Helpers
     
-    /// In the middle of the view.
+    /// Of all of the view, on average.
     private func alpha(of view: some View) throws -> Double {
         let image = try #require(ImageRenderer(content: view).cgImage)
-        var pixel = [UInt8](repeating: 0, count: 4)
-        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(image, in: .init(x: 0, y: 0, width: 1, height: 1))
-        return Double(pixel[3]) / 255
+        let (width, height) = (image.width, image.height)
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: .init(x: 0, y: 0, width: width, height: height))
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let sum = (0..<width * height).reduce(0) { $0 + Int(bytes[$1 * 4 + 3]) }
+        return Double(sum) / Double(width * height * 255)
     }
     
     private func width(_ title: String) -> CGFloat {
