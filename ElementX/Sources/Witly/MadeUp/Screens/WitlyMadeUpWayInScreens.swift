@@ -20,7 +20,7 @@ final class WitlyMadeUpWelcomeScreen: WitlyMadeUpScreen {
 /// The ways to sign in. Nothing is sent before a form is filled in, or Google or Apple is chosen. `WITLY_SIGN_IN` opens
 /// another page of it: `back` for somebody who has an account, `email`, `phone`, `code`, `confirm` after an account was made, or `apple` where
 /// that isn't available. Every email has an account, and no password is right. With `WITLY_SIGN_UP=confirm` a new account has to confirm its
-/// email, and with `weak` every new password is too weak.
+/// email, with `weak` every new password is too weak, and with `offline` nothing answers on any form.
 final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingAuthViewModel?
     
@@ -34,8 +34,13 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
         case "weak": .init(#"{"error_code": "weak_password"}"#, status: 422)
         default: .init(#"{"error_code": "user_already_exists"}"#, status: 422)
         }
-        return super.answers.merging(["POST /auth/v1/signup": signUp,
-                                      "POST /auth/v1/token": .init(#"{"error_code": "invalid_credentials"}"#, status: 400)]) { $1 }
+        var answers = ["POST /auth/v1/signup": signUp, "POST /auth/v1/token": .init(#"{"error_code": "invalid_credentials"}"#, status: 400)]
+        if ProcessInfo.witlySetting("WITLY_SIGN_UP") == "offline" {
+            var nothing = WitlyMadeUpAnswer("")
+            nothing.isOffline = true
+            answers = ["signup", "token", "otp", "verify"].reduce(into: [:]) { $0["POST /auth/v1/\($1)"] = nothing }
+        }
+        return super.answers.merging(answers) { $1 }
     }
     
     override var view: AnyView {

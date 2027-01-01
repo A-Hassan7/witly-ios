@@ -55,6 +55,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         // Any new attempt or navigation drops a pending diagnostics draft.
         clearDiagnostics()
         state.errorMessage = nil
+        state.connectionError = nil
         state.canSignInInstead = false
         state.passwordError = nil
         
@@ -209,7 +210,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
                 actionsSubject.send(.authenticated)
             case .confirmationRequired:
                 // The server answers the same for an email that has an account already.
-                guard await !signInToExistingAccount(email: email, password: password) else { return }
+                guard await (try? signInToExistingAccount(email: email, password: password)) != true else { return }
                 // No session yet — nothing to provision. The flow coordinator only proceeds once
                 // `.authenticated` fires, so this deliberately leaves the user here.
                 state.mode = .emailPasswordConfirmationSent(email: email)
@@ -225,17 +226,27 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
                 state.errorMessage = UntranslatedL10n.screenWitlySignUpTooManyEmails
                 isPasswordKept = true
             } else if error.refusesEmail {
-                guard await !signInToExistingAccount(email: email, password: password) else { return }
-                state.errorMessage = UntranslatedL10n.screenWitlySignUpEmailRefused
-                state.canSignInInstead = true
+                do {
+                    guard try await !signInToExistingAccount(email: email, password: password) else { return }
+                    state.errorMessage = UntranslatedL10n.screenWitlySignUpEmailRefused
+                    state.canSignInInstead = true
+                } catch {
+                    isPasswordKept = showUnanswered(error)
+                }
             } else {
-                state.errorMessage = error.refusesEmailAsMistyped ? Self.invalidEmail : Self.signUpFailed
+                isPasswordKept = showUnanswered(error)
+                if !isPasswordKept {
+                    state.errorMessage = error.refusesEmailAsMistyped ? Self.invalidEmail : Self.signUpFailed
+                }
             }
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         } catch {
             WitlyLog.error("Email/password sign-up failed with an unexpected error")
-            let isOffline = (error as? URLError)?.isWitlyOffline == true
-            state.errorMessage = isOffline ? UntranslatedL10n.screenWitlyDevicesOffline : Self.signUpFailed
+            // The account may exist now. Trying again leads on then, as the email is refused and the password is right.
+            isPasswordKept = showUnanswered(error)
+            if !isPasswordKept {
+                state.errorMessage = Self.signUpFailed
+            }
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         }
     }
@@ -256,13 +267,19 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     
     /// For somebody who signed up before, and whose app was closed or got no answer. Only the right password does anything, so a
     /// stranger learns nothing.
-    /// - Returns: Whether they are signed in now.
-    private func signInToExistingAccount(email: String, password: String) async -> Bool {
-        guard let session = try? await authService.signInWithPassword(email: email, password: password) else { return false }
-        WitlyLog.info("Signed in to an existing account from the sign-up page")
-        await witlySession.establish(from: session)
-        actionsSubject.send(.authenticated)
-        return true
+    /// - Returns: Whether they are signed in now. Throws if nothing answered, as then nobody looked at the password.
+    private func signInToExistingAccount(email: String, password: String) async throws -> Bool {
+        do {
+            let session = try await authService.signInWithPassword(email: email, password: password)
+            WitlyLog.info("Signed in to an existing account from the sign-up page")
+            await witlySession.establish(from: session)
+            actionsSubject.send(.authenticated)
+            return true
+        } catch where WitlySetupConnection.isUnanswered(error) {
+            throw error
+        } catch {
+            return false
+        }
     }
     
     private static let invalidEmail = "Enter a valid email address."
@@ -270,12 +287,16 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     private static let signInFailed = "Sign-in failed. Please try again."
     
     /// Nobody should doubt a password or a code that was never looked at.
-    private func signInFailureMessage(for error: Error, ifRefused refused: String) -> String {
-        switch error {
-        case let error as SupabaseAuthError where error.refusesPasswordOrCode: refused
-        case let error as URLError where error.isWitlyOffline: UntranslatedL10n.screenWitlyDevicesOffline
-        default: Self.signInFailed
-        }
+    private func showSignInFailure(_ error: Error, ifRefused refused: String) {
+        guard !showUnanswered(error) else { return }
+        state.errorMessage = (error as? SupabaseAuthError)?.refusesPasswordOrCode == true ? refused : Self.signInFailed
+    }
+    
+    /// - Returns: Whether nothing answered, which the form says now.
+    private func showUnanswered(_ error: Error) -> Bool {
+        guard WitlySetupConnection.isUnanswered(error) else { return false }
+        state.connectionError = UntranslatedL10n.screenWitlySignInNoConnection
+        return true
     }
     
     private func signInWithEmailPassword() async {
@@ -289,11 +310,13 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         guard !state.isLoading else { return }
         state.isLoading = true
         let startedAt = Date()
-        // Cleared unconditionally and immediately after the single request that needs it — the
-        // password is never kept in state, logged, or persisted beyond this point.
+        // Cleared immediately after the single request that needs it — the password is never kept in state, logged, or
+        // persisted beyond this point. Only one that got no answer stays typed.
         defer {
             state.isLoading = false
-            state.bindings.password = ""
+            if state.connectionError == nil {
+                state.bindings.password = ""
+            }
         }
         
         do {
@@ -305,11 +328,11 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // or the password is wrong — distinguishing them would leak which emails are registered.
             // Only the HTTP status is logged.
             WitlyLog.error("Email/password sign-in failed (status \(error.status))")
-            state.errorMessage = signInFailureMessage(for: error, ifRefused: "Incorrect email or password.")
+            showSignInFailure(error, ifRefused: "Incorrect email or password.")
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         } catch {
             WitlyLog.error("Email/password sign-in failed with an unexpected error")
-            state.errorMessage = signInFailureMessage(for: error, ifRefused: "Incorrect email or password.")
+            showSignInFailure(error, ifRefused: "Incorrect email or password.")
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         }
     }
@@ -331,7 +354,9 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             state.mode = .emailCode(email: email)
         } catch {
             WitlyLog.error("Failed sending email OTP")
-            state.errorMessage = "Couldn't send the code. Please try again."
+            if !showUnanswered(error) {
+                state.errorMessage = "Couldn't send the code. Please try again."
+            }
             reportFailure(error, stage: .emailOTPSend, startedAt: startedAt)
         }
     }
@@ -348,7 +373,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             actionsSubject.send(.authenticated)
         } catch {
             WitlyLog.error("Failed verifying email OTP")
-            state.errorMessage = signInFailureMessage(for: error, ifRefused: "That code didn't work. Please try again.")
+            showSignInFailure(error, ifRefused: "That code didn't work. Please try again.")
             reportFailure(error, stage: .emailOTPVerify, startedAt: startedAt)
         }
     }
@@ -370,7 +395,9 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             state.mode = .phoneCode(phone: phone)
         } catch {
             WitlyLog.error("Failed sending phone OTP")
-            state.errorMessage = "Couldn't send the code. Please try again."
+            if !showUnanswered(error) {
+                state.errorMessage = "Couldn't send the code. Please try again."
+            }
             reportFailure(error, stage: .phoneOTPSend, startedAt: startedAt)
         }
     }
@@ -387,7 +414,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             actionsSubject.send(.authenticated)
         } catch {
             WitlyLog.error("Failed verifying phone OTP")
-            state.errorMessage = signInFailureMessage(for: error, ifRefused: "That code didn't work. Please try again.")
+            showSignInFailure(error, ifRefused: "That code didn't work. Please try again.")
             reportFailure(error, stage: .phoneOTPVerify, startedAt: startedAt)
         }
     }

@@ -296,6 +296,46 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(password.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5)
     }
     
+    /// The sentence stands under the last field, and everything stays typed.
+    func testSigningUpWithoutAnAnswer() {
+        inBothAppearances { appearance in
+            let app = signUp(["WITLY_SIGN_UP": "offline"], textSize: "UICTContentSizeCategoryL")
+            let password = app.secureTextFields["witlyPasswordField"].firstMatch
+            checkNoAnswer(app, under: password, picture: "No-Answer-Email-\(appearance)")
+            XCTAssertEqual(app.textFields["witlyEmailField"].firstMatch.value as? String, "sam@example.com")
+            XCTAssertEqual((password.value as? String)?.count, "example-password".count, "It stays typed")
+        }
+    }
+    
+    /// The picture shows whether a word breaks. Run it on an iPhone SE.
+    func testSigningUpWithoutAnAnswerAtTheLargestTextSize() {
+        let app = signUp(["WITLY_SIGN_UP": "offline"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        checkNoAnswer(app, under: app.secureTextFields["witlyPasswordField"].firstMatch, picture: "No-Answer-Email-Largest-Text")
+    }
+    
+    func testANumberAndACodeWithoutAnAnswer() {
+        for (page, field, typed) in [("phone", "witlyPhoneField", "5550100"), ("code", "witlyCodeField", "123456")] {
+            let app = open("signIn", ["WITLY_SIGN_UP": "offline", "WITLY_SIGN_IN": page])
+            let field = app.textFields[field].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(typed)
+            app.buttons["Continue"].firstMatch.tap()
+            checkNoAnswer(app, under: field, picture: "No-Answer-\(page)")
+            XCTAssertEqual(field.value as? String, typed)
+        }
+    }
+    
+    private func checkNoAnswer(_ app: XCUIApplication, under field: XCUIElement, picture: String) {
+        let message = app.staticTexts["witlyConnectionErrorMessage"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        XCTAssertEqual(message.label, "Witly can’t connect right now. Check your internet connection and try again.")
+        XCTAssertGreaterThanOrEqual(message.frame.minY, field.frame.maxY - 0.5)
+        XCTAssertGreaterThan(message.frame.height, 30, "It is cut to one line")
+        XCTAssertFalse(app.staticTexts["witlyAuthErrorMessage"].exists)
+        attach(app, picture)
+    }
+    
     /// The app is opened again after it was closed during the set-up.
     func testTheSetupGoesOn() {
         let app = open("setupGoesOn", ["WITLY_SETUP": "long"])

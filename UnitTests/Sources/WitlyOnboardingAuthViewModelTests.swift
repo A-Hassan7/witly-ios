@@ -149,9 +149,41 @@ struct WitlySignInFailureTests {
     }
     
     @Test(arguments: Way.allCases)
-    func withoutInternetItSaysSo(way: Way) async throws {
-        #expect(try await message(way, after: .noAnswer(.notConnectedToInternet)) == UntranslatedL10n.screenWitlyDevicesOffline)
-        #expect(try await message(way, after: .noAnswer(.networkConnectionLost)) == UntranslatedL10n.screenWitlyDevicesOffline)
+    func withoutAnAnswerItSaysSo(way: Way) async throws {
+        for outcome in [SignInURLProtocol.Outcome.noAnswer(.notConnectedToInternet), .noAnswer(.networkConnectionLost), .noAnswer(.timedOut),
+                        .noAnswer(.cannotFindHost), .noAnswer(.secureConnectionFailed), .answer(503, errorCode: nil)] {
+            #expect(try await message(way, after: outcome, in: \.viewState.connectionError) == UntranslatedL10n.screenWitlySignInNoConnection)
+        }
+    }
+    
+    @Test("A code that nobody was asked to send says so too", arguments: [WitlyOnboardingAuthViewAction.sendEmailCode, .sendPhoneCode])
+    func sendingACodeWithoutAnAnswer(action: WitlyOnboardingAuthViewAction) async throws {
+        let (viewModel, _) = makeSignUp(.session, signIn: .noAnswer(.notConnectedToInternet))
+        viewModel.state.bindings.phoneNumber = "+15555555555"
+        
+        #expect(try await message(after: action, in: viewModel, at: \.viewState.connectionError) == UntranslatedL10n.screenWitlySignInNoConnection)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(viewModel.state.mode == .emailPassword)
+    }
+    
+    @Test("What was typed stays without an answer, and the next try takes the sentence away", arguments: [WitlyOnboardingAuthIntent.signUp, .signIn])
+    func typedWithoutAnAnswer(intent: WitlyOnboardingAuthIntent) async throws {
+        let (viewModel, session) = makeSignUp(.noAnswer(.timedOut), signIn: .noAnswer(.timedOut))
+        viewModel.state.intent = intent
+        
+        #expect(try await message(after: .submitEmailPassword, in: viewModel, at: \.viewState.connectionError) == UntranslatedL10n.screenWitlySignInNoConnection)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(viewModel.state.bindings.emailAddress == "user@example.com")
+        #expect(viewModel.state.bindings.password == "password")
+        #expect(!viewModel.state.isLoading)
+        
+        SignInURLProtocol.signUp.withLock { $0 = .session }
+        SignInURLProtocol.outcome.withLock { $0 = .session }
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { _ in true }
+        viewModel.process(viewAction: .submitEmailPassword)
+        #expect(viewModel.state.connectionError == nil)
+        try await deferred.fulfill()
+        #expect(await session.isAuthenticated)
     }
     
     @Test(arguments: Way.allCases)
@@ -160,7 +192,8 @@ struct WitlySignInFailureTests {
         #expect(try await message(way, after: .answer(429, errorCode: "over_request_rate_limit")) == Self.failed)
         // From something in between, not from Supabase itself.
         #expect(try await message(way, after: .answer(403, errorCode: nil)) == Self.failed)
-        #expect(try await message(way, after: .noAnswer(.timedOut)) == Self.failed)
+        // Supabase itself says that it took too long.
+        #expect(try await message(way, after: .answer(504, errorCode: "request_timeout")) == Self.failed)
         // An answer that can't be read.
         #expect(try await message(way, after: .answer(200, errorCode: nil)) == Self.failed)
     }
@@ -180,6 +213,27 @@ struct WitlySignInFailureTests {
         #expect(await session.isAuthenticated)
         #expect(viewModel.state.errorMessage == nil)
         #expect(viewModel.state.mode == .emailPassword)
+    }
+    
+    @Test("If the answer to a sign-up got lost, trying again goes on with the account it made")
+    func signUpWhoseAnswerGotLost() async throws {
+        let (viewModel, session) = makeSignUp(.noAnswer(.networkConnectionLost), signIn: .noAnswer(.networkConnectionLost))
+        _ = try await message(after: .submitEmailPassword, in: viewModel, at: \.viewState.connectionError)
+        #expect(!viewModel.state.canSignInInstead)
+        
+        // The server is there again, but not for the sign-in. Nobody has looked at the password, so the email isn't to blame.
+        SignInURLProtocol.signUp.withLock { $0 = .answer(422, errorCode: "user_already_exists") }
+        _ = try await message(after: .submitEmailPassword, in: viewModel, at: \.viewState.connectionError)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!viewModel.state.canSignInInstead)
+        #expect(viewModel.state.bindings.password == "password")
+        
+        SignInURLProtocol.outcome.withLock { $0 = .session }
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { _ in true }
+        viewModel.process(viewAction: .submitEmailPassword)
+        try await deferred.fulfill()
+        #expect(await session.isAuthenticated)
+        #expect(viewModel.state.errorMessage == nil)
     }
     
     @Test("An email that can't sign up leads to signing in, and stays typed",
@@ -277,8 +331,7 @@ struct WitlySignInFailureTests {
         (SignInURLProtocol.Outcome.answer(500, errorCode: nil), "Couldn't create your account. Please try again."),
         (.answer(429, errorCode: "over_request_rate_limit"), "Couldn't create your account. Please try again."),
         (.answer(400, errorCode: "email_address_invalid"), "Enter a valid email address."),
-        (.answer(400, errorCode: "validation_failed"), "Enter a valid email address."),
-        (.noAnswer(.notConnectedToInternet), UntranslatedL10n.screenWitlyDevicesOffline)
+        (.answer(400, errorCode: "validation_failed"), "Enter a valid email address.")
     ])
     func signUpThatFails(signUp: SignInURLProtocol.Outcome, words: String) async throws {
         // The password would be right, but nobody asked.
@@ -306,20 +359,26 @@ struct WitlySignInFailureTests {
         return (viewModel, session)
     }
     
-    private func message(after action: WitlyOnboardingAuthViewAction, in viewModel: WitlyOnboardingAuthViewModel) async throws -> String? {
-        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.errorMessage)) { $0 != nil }
+    private typealias MessagePath = KeyPath<WitlyOnboardingAuthViewModel.Context, String?>
+    
+    private func message(after action: WitlyOnboardingAuthViewAction, in viewModel: WitlyOnboardingAuthViewModel,
+                         at path: MessagePath = \.viewState.errorMessage) async throws -> String? {
+        // What an earlier try left goes at once.
         viewModel.process(viewAction: action)
+        #expect(viewModel.context[keyPath: path] == nil)
+        let deferred = deferFulfillment(viewModel.context.observe(path)) { $0 != nil }
         try await deferred.fulfill()
-        return viewModel.state.errorMessage
+        return viewModel.context[keyPath: path]
     }
     
-    private func message(_ way: Way, after outcome: SignInURLProtocol.Outcome) async throws -> String? {
+    private func message(_ way: Way, after outcome: SignInURLProtocol.Outcome,
+                         in path: MessagePath = \.viewState.errorMessage) async throws -> String? {
         SignInURLProtocol.outcome.withLock { $0 = outcome }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [SignInURLProtocol.self]
         let viewModel = WitlyOnboardingAuthViewModel(witlySession: WitlySession(), presentationAnchor: UIWindow(), intent: .signIn,
                                                      authService: SupabaseAuthService(urlSession: URLSession(configuration: configuration)))
-        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.errorMessage)) { $0 != nil }
+        let deferred = deferFulfillment(viewModel.context.observe(path)) { $0 != nil }
         
         switch way {
         case .password:
@@ -338,7 +397,7 @@ struct WitlySignInFailureTests {
         }
         
         try await deferred.fulfill()
-        return viewModel.state.errorMessage
+        return viewModel.context[keyPath: path]
     }
 }
 

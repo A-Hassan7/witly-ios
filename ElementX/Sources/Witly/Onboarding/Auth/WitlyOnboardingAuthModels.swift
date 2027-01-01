@@ -75,6 +75,8 @@ struct WitlyOnboardingAuthViewState: BindableState {
     var capabilities = WitlyAuthCapabilities.current
     var isLoading = false
     var errorMessage: String?
+    /// That nothing answered. It stands under the last field, and blames nothing that was typed.
+    var connectionError: String?
     /// What is wrong with a new password. It stands under its field.
     var passwordError: String?
     /// Whether a sign-up was refused because of the email, so that "Sign in" stands under the error.

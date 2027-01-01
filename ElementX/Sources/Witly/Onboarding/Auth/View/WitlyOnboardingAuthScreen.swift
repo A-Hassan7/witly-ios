@@ -122,6 +122,7 @@ struct WitlyOnboardingAuthScreen: View {
                 errorLabel
                 formFields
                 if context.viewState.mode != .emailPassword {
+                    fieldError(context.viewState.connectionError, identifier: "witlyConnectionErrorMessage")
                     loadingIndicator
                 }
             }
@@ -137,6 +138,10 @@ struct WitlyOnboardingAuthScreen: View {
         .readableFrame()
         .padding(.horizontal, WitlyWayIn.edge)
         .padding(.top, WitlyWayIn.belowBar(isTight: isTight) + spacer)
+        .onChange(of: context.viewState.connectionError) { _, error in
+            guard let error else { return }
+            AccessibilityNotification.Announcement(error).post()
+        }
     }
     
     private func lowerButtons(spacer: CGFloat) -> some View {
@@ -168,6 +173,21 @@ struct WitlyOnboardingAuthScreen: View {
         }
         if context.viewState.canSignInInstead {
             signInInsteadButton
+        }
+    }
+    
+    /// Under a field.
+    @ViewBuilder
+    private func fieldError(_ error: String?, identifier: String) -> some View {
+        if let error {
+            Text(error)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.danger)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 4)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier(identifier)
         }
     }
     
@@ -350,15 +370,8 @@ struct WitlyOnboardingAuthScreen: View {
                             .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
                             .focused($focus, equals: .password)
                     }
-                    if let passwordError = context.viewState.passwordError {
-                        Text(passwordError)
-                            .font(WitlyTokens.Fonts.preview)
-                            .foregroundStyle(WitlyTokens.danger)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.leading, 4)
-                            .allowsHitTesting(false)
-                            .accessibilityIdentifier("witlyPasswordErrorMessage")
-                    }
+                    fieldError(context.viewState.passwordError, identifier: "witlyPasswordErrorMessage")
+                    fieldError(context.viewState.connectionError, identifier: "witlyConnectionErrorMessage")
                 }
                 loadingIndicator
             }

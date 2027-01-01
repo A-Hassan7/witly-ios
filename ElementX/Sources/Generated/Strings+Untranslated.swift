@@ -2746,6 +2746,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySignInEmailField: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_email_field") }
     /// Email & password
     internal static var screenWitlySignInEmailTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_email_title") }
+    /// Witly can’t connect right now. Check your internet connection and try again.
+    internal static var screenWitlySignInNoConnection: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_no_connection") }
     /// Mobile number
     internal static var screenWitlySignInPhoneChoice: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_phone_choice") }
     /// Phone

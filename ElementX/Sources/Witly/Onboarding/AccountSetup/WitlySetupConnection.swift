@@ -67,6 +67,15 @@ final class WitlySetupConnection {
         [502, 503, 504].contains(status)
     }
     
+    /// Whether a request to sign in or up ended without an answer. What it asked for may have happened all the same.
+    nonisolated static func isUnanswered(_ error: Error) -> Bool {
+        switch error {
+        case let error as URLError: error.code != .cancelled
+        case let error as SupabaseAuthError: error.errorCode == nil && isAway(status: error.status)
+        default: false
+        }
+    }
+    
     // MARK: - Private
     
     private func answered() {

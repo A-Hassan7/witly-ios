@@ -32,7 +32,8 @@ struct WitlyAccountSetupTests {
     }
     
     @Test("If the server answers and an attempt fails, the page for that shows", arguments: [
-        (Failure.server, WitlySetupFailure.other), (.noAnswer, .other), (.otherRefusal, .other), (.accountDeletion, .accountDeletion)
+        (Failure.server, WitlySetupFailure.other), (.noAnswer, .other), (.otherRefusal, .other), (.accountDeletion, .accountDeletion),
+        (.accountDeletionInWords, .accountDeletion)
     ])
     private func failure(_ failure: Failure, expected: WitlySetupFailure) async throws {
         let viewModel = makeViewModel()
@@ -514,14 +515,16 @@ private func wait(until isRight: () -> Bool) async throws {
 }
 
 private nonisolated enum Failure: CaseIterable {
-    case server, noInternet, noAnswer, accountDeletion, otherRefusal
+    case server, noInternet, noAnswer, accountDeletion, accountDeletionInWords, otherRefusal
     
     var error: Error {
         switch self {
         case .server: WitlyProvisioningError.failed
         case .noInternet: URLError(.notConnectedToInternet)
         case .noAnswer: URLError(.timedOut)
-        case .accountDeletion: AGChatAPIError(status: 403, detail: "Account is pending deletion")
+        case .accountDeletion: AGChatAPIError(status: 403, detail: "Words that may change", code: "deletion_pending")
+        // From an older server.
+        case .accountDeletionInWords: AGChatAPIError(status: 403, detail: "Account is pending deletion")
         case .otherRefusal: AGChatAPIError(status: 403, detail: "A device was signed out. Sign in to Witly again.")
         }
     }

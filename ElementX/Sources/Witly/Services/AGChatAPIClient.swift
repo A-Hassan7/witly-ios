@@ -41,9 +41,9 @@ nonisolated struct AGChatAPIError: Error, Sendable {
     /// Today's free questions about Witly are used up (`detail.daily_limit`).
     var helpLimit: WitlyHelpLimit?
     
-    /// The server refuses the account because it is being deleted. It sends no code for that, only these words, and other refusals have others.
+    /// The server refuses the account because it is being deleted. Older servers send no code for that, only these words.
     var isAccountBeingDeleted: Bool {
-        status == 403 && detail == "Account is pending deletion"
+        status == 403 && (code == "deletion_pending" || detail == "Account is pending deletion")
     }
 }
 
