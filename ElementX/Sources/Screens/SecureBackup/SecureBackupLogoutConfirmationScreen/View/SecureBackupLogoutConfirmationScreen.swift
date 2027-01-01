@@ -118,8 +118,10 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
-                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
+                WitlySteadyButton(role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
+                } label: {
+                    witlyLogOutLabel
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
@@ -168,7 +170,24 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             }
         }
+        .disabled(context.viewState.witlyIsCheckingBackup) // WITLY SEAM (log-out question)
         .readHeight($buttonsHeight)
+    }
+    
+    /// WITLY SEAM (log-out question): with a wheel while it is busy, and as high then as before.
+    private var witlyLogOutLabel: some View {
+        let isBusy = context.viewState.witlyIsCheckingBackup
+        let title = UntranslatedL10n.screenWitlyAccountLogoutTitle
+        return Text(title)
+            .frame(maxWidth: .infinity)
+            .opacity(isBusy ? 0 : 1)
+            .accessibilityHidden(isBusy)
+            .overlay {
+                if isBusy {
+                    WitlyMainButtonWords(title: title, isBusy: true)
+                        .minimumScaleFactor(0.5)
+                }
+            }
     }
     
     @ToolbarContentBuilder

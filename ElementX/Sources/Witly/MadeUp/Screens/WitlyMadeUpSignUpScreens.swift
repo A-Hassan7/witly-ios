@@ -58,8 +58,8 @@ class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The same without a connection, so "Log out" can't back up the newest keys. With `WITLY_LOG_OUT=tapped` it was tapped already. Once the page
-/// is closed it says whether that logged out.
+/// The same without a connection, so "Log out" can't back up the newest keys. With `WITLY_LOG_OUT=tapped` it was tapped already, and
+/// with `slow` that takes longer, so "Log out" is busy for a second. Once the page is closed it says whether that logged out.
 final class WitlyMadeUpLogOutOfflineScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     override class var name: String {
         "logOutOffline"
@@ -68,6 +68,12 @@ final class WitlyMadeUpLogOutOfflineScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     override var clientProxy: ClientProxyMock {
         let secureBackupController = SecureBackupControllerMock(.init())
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "slow" {
+            secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+                try? await Task.sleep(for: .seconds(5))
+                return .failure(.failedUploadingForBackup)
+            }
+        }
         let clientProxy = super.clientProxy
         clientProxy.secureBackupController = secureBackupController
         clientProxy.homeserverReachabilityPublisher = .init(.unreachable)

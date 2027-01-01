@@ -64,6 +64,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     var userProfile: UserProfile
     /// WITLY SEAM (own-devices): the homeserver didn't say whether this is the only device, so the page doesn't either.
     var witlyMayHaveOtherDevice = false
+    /// WITLY SEAM (log-out question): "Log out" was tapped without a connection, and it isn't clear yet whether anything is left to back up.
+    var witlyIsCheckingBackup = false
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()
     
