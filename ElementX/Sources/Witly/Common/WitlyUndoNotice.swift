@@ -77,7 +77,7 @@ struct WitlyUndoIndicatorView: View {
     var body: some View {
         ZStack {
             if undoneID != indicator.id {
-                WitlyUndoNotice(text: indicator.text, button: indicator.button, onUndo: indicator.onUndo == nil ? nil : undo)
+                WitlyUndoNotice(text: indicator.text, button: indicator.button, onUndo: indicator.onUndo == nil ? nil : { undo() })
                     // One that follows another is new, and says its text too.
                     .id(indicator.id)
             }
