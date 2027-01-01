@@ -503,15 +503,20 @@ struct WitlyRedAnswerPlace: UIViewRepresentable {
 /// The gesture of `WitlyLateTaps` isn't enough here, as the buttons of an alert have one of their own. So a clear view lies over the question for
 /// that time, and nothing below it is hit. The tap beside a small sheet, which closes it, waits as well, and so does a scroll.
 enum WitlySystemQuestions {
-    /// `false` takes all of it out, and every question of iOS answers at once again.
+    /// `false` takes the rest out, and every question of iOS answers at once again. Return still takes the way out.
     static let isOn = true
     
     /// Once, when the app starts.
     static func takeNoLateTaps() {
         // For the red buttons of our sheets.
         WitlyOpeningTap.watch()
-        guard isOn else { return }
         _ = added
+    }
+    
+    /// What Return on a keyboard has to take in an alert with a red button. By itself iOS presses the red one if there are two.
+    static func wayOut(of question: UIAlertController) -> UIAlertAction? {
+        guard question.preferredStyle == .alert, question.actions.contains(where: { $0.style == .destructive }) else { return nil }
+        return question.actions.first { $0.style == .cancel }
     }
     
     /// A message with one button asks nothing. An alert with more has to be read, also where none of them is red. In a small sheet without a red
@@ -525,9 +530,21 @@ enum WitlySystemQuestions {
     
     private static let added: Void = {
         // While it opens iOS itself takes no tap as a rule, but doesn't promise it.
-        add(to: #selector(UIViewController.viewWillAppear)) { opens($0) }
-        add(to: #selector(UIViewController.viewDidAppear)) { stands($0) }
+        add(to: #selector(UIViewController.viewWillAppear)) { question in
+            givesReturnTheWayOut(question)
+            if isOn { opens(question) }
+        }
+        add(to: #selector(UIViewController.viewDidAppear)) { question in
+            if isOn { stands(question) }
+        }
     }()
+    
+    /// On iOS 18 `.keyboardShortcut(.defaultAction)` on Cancel isn't enough. From iOS 26 on it is, and this would fill more buttons there.
+    private static func givesReturnTheWayOut(_ question: UIAlertController) {
+        if #unavailable(iOS 26), question.preferredAction == nil {
+            question.preferredAction = wayOut(of: question)
+        }
+    }
     
     /// Those that got their cover when they began to open. So one that has given way doesn't come back.
     private static let opened = NSHashTable<UIAlertController>.weakObjects()
