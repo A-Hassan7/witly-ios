@@ -247,6 +247,221 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTFail("\(message): this Mac never played the taps in time")
     }
     
+    // MARK: - At the end of the message field
+    
+    func testASecondTapOnSendRecordsNothing() throws {
+        try checkSend(hasNewLook: true)
+    }
+    
+    func testASecondTapOnSendInTodaysLook() throws {
+        try checkSend(hasNewLook: false)
+    }
+    
+    /// Send of our bar comes to the place of the microphone, and sends while it records.
+    func testASecondTapOnTheMicrophoneSendsNothing() throws {
+        let app = launchSend(hasNewLook: true)
+        // A recording of about 1.5 seconds goes out with one tap.
+        try checkSecondTap("microphone-new", in: app, counts: "voices", rest: 1, calm: 1.6) { microphone(in: app) }
+    }
+    
+    func testASecondTapOnTheMicrophoneInTodaysLookStopsNothing() throws {
+        let app = launchSend(hasNewLook: false)
+        try checkSecondTap("microphone-today", in: app, counts: "stopped", rest: 1, calm: 1.6) { microphone(in: app) }
+    }
+    
+    /// In our bar "Stop" has a place of its own.
+    func testASecondTapOnStopInTodaysLookSendsNothing() throws {
+        let app = launchSend(hasNewLook: false)
+        try checkSecondTap("stop-today", in: app, counts: "voices") {
+            let point = microphone(in: app)
+            app.coordinate(at: point).tap()
+            XCTAssertTrue(discard(in: app).waitForExistence(timeout: 5), "It records")
+            // Until Stop takes a tap.
+            Thread.sleep(forTimeInterval: 1.5)
+            return point
+        }
+    }
+    
+    /// One of them starts a recording, once the microphone has rested. The next ones must not stop or send it.
+    func testTapsThatGoOnSendNoRecording() throws {
+        for hasNewLook in [true, false] {
+            let app = launchSend(hasNewLook: hasNewLook)
+            let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+            field.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            for count in [3, 4, 5] {
+                let name = "\(count)-taps-\(hasNewLook ? "new" : "today")"
+                var isProved = false
+                for _ in 0..<4 where !isProved {
+                    let before = state(in: app)
+                    let point = writeText(in: app)
+                    try WitlyFingers.play((0..<count).map { .tap(point, at: Double($0) * 0.8) })
+                    Thread.sleep(forTimeInterval: 1)
+                    let after = state(in: app)
+                    attach(app, name)
+                    XCTAssertEqual(after["sent"], before["sent"].map { $0 + 1 }, "\(name): the text goes out once")
+                    let fingers = Array(downs(in: app).suffix(count))
+                    XCTAssertEqual(fingers.count, count, "\(name): the app has to say when each finger went down")
+                    let gaps = zip(fingers.dropFirst(), fingers).map { $0 - $1 }
+                    // A calmer tap counts rightly, and so does one three seconds after the recording shows, which the second finger starts at the soonest.
+                    isProved = gaps.allSatisfy { $0 < 1000 } && gaps.dropFirst().reduce(0, +) < 3000
+                    if isProved {
+                        XCTAssertEqual(after["voices"], before["voices"], "\(name), \(gaps) ms apart: a recording goes out")
+                        XCTAssertEqual(after["stopped"], before["stopped"], "\(name), \(gaps) ms apart: a recording is stopped")
+                    } else {
+                        note("\(name): played \(gaps) ms apart, so this try proves nothing")
+                    }
+                    discardIfShown(in: app, name)
+                }
+                XCTAssertTrue(isProved, "\(name): this Mac never played the taps in time")
+            }
+        }
+    }
+    
+    /// The recorder needs half a second here. The second finger goes down on the microphone before that, and lifts once the recording shows.
+    func testAFingerThatIsDownWhenTheRecordingShowsDoesNothing() throws {
+        for hasNewLook in [true, false] {
+            let name = "held-\(hasNewLook ? "new" : "today")"
+            let app = launchSend(hasNewLook: hasNewLook, recorderTime: 500)
+            var isProved = false
+            for _ in 0..<4 where !isProved {
+                let point = microphone(in: app)
+                let before = state(in: app)
+                try WitlyFingers.play([.tap(point, at: 0), .init(down: 0.35, at: point, up: 0.9)])
+                Thread.sleep(forTimeInterval: 1)
+                let after = state(in: app)
+                attach(app, name)
+                let fingers = downs(in: app).suffix(2)
+                let time = try XCTUnwrap(fingers.last) - XCTUnwrap(fingers.first)
+                XCTAssertEqual(after["stopped"], before["stopped"], "\(name): a finger that went down after \(time) ms stops the recording")
+                XCTAssertEqual(after["voices"], before["voices"], "\(name): a finger that went down after \(time) ms sends the recording")
+                // The recording can't show sooner than half a second after the first finger.
+                isProved = time < 500
+                if !isProved {
+                    note("\(name): the second finger came after \(time) ms, so this try proves nothing")
+                }
+                XCTAssertTrue(discard(in: app).waitForExistence(timeout: 5), "\(name): it still records")
+                if !hasNewLook {
+                    // A tap that is meant.
+                    app.coordinate(at: point).tap()
+                    XCTAssertEqual(state(in: app)["stopped"], before["stopped"].map { $0 + 1 }, name)
+                }
+                discard(in: app).tap()
+                XCTAssertTrue(discard(in: app).waitForNonExistence(timeout: 5), name)
+                Thread.sleep(forTimeInterval: 1)
+            }
+            XCTAssertTrue(isProved, "\(name): this Mac never played the second finger in time")
+        }
+    }
+    
+    private func checkSend(hasNewLook: Bool) throws {
+        let app = launchSend(hasNewLook: hasNewLook)
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        var written = 0
+        try checkSecondTap("send-\(hasNewLook ? "new" : "today")", in: app, counts: "recorded") {
+            XCTAssertEqual(state(in: app)["sent"], written, "Each message goes out once")
+            written += 1
+            return writeText(in: app)
+        }
+        XCTAssertEqual(state(in: app)["sent"], written, "Each message goes out once")
+    }
+    
+    /// - Returns: where Send is. The field has to have the cursor.
+    private func writeText(in app: XCUIApplication) -> CGPoint {
+        app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch.typeText("on my way")
+        let send = app.buttons[A11yIdentifiers.roomScreen.sendButton].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        // Until the last letter is there, and with it the place of the button.
+        Thread.sleep(forTimeInterval: 1)
+        return middle(of: send)
+    }
+    
+    /// Back to the message field, until nothing rests any more.
+    private func discardIfShown(in app: XCUIApplication, _ name: String) {
+        if discard(in: app).exists {
+            discard(in: app).tap()
+            XCTAssertTrue(discard(in: app).waitForNonExistence(timeout: 5), name)
+        }
+        Thread.sleep(forTimeInterval: 1)
+    }
+    
+    /// Taps twice at the same point. The second tap counts nothing until the rest is over, and a calm one counts. This too goes by when the
+    /// fingers went down in the app: a second one that comes sooner after the first than the rest is long is always within it, as that begins
+    /// only with what the first one does.
+    /// - Parameters:
+    ///   - key: what the second tap would count if it came through.
+    ///   - rest: how long it is, in seconds.
+    ///   - calm: how long after the first one a tap counts.
+    ///   - ready: makes what is tapped first, and says where it is.
+    private func checkSecondTap(_ name: String, in app: XCUIApplication, counts key: String, rest: Double = 0.7, calm: Double = 1,
+                                ready: () -> CGPoint) throws {
+        /// - Returns: how long after the first finger the second one came, in milliseconds, and whether it counted.
+        func tapTwice(every gap: Double) throws -> (time: Int, hasCounted: Bool) {
+            let point = ready()
+            let before = try XCTUnwrap(state(in: app)[key], name)
+            try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+            Thread.sleep(forTimeInterval: 1)
+            let count = try XCTUnwrap(state(in: app)[key], name) - before
+            XCTAssertLessThanOrEqual(count, 1, name)
+            let fingers = downs(in: app).suffix(2)
+            let time = try XCTUnwrap(fingers.last) - XCTUnwrap(fingers.first)
+            attach(app, "\(name)-\(time)")
+            discardIfShown(in: app, name)
+            return (time, count > 0)
+        }
+        
+        for gap in [0.35, 0.5, 0.65, 0.8] where gap < rest {
+            var isProved = false
+            for _ in 0..<4 where !isProved {
+                let (time, hasCounted) = try tapTwice(every: gap)
+                if Double(time) < rest * 1000 {
+                    XCTAssertFalse(hasCounted, "\(name): a second tap after \(time) ms counts as \(key)")
+                    isProved = true
+                } else {
+                    note("\(name): played after \(time) ms and not \(gap) s, so this try proves nothing")
+                }
+            }
+            XCTAssertTrue(isProved, "\(name): this Mac never played a tap \(gap) s after the first")
+        }
+        
+        // One that is meant. On a busy Mac the first one can do its work so late that the rest isn't over yet.
+        for _ in 0..<4 {
+            let (time, hasCounted) = try tapTwice(every: calm)
+            if hasCounted {
+                return
+            }
+            note("\(name): a tap after \(time) ms didn't count")
+        }
+        XCTFail("\(name): no tap \(calm) s after the first has counted")
+    }
+    
+    /// - Parameter recorderTime: how long the recorder needs to start, in milliseconds.
+    private func launchSend(hasNewLook: Bool, recorderTime: Int? = nil) -> XCUIApplication {
+        let isOn = hasNewLook ? "1" : "0"
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-send", "WITLY_DOWNS": "1",
+                                 "WITLY_LOOK": isOn, "WITLY_IDEA_CARD": isOn, "WITLY_PLUS": isOn]
+            .merging(recorderTime.map { ["WITLY_RECORDER": String($0)] } ?? [:]) { $1 }
+        app.launch()
+        XCTAssertTrue(app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch.waitForExistence(timeout: 20))
+        // Until the chat stands.
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func microphone(in app: XCUIApplication) -> CGPoint {
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Record voice message'")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        return middle(of: button)
+    }
+    
+    /// The bin of a voice message, in both looks.
+    private func discard(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'witly-voice-discard' OR label == 'Delete'")).firstMatch
+    }
+    
     // MARK: - Our question card
     
     /// The answer counts at once, the page below takes no tap, and it scrolls at once.
@@ -522,7 +737,7 @@ final class WitlyLateTapsUITests: XCTestCase {
         app.staticTexts["That device is no longer signed in."].firstMatch
     }
     
-    /// When each finger went down, in milliseconds after the first one. Only while no sheet lies over the page.
+    /// When each finger went down, in milliseconds after the first one that the page knows of. Only while no sheet lies over the page.
     private func downs(in app: XCUIApplication) -> [Int] {
         let label = element("downs", in: app)
         XCTAssertTrue(label.waitForExistence(timeout: 5))
