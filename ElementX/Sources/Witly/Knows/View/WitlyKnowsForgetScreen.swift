@@ -68,10 +68,8 @@ struct WitlyKnowsForgetScreen: View {
         (look.isNew ? Self.barHeight : 0) + textHeight + Self.spaceAboveButtons + buttonsHeight
     }
     
-    /// Nil for none. Where the buttons stay, `fade` is above them. Today's look has one only on its side.
-    private var fadeHeightWhereCut: CGFloat? {
-        guard buttonsScroll else { return nil }
-        return usedRoom.isOnItsSide ? WitlyFadedEdges.maxHeight : look.isNew ? fadeHeight : nil
+    private var pageColor: Color {
+        look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault
     }
     
     /// "Keep" would promise that nothing has happened.
@@ -125,7 +123,9 @@ struct WitlyKnowsForgetScreen: View {
             }
             .witlySteadyButtons()
         }
-        .modifier(FadeWhereCut(height: fadeHeightWhereCut))
+        // Always there, and only off while `fade` is above buttons that stay: as another view the page would go back to its top whenever the buttons
+        // change their place, such as when the iPhone is turned.
+        .witlyFadesWhereCut(height: usedRoom.isOnItsSide ? WitlyFadedEdges.maxHeight : fadeHeight, isOff: !buttonsScroll)
         .safeAreaInset(edge: .top, spacing: 0) {
             if look.isNew {
                 // Text that is scrolled away ends below the bar.
@@ -141,12 +141,12 @@ struct WitlyKnowsForgetScreen: View {
                     .witlySteadyButtons()
                     .witlyTakesPulls()
                     // Out here, or it would end above the home indicator and the text would show below the buttons.
-                    .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
+                    .background(pageColor)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { buttonsStart = $0 }
                     .overlay(alignment: .top) { fade }
             }
         }
-        .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
+        .background(pageColor)
         .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
         // A large sheet, and on its side a low one with a strip of the page behind above it. There it would be a page that nothing but "Keep"
         // closes, and that is below the text.
@@ -164,9 +164,9 @@ struct WitlyKnowsForgetScreen: View {
     /// Over the end of the text while there is more of it behind the buttons.
     @ViewBuilder
     private var fade: some View {
-        if look.isNew, textEnd > buttonsStart + 1 {
+        if textEnd > buttonsStart + 1 {
             let height = min(fadeHeight, WitlyFadedEdges.maxHeight)
-            LinearGradient(colors: [WitlyTokens.paper.opacity(0), WitlyTokens.paper], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [pageColor.opacity(0), pageColor], startPoint: .top, endPoint: .bottom)
                 .frame(height: height)
                 .offset(y: -height)
                 .allowsHitTesting(false)
@@ -293,19 +293,6 @@ struct WitlyKnowsForgetScreen: View {
                 .padding(16)
                 .background(look.isNew ? WitlyTokens.soft : .compound.bgSubtleSecondary,
                             in: RoundedRectangle(cornerRadius: look.isNew ? WitlyTokens.Radius.group : 14))
-        }
-    }
-    
-    /// The end of what shows, while there is more below and no buttons stand there.
-    private struct FadeWhereCut: ViewModifier {
-        let height: CGFloat?
-        
-        func body(content: Content) -> some View {
-            if let height {
-                content.witlyFadesWhereCut(height: height)
-            } else {
-                content
-            }
         }
     }
     
