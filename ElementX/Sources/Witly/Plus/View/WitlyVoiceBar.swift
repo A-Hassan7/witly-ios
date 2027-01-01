@@ -174,6 +174,7 @@ struct WitlyVoiceBar: View {
             }
             .accessibilityIdentifier(WitlyPlusA11yIdentifiers.sendVoice)
             .disabled(isBusy)
+            .witlyEndOfFieldPlace(isInVoiceBar: true)
             .layoutValue(key: WitlyVoiceBarPart.self, value: .send)
         }
         .onChange(of: context.viewState.composerMode) { _, mode in
