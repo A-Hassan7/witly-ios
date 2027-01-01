@@ -16,13 +16,15 @@ struct WitlyMainButton: View {
     var isCompact = false
     /// Grey as if it was inactive, though a tap still says what is missing.
     var isIncomplete = false
+    /// It goes on looking pressed, as what it does isn't over yet.
+    var isHeld = false
     let action: () -> Void
     
     var body: some View {
         WitlySteadyButton(action: action) {
             WitlyMainButtonLabel(title: title, icon: icon, isBusy: isBusy, isCompact: isCompact)
         }
-        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
+        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete, isHeld: isHeld))
     }
 }
 
@@ -42,7 +44,7 @@ struct WitlyMainButtonLabel: View {
             .accessibilityHidden(isBusy)
             .overlay {
                 if isBusy {
-                    WitlyMainButtonWords(title: title, isBusy: true, isCompact: isCompact)
+                    WitlyMainButtonWords(title: title, icon: icon, isBusy: true, isCompact: isCompact)
                         // Where the wheel leaves the title too little room for as few lines.
                         .minimumScaleFactor(0.5)
                 }
@@ -50,6 +52,8 @@ struct WitlyMainButtonLabel: View {
     }
 }
 
+/// The wheel takes the place of the icon and is as wide, or the title would move.
+///
 /// At the accessibility sizes the title gets smaller until its longest word fits beside the wheel, or "everything" would break within the word.
 struct WitlyMainButtonWords: View {
     let title: String
@@ -61,12 +65,18 @@ struct WitlyMainButtonWords: View {
     
     var body: some View {
         HStack(spacing: 8) {
-            if isBusy {
-                ProgressView()
-            } else if let icon {
+            if let icon {
                 Image(systemName: icon)
                     .font(WitlyTokens.Fonts.bodyStrong)
                     .accessibilityHidden(true)
+                    .opacity(isBusy ? 0 : 1)
+                    .overlay {
+                        if isBusy {
+                            ProgressView().fixedSize()
+                        }
+                    }
+            } else if isBusy {
+                ProgressView()
             }
             if dynamicTypeSize.isAccessibilitySize, !isCompact {
                 WitlyWholeWords(text: title, alignment: .center)
@@ -84,19 +94,21 @@ struct WitlyMainButtonStyle: ButtonStyle {
     var isDestructive = false
     var isCompact = false
     var isIncomplete = false
+    var isHeld = false
     
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.witlyLooksEnabled) private var looksEnabled
     @Environment(\.witlyAccent) private var accent
     
     func makeBody(configuration: Configuration) -> some View {
-        let colors = colors(isEnabled: isEnabled && !isIncomplete, accent: accent)
+        let colors = colors(isEnabled: (looksEnabled ?? isEnabled) && !isIncomplete, accent: accent)
         configuration.label
             .witlyMainButtonSize(isCompact: isCompact)
             .foregroundStyle(colors.text)
             .tint(colors.text)
             .background(colors.fill, in: shape)
             .contentShape(shape)
-            .witlyPressed(configuration.isPressed, opacity: 0.68)
+            .witlyPressed(configuration.isPressed, isHeld: isHeld, opacity: 0.68)
     }
     
     /// Round ends for a single line. With more lines a capsule would be so round that the first and the last one stick out of it.

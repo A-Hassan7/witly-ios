@@ -37,9 +37,13 @@ final class WitlyCreationHandler {
     /// The chat picker is open for this one.
     var choosingID: WitlyCreation.ID?
     private(set) var isBusy = false
+    /// For longer than `WitlyPause.patience`. Only from then on anything looks busy.
+    private(set) var takesLong = false
     /// The chat that the user picked for one, in place of its own.
     private var chosen: (chat: WitlyAssistant.Destination, id: WitlyCreation.ID)?
     private(set) var savedID: WitlyCreation.ID?
+    /// Save was tapped for this one while iOS still had to ask for the photos, and isn't over yet.
+    private var askingToSaveID: WitlyCreation.ID?
     private var said: Said?
     /// How often something failed, as the same words can come again.
     private(set) var failures = 0
@@ -49,10 +53,16 @@ final class WitlyCreationHandler {
     /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
     @ObservationIgnored var isShown = true
     @ObservationIgnored private let assistant: WitlyAssistant
+    @ObservationIgnored private let patience: Duration
+    @ObservationIgnored private let photosQuestion: WitlyAddPhotosQuestion
+    @ObservationIgnored private var waiting: Task<Void, Never>?
     
     /// - Parameter cancelNotice: what the Make sheet found out about this one when it was closed, which stands where Cancel would have said it.
-    init(assistant: WitlyAssistant, cancelNotice: WitlyMakeForm.Notice? = nil, about id: WitlyCreation.ID = "") {
+    init(assistant: WitlyAssistant, cancelNotice: WitlyMakeForm.Notice? = nil, about id: WitlyCreation.ID = "", patience: Duration = WitlyPause.patience,
+         photosQuestion: WitlyAddPhotosQuestion = .device) {
         self.assistant = assistant
+        self.patience = patience
+        self.photosQuestion = photosQuestion
         if let cancelNotice {
             said = .init(note: .cancel(cancelNotice), id: id, isInProgress: cancelNotice == .notCancelled)
         }
@@ -72,7 +82,7 @@ final class WitlyCreationHandler {
         let store = assistant.creations
         guard !isBusy(with: creation) else { return }
         store.sendingIDs.insert(creation.id)
-        withMarkedCopy(of: creation, to: .send) { [weak self, assistant] file in
+        withMarkedCopy(of: creation, to: .send) { true } action: { [weak self, assistant] file in
             guard self?.isShown == true else { return }
             WitlySentFiles.whenInItsChat(file) { [weak store = assistant.creations, id = creation.id] in
                 guard let store, let creation = store.creation(id: id) else { return }
@@ -89,6 +99,16 @@ final class WitlyCreationHandler {
         isBusy || assistant.creations.sendingIDs.contains(creation.id)
     }
     
+    /// Whether it has to look so. While another screen sends it that is from the start, as nobody has tapped here.
+    func looksBusy(with creation: WitlyCreation) -> Bool {
+        takesLong || !isBusy && isBusy(with: creation)
+    }
+    
+    /// Send was tapped here and isn't over yet.
+    func isSending(_ creation: WitlyCreation) -> Bool {
+        isBusy && assistant.creations.sendingIDs.contains(creation.id)
+    }
+    
     func choose(_ chat: WitlyAssistant.Destination, for id: WitlyCreation.ID) {
         chosen = (chat, id)
     }
@@ -98,8 +118,13 @@ final class WitlyCreationHandler {
         chosen?.id == creation.id ? chosen?.chat ?? destination : destination
     }
     
+    /// The first time iOS asks for the photos. The page stays as it is meanwhile, and only Save looks pressed.
     func save(_ creation: WitlyCreation) {
-        withMarkedCopy(of: creation, to: .save) { [weak self, assistant] file in
+        guard !isBusy else { return }
+        askingToSaveID = photosQuestion.isAhead() ? creation.id : nil
+        withMarkedCopy(of: creation, to: .save) { [weak self] in
+            await self?.mayAddToPhotos(creation) ?? false
+        } action: { [weak self, assistant] file in
             switch await assistant.photoLibrary.addResource(creation.kind.medium == .image ? .photo : .video, at: file) {
             case .success:
                 self?.savedID = creation.id
@@ -110,6 +135,11 @@ final class WitlyCreationHandler {
                 self?.say(.error(UntranslatedL10n.screenWitlyInboxActionFailed), about: creation, failed: .save)
             }
         }
+    }
+    
+    /// Save looks pressed until this is over, or until all of the page looks busy.
+    func isAskingToSave(_ creation: WitlyCreation) -> Bool {
+        askingToSaveID == creation.id
     }
     
     /// Everything it was made with, filled in again.
@@ -200,17 +230,31 @@ final class WitlyCreationHandler {
     
     // MARK: - Private
     
-    private func withMarkedCopy(of creation: WitlyCreation, to purpose: Action, _ action: @escaping (URL) async -> Void,
-                                finally: @escaping () -> Void = { }) {
+    /// - Parameter isAllowed: asked once its file is there, so nobody is asked about one that can't be loaded.
+    private func withMarkedCopy(of creation: WitlyCreation, to purpose: Action, isAllowed: @escaping () async -> Bool,
+                                action: @escaping (URL) async -> Void, finally: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             defer { finally() }
             do {
                 let file = try await assistant.creations.file(for: creation)
+                guard await isAllowed() else { return }
                 try await action(WitlyCreationMedia.markedCopy(of: file, kind: creation.kind, label: UntranslatedL10n.screenWitlyCreateMadeWithAi))
             } catch {
                 await self?.couldNotLoad(creation, for: purpose, error)
             }
         }
+    }
+    
+    /// However long the user thinks about it, the page doesn't look busy. That counts from the answer.
+    private func mayAddToPhotos(_ creation: WitlyCreation) async -> Bool {
+        guard photosQuestion.isAhead() else { return true }
+        stopWaiting()
+        guard await photosQuestion.ask() else {
+            say(.error(UntranslatedL10n.screenWitlyCreateSaveNotAllowed), about: creation, failed: .save)
+            return false
+        }
+        startWaiting()
+        return true
     }
     
     private func couldNotLoad(_ creation: WitlyCreation, for purpose: Action, _ error: Error) async {
@@ -253,10 +297,27 @@ final class WitlyCreationHandler {
         guard !isBusy else { return }
         isBusy = true
         said = nil
+        startWaiting()
         Task {
             await action()
+            stopWaiting()
             isBusy = false
+            askingToSaveID = nil
         }
+    }
+    
+    private func startWaiting() {
+        waiting = Task { [weak self, patience] in
+            // precheck:ignore own-tap-rest: no rest against taps, only when the page looks busy
+            try? await Task.sleep(for: patience)
+            guard !Task.isCancelled else { return }
+            self?.takesLong = true
+        }
+    }
+    
+    private func stopWaiting() {
+        waiting?.cancel()
+        takesLong = false
     }
 }
 
@@ -429,7 +490,7 @@ struct WitlyCreationPriceView: View {
                     .frame(minHeight: WitlyTokens.tapSize)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(WitlyRestingButtonStyle())
                 .accessibilityIdentifier("witly-creation-price")
                 if showsSum {
                     WitlyNumberText(text: sum(credits).witlyParts(at: dynamicTypeSize))
