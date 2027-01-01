@@ -42,6 +42,20 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Held"].waitForExistence(timeout: 2), "A long press opens the menu")
     }
     
+    /// `WitlyFingers` must not go on as if nothing was wrong. XCTest hasn't played a second finger that comes so soon yet. If it does one day, both
+    /// have to count.
+    func testFingersThatWereNotPlayedAreTold() throws {
+        let app = launch(place: "page")
+        let fingers: [WitlyTestFinger] = [.tap(middle(of: element("button-0-left", in: app)), at: 0),
+                                          .tap(middle(of: element("button-0-right", in: app)), at: 0.1)]
+        do {
+            try WitlyFingers.play(fingers)
+            XCTAssertEqual(state(in: app)["through"], 2, "They count as played, so both have to come through")
+        } catch let error as WitlyFingers.NotPlayed {
+            note(error.description)
+        }
+    }
+    
     /// No tap and no long press comes through, no button looks pressed, and beside the place everything counts. A long press may open a context
     /// menu, but chooses nothing in it.
     func testNoTapComesThrough() {
