@@ -47,7 +47,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
             if witlyIsOnItsSide {
                 WitlyLogOutQuestionOnItsSide(context: context, height: $witlyHeightOnItsSide)
             } else {
-                FullscreenDialog(topPadding: topPadding, spacing: spacing, witlyButtons: .scrollOnSmallPhone) { // WITLY SEAM (dialog buttons)
+                FullscreenDialog(topPadding: topPadding, spacing: spacing, witlyButtons: .scrollOnSmallPhone, witlyFades: true) { // WITLY SEAM (dialog buttons)
                     content
                 } bottomContent: {
                     buttons

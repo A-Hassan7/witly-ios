@@ -27,6 +27,25 @@ final class WitlyMadeUpNewRecoveryCodeScreen: WitlyMadeUpScreen {
     }
 }
 
+/// Before the backup of the keys is deleted. The red button asks once more, and "Cancel" closes it.
+final class WitlyMadeUpDeleteBackupScreen: WitlyMadeUpScreen {
+    private let viewModel = SecureBackupKeyBackupScreenViewModel(secureBackupController: SecureBackupControllerMock(.init()),
+                                                                 userIndicatorController: UserIndicatorControllerMock())
+    
+    override class var name: String {
+        "deleteBackup"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSheet { [viewModel] close in
+            ElementNavigationStack {
+                SecureBackupKeyBackupScreen(context: viewModel.context)
+            }
+            .onReceive(viewModel.actions) { _ in close() }
+        })
+    }
+}
+
 /// The reset of the encryption. "Continue" asks once more, and nothing is reset.
 final class WitlyMadeUpEncryptionResetScreen: WitlyMadeUpScreen {
     private let viewModel = EncryptionResetScreenViewModel(clientProxy: ClientProxyMock(.init()), mode: .hasConfirmationOptions,

@@ -13,8 +13,9 @@ extension View {
     ///   - height: of the fade. With large text too it gets no higher than `WitlyFadedEdges.maxHeight`.
     ///   - isOff: for a while without a fade, such as above a keyboard. Never change `height` for that.
     ///   - alsoAtTop: whether it fades in the same way at its start once it is scrolled, below something else that stays.
-    func witlyFadesWhereCut(height: CGFloat, isOff: Bool = false, alsoAtTop: Bool = false) -> some View {
-        modifier(WitlyFadeWhereCut(height: min(height, WitlyFadedEdges.maxHeight), isOff: isOff, alsoAtTop: alsoAtTop))
+    ///   - isUnderBar: for a page with a navigation bar, behind which it goes on. Not together with `alsoAtTop`.
+    func witlyFadesWhereCut(height: CGFloat, isOff: Bool = false, alsoAtTop: Bool = false, isUnderBar: Bool = false) -> some View {
+        modifier(WitlyFadeWhereCut(height: min(height, WitlyFadedEdges.maxHeight), isOff: isOff, alsoAtTop: alsoAtTop, isUnderBar: isUnderBar))
     }
     
     /// For a scroll view that fills a low sheet with a grabber: nothing scrolls under the grabber, and what is scrolled fades out below it.
@@ -283,6 +284,10 @@ private struct WitlyFadeWhereCut: ViewModifier {
     let height: CGFloat
     let isOff: Bool
     let alsoAtTop: Bool
+    let isUnderBar: Bool
+    
+    /// More than any bar. Its real height would change while a sheet is pulled, and the layout with it.
+    private static let roomForBar: CGFloat = 200
     
     @State private var hasMoreBelow = false
     @State private var hasMoreAbove = false
@@ -326,6 +331,8 @@ private struct WitlyFadeWhereCut: ViewModifier {
                         .frame(maxHeight: height)
                 }
                 .padding(.bottom, -inset)
+                // Or what scrolls would be cut off at the lower edge of the bar.
+                .padding(.top, isUnderBar ? -Self.roomForBar : 0)
             }
             .modifier(WitlyTellsOfFade(place: place))
             .background {
