@@ -2592,6 +2592,28 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPreparingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_title", String(describing: p1))
     }
+    /// Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can.
+    internal static var screenWitlySetupPausedMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_paused_message") }
+    /// Setup is paused
+    internal static var screenWitlySetupPausedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_paused_title") }
+    /// We couldn’t create an account with this email. If you’ve used Witly before, sign in instead.
+    internal static var screenWitlySignUpEmailRefused: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_email_refused") }
+    /// No email? Check your spam folder. If you’ve used Witly before, sign in instead.
+    internal static var screenWitlySignUpNoEmail: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_no_email") }
+    /// At least 8 characters
+    internal static var screenWitlySignUpPasswordHint: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_hint") }
+    /// Password
+    internal static var screenWitlySignUpPasswordTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_title") }
+    /// That password is too long. Use 72 characters or fewer.
+    internal static var screenWitlySignUpPasswordTooLong: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_too_long") }
+    /// That password is too long. Accents and emoji count extra, so try a shorter one.
+    internal static var screenWitlySignUpPasswordTooManyBytes: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_too_many_bytes") }
+    /// That password is too easy to guess. Try a longer one that you don’t use anywhere else.
+    internal static var screenWitlySignUpPasswordWeak: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_weak") }
+    /// Sign in
+    internal static var screenWitlySignUpSignInInstead: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_sign_in_instead") }
+    /// We can’t send another email right now. One may already be on its way, so check your inbox and your spam folder. If nothing’s there, try again in an hour.
+    internal static var screenWitlySignUpTooManyEmails: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_too_many_emails") }
     /// Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.
     internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_browser_required_message") }
     /// Slack needs a sign-in step Witly can't do yet

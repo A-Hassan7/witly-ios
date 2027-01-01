@@ -15,6 +15,21 @@
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
 "screen_witly_preparing_title" = "Getting %1$@ ready…";
 "screen_witly_preparing_message" = "This only takes a moment.";
+/* While Witly is being set up, when there is no connection or the server doesn’t answer. */
+"screen_witly_setup_paused_message" = "Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can.";
+"screen_witly_setup_paused_title" = "Setup is paused";
+/* When an account couldn’t be created. It never says whether the email has an account. */
+"screen_witly_sign_up_email_refused" = "We couldn’t create an account with this email. If you’ve used Witly before, sign in instead.";
+/* Under "Check your email", for everybody. It never says whether the email has an account. */
+"screen_witly_sign_up_no_email" = "No email? Check your spam folder. If you’ve used Witly before, sign in instead.";
+"screen_witly_sign_up_password_hint" = "At least 8 characters";
+"screen_witly_sign_up_password_title" = "Password";
+"screen_witly_sign_up_password_too_long" = "That password is too long. Use 72 characters or fewer.";
+/* For a password of 72 characters or fewer that is still too long for the server. */
+"screen_witly_sign_up_password_too_many_bytes" = "That password is too long. Accents and emoji count extra, so try a shorter one.";
+"screen_witly_sign_up_password_weak" = "That password is too easy to guess. Try a longer one that you don’t use anywhere else.";
+"screen_witly_sign_up_sign_in_instead" = "Sign in";
+"screen_witly_sign_up_too_many_emails" = "We can’t send another email right now. One may already be on its way, so check your inbox and your spam folder. If nothing’s there, try again in an hour.";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
 "screen_witly_slack_captcha_button" = "Start Slack check";
