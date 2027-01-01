@@ -167,11 +167,11 @@ final class WitlyRoomTimelineWatcher {
             .first
     }
     
-    /// The message to suggest replies to. Nil for the user's own messages, and for ones that aren't loaded.
+    /// The message to suggest replies to. Nil for one without text, and for ones that aren't loaded.
     func replyTarget(eventID: String) -> WitlyReplyTarget? {
         for case let item as EventBasedTimelineItemProtocol in timelineController.timelineItems.reversed() where item.id.eventID == eventID {
-            guard !item.isOutgoing, !item.body.isEmpty else { return nil }
-            return .init(eventID: eventID, senderID: item.sender.id, body: item.body)
+            guard !item.body.isEmpty else { return nil }
+            return .init(eventID: eventID, senderID: item.sender.id, body: item.body, isOwn: item.isOutgoing)
         }
         return nil
     }
