@@ -131,6 +131,7 @@ struct WitlySignOutQuestion: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
+        .witlyFadesWhereCut(height: 40)
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .witlySheetHeight(height)
         .presentationDragIndicator(.visible)

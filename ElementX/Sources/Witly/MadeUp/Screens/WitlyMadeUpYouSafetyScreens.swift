@@ -664,14 +664,17 @@ final class WitlyMadeUpDevicesFailedScreen: WitlyMadeUpDevicesScreen {
     }
 }
 
-/// The question before a device is signed out.
+/// The question before a device is signed out. With `WITLY_DEVICE=long` the device has so long a name that the question has to scroll on an
+/// iPhone SE with the largest text.
 final class WitlyMadeUpDevicesSignOutScreen: WitlyMadeUpDevicesScreen {
     override class var name: String {
         "devicesSignOut"
     }
     
     override var pendingSignOut: WitlyDeviceSignOut? {
-        .one(WitlyMadeUp.devices[1])
+        guard ProcessInfo.witlySetting("WITLY_DEVICE") == "long" else { return .one(WitlyMadeUp.devices[1]) }
+        let name = "the old iPad Air in the kitchen that all of us use for recipes, films and homework, and that Grandma takes along when she goes to the lake in summer"
+        return .one(.init(id: "MADEUPTOO", name: name, lastActiveAt: nil, isThisDevice: false))
     }
 }
 
