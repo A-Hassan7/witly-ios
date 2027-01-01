@@ -612,9 +612,10 @@ final class WitlyAskConversation {
                 hasAskedForArea = true
             }
             if let request = answer.create {
-                let photos = await request.fromLast ? photosOfLastCreation(for: request.kind) : []
+                let (photos, missing) = await startingPhotos(for: request)
                 guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-                entries.insert(.init(content: .tool(.init(request: request, scope: creationScope, photos: photos, requestID: answer.requestID))), at: index + 1)
+                let draft = WitlyCreationDraft(request: request, scope: creationScope, photos: photos, missingPhotos: missing, requestID: answer.requestID)
+                entries.insert(.init(content: .tool(draft)), at: index + 1)
             }
             AccessibilityNotification.Announcement(answer.textWithoutNumbers).post()
         }
@@ -685,10 +686,16 @@ final class WitlyAskConversation {
         }
     }
     
-    /// The finished image for a video, and the original photos to change an image, while they last.
-    private func photosOfLastCreation(for kind: WitlyCreationKind) async -> [WitlyCreationPhoto] {
-        guard let id = entries.reversed().lazy.compactMap(\.creationID).first else { return [] }
-        return await creations.photos(for: kind, from: id)
+    /// For what is about the last creation: the finished image for a video, and the original photos to change an image, while they last.
+    /// Also what of that is missing, as it can be gone by now, or deleted.
+    private func startingPhotos(for request: WitlyCreationRequest) async -> (photos: [WitlyCreationPhoto], missing: WitlyCreationDraft.MissingPhotos?) {
+        guard request.fromLast else { return ([], nil) }
+        for entry in entries.reversed() {
+            if case let .creation(id, lastKind, _) = entry.content {
+                return await creations.photos(for: request.kind, from: id, madeAs: lastKind)
+            }
+        }
+        return ([], nil)
     }
 }
 
