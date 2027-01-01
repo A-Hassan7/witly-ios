@@ -344,6 +344,22 @@ final class WitlyMakeUITests: XCTestCase {
         }
     }
     
+    /// Without a scroll, or nobody knows why the photo isn't there.
+    func testTheLineAboutMissingPhotosIsInSightAsMakeOpens() {
+        for size in ["UICTContentSizeCategoryAccessibilityXXXL", "UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryXXXL"] {
+            // The longest one.
+            let app = open("make-photos-replaced", textSize: size)
+            let line = app.staticTexts["witly-make-missing-photos"].firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 10), size)
+            // Until the sheet stands, and has scrolled.
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Make-Missing-Photos-Opened-\(size)")
+            XCTAssertGreaterThanOrEqual(line.frame.minY, app.buttons["witly-make-close"].firstMatch.frame.maxY - 0.5, size)
+            XCTAssertLessThanOrEqual(line.frame.maxY, app.frame.maxY + 0.5, size)
+            XCTAssertLessThanOrEqual(line.frame.maxY, app.buttons["witly-make-order"].firstMatch.frame.minY + 0.5, size)
+        }
+    }
+    
     func testTheLineAboutMissingPhotosIsNeverCut() throws {
         // The longest one.
         let app = open("make-photos-replaced")
