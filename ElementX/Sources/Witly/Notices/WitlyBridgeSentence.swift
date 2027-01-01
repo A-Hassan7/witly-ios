@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 import MatrixRustSDK
+import os
 
 /// A sentence that a bridge wrote into a chat itself, in English and without a kind, such as "Failed to bridge photo, please view it on
 /// the WhatsApp app". Chats are full of them from before the bridges had kinds. See `Witly/AGENTS.md`, §8.9.
@@ -175,8 +177,10 @@ nonisolated extension WitlyNotice {
     /// A sentence only counts in an `m.notice`, as the bridges write all their own ones so and what people write as `m.text`, and only
     /// from a person or the bot of one of the user's own bridges, or from the user. What the bridge sends as the user has its mark.
     /// The one exception is WhatsApp's line about a call. An open chat asks for the mark that the bridge puts beside it.
-    /// - Parameter item: The whole event. Nil in the inbox and in a quote, which don't have it.
-    init?(_ message: MessageType, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity, item: EventTimelineItem? = nil) {
+    /// - Parameters:
+    ///   - item: The whole event. Nil in the inbox and in a quote, which don't have it.
+    ///   - medium: What is missing, if that is known from elsewhere (`WitlyMissingMedia`).
+    init?(_ message: MessageType, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity, item: EventTimelineItem? = nil, medium: Medium? = nil) {
         switch message {
         case .other(let type, let body):
             guard Self.kind(of: type) != nil else { return nil }
@@ -189,8 +193,7 @@ nonisolated extension WitlyNotice {
             if senderID == ownUserID, let event, !event.isSentByBridge { return nil }
             
             var kind = sentence.kind
-            if case .mediaFailed = kind, !sentence.namesMedium, let item,
-               let medium = WitlyBridgeEvent(json: item.lazyProvider.debugInfo().originalJson).failedMedium {
+            if case .mediaFailed = kind, !sentence.namesMedium, let medium = medium ?? item.flatMap(WitlyMissingMedia.medium(of:)) {
                 kind = .mediaFailed(medium)
             }
             var details = sentence.details
@@ -207,6 +210,118 @@ nonisolated extension WitlyNotice {
         default:
             return nil
         }
+    }
+}
+
+/// What was missing of what WhatsApp's bridge asked the phone for in vain. Its last sentence doesn't say, only the first version of the
+/// event does. A quote and the inbox don't have that, so what was read once is kept here until the app closes.
+nonisolated enum WitlyMissingMedia {
+    private static let known = OSAllocatedUnfairLock<[String: WitlyNotice.Medium]>(initialState: [:])
+    
+    /// Of an event that an open chat has shown.
+    static func medium(ofEvent eventID: String) -> WitlyNotice.Medium? {
+        known.withLock { $0[eventID] }
+    }
+    
+    /// From the event itself.
+    static func medium(of item: EventTimelineItem) -> WitlyNotice.Medium? {
+        guard let medium = WitlyBridgeEvent(json: item.lazyProvider.debugInfo().originalJson).failedMedium else { return nil }
+        if case .eventId(let eventID) = item.eventOrTransactionId {
+            known.withLock { $0[eventID] = medium }
+        }
+        return medium
+    }
+}
+
+/// Finds out the same for the last message of a chat in the inbox, which comes without its event. It opens the timeline of the chat for
+/// that, which can take long or never answer, so nothing ever waits for it: the row says "File" until `found` names its chat.
+final nonisolated class WitlyMissingMediaLookup: Sendable {
+    static let shared = WitlyMissingMediaLookup(atOnce: 2, atMost: 40)
+    
+    private struct Job {
+        let key: String
+        let room: Room
+        let senderID: String
+        let text: String
+    }
+    
+    private struct State {
+        var known = [String: WitlyNotice.Medium]()
+        var asked = Set<String>()
+        var waiting = [Job]()
+        var running = 0
+    }
+    
+    private let atOnce: Int
+    private let atMost: Int
+    private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
+    /// The ID of a chat whose row can say more now. Sent from any thread, which a subject allows.
+    nonisolated(unsafe) let found = PassthroughSubject<String, Never>()
+    
+    /// - Parameters:
+    ///   - atOnce: How many chats are looked into at a time. One that never answers keeps its place.
+    ///   - atMost: How many are looked into until the app closes. The rest stay files.
+    init(atOnce: Int, atMost: Int) {
+        self.atOnce = atOnce
+        self.atMost = atMost
+    }
+    
+    /// What is known by now. Returns at once, and looks the rest up later. Nil for every other message, at no cost.
+    func medium(ofLast content: TimelineItemContent, from senderID: String, at timestamp: UInt64, in room: Room) -> WitlyNotice.Medium? {
+        guard let text = Self.notice(in: content),
+              let sentence = WitlyBridgeSentence(text, platform: WitlyBridgeIdentity.platform(ofBridge: senderID), isFromBot: false),
+              sentence.platform == .whatsapp, case .mediaFailed = sentence.kind, !sentence.namesMedium, sentence.caption.isEmpty else { return nil }
+        let job = Job(key: "\(room.id()) \(timestamp)", room: room, senderID: senderID, text: text)
+        let medium = state.withLockUnchecked { state -> WitlyNotice.Medium? in
+            if state.known[job.key] == nil, state.asked.count < atMost, state.asked.insert(job.key).inserted {
+                state.waiting.append(job)
+            }
+            return state.known[job.key]
+        }
+        startNext()
+        return medium
+    }
+    
+    private func startNext() {
+        let job = state.withLockUnchecked { state -> Job? in
+            guard state.running < atOnce, !state.waiting.isEmpty else { return nil }
+            state.running += 1
+            return state.waiting.removeFirst()
+        }
+        guard let job else { return }
+        Task.detached(priority: .utility) { [self] in
+            let medium = await Self.look(for: job)
+            state.withLockUnchecked { state in
+                state.running -= 1
+                state.known[job.key] = medium
+            }
+            if medium != nil { found.send(job.room.id()) }
+            startNext()
+        }
+    }
+    
+    /// In what the phone has of the chat already.
+    private static func look(for job: Job) async -> WitlyNotice.Medium? {
+        guard let timeline = try? await job.room.timeline() else { return nil }
+        let (updates, continuation) = AsyncStream<[TimelineDiff]>.makeStream()
+        // What is there already comes before this returns.
+        let handle = await timeline.addListener(listener: SDKListener { continuation.yield($0) })
+        continuation.finish()
+        defer { handle.cancel() }
+        for await diffs in updates {
+            for case .reset(let items) in diffs {
+                let events = items.reversed().lazy.compactMap { $0.asEvent() }
+                if let event = events.first(where: { $0.sender == job.senderID && notice(in: $0.content) == job.text }) {
+                    return WitlyMissingMedia.medium(of: event)
+                }
+            }
+        }
+        return nil
+    }
+    
+    private static func notice(in content: TimelineItemContent) -> String? {
+        guard case .msgLike(let message) = content, case .message(let messageContent) = message.kind, case .notice(let notice) = messageContent.msgType else { return nil }
+        return notice.body
     }
 }
 

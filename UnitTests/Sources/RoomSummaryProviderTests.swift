@@ -226,6 +226,36 @@ final class RoomSummaryProviderTests {
         #expect(summaries.last?.lastMessage != nil)
     }
     
+    @Test("The list shows before it is known what the last message was missing, and that row changes later")
+    func missingMediaDoesNotHoldBackTheList() async throws {
+        setup()
+        let words = "Failed to bridge media after re-requesting it from your phone: media no longer available on phone"
+        let priya = WitlyMadeUp.Person(name: "Priya", id: "@whatsapp_447700900001:matrix.org")
+        guard case .event(let event) = WitlyMadeUp.sentence(words, id: "$last", from: priya,
+                                                            original: ["fi.mau.whatsapp.failed_media": ["type_description": "photo"]]) else { return }
+        let item = TimelineItemSDKMock()
+        item.asEventReturnValue = event.item
+        let timeline = TimelineSDKMock()
+        timeline.addListenerListenerClosure = { listener in
+            listener.onUpdate(diff: [.reset(values: [item])])
+            return TaskHandleSDKMock()
+        }
+        let (answer, release) = AsyncStream<Void>.makeStream()
+        let room = makeRoom(id: "!missing:example.com", lastMessage: .redacted)
+        room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: priya.id, isOwn: false, profile: .pending, content: event.content)
+        room.timelineClosure = {
+            for await _ in answer { }
+            return timeline
+        }
+        
+        try await sendRooms([.append(values: [room])], count: 1)
+        #expect(roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string.hasSuffix("File") == true)
+        
+        let changed = deferFulfillment(roomSummaryProvider.roomListPublisher) { $0.first?.lastMessage?.string.hasSuffix("Photo") == true }
+        release.finish()
+        try await changed.fulfill()
+    }
+    
     @Test
     func reachingTheBottomAddsAPage() async throws {
         // Given a provider showing its first page of rooms.
