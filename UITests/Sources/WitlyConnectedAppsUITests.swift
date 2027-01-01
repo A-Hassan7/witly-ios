@@ -36,6 +36,55 @@ class WitlyConnectedAppsUITests: XCTestCase {
         }
     }
     
+    /// Under the button and in the question, in both looks: all chats of this app are deleted, and it is named. Also on a phone on its side and
+    /// with the largest text, where an alert scrolls.
+    func testWhatRemovingDeletesIsSaid() {
+        // It starts the app for each look, size and colour.
+        executionTimeAllowance = 600
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let foot = "Deletes its chats from Witly. Your Slack account and your chats there stay as they are."
+        let message = "All your Slack chats and their messages are deleted from Witly, on all your devices. "
+            + "Your Slack account, your chats there and your other apps stay as they are. "
+            + "If you connect Slack again, its chats come back as new ones, and older messages may be missing."
+        for (screen, isRedesign) in [("oneAppStoppedToday", false), ("oneAppStopped", true)] {
+            for size in ["L", "AccessibilityXXXL"] {
+                for isDark in [false, true] {
+                    XCUIDevice.shared.orientation = .portrait
+                    let app = launch(screen, isRedesign: isRedesign, size: size, isDark: isDark)
+                    let name = "Remove-\(isRedesign ? "New" : "Today")-\(size)-\(isDark ? "Dark" : "Light")"
+                    let remove = app.buttons["witlyPlatformRemove.Slack"].firstMatch
+                    let footText = app.staticTexts.matching(NSPredicate(format: "label == %@", foot)).firstMatch
+                    XCTAssertTrue(app.staticTexts["Slack"].firstMatch.waitForExistence(timeout: 20), name)
+                    for _ in 0..<10 where !(remove.exists && remove.isHittable && footText.exists) {
+                        app.swipeUp(velocity: .slow)
+                    }
+                    XCTAssertTrue(footText.exists, name)
+                    attach(app, "\(name)-Button")
+                    remove.tap()
+                    
+                    let question = app.alerts["Remove Slack?"].firstMatch
+                    XCTAssertTrue(question.waitForExistence(timeout: 5), name)
+                    XCTAssertTrue(question.staticTexts.matching(NSPredicate(format: "label == %@", message)).firstMatch.exists, name)
+                    for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+                        XCUIDevice.shared.orientation = orientation
+                        // Until the alert stands.
+                        Thread.sleep(forTimeInterval: 2)
+                        attach(app, "\(name)-Question-\(orientation.isLandscape ? "Side" : "Upright")")
+                        for title in ["Remove Slack", "Cancel"] {
+                            let button = question.buttons[title].firstMatch
+                            for _ in 0..<10 where !button.isHittable {
+                                question.swipeUp(velocity: .slow)
+                            }
+                            XCTAssertTrue(button.isHittable, "\(name): \(title)")
+                        }
+                    }
+                    question.buttons["Cancel"].firstMatch.tap()
+                    XCTAssertTrue(question.waitForNonExistence(timeout: 5), name)
+                }
+            }
+        }
+    }
+    
     /// The made-up server refuses it.
     func testAStoppedAppThatCouldNotBeRemovedKeepsReconnect() {
         for (screen, isRedesign) in [("oneAppStoppedToday", false), ("oneAppStopped", true)] {
@@ -94,11 +143,12 @@ class WitlyConnectedAppsUITests: XCTestCase {
         (name.exists ? name : row).tap()
     }
     
-    private func launch(_ screen: String, isRedesign: Bool) -> XCUIApplication {
+    private func launch(_ screen: String, isRedesign: Bool, size: String = "L", isDark: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_BOARD": isRedesign ? "1" : "0"]
+                                 "WITLY_BOARD": isRedesign ? "1" : "0", "WITLY_DARK": isDark ? "1" : "0"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
         app.launch()
         return app
     }

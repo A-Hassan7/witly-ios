@@ -246,7 +246,7 @@ class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The account of WhatsApp is gone completely, and its chats are still there. They stay when it is removed.
+/// The account of WhatsApp is gone completely, and its chats are still there. The server deletes them with the app, but not the made-up one.
 final class WitlyMadeUpAppsSignedOutScreen: WitlyMadeUpAppsRemoveScreen {
     override class var name: String {
         "appsSignedOut"
