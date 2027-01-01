@@ -37,6 +37,7 @@ struct Application: App {
             appCoordinator.toPresentable()
                 .witlyLook() // WITLY SEAM (look)
                 .background { WitlySheetPullWatch() } // WITLY SEAM (sheet pull)
+                .background { WitlyTapsAfterAlertWatch() } // WITLY SEAM (second tap)
                 .statusBarHidden(shouldHideStatusBar)
                 .overlay(alignment: .top) {
                     if #available(iOS 26, *), ProcessInfo.processInfo.isiOSAppOnMac {
