@@ -14,6 +14,8 @@ nonisolated struct NotificationItemProxy: NotificationItemProxyProtocol {
     let notificationItem: NotificationItem
     let receiverID: String
     let roomID: String
+    /// WITLY SEAM (alerts): in place of the SDK's name.
+    var witlyRoomName: String?
     
     var event: NotificationEvent? {
         notificationItem.event
@@ -33,7 +35,7 @@ nonisolated struct NotificationItemProxy: NotificationItemProxyProtocol {
     }
     
     var roomDisplayName: String {
-        notificationItem.roomInfo.displayName
+        witlyRoomName ?? notificationItem.roomInfo.displayName
     }
     
     var isRoomSpace: Bool {
@@ -79,59 +81,5 @@ nonisolated struct NotificationItemProxy: NotificationItemProxyProtocol {
     
     var threadRootEventID: String? {
         notificationItem.threadId
-    }
-}
-
-nonisolated struct EmptyNotificationItemProxy: NotificationItemProxyProtocol {
-    var event: NotificationEvent? {
-        nil
-    }
-    
-    let roomID: String
-    
-    let receiverID: String
-    
-    var senderID: String {
-        ""
-    }
-    
-    var senderDisplayName: String? {
-        nil
-    }
-    
-    var roomDisplayName: String {
-        ""
-    }
-    
-    var isNoisy: Bool {
-        false
-    }
-    
-    var isRoomSpace: Bool {
-        false
-    }
-    
-    var isDM: Bool {
-        false
-    }
-    
-    var isRoomPrivate: Bool {
-        false
-    }
-    
-    var senderAvatarMediaSource: MediaSourceProxy? {
-        nil
-    }
-    
-    var roomAvatarMediaSource: MediaSourceProxy? {
-        nil
-    }
-    
-    var hasMention: Bool {
-        false
-    }
-    
-    var threadRootEventID: String? {
-        nil
     }
 }

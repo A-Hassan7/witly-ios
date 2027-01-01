@@ -114,7 +114,7 @@ actor NotificationServiceExtensionActor {
             print("Device is locked after reboot.")
             
             if await Self.hasHandledFirstNotificationSinceBoot {
-                return contentHandler(request.content)
+                return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
             } else {
                 await MainActor.run { Self.hasHandledFirstNotificationSinceBoot = true }
                 deliverReceivedWhileOfflineNotification()
@@ -133,27 +133,27 @@ actor NotificationServiceExtensionActor {
         
         guard let roomID = request.content.roomID else {
             MXLog.error("Missing roomID, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         guard let eventID = request.content.eventID else {
             MXLog.error("Missing eventID, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         guard let clientID = request.content.pusherNotificationClientIdentifier else {
             MXLog.error("Missing clientID, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         let allCredentials = keychainController.restorationTokens()
         guard let credentials = allCredentials.first(where: { $0.restorationToken.pusherNotificationClientIdentifier == clientID }) else {
             MXLog.error("Credentials not found, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         guard let mutableContent = request.content.mutableCopy() as? UNMutableNotificationContent else {
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         MXLog.info("\(tag) #########################################")
@@ -188,7 +188,7 @@ actor NotificationServiceExtensionActor {
             await notificationHandler?.processEvent(eventID, roomID: roomID)
         } catch {
             MXLog.error("Failed creating user session with error: \(error)")
-            contentHandler(request.content)
+            contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
     }
     

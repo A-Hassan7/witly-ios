@@ -3468,7 +3468,13 @@
                   ],
                 },
                 { "path": "Strings+SAS.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                { "path": "Strings+Untranslated.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                {
+                  "path": "Strings+Untranslated.swift",
+                  "target-membership": [
+                    "ElementX/compile-sources",
+                    "NSE/compile-sources",
+                  ],
+                },
               ],
             }, {
               "kind": "group",
@@ -3580,6 +3586,36 @@
               "children": [
                 { "path": "AGENTS.md", "target-membership": [ "ElementX/resources" ] },
                 {
+                  "kind": "group",
+                  "path": "Alerts",
+                  "children": [
+                    {
+                      "path": "WitlyAlert.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    }, {
+                      "path": "WitlyAlertCleaner.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    }, {
+                      "path": "WitlyAlertServer.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    }, {
+                      "path": "WitlyRoomAlertItem.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    },
+                  ],
+                }, {
                   "kind": "group",
                   "path": "Ask",
                   "children": [
@@ -3794,7 +3830,13 @@
                     { "path": "WitlyBackupChoice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBlocking.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBlockWords.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlyBridgeIdentity.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    {
+                      "path": "WitlyBridgeIdentity.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    },
                     { "path": "WitlyBridgeNotes.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyCanonicalAccount.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyClientRoomListing.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3809,7 +3851,13 @@
                     { "path": "WitlyInbox.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxFilter.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInstallationCredentialStore.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlyLastMessage.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    {
+                      "path": "WitlyLastMessage.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    },
                     { "path": "WitlyLogoutCheck.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLogOutQuestionOnItsSide.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMatrix4SDefaultKeyRemoteProbe.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3817,8 +3865,19 @@
                     { "path": "WitlyMissingIdentityRepair.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOwnDevices.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOwnKeys.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlyPersonName.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlyPlatformIdentity.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    {
+                      "path": "WitlyPersonName.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    }, {
+                      "path": "WitlyPlatformIdentity.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    },
                     { "path": "WitlyPlatformIndex.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPlatformViews.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRecoveryCode.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4072,8 +4131,19 @@
                   "kind": "group",
                   "path": "Notices",
                   "children": [
-                    { "path": "WitlyBridgeSentence.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlyNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    {
+                      "path": "WitlyBridgeSentence.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    }, {
+                      "path": "WitlyNotice.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    },
                     { "path": "WitlyNoticeView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyResend.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUndelivered.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4327,7 +4397,13 @@
                     { "path": "WitlyBoardModel.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBoardParts.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBoardScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlyContactText.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    {
+                      "path": "WitlyContactText.swift",
+                      "target-membership": [
+                        "ElementX/compile-sources",
+                        "NSE/compile-sources",
+                      ],
+                    },
                     { "path": "WitlyCreditsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyDeleteAccountScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyFindSettingScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5073,6 +5149,7 @@
             { "path": "NavigationStackCoordinatorTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "NavigationTabCoordinatorTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "NotificationContentBuilderTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "NotificationHandlerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "NotificationSettingsEditScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "NotificationSettingsScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "NotificationToneManagerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5165,6 +5242,7 @@
             { "path": "WitlyAccountManagementTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAddressTextTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAIDeviceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyAlertServerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppearanceScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppLockPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppsReportTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

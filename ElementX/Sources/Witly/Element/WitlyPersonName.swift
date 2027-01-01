@@ -31,11 +31,13 @@ nonisolated enum WitlyPersonName {
         return name ?? userID
     }
     
+    #if IS_MAIN_APP
     /// Who VoiceOver says a message or a quote is from. In the new look never an ID, which is long to listen to, also on Matrix.
     @MainActor static func spoken(_ name: String?, of userID: String, isOwn: Bool, isNewLook: Bool = WitlyRedesign.chatAccent() != nil) -> String {
         guard isNewLook else { return name ?? userID }
         return known(name, of: userID) ?? (isOwn ? L10n.commonYou : unknown)
     }
+    #endif
     
     /// What Element's models hold as the name of a person. Only people from other apps change: on Matrix a person without a name
     /// stays without one, as Element's pages for writing to somebody new need to know that.
@@ -109,6 +111,8 @@ nonisolated extension RoomInfo {
     }
 }
 
+#if IS_MAIN_APP
+
 nonisolated extension TimelineItemSender {
     /// In a chat from another app nobody has an ID beside the name, not even the user, who is on Matrix like the people whose ID says
     /// nothing about an app. In any other chat the ID stays where two people have the same name.
@@ -180,3 +184,4 @@ extension TimelineViewState {
         witlyHasNewLook ? WitlySeenBySheet.name(of: userID, in: members) : members[userID]?.displayName ?? userID
     }
 }
+#endif

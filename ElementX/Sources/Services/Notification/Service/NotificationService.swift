@@ -15,6 +15,8 @@ import UserNotifications
 final class NotificationService: NotificationServiceProtocol {
     private let clientProxy: ClientProxyProtocol
     private let userSettings: UserSettings
+    private let witlyServer: () -> WitlyAlertServer? // WITLY SEAM (alerts)
+    private var witlyHasLookedForDeleted = false
     
     /// Unknown until the app registers with APNs for remote notifications.
     private var registrationParameters: RegistrationParameters?
@@ -40,9 +42,10 @@ final class NotificationService: NotificationServiceProtocol {
         userSettings.account.enableNotifications
     }
     
-    init(clientProxy: ClientProxyProtocol, userSettings: UserSettings) {
+    init(clientProxy: ClientProxyProtocol, userSettings: UserSettings, witlyServer: (() -> WitlyAlertServer?)? = nil) {
         self.clientProxy = clientProxy
         self.userSettings = userSettings
+        self.witlyServer = witlyServer ?? { (clientProxy as? ClientProxy)?.witlyAlertServer }
         badgeCountSubject = .init(Int(clientProxy.totalUnreadNotifications))
         joinedRoomIDs = userSettings.account.nseJoinedRoomIDsSnapshot
         
@@ -95,6 +98,12 @@ final class NotificationService: NotificationServiceProtocol {
     
     // MARK: - Private
     
+    /// WITLY SEAM (alerts): the homeserver doesn't tell the phone about a message that was deleted for everyone.
+    private func witlyRemoveDeleted() {
+        guard let server = witlyServer() else { return }
+        actionsSubject.send(.witlyRemoveDeleted { await server.deleted(of: $0, limit: 50) })
+    }
+    
     private func setupSubscriptions() {
         let roomListPublisher = clientProxy.staticRoomSummaryProvider.roomListPublisher
         
@@ -111,9 +120,22 @@ final class NotificationService: NotificationServiceProtocol {
                 badgeCountSubject.send(Int(clientProxy.totalUnreadNotifications))
                 removeDeliveredNotificationsForFullyReadRooms(roomSummaries)
                 updateJoinedRoomIDs(with: roomSummaries)
+                
+                // WITLY SEAM (alerts): at the start the app is active before there is a service.
+                if !witlyHasLookedForDeleted, !roomSummaries.isEmpty {
+                    witlyHasLookedForDeleted = true
+                    witlyRemoveDeleted()
+                }
             }
         }
         .store(in: &cancellables)
+        
+        // WITLY SEAM (alerts)
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                self?.witlyRemoveDeleted()
+            }
+            .store(in: &cancellables)
         
         // The settings screen turns notifications on and off through `AccountSettings.enableNotifications`.
         userSettings.account.enableNotificationsPublisher
@@ -163,7 +185,7 @@ final class NotificationService: NotificationServiceProtocol {
     
     private func pusherConfiguration(for identifiers: PusherIdentifiers, appendsPusher: Bool) throws -> PusherConfiguration {
         let defaultPayload = APNSPayload(aps: APSInfo(mutableContent: 1,
-                                                      alert: APSAlert(locKey: "Notification",
+                                                      alert: APSAlert(locKey: WitlyAlert.newMessage, // WITLY SEAM (alerts): iOS shows a key that it has no words for.
                                                                       locArgs: [])),
                                          pusherNotificationClientIdentifier: clientProxy.pusherNotificationClientIdentifier)
         
