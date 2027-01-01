@@ -38,15 +38,16 @@ final class WitlyFoot {
     
     /// How far down a notice may go in this window.
     func endOfNotice(in window: UIWindow) -> CGFloat {
-        guard let top = top(in: window) else { return window.bounds.maxY - window.safeAreaInsets.bottom - Self.roomWithoutFoot }
-        return top - Self.room
+        let withoutFoot = window.bounds.maxY - window.safeAreaInsets.bottom - Self.roomWithoutFoot
+        // Never lower than that: the keyboard of an iPad can begin below a small window.
+        return top(in: window).map { min($0 - Self.room, withoutFoot) } ?? withoutFoot
     }
     
     /// The upper edge of the highest of them. Nil where nothing is fixed.
     private func top(in window: UIWindow) -> CGFloat? {
         var tops: [CGFloat] = []
         if let page = WitlyInboxPlace.frontPage(of: window), let pageView = page.viewIfLoaded {
-            tops = marks.allObjects.filter { $0.isDescendant(of: pageView) }.compactMap { Self.frame(of: $0, in: window)?.minY }
+            tops = marks.allObjects.filter { $0.isOn && $0.isDescendant(of: pageView) }.compactMap { Self.frame(of: $0, in: window)?.minY }
             // Since iOS 18 an iPad has the tabs at the top.
             tops += Self.bars(of: page).compactMap { Self.frame(of: $0, in: window) }.filter { $0.midY > window.bounds.midY }.map(\.minY)
         }
@@ -81,14 +82,18 @@ final class WitlyFoot {
 extension View {
     /// Says that this is fixed at the foot of its page, such as a button or the message field. The bar with the tabs and the keyboard are found
     /// without it. It goes around what is seen, without the space above that.
-    func witlyIsFoot() -> some View {
-        background { WitlyFootMark() }
+    /// - Parameter isOn: false while it is hidden or scrolls with the page.
+    func witlyIsFoot(_ isOn: Bool = true) -> some View {
+        background { WitlyFootMark(isOn: isOn) }
     }
 }
 
 struct WitlyFootMark: UIViewRepresentable {
-    final class MarkView: UIView { }
+    final class MarkView: UIView {
+        var isOn = true
+    }
     
+    var isOn = true
     var foot = WitlyFoot.shared
     
     func makeUIView(context: Context) -> MarkView {
@@ -100,5 +105,7 @@ struct WitlyFootMark: UIViewRepresentable {
         return view
     }
     
-    func updateUIView(_ uiView: MarkView, context: Context) { }
+    func updateUIView(_ view: MarkView, context: Context) {
+        view.isOn = isOn
+    }
 }

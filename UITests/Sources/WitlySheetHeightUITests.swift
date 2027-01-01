@@ -477,42 +477,45 @@ final class WitlySheetHeightUITests: XCTestCase {
                                    asking: "Are you sure you want to reset your digital identity?")
     }
     
-    /// Takes pictures, scrolled to the middle and to the end. `WitlyFingerTests.fadeBelowTheBar` checks what is drawn.
-    func testTheWordsFadeOutBelowTheCloseButton() {
+    /// Nothing that is scrolled shows beside the X or under it, in the middle of the page and at its end.
+    func testTheWordsFadeOutBelowTheCloseButton() throws {
         for (screen, button) in [("logOutOnlyDevice", "Check my recovery code"), ("newRecoveryCode", "Continue"), ("encryptionReset", "Continue"), ("deleteBackup", "Cancel")] {
             for isDark in [false, true] {
                 let app = open(.init(screen: screen, button: button, environment: ["WITLY_DARK": isDark ? "1" : "0"]), size: .largest)
-                for part in ["Middle", "End"] {
-                    for _ in 0..<(part == "End" ? 3 : 1) {
-                        app.swipeUp(velocity: .slow)
-                    }
-                    Thread.sleep(forTimeInterval: 1)
-                    attach(app, "Below-The-Bar-\(screen)-\(isDark ? "Dark" : "Light")-\(part)")
-                }
+                try checkNothingShowsInTheBar(app, "\(screen)-\(isDark ? "Dark" : "Light")")
             }
         }
     }
     
-    /// Scrolled to the end on an iPhone SE, the X covered a corner of "Log out".
-    func testNothingIsUnderTheCloseButtonOnItsSide() {
-        let sheet = Sheet(screen: "logOutOffline", button: "Check my recovery code")
+    /// Scrolled to the end on an iPhone SE, the X covered a corner of "Log out". At the usual size the reset is higher than any iPhone on its side,
+    /// with a button that stays in place.
+    func testNothingIsUnderTheCloseButtonOnItsSide() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        let app = open(sheet, size: .largest)
-        let logOut = app.buttons["Log out"].firstMatch
-        for _ in 0..<10 {
-            let before = logOut.frame.minY
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            if abs(logOut.frame.minY - before) < 1 { break }
-        }
-        attachScreen("Below-The-Bar-Side-End")
-        // Nothing that scrolls is drawn behind the bar (`WitlyFingerTests.fadeBelowTheBar`), so the X has to be inside it.
-        let close = app.buttons["Close"].firstMatch.frame
-        XCTAssertGreaterThanOrEqual(app.navigationBars.firstMatch.frame.maxY, close.maxY - 0.5, "The X is lower than the bar")
+        try checkNothingShowsInTheBar(open(.init(screen: "encryptionReset", button: "Continue"), size: .usual), "Side-encryptionReset", orientation: .landscapeLeft)
         
+        let app = open(.init(screen: "logOutOffline", button: "Check my recovery code"), size: .largest)
+        try checkNothingShowsInTheBar(app, "Side-logOutOffline", orientation: .landscapeLeft)
         // Its words show there, so it takes a tap.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: logOut.frame.midX, dy: logOut.frame.midY)).tap()
+        let logOut = app.buttons["Log out"].firstMatch.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: logOut.midX, dy: logOut.midY)).tap()
         XCTAssertTrue(app.buttons["Log out anyway"].firstMatch.waitForExistence(timeout: 10), "\"Log out\" can be read and does nothing")
+    }
+    
+    /// The bar has to look as it did before the page was scrolled, and the X has to be inside it.
+    private func checkNothingShowsInTheBar(_ app: XCUIApplication, _ name: String, orientation: UIDeviceOrientation = .portrait) throws {
+        let close = app.buttons["Close"].firstMatch.frame
+        XCTAssertGreaterThanOrEqual(app.navigationBars.firstMatch.frame.maxY, close.maxY - 0.5, "\(name): the X is lower than the bar")
+        let screen = app.windows.firstMatch.frame
+        // Not the X itself, as its glass takes on a little of what is around it.
+        let (left, right) = close.midX < screen.midX ? (close.maxX + 12, screen.maxX - 20) : (20, close.minX - 12)
+        let besideClose = CGRect(x: left, y: close.minY, width: right - left, height: close.height)
+        let before = try WitlyScreenPicture.now(orientation)
+        for (part, swipes) in [("Middle", 1), ("End", 4)] {
+            (0..<swipes).forEach { _ in app.swipeUp(velocity: .slow) }
+            Thread.sleep(forTimeInterval: 1)
+            attachScreen("Below-The-Bar-\(name)-\(part)")
+            XCTAssertLessThan(try WitlyScreenPicture.now(orientation).difference(to: before, in: besideClose), 0.01, "\(name), \(part): something shows beside the X")
+        }
     }
     
     /// Its title has more than one line with the largest text, and the last one counts. That is about 45 above the lower edge of the button: 14 of

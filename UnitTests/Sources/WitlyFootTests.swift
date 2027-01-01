@@ -86,6 +86,28 @@ struct WitlyFootTests {
         #expect(foot.endOfNotice(in: window) == endWithoutFoot)
     }
     
+    @Test("In a small window of an iPad a keyboard that begins below it counts for nothing")
+    func keyboardBelowTheWindow() {
+        let screen = window.screen.bounds
+        window.frame = .init(x: 0, y: 0, width: screen.width, height: screen.height - 400)
+        show(page)
+        defer { window.isHidden = true }
+        keyboard(.init(x: 0, y: screen.maxY - 300, width: screen.width, height: 300))
+        #expect(foot.endOfNotice(in: window) == endWithoutFoot)
+    }
+    
+    @Test("A message field that is hidden while messages are selected doesn't count, as its place is still there")
+    func switchedOff() {
+        show(page)
+        defer { window.isHidden = true }
+        let button = mark(on: page, top: 600)
+        let field = mark(on: page, top: 500)
+        field.isOn = false
+        #expect(foot.endOfNotice(in: window) == 588)
+        button.isOn = false
+        #expect(foot.endOfNotice(in: window) == endWithoutFoot)
+    }
+    
     @Test("A notice stands there as it is drawn, follows when the field moves, and never leaves the screen at the top")
     func notice() async throws {
         show(page)
@@ -121,7 +143,7 @@ struct WitlyFootTests {
     
     /// As wide as the page.
     @discardableResult
-    private func mark(on controller: UIViewController, top: CGFloat) -> UIView {
+    private func mark(on controller: UIViewController, top: CGFloat) -> WitlyFootMark.MarkView {
         let mark = WitlyFootMark.MarkView(frame: .init(x: 0, y: top, width: controller.view.bounds.width, height: 50))
         controller.view.addSubview(mark)
         foot.add(mark)

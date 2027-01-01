@@ -430,6 +430,7 @@ struct WitlyDeleteAccountScreen: View {
             }
             // A swipe from the edge can start on them, and lift over them.
             .witlySteadyButtons()
+            .witlyIsFoot()
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 4)

@@ -41,6 +41,7 @@ struct MediaUploadPreviewScreen: View {
                 .overlay(alignment: .top) { galleryBadge }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     composer
+                        .witlyIsFoot() // WITLY SEAM (real block)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 16)
                         .background() // Don't use compound so we match the QLPreviewController.

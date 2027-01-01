@@ -112,6 +112,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()` | 250, 253, 255 |
 | `takes-pulls` | In a sheet, something that stays in place beside what scrolls, without `.witlyTakesPulls()`. **Only warns:** the text doesn't show whether the sheet gets its full height, and on a small iPhone `WitlySheetPull` holds such a pull back too | 255, 275 |
 | `own-tap-rest` | A wait of its own against late taps, in place of `WitlyLateTaps`: a tap that does nothing, a time since something was opened or pressed, or a switch for taps that a `sleep` turns back. It knows only these three ways | 360, 361, 373 |
+| `unmarked-foot` | Something fixed at the foot of a page (`safeAreaInset(edge: .bottom)`) without `.witlyIsFoot()`, so that a notice lies on it. It doesn't see a button that stands below the scroll view in a stack | 393 |
 | `project-file` | A new file that isn't in the project, or a removed one that still is | 197, 236 |
 | `debug-only` | Something from `#if DEBUG` used in a release build | 199, 200 |
 | `straight-apostrophe` | `'` and `"` in Witly's words | 199 |

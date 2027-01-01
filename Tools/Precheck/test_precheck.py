@@ -133,6 +133,18 @@ class RuleTests(Case):
         self.assertEqual(found("view.onTapGesture { }\n", "ElementX/Sources/Witly/Common/WitlyLateTaps.swift"), [])
         self.assertEqual(found("view.onTapGesture { } // precheck:ignore own-tap-rest: it closes the keyboard\n"), [])
     
+    def test_unmarked_foot(self):
+        page = "list\n    .safeAreaInset(edge: .bottom, spacing: 0) {\n        if isOpen {\n            button\n        }\n    }\n    .padding()\n"
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page}), [(APP, 2)])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace("safeAreaInset", "safeAreaBar")}), [(APP, 2)])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace("button\n", "button.witlyIsFoot()\n")}), [])
+        # Elsewhere on the page it says nothing about this one.
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page + "button.witlyIsFoot()\n"}), [(APP, 2)])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace(".bottom", ".top")}), [])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace("    .safe", "    // precheck:ignore unmarked-foot: the field in it is marked\n    .safe")}), [])
+        # What was there before isn't this change's.
+        self.assertEqual(self.found("unmarked-foot", {APP: page}, {APP: page + "// End\n"}), [])
+    
     def test_steady_buttons_in_a_frame(self):
         frame = ("struct WitlyFrame<Content: View>: View {{\n    @ViewBuilder let content: Content\n    var body: some View {{\n        ScrollView {{\n"
                  "            VStack {{ content }}{}\n        }}\n    }}\n}}\n")
