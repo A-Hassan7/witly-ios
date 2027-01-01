@@ -205,6 +205,12 @@ struct WitlyBoardScreen: View {
                             Text(WitlyBoardModel.Need.names(needs))
                                 .font(WitlyTokens.Fonts.note)
                                 .foregroundStyle(WitlyTokens.ink)
+                        } else if needs[0] == .saveUnseenCode {
+                            // The code from before no longer works, so this can't wait for the next page.
+                            Text(needs[0].note)
+                                .font(WitlyTokens.Fonts.note)
+                                .foregroundStyle(WitlyTokens.muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .multilineTextAlignment(.leading)

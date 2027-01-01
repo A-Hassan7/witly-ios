@@ -102,6 +102,8 @@ final class WitlyBoardModel {
         self.recoverySaveCheck = recoverySaveCheck
         self.checkSavedCopy = checkSavedCopy
         securityState = userSession.sessionSecurityStatePublisher
+        // Before the code can show as saved.
+        self.codeReminder = codeReminder?.status.value ?? .kept
         updateFromPhone()
         
         clientProxy.userProfilePublisher
