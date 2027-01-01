@@ -115,8 +115,19 @@ final class WitlyMakeForm {
                 // Without a balance nothing would tell that there are more.
                 shortage = nil
             }
-            if missingPhotos != nil, content.photos.contains(where: { !oldValue.photos.contains($0) }) {
-                missingPhotos = nil
+            if content.photos != oldValue.photos {
+                switch missingPhotos {
+                case .one, .several:
+                    // Until one is added.
+                    if content.photos.contains(where: { !oldValue.photos.contains($0) }) {
+                        missingPhotos = nil
+                    }
+                case .replaced:
+                    // The line is about the finished picture, which was there alone.
+                    missingPhotos = nil
+                case nil:
+                    break
+                }
             }
             if content.isAgreed, usedPhotos(of: content) != usedPhotos(of: oldValue) {
                 content.isAgreed = false
@@ -371,6 +382,8 @@ final class WitlyMakeForm {
         return switch missingPhotos {
         case .one: UntranslatedL10n.screenWitlyCreateSheetPhotoMissing
         case .several: UntranslatedL10n.screenWitlyCreateSheetPhotosMissing
+        case .replaced(wereSeveral: false): UntranslatedL10n.screenWitlyCreateSheetPhotoReplaced
+        case .replaced(wereSeveral: true): UntranslatedL10n.screenWitlyCreateSheetPhotosReplaced
         case nil: nil
         }
     }

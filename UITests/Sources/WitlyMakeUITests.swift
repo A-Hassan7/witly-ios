@@ -312,7 +312,8 @@ final class WitlyMakeUITests: XCTestCase {
     /// What Change opens when a photo is gone: one line where the photo would be, and everything works without it.
     func testAMissingPhotoIsSaidUnderTheNote() {
         for (screen, words) in [("make-photo-missing", "Your photo didn’t load. Add it again to use it."),
-                                ("make-photos-missing", "Some photos didn’t load. Add them again to use them.")] {
+                                ("make-photos-missing", "Some photos didn’t load. Add them again to use them."),
+                                ("make-photos-replaced", "Your own photos didn’t load. This starts from the finished picture.")] {
             let app = open(screen, textSize: usual)
             let line = app.staticTexts["witly-make-missing-photos"].firstMatch
             XCTAssertTrue(line.waitForExistence(timeout: 10), screen)
@@ -334,7 +335,8 @@ final class WitlyMakeUITests: XCTestCase {
     }
     
     func testTheLineAboutMissingPhotosIsNeverCut() throws {
-        let app = open("make-photos-missing")
+        // The longest one.
+        let app = open("make-photos-replaced")
         let line = app.staticTexts["witly-make-missing-photos"].firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 10))
         for _ in 0..<6 where line.frame.maxY > app.frame.maxY - 60 {

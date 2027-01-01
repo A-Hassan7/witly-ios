@@ -128,6 +128,9 @@
 /* Under the field, when what was made before is changed and the photos it was made from can't be loaded. */
 "screen_witly_create_sheet_photo_missing" = "Your photo didn’t load. Add it again to use it.";
 "screen_witly_create_sheet_photos_missing" = "Some photos didn’t load. Add them again to use them.";
+/* The same, when all of them are missing and the picture that was made from them is used in their place. */
+"screen_witly_create_sheet_photo_replaced" = "Your own photo didn’t load. This starts from the finished picture.";
+"screen_witly_create_sheet_photos_replaced" = "Your own photos didn’t load. This starts from the finished picture.";
 "screen_witly_create_sheet_photo_shape" = "Photo shape";
 "screen_witly_create_sheet_seconds" = "%1$d sec";
 "screen_witly_create_sheet_change_shape" = "Change shape";

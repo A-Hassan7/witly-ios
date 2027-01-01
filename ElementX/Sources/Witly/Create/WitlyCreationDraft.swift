@@ -17,9 +17,11 @@ final class WitlyCreationDraft: Identifiable {
     static let lengths = [3, 5, 8, 10]
     static let defaultLength = 5
     
-    /// What it was made from, when some or all of that couldn't be loaded to change it.
-    enum MissingPhotos {
+    /// What it was made from, when some or all of that couldn't be loaded to fill it in again.
+    enum MissingPhotos: Equatable {
         case one, several
+        /// All of them are missing, and the finished picture stands in for them.
+        case replaced(wereSeveral: Bool)
     }
     
     let id = UUID()

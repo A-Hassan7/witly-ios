@@ -128,10 +128,14 @@ final class WitlyCreationHandler {
         fillIn(open) { [assistant] in
             let store = assistant.creations
             let origin = store.origin(of: creation.id)
-            let photos = creation.problem?.isAboutPhoto == true ? [] : await store.originalPhotos(of: creation.id)
+            var photos: [WitlyCreationPhoto] = []
+            var missing: WitlyCreationDraft.MissingPhotos?
+            if creation.problem?.isAboutPhoto != true {
+                (photos, missing) = await store.ownPhotos(of: creation)
+            }
             return .init(scope: scope, kind: creation.kind, prompt: prompt ?? creation.prompt ?? "", lettering: creation.lettering ?? "",
                          photos: photos, aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
-                         seconds: origin?.seconds ?? creation.seconds, requestID: creation.requestID ?? origin?.requestID)
+                         seconds: origin?.seconds ?? creation.seconds, missingPhotos: missing, requestID: creation.requestID ?? origin?.requestID)
         }
     }
     

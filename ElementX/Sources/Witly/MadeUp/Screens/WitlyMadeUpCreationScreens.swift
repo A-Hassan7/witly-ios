@@ -519,6 +519,20 @@ final class WitlyMadeUpMakePageNotMadeScreen: WitlyMadeUpMakePageScreen {
     }
 }
 
+/// The same made from a photo that isn't on the server any more, so "Try again" has to say so.
+final class WitlyMadeUpMakePageNotMadeNoPhotoScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-made-no-photo"
+    }
+    
+    override var creations: [WitlyCreation] {
+        var failed = WitlyMadeUp.failedPicture
+        // The made-up server has no such file.
+        failed.photoIDs = ["gone"]
+        return [failed]
+    }
+}
+
 /// The company behind the model turned it down.
 final class WitlyMadeUpMakePageRefusedScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {

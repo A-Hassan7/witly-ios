@@ -319,6 +319,24 @@ struct WitlyCreationHandlerTests {
         #expect(handler.failures == 0)
     }
     
+    @Test("Edit says that a photo is missing, unless it is left out because it can't be used")
+    func editSaysThatAPhotoIsMissing() async throws {
+        let cases: [(reason: String, missing: WitlyCreationDraft.MissingPhotos?)] = [("model_error", .one), ("photo_gone", nil)]
+        for (reason, missing) in cases {
+            let failed = WitlyCreation(id: "1", kind: .image, status: .failed, reason: reason, prompt: "Moon", photoIDs: ["photo"], roomID: sam, createdAt: .now)
+            // Its photo can't be read.
+            let assistant = makeAssistant(MakingServer([failed]))
+            await assistant.creations.refresh()
+            let handler = WitlyCreationHandler(assistant: assistant)
+            var draft: WitlyCreationDraft?
+            handler.edit(failed, in: .inbox) { draft = $0 }
+            try await waitUntil { !handler.isBusy }
+            #expect(draft?.prompt == "Moon")
+            #expect(draft?.photos.isEmpty == true)
+            #expect(draft?.missingPhotos == missing, "\(reason)")
+        }
+    }
+    
     // MARK: - Behind Dub
     
     /// As large as on the page of a normal phone.

@@ -2296,12 +2296,16 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Your photo didn’t load. Add it again to use it.
     internal static var screenWitlyCreateSheetPhotoMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_missing") }
+    /// Your own photo didn’t load. This starts from the finished picture.
+    internal static var screenWitlyCreateSheetPhotoReplaced: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_replaced") }
     /// Photo shape
     internal static var screenWitlyCreateSheetPhotoShape: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shape") }
     /// Your photo and words go to the provider.
     internal static var screenWitlyCreateSheetPhotoShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shared") }
     /// Some photos didn’t load. Add them again to use them.
     internal static var screenWitlyCreateSheetPhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_missing") }
+    /// Your own photos didn’t load. This starts from the finished picture.
+    internal static var screenWitlyCreateSheetPhotosReplaced: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_replaced") }
     /// Popular memes and GIFs
     internal static var screenWitlyCreateSheetPopular: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular") }
     /// Popular

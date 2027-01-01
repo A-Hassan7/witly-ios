@@ -204,16 +204,27 @@ struct WitlyCreationTests {
         return await store.draft(toChange: video, scope: .inbox)
     }
     
-    /// The finished picture stands in for the photo, which has to be said too.
-    @Test
-    func changingAnImageWithoutItsPhotoStartsFromTheImage() async {
-        let image = WitlyCreation(id: "1", kind: .image, status: .done, prompt: "Moon", photoIDs: ["a"], createdAt: .now,
+    @Test("With all of its photos gone the finished picture stands in for them, which has to be said too", arguments: [["a"], ["a", "b"]])
+    func changingAnImageWithoutItsPhotosStartsFromTheImage(photoIDs: [String]) async {
+        let image = WitlyCreation(id: "1", kind: .image, status: .done, prompt: "Moon", photoIDs: photoIDs, createdAt: .now,
                                   result: .init(fileID: "finished", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(86400)))
-        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 600), made: [image], goneFiles: ["a"]))
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 600), made: [image], goneFiles: Set(photoIDs)))
         await store.refresh()
         
         let draft = await store.draft(toChange: image, scope: .inbox)
         #expect(draft.photos.map(\.uploadedID) == ["finished"])
+        #expect(draft.missingPhotos == .replaced(wereSeveral: photoIDs.count > 1))
+    }
+    
+    @Test("With the finished picture gone too, nothing stands in for the photo")
+    func changingAnImageWithNothingLeft() async {
+        let image = WitlyCreation(id: "1", kind: .image, status: .done, prompt: "Moon", photoIDs: ["a"], createdAt: .now,
+                                  result: .init(fileID: "finished", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(86400)))
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 600), made: [image], goneFiles: ["a", "finished"]))
+        await store.refresh()
+        
+        let draft = await store.draft(toChange: image, scope: .inbox)
+        #expect(draft.photos.isEmpty)
         #expect(draft.missingPhotos == .one)
     }
     

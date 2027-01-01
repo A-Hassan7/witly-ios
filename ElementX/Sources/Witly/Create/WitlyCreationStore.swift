@@ -354,14 +354,24 @@ final class WitlyCreationStore {
     /// Everything this was made with, to change it. The photos are downloaded again after the app was restarted. If some of them can't
     /// be, which is usual as the server keeps them for 24 hours only, the draft says so.
     func draft(toChange creation: WitlyCreation, scope: WitlyAskScope) async -> WitlyCreationDraft {
-        let own = await originalPhotos(of: creation.id)
+        var (photos, missing) = await ownPhotos(of: creation)
         let origin = origins[creation.id]
-        let count = origin?.photos.count ?? creation.photoIDs?.count ?? 0
-        let missing: WitlyCreationDraft.MissingPhotos? = own.count >= count ? nil : count == 1 ? .one : .several
-        let photos = own.isEmpty && creation.kind == .image ? await finishedPhoto(of: creation.id) : own
+        if photos.isEmpty, creation.kind == .image {
+            photos = await finishedPhoto(of: creation.id)
+            if !photos.isEmpty, let lost = missing {
+                missing = .replaced(wereSeveral: lost == .several)
+            }
+        }
         return .init(scope: scope, kind: creation.kind, prompt: creation.prompt ?? "", lettering: creation.lettering ?? "", photos: photos,
                      aspectRatio: origin?.aspectRatio ?? creation.aspectRatio, seconds: origin?.seconds ?? creation.seconds,
                      missingPhotos: missing)
+    }
+    
+    /// What it was made from, as far as it can be loaded, and whether some of that is missing.
+    func ownPhotos(of creation: WitlyCreation) async -> (photos: [WitlyCreationPhoto], missing: WitlyCreationDraft.MissingPhotos?) {
+        let count = origins[creation.id]?.photos.count ?? creation.photoIDs?.count ?? 0
+        let photos = await originalPhotos(of: creation.id)
+        return (photos, photos.count >= count ? nil : count == 1 ? .one : .several)
     }
     
     /// Those that are still there.

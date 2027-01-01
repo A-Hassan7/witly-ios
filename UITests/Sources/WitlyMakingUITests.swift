@@ -355,6 +355,20 @@ final class WitlyMakingUITests: XCTestCase {
         attach(app, "Page-Try-Again")
     }
     
+    /// Its photo is gone, so the same again would be another picture.
+    func testTryAgainSaysThatThePhotoIsMissing() {
+        let app = open("make-page-not-made-no-photo", switches: ["WITLY_MAKE"])
+        let again = app.buttons["witly-make-page-try-again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 20))
+        again.tap()
+        let line = app.staticTexts["witly-make-missing-photos"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.label, "Your photo didn’t load. Add it again to use it.")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(app.buttons["witly-make-order"].isEnabled, "It still waits for a tap on Make.")
+        attach(app, "Page-Try-Again-No-Photo")
+    }
+    
     /// "Your creations" has a page before this one, so it has both ways out.
     func testFromYourCreations() {
         let app = open("creation-page-making")
