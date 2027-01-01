@@ -132,13 +132,7 @@ class TimelineTableViewController: UIViewController {
     private var witlyIsMovingToEvent = false
     /// WITLY SEAM (stays there): for each jump, so that rows whose heights never settle can't keep the list moving.
     private var witlyCorrectionsLeft = 0
-    /// WITLY SEAM (stays there): what scrolls now is the list itself.
-    private var witlyMovesItself = false
-    /// WITLY SEAM (stays there): where the list was last. A scroll from there with the same sizes is somebody else's.
-    private var witlyLastPlace: WitlyListPlace?
-    /// WITLY SEAM (stays there): the list moved and sizes changed at once, so it was the heights or somebody who scrolls.
-    private var witlyIsUnclearScroll = false
-    private var witlyWillLookAgain = false
+    private var witlyWillLookAgain = false // WITLY SEAM (stays there)
     /// WITLY SEAM (stays there): a finger is on the list, also one that hasn't moved. Only tests replace it.
     lazy var witlyIsTouched: () -> Bool = { [tableView] in tableView.isTracking }
     
@@ -415,9 +409,6 @@ class TimelineTableViewController: UIViewController {
     /// the scroll position will be updated to maintain the position of the last visible item.
     private func applySnapshot() {
         guard let dataSource else { return }
-        let witlyWasMoving = witlyMovesItself // WITLY SEAM (stays there)
-        witlyMovesItself = true
-        defer { witlyEndMove(wasMoving: witlyWasMoving) }
         
         var snapshot = NSDiffableDataSourceSnapshot<TimelineSection, TimelineItemIdentifier.UniqueID>()
         
@@ -605,11 +596,6 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (stays there): the user's finger ends the hold, so this never moves the list against it.
     private func witlyKeepHeldEventInPlace() {
         guard witlyHeldEventID != nil, !witlyIsMovingToEvent, witlyCorrectionsLeft > 0 else { return }
-        guard !witlyIsUnclearScroll else {
-            witlyIsUnclearScroll = false
-            witlyLookAgain()
-            return
-        }
         let offset = tableView.contentOffset.y
         witlyReturnToHeldEvent()
         if abs(tableView.contentOffset.y - offset) > 1 {
@@ -617,7 +603,7 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
-    /// WITLY SEAM (stays there): nothing tells when a finger that hasn't moved is gone, or whether a scroll goes on.
+    /// WITLY SEAM (stays there): nothing tells when a finger that hasn't moved is gone.
     private func witlyLookAgain() {
         guard !witlyWillLookAgain else { return }
         witlyWillLookAgain = true
@@ -625,36 +611,6 @@ class TimelineTableViewController: UIViewController {
             self?.witlyWillLookAgain = false
             self?.witlyKeepHeldEventInPlace()
         }
-    }
-    
-    /// WITLY SEAM (stays there): Voice Control and a keyboard scroll without a drag, and that ends the hold as a finger does.
-    /// Heights and the page can move the list too, but then a size has changed, at the latest when this turn is over.
-    private func witlyNoticeScroll() {
-        guard !witlyMovesItself, !witlyIsMovingToEvent, witlyHeldEventID != nil, focussedEvent?.appearance == .hasAppeared else { return }
-        let place = WitlyListPlace(tableView)
-        guard let last = witlyLastPlace, last.hasSameSizes(as: place) else {
-            witlyLastPlace = place
-            return
-        }
-        guard abs(last.offset - place.offset) > 1 else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !witlyIsMovingToEvent, witlyHeldEventID != nil, let last = witlyLastPlace else { return }
-            let place = WitlyListPlace(tableView)
-            if !last.hasSameSizes(as: place) {
-                witlyLastPlace = place
-                witlyIsUnclearScroll = true
-            } else if abs(last.offset - place.offset) > 1 {
-                witlyHeldEventID = nil
-                paginatePublisher.send(())
-            }
-        }
-    }
-    
-    /// WITLY SEAM (stays there)
-    private func witlyEndMove(wasMoving: Bool) {
-        witlyMovesItself = wasMoving
-        witlyLastPlace = .init(tableView)
-        witlyIsUnclearScroll = false
     }
     
     /// WITLY SEAM (stays there): a jump to where the list is already has no animation, so nothing says that it is over.
@@ -696,9 +652,6 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (stays there)
     private func witlyPlace(_ indexPath: IndexPath) {
         witlyIsMovingToEvent = false
-        let wasMoving = witlyMovesItself
-        witlyMovesItself = true
-        defer { witlyEndMove(wasMoving: wasMoving) }
         if tableView.indexPathsForVisibleRows?.contains(indexPath) != true {
             tableView.scrollToRow(at: indexPath, at: .middle, animated: false)
         }
@@ -799,30 +752,10 @@ class TimelineTableViewController: UIViewController {
     }
 }
 
-/// WITLY SEAM (stays there)
-private struct WitlyListPlace {
-    let offset: CGFloat
-    private let content: CGSize
-    private let page: CGSize
-    private let insets: UIEdgeInsets
-    
-    init(_ list: UITableView) {
-        offset = list.contentOffset.y
-        content = list.contentSize
-        page = list.bounds.size
-        insets = list.adjustedContentInset
-    }
-    
-    func hasSameSizes(as other: Self) -> Bool {
-        content == other.content && page == other.page && insets == other.insets
-    }
-}
-
 // MARK: - UITableViewDelegate
 
 extension TimelineTableViewController: UITableViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        witlyNoticeScroll() // WITLY SEAM (stays there)
         paginatePublisher.send(())
         
         // Dispatch to fix runtime warning about making changes during a view update.

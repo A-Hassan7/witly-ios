@@ -176,18 +176,6 @@ struct WitlySourceStaysTests {
         #expect(table.contentOffset.y <= 0)
     }
     
-    @Test("A scroll without a finger, as with Voice Control or a keyboard, ends the hold too")
-    func scrollWithoutDrag() async throws {
-        try await openAtSource(forward: .idle)
-        try await Task.sleep(for: .milliseconds(200))
-        let distance = try distanceToSource()
-        let asksForNewer = deferFulfillment(asked) { true }
-        table.setContentOffset(CGPoint(x: 0, y: table.contentOffset.y - 150), animated: true)
-        try await asksForNewer.fulfill()
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(try abs(distanceToSource() - distance) > 50, "The list went back")
-    }
-    
     @Test("Under a finger that rests on the list nothing moves, and the message is in its place again once it is gone")
     func restingFinger() async throws {
         try await openAtSource(forward: .idle)
