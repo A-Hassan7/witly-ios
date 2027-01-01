@@ -20,6 +20,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     private let attributedStringBuilder: AttributedStringBuilderProtocol
     private let permalinkBuilder: PermalinkBuilder
     private let witlyBlocking: WitlyBlocking // WITLY SEAM (real block)
+    private var witlyIsClosed = false // WITLY SEAM (real block)
     
     private var pinnedEventsTimelineItemProvider: TimelineItemProviderProtocol? {
         didSet {
@@ -113,7 +114,9 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     func stop() {
         state.bindings.mediaPreviewItem?.dismissImmediately()
         state.bindings.mediaPreviewItem = nil
-        userIndicatorController.retractWitlyBlockNotice() // WITLY SEAM (real block)
+        // WITLY SEAM (real block)
+        witlyIsClosed = true
+        userIndicatorController.retractWitlyBlockNotice()
     }
     
     override func process(viewAction: RoomDetailsScreenViewAction) {
@@ -477,6 +480,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         state.isProcessingIgnoreRequest = true
         let result = await witlyBlocking.block(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID), isBlockedInWitly: false) // WITLY SEAM (real block)
         state.isProcessingIgnoreRequest = false
+        witlyShowAfterClosing(result, isBlocked: true) // WITLY SEAM (real block)
         switch result {
         case .success(let answer):
             // Mutating the optional in place when built for Release crashes 🤷‍♂️
@@ -505,6 +509,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             await witlyBlocking.unblock(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID))
         }
         state.isProcessingIgnoreRequest = false
+        witlyShowAfterClosing(result, isBlocked: false) // WITLY SEAM (real block)
         switch result {
         case .success(let answer):
             // Mutating the optional in place when built for Release crashes 🤷‍♂️
@@ -540,7 +545,14 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         }
     }
     
+    /// An alert would belong to a page that is gone.
+    private func witlyShowAfterClosing(_ result: Result<WitlyBlocking.Answer, ClientProxyError>, isBlocked: Bool) {
+        guard witlyIsClosed else { return }
+        witlyBlocking.showAfterClosing(result, isBlocked: isBlocked, in: userIndicatorController)
+    }
+    
     private func witlyShow(_ answer: WitlyBlocking.Answer, isBlocked: Bool) async {
+        guard !witlyIsClosed else { return }
         switch answer {
         case .done:
             break

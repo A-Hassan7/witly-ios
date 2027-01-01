@@ -23,7 +23,7 @@ struct WitlyUndoNotice: View {
         .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
-        .onAppear { AccessibilityNotification.Announcement(text).post() }
+        .onAppear(perform: announce)
     }
     
     @ViewBuilder
@@ -43,6 +43,13 @@ struct WitlyUndoNotice: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("witly-undo")
         }
+    }
+    
+    /// Not cut off by what VoiceOver reads when a page closes, as for a toast.
+    private func announce() {
+        var announcement = AttributedString(text)
+        announcement.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(announcement).post()
     }
 }
 

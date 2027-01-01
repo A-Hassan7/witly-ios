@@ -268,6 +268,22 @@ struct WitlyBlockingTests {
     }
     
     @Test
+    func undoLeavesWhatsAppAloneIfItsNoteCouldNotBeRead() async throws {
+        let bridge = StandInBridge(.silentAtLook(1), blocked: [Self.whatsApp.id])
+        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let blocking = Self.blocking(clientProxy, bridge)
+        let userID = Self.person(Self.whatsApp)
+        
+        let change = try await Self.change(blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)))
+        #expect(change.isNewInWitly && !change.isNewInOtherApp)
+        
+        #expect(try await blocking.undo(change).get() == .onlyInWitly(appName: "WhatsApp"))
+        #expect(bridge.sent.map(\.isBlocked) == [true])
+        #expect(bridge.blocked == [Self.whatsApp.id])
+        #expect(clientProxy.unignoreUserReceivedInvocations == [userID])
+    }
+    
+    @Test
     func undoLeavesABlockThatWasInWitlyBefore() async throws {
         let bridge = StandInBridge()
         let clientProxy = Self.clientProxy([Self.whatsApp])
@@ -630,6 +646,88 @@ struct WitlyBlockingTests {
         #expect(context.alertInfo == nil)
     }
     
+    @Test(arguments: ClosedPage.allCases, [StandInBridge.Behaviour.refuses, .unreachable])
+    func anUndoThatFailsOnceThePageIsClosedIsSaidInAToast(page: ClosedPage, behaviour: StandInBridge.Behaviour) async throws {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        let bridge = StandInBridge()
+        let indicators = UserIndicatorControllerMock()
+        let opened = try await Self.open(page, Self.clientProxy([Self.chat("details", .whatsapp, RoomMemberProxyMock.mockDan.userID)]), bridge, indicators)
+        opened.block()
+        try await Self.wait { Self.notice(in: indicators) != nil }
+        
+        bridge.behaviour = .waits
+        let looks = bridge.looks
+        Self.notice(in: indicators)?.onUndo()
+        try await Self.wait { bridge.looks > looks }
+        opened.stop()
+        bridge.behaviour = behaviour
+        
+        try await Self.wait { Self.toasts(in: indicators).contains("Unblocked only in Witly") }
+        #expect(!opened.hasAlert())
+    }
+    
+    @Test(arguments: ClosedPage.allCases)
+    func anUndoThatWitlyRefusesOnceThePageIsClosedIsSaidInAToast(page: ClosedPage) async throws {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        let bridge = StandInBridge()
+        let indicators = UserIndicatorControllerMock()
+        let clientProxy = Self.clientProxy([Self.chat("details", .whatsapp, RoomMemberProxyMock.mockDan.userID)])
+        clientProxy.unignoreUserClosure = { _ in .failure(.sdkError(ClientProxyMockError.generic)) }
+        let opened = try await Self.open(page, clientProxy, bridge, indicators)
+        opened.block()
+        try await Self.wait { Self.notice(in: indicators) != nil }
+        
+        bridge.behaviour = .waits
+        Self.notice(in: indicators)?.onUndo()
+        opened.stop()
+        bridge.behaviour = .confirms
+        
+        try await Self.wait { Self.toasts(in: indicators).contains(UntranslatedL10n.screenWitlyInboxActionFailed) }
+    }
+    
+    @Test(arguments: ClosedPage.allCases)
+    func aBlockConfirmedOnceThePageIsClosedHasItsNoticeAboveTheMessageField(page: ClosedPage) async throws {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        let bridge = StandInBridge(.waits)
+        let indicators = UserIndicatorControllerMock()
+        let opened = try await Self.open(page, Self.clientProxy([Self.chat("details", .whatsapp, RoomMemberProxyMock.mockDan.userID)]), bridge, indicators)
+        let looks = bridge.looks
+        opened.block()
+        try await Self.wait { bridge.looks > looks }
+        opened.stop()
+        #expect(Self.notice(in: indicators) == nil)
+        bridge.behaviour = .confirms
+        
+        try await Self.wait { Self.notice(in: indicators) != nil }
+        #expect(Self.notice(in: indicators)?.text == "Blocked in Witly and WhatsApp")
+        #expect(Self.notice(in: indicators)?.bottomPadding == 84)
+        
+        bridge.behaviour = .refuses
+        Self.notice(in: indicators)?.onUndo()
+        try await Self.wait { Self.toasts(in: indicators).contains("Unblocked only in Witly") }
+    }
+    
+    @Test(arguments: ClosedPage.allCases)
+    func aBlockRefusedOnceThePageIsClosedIsSaidInAToast(page: ClosedPage) async throws {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        let bridge = StandInBridge(.waits)
+        let indicators = UserIndicatorControllerMock()
+        let opened = try await Self.open(page, Self.clientProxy([Self.chat("details", .whatsapp, RoomMemberProxyMock.mockDan.userID)]), bridge, indicators)
+        let looks = bridge.looks
+        opened.block()
+        try await Self.wait { bridge.looks > looks }
+        opened.stop()
+        bridge.behaviour = .refuses
+        
+        try await Self.wait { Self.toasts(in: indicators).contains("Blocked only in Witly") }
+        #expect(Self.notice(in: indicators) == nil)
+        #expect(!opened.hasAlert())
+    }
+    
     /// On the page of somebody in a group, though there is a chat between the two as well.
     @Test
     func thePageOfSomebodyInAGroupSendsNothing() async throws {
@@ -765,6 +863,48 @@ struct WitlyBlockingTests {
         indicators.submitIndicatorDelayReceivedInvocations.compactMap(\.indicator.witlyUndo).last
     }
     
+    private static func toasts(in indicators: UserIndicatorControllerMock) -> [String] {
+        indicators.submitIndicatorDelayReceivedInvocations.filter { $0.indicator.witlyUndo == nil }.map(\.indicator.title)
+    }
+    
+    nonisolated enum ClosedPage: CaseIterable {
+        case chatInfo
+        case person
+    }
+    
+    private struct OpenedPage {
+        let block: () -> Void
+        let stop: () -> Void
+        let hasAlert: () -> Bool
+    }
+    
+    /// One of the two pages for Dan, in the only chat of `clientProxy`.
+    private static func open(_ page: ClosedPage, _ clientProxy: ClientProxyMock, _ bridge: StandInBridge,
+                             _ indicators: UserIndicatorControllerMock) async throws -> OpenedPage {
+        let member = RoomMemberProxyMock.mockDan
+        let chat = Self.chat("details", .whatsapp, member.userID)
+        switch page {
+        case .chatInfo:
+            let viewModel = chatInfo(chat, member, clientProxy, bridge, indicators)
+            try await deferFulfillment(viewModel.context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }.fulfill()
+            return .init(block: { viewModel.context.send(viewAction: .ignoreConfirmed) },
+                         stop: { viewModel.stop() },
+                         hasAlert: { viewModel.context.alertInfo != nil })
+        case .person:
+            let roomProxy = JoinedRoomProxyMock(.init(id: chat.id, name: "Test", isDirect: true, members: [.mockMe, member]))
+            roomProxy.getMemberUserIDClosure = { _ in .success(member) }
+            let viewModel = RoomMemberDetailsScreenViewModel(userID: member.userID, roomProxy: roomProxy,
+                                                             userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                             analytics: AnalyticsServiceMock(.init()),
+                                                             userIndicatorController: indicators,
+                                                             witlyBlocking: blocking(clientProxy, bridge))
+            try await deferFulfillment(viewModel.context.$viewState) { $0.memberDetails != nil }.fulfill()
+            return .init(block: { viewModel.context.send(viewAction: .ignoreConfirmed) },
+                         stop: { viewModel.stop() },
+                         hasAlert: { viewModel.context.alertInfo != nil })
+        }
+    }
+    
     private static func wait(until isRight: () -> Bool) async throws {
         for _ in 0..<500 where !isRight() {
             try await Task.sleep(for: .milliseconds(10))
@@ -830,6 +970,8 @@ final class StandInBridge {
         /// Not even its notes can be read.
         case silent
         case unreachable
+        /// It confirms, but this look at its notes finds nothing.
+        case silentAtLook(Int)
         /// The look at its notes takes until it is something else.
         case waits
     }
@@ -855,8 +997,9 @@ final class StandInBridge {
     var bridge: WitlyBlockBridge {
         .init { roomID, isBlocked in
             self.sent.append(.init(roomID: roomID, isBlocked: isBlocked))
-            if self.behaviour == .confirms {
-                self.apply(roomID, isBlocked)
+            switch self.behaviour {
+            case .confirms, .silentAtLook: self.apply(roomID, isBlocked)
+            default: break
             }
             return self.behaviour != .unreachable
         } notes: { roomIDs in
@@ -867,7 +1010,7 @@ final class StandInBridge {
             if case .confirmsAtLook(let look) = self.behaviour, self.looks == look, let last = self.sent.last {
                 self.apply(last.roomID, last.isBlocked)
             }
-            guard self.behaviour != .silent else { return [:] }
+            guard self.behaviour != .silent, self.behaviour != .silentAtLook(self.looks) else { return [:] }
             return Dictionary(uniqueKeysWithValues: roomIDs.map { ($0, WitlyBridgeNote(isBlocked: self.blocked.contains($0))) })
         } blockedSince: { _ in
             self.dates += 1

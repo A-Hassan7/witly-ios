@@ -140,14 +140,23 @@ extension WitlyBlocking {
     /// Shows the notice where no page with "Unblock" is left to answer Undo.
     func showNotice(_ change: Change, bottomPadding: CGFloat, in userIndicatorController: UserIndicatorControllerProtocol) {
         userIndicatorController.showWitlyBlockNotice(change, bottomPadding: bottomPadding) {
-            switch await undo(change) {
-            case .success(.onlyInWitly):
-                userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyUnblockOnlyWitlyTitle))
-            case .success:
-                break
-            case .failure:
-                userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyInboxActionFailed, icon: \.close))
-            }
+            await showAfterClosing(undo(change), isBlocked: false, in: userIndicatorController)
+        }
+    }
+    
+    /// Says what became of a block or an unblock once its page is closed: in a notice, or in a toast in place of an alert.
+    func showAfterClosing(_ result: Result<Answer, ClientProxyError>, isBlocked: Bool, in userIndicatorController: UserIndicatorControllerProtocol) {
+        guard isOn else { return }
+        switch result {
+        case .success(.done):
+            break
+        case .success(.blocked(let change)):
+            // Above the message field, as a chat may be what is left.
+            showNotice(change, bottomPadding: 84, in: userIndicatorController)
+        case .success(.onlyInWitly(let appName)):
+            userIndicatorController.submitIndicator(.init(title: WitlyBlockWords.onlyInWitly(isBlocked: isBlocked, appName: appName).title))
+        case .failure:
+            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyInboxActionFailed, icon: \.close))
         }
     }
 }

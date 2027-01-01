@@ -18,6 +18,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let permalinkBuilder: PermalinkBuilder
     private let witlyBlocking: WitlyBlocking // WITLY SEAM (real block)
+    private var witlyIsClosed = false // WITLY SEAM (real block)
     
     private var actionsSubject: PassthroughSubject<RoomMemberDetailsScreenViewModelAction, Never> = .init()
     
@@ -69,7 +70,9 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
         state.bindings.mediaPreviewItem = nil
         
         hideMemberLoadingIndicator()
-        userIndicatorController.retractWitlyBlockNotice() // WITLY SEAM (real block)
+        // WITLY SEAM (real block)
+        witlyIsClosed = true
+        userIndicatorController.retractWitlyBlockNotice()
     }
     
     override func process(viewAction: RoomMemberDetailsScreenViewAction) {
@@ -142,6 +145,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
         // WITLY SEAM (real block)
         let result = await witlyBlocking.block(roomMemberProxy.userID, in: witlyBlocking.chat(roomProxy.id, with: roomMemberProxy.userID), isBlockedInWitly: false)
         state.isProcessingIgnoreRequest = false
+        witlyShowAfterClosing(result, isBlocked: true) // WITLY SEAM (real block)
         switch result {
         case .success(let answer):
             var details = state.memberDetails
@@ -169,6 +173,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
             await witlyBlocking.unblock(roomMemberProxy.userID, in: witlyBlocking.chat(roomProxy.id, with: roomMemberProxy.userID))
         }
         state.isProcessingIgnoreRequest = false
+        witlyShowAfterClosing(result, isBlocked: false) // WITLY SEAM (real block)
         switch result {
         case .success(let answer):
             var details = state.memberDetails
@@ -204,7 +209,14 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
         }
     }
     
+    /// An alert would belong to a page that is gone.
+    private func witlyShowAfterClosing(_ result: Result<WitlyBlocking.Answer, ClientProxyError>, isBlocked: Bool) {
+        guard witlyIsClosed else { return }
+        witlyBlocking.showAfterClosing(result, isBlocked: isBlocked, in: userIndicatorController)
+    }
+    
     private func witlyShow(_ answer: WitlyBlocking.Answer, isBlocked: Bool) async {
+        guard !witlyIsClosed else { return }
         switch answer {
         case .done:
             break
