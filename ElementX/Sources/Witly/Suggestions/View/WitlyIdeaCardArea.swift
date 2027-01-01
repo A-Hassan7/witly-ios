@@ -107,7 +107,7 @@ struct WitlyIdeaCardArea: View {
                     if hasNotice {
                         WitlyDraftReplacedNotice(onUndo: card.undo)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, 8)
+                            .padding(.bottom, WitlyFoot.room)
                             .transition(.opacity)
                     }
                 }

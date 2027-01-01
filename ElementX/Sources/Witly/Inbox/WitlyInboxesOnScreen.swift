@@ -171,6 +171,12 @@ final class WitlyInboxPlace {
         return front?.viewIfLoaded ?? stack
     }
     
+    /// The sheet or page that lies over all others in this window, also a low one, or else what the window shows first.
+    static func frontPage(of window: UIWindow) -> UIViewController? {
+        guard let root = window.rootViewController else { return nil }
+        return pages(over: root).last { isPage($0) && $0.viewIfLoaded?.window === window } ?? root
+    }
+    
     /// A low sheet, such as Info on a photo, leaves the top bar of the page behind it free, and the room below that.
     private static func reachesTop(_ controller: UIViewController) -> Bool {
         guard let view = controller.viewIfLoaded, let window = view.window else { return false }

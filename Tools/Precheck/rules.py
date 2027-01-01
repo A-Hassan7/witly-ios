@@ -583,6 +583,21 @@ def own_tap_rest(change):
                     "If it is for something else, say so with `precheck:ignore`.")
 
 
+@rule("unmarked-foot", "393")
+def unmarked_foot(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("ElementX/Sources/") or "/MadeUp/" in file.path:
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        for match in re.finditer(r"\bsafeArea(?:Inset|Bar)\(edge: \.bottom\b[^{\n]*\{", code):
+            _, end = body(code, match.end() - 1)
+            line = line_at(code, match.start())
+            if line in file.added and "witlyIsFoot(" not in code[match.start():end]:
+                yield file.path, line, (
+                    "What is fixed at the foot of a page needs `.witlyIsFoot()`, around what is seen and without the space above it. Without it a notice that shows above every page "
+                    "lies on it (`Common/WitlyFoot.swift`, §13 of Witly's guide). If it is marked elsewhere, say where with `precheck:ignore`.")
+
+
 # Attributes and modifiers in front of a declaration, also on lines of their own.
 BEFORE = (r"(?P<before>(?:(?:@\w+(?:\.\w+)*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?|(?:private|fileprivate|internal|package|public|open)(?:\(set\))?"
           r"|final|indirect|nonisolated(?:\(\w+\))?|static|class|override|mutating|nonmutating|convenience|required|isolated|distributed)\s+)*)")

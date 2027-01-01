@@ -16,7 +16,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     private let textFieldIdentifier = "textFieldIdentifier"
     
     var body: some View {
-        FullscreenDialog(witlyButtons: witlyButtons) { // WITLY SEAM (dialog buttons)
+        FullscreenDialog(witlyButtons: witlyButtons, witlyFades: witlyButtons == .scrollOnSmallPhone) { // WITLY SEAM (dialog buttons)
             ScrollViewReader { reader in
                 mainContent
                     .onChange(of: focused) { _, newValue in
@@ -37,7 +37,7 @@ struct SecureBackupRecoveryKeyScreen: View {
         .alert(item: $context.alertInfo)
     }
     
-    /// WITLY SEAM (dialog buttons): the same before and after a code was entered.
+    /// WITLY SEAM (dialog buttons): the same before and after a code was entered. Only a page without a text field has the fades.
     private var witlyButtons: WitlyDialogButtons {
         switch context.viewState.mode {
         case .setupRecovery, .changeRecovery, .unknown: .scrollOnSmallPhone

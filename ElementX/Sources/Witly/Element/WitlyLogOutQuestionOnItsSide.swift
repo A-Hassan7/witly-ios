@@ -22,7 +22,8 @@ struct WitlyLogOutQuestionOnItsSide: View {
     
     var body: some View {
         if mode.showsCloseButton {
-            page.witlyFadesWhereCut(height: 40, isUnderBar: true)
+            // Lower than on the upright page: scrolled to its end with the largest text on an iPhone SE, "Log out" is right below the X.
+            page.witlyFadesWhereCut(height: 24, alsoAtTop: true)
         } else {
             page
                 .witlyFadesWhereCut(height: 40)
