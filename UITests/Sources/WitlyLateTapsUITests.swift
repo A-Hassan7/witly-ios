@@ -101,32 +101,40 @@ final class WitlyLateTapsUITests: XCTestCase {
         }
     }
     
-    /// As far as without a stop, so from its first move.
-    func testAScrollGoesThrough() {
+    /// A stop takes nothing away from a scroll, so not its start either.
+    ///
+    /// Every scroll stays behind its finger: iOS moves the page only once the finger has moved about 10 points, and that is where the next step of
+    /// the finger ends. So the same scroll ends up to 9 points apart by itself, with and without a stop, and one of each proves nothing. This
+    /// compares the middle of several. If a stop took the first 20 points, that would be 20 more.
+    func testAScrollGoesThrough() throws {
+        executionTimeAllowance = 900
         for place in Self.places {
-            var offsets: [[Int]] = []
+            var typical: [Int] = []
             for stops in [false, true] {
+                let name = "\(place), \(stops ? "with" : "without") a stop"
                 let app = launch(place: place, time: Self.long)
-                if stops {
-                    element("rows", in: app).tap()
+                func scroll(by distance: CGFloat, _ velocity: XCUIGestureVelocity) throws -> Int {
+                    if stops {
+                        // Each time, so that it can't be over on a busy Mac.
+                        element("rows", in: app).tap()
+                    }
+                    let before = try XCTUnwrap(state(in: app)["offset"], name)
+                    drag(by: distance, velocity, in: app)
+                    return try abs(XCTUnwrap(state(in: app)["offset"], name) - before)
                 }
-                offsets.append(([-200, 100] as [CGFloat]).map { distance in
-                    drag(by: distance, .slow, in: app)
-                    return state(in: app)["offset"] ?? -1
-                })
+                
+                // The first one leaves the top, and none of the others gets back there, where it would end sooner.
+                let behind = try ([-200, 100, -100, 100, -100, 100, -100] as [CGFloat]).map { distance in
+                    try Int(abs(distance)) - scroll(by: distance, .slow)
+                }
+                note("\(name): points behind the finger \(behind)")
+                typical.append(behind.sorted()[behind.count / 2])
                 // A quick one goes on by itself, and not always as far.
-                let before = state(in: app)["offset"] ?? 0
-                drag(by: -150, .fast, in: app)
-                let after = state(in: app)
-                XCTAssertGreaterThan((after["offset"] ?? 0) - before, 120, "\(place), \(stops ? "with" : "without") a stop: a quick scroll")
-                XCTAssertEqual(after["through"], 0, "\(place), \(stops ? "with" : "without") a stop: a scroll pressed something")
+                XCTAssertGreaterThan(try scroll(by: -150, .fast), 120, "\(name): a quick scroll")
+                XCTAssertEqual(state(in: app)["through"], 0, "\(name): a scroll pressed something")
             }
-            note("\(place): offsets without \(offsets[0]), with \(offsets[1])")
-            XCTAssertGreaterThan(offsets[0][0], 100, "\(place): it scrolls at all")
-            for (without, with) in zip(offsets[0], offsets[1]) {
-                // They end up to five points apart without a stop too.
-                XCTAssertEqual(without, with, accuracy: 8, "\(place): scrolled as far as without a stop")
-            }
+            XCTAssertLessThan(typical[0], 40, "\(place): it scrolls at all")
+            XCTAssertLessThan(typical[1] - typical[0], 10, "\(place): a stop takes something away from a scroll")
         }
     }
     
