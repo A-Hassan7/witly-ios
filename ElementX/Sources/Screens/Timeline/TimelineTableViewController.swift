@@ -127,7 +127,12 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there): the event that was jumped to, until the user scrolls. Until then nothing moves the list away from it.
-    private var witlyHeldEventID: String?
+    private var witlyHeldEventID: String? {
+        didSet { witlyUnheldLineEventID = nil }
+    }
+    
+    /// WITLY SEAM (stays there): the message before the line while the list moves to that and may hold nothing. Then it is put in place once, at the end.
+    private var witlyUnheldLineEventID: String?
     /// WITLY SEAM (stays there): the list moves to that event with an animation, which nothing may cut short.
     private var witlyIsMovingToEvent = false
     /// WITLY SEAM (stays there): for each jump, so that rows whose heights never settle can't keep the list moving.
@@ -521,9 +526,11 @@ class TimelineTableViewController: UIViewController {
             return
         }
         witlyGoesToLine = true
-        if witlyMayHold {
+        if witlyMayHold() {
             witlyHeldEventID = eventID
             witlyCorrectionsLeft = 30
+        } else if animated {
+            witlyUnheldLineEventID = eventID
         }
         witlyHideDateOfJump()
         guard animated else {
@@ -571,7 +578,7 @@ class TimelineTableViewController: UIViewController {
                     // Once more when the rows around it have been laid out, before the chat counts as being there. Also with VoiceOver.
                     DispatchQueue.main.async { [weak self] in
                         guard let self, focussedEvent?.eventID == eventID else { return }
-                        if !witlyIsTouched(), !tableView.isDragging, witlyHeldEventID == eventID || !witlyMayHold, let indexPath = dataSource?.indexPath(for: kvPair.key) {
+                        if !witlyIsTouched(), !tableView.isDragging, witlyHeldEventID == eventID || !witlyMayHold(), let indexPath = dataSource?.indexPath(for: kvPair.key) {
                             witlyPlace(indexPath)
                         }
                         witlyArrived(at: kvPair.key, animated: false)
@@ -613,7 +620,7 @@ class TimelineTableViewController: UIViewController {
            tableView.contentOffset.y > tableView.contentSize.height - tableView.visibleSize.height * 2.0 {
             coordinator.send(viewAction: .paginateBackwards)
         }
-        guard !isLive, witlyHeldEventID == nil || !witlyMayHold else { return } // WITLY SEAM (stays there)
+        guard !isLive, witlyHeldEventID == nil || !witlyMayHold() else { return } // WITLY SEAM (stays there)
         if paginationState.forward == .idle,
            tableView.contentOffset.y < tableView.visibleSize.height {
             coordinator.send(viewAction: .paginateForwards)
@@ -624,17 +631,15 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
-    /// Asked each time, as they can be switched on later.
-    private var witlyMayHold: Bool {
-        !UIAccessibility.isVoiceOverRunning && !UIAccessibility.isSwitchControlRunning
-    }
+    /// Asked each time, as they can be switched on later. Only tests replace it.
+    var witlyMayHold: () -> Bool = { !UIAccessibility.isVoiceOverRunning && !UIAccessibility.isSwitchControlRunning }
     
     /// WITLY SEAM (stays there)
     private func witlyHold(_ event: TimelineState.FocussedEvent?) {
         if let event, event.appearance != .hasAppeared {
             witlyGoesToLine = event.witlyGoesToLine
         }
-        guard let event, witlyMayHold else {
+        guard let event, witlyMayHold() else {
             witlyHeldEventID = nil
             return
         }
@@ -672,6 +677,15 @@ class TimelineTableViewController: UIViewController {
         guard witlyIsMovingToEvent, !tableView.isScrollAnimating else { return }
         witlyIsMovingToEvent = false
         witlyKeepHeldEventInPlace()
+        witlyPlaceUnheldLine()
+    }
+    
+    /// WITLY SEAM (stays there): the list moved to a guess, and now the heights around the line are known. Only once, right after the list's own
+    /// movement, so it isn't against anybody's scrolling.
+    private func witlyPlaceUnheldLine() {
+        guard let eventID = witlyUnheldLineEventID else { return }
+        witlyPlaceAtOnce(eventID: eventID)
+        witlyUnheldLineEventID = nil
     }
     
     /// WITLY SEAM (stays there): found by its event, as its row may be a new one. Nil before the list has gone to it.
@@ -688,7 +702,7 @@ class TimelineTableViewController: UIViewController {
     
     /// WITLY SEAM (stays there)
     private func witlyReturnToHeldEvent(animated: Bool = false) {
-        guard witlyMayHold, let id = witlyHeldItemID, let indexPath = dataSource?.indexPath(for: id) else { return }
+        guard witlyMayHold(), let id = witlyHeldItemID, let indexPath = dataSource?.indexPath(for: id) else { return }
         guard !witlyIsTouched() else {
             witlyLookAgain()
             return
@@ -734,7 +748,7 @@ class TimelineTableViewController: UIViewController {
     private var witlyJumpHidesDate: Bool {
         guard traitCollection.preferredContentSizeCategory.isAccessibilityCategory, !UIAccessibility.isVoiceOverRunning else { return false }
         let isOnItsWay = focussedEvent.map { $0.appearance != .hasAppeared } ?? false
-        return witlyHeldEventID != nil || witlyIsMovingToEvent || (isOnItsWay && !witlyMayHold)
+        return witlyHeldEventID != nil || witlyIsMovingToEvent || witlyUnheldLineEventID != nil || (isOnItsWay && !witlyMayHold())
     }
     
     /// WITLY SEAM (stays there): the one from the scrolling before the jump.
@@ -772,11 +786,12 @@ class TimelineTableViewController: UIViewController {
         return 16 + (arrow + 16) * (coordinator.context.viewState.jumpToReadMarkerEnabled ? 2 : 1)
     }
     
-    /// WITLY SEAM (stays there): what the pinned messages cover at the top.
-    private var witlyBannerSpace: CGFloat {
-        let viewState = coordinator.context.viewState
-        guard [.live, .detached].contains(viewState.timelineKind), !viewState.pinnedEventIDs.isEmpty else { return 0 }
-        return 32 + UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 38)
+    /// WITLY SEAM (stays there): what the pinned messages and the bar for a shared live location cover at the top.
+    var witlyBannerSpace: CGFloat {
+        let context = coordinator.context
+        guard [.live, .detached].contains(context.viewState.timelineKind) else { return 0 }
+        let pinned = context.viewState.pinnedEventIDs.isEmpty ? 0 : 32 + UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 38)
+        return pinned + context.witlyLocationBarHeight
     }
     
     /// WITLY SEAM (stays there): a timeline that isn't live always has the arrow, so its newest message can be moved up from there.
@@ -915,6 +930,7 @@ extension TimelineTableViewController: UITableViewDelegate {
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         witlyIsMovingToEvent = false
         witlyReturnToHeldEvent(animated: true) // WITLY SEAM (stays there): now that the heights on the way are known.
+        witlyPlaceUnheldLine()
         sendLastVisibleItemReadReceipt()
     }
 }

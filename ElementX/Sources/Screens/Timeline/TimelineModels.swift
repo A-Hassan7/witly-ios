@@ -209,6 +209,9 @@ struct TimelineViewStateBindings {
     // WITLY SEAM (ideas): written by the newest bubble, so that Witly's stickers don't cover its words.
     var witlyNewestBubble: WitlyNewestBubble?
     
+    /// WITLY SEAM (stays there): what the bar for a shared live location covers of the list, written by that bar. It is there as long as the user shares.
+    var witlyLocationBarHeight: CGFloat = 0
+    
     /// Whether the read marker (NEW banner) is currently visible in the timeline viewport.
     /// Used to hide the jump-to-unread button once the user has scrolled to the read marker.
     var isReadMarkerVisible = false

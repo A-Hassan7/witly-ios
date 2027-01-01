@@ -100,7 +100,11 @@ struct RoomScreen: View {
                     // WITLY SEAM (I2-1): restrained "still catching up" notice, distinct from errors.
                     TopBannerItem(witlySyncingBanner, isVisible: isCatchingUpOnHistory && !isVoiceOverEnabled),
                     TopBannerItem(pinnedItemsBanner, isVisible: isPinnedItemsBannerVisible && !isVoiceOverEnabled),
-                    TopBannerItem(liveLocationBanner, isVisible: isLiveLocationBannerVisible && !isVoiceOverEnabled)
+                    TopBannerItem(liveLocationBanner
+                        // WITLY SEAM (stays there): so that a jump puts nothing under it.
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { timelineContext.witlyLocationBarHeight = $0 }
+                        .onDisappear { timelineContext.witlyLocationBarHeight = 0 },
+                        isVisible: isLiveLocationBannerVisible && !isVoiceOverEnabled)
                 ]),
                 // This can overlay on top of the stacked banners
                 TopBannerLayer(knockRequestsBanner, isVisible: isKnockRequestsBannerVisible)

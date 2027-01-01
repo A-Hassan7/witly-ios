@@ -290,6 +290,53 @@ struct WitlySourceStaysTests {
         try checkStartsWithLine(firstNew: firstNew)
     }
     
+    /// As with VoiceOver and Switch Control, which a test can't switch on.
+    @Test("It does too when the list may hold nothing", arguments: [20, 11, 10], [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func lineWithoutHold(firstNew: Int, textSize: UIContentSizeCategory) async throws {
+        list.witlyMayHold = { false }
+        list.traitOverrides.preferredContentSizeCategory = textSize
+        list.timelineItemsDictionary = Self.rows(newFrom: firstNew)
+        list.isLive = true
+        table.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        
+        toLine.send(.init("new"))
+        try await Task.sleep(for: .milliseconds(1000))
+        try checkStartsWithLine(firstNew: firstNew)
+        
+        // From then on the list is left alone.
+        table.contentOffset.y += 100
+        let offset = table.contentOffset.y
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(table.contentOffset.y == offset)
+    }
+    
+    @Test("Pinned messages and the bar for a shared live location don't cover the line", arguments: [(true, false), (false, true), (true, true)])
+    func lineBelowBanners(hasPins: Bool, sharesLocation: Bool) async throws {
+        // Until the chat has heard of its room, which has no pins.
+        try await Task.sleep(for: .milliseconds(200))
+        viewModel.state.pinnedEventIDs = hasPins ? ["$1"] : []
+        viewModel.context.witlyLocationBarHeight = sharesLocation ? 66 : 0
+        list.timelineItemsDictionary = Self.rows(newFrom: Self.source)
+        list.isLive = true
+        table.layoutIfNeeded()
+        toLine.send(.init("new"))
+        try await Task.sleep(for: .milliseconds(1000))
+        #expect(list.witlyBannerSpace > (hasPins ? 60 : 0) + (sharesLocation ? 60 : 0))
+        try checkStartsWithLine(firstNew: Self.source)
+    }
+    
+    @Test("With only a few new messages the list stays at its end, with the line in sight")
+    func lineNearTheEnd() async throws {
+        list.timelineItemsDictionary = Self.rows(newFrom: 38)
+        list.isLive = true
+        table.layoutIfNeeded()
+        toLine.send(.init("new"))
+        try await Task.sleep(for: .milliseconds(1000))
+        #expect(table.contentOffset.y <= 0)
+        #expect(try frameOfRow("new").maxY < table.contentOffset.y + table.bounds.height)
+    }
+    
     @Test("A later jump to the message before the line puts it in the middle, as any other")
     func jumpAfterLine() async throws {
         list.timelineItemsDictionary = Self.rows(newFrom: Self.source + 1)
@@ -351,10 +398,10 @@ struct WitlySourceStaysTests {
     /// The first new message is right below the line, and all of it is in sight if it fits.
     private func checkStartsWithLine(firstNew: Int) throws {
         let (line, message) = try (frameOfRow("new"), frameOfSource(firstNew))
-        let top = table.contentOffset.y + table.bounds.height
-        #expect(abs(line.maxY - top) < 2, "The page doesn't start with the line")
+        let top = table.contentOffset.y + table.bounds.height - list.witlyBannerSpace
+        #expect(abs(line.maxY - top) < 2, "The line isn't at the top")
         #expect(abs(message.maxY - line.minY) < 1)
-        #expect(message.minY >= table.contentOffset.y || message.height + line.height > table.bounds.height)
+        #expect(message.minY >= table.contentOffset.y || message.height + line.height > table.bounds.height - list.witlyBannerSpace)
     }
     
     private func go(_ jump: Jump) async throws {
