@@ -88,7 +88,7 @@ struct WitlyMakePage: View {
         ScrollViewReader { scroll in
             ScrollView {
                 content(scroll: scroll)
-                    .disabled(handler.isBusy || preparing.takesLong(for: selectedID))
+                    .disabled(handler.isBusy)
                     .witlyChoosesChat(for: handler, assistant: assistant)
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
                     .padding(.vertical, 8)
@@ -166,30 +166,34 @@ struct WitlyMakePage: View {
                     WitlyMakeTabs(creations: creations, assistant: assistant, selectedID: $selectedID)
                         .padding(.bottom, 16)
                 }
-                if let problem = creation.problem, !problem.canTryAgain {
-                    turnedDown(creation, problem: problem)
-                        .environment(\.witlyTapRest, rest)
-                } else {
-                    canvas(creation)
-                        .padding(.bottom, 20)
-                    // With very large text it would only come after a long scroll.
-                    if sendsFirst(creation) {
-                        VStack(spacing: 0) {
-                            send(creation)
-                            noteUnderSend(about: creation, scroll: scroll)
+                Group {
+                    if let problem = creation.problem, !problem.canTryAgain {
+                        turnedDown(creation, problem: problem)
+                            .environment(\.witlyTapRest, rest)
+                    } else {
+                        canvas(creation)
+                            .padding(.bottom, 20)
+                        // With very large text it would only come after a long scroll.
+                        if sendsFirst(creation) {
+                            VStack(spacing: 0) {
+                                send(creation)
+                                noteUnderSend(about: creation, scroll: scroll)
+                            }
+                            .padding(.bottom, 16)
+                            .environment(\.witlyTapRest, rest)
                         }
-                        .padding(.bottom, 16)
-                        .environment(\.witlyTapRest, rest)
+                        WitlyMakePageWords(creations: creations, selected: creation, assistant: assistant)
+                            .padding(.bottom, 16)
+                        makeAnother(like: creation)
+                            // At the other sizes it stays where it is.
+                            .environment(\.witlyTapRest, dynamicTypeSize.isAccessibilitySize ? rest : nil)
+                        actions(creation)
+                            .environment(\.witlyTapRest, rest)
+                            .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                     }
-                    WitlyMakePageWords(creations: creations, selected: creation, assistant: assistant)
-                        .padding(.bottom, 16)
-                    makeAnother(like: creation)
-                        // At the other sizes it stays where it is.
-                        .environment(\.witlyTapRest, dynamicTypeSize.isAccessibilitySize ? rest : nil)
-                    actions(creation)
-                        .environment(\.witlyTapRest, rest)
-                        .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                 }
+                // Not the tabs: the other ones have nothing to wait for, and a tap on one was lost when the page went grey under the finger.
+                .disabled(preparing.takesLong(for: creation.id))
             }
         } else if store.hasLoaded {
             // Nothing can be done with it any more, and the page waits to be closed.

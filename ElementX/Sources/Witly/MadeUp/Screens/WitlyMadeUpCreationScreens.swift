@@ -577,7 +577,7 @@ final class WitlyMadeUpMakePageNotMadeSlowPhotoScreen: WitlyMadeUpMakePageScreen
     
     override var answers: [String: WitlyMadeUpAnswer] {
         var photo = WitlyMadeUpAnswer(file: UIImage.witlyPreview(.systemTeal).jpegData(compressionQuality: 0.8) ?? Data())
-        photo.delay = 12
+        photo.delay = 20
         return super.answers.merging(["GET /create/files/slow": photo]) { $1 }
     }
 }
