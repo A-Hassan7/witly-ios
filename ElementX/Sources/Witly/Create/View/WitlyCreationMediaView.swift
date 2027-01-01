@@ -65,11 +65,12 @@ struct WitlyCreationMediaView: View {
                     }
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(WitlyRestingButtonStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(creation.kind.medium == .image ? UntranslatedL10n.screenWitlyCreateKindImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
             .accessibilityHint(UntranslatedL10n.screenWitlyCreateFullScreen)
             .accessibilityAddTraits(.isButton)
+            .witlyIsOffInPause()
         } else if hasFailed {
             WitlySteadyButton(L10n.actionTryAgain) { Task { await load() } }
                 .font(.compound.bodySMSemibold)

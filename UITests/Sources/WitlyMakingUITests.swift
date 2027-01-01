@@ -1172,7 +1172,7 @@ final class WitlyMakingUITests: XCTestCase {
     }
 }
 
-/// "Try again" on one of two tabs.
+/// What goes on while something loads or is sent.
 extension WitlyMakingUITests {
     /// The photo of the first takes 20 seconds. Only its own tab waits for that, and its sheet never comes up over the other one. The tabs are on all
     /// the while, so nothing here goes by the time of a finger.
@@ -1212,6 +1212,30 @@ extension WitlyMakingUITests {
                 XCTAssertTrue(again.isEnabled, "It can be tapped again.")
                 XCTAssertFalse(order.exists)
             }
+        }
+    }
+    
+    /// Its chat takes six seconds to open here. After half a second the page looks busy. Before that only its taps are off.
+    func testNothingCanBeTappedWhileItSends() {
+        executionTimeAllowance = 300
+        for screen in ["make-page", "creation-page-sheet"] {
+            let app = open(screen, switches: ["WITLY_MAKE"], settings: ["WITLY_SEND": "slow"])
+            let send = app.buttons["witly-creation-send"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 20), screen)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Sends-Before-\(screen)")
+            let other = (screen == "make-page" ? app.buttons["witly-make-another"] : app.buttons["Change"].firstMatch)
+                .coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            send.tap()
+            other.tap()
+            let isOff = XCTNSPredicateExpectation(predicate: .init(format: "isEnabled == NO"), object: send)
+            XCTAssertEqual(XCTWaiter.wait(for: [isOff], timeout: 4), .completed, screen)
+            Thread.sleep(forTimeInterval: 0.7)
+            attach(app, "Sends-\(screen)")
+            XCTAssertFalse(app.buttons["Good"].firstMatch.isEnabled, screen)
+            other.tap()
+            XCTAssertFalse(app.buttons["witly-make-order"].waitForExistence(timeout: 0.5), "Nothing else can be made meanwhile: \(screen)")
+            XCTAssertTrue(send.waitForNonExistence(timeout: 15), "It closes once its chat opens: \(screen)")
         }
     }
 }

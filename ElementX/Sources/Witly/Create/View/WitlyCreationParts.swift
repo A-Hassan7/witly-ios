@@ -37,6 +37,8 @@ final class WitlyCreationHandler {
     /// The chat picker is open for this one.
     var choosingID: WitlyCreation.ID?
     private(set) var isBusy = false
+    /// For longer than `WitlyPause.patience`. Only from then on anything looks busy.
+    private(set) var takesLong = false
     /// The chat that the user picked for one, in place of its own.
     private var chosen: (chat: WitlyAssistant.Destination, id: WitlyCreation.ID)?
     private(set) var savedID: WitlyCreation.ID?
@@ -49,10 +51,12 @@ final class WitlyCreationHandler {
     /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
     @ObservationIgnored var isShown = true
     @ObservationIgnored private let assistant: WitlyAssistant
+    @ObservationIgnored private let patience: Duration
     
     /// - Parameter cancelNotice: what the Make sheet found out about this one when it was closed, which stands where Cancel would have said it.
-    init(assistant: WitlyAssistant, cancelNotice: WitlyMakeForm.Notice? = nil, about id: WitlyCreation.ID = "") {
+    init(assistant: WitlyAssistant, cancelNotice: WitlyMakeForm.Notice? = nil, about id: WitlyCreation.ID = "", patience: Duration = WitlyPause.patience) {
         self.assistant = assistant
+        self.patience = patience
         if let cancelNotice {
             said = .init(note: .cancel(cancelNotice), id: id, isInProgress: cancelNotice == .notCancelled)
         }
@@ -87,6 +91,16 @@ final class WitlyCreationHandler {
     /// Also while another screen sends it.
     func isBusy(with creation: WitlyCreation) -> Bool {
         isBusy || assistant.creations.sendingIDs.contains(creation.id)
+    }
+    
+    /// Whether it has to look so. While another screen sends it that is from the start, as nobody has tapped here.
+    func looksBusy(with creation: WitlyCreation) -> Bool {
+        takesLong || !isBusy && isBusy(with: creation)
+    }
+    
+    /// Send was tapped here and isn't over yet.
+    func isSending(_ creation: WitlyCreation) -> Bool {
+        isBusy && assistant.creations.sendingIDs.contains(creation.id)
     }
     
     func choose(_ chat: WitlyAssistant.Destination, for id: WitlyCreation.ID) {
@@ -253,9 +267,17 @@ final class WitlyCreationHandler {
         guard !isBusy else { return }
         isBusy = true
         said = nil
+        let waiting = Task { [weak self, patience] in
+            // precheck:ignore own-tap-rest: no rest against taps, only when the page looks busy
+            try? await Task.sleep(for: patience)
+            guard !Task.isCancelled else { return }
+            self?.takesLong = true
+        }
         Task {
             await action()
+            waiting.cancel()
             isBusy = false
+            takesLong = false
         }
     }
 }
@@ -429,7 +451,7 @@ struct WitlyCreationPriceView: View {
                     .frame(minHeight: WitlyTokens.tapSize)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(WitlyRestingButtonStyle())
                 .accessibilityIdentifier("witly-creation-price")
                 if showsSum {
                     WitlyNumberText(text: sum(credits).witlyParts(at: dynamicTypeSize))

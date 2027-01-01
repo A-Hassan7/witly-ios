@@ -16,13 +16,15 @@ struct WitlyMainButton: View {
     var isCompact = false
     /// Grey as if it was inactive, though a tap still says what is missing.
     var isIncomplete = false
+    /// It goes on looking pressed, as what it does isn't over yet.
+    var isHeld = false
     let action: () -> Void
     
     var body: some View {
         WitlySteadyButton(action: action) {
             WitlyMainButtonLabel(title: title, icon: icon, isBusy: isBusy, isCompact: isCompact)
         }
-        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
+        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete, isHeld: isHeld))
     }
 }
 
@@ -84,19 +86,21 @@ struct WitlyMainButtonStyle: ButtonStyle {
     var isDestructive = false
     var isCompact = false
     var isIncomplete = false
+    var isHeld = false
     
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.witlyLooksEnabled) private var looksEnabled
     @Environment(\.witlyAccent) private var accent
     
     func makeBody(configuration: Configuration) -> some View {
-        let colors = colors(isEnabled: isEnabled && !isIncomplete, accent: accent)
+        let colors = colors(isEnabled: (looksEnabled ?? isEnabled) && !isIncomplete, accent: accent)
         configuration.label
             .witlyMainButtonSize(isCompact: isCompact)
             .foregroundStyle(colors.text)
             .tint(colors.text)
             .background(colors.fill, in: shape)
             .contentShape(shape)
-            .witlyPressed(configuration.isPressed, opacity: 0.68)
+            .witlyPressed(configuration.isPressed, isHeld: isHeld, opacity: 0.68)
     }
     
     /// Round ends for a single line. With more lines a capsule would be so round that the first and the last one stick out of it.

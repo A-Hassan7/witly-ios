@@ -66,6 +66,47 @@ struct WitlyCreationHandlerTests {
         #expect(sent.rooms == [sam])
     }
     
+    @Test("Send only looks busy once it takes long. Until then it stays pressed, and it can't be sent again at any time")
+    func sendLooksBusyOnlyWhenItTakesLong() async throws {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)], picture: picture))
+        await assistant.creations.refresh()
+        let sent = sentRooms(of: assistant)
+        let creation = try #require(assistant.creations.creations.first)
+        let handler = WitlyCreationHandler(assistant: assistant, patience: .seconds(1))
+        handler.send(creation, to: sam)
+        #expect(handler.isBusy(with: creation))
+        #expect(handler.isSending(creation))
+        #expect(!handler.looksBusy(with: creation))
+        // Nobody has tapped there, so nothing could flicker.
+        let elsewhere = WitlyCreationHandler(assistant: assistant)
+        #expect(elsewhere.looksBusy(with: creation))
+        #expect(!elsewhere.isSending(creation))
+        handler.send(creation, to: sam)
+        
+        try await waitUntil { handler.looksBusy(with: creation) }
+        #expect(handler.isSending(creation))
+        handler.send(creation, to: sam)
+        try await waitUntil { !sent.files.isEmpty }
+        try WitlySendAtOnce.finish(#require(sent.files.first))
+        try await waitUntil { !handler.isBusy(with: creation) }
+        #expect(!handler.looksBusy(with: creation))
+        #expect(!handler.isSending(creation))
+        #expect(sent.rooms == [sam])
+    }
+    
+    @Test("What is over soon never looks busy, and nor does the page afterwards")
+    func whatIsOverSoonNeverLooksBusy() async throws {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)], picture: picture))
+        await assistant.creations.refresh()
+        let creation = try #require(assistant.creations.creations.first)
+        let handler = WitlyCreationHandler(assistant: assistant, patience: .milliseconds(500))
+        handler.change(creation, in: .inbox) { _ in }
+        #expect(handler.isBusy)
+        try await waitUntil { !handler.isBusy }
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(!handler.takesLong)
+    }
+    
     @Test("Without a chat Send only asks for one, and the button then names it")
     func choosingAChatSendsNothing() async throws {
         let assistant = makeAssistant(MakingServer([creation("1", roomID: nil), creation("2", roomID: sam)], picture: picture))

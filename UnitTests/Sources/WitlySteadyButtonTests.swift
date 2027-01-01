@@ -356,6 +356,46 @@ struct WitlySteadyButtonTests {
         #expect(try alpha(of: rating.disabled(true)) < usual * 0.7)
     }
     
+    @Test("A page that pauses looks as before until that takes long")
+    func pauseKeepsTheLook() throws {
+        let creation = WitlyCreation(id: "made-up", kind: .image, status: .done, createdAt: .now)
+        let store = WitlyCreationStore(service: WitlyPreviewCreationService())
+        let buttons = VStack(spacing: 8) {
+            WitlyMainButton(title: "Send") { }
+            WitlyTextButton(title: "Make another") { }
+            WitlyCreationRatingView(creation: creation, store: store)
+            WitlySteadyButton("Save") { }.buttonStyle(WitlyRestingButtonStyle())
+            WitlySteadyButton("Saved") { }.buttonStyle(WitlyRestingButtonStyle()).disabled(true)
+        }
+        .frame(width: 320)
+        let usual = try bytes(of: buttons)
+        #expect(try bytes(of: buttons.witlyPauses(true, isShown: false)) == usual)
+        #expect(try bytes(of: buttons.witlyPauses(false, isShown: false)) == usual)
+        #expect(try bytes(of: buttons.witlyPauses(true, isShown: true)) != usual)
+    }
+    
+    @Test("A page that pauses takes no press from the first moment, and VoiceOver hears that its buttons are off", arguments: [false, true])
+    func pauseTakesNoPress(isShown: Bool) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        for isPaused in [true, false] {
+            let presses = Presses()
+            window.rootViewController = UIHostingController(rootView: WitlyMainButton(title: "Send") { presses.count += 1 }
+                .witlySteadyButtons()
+                .witlyPauses(isPaused, isShown: isShown && isPaused))
+            window.isHidden = false
+            try await waitUntil { window.accessibleButton("Send") != nil }
+            let button = try #require(window.accessibleButton("Send"))
+            #expect(button.accessibilityTraits.contains(.notEnabled) == isPaused)
+            _ = button.accessibilityActivate()
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(presses.count == (isPaused ? 0 : 1))
+        }
+    }
+    
     @Test("When the connection is back the buttons of the question rest, so a tap on \"Log out anyway\" doesn't get a new code", arguments: [true, false])
     func questionRestsAfterOffline(isResting: Bool) async throws {
         let secureBackupController = SecureBackupControllerMock()
@@ -444,6 +484,16 @@ struct WitlySteadyButtonTests {
     }
     
     // MARK: - Helpers
+    
+    private func bytes(of view: some View) throws -> [UInt8] {
+        let image = try #require(ImageRenderer(content: view).cgImage)
+        let (width, height) = (image.width, image.height)
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: .init(x: 0, y: 0, width: width, height: height))
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        return Array(UnsafeBufferPointer(start: bytes, count: width * height * 4))
+    }
     
     /// Of all of the view, on average.
     private func alpha(of view: some View) throws -> Double {
