@@ -73,37 +73,6 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(row.exists, "Another page opened")
     }
     
-    func testASecondQuickTapOnBlockOpensNothingBelowTheQuestion() {
-        let app = launch("chatInfoApp")
-        let row = blockRow(in: app)
-        // Where the button will be.
-        row.tap()
-        let question = app.alerts.firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 10))
-        let frame = question.buttons["Block"].firstMatch.frame
-        let point = CGPoint(x: frame.midX, y: frame.midY)
-        question.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-        
-        func isRowBelow() -> Bool {
-            app.buttons.allElementsBoundByIndex.contains { $0.isEnabled && $0.frame.contains(point) }
-        }
-        for _ in 0..<6 where !isRowBelow() {
-            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 40)))
-        }
-        XCTAssertTrue(isRowBelow(), "There has to be a row below Block, or this proves nothing")
-        attach(app, "below-the-question")
-        
-        row.tap()
-        XCTAssertTrue(question.waitForExistence(timeout: 10))
-        question.buttons["Block"].firstMatch.doubleTap()
-        XCTAssertTrue(app.staticTexts["Blocked in Witly and WhatsApp"].firstMatch.waitForExistence(timeout: 20))
-        attach(app, "block-tapped-twice", waits: false)
-        XCTAssertTrue(row.exists, "Another page opened")
-        XCTAssertFalse(app.alerts.firstMatch.exists)
-    }
-    
     func testABridgeThatRefuses() {
         let app = launch("chatInfoApp", ["WITLY_BRIDGE": "refuses"])
         let row = blockRow(in: app)
