@@ -4,10 +4,11 @@
 //
 
 @testable import ElementX
-import Foundation
+import SwiftUI
 import Testing
 
-/// What the question before Witly is turned off says, in the new look. `WitlyKnowsOffTests` has what it does.
+/// What the question before Witly is turned off says, in the new look, and where the buttons of the
+/// checks before Off and Forget stand. `WitlyKnowsOffTests` has what it does.
 @MainActor
 struct WitlyTurnOffTests {
     @Test
@@ -67,5 +68,51 @@ struct WitlyTurnOffTests {
         #expect(words(.offline, nil) == ["No signal", "This needs a connection.", "Keep Witly on"])
         // It may be off already, so nothing promises that it stays on.
         #expect(words(.unconfirmed, check) == ["Couldn’t confirm this", "Witly may or may not be off in this chat. Try again to make sure.", "Close"])
+    }
+}
+
+// MARK: - Where the buttons stand
+
+extension WitlyTurnOffTests {
+    nonisolated enum Check: CaseIterable {
+        case off
+        case forget
+    }
+    
+    @Test("At the accessibility sizes nobody can delete before the text has come by, and otherwise the buttons stay in view",
+          arguments: Check.allCases, [DynamicTypeSize.large, .xxxLarge, .accessibility5])
+    func redButton(check: Check, size: DynamicTypeSize) async throws {
+        let model: WitlyKnowsForgetModel
+        let view: AnyView
+        let title: String
+        switch check {
+        case .off:
+            model = WitlyKnows.preview(service: .samples).loader.turnOffModel(roomID: "!sam:example.com")
+            view = AnyView(WitlyTurnOffSheet(model: model, lock: nil))
+            title = UntranslatedL10n.screenWitlyOffConfirm
+        case .forget:
+            model = WitlyKnowsForgetModel(roomID: "!sam:example.com", chatName: "Sam", line: nil, service: WitlyPreviewContextService.samples)
+            view = AnyView(WitlyKnowsForgetScreen(model: model, lock: nil))
+            title = UntranslatedL10n.screenWitlyKnowsForgetEverything
+        }
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: view.environment(\.witlyShowsNewKnows, true).dynamicTypeSize(size))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        
+        for _ in 0..<300 where model.phase == .checking {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .ready = model.phase else {
+            Issue.record("It has nothing to confirm")
+            return
+        }
+        // Until the text stands.
+        try await Task.sleep(for: .milliseconds(500))
+        // One that is further down may not be told of.
+        let top = window.accessibleButton(title)?.accessibilityFrame.minY ?? .infinity
+        #expect((top < window.bounds.maxY) == !size.isAccessibilitySize)
     }
 }
