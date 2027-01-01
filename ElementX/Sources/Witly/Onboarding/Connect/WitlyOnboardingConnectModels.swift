@@ -167,7 +167,7 @@ extension WitlyOnboardingConnectViewAction: CustomStringConvertible {
     }
 }
 
-enum WitlyOnboardingConnectViewModelAction {
+enum WitlyOnboardingConnectViewModelAction: Equatable {
     case chose(WitlyConnectPlatform)
     /// The user connected a platform and is done with this step.
     case connected
