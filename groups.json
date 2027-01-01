@@ -1,19 +1,23 @@
 [
   {
-    "name": "base-return",
-    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove"
+    "name": "onb",
+    "tests": "WitlyOnboardingLookUITests/testTheClockOnCoral WitlyOnboardingLookUITests/testSettingUp WitlyOnboardingLookUITests/testWelcome WitlyOnboardingAuthUITests"
   },
   {
-    "name": "new-return",
-    "tests": "WitlyQuestionsUITests WitlyReturnProbeUITests WitlyOnboardingAuthUITests WitlyOnboardingLookUITests/testWelcome"
+    "name": "rk-before",
+    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests WitlyOnboardingAuthUITests"
+  },
+  {
+    "name": "base-return",
+    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove"
   },
   {
     "name": "new-units",
     "tests": "WitlySystemQuestionsXTests WitlyLateTapsXTests WitlyTapsAfterNoticeXTests WitlyQuestionCardXTests"
   },
   {
-    "name": "rk-before",
-    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests WitlyOnboardingAuthUITests"
+    "name": "new-return",
+    "tests": "WitlyQuestionsUITests WitlyReturnProbeUITests"
   },
   {
     "name": "new-late",
