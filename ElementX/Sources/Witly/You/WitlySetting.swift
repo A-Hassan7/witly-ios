@@ -140,7 +140,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
     /// What people may call it, or what is on its page: also the names that it had before. Never shown.
     private var otherWords: String {
         switch self {
-        case .notifications: "chats mute muted silence quiet alerts enable notify device system invitations invites mentions everyone @room group direct custom configuration mismatch"
+        case .notifications: "chats mute muted silence quiet alerts enable notify device system invitations invites mentions everyone @room group direct custom configuration mismatch show message text preview hide"
         case .sound: "notifications silent bell tone ringtone custom import"
         case .allChats: "only notified setting per group groups direct one-to-one mentions replies notifications notify messages @room everyone custom rule"
         case .rules: "rules style reply replies replying tone ideas always never instructions"

@@ -324,6 +324,8 @@ nonisolated extension WitlyNotice {
     }
 }
 
+#if IS_MAIN_APP
+
 // MARK: - Look
 
 extension WitlyNotice {
@@ -380,3 +382,4 @@ extension WitlyPlatformIdentity {
         .ofRoom(creators: roomProxy.infoPublisher.value.creators, ownUserID: roomProxy.ownUserID)
     }
 }
+#endif

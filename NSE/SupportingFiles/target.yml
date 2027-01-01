@@ -93,6 +93,7 @@ targets:
     - path: ../../ElementX/Sources/Application/Settings
     - path: ../../ElementX/Sources/Application/Target.swift
     - path: ../../ElementX/Sources/Generated/Strings.swift
+    - path: ../../ElementX/Sources/Generated/Strings+Untranslated.swift
     - path: ../../ElementX/Sources/Other/Avatars.swift
     - path: ../../ElementX/Sources/Other/CurrentValuePublisher.swift
     - path: ../../ElementX/Sources/Other/ExpiringTaskRunner.swift
@@ -139,3 +140,12 @@ targets:
     - path: ../../ElementX/Sources/Services/UserSession/RestorationToken.swift
     - path: ../../ElementX/Sources/Services/UserSession/SessionDirectories.swift
     - path: ../../ElementX/Sources/UITests/UITestsScreenIdentifier.swift
+    # Witly: what a notification says (ElementX/Sources/Witly/AGENTS.md §8.11).
+    - path: ../../ElementX/Sources/Witly/Alerts
+    - path: ../../ElementX/Sources/Witly/Element/WitlyBridgeIdentity.swift
+    - path: ../../ElementX/Sources/Witly/Element/WitlyLastMessage.swift
+    - path: ../../ElementX/Sources/Witly/Element/WitlyPersonName.swift
+    - path: ../../ElementX/Sources/Witly/Element/WitlyPlatformIdentity.swift
+    - path: ../../ElementX/Sources/Witly/Notices/WitlyBridgeSentence.swift
+    - path: ../../ElementX/Sources/Witly/Notices/WitlyNotice.swift
+    - path: ../../ElementX/Sources/Witly/You/WitlyContactText.swift

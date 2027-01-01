@@ -13,6 +13,8 @@ enum NotificationServiceAction {
     /// Removes the account's delivered notifications that match.
     case removeDeliveredNotifications(where: (UNNotification) -> Bool)
     case requestAuthorization
+    /// WITLY SEAM (alerts): removes those that turn out to be for a deleted message.
+    case witlyRemoveDeleted(finding: ([WitlyDeliveredAlert]) async -> [WitlyDeliveredAlert])
 }
 
 extension NotificationService {

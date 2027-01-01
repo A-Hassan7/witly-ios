@@ -67,6 +67,11 @@ struct WitlyNotificationsScreen: View {
                     }
                 }
             }
+            if isOn {
+                WitlyToggleRow(icon: .compound(\.visibilityOn), title: UntranslatedL10n.screenWitlySettingsAlertsText,
+                               note: UntranslatedL10n.screenWitlySettingsAlertsTextNote,
+                               isOn: binding(\.witlyShowsMessageText, sends: .witlyShowsMessageTextChanged))
+            }
         }
     }
     

@@ -23,10 +23,12 @@ nonisolated struct NotificationContentBuilder {
     /// - Parameters:
     ///   - notificationItem: The notification item
     ///   - mediaProvider: Media provider to process also media. May be passed nil to ignore media operations.
+    ///   - witlySentAt: When the message was sent, for one that couldn't be read.
     /// - Returns: A notification content object if the notification should be displayed. Otherwise nil.
     func process(notificationContent: inout UNMutableNotificationContent,
                  notificationItem: NotificationItemProxyProtocol,
-                 mediaProvider: MediaProviderProtocol) async {
+                 mediaProvider: MediaProviderProtocol,
+                 witlySentAt: Date? = nil) async {
         notificationContent.receiverID = notificationItem.receiverID
         notificationContent.roomID = notificationItem.roomID
         notificationContent.threadRootEventID = notificationItem.threadRootEventID
@@ -35,27 +37,27 @@ nonisolated struct NotificationContentBuilder {
         case .timeline(let event):
             notificationContent.eventID = event.eventId()
             notificationContent.eventDate = Date(timeIntervalSince1970: TimeInterval(event.timestamp()) / 1000)
-        case .invite, .none:
+        case .invite:
             notificationContent.eventID = nil
+        case .none:
+            // WITLY SEAM (alerts): keeps the ID from the push, so that it goes away once the message is read or deleted.
+            notificationContent.eventDate = witlySentAt
         }
         
-        // So that the UI groups notification that are received for the same room/thread but also for the same user
-        let threadIdentifier = if userSession.threadsEnabled, let threadRootEventID = notificationItem.threadRootEventID {
-            // If a threaded message we group notifications also by thread root id
-            "\(notificationItem.receiverID)\(notificationItem.roomID)\(threadRootEventID)"
-        } else {
-            // otherwise only by room and receiver id
-            "\(notificationItem.receiverID)\(notificationItem.roomID)"
-        }
+        // So that the UI groups notification that are received for the same room but also for the same user
+        // WITLY SEAM (alerts): one stack for each chat, also with threads.
+        let threadIdentifier = "\(notificationItem.receiverID)\(notificationItem.roomID)"
         // Removing the @ fixes an iOS bug where the notification crashes if the mute button is tapped
         notificationContent.threadIdentifier = threadIdentifier.replacingOccurrences(of: "@", with: "")
         
         MXLog.info("isNoisy: \(notificationItem.isNoisy)")
-        notificationContent.sound = notificationItem.isNoisy ? userSession.userSettings.account.notificationSound : nil
+        // WITLY SEAM (alerts): no sound for an old message.
+        let isOld = notificationContent.eventDate.map { WitlyAlert.isSilent(sentAt: $0) } ?? false
+        notificationContent.sound = notificationItem.isNoisy && !isOld ? userSession.userSettings.account.notificationSound : nil
         
         switch notificationItem.event {
         case .none:
-            processEmpty(&notificationContent)
+            await witlyProcess(&notificationContent, notificationItem, text: nil, mediaProvider: mediaProvider)
         case .invite:
             await processInvited(notificationContent: &notificationContent,
                                  notificationItem: notificationItem,
@@ -63,37 +65,24 @@ nonisolated struct NotificationContentBuilder {
         case .timeline(let event):
             switch try? event.content() {
             case .messageLike(let messageContent):
-                await processAsMessage(notificationContent: &notificationContent,
-                                       notificationItem: notificationItem,
-                                       mediaProvider: mediaProvider)
+                // WITLY SEAM (alerts): the words first, as a picture can take longer than the extension has.
+                await witlyProcess(&notificationContent, notificationItem, text: witlyText(of: messageContent, from: notificationItem), mediaProvider: mediaProvider)
                 
-                switch messageContent {
-                case .roomMessage(let messageType, _):
+                if case .roomMessage(let messageType, _) = messageContent, userSession.userSettings.account.witlyShowsMessageText {
                     await processRoomMessage(notificationContent: &notificationContent,
                                              notificationItem: notificationItem,
                                              messageType: messageType,
                                              mediaProvider: mediaProvider)
-                case .poll(let question):
-                    notificationContent.body = L10n.commonPollSummary(question)
-                case .callInvite:
-                    notificationContent.body = L10n.commonUnsupportedCall
-                case .rtcNotification:
-                    notificationContent.body = L10n.notificationIncomingCall
-                default:
-                    processEmpty(&notificationContent)
                 }
             case .state(let stateContent):
                 switch stateContent {
                 case .beaconInfo:
-                    await processAsMessage(notificationContent: &notificationContent,
-                                           notificationItem: notificationItem,
-                                           mediaProvider: mediaProvider)
-                    notificationContent.body = L10n.notificationLiveLocationStartedBody
+                    await witlyProcess(&notificationContent, notificationItem, text: L10n.notificationLiveLocationStartedBody, mediaProvider: mediaProvider)
                 default:
-                    processEmpty(&notificationContent)
+                    await witlyProcess(&notificationContent, notificationItem, text: nil, mediaProvider: mediaProvider)
                 }
             case .none:
-                processEmpty(&notificationContent)
+                await witlyProcess(&notificationContent, notificationItem, text: nil, mediaProvider: mediaProvider)
             }
         }
         
@@ -110,10 +99,45 @@ nonisolated struct NotificationContentBuilder {
     
     // MARK: - Private
     
-    private func processEmpty(_ notificationContent: inout UNMutableNotificationContent) {
-        notificationContent.title = InfoPlistReader(bundle: .app).bundleDisplayName
-        notificationContent.body = L10n.notification
+    /// WITLY SEAM (alerts): title, text and picture of every notification but an invitation's.
+    /// - Parameter text: Nil for a message that can't be read.
+    private func witlyProcess(_ notificationContent: inout UNMutableNotificationContent,
+                              _ notificationItem: NotificationItemProxyProtocol,
+                              text: String?,
+                              mediaProvider: MediaProviderProtocol) async {
+        let alert = WitlyAlert(of: notificationItem, text: text, showsText: userSession.userSettings.account.witlyShowsMessageText)
+        notificationContent.title = alert.title
+        notificationContent.subtitle = ""
+        notificationContent.body = alert.body
         notificationContent.categoryIdentifier = NotificationConstants.Category.message
+        
+        // Without a chat there is no picture.
+        guard notificationItem.event != nil || !notificationItem.roomDisplayName.isEmpty else { return }
+        
+        // iOS puts the name of who sent it where the title was, and that of a group below. So a group is who sent it.
+        let isPerson = notificationItem.isDM && !notificationItem.senderID.isEmpty
+        await addCommunicationContext(notificationContent: &notificationContent,
+                                      senderID: isPerson ? notificationItem.senderID : notificationItem.roomID,
+                                      senderAvatarDisplayName: alert.title,
+                                      senderDisplayName: alert.title,
+                                      icon: .init(mediaSource: isPerson ? notificationItem.senderAvatarMediaSource : notificationItem.roomAvatarMediaSource,
+                                                  groupInfo: nil),
+                                      mediaProvider: mediaProvider)
+    }
+    
+    /// WITLY SEAM (alerts): nil for a message that can't be read.
+    private func witlyText(of content: MessageLikeEventContent, from item: NotificationItemProxyProtocol) -> String? {
+        switch content {
+        case .roomMessage(let message, _):
+            let name = WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)
+            return WitlyAlert.noticeText(of: message, from: item)
+                ?? String(messageEventStringBuilder.buildAttributedString(for: message, senderDisplayName: name, isOutgoing: false).characters)
+        case .sticker: return L10n.commonSticker
+        case .poll(let question): return L10n.commonPollSummary(question)
+        case .callInvite: return L10n.commonUnsupportedCall
+        case .rtcNotification: return L10n.notificationIncomingCall
+        default: return nil
+        }
     }
     
     private func processInvited(notificationContent: inout UNMutableNotificationContent,
@@ -130,72 +154,24 @@ nonisolated struct NotificationContentBuilder {
         }
         
         let name = notificationItem.senderDisplayName ?? notificationItem.roomDisplayName
+        let groupInfo = NotificationIcon.GroupInfo(avatarDisplayName: notificationItem.roomDisplayName,
+                                                   displayName: notificationItem.roomDisplayName,
+                                                   id: notificationItem.roomID)
         await addCommunicationContext(notificationContent: &notificationContent,
                                       senderID: notificationItem.senderID,
                                       senderAvatarDisplayName: name,
                                       senderDisplayName: name,
-                                      icon: icon(for: notificationItem),
+                                      icon: .init(mediaSource: notificationItem.isDM ? notificationItem.senderAvatarMediaSource : notificationItem.roomAvatarMediaSource,
+                                                  groupInfo: notificationItem.isDM ? nil : groupInfo),
                                       forcePlaceholder: userSession.inviteAvatarsVisibility == .off,
                                       mediaProvider: mediaProvider)
     }
     
-    private func processAsMessage(notificationContent: inout UNMutableNotificationContent,
-                                  notificationItem: NotificationItemProxyProtocol,
-                                  mediaProvider: MediaProviderProtocol) async {
-        notificationContent.title = notificationItem.senderDisplayName ?? notificationItem.roomDisplayName
-        if notificationContent.title != notificationItem.roomDisplayName {
-            notificationContent.subtitle = notificationItem.roomDisplayName
-        }
-        notificationContent.categoryIdentifier = NotificationConstants.Category.message
-        
-        let senderAvatarDisplayName = if let displayName = notificationItem.senderDisplayName {
-            displayName
-        } else {
-            notificationItem.senderID
-        }
-        
-        let senderDisplayName = notificationItem.hasMention ? L10n.notificationSenderMentionReply(senderAvatarDisplayName) : senderAvatarDisplayName
-        
-        await addCommunicationContext(notificationContent: &notificationContent,
-                                      senderID: notificationItem.senderID,
-                                      senderAvatarDisplayName: senderAvatarDisplayName,
-                                      senderDisplayName: senderDisplayName,
-                                      icon: icon(for: notificationItem),
-                                      mediaProvider: mediaProvider)
-    }
-    
-    private func icon(for notificationItem: NotificationItemProxyProtocol) -> NotificationIcon {
-        if notificationItem.isDM {
-            if userSession.threadsEnabled, let threadRootEventID = notificationItem.threadRootEventID {
-                .init(mediaSource: notificationItem.senderAvatarMediaSource,
-                      groupInfo: .init(avatarDisplayName: notificationItem.senderDisplayName ?? notificationItem.senderID,
-                                       displayName: L10n.commonThread,
-                                       id: "\(notificationItem.roomID)\(threadRootEventID)"))
-            } else {
-                .init(mediaSource: notificationItem.senderAvatarMediaSource, groupInfo: nil)
-            }
-        } else {
-            if userSession.threadsEnabled, let threadRootEventID = notificationItem.threadRootEventID {
-                .init(mediaSource: notificationItem.roomAvatarMediaSource,
-                      groupInfo: .init(avatarDisplayName: notificationItem.roomDisplayName,
-                                       displayName: L10n.notificationThreadInRoom(notificationItem.roomDisplayName),
-                                       id: "\(notificationItem.roomID)\(threadRootEventID)"))
-            } else {
-                .init(mediaSource: notificationItem.roomAvatarMediaSource,
-                      groupInfo: .init(avatarDisplayName: notificationItem.roomDisplayName,
-                                       displayName: notificationItem.roomDisplayName,
-                                       id: notificationItem.roomID))
-            }
-        }
-    }
-    
+    /// WITLY SEAM (alerts): only the attachment, as `witlyProcess` has set the words.
     private func processRoomMessage(notificationContent: inout UNMutableNotificationContent,
                                     notificationItem: NotificationItemProxyProtocol,
                                     messageType: MessageType,
                                     mediaProvider: MediaProviderProtocol) async {
-        let displayName = notificationItem.senderDisplayName ?? notificationItem.roomDisplayName
-        notificationContent.body = String(messageEventStringBuilder.buildAttributedString(for: messageType, senderDisplayName: displayName, isOutgoing: false).characters)
-        
         let timelineMediaVisibility = await userSession.mediaPreviewVisibility
         guard timelineMediaVisibility == .on ||
             (timelineMediaVisibility == .private && notificationItem.isRoomPrivate)

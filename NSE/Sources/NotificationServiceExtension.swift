@@ -114,7 +114,7 @@ actor NotificationServiceExtensionActor {
             print("Device is locked after reboot.")
             
             if await Self.hasHandledFirstNotificationSinceBoot {
-                return contentHandler(request.content)
+                return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
             } else {
                 await MainActor.run { Self.hasHandledFirstNotificationSinceBoot = true }
                 deliverReceivedWhileOfflineNotification()
@@ -125,6 +125,11 @@ actor NotificationServiceExtensionActor {
         // Make sure the target's configuration is kept up-to-date across runs.
         Self.targetConfiguration.withLock { $0?.context.update() }
         
+        // WITLY SEAM (alerts)
+        if let count = WitlyUnreadCount(request.content) {
+            return await witlyHandle(count, withContentHandler: contentHandler)
+        }
+        
         guard await !shouldDeliverReceivedWhileOfflineNotification() else {
             MXLog.info("Device is unlocked but may have missed notifications while offline.")
             deliverReceivedWhileOfflineNotification()
@@ -133,27 +138,27 @@ actor NotificationServiceExtensionActor {
         
         guard let roomID = request.content.roomID else {
             MXLog.error("Missing roomID, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         guard let eventID = request.content.eventID else {
             MXLog.error("Missing eventID, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         guard let clientID = request.content.pusherNotificationClientIdentifier else {
             MXLog.error("Missing clientID, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         let allCredentials = keychainController.restorationTokens()
         guard let credentials = allCredentials.first(where: { $0.restorationToken.pusherNotificationClientIdentifier == clientID }) else {
             MXLog.error("Credentials not found, bailing out.")
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         guard let mutableContent = request.content.mutableCopy() as? UNMutableNotificationContent else {
-            return contentHandler(request.content)
+            return contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
         
         MXLog.info("\(tag) #########################################")
@@ -188,8 +193,26 @@ actor NotificationServiceExtensionActor {
             await notificationHandler?.processEvent(eventID, roomID: roomID)
         } catch {
             MXLog.error("Failed creating user session with error: \(error)")
-            contentHandler(request.content)
+            contentHandler(WitlyAlert.unreadable(request.content)) // WITLY SEAM (alerts)
         }
+    }
+    
+    /// WITLY SEAM (alerts): a push that only has a new number for the icon, as something was read on another device.
+    private func witlyHandle(_ count: WitlyUnreadCount, withContentHandler contentHandler: (UNNotificationContent) -> Void) async {
+        let clientID = count.clientID
+        let allCredentials = keychainController.restorationTokens()
+        if let credentials = allCredentials.first(where: { $0.restorationToken.pusherNotificationClientIdentifier == clientID }) {
+            let cleaner = WitlyAlertCleaner(receiverID: credentials.userID, server: .init(session: credentials.restorationToken.session))
+            await cleaner.clean(isAllRead: count.unread == 0)
+            // The number is of one account, and the icon counts all of them.
+            if allCredentials.count == 1 {
+                appSettings.lastKnownBadgeCount = count.unread
+            }
+        }
+        
+        let content = UNMutableNotificationContent()
+        content.badge = NSNumber(value: appSettings.lastKnownBadgeCount)
+        contentHandler(content)
     }
     
     nonisolated func serviceExtensionTimeWillExpire() {

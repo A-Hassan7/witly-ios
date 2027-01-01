@@ -158,7 +158,18 @@ final class NotificationManager: NSObject, NotificationManagerProtocol {
             Task { await removeDeliveredNotifications(of: userID, where: isIncluded) }
         case .requestAuthorization:
             requestAuthorization()
+        case .witlyRemoveDeleted(let find): // WITLY SEAM (alerts)
+            Task { await witlyRemoveDeleted(of: userID, finding: find) }
         }
+    }
+    
+    /// WITLY SEAM (alerts)
+    private func witlyRemoveDeleted(of userID: String, finding find: ([WitlyDeliveredAlert]) async -> [WitlyDeliveredAlert]) async {
+        let alerts = await notificationCenter.deliveredNotifications().compactMap { WitlyDeliveredAlert($0, receiverID: userID) }
+        guard !alerts.isEmpty else { return }
+        let deleted = await find(alerts)
+        guard !deleted.isEmpty else { return }
+        notificationCenter.removeDeliveredNotifications(withIdentifiers: deleted.map(\.id))
     }
     
     private func requestAuthorization() {

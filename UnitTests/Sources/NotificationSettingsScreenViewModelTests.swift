@@ -403,6 +403,19 @@ struct NotificationSettingsScreenViewModelTests {
         #expect(notificationSettingsProxy.setInviteForMeEnabledEnabledReceivedEnabled == true)
     }
     
+    // MARK: - Message text
+    
+    @Test("Hiding the text of messages is saved on this device only")
+    func hideMessageText() {
+        #expect(context.witlyShowsMessageText)
+        #expect(userSettings.account.witlyShowsMessageText)
+        
+        context.witlyShowsMessageText = false
+        context.send(viewAction: .witlyShowsMessageTextChanged)
+        
+        #expect(!userSettings.account.witlyShowsMessageText)
+    }
+    
     // MARK: - Alert Tones
     
     @Test("Selecting an alert tone saves it in the account settings")
