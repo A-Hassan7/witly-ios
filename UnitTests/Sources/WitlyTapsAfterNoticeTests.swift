@@ -99,7 +99,8 @@ struct WitlyTapsAfterNoticeTests {
     }
     
     /// A tap that comes while the sheet is on its way can be lost, so the time from when it began to open isn't enough.
-    @Test("A sheet takes no tap until it has stood for 0.7 seconds, and then it does", arguments: [.requests, .search, .make] as [OpenedSheet])
+    @Test("A sheet takes no answer until it has stood for 0.7 seconds. Cancel works at once, and the Make sheet waits no longer than before",
+          arguments: [.requests, .search, .make] as [OpenedSheet])
     func sheetStands(_ sheet: OpenedSheet) async throws {
         defer { window.isHidden = true }
         let opening = Opening()
@@ -115,6 +116,7 @@ struct WitlyTapsAfterNoticeTests {
         try await waitUntil { (opening.isShown || window.accessibleButton("Park run") != nil) && !isStopped(at: center) }
         #expect(presented(from: window.rootViewController) == nil)
         
+        let start = ContinuousClock.now
         switch sheet {
         case .requests: #expect(window.accessibleButton("Park run")?.accessibilityActivate() == true)
         case .search: opening.question = .join(HomeScreenRoom(summary: WitlyMadeUp.waiting[2]))
@@ -127,8 +129,16 @@ struct WitlyTapsAfterNoticeTests {
         let stood = ContinuousClock.now
         // It is seen here a little late, or a little sooner than the sheet itself hears of it.
         try await Task.sleep(for: .milliseconds(50))
-        #expect(WitlyLateTaps.shared.stopsTap(at: center, begunAt: stood + .milliseconds(500)))
-        #expect(!WitlyLateTaps.shared.stopsTap(at: center, begunAt: stood + .milliseconds(800)))
+        #expect(!WitlyLateTaps.shared.stopsTap(at: .init(x: 1, y: 1), begunAt: stood + .milliseconds(500)))
+        guard sheet != .make else {
+            #expect(!WitlyLateTaps.shared.stopsTap(at: center, begunAt: stood + .milliseconds(500)))
+            return
+        }
+        let answers = try #require(middle(of: .answers, in: window))
+        #expect(WitlyLateTaps.shared.stopsTap(at: answers, begunAt: stood + .milliseconds(500)))
+        #expect(!WitlyLateTaps.shared.stopsTap(at: answers, begunAt: stood + .milliseconds(800)))
+        let cancel = try #require(middle(of: .wayOut, in: window))
+        #expect(!WitlyLateTaps.shared.stopsTap(at: cancel, begunAt: start + .milliseconds(100)))
     }
     #endif
     
@@ -268,6 +278,13 @@ struct WitlyTapsAfterNoticeTests {
                 }
                 .onAppear { opening.isShown = true }
         }
+    }
+    
+    private func middle(of part: WitlySheetPart, in view: UIView) -> CGPoint? {
+        if let place = view as? WitlySheetPlace.Place, place.part == part {
+            return place.convert(CGPoint(x: place.bounds.midX, y: place.bounds.midY), to: nil)
+        }
+        return view.subviews.lazy.compactMap { middle(of: part, in: $0) }.first
     }
     
     private func presented(from page: UIViewController?) -> UIViewController? {

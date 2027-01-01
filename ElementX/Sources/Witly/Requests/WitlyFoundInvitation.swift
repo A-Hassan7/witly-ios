@@ -48,14 +48,11 @@ struct WitlyFoundInvitationSheet: ViewModifier {
         content
             .sheet(item: $question, onDismiss: choiceMade) { question in
                 if let answers {
-                    Group {
-                        switch question {
-                        case .join(let room): sheet(room, answers: answers)
-                        case .report(let userID, let roomID): WitlyReportInvitationPage(answer: answers.makeAnswer(userID, roomID))
-                        case .answer: EmptyView() // Only on the page Requests.
-                        }
+                    switch question {
+                    case .join(let room): sheet(room, answers: answers)
+                    case .report(let userID, let roomID): WitlyReportInvitationPage(answer: answers.makeAnswer(userID, roomID))
+                    case .answer: EmptyView() // Only on the page Requests.
                     }
-                    .witlyRestsAgainOnceSheetStands()
                 }
             }
             .witlyRestsAroundQuestion(question)

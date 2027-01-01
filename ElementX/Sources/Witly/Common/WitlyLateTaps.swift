@@ -8,11 +8,11 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// How long a place takes no tap once something has come there, or has gone from it. All of these times are here.
 enum WitlyRestTime {
-    /// One of our small questions: once it opens, and once it was answered. In a sheet, and one of iOS: again once it stands.
+    /// One of our small questions: once it opens, and once it was answered. The answers in a sheet, and one of iOS: again once it stands.
     nonisolated static let question: Duration = .milliseconds(700)
     /// The red button of a sheet that has come up under the tap that opened the sheet (`WitlyOpeningTap`). It goes by when that finger went down.
     nonisolated static let redAnswer: Duration = .milliseconds(1500)
-    /// The Make sheet, once it opens and again once it stands: a tap above it would close it again.
+    /// The Make sheet, once it opens: a tap above it would close it again.
     nonisolated static let makeSheet: Duration = .milliseconds(700)
     /// Where a notice with "Undo" stood.
     nonisolated static let undo: Duration = .seconds(1)
@@ -42,7 +42,7 @@ final class WitlyLateTaps {
         /// Whether it holds at a point in the window.
         let covers: (CGPoint) -> Bool
         let time: Duration
-        /// Of a sheet that opens, so its time starts again once that stands.
+        /// Of the answers in a sheet that opens, so its time starts again once that stands.
         let isForSheet: Bool
         /// It is over then at the latest.
         let limit: ContinuousClock.Instant
@@ -67,13 +67,18 @@ final class WitlyLateTaps {
         begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place?.contains($0) != false }
     }
     
-    /// For a sheet that begins to open now, with `witlyRestsAgainOnceSheetStands` in it. iOS loses a tap that comes to one of its buttons on the
-    /// way up: the app never hears of it. So that tap can't start the time again, and the next one would count.
-    func stopForSheet(for time: Duration, now: ContinuousClock.Instant = .now) {
-        begin(for: time, atMost: max(WitlyRestTime.most, time * 3), isForSheet: true, now: now) { _ in true }
+    /// For a sheet of `WitlyQuestionSheet` that begins to open now. At first no tap counts but one on the way out. What lies under the answers rests
+    /// for longer: iOS loses a tap that comes to one of them on the way up, and the app never hears of it. So that tap can't start the time again,
+    /// and the next one would answer. Once the sheet stands their time starts again (`sheetMoved`).
+    /// - Parameter isAt: whether a point in the window is at such a part of the sheet.
+    func stopForSheet(for time: Duration, now: ContinuousClock.Instant = .now,
+                      isAt: @escaping (WitlySheetPart, CGPoint) -> Bool = { WitlySheetPlace.contains($1, in: $0) }) {
+        let most = max(WitlyRestTime.most, time * 3)
+        begin(for: time, atMost: most, now: now) { !isAt(.wayOut, $0) }
+        begin(for: time, atMost: most, isForSheet: true, now: now) { isAt(.answers, $0) }
     }
     
-    /// The sheet that began to open last has moved on, and in the end it stands. Its time starts again, but never goes on beyond the limit that it
+    /// The sheet that began to open last has moved on, and in the end it stands. The time of its answers starts again, but never goes on beyond the limit that it
     /// had from the start. Does nothing for a sheet that stops no tap.
     func sheetMoved(now: ContinuousClock.Instant = .now) {
         if let index = stops.lastIndex(where: \.isForSheet) {
@@ -278,6 +283,13 @@ final class WitlyLateTaps {
 
 // MARK: - Once a sheet stands
 
+/// What is in a sheet that asks something, as its parts don't rest for the same time.
+enum WitlySheetPart {
+    case answers
+    /// Cancel. It never waits for the sheet.
+    case wayOut
+}
+
 extension View {
     /// Around what is in a sheet that has `WitlyLateTaps.stopForSheet` from when it begins to open. Nothing looks different.
     func witlyRestsAgainOnceSheetStands() -> some View {
@@ -285,6 +297,49 @@ extension View {
             WitlySheetMoves()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+    
+    /// Says where a part of such a sheet is.
+    func witlySheetPart(_ part: WitlySheetPart) -> some View {
+        background {
+            WitlySheetPlace(part: part)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// As large as its part. A view of UIKit says where that is in the window, also while the sheet comes up or scrolls.
+struct WitlySheetPlace: UIViewRepresentable {
+    let part: WitlySheetPart
+    
+    private static let places = NSHashTable<Place>.weakObjects()
+    
+    static func contains(_ point: CGPoint, in part: WitlySheetPart) -> Bool {
+        places.allObjects.contains { $0.part == part && $0.window != nil && $0.convert($0.bounds, to: nil).contains(point) }
+    }
+    
+    func makeUIView(context: Context) -> Place {
+        let place = Place(part: part)
+        Self.places.add(place)
+        return place
+    }
+    
+    func updateUIView(_ view: Place, context: Context) { }
+    
+    final class Place: UIView {
+        let part: WitlySheetPart
+        
+        init(part: WitlySheetPart) {
+            self.part = part
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+        
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
         }
     }
 }

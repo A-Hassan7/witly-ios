@@ -60,9 +60,9 @@ struct WitlyLateTapsTests {
         #expect(taps.stopsTap(at: point, begunAt: moment(3600)))
     }
     
-    @Test("Once its sheet stands the time starts again, also if it was over by then, and a calm tap counts 0.7 seconds later", arguments: [550, 900])
+    @Test("Once its sheet stands the time of the answers starts again, also if it was over by then, and a calm one counts 0.7 seconds later", arguments: [550, 900])
     func sheetStands(at standing: Int) {
-        taps.stopForSheet(for: WitlyRestTime.question, now: now)
+        openSheet()
         #expect(taps.stopsTap(at: point, begunAt: moment(699)))
         #expect(!taps.stopsTap(at: point, begunAt: moment(700)))
         taps.sheetMoved(now: moment(standing))
@@ -70,12 +70,26 @@ struct WitlyLateTapsTests {
         #expect(!taps.stopsTap(at: point, begunAt: moment(standing + 700)))
     }
     
+    @Test("Only the answers of a sheet rest for longer. Cancel never does, whatever was tapped, and everything else for 0.7 seconds")
+    func sheetParts() {
+        openSheet()
+        let (cancel, above) = (CGPoint(x: 100, y: 460), CGPoint(x: 100, y: 50))
+        taps.sheetMoved(now: moment(600))
+        #expect(!taps.stopsTap(at: cancel, begunAt: now))
+        #expect(taps.stopsTap(at: above, begunAt: moment(699)))
+        #expect(!taps.stopsTap(at: above, begunAt: moment(700)))
+        taps.tapWasStopped(at: point, begunAt: moment(900))
+        #expect(taps.stopsTap(at: point, begunAt: moment(1599)))
+        #expect(!taps.stopsTap(at: cancel, begunAt: moment(900)))
+        #expect(!taps.stopsTap(at: above, begunAt: moment(900)))
+    }
+    
     /// A tap on a button that is still coming up never reaches the app, so nothing can be said of it here either.
     @Test("Whoever keeps tapping answers nothing for three seconds, though the taps during the way up are lost", arguments: [350, 500, 600], [450, 590, 610, 650])
     func sheetWithLostTaps(every gap: Int, standing: Int) {
         // The question comes as the first finger lifts.
         let opened = 90
-        taps.stopForSheet(for: WitlyRestTime.question, now: moment(opened))
+        openSheet(at: opened)
         taps.sheetMoved(now: moment(standing))
         for time in stride(from: gap, to: opened + 3000, by: gap) where time > standing {
             #expect(taps.stopsTap(at: point, begunAt: moment(time)), "\(time)")
@@ -86,19 +100,16 @@ struct WitlyLateTapsTests {
     
     @Test("A sheet that stands late doesn't put off the end, and it starts only its own time again")
     func sheetLimit() {
-        let other = CGRect(x: 0, y: 0, width: 50, height: 50)
-        taps.stopForSheet(for: WitlyRestTime.question, now: now)
-        taps.stop(at: other, for: WitlyRestTime.question, now: now)
+        openSheet()
         taps.sheetMoved(now: moment(2700))
         #expect(taps.stopsTap(at: point, begunAt: moment(2999)))
         #expect(!taps.stopsTap(at: point, begunAt: moment(3000)))
         
         // Without a sheet that opens there is nothing to start.
         let others = WitlyLateTaps { [] }
-        others.stop(at: other, for: WitlyRestTime.question, now: now)
+        others.stop(for: WitlyRestTime.question, now: now)
         others.sheetMoved(now: moment(500))
-        #expect(!others.stopsTap(at: .init(x: 10, y: 10), begunAt: moment(700)))
-        #expect(!others.stopsTap(at: point, begunAt: moment(600)))
+        #expect(!others.stopsTap(at: point, begunAt: moment(700)))
     }
     
     @Test("Two places each keep their own time")
@@ -266,6 +277,16 @@ struct WitlyLateTapsTests {
         #expect(again.contains(middle))
         #expect(WitlyLateTaps.shared.stopsTap(at: middle))
         #expect(!WitlyLateTaps.shared.stopsTap(at: middle, begunAt: .now + WitlyRestTime.redAnswer))
+    }
+    
+    /// With its answers around `point` and Cancel below them.
+    private func openSheet(at time: Int = 0) {
+        taps.stopForSheet(for: WitlyRestTime.question, now: moment(time)) { part, point in
+            switch part {
+            case .answers: Self.answer.contains(point)
+            case .wayOut: Self.answer.offsetBy(dx: 0, dy: 54).contains(point)
+            }
+        }
     }
     
     private func place(in view: UIView) -> UIView? {

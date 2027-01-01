@@ -114,17 +114,14 @@ struct WitlyRequestsScreen: View {
         .toolbar(.visible, for: .navigationBar)
         .tint(accent.text)
         .sheet(item: $question, onDismiss: choiceMade) { question in
-            Group {
-                switch question {
-                case .answer(let room): answerSheet(room)
-                case .join(let room): joinSheet(room)
-                case .report(let userID, let roomID):
-                    if let makeAnswer {
-                        WitlyReportInvitationPage(answer: makeAnswer(userID, roomID))
-                    }
+            switch question {
+            case .answer(let room): answerSheet(room)
+            case .join(let room): joinSheet(room)
+            case .report(let userID, let roomID):
+                if let makeAnswer {
+                    WitlyReportInvitationPage(answer: makeAnswer(userID, roomID))
                 }
             }
-            .witlyRestsAgainOnceSheetStands()
         }
         .witlyRestsAroundQuestion(question)
         .alert(item: $context.alertInfo)
@@ -231,7 +228,8 @@ struct WitlyRequestsScreen: View {
 
 extension View {
     /// For a page that asks with these sheets. The second of two taps would answer what nobody has read yet when a sheet opens, and open the
-    /// next row when it closes. So for a moment no tap counts, both times. What is in the sheets needs `witlyRestsAgainOnceSheetStands`.
+    /// next row when it closes. So for a moment no tap counts, both times. The answers rest
+    /// until the sheet has stood for that long, and Cancel doesn't wait.
     func witlyRestsAroundQuestion(_ question: WitlyRequestsScreen.Question?) -> some View {
         onChange(of: question?.id) { _, id in
             if id == nil {
@@ -418,8 +416,12 @@ private struct WitlyQuestionSheet<Answers: View>: View {
                         .padding(.top, 4)
                 }
                 VStack(spacing: 4) {
-                    answers
+                    VStack(spacing: 4) {
+                        answers
+                    }
+                    .witlySheetPart(.answers)
                     WitlyTextButton(title: L10n.actionCancel) { dismiss() }
+                        .witlySheetPart(.wayOut)
                 }
                 .disabled(isWorking)
                 .padding(.top, 12)
@@ -431,6 +433,7 @@ private struct WitlyQuestionSheet<Answers: View>: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
+        .witlyRestsAgainOnceSheetStands()
         .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)

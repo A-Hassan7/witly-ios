@@ -349,8 +349,7 @@ final class WitlyMakingUITests: XCTestCase {
         another.tap()
         XCTAssertTrue(app.buttons["witly-make-order"].waitForExistence(timeout: 10))
         attach(app, "Make-Another")
-        // The sheet takes no tap until it has stood for 0.7 seconds.
-        Thread.sleep(forTimeInterval: 1.5)
+        waitForRest()
         // By its identifier, as the page below has a cross with the same name.
         let close = app.buttons["witly-make-close"]
         XCTAssertEqual(close.label, "Close")
@@ -1068,14 +1067,14 @@ final class WitlyMakingUITests: XCTestCase {
         return pill
     }
     
-    /// - Returns: the button Make, once its sheet stands and takes taps.
+    /// - Returns: the button Make, once its sheet stands.
     private func openMakeFromASticker(_ app: XCUIApplication) -> XCUIElement {
         let sticker = app.buttons["witly-idea-peek"]
         XCTAssertTrue(sticker.waitForExistence(timeout: 20))
         sticker.tap()
         let make = app.buttons["witly-make-order"].firstMatch
         XCTAssertTrue(make.waitForExistence(timeout: 10))
-        Thread.sleep(forTimeInterval: 1.5)
+        Thread.sleep(forTimeInterval: 1)
         return make
     }
     
@@ -1113,7 +1112,8 @@ final class WitlyMakingUITests: XCTestCase {
         return found
     }
     
-    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyRestTime.question`).
+    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyRestTime.question`). Nor does the Make sheet
+    /// once it opens (`makeSheet`).
     private func waitForRest() {
         Thread.sleep(forTimeInterval: 0.8)
     }

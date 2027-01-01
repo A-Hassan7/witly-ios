@@ -1229,8 +1229,8 @@ final class WitlySheetHeightUITests: XCTestCase {
             button.tap()
         }
         XCTAssertTrue(button(sheet.button, in: app).waitForExistence(timeout: 20), "\(sheet.screen) didn't open")
-        // Until the sheet stands and takes taps.
-        Thread.sleep(forTimeInterval: 1.5)
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
         return app
     }
     

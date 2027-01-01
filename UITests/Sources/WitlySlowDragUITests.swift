@@ -656,8 +656,8 @@ final class WitlySlowDragUITests: XCTestCase {
             button.tap()
         }
         XCTAssertTrue(line(of: sheet, in: app).waitForExistence(timeout: 20), "\(sheet.screen) didn't open")
-        // Until the sheet stands and takes taps.
-        Thread.sleep(forTimeInterval: 1.5)
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
         let question = app.alerts.firstMatch
         if question.exists {
             XCTAssertTrue(question.waitUntilItTakesAnswers())

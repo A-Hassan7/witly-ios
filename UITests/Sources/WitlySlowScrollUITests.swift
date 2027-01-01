@@ -212,8 +212,8 @@ final class WitlySlowScrollUITests: XCTestCase {
         // An icon in the button can be read out before its title.
         let button = app.buttons.matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", title, ", " + title)).firstMatch
         let isThere = button.waitForExistence(timeout: 20)
-        // Until the page stands and takes taps.
-        Thread.sleep(forTimeInterval: 1.5)
+        // Until the page stands.
+        Thread.sleep(forTimeInterval: 1)
         if place == .end {
             // Quickly, which presses nothing.
             for _ in 0..<4 {

@@ -444,6 +444,24 @@ final class WitlyBlockUITests: XCTestCase {
         }
     }
     
+    /// Only the answers wait for longer, also after a tap on one of them that came too soon.
+    func testCancelWorksWhileTheAnswersStillRest() throws {
+        var app = launch("requests_invitations")
+        standing(invitation("Park run", in: app)).tap()
+        let decline = standing(app.buttons["witly-requests-decline"].firstMatch).frame
+        let cancel = app.buttons["Cancel"].firstMatch.frame
+        
+        app = launch("requests_invitations")
+        let row = standing(invitation("Park run", in: app)).frame
+        // The sheet stands after about 0.6 seconds, and the tap on Decline starts the time of the answers again.
+        try WitlyFingers.play([.tap(.init(x: row.midX, y: row.midY), at: 0), .tap(.init(x: decline.midX, y: decline.midY), at: 0.9),
+                               .tap(.init(x: cancel.midX, y: cancel.midY), at: 1.25)])
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5), "Cancel closes the sheet")
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "invitation-cancelled-early")
+        XCTAssertTrue(invitation("Park run", in: app).exists, "Nothing was answered")
+    }
+    
     func testASecondQuickTapOnDeclineOpensNoOtherRequestWithTheLargestText() throws {
         let size = "UICTContentSizeCategoryAccessibilityXXXL"
         // The first row stays where it is. While the sheet is open, nobody can say where that is.
@@ -602,7 +620,7 @@ final class WitlyBlockUITests: XCTestCase {
         return row
     }
     
-    /// Once it has stopped moving, and the page takes taps. A sheet does 0.7 seconds after it stands.
+    /// Once it has stopped moving, and the page takes taps. The answers in a sheet do 0.7 seconds after it stands.
     private func standing(_ element: XCUIElement) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1.5)
