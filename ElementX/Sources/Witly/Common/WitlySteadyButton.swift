@@ -52,7 +52,7 @@ struct WitlySteadyButton<Label: View>: View {
     
     private var placedLabel: some View {
         label
-            .background { WitlyButtonTitlePlace() }
+            .witlyPlacesButtonTitle()
             .environment(\.witlyButtonTitle, redTitle)
     }
     

@@ -106,12 +106,16 @@ struct WitlySignOutQuestion: View {
                     WitlySteadyButton(role: .destructive) {
                         context.send(viewAction: .confirmSignOut)
                     } label: {
-                        if context.viewState.isSigningOut {
-                            ProgressView()
-                                .accessibilityLabel(L10n.commonLoading)
-                        } else {
-                            Text(context.viewState.signOutError == nil ? UntranslatedL10n.screenWitlyDevicesSignOut : L10n.actionTryAgain)
-                        }
+                        // The title keeps the height of the button.
+                        Text(context.viewState.signOutError == nil ? UntranslatedL10n.screenWitlyDevicesSignOut : L10n.actionTryAgain)
+                            .opacity(context.viewState.isSigningOut ? 0 : 1)
+                            .accessibilityHidden(context.viewState.isSigningOut)
+                            .overlay {
+                                if context.viewState.isSigningOut {
+                                    ProgressView()
+                                        .accessibilityLabel(L10n.commonLoading)
+                                }
+                            }
                     }
                     .buttonStyle(WitlyMainButtonStyle(isDestructive: true))
                     .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.confirm)
