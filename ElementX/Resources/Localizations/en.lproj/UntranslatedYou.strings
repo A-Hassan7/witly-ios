@@ -356,6 +356,8 @@
 "screen_witly_security_show_code" = "Show my code";
 "screen_witly_security_new_code" = "Get a new code";
 "screen_witly_security_new_code_foot" = "A new code replaces the old one.";
+/* Under "Your messages aren’t being backed up", when the server has lost the backup. */
+"screen_witly_security_lost_backup_message" = "The code you saved can’t open your old messages on a new phone any more. Get a new one. That starts your backup again, with every message this phone can still open.";
 /* Once a new code is saved. The names are those of the tab, the page and its row. */
 "screen_witly_security_new_code_place" = "To change your recovery code, go to You → Privacy and lock → Recovery code";
 "screen_witly_security_code_message" = "Write it down and keep it somewhere safe. Anyone who has it can open your encrypted chats.";

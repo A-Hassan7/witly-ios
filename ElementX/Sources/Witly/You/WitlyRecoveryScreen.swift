@@ -53,6 +53,17 @@ struct WitlyRecoverySummary: Equatable {
             return nil
         }
     }
+    
+    private init(title: String, message: String, action: String) {
+        self.title = title
+        self.message = message
+        self.action = action
+    }
+    
+    /// The server has lost the backup, so the code from before opens nothing there.
+    static let lostBackup = WitlyRecoverySummary(title: UntranslatedL10n.screenWitlyLogoutNoBackupTitle,
+                                                 message: UntranslatedL10n.screenWitlySecurityLostBackupMessage,
+                                                 action: UntranslatedL10n.screenWitlySecurityNewCode)
 }
 
 /// Recovery code. What it offers in each state is what `SecureBackupScreen` offers, through the same view model.
@@ -74,14 +85,15 @@ struct WitlyRecoveryScreen: View {
     
     var body: some View {
         WitlyPage(title: WitlySetting.recovery.title) {
-            // There is no code without a backup.
-            if state == .incomplete || context.viewState.keyBackupState != .unknown {
+            if context.viewState.witlyIsBackupLost {
+                hero(.lostBackup)
+            } else if state == .incomplete || context.viewState.keyBackupState != .unknown { // There is no code without a backup.
                 recovery
             } else if state == .enabled {
-                // The backup is gone, and only a new code makes one that it opens. So nothing says that the code is saved.
+                // No backup runs, and nobody can tell why. Only a new code makes one that it opens, so nothing says that the code is saved.
                 WitlyBoardGroup(foot: UntranslatedL10n.screenWitlySecurityNewCodeFoot) { newCode }
             }
-            if state != .incomplete {
+            if state != .incomplete || context.viewState.witlyIsBackupLost {
                 backup
             }
         }
@@ -154,6 +166,33 @@ struct WitlyRecoveryScreen: View {
                     context.send(viewAction: .keyStorageToggled(newValue))
                 }
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.keyStorage)
+        }
+    }
+}
+
+/// The same on today's page of Element.
+struct WitlyLostBackupSection: View {
+    let onNewCode: () -> Void
+    
+    private let summary = WitlyRecoverySummary.lostBackup
+    
+    var body: some View {
+        Section {
+            ListRow(kind: .custom {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(summary.title ?? "")
+                        .font(.compound.bodyLGSemibold)
+                        .foregroundStyle(.compound.textPrimary)
+                    Text(summary.message)
+                        .font(.compound.bodySM)
+                        .foregroundStyle(.compound.textSecondary)
+                }
+                .padding(.horizontal, ListRowPadding.horizontal)
+                .padding(.vertical, ListRowPadding.vertical)
+                .accessibilityElement(children: .combine)
+            })
+            ListRow(label: .action(title: summary.action ?? "", icon: \.key), kind: .button(action: onNewCode))
+                .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
         }
     }
 }

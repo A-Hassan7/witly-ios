@@ -23,10 +23,17 @@ struct WitlyBackupChoice {
     let switchedOff: @MainActor () -> Void
     /// Whether the account has a recovery code, from what the last sync brought. Nil when the phone can't say.
     var hasCodeOnPhone: @MainActor () async -> Bool? = { nil }
+    /// Whether this phone is known to have had all that the recovery code opens. The SDK forgets that once it drops a backup that is gone.
+    var hadEveryKey: @MainActor () -> Bool = { false }
+    var setHadEveryKey: @MainActor (Bool) -> Void = { _ in }
+    
+    nonisolated static func everyKeyMark(_ userID: String, _ deviceID: String) -> String {
+        "witly.hadEveryKey.\(userID).\(deviceID)"
+    }
 }
 
 extension WitlyBackupChoice {
-    init(client: ClientProtocol, ownKeys: WitlyOwnKeys = .init(), letGo: WitlyBackupLetGo = .shared) {
+    init(client: ClientProtocol, ownKeys: WitlyOwnKeys = .init(), letGo: WitlyBackupLetGo = .shared, defaults: UserDefaults = .standard) {
         self.init(isOffOnPhone: {
             guard let content = try? await client.accountData(eventType: WitlyOwnKeys.backupSettingType) else { return nil }
             return WitlyOwnKeys.isSwitchedOff(Data(content.utf8))
@@ -46,6 +53,17 @@ extension WitlyBackupChoice {
                 return WitlyRecoveryCodeCheck.isDefaultKey(Data(content.utf8))
             } catch {
                 return nil
+            }
+        }, hadEveryKey: {
+            guard let session = try? client.session() else { return false }
+            return defaults.bool(forKey: Self.everyKeyMark(session.userId, session.deviceId))
+        }, setHadEveryKey: { hadEveryKey in
+            guard let session = try? client.session() else { return }
+            let mark = Self.everyKeyMark(session.userId, session.deviceId)
+            if !hadEveryKey {
+                defaults.removeObject(forKey: mark)
+            } else if !defaults.bool(forKey: mark) {
+                defaults.set(true, forKey: mark)
             }
         })
     }

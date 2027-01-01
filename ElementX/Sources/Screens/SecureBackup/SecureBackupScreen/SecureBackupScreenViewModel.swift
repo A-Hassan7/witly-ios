@@ -42,6 +42,17 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
                 self.state.bindings.keyStorageEnabled = state.keyStorageToggleState
             }
             .store(in: &cancellables)
+        
+        // WITLY SEAM (log-out question): the SDK can go on for long with a backup that the server has lost, so this page asks.
+        secureBackupController.recoveryState.map { _ in }
+            .merge(with: secureBackupController.keyBackupState.map { _ in })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self else { return }
+                state.witlyIsBackupLost = self.secureBackupController.witlyIsBackupLost == true
+            }
+            .store(in: &cancellables)
+        Task { _ = await secureBackupController.witlyIsBackupOnServer() }
     }
     
     // MARK: - Public
@@ -54,7 +65,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
             let keyBackupState = secureBackupController.keyBackupState.value
             switch (keyBackupState, enable) {
             // WITLY SEAM (log-out question): the code that there is wouldn't open the new backup, so that one is made with a new code.
-            case (.unknown, true) where secureBackupController.recoveryState.value == .enabled:
+            case (.unknown, true) where secureBackupController.recoveryState.value == .enabled || secureBackupController.witlyIsBackupLost == true:
                 state.bindings.keyStorageEnabled = keyBackupState.keyStorageToggleState
                 actionsSubject.send(.manageRecoveryKey)
             case (.unknown, true):

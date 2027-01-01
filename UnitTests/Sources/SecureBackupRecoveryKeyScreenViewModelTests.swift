@@ -64,6 +64,15 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         #expect(!viewModel.context.viewState.isCompleted)
     }
     
+    /// WITLY SEAM (log-out question)
+    @Test("When the server has lost the backup the page makes a new key, also where the SDK asks for the one from before", arguments: [true, false])
+    func lostBackupMakesANewKey(isBackupLost: Bool) {
+        let (viewModel, secureBackupController) = makeViewModel(recoveryState: .incomplete, isBackupLost: isBackupLost)
+        #expect(viewModel.context.viewState.mode == (isBackupLost ? .changeRecovery : .fixRecovery))
+        #expect(viewModel.context.viewState.recoveryKey == (isBackupLost ? recoveryKey : nil))
+        #expect(secureBackupController.generateRecoveryKeyCalled == isBackupLost)
+    }
+    
     @Test
     func failingToActivateTheKeyKeepsTheUserOnTheScreen() async throws {
         let (viewModel, secureBackupController) = makeViewModel()
@@ -300,6 +309,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
                                unsentMessages: String? = nil,
                                endsOnceSaved: Bool = false,
                                isBackupOnServer: Bool? = true,
+                               isBackupLost: Bool? = nil,
                                checkResult: Result<Void, SecureBackupControllerError> = .success(())) -> (SecureBackupRecoveryKeyScreenViewModel, SecureBackupControllerMock) {
         let secureBackupController = SecureBackupControllerMock()
         secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
@@ -307,6 +317,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         secureBackupController.activateRecoveryKeyReturnValue = .success(())
         secureBackupController.checkRecoveryKeyReturnValue = checkResult
         secureBackupController.witlyIsBackupOnServerReturnValue = isBackupOnServer // WITLY SEAM (log-out question)
+        secureBackupController.witlyIsBackupLost = isBackupLost // WITLY SEAM (log-out question)
         
         let viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: secureBackupController,
                                                                userIndicatorController: UserIndicatorControllerMock(),

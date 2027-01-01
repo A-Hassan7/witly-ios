@@ -89,6 +89,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             case .incomplete:
                 recoveryStateSubject.send(.incomplete)
             }
+            witlyCheckKeys(state) // WITLY SEAM (log-out question)
             
             MXLog.info("Recovery state changed to: \(state), setting local state to \(recoveryStateSubject.value)")
         })
@@ -109,6 +110,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     /// WITLY SEAM (own-devices): opening recovery gives the SDK the key of the backup that the homeserver has.
     private func witlyOpenedRecovery() {
+        witlyBackupChoice?.setHadEveryKey(true)
         if encryption.backupState() == .enabled {
             witlyBackupIsCertain?()
         }
@@ -128,6 +130,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
         witlyLastBackupState = state
         witlyBackupChanges += 1
         witlyIsBackupLeftOver = false
+        if state != .unknown {
+            witlyServerHasBackup(nil)
+        }
         remoteBackupStateTask = nil // Its answer would be about the state before.
         guard isResumed, let witlyBackupChoice else { return }
         
@@ -157,7 +162,68 @@ class SecureBackupController: SecureBackupControllerProtocol {
             witlyIsBackupLeftOver = true
             keyBackupStateSubject.send(.unknown)
         }
+        witlyServerHasBackup(isOnServer)
         return isOnServer
+    }
+    
+    /// WITLY SEAM (log-out question): what the homeserver said about the backup that there is now.
+    private var witlyHasBackupOnServer: Bool?
+    /// Nobody switched it off either. Nil without a clear answer.
+    private var witlyIsBackupMissing: Bool?
+    @CancellableTask private var witlyMissingTask: Task<Void, Never>?
+    
+    var witlyIsBackupLost: Bool? {
+        guard keyBackupStateSubject.value == .unknown else { return false }
+        guard let witlyBackupChoice, let witlyIsBackupMissing else { return nil }
+        return witlyIsBackupMissing && witlyHasEveryKey && !witlyIsSettingUp && !witlyBackupChoice.isRepairUnfinished()
+    }
+    
+    /// Whether a new code opens everything that the one before did. Without the key of the backup the SDK calls the recovery incomplete, also
+    /// when nothing else is missing, so then it counts what it said before. Another identity since would need the code that belongs to it.
+    private var witlyHasEveryKey: Bool {
+        switch recoveryStateSubject.value {
+        case .enabled: true
+        case .incomplete: witlyBackupChoice?.hadEveryKey() == true && encryption.verificationState() == .verified
+        default: false
+        }
+    }
+    
+    private func witlyCheckKeys(_ state: RecoveryState) {
+        switch state {
+        case .enabled: witlyBackupChoice?.setHadEveryKey(true)
+        case .disabled: witlyBackupChoice?.setHadEveryKey(false)
+        // With a working backup it is another key that is missing.
+        case .incomplete where witlyBackupChoice != nil && encryption.backupState() == .enabled: witlyBackupChoice?.setHadEveryKey(false)
+        case .incomplete, .unknown: break
+        }
+        witlyAskWhyMissing()
+    }
+    
+    private func witlyServerHasBackup(_ hasBackup: Bool?) {
+        witlyHasBackupOnServer = hasBackup
+        if hasBackup == false {
+            witlyAskWhyMissing()
+        } else {
+            witlyMissingTask = nil
+            witlySetMissing(hasBackup.map { !$0 })
+        }
+    }
+    
+    /// It can have been switched off on another device. Without a code there is nothing to say about one.
+    private func witlyAskWhyMissing() {
+        guard witlyHasBackupOnServer == false, witlyIsBackupMissing == nil, let witlyBackupChoice,
+              [.enabled, .incomplete].contains(recoveryStateSubject.value) else { return }
+        witlyMissingTask = Task { [weak self] in
+            guard let isOff = await witlyBackupChoice.isOffOnServer(), !Task.isCancelled else { return }
+            self?.witlySetMissing(!isOff)
+        }
+    }
+    
+    private func witlySetMissing(_ isMissing: Bool?) {
+        let wasMissing = witlyIsBackupMissing == true
+        witlyIsBackupMissing = isMissing
+        guard wasMissing != (isMissing == true) else { return }
+        recoveryStateSubject.send(recoveryStateSubject.value) // Whoever says so looks again.
     }
     
     private(set) var witlyIsBackupSwitchedOff: Bool?
@@ -204,13 +270,13 @@ class SecureBackupController: SecureBackupControllerProtocol {
     }
     
     /// WITLY SEAM (log-out question): `false` in two cases, as nobody can promise it there. The homeserver has a backup that this phone can't open:
-    /// the SDK makes no second one. Or it has none although nobody switched it off, and the SDK doesn't say that this phone has every key: a new
-    /// code would then lock away less than the old one. Until the SDK notices itself that the backup is gone, it says so.
+    /// the SDK makes no second one. Or it has none although nobody switched it off, and nobody knows that this phone has every key: a new code
+    /// would then lock away less than the old one.
     func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool? {
         guard let witlyBackupChoice, keyBackupStateSubject.value == .unknown, !witlyIsSettingUp, !witlyBackupChoice.isRepairUnfinished() else { return false }
         guard asksServer else { return await witlyBackupChoice.isOffOnPhone() == true }
         guard let isOff = await witlyBackupChoice.isOffOnServer() else { return nil }
-        guard isOff || recoveryStateSubject.value == .enabled else { return false }
+        guard isOff || witlyHasEveryKey else { return false }
         guard let isOnServer = try? await encryption.backupExistsOnServer() else { return nil }
         return !isOnServer && keyBackupStateSubject.value == .unknown
     }
@@ -313,6 +379,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         do {
             // The SDK has no way to only verify a key, so this recovers (re-imports) the secrets with it, which is harmless as they're already known.
             try await encryption.recover(recoveryKey: key)
+            witlyBackupChoice?.setHadEveryKey(true) // WITLY SEAM (log-out question)
             return .success(())
         } catch {
             MXLog.info("Recovery key check failed with error: \(error)")
@@ -422,6 +489,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
                 if !backupExists {
                     keyBackupStateSubject.send(.unknown)
                 }
+                witlyServerHasBackup(backupExists) // WITLY SEAM (log-out question)
             } catch {
                 MXLog.error("Failed retrieving remote backup state with error: \(error)")
                 

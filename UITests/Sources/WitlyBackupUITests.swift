@@ -74,15 +74,24 @@ final class WitlyBackupUITests: XCTestCase {
     }
     
     /// The phone has every key, but the code from before opens nothing any more.
-    func testWithoutABackupTheRecoveryPageDoesNotSayThatTheCodeIsSaved() {
-        let app = launch("recoveryBackupGone", .redesign)
-        let newCode = app.buttons["Get a new code"].firstMatch
-        XCTAssertTrue(newCode.waitForExistence(timeout: 20))
-        Thread.sleep(forTimeInterval: 2)
-        attach(app, "recovery-backup-gone")
-        XCTAssertFalse(app.staticTexts["Code saved"].exists)
-        XCTAssertTrue(text(containing: "A new code replaces the old one.", in: app).exists)
-        XCTAssertEqual(app.switches["Back up my chats"].firstMatch.value as? String, "0")
+    func testWithoutABackupTheRecoveryPageOffersOnlyANewCode() {
+        for look in Look.allCases {
+            let app = launch("recoveryBackupGone", look)
+            let newCode = app.buttons["Get a new code"].firstMatch
+            XCTAssertTrue(newCode.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "recovery-backup-gone-\(look)")
+            XCTAssertTrue(newCode.isHittable)
+            XCTAssertTrue(text(containing: "Your messages aren’t being backed up", in: app).exists)
+            XCTAssertTrue(text(containing: "The code you saved can’t open your old messages on a new phone any more. Get a new one. "
+                    + "That starts your backup again, with every message this phone can still open.", in: app).exists)
+            for other in ["Code saved", "Show my code", "I already have a code", "A new code replaces the old one.", "Enter recovery key"] {
+                XCTAssertFalse(text(containing: other, in: app).exists, other)
+            }
+            if look == .redesign {
+                XCTAssertEqual(app.switches["Back up my chats"].firstMatch.value as? String, "0")
+            }
+        }
     }
     
     // MARK: - Helpers

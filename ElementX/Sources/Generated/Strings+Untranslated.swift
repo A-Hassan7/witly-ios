@@ -3122,6 +3122,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlySecurityKeyForwardedUnknownProfile(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_key_forwarded_unknown_profile", String(describing: p1))
     }
+    /// The code you saved can’t open your old messages on a new phone any more. Get a new one. That starts your backup again, with every message this phone can still open.
+    internal static var screenWitlySecurityLostBackupMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_lost_backup_message") }
     /// Use it to open old messages on a new phone. Keep it somewhere safe.
     internal static var screenWitlySecurityMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_message") }
     /// Get a new code

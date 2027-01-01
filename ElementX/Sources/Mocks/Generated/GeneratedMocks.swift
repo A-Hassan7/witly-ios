@@ -12156,6 +12156,7 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
     }
     nonisolated(unsafe) var underlyingKeyBackupState: CurrentValuePublisher<SecureBackupKeyBackupState, Never>!
     nonisolated(unsafe) var witlyIsBackupSwitchedOff: Bool?
+    nonisolated(unsafe) var witlyIsBackupLost: Bool?
 
     //MARK: - witlyHasCodeOnPhone
 

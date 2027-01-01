@@ -40,8 +40,9 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
         self.witlyUnsentMessages = witlyUnsentMessages
         self.witlyEndsOnceSaved = witlyEndsOnceSaved
         
+        let witlyMakesKey = witlyEndsOnceSaved || secureBackupController.witlyIsBackupLost == true // WITLY SEAM (log-out question)
         super.init(initialViewState: .init(isModallyPresented: isModallyPresented,
-                                           mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode(witlyMakesKey: witlyEndsOnceSaved),
+                                           mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode(witlyMakesKey: witlyMakesKey),
                                            presentationContext: presentationContext,
                                            bindings: .init()))
         

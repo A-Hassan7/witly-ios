@@ -17,6 +17,7 @@ struct SecureBackupScreenViewState: BindableState {
     let chatBackupDetailsURL: URL
     var recoveryState = SecureBackupRecoveryState.unknown
     var keyBackupState = SecureBackupKeyBackupState.unknown
+    var witlyIsBackupLost = false // WITLY SEAM (log-out question)
     var bindings: SecureBackupScreenViewStateBindings
     
     var keyStorageToggleDescription: String? {

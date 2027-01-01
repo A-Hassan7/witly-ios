@@ -47,12 +47,16 @@ private extension WitlyMadeUp {
     }
     
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
-                         savedCopy: WitlySavedRecoveryCode.Copy = .works) -> AnyView {
+                         savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
+        controller.witlyIsBackupLost = isBackupLost
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
                                                     chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+        if isBackupLost, !WitlyRedesign.showsBoard {
+            return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
+        }
         return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
                                         checkSavedCopy: { _ in savedCopy }),
                     keeping: viewModel)
@@ -424,14 +428,15 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The server has no backup any more, and the phone still has every key.
+/// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. Also in
+/// today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryBackupGone"
     }
     
     override var view: AnyView {
-        WitlyMadeUp.recovery(.enabled, backup: .unknown)
+        WitlyMadeUp.recovery(.incomplete, backup: .unknown, isBackupLost: true)
     }
 }
 
