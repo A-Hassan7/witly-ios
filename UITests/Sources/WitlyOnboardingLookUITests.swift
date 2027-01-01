@@ -106,6 +106,7 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             XCTAssertEqual(code.value as? String, "ABCD-EFGH")
             XCTAssertTrue(app.staticTexts["1. Tap the alert"].exists)
             XCTAssertTrue(app.staticTexts["2. Enter this code"].exists)
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Waiting for your phone…")).count, 1)
             let help = app.staticTexts["No alert? In WhatsApp, go to Linked devices, Link device, then “Link with phone number instead”."].firstMatch
             XCTAssertTrue(help.exists)
             XCTAssertLessThanOrEqual(help.frame.maxY, app.buttons["Copy code"].firstMatch.frame.minY + 0.5, "The button covers the help")
@@ -118,11 +119,21 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             XCTAssertEqual(error.label, "Witly couldn’t finish the login. Check your internet connection and try again in a moment.")
             XCTAssertTrue(app.staticTexts["That didn’t work"].exists)
             XCTAssertFalse(app.staticTexts["2. Enter this code"].exists)
+            XCTAssertFalse(app.staticTexts["Waiting for your phone…"].exists)
             XCTAssertFalse(app.staticTexts["Check your phone for a WhatsApp alert"].exists)
             XCTAssertFalse(app.buttons["witlyCopyWhatsAppPairingCode"].exists)
             XCTAssertFalse(app.buttons["Copy code"].exists)
             XCTAssertTrue(app.buttons["Start over"].firstMatch.isHittable)
             attach(app, "WhatsApp-Error-\(appearance)")
+        }
+    }
+    
+    func testInstagramWaitsForTheApproval() {
+        inBothAppearances { appearance in
+            let app = open("connect", ["WITLY_CONNECT": "instagramWaiting"])
+            XCTAssertTrue(app.staticTexts["Waiting for you…"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["Start over"].firstMatch.isHittable)
+            attach(app, "Instagram-Waiting-\(appearance)")
         }
     }
     
