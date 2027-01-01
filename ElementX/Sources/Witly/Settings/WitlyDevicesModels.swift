@@ -4,7 +4,7 @@
 //
 
 import DeviceKit
-import Foundation
+import UIKit
 
 /// One install of Witly signed in to the account, from `GET /devices`.
 nonisolated struct WitlyDevice: Decodable, Equatable, Identifiable, Sendable {
@@ -12,6 +12,11 @@ nonisolated struct WitlyDevice: Decodable, Equatable, Identifiable, Sendable {
     let name: String?
     let lastActiveAt: Date?
     let isThisDevice: Bool
+    
+    /// The app goes by its own device ID.
+    func seen(from ownDeviceID: String?) -> Self {
+        .init(id: id, name: name, lastActiveAt: lastActiveAt, isThisDevice: id == ownDeviceID)
+    }
     
     /// The name is the model, see `WitlyDeviceName`.
     var isTablet: Bool {
@@ -83,6 +88,18 @@ nonisolated enum WitlyDevicesFailure: Equatable, Sendable {
     }
 }
 
+/// What the homeserver says about which of the user's devices are confirmed.
+nonisolated enum WitlyConfirmedDevices: Equatable, Sendable {
+    /// By ID, always with this one. Any other device that is signed in isn't confirmed, also one that has no keys yet.
+    case known(Set<String>)
+    /// The device in the hand isn't confirmed itself, so it can't tell.
+    case notThisOne
+    /// The answer doesn't fit what this device knows, as after the identity was reset elsewhere. What was known before is over.
+    case unclear
+    /// As when offline. What was known before stays.
+    case noAnswer
+}
+
 enum WitlyDeviceActivity {
     /// "Last active Tuesday" within a week, otherwise the date.
     static func label(isThisDevice: Bool,
@@ -113,6 +130,11 @@ enum WitlyDeviceActivity {
         }
         return UntranslatedL10n.screenWitlyDevicesActiveOn(date.formatted(style))
     }
+    
+    static func label(_ label: String, at date: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        let style = Date.FormatStyle(time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        return UntranslatedL10n.screenWitlyDevicesActiveAt(label, date.formatted(style))
+    }
 }
 
 /// What the person is about to sign out.
@@ -135,12 +157,67 @@ struct WitlyDevicesViewState: BindableState {
         case failed(WitlyDevicesFailure)
     }
     
+    enum Check {
+        case running, failing
+    }
+    
     var list = List.loading
     /// Something that happened, shown above a list that is still on screen.
     var notice: String?
     var isSigningOut = false
     var signOutError: String?
+    /// By ID. Nil when it can't be told.
+    var confirmedDevices: Set<String>?
+    /// Then nothing can be said about the others.
+    var isThisDeviceUnconfirmed = false
+    /// The homeserver hasn't said for a while which devices are confirmed. The marks that are there stay.
+    var check: Check?
     var bindings = WitlyDevicesViewStateBindings()
+    
+    /// What stands under the mark "Not confirmed". Nil for a device without the mark.
+    func notConfirmedText(for device: WitlyDevice, isPhone: Bool = UIDevice.current.isPhone) -> String? {
+        guard isMarked(device) else { return nil }
+        return isPhone ? UntranslatedL10n.screenWitlyDevicesNotConfirmedIphone : UntranslatedL10n.screenWitlyDevicesNotConfirmedIpad
+    }
+    
+    /// Above the other devices, if there are any.
+    func textAboveOthers(isPhone: Bool = UIDevice.current.isPhone) -> String? {
+        guard !otherDevices.isEmpty else { return nil }
+        guard isThisDeviceUnconfirmed else {
+            return switch check {
+            case .running: UntranslatedL10n.screenWitlyDevicesCheckingConfirmed
+            case .failing: UntranslatedL10n.screenWitlyDevicesCannotCheckConfirmed
+            case nil: nil
+            }
+        }
+        return isPhone ? UntranslatedL10n.screenWitlyDevicesThisNotConfirmedIphone : UntranslatedL10n.screenWitlyDevicesThisNotConfirmedIpad
+    }
+    
+    /// "Last active today", with the time if another device has the same name and would say the same.
+    func activity(of device: WitlyDevice) -> String {
+        let hasTwin = otherDevices.contains {
+            $0.id != device.id && $0.shownName == device.shownName && $0.activity == device.activity
+                && isMarked($0) == isMarked(device)
+        }
+        guard hasTwin, !device.isThisDevice, let date = device.lastActiveAt else { return device.activity }
+        return WitlyDeviceActivity.label(device.activity, at: date)
+    }
+    
+    /// Under "Sign out iPhone 17?", so that it is clear which one. In its parts, as VoiceOver reads no dot.
+    func signOutFacts(for request: WitlyDeviceSignOut) -> [String] {
+        guard case .one(let device) = request else { return [] }
+        return (notConfirmedText(for: device) == nil ? [] : [UntranslatedL10n.screenWitlyDevicesNotConfirmed]) + [activity(of: device)]
+    }
+    
+    private func isMarked(_ device: WitlyDevice) -> Bool {
+        guard let confirmedDevices, !device.isThisDevice else { return false }
+        return !confirmedDevices.contains(device.id)
+    }
+    
+    private var otherDevices: [WitlyDevice] {
+        guard case .loaded(let devices) = list else { return [] }
+        return devices.filter { !$0.isThisDevice }
+    }
 }
 
 struct WitlyDevicesViewStateBindings {
@@ -150,6 +227,8 @@ struct WitlyDevicesViewStateBindings {
 
 enum WitlyDevicesViewAction {
     case load
+    /// Nobody asked for it, so nothing is said if it fails.
+    case refresh
     case requestSignOut(WitlyDeviceSignOut)
     case confirmSignOut
     case cancelSignOut

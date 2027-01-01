@@ -478,7 +478,10 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private func presentWitlyDevices() {
         let session = WitlySession()
         let service = AGChatAPIClient(session: session, matrixDeviceID: flowParameters.userSession.clientProxy.deviceID)
-        let coordinator = WitlyDevicesScreenCoordinator(service: service)
+        let clientProxy = flowParameters.userSession.clientProxy
+        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service) {
+            await (clientProxy as? ClientProxy)?.witlyConfirmedDevices() ?? .noAnswer
+        }
         coordinator.actionsPublisher
             .sink { [weak self] action in
                 switch action {

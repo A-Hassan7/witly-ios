@@ -13,7 +13,7 @@ import MatrixRustSDK
 /// emptied as for one that never existed. A backup does, as the SDK signs every new one with the device that made it, and with
 /// the identity if the phone has its keys. A reset that was begun on this phone and not finished has thrown those away.
 ///
-/// Only whether the homeserver lists these signatures is checked. They are not verified.
+/// Only whether the homeserver lists these signatures is checked. They are not verified, except for `confirmedDevices`.
 nonisolated struct WitlyOwnKeys: Sendable {
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         // The request carries the access token, so it only ever goes to the homeserver itself.
@@ -56,6 +56,30 @@ nonisolated struct WitlyOwnKeys: Sendable {
               let signatures = keys.deviceKeys[session.userId]?[session.deviceId]?.signatures?[session.userId],
               signatures["ed25519:\(session.deviceId)"] != nil else { return false }
         return signingKeys.allSatisfy { signatures[$0] == nil }
+    }
+    
+    /// Which of the user's devices the identity with this master key has confirmed.
+    ///
+    /// The signatures are verified here, as the SDK does: that a server lists one is no proof.
+    func confirmedDevices(for session: Session, masterKey: String) async -> WitlyConfirmedDevices {
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
+              let content = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .noAnswer }
+        
+        func own(_ kind: String) -> [String: Any]? {
+            (content[kind] as? [String: Any])?[session.userId] as? [String: Any]
+        }
+        
+        guard let identity = own("master_keys")?["keys"] as? [String: String], Array(identity.values) == [masterKey],
+              let selfSigning = own("self_signing_keys"), WitlySignedJSON(object: selfSigning).isSigned(by: masterKey, of: session.userId),
+              let signingKeys = selfSigning["keys"] as? [String: String], signingKeys.count == 1, let signingKey = signingKeys.values.first,
+              // The homeserver leaves out what it can't look up.
+              let devices = own("device_keys"), devices[session.deviceId] != nil else { return .unclear }
+        
+        let confirmed = devices.filter { deviceID, keys in
+            guard let keys = keys as? [String: Any], keys["device_id"] as? String == deviceID else { return false }
+            return WitlySignedJSON(object: keys).isSigned(by: signingKey, of: session.userId)
+        }
+        return confirmed[session.deviceId] == nil ? .notThisOne : .known(Set(confirmed.keys))
     }
     
     enum BackupOrigin: Equatable {

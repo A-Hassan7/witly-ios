@@ -2854,6 +2854,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreditsUsesDrafts: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_credits_uses_drafts") }
     /// Reply ideas
     internal static var screenWitlyCreditsUsesReplies: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_credits_uses_replies") }
+    /// %1$@ at %2$@
+    internal static func screenWitlyDevicesActiveAt(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_active_at", String(describing: p1), String(describing: p2))
+    }
     /// Active now
     internal static var screenWitlyDevicesActiveNow: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_active_now") }
     /// Last active %1$@
@@ -2870,6 +2874,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesAiFooter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_ai_footer") }
     /// That device is no longer signed in.
     internal static var screenWitlyDevicesAlreadyGone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_already_gone") }
+    /// Witly can’t check right now which devices are confirmed.
+    internal static var screenWitlyDevicesCannotCheckConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_cannot_check_confirmed") }
+    /// Checking which devices are confirmed…
+    internal static var screenWitlyDevicesCheckingConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_checking_confirmed") }
     /// It will need to sign in again to use Witly.
     internal static var screenWitlyDevicesConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_confirm_message") }
     /// This device stays signed in. The others will need to sign in again.
@@ -2884,6 +2892,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesIntro: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_intro") }
     /// Couldn’t load your devices.
     internal static var screenWitlyDevicesLoadFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_load_failed") }
+    /// Not confirmed
+    internal static var screenWitlyDevicesNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_not_confirmed") }
+    /// It’s signed in to your account, but nobody has confirmed that it’s yours. If it is, open Witly on it and confirm it there, with this iPad at hand. If it isn’t, sign it out now: it can see new messages and send as you.
+    internal static var screenWitlyDevicesNotConfirmedIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_not_confirmed_ipad") }
+    /// It’s signed in to your account, but nobody has confirmed that it’s yours. If it is, open Witly on it and confirm it there, with this iPhone at hand. If it isn’t, sign it out now: it can see new messages and send as you.
+    internal static var screenWitlyDevicesNotConfirmedIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_not_confirmed_iphone") }
     /// You’re offline. Connect to the internet and try again.
     internal static var screenWitlyDevicesOffline: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_offline") }
     /// You’re only signed in here.
@@ -2904,6 +2918,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesSignedIn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_signed_in") }
     /// This device
     internal static var screenWitlyDevicesThisDevice: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_this_device") }
+    /// This iPad isn’t confirmed yet, so Witly can’t tell whether your other devices are. If you don’t know one of them, sign it out now.
+    internal static var screenWitlyDevicesThisNotConfirmedIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_this_not_confirmed_ipad") }
+    /// This iPhone isn’t confirmed yet, so Witly can’t tell whether your other devices are. If you don’t know one of them, sign it out now.
+    internal static var screenWitlyDevicesThisNotConfirmedIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_this_not_confirmed_iphone") }
     /// Witly couldn’t tell which device you’re using, so nothing was signed out. Try again.
     internal static var screenWitlyDevicesThisUnknown: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_this_unknown") }
     /// Your devices

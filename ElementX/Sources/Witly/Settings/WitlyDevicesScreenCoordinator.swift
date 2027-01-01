@@ -17,8 +17,8 @@ final class WitlyDevicesScreenCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(service: any WitlyDevicesService) {
-        viewModel = WitlyDevicesViewModel(service: service)
+    init(ownDeviceID: String?, service: any WitlyDevicesService, confirmedDevices: @escaping @MainActor () async -> WitlyConfirmedDevices) {
+        viewModel = WitlyDevicesViewModel(ownDeviceID: ownDeviceID, service: service, confirmedDevices: confirmedDevices)
     }
     
     func start() {
