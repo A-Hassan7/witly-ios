@@ -39,6 +39,7 @@ final class WitlyInboxUITests: XCTestCase {
     
     /// Without the bar the field is at the top of Chats on every iOS.
     func testAskWitlyInsteadBringsTheWords() {
+        executionTimeAllowance = 300
         let app = launch("app", hasBar: false, hasLargeText: false)
         let field = app.textFields["witly-inbox-search"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
@@ -61,7 +62,7 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No “karokex”"].waitForExistence(timeout: 10))
         app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Draft replaced"].waitForExistence(timeout: 10))
-        attach(app, "Search-DraftReplaced")
+        // First of all, as the notice goes after five seconds.
         app.buttons["witly-undo"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Draft replaced"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.textViews.matching(isTyped).firstMatch.exists || app.textFields.matching(isTyped).firstMatch.exists)
@@ -83,6 +84,14 @@ final class WitlyInboxUITests: XCTestCase {
         app.buttons["witly-undo"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Draft replaced"].waitForNonExistence(timeout: 3))
         XCTAssertEqual(askField.value as? String, draft)
+        
+        // Only for the picture, which takes long on a busy Mac.
+        app.buttons["Close"].firstMatch.tap()
+        typeOn("z", in: field, of: app)
+        XCTAssertTrue(app.staticTexts["No “karokexyz”"].waitForExistence(timeout: 10))
+        app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Draft replaced"].waitForExistence(timeout: 10))
+        attach(app, "Search-DraftReplaced")
     }
     
     /// On this screen the app never learns that all chats are there.
@@ -497,9 +506,17 @@ final class WitlyInboxUITests: XCTestCase {
         mute.tap()
         let notice = app.staticTexts["Muted in Witly"].firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        attach(app, "Swipe-Muted")
+        // First of all, as the notice goes after five seconds.
         app.buttons["witly-undo"].firstMatch.tap()
         XCTAssertTrue(notice.waitForNonExistence(timeout: 3))
+        
+        // Only for the picture, which takes long on a busy Mac. Where the notice stood nothing takes a tap for a second.
+        Thread.sleep(forTimeInterval: 1.5)
+        drag(kofi, from: 0.8, to: 0.3)
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        mute.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Muted")
     }
     
     func testTheMutedNoticeStandsAboveTheBar() {
