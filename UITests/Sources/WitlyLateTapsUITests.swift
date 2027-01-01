@@ -232,6 +232,17 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTAssertEqual(state(in: app)["through"], 1, "Only once")
     }
     
+    /// The card fades for 0.15 seconds before the answer is carried out. Here its page goes in that time.
+    func testAnAnswerCountsIfThePageGoes() {
+        let app = launch(place: "leaving", waitsFor: "ask")
+        app.coordinate(at: ask("Count", in: app)).tap()
+        XCTAssertTrue(element("state", in: app).waitForExistence(timeout: 5), "The page goes")
+        // It is done within a second.
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(state(in: app)["through"], 1)
+        XCTAssertFalse(question(in: app).exists)
+    }
+    
     /// As quickly as a test can tap. Nothing says how quickly that is, often about 0.4 seconds.
     func testQuickTapsAfterAnAnswer() {
         let app = launch(place: "page")
@@ -259,12 +270,12 @@ final class WitlyLateTapsUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private func launch(place: String, time: Int? = nil) -> XCUIApplication {
+    private func launch(place: String, time: Int? = nil, waitsFor name: String = "state") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "lateTaps",
                                  "WITLY_PLACE": place].merging(time.map { ["WITLY_TIME": String($0)] } ?? [:]) { $1 }
         app.launch()
-        XCTAssertTrue(element("state", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element(name, in: app).waitForExistence(timeout: 20))
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
         return app

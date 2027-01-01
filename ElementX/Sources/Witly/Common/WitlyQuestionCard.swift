@@ -171,6 +171,13 @@ extension EnvironmentValues {
     @Entry var witlyQuestionRest = WitlyRestTime.question
 }
 
+/// How one of our small questions goes, with the dimming behind it. Also with Reduce Motion, as nothing moves. It is over long before taps count
+/// again (`WitlyRestTime.question`), as both start with the answer.
+enum WitlyQuestionFade {
+    nonisolated static let time: Duration = .milliseconds(150)
+    static let animation = Animation.easeOut(duration: 0.15)
+}
+
 /// A question over the page, with what keeps every finger off the page around its card. The second of two taps would answer a question that
 /// nobody has read yet, or press what lies below the card once it has gone, so for a moment no tap counts, before and after the answer.
 struct WitlyQuestionOverPage<Card: View>: View {
@@ -178,27 +185,33 @@ struct WitlyQuestionOverPage<Card: View>: View {
     @Environment(\.witlyQuestionRest) private var time
     
     let question: WitlyQuestion
-    var fadesIn = true
+    /// False if whoever shows it does that.
+    var fades = true
     let onAnswer: (WitlyQuestion.Answer) -> Void
     /// The card in its place. It gets what to do with an answer.
     @ViewBuilder let card: (_ choose: @escaping (WitlyQuestion.Answer) -> Void) -> Card
     
-    @State private var hasAppeared = false
+    @State private var isVisible = false
+    @State private var isAnswered = false
     
     var body: some View {
         ZStack {
             WitlyQuestionVeil { choose(question.wayOut) }
             card(choose)
         }
-        .opacity(hasAppeared || !fadesIn ? 1 : 0)
+        .opacity(isVisible || !fades ? 1 : 0)
         .onAppear {
             WitlyLateTaps.shared.stop(for: time)
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { hasAppeared = true }
+            withAnimation(reduceMotion ? nil : WitlyQuestionFade.animation) { isVisible = true }
         }
     }
     
+    /// Only the first one counts, also for VoiceOver and a keyboard while the card fades.
     private func choose(_ answer: WitlyQuestion.Answer) {
+        guard !isAnswered else { return }
+        isAnswered = true
         WitlyLateTaps.shared.stop(for: time)
+        withAnimation(WitlyQuestionFade.animation) { isVisible = false }
         onAnswer(answer)
     }
 }
@@ -219,9 +232,9 @@ struct WitlyQuestionVeil: View {
 // MARK: - In the middle of the screen
 
 extension View {
-    /// Asks in the middle of the screen, over everything, as an alert does. What was chosen happens as soon as the card is gone.
+    /// Asks in the middle of the screen, over everything, as an alert does. What was chosen happens as soon as the card has faded.
     /// - Parameter hold: the view model, if the actions only hold it weakly (`context.witlyHold`). Without it an answer is lost if the page goes
-    ///   at the same moment.
+    ///   in that time.
     func witlyQuestion(_ question: Binding<WitlyQuestion?>, holding hold: @escaping () -> AnyObject? = { nil }) -> some View {
         modifier(WitlyQuestionModifier(question: question, hold: hold))
     }
@@ -261,10 +274,15 @@ private struct WitlyQuestionModifier: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: $shown, onDismiss: given.carryOut) { shown in
+            .fullScreenCover(item: $shown, onDismiss: closed) { shown in
                 WitlyQuestionPage(question: shown) { answer in
                     given.give(answer.action, holding: hold())
                     question = nil
+                    // By the clock, so nothing can keep a card there that nobody sees any more.
+                    Task {
+                        try? await Task.sleep(for: WitlyQuestionFade.time)
+                        show(nil)
+                    }
                 }
             }
             .onChange(of: question?.id, initial: true) {
@@ -272,18 +290,37 @@ private struct WitlyQuestionModifier: ViewModifier {
                     // The second of two taps can also come before the card is there, on what opened it.
                     WitlyLateTaps.shared.stop(for: time)
                 }
-                withTransaction(\.disablesAnimations, true) { shown = question }
+                // After an answer the card fades first, and then `closed()` shows what has come meanwhile.
+                if !given.isWaiting {
+                    show(question)
+                }
             }
+    }
+    
+    private func show(_ question: WitlyQuestion?) {
+        withTransaction(\.disablesAnimations, true) { shown = question }
+    }
+    
+    private func closed() {
+        given.carryOut()
+        if let question {
+            show(question)
+        }
     }
 }
 
 /// An answer on its way. It is carried out as soon as the card is gone and not before, as it can lead to another page, which iOS doesn't open
-/// while the card is closing. It is never lost: if the page goes with the card, nobody says that the card is gone, and it is carried out anyway.
+/// while the card is closing. It is never lost: if the page goes while the card fades, nobody says that the card is gone, and it is carried out
+/// anyway.
 final class WitlyGivenAnswer {
     private var action: (() -> Void)?
     /// What the action needs and only holds weakly itself.
     private var held: AnyObject?
     private var limit: Task<Void, Never>?
+    
+    var isWaiting: Bool {
+        action != nil
+    }
     
     /// Only the first one counts.
     func give(_ action: @escaping () -> Void, holding held: AnyObject?, limit: Duration = .seconds(1)) {

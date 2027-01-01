@@ -20,12 +20,13 @@ extension View {
             if let asked = creation.wrappedValue, let button {
                 GeometryReader { geometry in
                     WitlyStopQuestion(name: name(asked), button: geometry[button]) {
-                        creation.wrappedValue = nil
+                        withAnimation(WitlyQuestionFade.animation) { creation.wrappedValue = nil }
                     } onStop: {
-                        creation.wrappedValue = nil
+                        withAnimation(WitlyQuestionFade.animation) { creation.wrappedValue = nil }
                         onStop(asked)
                     }
                 }
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
     }
@@ -47,8 +48,8 @@ private struct WitlyStopQuestion: View {
     let onStop: () -> Void
     
     var body: some View {
-        // Nothing has to close first, so what was chosen is done at once.
-        WitlyQuestionOverPage(question: question, fadesIn: false) { $0.action() } card: { choose in
+        // Nothing has to close first, so what was chosen is done at once, beside the fade.
+        WitlyQuestionOverPage(question: question, fades: false) { $0.action() } card: { choose in
             WitlyStopQuestionLayout(button: button) {
                 WitlyQuestionCard(question: question, identifier: "witly-stop-question", onAnswer: choose)
             }

@@ -7,7 +7,7 @@
 import SwiftUI
 
 /// Everything that can be tapped, and what came through while `WitlyLateTaps` stops taps. For `WitlyLateTapsUITests`. `WITLY_PLACE` is `page`,
-/// `sheet` or `cover`, and `WITLY_TIME` is for how many milliseconds.
+/// `sheet`, `cover` or `leaving`, and `WITLY_TIME` is for how many milliseconds.
 final class WitlyMadeUpLateTapsScreen: WitlyMadeUpScreen {
     override class var name: String {
         "lateTaps"
@@ -17,6 +17,7 @@ final class WitlyMadeUpLateTapsScreen: WitlyMadeUpScreen {
         switch ProcessInfo.witlySetting("WITLY_PLACE") {
         case "sheet": AnyView(WitlyMadeUpSheet { _ in LateTapsPage() })
         case "cover": AnyView(Cover())
+        case "leaving": AnyView(Leaving())
         default: AnyView(LateTapsPage())
         }
     }
@@ -26,6 +27,44 @@ final class WitlyMadeUpLateTapsScreen: WitlyMadeUpScreen {
         
         var body: some View {
             Color.gray.fullScreenCover(isPresented: $isOpen) { LateTapsPage() }
+        }
+    }
+}
+
+/// A page that goes while the card of its question fades. What came through stands here only once it has gone.
+private struct Leaving: View {
+    @State private var count = 0
+    @State private var isHere = true
+    
+    var body: some View {
+        if isHere {
+            Page { count += 1 } onLeave: { isHere = false }
+        } else {
+            Text("through \(count)")
+                .accessibilityIdentifier("late-state")
+        }
+    }
+    
+    private struct Page: View {
+        let onCount: () -> Void
+        let onLeave: () -> Void
+        
+        @State private var question: WitlyQuestion?
+        
+        var body: some View {
+            Button("Ask") {
+                question = .init(id: "late", title: "Count this?", message: "The page goes meanwhile.",
+                                 answers: [.init(title: "Count", action: onCount)], wayOut: .init(title: "Cancel"))
+            }
+            .accessibilityIdentifier("late-ask")
+            .onChange(of: question == nil) { _, isAnswered in
+                guard isAnswered else { return }
+                Task {
+                    try? await Task.sleep(for: WitlyQuestionFade.time / 3)
+                    onLeave()
+                }
+            }
+            .witlyQuestion($question)
         }
     }
 }

@@ -57,10 +57,13 @@ struct WitlyQuestionCardTests {
     func givenAnswer() {
         let given = WitlyGivenAnswer()
         given.carryOut()
+        #expect(!given.isWaiting)
         given.give({ [page] in page.log.append("block") }, holding: nil)
         given.give({ [page] in page.log.append("cancel") }, holding: nil)
+        #expect(given.isWaiting)
         #expect(page.log.isEmpty, "Another page can't open before the card is gone.")
         given.carryOut()
+        #expect(!given.isWaiting)
         given.carryOut()
         #expect(page.log == ["block"])
     }
