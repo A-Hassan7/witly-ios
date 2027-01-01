@@ -165,6 +165,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 WitlyLogOutOfflineButtons(context: context) // WITLY SEAM (log-out question)
             }
         }
+        .modifier(WitlyLogOutQuestionRest(context: context)) // WITLY SEAM (log-out question)
         .disabled(context.viewState.witlyIsCheckingBackup) // WITLY SEAM (log-out question)
         .readHeight($buttonsHeight)
     }

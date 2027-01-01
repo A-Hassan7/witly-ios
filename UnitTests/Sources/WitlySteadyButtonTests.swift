@@ -313,6 +313,48 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("When the connection is back the buttons of the question rest, so a tap on \"Log out anyway\" doesn't get a new code", arguments: [true, false])
+    func questionRestsAfterOffline(isResting: Bool) async throws {
+        let secureBackupController = SecureBackupControllerMock()
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        let reachability = CurrentValueSubject<HomeserverReachability, Never>(.unreachable)
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.homeserverReachabilityPublisher = reachability.asCurrentValuePublisher()
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey)
+        var newCodes = 0
+        let cancellable = viewModel.actions.sink { action in
+            if case .generateRecoveryKey = action {
+                newCodes += 1
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            viewModel.context.send(viewAction: .logout)
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            reachability.send(.reachable)
+            try await waitUntil { window.accessibleButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) != nil }
+            let newCode = try #require(window.accessibleButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate))
+            if isResting {
+                _ = newCode.accessibilityActivate()
+                // The rest has begun to count by then.
+                try await Task.sleep(for: .milliseconds(300))
+                _ = newCode.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(newCodes == 0)
+            } else {
+                try await waitUntil {
+                    _ = newCode.accessibilityActivate()
+                    return newCodes > 0
+                }
+            }
+        }
+    }
+    
     @Test("While it is busy \"Log out\" has the grey of our other main buttons, in light and dark", arguments: [(ColorScheme.light, [0xED, 0xEF, 0xF2]), (.dark, [0x39, 0x3B, 0x42])])
     func busyLogOut(scheme: ColorScheme, grey: [Int]) throws {
         let renderer = ImageRenderer(content: WitlyLogOutButton(isBusy: true) { }.frame(width: 300).environment(\.colorScheme, scheme))

@@ -49,6 +49,7 @@ struct WitlyLogOutQuestionOnItsSide: View {
                 }
                 progress
                 buttons
+                    .modifier(WitlyLogOutQuestionRest(context: context))
                     .disabled(context.viewState.witlyIsCheckingBackup)
             }
             .padding(.horizontal, 16)
@@ -178,6 +179,48 @@ struct WitlyLogOutButton: View {
                         .accessibilityHidden(true)
                 }
             }
+    }
+}
+
+/// A question can take the place of another page by itself, as when the connection is back. Then its buttons take no tap for a moment, as that
+/// was meant for what stood there.
+struct WitlyLogOutQuestionRest: ViewModifier {
+    @Environment(\.witlyFinger) private var finger
+    @Environment(\.witlyTapRestTime) private var restTime
+    @Environment(\.scenePhase) private var scenePhase
+    
+    let context: SecureBackupLogoutConfirmationScreenViewModel.Context
+    
+    @State private var rest = WitlyTapRest()
+    
+    private var returns: Int {
+        context.viewState.witlyQuestionReturns
+    }
+    
+    /// Which return of the question is on the screen, with nothing over it.
+    private var seenReturn: Int? {
+        returns > 0 && context.viewState.mode.isInitial && scenePhase == .active && context.viewState.bindings.alertInfo == nil ? returns : nil
+    }
+    
+    func body(content: Content) -> some View {
+        Group {
+            if returns > 0, finger == nil {
+                // As in `WitlyLogOutOfflineButtons`.
+                content.witlySteadyButtons()
+            } else {
+                content
+            }
+        }
+        .environment(\.witlyTapRest, returns > 0 && context.viewState.mode.isInitial ? rest : nil)
+        .onChange(of: returns) { rest.began() }
+        .task(id: seenReturn) {
+            guard seenReturn != nil else { return }
+            // Until they are drawn.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            // Shorter where "Log out" looks at the backup first. Without a code the page has "Log out anyway".
+            rest.shown(for: context.viewState.mode == .noRecovery ? restTime : restTime * 0.7)
+        }
     }
 }
 

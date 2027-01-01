@@ -801,7 +801,14 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
-        let logOut: () -> Void = { [weak self] in self?.actionsSubject.send(.logout) }
+        // WITLY SEAM (log-out question): none of these questions waits for the backup, so they only come once it has everything, which is known
+        // at once. In every other case the page asks. It comes at the end anyway when this is the only device and all is in order.
+        let isInOrder = secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
+        if !isLastDevice || !isInOrder, await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy) {
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasOtherDevice: !isLastDevice)
+        }
+        let logOut: () -> Void = { [weak self] in self?.witlyLogOut(isWarned: !isInOrder) }
+        let recoveryState = await WitlyLogoutCheck.recoveryState(userSession.clientProxy)
         // WITLY SEAM (logout-confirm): without a code, the page behind this button offers one, but only while the backup is on.
         // It stays "Settings" when there is a code that this device doesn't have, or when that isn't known.
         let offersCode = secureBackupController.recoveryState.value == .disabled && secureBackupController.keyBackupState.value == .enabled
@@ -821,7 +828,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutRecoveryDisabledTitle,
                                                                // WITLY SEAM (own-devices)
-                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
+                                                               warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice,
+                                                                                                 recoveryState: recoveryState),
                                                                unsent: unsent, instead: settings, logOut: logOut)
             return
         }
@@ -837,14 +845,38 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false)
     }
     
-    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool) {
+    /// WITLY SEAM (log-out question): the question can have stood there for long, so this looks at the backup once more, and asks again if it
+    /// isn't as it was.
+    /// - Parameter isWarned: whether the question said that the messages would be lost.
+    private func witlyLogOut(isWarned: Bool) {
+        witlyLogoutRun.start { [weak self] in
+            guard let self else { return }
+            let isUnfinished = await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy)
+            guard isUnfinished || !isWarned && !WitlyLogoutCheck.isBackupWorking(userSession.clientProxy) else {
+                actionsSubject.send(.logout)
+                return
+            }
+            guard let witlyTabs else {
+                // Otherwise SwiftUI dismisses what comes now together with the alert.
+                try await Task.sleep(for: .milliseconds(500))
+                return await runLogoutFlow()
+            }
+            witlyTabs.afterAlert { [weak self] in
+                self?.witlyLogoutRun.start { await self?.runLogoutFlow() }
+            }
+        }
+    }
+    
+    /// - Parameter witlyHasOtherDevice: WITLY SEAM (log-out question): then the page doesn't say that this is the only one.
+    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool, witlyHasOtherDevice: Bool = false) {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = SecureBackupLogoutFlowCoordinator(parameters: .init(userSession: userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
                                                                               navigationStackCoordinator: sheetNavigationStackCoordinator,
                                                                               hasOtherVerifiedDevice: hasOtherVerifiedDevice,
                                                                               // WITLY SEAM (log-out question)
-                                                                              witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher))
+                                                                              witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher,
+                                                                              witlyHasOtherDevice: witlyHasOtherDevice))
         
         coordinator.actionsPublisher
             .sink { [weak self] action in

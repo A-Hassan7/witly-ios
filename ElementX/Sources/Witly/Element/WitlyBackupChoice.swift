@@ -21,6 +21,8 @@ struct WitlyBackupChoice {
     let isRepairUnfinished: @MainActor () -> Bool
     /// The user has just done it. A repair of the identity that isn't finished would make a new backup at the next start.
     let switchedOff: @MainActor () -> Void
+    /// Whether the account has a recovery code, from what the last sync brought. Nil when the phone can't say.
+    var hasCodeOnPhone: @MainActor () async -> Bool? = { nil }
 }
 
 extension WitlyBackupChoice {
@@ -37,6 +39,14 @@ extension WitlyBackupChoice {
         }, switchedOff: {
             guard let session = try? client.session() else { return }
             letGo.set(nil, for: session)
+        }, hasCodeOnPhone: {
+            do {
+                // The SDK reads the same entry, but always from the homeserver.
+                guard let content = try await client.accountData(eventType: WitlyRecoveryCodeCheck.defaultKeyType) else { return false }
+                return WitlyRecoveryCodeCheck.isDefaultKey(Data(content.utf8))
+            } catch {
+                return nil
+            }
         })
     }
 }
