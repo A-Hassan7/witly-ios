@@ -329,6 +329,7 @@ struct WitlyKnowsForgetScreen: View {
                     WitlyMainButtonLabel(title: confirmTitle, isBusy: model.isForgetting)
                 }
                 .modifier(ConfirmStyle(deletes: !deletesNothing))
+                .witlyWaitsUnderFirstTap(!deletesNothing)
                 .disabled(model.phase == .checking || model.isForgetting)
                 .accessibilityIdentifier(identifier("confirm"))
             }
