@@ -38,7 +38,7 @@ struct WitlyAskView: View {
                                                  onAsk: { conversation.ask($0) },
                                                  onCreate: openCreate)
                         }
-                        ForEach(conversation.entries) { entry in
+                        ForEach(conversation.shownEntries) { entry in
                             entryView(entry)
                                 .id(entry.id)
                         }

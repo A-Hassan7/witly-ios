@@ -3696,6 +3696,7 @@
                   "children": [
                     { "path": "WitlyBackButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBoardRows.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyClock.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyControls.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyDiagnosticsAlert.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyFadeWhereCut.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4039,6 +4040,7 @@
                         { "path": "WitlyMadeUpTabScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpTodayScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpUnknownUserScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyMadeUpWayInScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpWhyScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpYouPagesScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpYouSafetyScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4081,6 +4083,7 @@
                   "path": "Onboarding",
                   "children": [
                     { "path": "WitlyOnboardingFlowCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyWayInParts.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     {
                       "kind": "group",
                       "path": "AccountSetup",

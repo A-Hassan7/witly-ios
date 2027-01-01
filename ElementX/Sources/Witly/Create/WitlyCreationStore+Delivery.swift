@@ -79,7 +79,7 @@ extension WitlyCreationStore {
     
     private func count(_ event: WitlyIdeaEvent, of creation: WitlyCreation) {
         guard memory.isFirst(event, of: creation.id) else { return }
-        counts.count(event, of: creation.kind.format)
+        counts.count(event, of: creation.countedKind)
     }
 }
 

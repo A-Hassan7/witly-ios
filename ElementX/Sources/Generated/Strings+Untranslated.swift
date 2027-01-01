@@ -2348,6 +2348,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetSceneAndLetteringMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_and_lettering_missing") }
     /// Describe the scene for the meme.
     internal static var screenWitlyCreateSheetSceneMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_missing") }
+    /// Add a scene, or keep the photo as it is…
+    internal static var screenWitlyCreateSheetSceneOrKeepPhoto: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_or_keep_photo") }
     /// %1$d sec
     internal static func screenWitlyCreateSheetSeconds(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_seconds", p1)
@@ -2580,12 +2582,94 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPopularSearch: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_search") }
     /// Searching…
     internal static var screenWitlyPopularSearching: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_searching") }
+    /// Just a sec…
+    internal static var screenWitlyConnectBusy: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_busy") }
+    /// Pairing code copied
+    internal static var screenWitlyConnectCodeCopiedAnnouncement: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_code_copied_announcement") }
+    /// Copy WhatsApp pairing code
+    internal static var screenWitlyConnectCodeCopyLabel: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_code_copy_label") }
+    /// No alert? In WhatsApp, go to Linked devices, Link device, then “Link with phone number instead”.
+    internal static var screenWitlyConnectCodeNoAlert: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_code_no_alert") }
+    /// Tap the alert
+    internal static var screenWitlyConnectCodeStepAlert: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_code_step_alert") }
+    /// Enter this code
+    internal static var screenWitlyConnectCodeStepEnter: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_code_step_enter") }
+    /// Check your phone for a WhatsApp alert
+    internal static var screenWitlyConnectCodeTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_code_title") }
+    /// Waiting for your phone…
+    internal static var screenWitlyConnectCodeWaiting: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_code_waiting") }
+    /// Take me to my chats
+    internal static var screenWitlyConnectConnectedFinish: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_connected_finish") }
+    /// %1$@ is connected!
+    internal static func screenWitlyConnectConnectedTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_connected_title", String(describing: p1))
+    }
+    /// Copied
+    internal static var screenWitlyConnectCopied: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_copied") }
+    /// Copy code
+    internal static var screenWitlyConnectCopyCode: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_copy_code") }
+    /// Country code
+    internal static var screenWitlyConnectCountryCode: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_country_code") }
     /// Witly couldn’t finish the login. Check your internet connection and try again in a moment.
     internal static var screenWitlyConnectErrorUnfinished: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_error_unfinished") }
     /// That didn’t work
     internal static var screenWitlyConnectFailedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_failed_title") }
-    /// Open WhatsApp → Linked devices → Link a device, then enter this code.
-    internal static var screenWitlyConnectWhatsappCodeMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_whatsapp_code_message") }
+    /// Open Instagram on your phone and approve this login attempt.
+    internal static var screenWitlyConnectInstagramApproveMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_approve_message") }
+    /// Approve the login on Instagram
+    internal static var screenWitlyConnectInstagramApproveTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_approve_title") }
+    /// Waiting for you…
+    internal static var screenWitlyConnectInstagramApproveWaiting: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_approve_waiting") }
+    /// Open the check again
+    internal static var screenWitlyConnectInstagramCheckAgain: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_check_again") }
+    /// Finish the check on Instagram
+    internal static var screenWitlyConnectInstagramCheckTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_check_title") }
+    /// Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.
+    internal static var screenWitlyConnectInstagramMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_message") }
+    /// Password
+    internal static var screenWitlyConnectInstagramPassword: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_password") }
+    /// Log in to Instagram
+    internal static var screenWitlyConnectInstagramTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_title") }
+    /// Username or email
+    internal static var screenWitlyConnectInstagramUsername: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_username") }
+    /// Instagram needs one more thing to finish logging you in.
+    internal static var screenWitlyConnectInstagramVerifyMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_verify_message") }
+    /// Verify it’s you
+    internal static var screenWitlyConnectInstagramVerifyTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_instagram_verify_title") }
+    /// Enter the number linked to your WhatsApp account. You’ll get a code to confirm it’s you.
+    internal static var screenWitlyConnectNumberMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_number_message") }
+    /// Send me a code
+    internal static var screenWitlyConnectNumberSend: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_number_send") }
+    /// What’s your WhatsApp number?
+    internal static var screenWitlyConnectNumberTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_number_title") }
+    /// Phone number
+    internal static var screenWitlyConnectPhoneNumber: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_phone_number") }
+    /// Connect
+    internal static var screenWitlyConnectPickerButton: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_button") }
+    /// Connect %1$@
+    internal static func screenWitlyConnectPickerButtonLabel(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_button_label", String(describing: p1))
+    }
+    /// Log in with your account
+    internal static var screenWitlyConnectPickerInstagram: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_instagram") }
+    /// Your chats will appear in Witly. You can add more later.
+    internal static var screenWitlyConnectPickerMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_message") }
+    /// Skip for now
+    internal static var screenWitlyConnectPickerSkip: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_skip") }
+    /// Sign in to your workspace
+    internal static var screenWitlyConnectPickerSlack: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_slack") }
+    /// Link with a code
+    internal static var screenWitlyConnectPickerWhatsapp: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_whatsapp") }
+    /// Tap the alert from WhatsApp
+    internal static var screenWitlyConnectStepAlert: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_step_alert") }
+    /// Enter the code we give you
+    internal static var screenWitlyConnectStepCode: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_step_code") }
+    /// Type in your WhatsApp number
+    internal static var screenWitlyConnectStepNumber: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_step_number") }
+    /// We’re preparing your connection. Here’s what you’ll do next.
+    internal static var screenWitlyConnectStepsMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_steps_message") }
+    /// How connecting WhatsApp works
+    internal static var screenWitlyConnectStepsTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_steps_title") }
     /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
     internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_not_sent_message") }
     /// Diagnostics not sent
@@ -2612,6 +2696,46 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPreparingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_title", String(describing: p1))
     }
+    /// Setting up your Witly…
+    internal static var screenWitlySetupTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_title") }
+    /// Enter code
+    internal static var screenWitlySignInCodeHint: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_code_hint") }
+    /// Use a code instead
+    internal static var screenWitlySignInCodeInstead: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_code_instead") }
+    /// We sent a code to %1$@
+    internal static func screenWitlySignInCodeMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_code_message", String(describing: p1))
+    }
+    /// Enter your code
+    internal static var screenWitlySignInCodeTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_code_title") }
+    /// Email
+    internal static var screenWitlySignInEmailField: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_email_field") }
+    /// Email & password
+    internal static var screenWitlySignInEmailTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_email_title") }
+    /// Mobile number
+    internal static var screenWitlySignInPhoneChoice: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_phone_choice") }
+    /// Phone
+    internal static var screenWitlySignInPhoneField: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_phone_field") }
+    /// +1 555 555 5555
+    internal static var screenWitlySignInPhoneHint: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_phone_hint") }
+    /// Your phone number
+    internal static var screenWitlySignInPhoneTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_phone_title") }
+    /// Resend code
+    internal static var screenWitlySignInResendCode: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_resend_code") }
+    /// %1$@ isn’t available yet
+    internal static func screenWitlySignInUnavailableTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_unavailable_title", String(describing: p1))
+    }
+    /// We sent a confirmation link to %1$@. Follow it to finish creating your account, then come back here and sign in.
+    internal static func screenWitlySignUpEmailSentMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_email_sent_message", String(describing: p1))
+    }
+    /// Check your email
+    internal static var screenWitlySignUpEmailSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_email_sent_title") }
+    /// At least 8 characters
+    internal static var screenWitlySignUpPasswordHint: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_hint") }
+    /// Password
+    internal static var screenWitlySignUpPasswordTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_title") }
     /// Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.
     internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_browser_required_message") }
     /// Slack needs a sign-in step Witly can't do yet
@@ -2698,6 +2822,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySlackWorkspaceMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_workspace_message") }
     /// Choose a workspace
     internal static var screenWitlySlackWorkspaceTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_workspace_title") }
+    /// Witly
+    internal static var screenWitlyWelcomeBarTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_welcome_bar_title") }
+    /// Get started
+    internal static var screenWitlyWelcomeGetStarted: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_welcome_get_started") }
+    /// All your chats in one place. Lines when you’re stuck.
+    internal static var screenWitlyWelcomeMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_welcome_message") }
+    /// Already have an account? Sign in
+    internal static var screenWitlyWelcomeSignIn: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_welcome_sign_in") }
+    /// Say it with a wink.
+    internal static var screenWitlyWelcomeTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_welcome_title") }
     /// You’ve used all your AI credits for now.
     internal static var screenWitlyAccountCreditsExhausted: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_credits_exhausted") }
     /// Used for reply ideas, Ask Witly, and making pictures and videos.

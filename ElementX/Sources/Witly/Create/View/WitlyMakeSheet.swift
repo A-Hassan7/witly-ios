@@ -111,7 +111,7 @@ struct WitlyMakeSheet: View {
     
     /// That of an empty meme with the usual text size, until the page is measured.
     static func startHeight(in room: WitlyMakeRoom) -> CGFloat {
-        497 - room.bottomInset
+        549 - room.bottomInset
     }
     
     /// That it needs all of the height is known before anything is measured, so it asks for that from the start.
@@ -242,7 +242,7 @@ struct WitlyMakeSheet: View {
     
     /// An idea that comes now will be filled in.
     private var isWaitingForIdea: Bool {
-        ideas.isLooking && !ideas.isSettled
+        ideas.isLooking && !ideas.isSettled && !form.startsFromPhoto
     }
     
     private var starts: [WitlyMakeIdea] {
@@ -518,7 +518,7 @@ private struct WitlyMakeTextFade: ViewModifier {
     }
 }
 
-/// The one place to write in: the scene, and below it the words on a meme, or the photo and the shape.
+/// The one place to write in: the scene, and below it the words on a meme and its photo, or the photo and the shape.
 private struct WitlyMakeNote: View {
     @Bindable var form: WitlyMakeForm
     let kind: WitlyMakeKind
@@ -546,8 +546,16 @@ private struct WitlyMakeNote: View {
             }
             ZStack(alignment: .leading) {
                 if let box = kind.boxes.first(where: { $0.id == .lettering }) {
-                    lettering(box)
-                        .transition(.opacity)
+                    VStack(alignment: .leading, spacing: 8) {
+                        lettering(box)
+                        if kind.takesPhotos {
+                            // The shape is on the page behind it, once there is a photo.
+                            photoButton
+                                .font(WitlyTokens.Fonts.note.weight(.medium))
+                                .foregroundStyle(WitlyTokens.Make.quiet)
+                        }
+                    }
+                    .transition(.opacity)
                 } else {
                     settings
                         .transition(.opacity)
@@ -573,7 +581,8 @@ private struct WitlyMakeNote: View {
     // MARK: - Private
     
     private func scene(_ box: WitlyMakeKind.Box) -> some View {
-        let hint = UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
+        let hint = form.canKeepPhoto ? UntranslatedL10n.screenWitlyCreateSheetSceneOrKeepPhoto
+            : UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
         let waitingHint = UntranslatedL10n.screenWitlyCreateSheetDescribeOrWait(kind.name.lowercased())
         return ZStack(alignment: .topLeading) {
             if form.content.prompt.isEmpty {

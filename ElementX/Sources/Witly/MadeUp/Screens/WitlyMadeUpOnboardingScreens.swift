@@ -6,36 +6,10 @@
 #if DEBUG
 import SwiftUI
 
-/// The first page of the app.
-final class WitlyMadeUpWelcomeScreen: WitlyMadeUpScreen {
-    override class var name: String {
-        "welcome"
-    }
-    
-    override var view: AnyView {
-        AnyView(WitlyOnboardingIntroScreen(onGetStarted: { }, onSignIn: { }))
-    }
-}
-
-/// The ways to sign in. Nothing is sent before a form is filled in, or Google or Apple is chosen.
-final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
-    private static var kept: WitlyOnboardingAuthViewModel?
-    
-    override class var name: String {
-        "signIn"
-    }
-    
-    override var view: AnyView {
-        let viewModel = WitlyOnboardingAuthViewModel(witlySession: WitlySession(keychainService: "witly.madeup.session"),
-                                                     presentationAnchor: UIWindow(), intent: .signUp)
-        Self.kept = viewModel
-        return AnyView(ElementNavigationStack { WitlyOnboardingAuthScreen(context: viewModel.context) })
-    }
-}
-
 /// Connecting an app, at the page that `WITLY_CONNECT` says: `whatsAppReady` (without it as well), or what the user is told
 /// before Instagram's check, `instagramSignIn`, `instagramCaptcha` or `instagramOther`. `instagramRefused` and `instagramServerAway`
 /// go through a login whose approval ends like that, and `whatsAppCode` and `whatsAppServerAway` through one with a code.
+/// `choose` is the page before them, `connected` the one after them, and `slackEmail` and `slackWorkspace` are two of Slack's.
 final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingConnectViewModel?
     
@@ -56,6 +30,21 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
             viewModel.show(.madeUp("fi.mau.meta.instagram.web_captcha", field: "captcha_token", isCookie: false))
         case "instagramOther":
             viewModel.show(.madeUp("example", field: "example", isCookie: true))
+        case "choose":
+            viewModel.state.isSlackOffered = true
+            viewModel.state.phase = .picker
+        case "connected":
+            viewModel.state.phase = .connected
+        case "slackEmail":
+            viewModel.state.platform = .slack
+            viewModel.state.phase = .slackEmail
+        case "slackWorkspace":
+            viewModel.state.platform = .slack
+            viewModel.state.phase = .slackWorkspace(["Acme", "Globex"])
+        case "instagramCode":
+            let field = WitlyLoginPromptField(id: "example", label: "Code", kind: .code)
+            viewModel.state.platform = .instagram
+            viewModel.state.phase = .instagramVerification(.init(loginId: "example", stepId: "example", fields: [field], instructions: nil))
         case "instagramLogin":
             viewModel.state.platform = .instagram
             viewModel.state.phase = .instagramLogin

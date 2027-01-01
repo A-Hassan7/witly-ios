@@ -179,7 +179,7 @@ final class WitlyMadeUpTestingNoteScreen: WitlyMadeUpScreen {
 }
 
 /// A page that Element's coordinators open, on top of another, so that it has its back button.
-private struct WitlyMadeUpPushed<Page: View>: View {
+struct WitlyMadeUpPushed<Page: View>: View {
     @ViewBuilder let page: () -> Page
     @State private var isOpen = true
     

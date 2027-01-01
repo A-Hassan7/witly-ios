@@ -14,24 +14,25 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     func testWelcome() {
         inBothAppearances { appearance in
             let app = open("welcome")
-            let words = app.staticTexts["Replies like you — just quicker, sharper and funnier."].firstMatch
+            let title = app.staticTexts["Say it with a wink."].firstMatch
             let start = app.buttons["Get started"].firstMatch
-            XCTAssertTrue(words.waitForExistence(timeout: 20))
+            XCTAssertTrue(title.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["All your chats in one place. Lines when you’re stuck."].exists)
             XCTAssertTrue(start.isHittable)
             XCTAssertTrue(app.buttons["Already have an account? Sign in"].firstMatch.isHittable)
-            // Dub and the logos say nothing to VoiceOver. They need 150 at the least.
-            XCTAssertGreaterThan(start.frame.minY - words.frame.maxY, 150)
-            XCTAssertFalse(app.staticTexts["Product preview"].exists)
-            attach(app, "Welcome-\(appearance)")
+            // Dub says nothing to VoiceOver. He and the words stand in the middle together, so without him the title would be above it.
+            let middle = (app.navigationBars.firstMatch.frame.maxY + start.frame.minY) / 2
+            XCTAssertGreaterThan(title.frame.midY, middle)
+            attach(app, "Welcome-\(appearance)", isCoral: true)
         }
     }
     
-    /// Dub is gone then, and the page scrolls to its buttons.
+    /// The page scrolls to its buttons then.
     func testWelcomeAtTheLargestTextSize() {
         let app = open("welcome", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let signIn = app.buttons["Already have an account? Sign in"].firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 20))
-        attach(app, "Welcome-Largest-Text")
+        attach(app, "Welcome-Largest-Text", isCoral: true)
         // XCTest also calls a button hittable of which only the top edge shows.
         let bottom = app.windows.firstMatch.frame.maxY
         for _ in 0..<8 where signIn.frame.maxY > bottom {
@@ -39,7 +40,7 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(signIn.frame.maxY, bottom)
         XCTAssertTrue(signIn.isHittable)
-        attach(app, "Welcome-Largest-Text-End")
+        attach(app, "Welcome-Largest-Text-End", isCoral: true)
     }
     
     func testSignIn() {
@@ -47,6 +48,7 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             let app = open("signIn")
             let google = app.buttons["witlyGoogleProviderRow"].firstMatch
             XCTAssertTrue(google.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Create your account"].exists)
             var last = google.frame.minY - 1
             for row in ["witlyGoogleProviderRow", "witlyAppleProviderRow", "witlyEmailPasswordRow", "witlyMobileNumberRow"] {
                 let row = app.buttons[row].firstMatch
@@ -60,15 +62,90 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    /// Each form has its own title, and what it had before.
+    func testTheFormsForSigningIn() {
+        let pages = [(page: "email", title: "Email & password", button: "Create account", second: "Use a code instead"),
+                     (page: "phone", title: "Your phone number", button: "Continue", second: nil),
+                     (page: "code", title: "Enter your code", button: "Continue", second: "Resend code"),
+                     (page: "confirm", title: "Check your email", button: nil, second: nil),
+                     (page: "apple", title: "Apple isn’t available yet", button: nil, second: nil)]
+        inBothAppearances { appearance in
+            for page in pages {
+                let app = open("signIn", ["WITLY_SIGN_IN": page.page])
+                XCTAssertTrue(app.staticTexts[page.title].firstMatch.waitForExistence(timeout: 20), page.page)
+                XCTAssertTrue(app.buttons["witlyAuthBackButton"].firstMatch.isHittable, page.page)
+                for button in [page.button, page.second].compactMap(\.self) {
+                    XCTAssertTrue(app.buttons[button].firstMatch.isHittable, "\(page.page): \(button)")
+                }
+                attach(app, "Sign-In-\(page.page)-\(appearance)")
+            }
+        }
+    }
+    
+    func testSomebodyWithAnAccount() {
+        inBothAppearances { appearance in
+            let app = open("signIn", ["WITLY_SIGN_IN": "back"])
+            XCTAssertTrue(app.staticTexts["Welcome back"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertFalse(app.staticTexts["Create your account"].exists)
+            attach(app, "Sign-In-back-\(appearance)")
+            
+            app.buttons["witlyEmailPasswordRow"].firstMatch.tap()
+            let signIn = app.buttons["witlySubmitEmailPasswordButton"].firstMatch
+            XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+            XCTAssertEqual(signIn.label, "Sign in")
+        }
+    }
+    
+    /// The arrow back is dark on coral, also in dark.
+    func testSettingUp() throws {
+        try inBothAppearances { appearance in
+            let app = open("settingUp")
+            XCTAssertTrue(app.staticTexts["Setting up your Witly…"].firstMatch.waitForExistence(timeout: 20))
+            let arrow = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(arrow.waitForExistence(timeout: 5))
+            // It slides in.
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Setting-Up-\(appearance)", isCoral: true)
+            
+            let inArrow = try greys(in: arrow.frame, of: app.screenshot(), width: app.frame.width)
+            XCTAssertLessThan(inArrow.lowerBound, 55, "The arrow in \(appearance)")
+        }
+    }
+    
+    /// The clock is dark on coral, also in dark, and has its own colour again on the next page. Bare coral is about 140, so without a clock this fails.
+    func testTheClockOnCoral() throws {
+        try inBothAppearances { appearance in
+            var app = open("welcome", ["WITLY_CLOCK": "1"])
+            XCTAssertTrue(app.buttons["Get started"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertLessThan(try clock(in: app, "Clock-Welcome-\(appearance)").lowerBound, 55, "Welcome in \(appearance)")
+            
+            app = open("settingUp", ["WITLY_CLOCK": "1"])
+            let title = app.staticTexts["Setting up your Witly…"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 20))
+            XCTAssertLessThan(try clock(in: app, "Clock-Setting-Up-\(appearance)").lowerBound, 55, "Setting up in \(appearance)")
+            
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+            let after = try clock(in: app, "Clock-After-Setting-Up-\(appearance)")
+            if isDark {
+                XCTAssertGreaterThan(after.upperBound, 200, "The page below in dark")
+            } else {
+                XCTAssertLessThan(after.lowerBound, 55, "The page below in light")
+            }
+        }
+    }
+    
     func testWhatsAppReady() {
         inBothAppearances { appearance in
             let app = open("connect")
             let heading = app.staticTexts["How connecting WhatsApp works"].firstMatch
-            let step = app.staticTexts["1. Open WhatsApp"].firstMatch
+            let step = app.staticTexts["1. Type in your WhatsApp number"].firstMatch
             XCTAssertTrue(heading.waitForExistence(timeout: 20))
             XCTAssertEqual(heading.frame.minX, step.frame.minX, accuracy: 1)
             XCTAssertLessThan(step.frame.minY - heading.frame.maxY, 12)
-            XCTAssertFalse(app.staticTexts["Tutorial preview"].exists)
+            XCTAssertTrue(app.staticTexts["2. Tap the alert from WhatsApp"].exists)
+            XCTAssertTrue(app.staticTexts["3. Enter the code we give you"].exists)
+            XCTAssertTrue(app.buttons["Continue"].firstMatch.isHittable)
             attach(app, "WhatsApp-Ready-\(appearance)")
         }
     }
@@ -97,30 +174,133 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     
     /// Once the login has ended there is no code, so the page doesn't ask for one.
     func testWhatsAppsCodeGoesWithAnError() {
-        let sentence = "Open WhatsApp → Linked devices → Link a device, then enter this code."
-        var app = open("connect", ["WITLY_CONNECT": "whatsAppCode"])
-        XCTAssertTrue(app.buttons["witlyCopyWhatsAppPairingCode"].firstMatch.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts[sentence].exists)
-        attach(app, "WhatsApp-Code")
-        
-        app = open("connect", ["WITLY_CONNECT": "whatsAppServerAway"])
-        let error = app.staticTexts["witlyWhatsAppErrorMessage"].firstMatch
-        XCTAssertTrue(error.waitForExistence(timeout: 20))
-        XCTAssertEqual(error.label, "Witly couldn’t finish the login. Check your internet connection and try again in a moment.")
-        XCTAssertTrue(app.staticTexts["That didn’t work"].exists)
-        XCTAssertFalse(app.staticTexts[sentence].exists)
-        XCTAssertFalse(app.staticTexts["Check your phone for a WhatsApp alert"].exists)
-        XCTAssertFalse(app.buttons["witlyCopyWhatsAppPairingCode"].exists)
-        XCTAssertTrue(app.buttons["Start over"].firstMatch.isHittable)
-        attach(app, "WhatsApp-Error")
+        inBothAppearances { appearance in
+            var app = open("connect", ["WITLY_CONNECT": "whatsAppCode"])
+            let code = app.buttons["witlyCopyWhatsAppPairingCode"].firstMatch
+            XCTAssertTrue(code.waitForExistence(timeout: 20))
+            XCTAssertEqual(code.value as? String, "ABCD-EFGH")
+            XCTAssertTrue(app.staticTexts["1. Tap the alert"].exists)
+            XCTAssertTrue(app.staticTexts["2. Enter this code"].exists)
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Waiting for your phone…")).count, 1)
+            let help = app.staticTexts["No alert? In WhatsApp, go to Linked devices, Link device, then “Link with phone number instead”."].firstMatch
+            XCTAssertTrue(help.exists)
+            XCTAssertLessThanOrEqual(help.frame.maxY, app.buttons["Copy code"].firstMatch.frame.minY + 0.5, "The button covers the help")
+            XCTAssertTrue(app.buttons["Start over"].firstMatch.isHittable)
+            attach(app, "WhatsApp-Code-\(appearance)")
+            
+            app = open("connect", ["WITLY_CONNECT": "whatsAppServerAway"])
+            let error = app.staticTexts["witlyWhatsAppErrorMessage"].firstMatch
+            XCTAssertTrue(error.waitForExistence(timeout: 20))
+            XCTAssertEqual(error.label, "Witly couldn’t finish the login. Check your internet connection and try again in a moment.")
+            XCTAssertTrue(app.staticTexts["That didn’t work"].exists)
+            XCTAssertFalse(app.staticTexts["2. Enter this code"].exists)
+            XCTAssertFalse(app.staticTexts["Waiting for your phone…"].exists)
+            XCTAssertFalse(app.staticTexts["Check your phone for a WhatsApp alert"].exists)
+            XCTAssertFalse(app.buttons["witlyCopyWhatsAppPairingCode"].exists)
+            XCTAssertFalse(app.buttons["Copy code"].exists)
+            XCTAssertTrue(app.buttons["Start over"].firstMatch.isHittable)
+            attach(app, "WhatsApp-Error-\(appearance)")
+        }
+    }
+    
+    func testInstagramWaitsForTheApproval() {
+        inBothAppearances { appearance in
+            let app = open("connect", ["WITLY_CONNECT": "instagramWaiting"])
+            XCTAssertTrue(app.staticTexts["Waiting for you…"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["Start over"].firstMatch.isHittable)
+            attach(app, "Instagram-Waiting-\(appearance)")
+        }
+    }
+    
+    /// The code and the button below it do the same, and the button says so for two seconds.
+    func testCopyingWhatsAppsCode() {
+        let app = open("connect", ["WITLY_CONNECT": "whatsAppCode"])
+        let code = app.buttons["witlyCopyWhatsAppPairingCode"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 20))
+        for button in [app.buttons["Copy code"].firstMatch, code] {
+            button.tap()
+            XCTAssertTrue(app.buttons["Copied"].firstMatch.waitForExistence(timeout: 2))
+            XCTAssertTrue(app.buttons["Copy code"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
+    func testChooseAnApp() {
+        inBothAppearances { appearance in
+            let app = open("connect", ["WITLY_CONNECT": "choose"])
+            XCTAssertTrue(app.staticTexts["Connect your first app"].firstMatch.waitForExistence(timeout: 20))
+            var last: CGFloat = 0
+            for (identifier, label) in [("witlyConnectWhatsAppRow", "Connect WhatsApp"), ("witlyConnectInstagramRow", "Connect Instagram"),
+                                        ("witlyConnectSlackRow", "Connect Slack")] {
+                let row = app.buttons[identifier].firstMatch
+                XCTAssertTrue(row.isHittable, identifier)
+                XCTAssertEqual(row.label, label)
+                XCTAssertGreaterThan(row.frame.minY, last)
+                last = row.frame.minY
+            }
+            XCTAssertTrue(app.buttons["Skip for now"].firstMatch.isHittable)
+            attach(app, "Choose-\(appearance)")
+        }
+    }
+    
+    func testWhatsAppsNumber() {
+        inBothAppearances { appearance in
+            let app = open("connect", ["WITLY_CONNECT": "whatsAppNumber"])
+            let field = app.textFields["witlyWhatsAppPhoneNumberField"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            let country = app.buttons["Country code"].firstMatch
+            XCTAssertTrue(country.isHittable)
+            XCTAssertEqual(country.frame.midY, field.frame.midY, accuracy: 2, "Both stand on one line")
+            XCTAssertLessThan(country.frame.maxX, field.frame.minX)
+            XCTAssertTrue(app.buttons["Send me a code"].firstMatch.isHittable)
+            attach(app, "WhatsApp-Number-\(appearance)")
+        }
+    }
+    
+    func testInstagramsAndSlacksForms() {
+        inBothAppearances { appearance in
+            for (page, button) in [("instagramLogin", "witlyInstagramLoginButton"), ("instagramCode", "witlyInstagramVerifyButton"),
+                                   ("slackEmail", "witlySlackEmailButton"), ("slackWorkspace", "witlySlackWorkspaceOption")] {
+                let app = open("connect", ["WITLY_CONNECT": page])
+                let button = app.buttons[button].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 20), page)
+                XCTAssertTrue(button.isHittable, page)
+                attach(app, "\(page)-\(appearance)")
+            }
+        }
+    }
+    
+    func testConnected() {
+        inBothAppearances { appearance in
+            let app = open("connect", ["WITLY_CONNECT": "connected"])
+            XCTAssertTrue(app.staticTexts["WhatsApp is connected!"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["Take me to my chats"].firstMatch.isHittable)
+            attach(app, "Connected-\(appearance)", isCoral: true)
+        }
+    }
+    
+    /// Everything can be reached by scrolling, down to the last button.
+    func testConnectingAtTheLargestTextSize() {
+        for (page, last) in [("whatsAppCode", "Start over"), ("whatsAppNumber", "Send me a code"), ("instagramLogin", "Skip for now")] {
+            let app = open("connect", ["WITLY_CONNECT": page], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+            let button = app.buttons[last].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20), page)
+            attach(app, "\(page)-Largest-Text")
+            let bottom = app.windows.firstMatch.frame.maxY
+            for _ in 0..<10 where button.frame.maxY > bottom {
+                app.swipeUp()
+            }
+            XCTAssertLessThanOrEqual(button.frame.maxY, bottom + 0.5, page)
+            XCTAssertTrue(button.isHittable, page)
+            attach(app, "\(page)-Largest-Text-End")
+        }
     }
     
     // MARK: - Private
     
-    private func inBothAppearances(_ check: (String) -> Void) {
+    private func inBothAppearances(_ check: (String) throws -> Void) rethrows {
         for name in ["Light", "Dark"] {
             isDark = name == "Dark"
-            check(name)
+            try check(name)
         }
         isDark = false
     }
@@ -135,6 +315,36 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         return context.data.map { $0.load(as: UInt8.self) < 128 }
     }
     
+    /// The greys around the clock. It is in the middle on an iPhone without a notch. On the others it is at the left, and the middle stays out:
+    /// what is there is always black.
+    private func clock(in app: XCUIApplication, _ name: String) throws -> ClosedRange<UInt8> {
+        // The page may still be sliding in or out.
+        Thread.sleep(forTimeInterval: 1)
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let screen = app.frame
+        let hasNotch = screen.height / screen.width > 2
+        return try greys(in: CGRect(x: 0, y: 0, width: hasNotch ? screen.width * 0.3 : screen.width, height: hasNotch ? 44 : 20),
+                         of: screenshot, width: screen.width)
+    }
+    
+    /// From the darkest grey in a part of the screen to the lightest, of 0 to 255.
+    /// - Parameter width: of the screen, in points.
+    private func greys(in frame: CGRect, of screenshot: XCUIScreenshot, width: CGFloat) throws -> ClosedRange<UInt8> {
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let scale = CGFloat(image.width) / width
+        let part = try XCTUnwrap(image.cropping(to: frame.applying(.init(scaleX: scale, y: scale))))
+        let context = try XCTUnwrap(CGContext(data: nil, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let all = UnsafeBufferPointer(start: data, count: part.width * part.height)
+        return try XCTUnwrap(all.min())...XCTUnwrap(all.max())
+    }
+    
     private func open(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
@@ -144,13 +354,14 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         return app
     }
     
-    /// A picture in the wrong appearance fails the test.
-    private func attach(_ app: XCUIApplication, _ name: String) {
+    /// A picture in the wrong appearance fails the test. The coral pages are the same in both, and not dark.
+    private func attach(_ app: XCUIApplication, _ name: String, isCoral: Bool = false) {
         let screenshot = app.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        XCTAssertEqual(isDarkAtTheEdge(of: screenshot), isDark, "\(name) isn't \(isDark ? "dark" : "light")")
+        let shouldBeDark = isDark && !isCoral
+        XCTAssertEqual(isDarkAtTheEdge(of: screenshot), shouldBeDark, "\(name) isn't \(shouldBeDark ? "dark" : "light")")
     }
 }

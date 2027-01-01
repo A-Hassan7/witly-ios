@@ -344,6 +344,25 @@ struct WitlySystemQuestionsTests {
         #expect(!WitlySystemQuestions.asks(question([.default, .default], style: .actionSheet)))
     }
     
+    @Test("Return on a keyboard takes Cancel in an alert with a red button, and has nothing to take anywhere else")
+    func wayOut() {
+        #expect(WitlySystemQuestions.wayOut(of: question([.destructive, .cancel]))?.style == .cancel)
+        #expect(WitlySystemQuestions.wayOut(of: question([.default, .destructive, .cancel]))?.style == .cancel)
+        #expect(WitlySystemQuestions.wayOut(of: question([.default, .cancel])) == nil)
+        #expect(WitlySystemQuestions.wayOut(of: question([.destructive])) == nil)
+        #expect(WitlySystemQuestions.wayOut(of: question([.destructive, .cancel], style: .actionSheet)) == nil)
+    }
+    
+    @Test("So it is in an alert of SwiftUI once it is open, on every iOS")
+    func returnInSwiftUI() async throws {
+        defer { window.isHidden = true }
+        let page = UIHostingController(rootView: Page(isSheet: false, hasTwoAnswers: true))
+        show(page)
+        try await waitUntil { (page.presentedViewController as? UIAlertController).map { !$0.isBeingPresented } == true }
+        let question = try #require(page.presentedViewController as? UIAlertController)
+        #expect(question.preferredAction?.style == .cancel)
+    }
+    
     @Test("A finger doesn't reach a question until it has stood for a moment, and then it does")
     func uiKit() async throws {
         defer { window.isHidden = true }
@@ -490,6 +509,7 @@ struct WitlySystemQuestionsTests {
             Color.clear
                 .alert("Delete this?", isPresented: .constant(!isSheet)) {
                     Button("Cancel", role: .cancel) { }
+                        .keyboardShortcut(hasTwoAnswers ? .defaultAction : nil)
                     if hasTwoAnswers {
                         Button("Delete", role: .destructive) { }
                     }

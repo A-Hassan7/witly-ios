@@ -486,10 +486,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         composerReplyChanged(eventID: replyID)
     }
     
-    /// "Suggest a reply" in the menu of a message.
+    /// "Suggest" in the menu of a message. For one of the user's own these are their next words after it, which today's bar doesn't have.
     func suggestReply(toEventID eventID: String) {
         composerReplyChanged(eventID: eventID)
-        guard let replyTarget, !replyTarget.isOwn else { return }
+        guard replyTarget != nil else { return }
         let wasPutAway = putAway?.eventID == eventID
         putAway = nil
         // Those that are there have been paid for. Only chosen again while they show, it is for new ones.

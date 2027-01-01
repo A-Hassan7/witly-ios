@@ -7,11 +7,10 @@ import Compound
 import SwiftUI
 
 /// A full-width rounded card button for the auth chooser. Compound's button styles are capsules,
-/// which doesn't match the brand's 16pt card, so this is the one local primitive built from
-/// Compound tokens. The whole card — including blank trailing space — is the tap target.
+/// which doesn't match the brand's 16pt card, so this is the one local primitive. The whole card — including blank trailing space — is the tap target.
 struct WitlyAuthChoiceCard: View {
     enum Layout {
-        /// Centered icon + name (Google/Apple).
+        /// Leading icon and name (Google/Apple).
         case provider
         /// Leading icon, name and a trailing chevron (Email & password, Mobile number).
         case entry
@@ -32,37 +31,25 @@ struct WitlyAuthChoiceCard: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             label
         }
         .buttonStyle(WitlyAuthChoiceCardButtonStyle())
-        .foregroundColor(.compound.textPrimary)
+        .foregroundStyle(WitlyTokens.ink)
         .opacity(isAvailable ? 1 : 0.5)
-        .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityHint(isAvailable ? accessibilityHint : "Not available yet")
     }
     
-    @ViewBuilder
     private var label: some View {
-        switch layout {
-        case .provider:
-            HStack(alignment: .center, spacing: 8) {
-                WitlyAuthChoiceIcon(icon: icon)
-                Text(title)
-                    .font(.compound.bodyLGSemibold)
-            }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-        case .entry:
-            HStack(alignment: .center, spacing: 12) {
-                WitlyAuthChoiceIcon(icon: icon)
-                Text(title)
-                    .font(.compound.bodyLGSemibold)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                CompoundIcon(\.chevronRight, size: .small, relativeTo: .compound.bodyLG)
-                    .foregroundColor(.compound.iconSecondary)
+        HStack(alignment: .center, spacing: 12) {
+            WitlyAuthChoiceIcon(icon: icon)
+            Text(title)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            if layout == .entry {
+                WitlyBoardChevron()
                     .flipsForRightToLeftLayoutDirection(true)
             }
         }
@@ -70,8 +57,7 @@ struct WitlyAuthChoiceCard: View {
 }
 
 private struct WitlyAuthChoiceCardButtonStyle: ButtonStyle {
-    // The brand card radius; Compound has no card-radius token (its buttons are capsules).
-    private static let cornerRadius: CGFloat = 16
+    private static let cornerRadius = WitlyTokens.Radius.textBox
     
     @ScaledMetric(relativeTo: .body) private var minimumHeight: CGFloat = 52
     
@@ -82,12 +68,9 @@ private struct WitlyAuthChoiceCardButtonStyle: ButtonStyle {
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: minimumHeight)
-            .background {
-                shape.fill(configuration.isPressed
-                    ? Color.compound.bgSubtleSecondary : Color.compound.bgCanvasDefault)
-                shape.strokeBorder(Color.compound.borderInteractiveSecondary)
-            }
+            .background(WitlyTokens.soft, in: shape)
             .contentShape(.interaction, shape)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

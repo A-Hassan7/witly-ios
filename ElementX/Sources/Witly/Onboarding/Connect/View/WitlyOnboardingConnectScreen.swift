@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Compound
 import SwiftUI
 import UniformTypeIdentifiers
 
 /// The connect step of onboarding: picker (WhatsApp, Instagram and, where enabled, Slack) → preparing →
 /// WhatsApp phone entry → pairing code, or Instagram username/password → optional verification →
-/// connected. Mirrors the web fork's `ConnectDialog`.
+/// connected. Mirrors the web fork's `ConnectDialog`. Every page has the frame of `WitlyWayInPage`, also when it was opened from
+/// Connected apps.
 struct WitlyOnboardingConnectScreen: View {
     @Bindable var context: WitlyOnboardingConnectViewModel.Context
     @Environment(\.scenePhase) private var scenePhase
@@ -58,8 +58,6 @@ struct WitlyOnboardingConnectScreen: View {
                 connected
             }
         }
-        .background()
-        .backgroundStyle(.compound.bgCanvasDefault)
         .interactiveDismissDisabled()
         .sheet(isPresented: $context.isShowingWebChallenge) {
             if case .instagramWebChallenge(let challenge) = context.viewState.phase {
@@ -105,299 +103,153 @@ struct WitlyOnboardingConnectScreen: View {
     // MARK: - Picker
     
     private var picker: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(UntranslatedL10n.screenWitlyInboxConnectFirst)
-                    .font(.compound.headingXLBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Your chats will appear in Witly. You can add more later.")
-                    .font(.compound.bodyLG)
-                    .foregroundColor(.compound.textSecondary)
-                
-                VStack(spacing: 0) {
-                    platformRow(.whatsapp, subtitle: "Link with a code", identifier: "witlyConnectWhatsAppRow") {
-                        context.send(viewAction: .connectWhatsApp)
-                    }
-                    pickerDivider
-                    platformRow(.instagram, subtitle: "Log in with your account", identifier: "witlyConnectInstagramRow") {
-                        context.send(viewAction: .connectInstagram)
-                    }
-                    if context.viewState.isSlackOffered {
-                        pickerDivider
-                        platformRow(.slack, subtitle: "Sign in to your workspace", identifier: "witlyConnectSlackRow") {
-                            context.send(viewAction: .connectSlack)
-                        }
+        WitlyWayInPage(mark: .mascot(.rest, size: 72), title: UntranslatedL10n.screenWitlyInboxConnectFirst,
+                       message: UntranslatedL10n.screenWitlyConnectPickerMessage) {
+            WitlyBoardGroup {
+                platformRow(.whatsapp, subtitle: UntranslatedL10n.screenWitlyConnectPickerWhatsapp, identifier: "witlyConnectWhatsAppRow") {
+                    context.send(viewAction: .connectWhatsApp)
+                }
+                platformRow(.instagram, subtitle: UntranslatedL10n.screenWitlyConnectPickerInstagram, identifier: "witlyConnectInstagramRow") {
+                    context.send(viewAction: .connectInstagram)
+                }
+                if context.viewState.isSlackOffered {
+                    platformRow(.slack, subtitle: UntranslatedL10n.screenWitlyConnectPickerSlack, identifier: "witlyConnectSlackRow") {
+                        context.send(viewAction: .connectSlack)
                     }
                 }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24)
-                        .strokeBorder(Color.compound.borderDisabled)
-                }
-                .padding(.top, 20)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 48)
-        }
-        .safeAreaInset(edge: .bottom) {
-            Button {
+        } buttons: {
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyConnectPickerSkip) {
                 context.send(viewAction: .skip)
-            } label: {
-                Text("Skip for now")
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.compound(.textLink))
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity)
-            .witlyIsFoot()
-            // The list scrolls behind it at large text sizes.
-            .background(Color.compound.bgCanvasDefault)
         }
-    }
-    
-    private var pickerDivider: some View {
-        Divider()
-            .padding(.leading, 62)
     }
     
     private func platformRow(_ platform: WitlyPlatform, subtitle: String, identifier: String,
                              action: @escaping () -> Void) -> some View {
-        WitlyAppRowLayout {
-            Image(platform.markAssetName)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 32, height: 32)
-                .accessibilityHidden(true)
-        } content: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(platform.name)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                Text(subtitle)
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-            }
-            .accessibilityElement(children: .combine)
-        } trailing: {
-            Button("Connect", action: action)
-                .buttonStyle(WitlyPillButtonStyle())
-                .accessibilityLabel("Connect \(platform.name)")
-                .accessibilityIdentifier(identifier)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 16)
+        WitlyBoardRow(icon: .app(platform.identity), title: platform.name, note: subtitle, value: UntranslatedL10n.screenWitlyConnectPickerButton, needsYou: true, leads: false,
+                      action: action)
+            .accessibilityLabel(UntranslatedL10n.screenWitlyConnectPickerButtonLabel(platform.name))
+            .accessibilityValue(subtitle)
+            .accessibilityIdentifier(identifier)
     }
     
     // MARK: - Preparing
     
-    /// I2-3: while WhatsApp is being prepared, use the wait to show how connecting will work —
-    /// a looping instructional placeholder (final content/video TBD) plus a lightweight step list.
+    /// I2-3: while WhatsApp is being prepared, use the wait to show how connecting will work.
     /// Stays on this same screen once ready (in case the user hasn't finished reading it yet) —
-    /// only the bottom content changes, from an indeterminate bar to a Continue button.
+    /// the moving line goes and a Continue button comes.
+    @ViewBuilder
     private var preparing: some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                Image(context.viewState.platform.settingsPlatform.markAssetName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 44, height: 44)
-                    .accessibilityHidden(true)
-                
-                if let errorMessage = context.viewState.errorMessage {
-                    Text("That didn't work")
-                        .font(.compound.headingMDBold)
-                        .foregroundColor(.compound.textPrimary)
-                        .multilineTextAlignment(.center)
-                    Text(errorMessage)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("witlyConnectErrorMessage")
-                    WitlySteadyButton(L10n.actionRetry) {
-                        context.send(viewAction: .retryPrepare)
-                    }
-                    .buttonStyle(.compound(.primary))
-                    .accessibilityIdentifier("witlyConnectRetryButton")
-                } else if context.viewState.platform != .whatsapp {
-                    Text(UntranslatedL10n.screenWitlyPreparingTitle(context.viewState.platform.name))
-                        .font(.compound.headingMDBold)
-                        .foregroundColor(.compound.textPrimary)
-                        .multilineTextAlignment(.center)
-                    Text(UntranslatedL10n.screenWitlyPreparingMessage)
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textSecondary)
-                        .multilineTextAlignment(.center)
-                    WitlyIndeterminateBar()
-                        .frame(width: 200)
-                } else {
-                    Text(UntranslatedL10n.screenWitlyPreparingTitle(context.viewState.platform.name))
-                        .font(.compound.headingMDBold)
-                        .foregroundColor(.compound.textPrimary)
-                        .multilineTextAlignment(.center)
-                    Text("We’re preparing your connection. Here’s what you’ll do next.")
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textSecondary)
-                        .multilineTextAlignment(.center)
-                    
-                    whatsAppStepsSummary
-                    
-                    if context.viewState.phase == .preparing {
-                        WitlyIndeterminateBar()
-                            .frame(width: 200)
-                    }
+        if let errorMessage = context.viewState.errorMessage {
+            WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyConnectFailedTitle, message: errorMessage, isProblem: true,
+                           messageIdentifier: "witlyConnectErrorMessage") {
+                EmptyView()
+            } buttons: {
+                WitlyMainButton(title: L10n.actionRetry) {
+                    context.send(viewAction: .retryPrepare)
                 }
+                .accessibilityIdentifier("witlyConnectRetryButton")
             }
-            .padding(.horizontal, 16)
-            .witlySteadyButtons()
-        } bottomContent: {
-            if context.viewState.phase == .ready {
-                WitlySteadyButton(L10n.actionContinue) {
-                    context.send(viewAction: .confirmReady)
+        } else {
+            let isWhatsApp = context.viewState.platform == .whatsapp
+            WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyPreparingTitle(context.viewState.platform.name),
+                           message: isWhatsApp ? UntranslatedL10n.screenWitlyConnectStepsMessage : UntranslatedL10n.screenWitlyPreparingMessage) {
+                if isWhatsApp {
+                    WitlyWayInSteps(title: UntranslatedL10n.screenWitlyConnectStepsTitle,
+                                    steps: [UntranslatedL10n.screenWitlyConnectStepNumber,
+                                            UntranslatedL10n.screenWitlyConnectStepAlert,
+                                            UntranslatedL10n.screenWitlyConnectStepCode])
                 }
-                .buttonStyle(.compound(.primary))
+                if !isWhatsApp || context.viewState.phase == .preparing {
+                    WitlyIndeterminateBar(color: WitlyAccent.coral.fill, track: WitlyTokens.edge, height: 4)
+                        .frame(width: 216)
+                }
+            } buttons: {
+                if context.viewState.phase == .ready {
+                    WitlyMainButton(title: L10n.actionContinue) {
+                        context.send(viewAction: .confirmReady)
+                    }
+                }
             }
         }
     }
     
-    private var whatsAppStepsSummary: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("How connecting WhatsApp works")
-                .font(.compound.bodyXSSemibold)
-            Text("1. Open WhatsApp")
-            Text("2. Go to Linked Devices")
-            Text("3. Enter the code we give you")
+    // MARK: - Parts of several pages
+    
+    /// The logo of the app that is being connected.
+    private var mark: WitlyWayInMark {
+        .app(context.viewState.platform.settingsPlatform.identity)
+    }
+    
+    /// Why the last try didn't work, above the buttons of a form. Nothing at all without an error.
+    @ViewBuilder
+    private func problem(identifier: String) -> some View {
+        if let errorMessage = context.viewState.errorMessage {
+            Text(errorMessage)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.danger)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier(identifier)
         }
-        .font(.compound.bodySM)
-        .foregroundColor(.compound.textSecondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    /// The button that ends the login, under the main one.
+    private var startOverButton: some View {
+        WitlyTextButton(title: L10n.actionStartOver) {
+            context.send(viewAction: .startOver)
+        }
     }
     
     // MARK: - Phone entry
     
     private var phoneEntry: some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                BigIcon(icon: \.chatSolid)
-                Text("What's your WhatsApp number?")
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                Text("Enter the number linked to your WhatsApp account. You'll get a code to confirm it's you.")
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                
-                WitlyPhoneNumberField(value: $context.phoneNumber)
-                    .witlyDialogField()
+        WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyConnectNumberTitle,
+                       message: UntranslatedL10n.screenWitlyConnectNumberMessage) {
+            WitlyPhoneNumberField(value: $context.phoneNumber)
+        } buttons: {
+            problem(identifier: "")
+            WitlyMainButton(title: context.viewState.isLoading ? UntranslatedL10n.screenWitlyConnectBusy : UntranslatedL10n.screenWitlyConnectNumberSend, isBusy: context.viewState.isLoading) {
+                context.send(viewAction: .submitPhone)
             }
-            .padding(.horizontal, 16)
-            .witlySteadyButtons()
-        } bottomContent: {
-            VStack(spacing: 12) {
-                if let errorMessage = context.viewState.errorMessage {
-                    Text(errorMessage)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .multilineTextAlignment(.center)
-                }
-                WitlySteadyButton(context.viewState.isLoading ? "Just a sec…" : "Send me a code") {
-                    context.send(viewAction: .submitPhone)
-                }
-                .buttonStyle(.compound(.primary))
-                .disabled(context.viewState.isLoading)
-            }
+            .disabled(context.viewState.isLoading)
         }
     }
     
     // MARK: - Pairing
     
+    @ViewBuilder
     private var pairing: some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                BigIcon(icon: \.chatSolid)
-                // After an error there is no code any more, so nothing asks for one.
-                Text(context.viewState.errorMessage == nil ? "Check your phone for a WhatsApp alert" : UntranslatedL10n.screenWitlyConnectFailedTitle)
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                if context.viewState.errorMessage == nil {
-                    Text(UntranslatedL10n.screenWitlyConnectWhatsappCodeMessage)
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                
-                if let errorMessage = context.viewState.errorMessage {
-                    Text(errorMessage)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("witlyWhatsAppErrorMessage")
-                } else if let code = context.viewState.pairingCode {
-                    WitlyWhatsAppPairingCodeButton(code: code)
-                        .id(code)
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("Waiting for your phone…")
-                            .font(.compound.bodySM)
-                            .foregroundColor(.compound.textSecondary)
-                    }
-                } else {
-                    ProgressView()
+        if let errorMessage = context.viewState.errorMessage {
+            // There is no code any more, so nothing asks for one.
+            WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyConnectFailedTitle, message: errorMessage, isProblem: true,
+                           messageIdentifier: "witlyWhatsAppErrorMessage") {
+                EmptyView()
+            } buttons: {
+                WitlyMainButton(title: L10n.actionStartOver) {
+                    context.send(viewAction: .startOver)
                 }
             }
-            .padding(.horizontal, 16)
-            .witlySteadyButtons()
-        } bottomContent: {
-            WitlySteadyButton(L10n.actionStartOver) {
+        } else {
+            WitlyWhatsAppCodePage(code: context.viewState.pairingCode) {
                 context.send(viewAction: .startOver)
             }
-            .buttonStyle(.compound(.tertiary))
         }
     }
     
     // MARK: - Instagram
     
-    private func instagramMark(size: CGFloat) -> some View {
-        Image("WitlyInstagramMark")
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
-    }
-    
-    /// Nothing at all without an error: an empty stack would still get the space around it.
-    @ViewBuilder
-    private var instagramErrorBlock: some View {
-        if let errorMessage = context.viewState.errorMessage {
-            Text(errorMessage)
-                .font(.compound.bodySM)
-                .foregroundColor(.compound.textCriticalPrimary)
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier("witlyInstagramErrorMessage")
-        }
-    }
-    
     private var instagramLogin: some View {
-        // They scroll at every size, so that the page moves to the field that is in use and to the buttons.
-        FullscreenDialog(witlyButtons: .scroll) {
-            VStack(spacing: 16) {
-                instagramMark(size: 44)
-                Text("Log in to Instagram")
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.")
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                
-                VStack(spacing: 12) {
-                    TextField("Username or email", text: $context.instagramUsername)
-                        .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                                  accessibilityIdentifier: "witlyInstagramUsernameField"))
+        // The buttons scroll at every size, so that the page moves to the field that is in use and to the buttons.
+        WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyConnectInstagramTitle,
+                       message: UntranslatedL10n.screenWitlyConnectInstagramMessage,
+                       buttonsPlace: .scroll) {
+            VStack(spacing: WitlyWayIn.isOnTightScreen ? 9 : 14) {
+                WitlyWayInField(title: UntranslatedL10n.screenWitlyConnectInstagramUsername) {
+                    TextField(UntranslatedL10n.screenWitlyConnectInstagramUsername, text: $context.instagramUsername)
+                        .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyInstagramUsernameField"))
                         // With the largest text the page puts the field at the upper edge, and this keeps it a little below.
                         .padding(.top, 12)
                         .witlyDialogField()
@@ -407,78 +259,50 @@ struct WitlyOnboardingConnectScreen: View {
                         .autocorrectionDisabled()
                         .submitLabel(.next)
                         .onSubmit { isInstagramPasswordFocused = true }
-                    SecureField("Password", text: $context.instagramPassword)
-                        .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                                  accessibilityIdentifier: "witlyInstagramPasswordField"))
+                        // That space is part of the one below the name of the field.
+                        .padding(.top, -12)
+                }
+                WitlyWayInField(title: UntranslatedL10n.screenWitlyConnectInstagramPassword) {
+                    SecureField(UntranslatedL10n.screenWitlyConnectInstagramPassword, text: $context.instagramPassword)
+                        .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyInstagramPasswordField"))
                         .focused($isInstagramPasswordFocused)
                         .witlyDialogField()
                         .textContentType(.password)
                         .submitLabel(.go)
                         .onSubmit { context.send(viewAction: .submitInstagramCredentials) }
                 }
-                // The space above the first field is part of the 16.
-                .padding(.top, -12)
             }
-            .padding(.horizontal, 16)
-        } bottomContent: {
-            VStack(spacing: 12) {
-                instagramErrorBlock
-                if context.viewState.isLoading {
-                    ProgressView()
-                }
-                WitlySteadyButton(UntranslatedL10n.screenWitlyInstagramLogIn) {
-                    context.send(viewAction: .submitInstagramCredentials)
-                }
-                .buttonStyle(.compound(.primary))
-                .disabled(context.viewState.isLoading)
-                .accessibilityIdentifier("witlyInstagramLoginButton")
-                WitlySteadyButton(UntranslatedL10n.screenWitlyInstagramSkip) {
-                    context.send(viewAction: .skip)
-                }
-                .buttonStyle(.compound(.tertiary))
+        } buttons: {
+            problem(identifier: "witlyInstagramErrorMessage")
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyInstagramLogIn, isBusy: context.viewState.isLoading) {
+                context.send(viewAction: .submitInstagramCredentials)
+            }
+            .disabled(context.viewState.isLoading)
+            .accessibilityIdentifier("witlyInstagramLoginButton")
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyInstagramSkip) {
+                context.send(viewAction: .skip)
             }
         }
     }
     
     private func instagramVerification(_ prompt: WitlyLoginPrompt) -> some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                instagramMark(size: 44)
-                Text("Verify it's you")
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text(prompt.instructions
-                    ?? "Instagram needs one more thing to finish logging you in.")
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                
-                VStack(spacing: 12) {
-                    ForEach(prompt.fields, id: \.id) { field in
+        WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyConnectInstagramVerifyTitle,
+                       message: prompt.instructions ?? UntranslatedL10n.screenWitlyConnectInstagramVerifyMessage) {
+            VStack(spacing: WitlyWayIn.isOnTightScreen ? 9 : 14) {
+                ForEach(prompt.fields, id: \.id) { field in
+                    WitlyWayInField(title: field.label) {
                         verificationField(field)
                     }
                 }
             }
-            .padding(.horizontal, 16)
-        } bottomContent: {
-            VStack(spacing: 12) {
-                instagramErrorBlock
-                if context.viewState.isLoading {
-                    ProgressView()
-                }
-                WitlySteadyButton(L10n.actionContinue) {
-                    context.send(viewAction: .submitInstagramVerification)
-                }
-                .buttonStyle(.compound(.primary))
-                .disabled(context.viewState.isLoading)
-                .accessibilityIdentifier("witlyInstagramVerifyButton")
-                WitlySteadyButton(L10n.actionStartOver) {
-                    context.send(viewAction: .startOver)
-                }
-                .buttonStyle(.compound(.tertiary))
+        } buttons: {
+            problem(identifier: "witlyInstagramErrorMessage")
+            WitlyMainButton(title: L10n.actionContinue, isBusy: context.viewState.isLoading) {
+                context.send(viewAction: .submitInstagramVerification)
             }
+            .disabled(context.viewState.isLoading)
+            .accessibilityIdentifier("witlyInstagramVerifyButton")
+            startOverButton
         }
     }
     
@@ -487,25 +311,22 @@ struct WitlyOnboardingConnectScreen: View {
         let values = $context.verificationValues
         let value = Binding(get: { values.wrappedValue[field.id] ?? "" },
                             set: { values.wrappedValue[field.id] = $0 })
+        let style = WitlyWayInFieldStyle(accessibilityIdentifier: "witlyInstagramVerificationField")
         switch field.kind {
         case .password:
             SecureField(field.label, text: value)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                          accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .textFieldStyle(style)
                 .witlyDialogField()
                 .textContentType(.password)
         case .code:
             TextField(field.label, text: value)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                          accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .textFieldStyle(style)
                 .witlyDialogField()
                 .textContentType(.oneTimeCode)
                 .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
         case .username, .text:
             TextField(field.label, text: value)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                          accessibilityIdentifier: "witlyInstagramVerificationField"))
+                .textFieldStyle(style)
                 .witlyDialogField()
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -513,84 +334,32 @@ struct WitlyOnboardingConnectScreen: View {
     }
     
     private func instagramWaiting(_ wait: WitlyLoginWait) -> some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                instagramMark(size: 44)
-                Text("Approve the login on Instagram")
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text(wait.instructions
-                    ?? "Open Instagram on your phone and approve this login attempt.")
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                if let code = wait.displayCode {
-                    Text(code)
-                        .font(.system(.largeTitle, design: .monospaced).bold())
-                        .foregroundColor(.compound.textActionAccent)
-                }
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Waiting for you…")
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textSecondary)
-                }
+        WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyConnectInstagramApproveTitle,
+                       message: wait.instructions ?? UntranslatedL10n.screenWitlyConnectInstagramApproveMessage) {
+            if let code = wait.displayCode {
+                WitlyConnectCode(code: code)
             }
-            .padding(.horizontal, 16)
-        } bottomContent: {
-            WitlySteadyButton(L10n.actionStartOver) {
-                context.send(viewAction: .startOver)
-            }
-            .buttonStyle(.compound(.tertiary))
+            WitlyConnectWaiting(text: UntranslatedL10n.screenWitlyConnectInstagramApproveWaiting)
+        } buttons: {
+            startOverButton
         }
     }
     
     private func instagramWebChallenge(_ challenge: WitlyWebChallenge) -> some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                instagramMark(size: 44)
-                Text("Finish the check on Instagram")
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text(challenge.kind.explanation)
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
+        WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyConnectInstagramCheckTitle, message: challenge.kind.explanation) {
+            EmptyView()
+        } buttons: {
+            problem(identifier: "witlyInstagramErrorMessage")
+            WitlyMainButton(title: context.viewState.isLoading ? UntranslatedL10n.screenWitlyConnectBusy : UntranslatedL10n.screenWitlyConnectInstagramCheckAgain, isBusy: context.viewState.isLoading) {
+                context.send(viewAction: .reopenWebChallenge)
             }
-            .padding(.horizontal, 16)
-        } bottomContent: {
-            VStack(spacing: 12) {
-                instagramErrorBlock
-                if context.viewState.isLoading {
-                    ProgressView()
-                }
-                WitlySteadyButton(context.viewState.isLoading ? "Just a sec…" : "Open the check again") {
-                    context.send(viewAction: .reopenWebChallenge)
-                }
-                .buttonStyle(.compound(.primary))
-                .disabled(context.viewState.isLoading)
-                .accessibilityIdentifier("witlyInstagramOpenChallengeButton")
-                WitlySteadyButton(L10n.actionStartOver) {
-                    context.send(viewAction: .startOver)
-                }
-                .buttonStyle(.compound(.tertiary))
-            }
+            .disabled(context.viewState.isLoading)
+            .accessibilityIdentifier("witlyInstagramOpenChallengeButton")
+            startOverButton
         }
     }
     
     // MARK: - Slack
-    
-    private func slackMark(size: CGFloat) -> some View {
-        Image("WitlySlackMark")
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
     
     private var slackEmail: some View {
         slackStep(title: UntranslatedL10n.screenWitlySlackEmailTitle,
@@ -599,13 +368,14 @@ struct WitlyOnboardingConnectScreen: View {
                   buttonAction: .submitSlackEmail,
                   identifier: "witlySlackEmail",
                   showsStartOver: false) {
-            TextField(UntranslatedL10n.screenWitlySlackEmailPlaceholder, text: $context.slackEmail)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                          accessibilityIdentifier: "witlySlackEmailField"))
-                .witlyDialogField()
-                .witlySlackKeyboard(.email)
-                .submitLabel(.go)
-                .onSubmit { context.send(viewAction: .submitSlackEmail) }
+            WitlyWayInField(title: UntranslatedL10n.screenWitlySlackEmailPlaceholder) {
+                TextField(UntranslatedL10n.screenWitlySlackEmailPlaceholder, text: $context.slackEmail)
+                    .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlySlackEmailField"))
+                    .witlyDialogField()
+                    .witlySlackKeyboard(.email)
+                    .submitLabel(.go)
+                    .onSubmit { context.send(viewAction: .submitSlackEmail) }
+            }
         }
     }
     
@@ -616,14 +386,14 @@ struct WitlyOnboardingConnectScreen: View {
                   buttonAction: .submitSlackEmailCode,
                   identifier: "witlySlackCode",
                   showsStartOver: true) {
-            TextField(UntranslatedL10n.screenWitlySlackCodePlaceholder, text: $context.slackEmailCode)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                          accessibilityIdentifier: "witlySlackCodeField"))
-                .witlyDialogField()
-                .witlySlackKeyboard(.asciiCode)
-                .multilineTextAlignment(.center)
-                .submitLabel(.go)
-                .onSubmit { context.send(viewAction: .submitSlackEmailCode) }
+            WitlyWayInField(title: UntranslatedL10n.screenWitlySlackCodePlaceholder) {
+                TextField(UntranslatedL10n.screenWitlySlackCodePlaceholder, text: $context.slackEmailCode)
+                    .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlySlackCodeField"))
+                    .witlyDialogField()
+                    .witlySlackKeyboard(.asciiCode)
+                    .submitLabel(.go)
+                    .onSubmit { context.send(viewAction: .submitSlackEmailCode) }
+            }
         }
     }
     
@@ -634,12 +404,12 @@ struct WitlyOnboardingConnectScreen: View {
                   buttonAction: .submitSlackMFA,
                   identifier: "witlySlackMFA",
                   showsStartOver: true) {
-            TextField(UntranslatedL10n.screenWitlySlackMfaPlaceholder, text: $context.slackMFACode)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                          accessibilityIdentifier: "witlySlackMFAField"))
-                .witlyDialogField()
-                .witlySlackKeyboard(.numberPad)
-                .multilineTextAlignment(.center)
+            WitlyWayInField(title: UntranslatedL10n.screenWitlySlackMfaPlaceholder) {
+                TextField(UntranslatedL10n.screenWitlySlackMfaPlaceholder, text: $context.slackMFACode)
+                    .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlySlackMFAField"))
+                    .witlyDialogField()
+                    .witlySlackKeyboard(.numberPad)
+            }
         }
     }
     
@@ -656,208 +426,139 @@ struct WitlyOnboardingConnectScreen: View {
     }
     
     /// Options are the server's own strings: shown verbatim (no markdown or link detection), line-limited,
-    /// and sent back by value.
+    /// and sent back by value. There can be many, so they scroll with the page.
     private func slackWorkspace(_ options: [String]) -> some View {
-        slackStep(title: UntranslatedL10n.screenWitlySlackWorkspaceTitle,
-                  message: UntranslatedL10n.screenWitlySlackWorkspaceMessage,
-                  buttonTitle: nil,
-                  buttonAction: nil,
-                  identifier: "witlySlackWorkspace",
-                  showsStartOver: true) {
-            VStack(spacing: 8) {
-                ForEach(options, id: \.self) { option in
-                    WitlySteadyButton {
-                        context.send(viewAction: .chooseSlackWorkspace(option))
-                    } label: {
-                        Text(verbatim: option)
-                            .lineLimit(2)
-                            .truncationMode(.tail)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.compound(.secondary))
-                    .disabled(context.viewState.isLoading)
-                    .accessibilityIdentifier("witlySlackWorkspaceOption")
-                }
+        WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlySlackWorkspaceTitle,
+                       message: UntranslatedL10n.screenWitlySlackWorkspaceMessage, buttonsPlace: .scroll) {
+            EmptyView()
+        } buttons: {
+            problem(identifier: "witlySlackWorkspaceError")
+            if context.viewState.isLoading {
+                ProgressView()
             }
+            ForEach(options, id: \.self) { option in
+                WitlySteadyButton {
+                    context.send(viewAction: .chooseSlackWorkspace(option))
+                } label: {
+                    Text(verbatim: option)
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                }
+                .buttonStyle(WitlyConnectChoiceStyle())
+                .disabled(context.viewState.isLoading)
+                .accessibilityIdentifier("witlySlackWorkspaceOption")
+            }
+            slackStartOverButton(identifier: "witlySlackWorkspace")
         }
     }
     
     private func slackNotice(title: String, message: String, identifier: String) -> some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                slackMark(size: 44)
-                Text(title)
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier(identifier)
-                Text(message)
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                if let errorMessage = context.viewState.errorMessage {
-                    Text(errorMessage)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .padding(.horizontal, 16)
-        } bottomContent: {
-            WitlySteadyButton(L10n.actionDone) {
+        WitlyWayInPage(mark: mark, title: title, message: message, messageIdentifier: identifier) {
+            problem(identifier: "")
+        } buttons: {
+            WitlyTextButton(title: L10n.actionDone) {
                 context.send(viewAction: .skip)
             }
-            .buttonStyle(.compound(.tertiary))
         }
     }
     
     private var slackStartOverRequired: some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                slackMark(size: 44)
-                Text(UntranslatedL10n.screenWitlySlackEmailTitle)
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                if let errorMessage = context.viewState.errorMessage {
-                    Text(errorMessage)
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("witlySlackStartOverReason")
-                }
-            }
-            .padding(.horizontal, 16)
-        } bottomContent: {
-            WitlySteadyButton(UntranslatedL10n.screenWitlySlackStartOver) {
+        WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlySlackEmailTitle, message: context.viewState.errorMessage, isProblem: true,
+                       messageIdentifier: "witlySlackStartOverReason") {
+            EmptyView()
+        } buttons: {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlySlackStartOver) {
                 context.send(viewAction: .requestSlackStartOver)
             }
-            .buttonStyle(.compound(.primary))
             .disabled(context.viewState.isLoading)
             .accessibilityIdentifier("witlySlackStartOverButton")
         }
     }
     
-    private func slackStep(title: String, message: String, buttonTitle: String?, buttonAction: WitlyOnboardingConnectViewAction?,
+    private func slackStep(title: String, message: String, buttonTitle: String, buttonAction: WitlyOnboardingConnectViewAction,
                            identifier: String, showsStartOver: Bool,
                            @ViewBuilder field: () -> some View) -> some View {
         let fieldContent = field()
-        return FullscreenDialog {
-            VStack(spacing: 16) {
-                slackMark(size: 44)
-                Text(title)
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text(message)
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                fieldContent
+        return WitlyWayInPage(mark: mark, title: title, message: message) {
+            fieldContent
+        } buttons: {
+            problem(identifier: "\(identifier)Error")
+            WitlyMainButton(title: buttonTitle, isBusy: context.viewState.isLoading) {
+                context.send(viewAction: buttonAction)
             }
-            .padding(.horizontal, 16)
-            .witlySteadyButtons()
-        } bottomContent: {
-            VStack(spacing: 12) {
-                if let errorMessage = context.viewState.errorMessage {
-                    Text(errorMessage)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("\(identifier)Error")
-                }
-                if context.viewState.isLoading {
-                    ProgressView()
-                }
-                if let buttonTitle, let buttonAction {
-                    WitlySteadyButton(buttonTitle) {
-                        context.send(viewAction: buttonAction)
-                    }
-                    .buttonStyle(.compound(.primary))
-                    .disabled(context.viewState.isLoading || context.viewState.isSlackCoolingDown)
-                    .accessibilityIdentifier("\(identifier)Button")
-                }
-                if showsStartOver {
-                    WitlySteadyButton(UntranslatedL10n.screenWitlySlackStartOver) {
-                        context.send(viewAction: .requestSlackStartOver)
-                    }
-                    .buttonStyle(.compound(.tertiary))
-                    .disabled(context.viewState.isLoading)
-                    .accessibilityIdentifier("\(identifier)StartOverButton")
-                }
+            .disabled(context.viewState.isLoading || context.viewState.isSlackCoolingDown)
+            .accessibilityIdentifier("\(identifier)Button")
+            if showsStartOver {
+                slackStartOverButton(identifier: identifier)
             }
         }
+    }
+    
+    /// It asks first.
+    private func slackStartOverButton(identifier: String) -> some View {
+        WitlyTextButton(title: UntranslatedL10n.screenWitlySlackStartOver) {
+            context.send(viewAction: .requestSlackStartOver)
+        }
+        .disabled(context.viewState.isLoading)
+        .accessibilityIdentifier("\(identifier)StartOverButton")
     }
     
     // MARK: - Connected
     
     private var connected: some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                BigIcon(icon: \.checkCircleSolid, style: .successSolid)
-                Text("\(context.viewState.platform.name) is connected!")
-                    .font(.compound.headingMDBold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityHidden(true)
-                    Text(UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundColor(.compound.textPrimary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.top, 8)
-                Text(UntranslatedL10n.screenWitlySyncingConnectedMessage)
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 16)
-        } bottomContent: {
-            WitlySteadyButton("Take me to my chats") {
+        WitlyWayInCoralPage(mascot: .read, title: UntranslatedL10n.screenWitlyConnectConnectedTitle(context.viewState.platform.name),
+                            message: UntranslatedL10n.screenWitlySyncingConnectedMessage) {
+            WitlyWayInImportCard(platform: context.viewState.platform.settingsPlatform.identity,
+                                 text: UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting)
+        } buttons: {
+            WitlyWayInCoralButton(title: UntranslatedL10n.screenWitlyConnectConnectedFinish) {
                 context.send(viewAction: .finish)
             }
-            .buttonStyle(.compound(.primary))
         }
     }
 }
 
-private struct WitlyWhatsAppPairingCodeButton: View {
-    let code: String
+/// What to do in WhatsApp, and the code for it. A tap on the code copies it, and so does the main button.
+private struct WitlyWhatsAppCodePage: View {
+    /// Nil until the bridge has sent it.
+    let code: String?
+    let onStartOver: () -> Void
     
     @State private var lastCopiedAt: Date?
     
     var body: some View {
-        WitlySteadyButton {
-            // Temporary and local only: this code is used to link a WhatsApp account.
-            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: code]],
-                                          options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
-            lastCopiedAt = Date()
-            AccessibilityNotification.Announcement("Pairing code copied").post()
-        } label: {
-            VStack(spacing: 4) {
-                Text(code)
-                    .font(.system(.largeTitle, design: .monospaced).bold())
-                    .foregroundColor(.compound.textActionAccent)
-                    .multilineTextAlignment(.center)
-                Label(lastCopiedAt == nil ? "Tap to copy" : "Copied",
-                      systemImage: lastCopiedAt == nil ? "doc.on.doc" : "checkmark")
-                    .font(.compound.bodySM)
-                    .foregroundColor(.compound.textSecondary)
+        WitlyWayInPage(mark: .app(.whatsapp), title: UntranslatedL10n.screenWitlyConnectCodeTitle) {
+            WitlyWayInSteps(steps: [UntranslatedL10n.screenWitlyConnectCodeStepAlert, UntranslatedL10n.screenWitlyConnectCodeStepEnter])
+            if let code {
+                WitlySteadyButton {
+                    copy(code)
+                } label: {
+                    WitlyConnectCode(code: code)
+                }
+                .buttonStyle(WitlyBoardPressedStyle())
+                .accessibilityLabel(UntranslatedL10n.screenWitlyConnectCodeCopyLabel)
+                .accessibilityValue(code)
+                .accessibilityIdentifier("witlyCopyWhatsAppPairingCode")
+                WitlyConnectWaiting(text: UntranslatedL10n.screenWitlyConnectCodeWaiting)
+            } else {
+                ProgressView()
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
+            Text(UntranslatedL10n.screenWitlyConnectCodeNoAlert)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            if let code {
+                WitlyMainButton(title: lastCopiedAt == nil ? UntranslatedL10n.screenWitlyConnectCopyCode : UntranslatedL10n.screenWitlyConnectCopied,
+                                icon: lastCopiedAt == nil ? "doc.on.doc" : "checkmark") {
+                    copy(code)
+                }
+            }
+            WitlyTextButton(title: L10n.actionStartOver, action: onStartOver)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Copy WhatsApp pairing code")
-        .accessibilityValue(code)
-        .accessibilityIdentifier("witlyCopyWhatsAppPairingCode")
+        // Another code hasn't been copied yet.
+        .onChange(of: code) { lastCopiedAt = nil }
         .task(id: lastCopiedAt) {
             guard lastCopiedAt != nil else { return }
             do {
@@ -867,6 +568,75 @@ private struct WitlyWhatsAppPairingCodeButton: View {
                 // A newer tap or moving away cancels the old confirmation.
             } catch { }
         }
+    }
+    
+    private func copy(_ code: String) {
+        // Temporary and local only: this code is used to link a WhatsApp account.
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: code]],
+                                      options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+        lastCopiedAt = Date()
+        AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyConnectCodeCopiedAnnouncement).post()
+    }
+}
+
+/// A code to enter in the other app. It always stays on one line.
+private struct WitlyConnectCode: View {
+    let code: String
+    
+    var body: some View {
+        Text(verbatim: code)
+            .font(.system(.largeTitle, design: .monospaced).bold())
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .foregroundStyle(WitlyAccent.coral.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, WitlyWayIn.isOnTightScreen ? 10 : 18)
+            .frame(maxWidth: .infinity)
+            .background(WitlyAccent.coral.tint, in: .rect(cornerRadius: WitlyTokens.Radius.group))
+            .contentShape(.rect)
+    }
+}
+
+/// While Witly waits for what the user does elsewhere: a small wheel and the words, in the same grey. VoiceOver reads only the words.
+private struct WitlyConnectWaiting: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let text: String
+    
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            ProgressView()
+                .controlSize(.small)
+                .tint(WitlyTokens.muted)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(WitlyTokens.Fonts.heading)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// One of several things to choose from at the lower edge, such as a workspace of Slack.
+private struct WitlyConnectChoiceStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: WitlyTokens.Radius.textBox)
+        configuration.label
+            .font(WitlyTokens.Fonts.bodyStrong)
+            .foregroundStyle(isEnabled ? WitlyTokens.ink : WitlyTokens.muted)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 53)
+            .background(WitlyTokens.soft, in: shape)
+            .contentShape(shape)
+            .witlyPressed(configuration.isPressed, opacity: 0.6)
     }
 }
 
