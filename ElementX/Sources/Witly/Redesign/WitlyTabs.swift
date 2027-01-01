@@ -33,8 +33,8 @@ final class WitlyTabs {
     /// Whether anything is open over the bar, also a sheet that a page shows by itself.
     var isPageCovered: () -> Bool = { false }
     
-    /// Those that the inbox knows.
-    private var requests: () -> WitlyRequests? = { nil }
+    /// The inbox, which knows the requests.
+    private var inbox: () -> HomeScreenCoordinator? = { nil }
     
     private let navigationTabCoordinator: NavigationTabCoordinator<HomeTab>
     private let assistant: WitlyAssistant
@@ -62,10 +62,11 @@ final class WitlyTabs {
         let coordinator = WitlyChatSearchCoordinator(roomSummaryProvider: userSession.clientProxy.globalSearchSummaryProvider,
                                                      invitations: userSession.clientProxy.staticRoomSummaryProvider.roomListPublisher,
                                                      hidesInviteAvatars: { userSession.clientProxy.hideInviteAvatarsPublisher.value },
-                                                     requests: { [weak self] in self?.requests() },
+                                                     requests: { [weak self] in self?.inbox()?.witlyRequests },
                                                      isChatOpen: { [weak self] in self?.isFoundChatOpen == true },
                                                      isAskOpen: { [weak self] in self?.isAskFromSearch == true },
                                                      isSelected: { [weak navigationTabCoordinator] in navigationTabCoordinator?.selectedTab == .search },
+                                                     invitationAnswers: { [weak self] in self?.invitationAnswers },
                                                      mediaProvider: userSession.mediaProvider,
                                                      onOpen: { [weak self] in self?.foundChat?.open(roomID: $0) },
                                                      onAskWitly: { [assistant] in assistant.ask($0) },
@@ -95,9 +96,9 @@ final class WitlyTabs {
             Self.hasPushedPages(chatsSplitCoordinator?.sidebarCoordinator as? NavigationStackCoordinator)
         }
         
-        requests = { [weak chatsSplitCoordinator] in
+        inbox = { [weak chatsSplitCoordinator] in
             let stack = chatsSplitCoordinator?.sidebarCoordinator as? NavigationStackCoordinator
-            return (stack?.rootCoordinator as? HomeScreenCoordinator)?.witlyRequests
+            return stack?.rootCoordinator as? HomeScreenCoordinator
         }
         
         let askDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyAsk, title: UntranslatedL10n.screenWitlyAskTitle,
@@ -284,6 +285,22 @@ final class WitlyTabs {
         assistant.conversation(for: .inbox).bringBackDraft()
         navigationTabCoordinator.selectedTab = ask.visit.searchTab
         ask.visit.searchTab = nil
+    }
+    
+    /// Chats is behind another tab, so the chat opens here, and a notice says what failed.
+    private var invitationAnswers: WitlyInvitationAnswers? {
+        guard var answers = inbox()?.witlyInvitationAnswers else { return nil }
+        answers.accept = { [weak self] invitation in
+            Task { [weak self] in
+                guard let self, await self.foundChat?.join(roomID: invitation.id) == true else { return }
+                self.search?.open { [weak self] in self?.foundChat?.open(roomID: invitation.id) }
+            }
+        }
+        answers.decline = { [makeAnswer = answers.makeAnswer] invitation in
+            guard let inviter = invitation.inviter else { return }
+            Task { await makeAnswer(inviter.id, invitation.id).declineOnly() }
+        }
+        return answers
     }
     
     private var isFoundChatOpen: Bool {

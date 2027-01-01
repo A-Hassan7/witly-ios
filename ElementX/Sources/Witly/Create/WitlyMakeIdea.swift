@@ -86,6 +86,8 @@ final class WitlyMakeSheetIdeas {
     private(set) var isLooking: Bool
     /// Witly looked when the sheet came up. What it finds often has two lines, so there is room for them from then on and the sheet keeps its height.
     let hasLooked: Bool
+    /// How often a finger has left the screen.
+    private(set) var lifts = 0
     
     init(_ ideas: [WitlyIdea], isLooking: Bool = false) {
         self.ideas = ideas
@@ -116,5 +118,9 @@ final class WitlyMakeSheetIdeas {
     /// The user has tapped or typed.
     func settle() {
         isSettled = true
+    }
+    
+    func lifted() {
+        lifts += 1
     }
 }

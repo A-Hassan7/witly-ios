@@ -24,11 +24,25 @@ final class WitlyBlockUITests: XCTestCase {
         answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
         wait(for: row, toSay: "They won’t be able to message or call you on WhatsApp.")
         XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Blocked in Witly and WhatsApp"].firstMatch.exists)
         attach(app, "blocked")
+        XCTAssertTrue(undo(in: app).waitForNonExistence(timeout: 10))
         
         row.tap()
         answer(in: app, "You’ll see new messages from them again. Also unblocks them on WhatsApp.", with: "Unblock")
         wait(for: row, toSay: "Also blocks them on WhatsApp.")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+    
+    func testUndoInAChatBetweenTwo() {
+        let app = launch("chatInfoApp")
+        let row = blockRow(in: app)
+        row.tap()
+        answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
+        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20))
+        undo(in: app).tap()
+        wait(for: row, toSay: "Also blocks them on WhatsApp.")
+        XCTAssertFalse(undo(in: app).exists)
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
     
@@ -41,6 +55,7 @@ final class WitlyBlockUITests: XCTestCase {
         let alert = app.alerts["Blocked only in Witly"].firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 20))
         XCTAssertTrue(alert.staticTexts[onlyInWitly].exists)
+        XCTAssertFalse(undo(in: app).exists)
         attach(app, "refused")
         alert.buttons.firstMatch.tap()
         wait(for: row, toSay: "Only in Witly")
@@ -52,8 +67,16 @@ final class WitlyBlockUITests: XCTestCase {
         let app = launch("person", ["WITLY_CHAT_INFO": "1"])
         let block = scroll(to: app.buttons["room_member_details-ignore"].firstMatch, in: app)
         XCTAssertTrue(block.isHittable)
-        XCTAssertTrue(block.label.contains("Only in Witly"), block.label)
+        XCTAssertTrue(block.label.contains("Only in Witly. This won’t change anything in WhatsApp."), block.label)
         XCTAssertFalse(block.label.contains("Also"), block.label)
+        attach(app, "group")
+        
+        block.tap()
+        app.alerts.firstMatch.buttons["Block"].firstMatch.tap()
+        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Blocked only in Witly"].firstMatch.exists)
+        undo(in: app).tap()
+        wait(for: block, toSay: "This won’t change anything in WhatsApp.")
     }
     
     func testBlockedPeople() {
@@ -111,6 +134,123 @@ final class WitlyBlockUITests: XCTestCase {
         attach(app, "unchecked-nobody")
     }
     
+    // MARK: - Invitations
+    
+    func testDeclineAndBlockAnInvitation() {
+        let app = launch("requests_join")
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        attach(app, "invitation")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(undo(in: app).label, "Undo block")
+        XCTAssertTrue(invitation("Ines", in: app).waitForExistence(timeout: 5), "Requests, without the sheet")
+        XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5))
+        attach(app, "invitation-blocked")
+        undo(in: app).tap()
+        let unblocked = app.staticTexts["Unblocked. The invitation stays declined."].firstMatch
+        XCTAssertTrue(unblocked.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.frame.contains(unblocked.frame), "\(unblocked.frame)")
+        attach(app, "invitation-unblocked", waits: false)
+        XCTAssertTrue(invitation("Ines", in: app).exists, "Still on Requests")
+        XCTAssertFalse(button.exists)
+        XCTAssertFalse(invitation("Park run", in: app).exists)
+    }
+    
+    func testAnInvitationThatCannotBeDeclinedOrBlockedAtFirst() {
+        var app = launch("requests_chat", ["WITLY_INVITATION": "decline"])
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        button.tap()
+        XCTAssertTrue(app.staticTexts["witly-requests-failure"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(undo(in: app).exists)
+        attach(app, "invitation-not-declined")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+        
+        app = launch("requests_chat", ["WITLY_INVITATION": "block"])
+        let secondButton = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(secondButton.waitForExistence(timeout: 20))
+        secondButton.tap()
+        XCTAssertTrue(app.staticTexts["Declined, but not blocked."].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(invitation("Park run", in: app).waitForExistence(timeout: 5), "Requests, without the sheet")
+        XCTAssertTrue(invitation("Nina", in: app).waitForNonExistence(timeout: 5), "It is declined all the same")
+        undo(in: app).tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    func testReportAnInvitation() {
+        let app = launch("requests_join", ["WITLY_INVITATION": "report"])
+        let report = app.buttons["witly-requests-report"].firstMatch
+        XCTAssertTrue(report.waitForExistence(timeout: 20))
+        report.tap()
+        
+        let send = app.buttons["witly-requests-report_and_decline"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Report invitation"].exists)
+        XCTAssertFalse(send.isEnabled, "Without a reason")
+        attach(app, "invitation-report")
+        let reason = app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch
+        reason.tap()
+        app.typeText("Spam")
+        
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        attach(app, "invitation-report-typed")
+        // It stands at the foot of the page, so nobody has to scroll to it.
+        XCTAssertTrue(send.isHittable)
+        XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 0.5)
+        send.tap()
+        let failure = app.staticTexts["witly-requests-failure"].firstMatch
+        XCTAssertTrue(failure.waitForExistence(timeout: 10))
+        attach(app, "invitation-report-failed")
+        XCTAssertLessThanOrEqual(failure.frame.maxY, send.frame.minY + 0.5)
+        XCTAssertTrue(send.isHittable)
+        if keyboard.exists {
+            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 0.5)
+        }
+        XCTAssertTrue(send.isEnabled, "What was typed stays")
+        send.tap()
+        XCTAssertTrue(app.staticTexts["Reported and declined"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(undo(in: app).exists)
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+    }
+    
+    func testAnInvitationFoundInTheSearchIsDeclinedAndBlocked() throws {
+        let app = try openFoundInvitation()
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        attach(app, "found-invitation")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(undo(in: app).label, "Undo block")
+        XCTAssertTrue(undo(in: app).isHittable)
+        XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5))
+        attach(app, "found-invitation-blocked")
+    }
+    
+    func testWithoutTheSwitchAFoundInvitationOpensElementsPage() throws {
+        let app = try openFoundInvitation(["WITLY_BLOCK": "0"])
+        XCTAssertTrue(app.buttons["Decline and block"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Accept"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["witly-requests-accept"].exists)
+        attach(app, "found-invitation-element")
+    }
+    
+    /// No row is dropped: the sheet scrolls.
+    func testEveryAnswerToAnInvitationCanBeReachedWithTheLargestText() {
+        for screen in ["requests_join", "requests_chat"] {
+            let app = launch(screen, textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+            XCTAssertTrue(app.buttons["witly-requests-accept"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "\(screen)-largest")
+            for id in ["accept", "decline", "decline_and_block", "report"] {
+                let button = scroll(to: app.buttons["witly-requests-\(id)"].firstMatch, in: app)
+                XCTAssertTrue(button.isHittable, "\(screen): \(id)")
+            }
+            XCTAssertTrue(scroll(to: app.buttons["Cancel"].firstMatch, in: app).isHittable, screen)
+        }
+    }
+    
     // MARK: - Helpers
     
     private func blockRow(in app: XCUIApplication) -> XCUIElement {
@@ -120,8 +260,33 @@ final class WitlyBlockUITests: XCTestCase {
         return row
     }
     
+    private func undo(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["witly-undo"].firstMatch
+    }
+    
     private func person(_ name: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(.init(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+    
+    private func invitation(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(.init(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+    
+    /// Finds "Park run" with Find a chat and taps it.
+    private func openFoundInvitation(_ settings: [String: String] = [:]) throws -> XCUIApplication {
+        guard #available(iOS 26, *) else { throw XCTSkip("The bar has no search before iOS 26") }
+        let app = launch("app_requests", ["WITLY_INBOX": "1", "WITLY_BAR": "1", "WITLY_ASK": "1"].merging(settings) { $1 })
+        let search = app.buttons["witly-tabs-search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20))
+        search.tap()
+        let field = app.textFields["witly-inbox-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        field.typeText("Park run")
+        let found = invitation("Park run", in: app)
+        XCTAssertTrue(found.waitForExistence(timeout: 10))
+        found.tap()
+        return app
     }
     
     private func answer(in app: XCUIApplication, _ question: String, with button: String) {
@@ -145,18 +310,20 @@ final class WitlyBlockUITests: XCTestCase {
         return element
     }
     
-    private func launch(_ screen: String, _ settings: [String: String] = [:]) -> XCUIApplication {
+    private func launch(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_REDESIGN": "1", "WITLY_BLOCK": "1"].merging(settings) { $1 }
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
     }
     
-    /// Once nothing moves any more.
-    private func attach(_ app: XCUIApplication, _ name: String) {
-        Thread.sleep(forTimeInterval: 1)
+    /// Once nothing moves any more, unless what it shows is gone by then.
+    private func attach(_ app: XCUIApplication, _ name: String, waits: Bool = true) {
+        if waits {
+            Thread.sleep(forTimeInterval: 1)
+        }
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "block-\(name)"
         attachment.lifetime = .keepAlways

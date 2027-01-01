@@ -62,8 +62,9 @@ class DeclineAndBlockScreenViewModel: DeclineAndBlockScreenViewModelType, Declin
                 shouldShowFailure = await clientProxy.reportRoomForIdentifier(roomID, reason: state.bindings.reportReason).isFailure
             }
             
-            if state.bindings.shouldBlockUser {
-                shouldShowFailure = await clientProxy.ignoreUser(userID).isFailure
+            // WITLY SEAM (failed report): a block that works doesn't hide it.
+            if state.bindings.shouldBlockUser, await clientProxy.ignoreUser(userID).isFailure {
+                shouldShowFailure = true
             }
             
             hideLoadingIndicator()

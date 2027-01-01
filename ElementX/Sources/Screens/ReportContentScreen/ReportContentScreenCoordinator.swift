@@ -51,6 +51,8 @@ final class ReportContentScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .submitStarted:
                     startLoading()
+                case .witlyBlocked(let change): // WITLY SEAM (real block): it shows once the page is closed and "Report submitted" is gone
+                    WitlyBlocking(clientProxy: parameters.clientProxy).showNotice(change, bottomPadding: 84, in: parameters.userIndicatorController)
                 case .witlyBlockedOnlyInWitly: // WITLY SEAM (real block)
                     stopLoading()
                 case let .submitFailed(message):

@@ -260,6 +260,12 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
+    func testSlowDragsAtTheButtonOfAReport() {
+        checkSlowDragsAtWhatStays(in: .init(screen: "requests_report", button: "Cancel", environment: ["WITLY_BLOCK": "1"]), isAtTheTop: false) {
+            [$0.buttons["witly-requests-report_and_decline"].firstMatch, $0.navigationBars["Report invitation"].firstMatch]
+        }
+    }
+    
     // Pages of Element's, whose buttons stay in place at the usual text size on every iPhone. With larger text they scroll. On a small iPhone
     // they take a pull: one at "Reset identity" stopped the app. The bar above is iOS's own and can't, and stopped it too (`WitlySheetPull`).
     

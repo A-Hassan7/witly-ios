@@ -62,6 +62,8 @@ class ReportContentScreenViewModel: ReportContentScreenViewModelType, ReportCont
             switch await witlyBlocking.block(senderID, in: witlyBlocking.chat(roomProxy.id, with: senderID)) {
             case .success(.done):
                 break
+            case .success(.blocked(let change)):
+                actionsSubject.send(.witlyBlocked(change))
             case .success(.onlyInWitly(let appName)):
                 // The report has arrived, so the page closes with this message.
                 let words = WitlyBlockWords.onlyInWitly(isBlocked: true, appName: appName)

@@ -125,7 +125,7 @@ struct WitlyMakeNewsText: View {
     
     var body: some View {
         VStack(spacing: 2) {
-            Text(title)
+            WitlyNumberText(text: title)
                 .font(WitlyTokens.Fonts.preview.weight(.medium))
                 .foregroundStyle(WitlyTokens.ink)
             if let message {
@@ -166,7 +166,7 @@ struct WitlyMakePrice: View {
     var body: some View {
         if let text = Self.text(of: form) {
             WitlySteadyButton(action: onTap) {
-                Text(text.witlyParts(at: dynamicTypeSize))
+                WitlyNumberText(text: text.witlyParts(at: dynamicTypeSize))
                     .font(WitlyTokens.Fonts.note.monospacedDigit().weight(form.balance.isDear ? .semibold : .regular))
                     .foregroundStyle(form.balance.isDear ? WitlyTokens.danger : WitlyTokens.Make.quiet)
                     .multilineTextAlignment(.center)
@@ -244,10 +244,10 @@ struct WitlyMakeBill: View {
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 if let creditsLeft = form.creditsLeft {
-                    row(UntranslatedL10n.screenWitlyCreateSheetBillHave, creditsLeft.formatted())
+                    WitlyMakeBillRow(title: UntranslatedL10n.screenWitlyCreateSheetBillHave, credits: creditsLeft.formatted())
                 }
                 if let price = form.price {
-                    row(item(price), "−\(price.credits.formatted())")
+                    WitlyMakeBillRow(title: item(price), credits: "−\(price.credits.formatted())")
                     result(price)
                 }
                 if let warning {
@@ -278,9 +278,9 @@ struct WitlyMakeBill: View {
     @ViewBuilder
     private func result(_ price: WitlyCreationPrice) -> some View {
         if case .short(let missing) = form.balance {
-            row(UntranslatedL10n.screenWitlyCreateSheetBillShort, missing.formatted(), isResult: true)
+            WitlyMakeBillRow(title: UntranslatedL10n.screenWitlyCreateSheetBillShort, credits: missing.formatted(), isResult: true)
         } else if let creditsLeft = form.creditsLeft, form.balance != .unknown {
-            row(UntranslatedL10n.screenWitlyCreateSheetBillLeft, (creditsLeft - price.credits).formatted(), isResult: true)
+            WitlyMakeBillRow(title: UntranslatedL10n.screenWitlyCreateSheetBillLeft, credits: (creditsLeft - price.credits).formatted(), isResult: true)
         }
     }
     
@@ -291,18 +291,30 @@ struct WitlyMakeBill: View {
         case .plenty, .unknown: nil
         }
     }
+}
+
+/// A line of the page behind the price. With very large text the credits stand below what they are for, as both don't fit beside each other.
+struct WitlyMakeBillRow: View {
+    let title: String
+    let credits: String
+    var isResult = false
     
-    private func row(_ title: String, _ credits: String, isResult: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        layout {
+            WitlyNumberText(text: title)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(credits)
+            WitlyNumberText(text: credits)
                 .monospacedDigit()
                 .fontWeight(.semibold)
+                .layoutPriority(1)
         }
         .font(isResult ? WitlyTokens.Fonts.mainButton : WitlyTokens.Fonts.body)
         .foregroundStyle(WitlyTokens.ink)
-        .padding(.vertical, 12)
+        .padding(.vertical, isLarge ? 8 : 12)
         .accessibilityElement(children: .combine)
     }
 }

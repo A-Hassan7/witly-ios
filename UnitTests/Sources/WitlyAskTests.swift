@@ -45,9 +45,74 @@ struct WitlyAskTests {
     @Test
     func anAnswerFromTheHelpSaysSo() throws {
         #expect(try answer(#"{"text":"In Witly, open Settings.","help":{"sections":["whatsapp.connect"],"contact":null}}"#).note == .fromHelp)
+        // From an older server, without the mark.
         #expect(try answer(#"{"text":"I don't have an answer to that about Witly.","help":{"sections":[],"contact":null}}"#).note == .fromHelp)
         #expect(try answer(#"{"text":"In Witly, open Settings.","help":null}"#).note == .notFromChats)
         #expect(WitlyAskOrigin.fromHelp.text == "From Witly’s help")
+    }
+    
+    @Test
+    func thatTheHelpHasNoAnswerHasNoLine() throws {
+        let none = try answer(#"{"text":"I don't have an answer to that about Witly.","help":{"sections":[],"contact":null},"nothing_to_check":true}"#)
+        #expect(none.note == nil)
+        #expect(none.outsideNote == nil)
+        
+        // Also when the conversation is opened again.
+        let data = try JSONEncoder().encode(WitlyAskConversation.savedEntries(from: [.init(content: .answer(none))]))
+        let saved = try JSONDecoder().decode([WitlyAskSavedEntry].self, from: data)
+        #expect(saved.map(\.help) == [true])
+        #expect(saved.map(\.nothingToCheck) == [true])
+        #expect(notes(in: WitlyAskConversation.entries(from: saved, scope: .inbox)) == [nil])
+    }
+    
+    // MARK: - The titles of the help
+    
+    @Test
+    func aTextFromTheHelpHasItsTitle() throws {
+        let one = try answer(#"{"text":"Not all of it.\n\nMost is.","help":{"sections":["a.b"],"titles":["Is it encrypted?"],"contact":null}}"#)
+        #expect(one.helpSections == [.init(title: "Is it encrypted?", text: "Not all of it.\n\nMost is.")])
+        #expect(one.text == "Not all of it.\n\nMost is.", "What is sent along with the next question stays the same")
+        #expect(one.textWithoutNumbers == "Is it encrypted?\n\nNot all of it.\n\nMost is.", "Copied with its title")
+        #expect(one.note == .fromHelp)
+    }
+    
+    /// The server sends the titles of several in the text too. The second one is also in the first text, but not as its title.
+    @Test
+    func eachOfSeveralTextsHasItsTitle() throws {
+        let text = #"How?\n\nOpen Settings. Why?\n\nSee below.\n\nWhy?\n\nIt's safe.\n\nWhen?\n\nNow."#
+        let all = try answer(#"{"text":"\#(text)","help":{"sections":["a.a","a.b","a.c"],"titles":["How?","Why?","When?"]}}"#)
+        #expect(all.helpSections == [.init(title: "How?", text: "Open Settings. Why?\n\nSee below."),
+                                     .init(title: "Why?", text: "It's safe."),
+                                     .init(title: "When?", text: "Now.")])
+        #expect(all.textWithoutNumbers == all.text, "Each title once")
+    }
+    
+    /// From an older server, or not as expected: the answer looks as it did.
+    @Test(arguments: [#"{}"#, #"{"titles":[]}"#, #"{"titles":null}"#, #"{"titles":"Why?"}"#, #"{"titles":[1]}"#, #"{"titles":[""]}"#,
+                      #"{"titles":["How?","When?"]}"#, #"{"titles":["Why?","How?"]}"#])
+    func withoutTitlesThatFitTheTextStaysAsItIs(help: String) throws {
+        let text = "How?\n\nOpen Settings.\n\nWhy?\n\nIt's safe."
+        let older = try answer(#"{"text":"How?\n\nOpen Settings.\n\nWhy?\n\nIt's safe.","help":\#(help)}"#)
+        #expect(older.helpSections.isEmpty)
+        #expect(older.textWithoutNumbers == text)
+        #expect(older.note == .fromHelp)
+    }
+    
+    @Test
+    func theTitlesAreSavedWithTheConversation() throws {
+        let titled = WitlyAskAnswer(text: "Open Settings.", isFromHelp: true, helpTitles: ["How?"])
+        let entries: [WitlyAskConversation.Entry] = [.init(content: .answer(titled)), .init(content: .answer(.init(text: "Open Settings.", isFromHelp: true)))]
+        let data = try JSONEncoder().encode(WitlyAskConversation.savedEntries(from: entries))
+        let json = try #require(String(bytes: data, encoding: .utf8))
+        #expect(json.components(separatedBy: "\"help_titles\":[\"How?\"]").count == 2, "Left out of the one without")
+        
+        let saved = try JSONDecoder().decode([WitlyAskSavedEntry].self, from: data)
+        #expect(saved.map(\.helpTitles) == [["How?"], nil])
+        let sections = WitlyAskConversation.entries(from: saved, scope: .inbox).map { entry in
+            guard case .answer(let answer) = entry.content else { return [WitlyAskHelpSection]() }
+            return answer.helpSections
+        }
+        #expect(sections == [[.init(title: "How?", text: "Open Settings.")], []])
     }
     
     @Test

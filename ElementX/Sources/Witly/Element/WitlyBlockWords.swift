@@ -11,8 +11,13 @@ enum WitlyBlockWords {
     /// The question before it.
     /// - Parameter roomID: a chat with them, which says what app they are from.
     static func message(userID: String, roomID: String, clientProxy: ClientProxyProtocol) -> String {
+        message(platform: platform(userID: userID, roomID: roomID, clientProxy: clientProxy))
+    }
+    
+    /// The app that somebody is from.
+    static func platform(userID: String, roomID: String, clientProxy: ClientProxyProtocol) -> WitlyPlatformIdentity {
         let chat = clientProxy.roomSummaryForIdentifier(roomID)?.platform ?? .unknown
-        return message(platform: chat == .unknown ? WitlyBridgeIdentity.platform(ofGhost: userID) : chat)
+        return chat == .unknown ? WitlyBridgeIdentity.platform(ofGhost: userID) : chat
     }
     
     static func message(platform: WitlyPlatformIdentity) -> String {
@@ -51,6 +56,11 @@ enum WitlyBlockWords {
         default: UntranslatedL10n.screenWitlySettingsBlockedUncheckedBothFoot(appNames[0], appNames[1])
         }
         return unchecked.map { [$0, UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote].joined(separator: "\n") }
+    }
+    
+    /// The notice after it, which has Undo.
+    static func notice(_ change: WitlyBlocking.Change) -> String {
+        change.chat.map { UntranslatedL10n.screenWitlyBlockDoneBoth($0.appName) } ?? UntranslatedL10n.screenWitlyBlockOnlyWitlyTitle
     }
     
     /// When the bridge hasn't confirmed it.
@@ -101,6 +111,8 @@ struct WitlyBlockState: Equatable {
     var chat: WitlyBlocking.Chat?
     /// Where they are blocked. Nil if they aren't, or if that isn't known yet.
     var place: WitlyBlockPlace?
+    /// Of the app that the person is from. Nil for somebody from Witly itself or Matrix.
+    var appName: String?
     var isOn = false
     
     var question: String? {
@@ -117,6 +129,67 @@ struct WitlyBlockState: Equatable {
         if isBlocked {
             return place?.unblockNote
         }
-        return chat.map { UntranslatedL10n.screenWitlyBlockAlso($0.appName) } ?? UntranslatedL10n.screenWitlySettingsUnblockNote
+        if let chat {
+            return UntranslatedL10n.screenWitlyBlockAlso(chat.appName)
+        }
+        return appName.map { UntranslatedL10n.screenWitlyBlockOnlyWitlyApp($0) } ?? UntranslatedL10n.screenWitlySettingsUnblockNote
+    }
+}
+
+extension WitlyBlocking {
+    /// Shows the notice where no page with "Unblock" is left to answer Undo.
+    func showNotice(_ change: Change, bottomPadding: CGFloat, in userIndicatorController: UserIndicatorControllerProtocol) {
+        userIndicatorController.showWitlyBlockNotice(change, bottomPadding: bottomPadding) {
+            await showAfterClosing(undo(change), isBlocked: false, in: userIndicatorController)
+        }
+    }
+    
+    /// Says what became of a block or an unblock once its page is closed: in a notice, or in a toast in place of an alert.
+    func showAfterClosing(_ result: Result<Answer, ClientProxyError>, isBlocked: Bool, in userIndicatorController: UserIndicatorControllerProtocol) {
+        guard isOn else { return }
+        switch result {
+        case .success(.done):
+            break
+        case .success(.blocked(let change)):
+            // Above the message field, as a chat may be what is left.
+            showNotice(change, bottomPadding: 84, in: userIndicatorController)
+        case .success(.onlyInWitly(let appName)):
+            userIndicatorController.submitIndicator(.init(title: WitlyBlockWords.onlyInWitly(isBlocked: isBlocked, appName: appName).title))
+        case .failure:
+            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyInboxActionFailed, icon: \.close))
+        }
+    }
+}
+
+extension UserIndicatorControllerProtocol {
+    /// Says where somebody was blocked, with Undo. It lies above every page, as the one that blocked them may close.
+    func showWitlyBlockNotice(_ change: WitlyBlocking.Change, bottomPadding: CGFloat = 24, onUndo: @escaping () async -> Void) {
+        let notice = WitlyUndoIndicator(text: WitlyBlockWords.notice(change), bottomPadding: bottomPadding) {
+            self.retractWitlyBlockNotice()
+            Task { await onUndo() }
+        }
+        submitIndicator(.init(id: witlyBlockNoticeID, title: notice.text, witlyStay: WitlyTokens.Stay.messageWithUndo, witlyUndo: notice))
+    }
+    
+    /// Shows a notice above every page. A tap on its button takes it away, and what follows from that is a notice of its own.
+    func showWitlyNotice(_ notice: WitlyUndoIndicator) {
+        let id = "witly-notice-\(notice.id)"
+        var shown = notice
+        if let onUndo = notice.onUndo {
+            shown.onUndo = {
+                self.retractIndicatorWithId(id)
+                onUndo()
+            }
+        }
+        submitIndicator(.init(id: id, title: notice.text, witlyStay: notice.onUndo == nil ? WitlyTokens.Stay.shortMessage : WitlyTokens.Stay.messageWithUndo,
+                              witlyUndo: shown))
+    }
+    
+    func retractWitlyBlockNotice() {
+        retractIndicatorWithId(witlyBlockNoticeID)
+    }
+    
+    private var witlyBlockNoticeID: String {
+        "witly-block-notice"
     }
 }

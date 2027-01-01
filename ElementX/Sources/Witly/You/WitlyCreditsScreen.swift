@@ -113,7 +113,7 @@ struct WitlyCreditsScreen: View {
     }
     
     private func text(_ text: String) -> some View {
-        Text(text)
+        WitlyNumberText(text: text)
             .font(WitlyTokens.Fonts.bodyStrong)
             .foregroundStyle(WitlyTokens.ink)
             .fixedSize(horizontal: false, vertical: true)

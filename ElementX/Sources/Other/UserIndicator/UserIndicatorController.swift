@@ -93,7 +93,8 @@ class UserIndicatorController: ObservableObject, UserIndicatorControllerProtocol
     }
     
     private func announceIfNeeded(_ indicator: UserIndicator) {
-        guard case .toast = indicator.type else {
+        // WITLY SEAM (real block): a notice with Undo says its text itself.
+        guard case .toast = indicator.type, indicator.witlyUndo == nil else {
             return
         }
         

@@ -11,6 +11,7 @@ import Foundation
 enum ReportContentScreenViewModelAction: Equatable {
     case cancel
     case submitStarted
+    case witlyBlocked(WitlyBlocking.Change) // WITLY SEAM (real block)
     case witlyBlockedOnlyInWitly // WITLY SEAM (real block)
     case submitFinished
     case submitFailed(message: String)

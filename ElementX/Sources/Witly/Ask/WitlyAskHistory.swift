@@ -38,6 +38,8 @@ nonisolated struct WitlyAskSavedEntry: Equatable, Sendable, Codable {
     var webSources: [WitlyAskWebSource]?
     /// True, or left out.
     var help: Bool?
+    /// The titles of its sections. Left out when it has none.
+    var helpTitles: [String]?
     /// True, or left out.
     var nothingToCheck: Bool?
     /// Nil while the creation tool is only open.
@@ -48,6 +50,7 @@ nonisolated struct WitlyAskSavedEntry: Equatable, Sendable, Codable {
     enum CodingKeys: String, CodingKey {
         case type, text, sources, found, help, kind, prompt
         case creationID = "creation_id"
+        case helpTitles = "help_titles"
         case nothingToCheck = "nothing_to_check"
         case webSources = "web_sources"
     }
@@ -226,7 +229,8 @@ extension WitlyAskConversation {
             case .answer(let answer):
                 .init(type: "answer", text: answer.text, sources: answer.sources, found: answer.found,
                       webSources: answer.webSources.isEmpty ? nil : answer.webSources,
-                      help: answer.isFromHelp ? true : nil, nothingToCheck: answer.hasNothingToCheck ? true : nil)
+                      help: answer.isFromHelp ? true : nil, helpTitles: answer.helpTitles.isEmpty ? nil : answer.helpTitles,
+                      nothingToCheck: answer.hasNothingToCheck ? true : nil)
             case .tool(let draft):
                 .init(type: "creation", kind: draft.kind.rawValue, prompt: draft.trimmedPrompt)
             case .creation(let id, let kind, let prompt):
@@ -263,6 +267,7 @@ extension WitlyAskConversation {
                 var answer = WitlyAskAnswer(text: entry.text ?? "", sources: entry.sources ?? [], found: entry.found ?? true)
                 answer.webSources = entry.webSources ?? []
                 answer.isFromHelp = entry.help ?? false
+                answer.helpTitles = entry.helpTitles ?? []
                 answer.hasNothingToCheck = entry.nothingToCheck ?? false
                 // The line above the creation tool isn't an answer from the chats.
                 if let next = saved.dropFirst(index + 1).first, next.type == "creation" {

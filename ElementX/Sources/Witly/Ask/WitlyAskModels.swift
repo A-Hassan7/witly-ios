@@ -79,6 +79,12 @@ nonisolated enum WitlyAskOrigin: Equatable, Sendable {
     }
 }
 
+/// One of the texts of Witly's help, with the question that it answers.
+nonisolated struct WitlyAskHelpSection: Equatable, Sendable {
+    let title: String
+    let text: String
+}
+
 nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     let text: String
     var sources: [WitlyAskSource] = []
@@ -91,11 +97,13 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     var searches: [String] = []
     /// The answer would have been better with the user's general area.
     var wantsArea = false
-    /// Only a greeting, small talk or a message for the user to send. Only the server decides that: without its mark, as from an
-    /// older one, there may be something to check.
+    /// Only a greeting, small talk, a message for the user to send or that the help has no answer. Only the server decides that:
+    /// without its mark, as from an older one, there may be something to check.
     var hasNothingToCheck = false
     /// The text is from Witly's help, word for word.
     var isFromHelp = false
+    /// The title of each section of the help in the text, as the server has them. An older one sends none.
+    var helpTitles: [String] = []
     /// The question's, from the reply to `POST /ask`. Not part of the answer itself.
     var requestID: String?
     
@@ -112,8 +120,9 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     
     /// General knowledge and advice have no message to point to, so say the user's chats aren't behind it.
     /// Not when something was looked for in them and not found (`found` is false): the text says that itself.
+    /// The help says with the server's mark that it has no answer, so nothing of it is shown.
     var note: WitlyAskOrigin? {
-        guard !isFromHelp else { return .fromHelp }
+        guard !isFromHelp else { return hasNothingToCheck ? nil : .fromHelp }
         guard sources.isEmpty, !isFromWeb, found, create == nil, !hasNothingToCheck else { return nil }
         return .notFromChats
     }
@@ -136,14 +145,48 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
         }
     }
     
-    /// The text without its source numbers, as it is copied.
+    /// The sections of the help with their titles. Empty for any other answer, and when the text doesn't fit the titles: then it is
+    /// shown as it is.
+    ///
+    /// The text of a single section comes without its title, and that of several with theirs, each between empty lines.
+    var helpSections: [WitlyAskHelpSection] {
+        guard isFromHelp, let first = helpTitles.first, !helpTitles.contains("") else { return [] }
+        guard helpTitles.count > 1 else { return [.init(title: first, text: text)] }
+        guard text.hasPrefix("\(first)\n\n") else { return [] }
+        
+        var sections: [WitlyAskHelpSection] = []
+        var title = first
+        var rest = text.dropFirst(first.count + 2)
+        for next in helpTitles.dropFirst() {
+            guard let range = rest.range(of: "\n\n\(next)\n\n") else { return [] }
+            sections.append(.init(title: title, text: String(rest[..<range.lowerBound])))
+            title = next
+            rest = rest[range.upperBound...]
+        }
+        return sections + [.init(title: title, text: String(rest))]
+    }
+    
+    /// The text without its source numbers and with the titles of the help, as it is copied and read out.
     var textWithoutNumbers: String {
-        text.replacing(#/ ?\[\d+\]/#, with: "")
+        let sections = helpSections
+        let words = sections.isEmpty ? text : sections.map { "\($0.title)\n\n\($0.text)" }.joined(separator: "\n\n")
+        return words.replacing(#/ ?\[\d+\]/#, with: "")
     }
 }
 
 nonisolated extension WitlyAskAnswer {
-    private nonisolated struct Help: Decodable { }
+    private nonisolated struct Help: Decodable {
+        let titles: [String]
+        
+        enum CodingKeys: String, CodingKey {
+            case titles
+        }
+        
+        /// Whatever it holds, the answer is from the help.
+        init(from decoder: Decoder) {
+            titles = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([String].self, forKey: .titles)) ?? []
+        }
+    }
     
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -157,8 +200,10 @@ nonisolated extension WitlyAskAnswer {
         searches = (try? container.decodeIfPresent(WitlyLossyArray<String>.self, forKey: .searches))?.elements ?? []
         wantsArea = (try? container.decodeIfPresent(Bool.self, forKey: .wantsArea)) ?? false
         hasNothingToCheck = (try? container.decodeIfPresent(Bool.self, forKey: .hasNothingToCheck)) ?? false
-        // An object with more about it, which isn't used.
-        isFromHelp = (try? container.decodeIfPresent(Help.self, forKey: .help)) != nil
+        // An object with more about it, of which only the titles are used.
+        let help = try? container.decodeIfPresent(Help.self, forKey: .help)
+        isFromHelp = help != nil
+        helpTitles = help?.titles ?? []
     }
 }
 

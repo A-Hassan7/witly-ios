@@ -16,14 +16,24 @@ final class WitlyCreationHandler {
         case cancel(WitlyMakeForm.Notice)
     }
     
+    /// What there is to say, and about which creation.
+    private struct Said {
+        let note: Note
+        let id: WitlyCreation.ID
+        /// Whether that was still being made.
+        let isInProgress: Bool
+        var isAboutSending = false
+    }
+    
     /// The chat picker is open for this one.
     var choosingID: WitlyCreation.ID?
     private(set) var isBusy = false
     /// The chat that the user picked for one, in place of its own.
     private var chosen: (chat: WitlyAssistant.Destination, id: WitlyCreation.ID)?
     private(set) var savedID: WitlyCreation.ID?
-    /// What there is to say, about which creation, and whether that was still being made.
-    private var said: (note: Note, id: WitlyCreation.ID, isInProgress: Bool)?
+    private var said: Said?
+    /// How often sending failed, as the same words can come again.
+    private(set) var failedSends = 0
     
     /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
     @ObservationIgnored var isShown = true
@@ -33,7 +43,7 @@ final class WitlyCreationHandler {
     init(assistant: WitlyAssistant, cancelNotice: WitlyMakeForm.Notice? = nil, about id: WitlyCreation.ID = "") {
         self.assistant = assistant
         if let cancelNotice {
-            said = (.cancel(cancelNotice), id, cancelNotice == .notCancelled)
+            said = .init(note: .cancel(cancelNotice), id: id, isInProgress: cancelNotice == .notCancelled)
         }
     }
     
@@ -51,7 +61,7 @@ final class WitlyCreationHandler {
         let store = assistant.creations
         guard !isBusy(with: creation) else { return }
         store.sendingIDs.insert(creation.id)
-        withMarkedCopy(of: creation) { [weak self, assistant] file in
+        withMarkedCopy(of: creation, isToSend: true) { [weak self, assistant] file in
             guard self?.isShown == true else { return }
             WitlySentFiles.whenInItsChat(file) { [weak store = assistant.creations, id = creation.id] in
                 guard let store, let creation = store.creation(id: id) else { return }
@@ -152,9 +162,15 @@ final class WitlyCreationHandler {
         return said.note
     }
     
+    /// Whether that note is about Send, and not about another button.
+    func isNoteAboutSending(_ creation: WitlyCreation) -> Bool {
+        note(about: creation) != nil && said?.isAboutSending == true
+    }
+    
     // MARK: - Private
     
-    private func withMarkedCopy(of creation: WitlyCreation, _ action: @escaping (URL) async -> Void, finally: @escaping () -> Void = { }) {
+    private func withMarkedCopy(of creation: WitlyCreation, isToSend: Bool = false, _ action: @escaping (URL) async -> Void,
+                                finally: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             defer { finally() }
             do {
@@ -162,7 +178,7 @@ final class WitlyCreationHandler {
                 try await action(WitlyCreationMedia.markedCopy(of: file, kind: creation.kind, label: UntranslatedL10n.screenWitlyCreateMadeWithAi))
             } catch {
                 WitlyLog.warning("create: couldn't prepare the file: \(type(of: error))")
-                self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
+                self?.say(.error(L10n.commonSomethingWentWrong), about: creation, isAboutSending: isToSend)
             }
         }
     }
@@ -175,8 +191,11 @@ final class WitlyCreationHandler {
         }
     }
     
-    private func say(_ note: Note, about creation: WitlyCreation) {
-        said = (note, creation.id, creation.isInProgress)
+    private func say(_ note: Note, about creation: WitlyCreation, isAboutSending: Bool = false) {
+        said = .init(note: note, id: creation.id, isInProgress: creation.isInProgress, isAboutSending: isAboutSending)
+        if isAboutSending {
+            failedSends += 1
+        }
         let text = switch note {
         case .error(let message): message
         case .cancel(let notice):
@@ -303,7 +322,7 @@ struct WitlyCreationPriceView: View {
                 WitlySteadyButton { showsSum.toggle() } label: {
                     VStack(spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(UntranslatedL10n.screenWitlyCreationsUsed(credits.formatted()))
+                            WitlyNumberText(text: UntranslatedL10n.screenWitlyCreationsUsed(credits.formatted()))
                                 .font(WitlyTokens.Fonts.bodyStrong)
                                 .foregroundStyle(WitlyTokens.ink)
                             Image(systemName: "info.circle")
@@ -312,7 +331,7 @@ struct WitlyCreationPriceView: View {
                                 .accessibilityHidden(true)
                         }
                         if let left = assistant.credits.remaining {
-                            Text(UntranslatedL10n.screenWitlyCreationsLeft(left.formatted()))
+                            WitlyNumberText(text: UntranslatedL10n.screenWitlyCreationsLeft(left.formatted()))
                                 .font(WitlyTokens.Fonts.preview)
                                 .foregroundStyle(WitlyTokens.muted)
                         }
@@ -323,7 +342,7 @@ struct WitlyCreationPriceView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("witly-creation-price")
                 if showsSum {
-                    Text(sum(credits).witlyParts(at: dynamicTypeSize))
+                    WitlyNumberText(text: sum(credits).witlyParts(at: dynamicTypeSize))
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }
