@@ -27,11 +27,14 @@ extension View {
 }
 
 /// A button that a finger presses only if it stays where it is, wherever `witlySteadyButtons()` is around it. Anywhere else it is
-/// a usual button. The look comes from its `buttonStyle`, as for any other.
+/// a usual button. The look comes from its `buttonStyle`, as for any other. One that deletes something or turns it off has the role
+/// `.destructive`: under a fade it takes no tap before its title can be read (`WitlyButtonTitle`).
 struct WitlySteadyButton<Label: View>: View {
     @Environment(\.witlyFinger) private var finger
     @Environment(\.witlyTapRest) private var rest
     @Environment(\.isEnabled) private var isEnabled
+    
+    @State private var title = WitlyButtonTitle()
     
     private let role: ButtonRole?
     private let action: () -> Void
@@ -43,9 +46,19 @@ struct WitlySteadyButton<Label: View>: View {
         self.label = label()
     }
     
+    private var redTitle: WitlyButtonTitle? {
+        role == .destructive ? title : nil
+    }
+    
+    private var placedLabel: some View {
+        label
+            .background { WitlyButtonTitlePlace() }
+            .environment(\.witlyButtonTitle, redTitle)
+    }
+    
     var body: some View {
         if let finger {
-            Button(role: role, action: finger.pressing(after: rest, action)) { label }
+            Button(role: role, action: finger.pressing(after: rest, title: redTitle, action)) { placedLabel }
                 // VoiceOver and others need no finger, so what the last one did doesn't matter to them. A rest does.
                 .accessibilityAction(.default) {
                     if isEnabled, rest?.takesPress() != false {

@@ -155,7 +155,7 @@ struct WitlyRow: View {
     }
     
     var body: some View {
-        WitlySteadyButton(action: action) {
+        WitlySteadyButton(role: isDanger ? .destructive : nil, action: action) {
             WitlyBoardRowLayout {
                 WitlyBoardRowText(title: title, note: subtitle, value: value, isDanger: isDanger, isMuted: !isEnabled)
             } icon: {

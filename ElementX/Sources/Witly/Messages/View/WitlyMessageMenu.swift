@@ -66,6 +66,8 @@ struct WitlyMessageMenu: View {
             // `WitlyMessageMenuUITests` shows whether both are still needed.
             .simultaneousGesture(TapGesture())
             .background { WitlyFingerMoveWatch(finger: finger) }
+            // The rows ask it by themselves, as in other sheets.
+            .environment(\.witlyFinger, finger)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         // An iPad's sheet is lower than the menu with large text, and can end right between two buttons.
@@ -106,8 +108,7 @@ struct WitlyMessageMenu: View {
                 WitlyBoardGroup(foot: Self.rule(for: item, on: platform, isEditOver: plan.isEditOver)) {
                     if let retry {
                         let press = { tryAgain(retry) }
-                        WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false, action: finger.pressing(press))
-                            .accessibilityAction(.default, press)
+                        WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false, action: press)
                     }
                     ForEach(plan.rows) { action in
                         row(action, left: left)
@@ -198,8 +199,7 @@ struct WitlyMessageMenu: View {
         if case .sendingFailed(.verifiedUser(let failure)) = item.properties.deliveryStatus {
             let press = { choose(.itemSendInfoTapped(itemID: item.id)) }
             WitlyBoardGroup {
-                WitlyBoardRow(icon: .compound(\.errorSolid), title: title(of: failure), isDanger: true, action: finger.pressing(press))
-                    .accessibilityAction(.default, press)
+                WitlyBoardRow(icon: .compound(\.errorSolid), title: title(of: failure), isDanger: true, action: press)
             }
         } else if let authenticity = item.witlyVisibleEncryptionAuthenticity(ownUserID: context.viewState.ownUserID,
                                                                              isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: context.viewState.members.keys)) {
@@ -272,9 +272,7 @@ struct WitlyMessageMenu: View {
         let entry = WitlyMessageMenuEntry(action, item: item)
         let note = entry.note ?? left.flatMap { Self.editNote($0, for: action) }?.witlyParts(at: dynamicTypeSize)
         let press = { choose(action) }
-        return WitlyBoardRow(icon: .compound(entry.icon), title: entry.title, note: note, isDanger: entry.isDanger, leads: false,
-                             action: finger.pressing(press))
-            .accessibilityAction(.default, press)
+        return WitlyBoardRow(icon: .compound(entry.icon), title: entry.title, note: note, isDanger: entry.isDanger, leads: false, action: press)
             .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
