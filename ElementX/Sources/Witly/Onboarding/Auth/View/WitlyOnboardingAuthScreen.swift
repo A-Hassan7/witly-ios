@@ -80,47 +80,59 @@ struct WitlyOnboardingAuthScreen: View {
         WitlyWayIn.isOnTightScreen || focus != nil
     }
     
-    /// The fields stand under the title and the buttons at the lower edge, or right above the keyboard. All of it scrolls if it overflows.
+    /// The fields stand under the title and the buttons at the lower edge, or right above the keyboard. All of it scrolls if it overflows,
+    /// and then by itself to the field in use and the buttons, as in a `FullscreenDialog`.
     private var formDialog: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    WitlyWayInHeader(mark: .mascot(.rest), title: formTitle, message: formMessage, messageIdentifier: formMessageIdentifier,
-                                     hasSmallMark: isTight)
-                        .allowsHitTesting(false)
-                    VStack(spacing: 16) {
-                        errorLabel
-                        formFields
-                        loadingIndicator
-                    }
-                    .padding(.top, isTight ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent)
-                    Spacer(minLength: 16)
-                    VStack(spacing: 8) {
-                        formButtons
-                    }
+        ScrollViewReader { scrollView in
+            GeometryReader { geometry in
+                ScrollView {
+                    form
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                        // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also
+                        // take the keyboard from the field that was just tapped. The texts let taps through to it.
+                        .background { putsKeyboardAway }
+                        // On iOS 18 a tap beside a field, level with it, doesn't get to what is behind the form. Nothing else is at the edges.
+                        .overlay {
+                            HStack(spacing: 0) {
+                                putsKeyboardAway.frame(width: WitlyWayIn.edge)
+                                Spacer(minLength: 0)
+                                putsKeyboardAway.frame(width: WitlyWayIn.edge)
+                            }
+                        }
+                        // Behind the taps.
+                        .witlyShowsDialogField(in: geometry.size.height, scrollView: scrollView)
                 }
-                .readableFrame()
-                .padding(.horizontal, WitlyWayIn.edge)
-                .padding(.top, isTight ? 0 : 24)
-                .padding(.bottom, 16)
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-                // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also
-                // take the keyboard from the field that was just tapped. The texts let taps through to it.
-                .background { putsKeyboardAway }
-                // On iOS 18 a tap beside a field, level with it, doesn't get to what is behind the form. Nothing else is at the edges.
-                .overlay {
-                    HStack(spacing: 0) {
-                        putsKeyboardAway.frame(width: WitlyWayIn.edge)
-                        Spacer(minLength: 0)
-                        putsKeyboardAway.frame(width: WitlyWayIn.edge)
-                    }
-                }
+                // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
+                .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
+                .scrollDismissesKeyboard(.immediately)
+                .witlyFollowsDialogField()
             }
-            // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
-            .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
-            .scrollDismissesKeyboard(.immediately)
         }
         .witlyWayInLook()
+    }
+    
+    private var form: some View {
+        VStack(spacing: 0) {
+            WitlyWayInHeader(mark: .mascot(.rest), title: formTitle, message: formMessage, messageIdentifier: formMessageIdentifier,
+                             hasSmallMark: isTight)
+                .allowsHitTesting(false)
+            VStack(spacing: 16) {
+                errorLabel
+                formFields
+                loadingIndicator
+            }
+            .padding(.top, isTight ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent)
+            Spacer(minLength: 16)
+            VStack(spacing: 8) {
+                formButtons
+            }
+            .padding(.bottom, 16)
+            // With the space below them, which is then between them and the keyboard.
+            .witlyScrollingDialogButtons()
+        }
+        .readableFrame()
+        .padding(.horizontal, WitlyWayIn.edge)
+        .padding(.top, isTight ? 0 : 24)
     }
     
     private var putsKeyboardAway: some View {
@@ -288,12 +300,14 @@ struct WitlyOnboardingAuthScreen: View {
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .witlyDialogField()
         }
         
         WitlyWayInField(title: UntranslatedL10n.screenWitlySignUpPasswordTitle) {
             SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
                 .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
                 .focused($focus, equals: .password)
+                .witlyDialogField()
         }
     }
     
@@ -324,6 +338,7 @@ struct WitlyOnboardingAuthScreen: View {
                 .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPhoneField"))
                 .focused($focus, equals: .phone)
                 .keyboardType(.phonePad)
+                .witlyDialogField()
         }
     }
     
@@ -335,6 +350,7 @@ struct WitlyOnboardingAuthScreen: View {
             .focused($focus, equals: .code)
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)
+            .witlyDialogField()
     }
     
     @ViewBuilder
