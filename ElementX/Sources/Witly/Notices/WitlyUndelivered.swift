@@ -143,6 +143,7 @@ nonisolated struct WitlyUndeliveredNotices {
                   Self.mayBeRefusal(message.msgType, from: event.sender.id, ownUserID: ownUserID),
                   let failedEventID = content.inReplyTo?.eventId(),
                   let notice = WitlyNotice(message.msgType, from: event.sender.id, ownUserID: ownUserID, roomPlatform: .unknown, item: event.item),
+                  notice.kind == .notDelivered || notice.kind == .notBridged,
                   // Nobody else can say this about the user's messages.
                   notice.isFromBot, let app = notice.platform.displayName else { continue }
             

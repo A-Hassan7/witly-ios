@@ -219,6 +219,16 @@ struct WitlyUndeliveredTests {
         #expect(notices.placed.isEmpty)
     }
     
+    @Test("What else the bot answers to a message doesn't mark it", arguments: [
+        "Set the disappearing message timer to 7 days", "An error occurred while processing an incoming message", "Logged in as Sam"
+    ])
+    func otherAnswerOfBot(text: String) {
+        let events = [WitlyMadeUp.text("booked", id: "$mine", from: me), WitlyMadeUp.sentence(text, id: "$notice", from: bot, about: "$mine")]
+        let notices = WitlyUndeliveredNotices(in: events, ownUserID: me.id)
+        #expect(notices.marks.isEmpty)
+        #expect(notices.placed.isEmpty)
+    }
+    
     @Test("Nobody but the bridge's bot can say that a message wasn't bridged")
     func notBridgedStranger() {
         let words = "⚠️ Your message was not bridged: not logged in"
