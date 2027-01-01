@@ -155,6 +155,10 @@ final class WitlyLogOutUITests: XCTestCase {
         XCTAssertEqual(result, .completed, "Offline is at \(sign.frame), the X at \(close.frame)")
         XCTAssertEqual(sign.frame.midX, app.frame.midX, accuracy: 2)
         XCTAssertFalse(sign.frame.intersects(close.frame))
+        for title in ["Do you have your recovery code?", "Your backup isn’t finished"] {
+            let title = app.staticTexts[title].firstMatch
+            XCTAssertFalse(title.exists && title.frame.insetBy(dx: 0, dy: 1).intersects(sign.frame), "It lies on the title of the page")
+        }
         XCTAssertLessThanOrEqual(sign.frame.height, 50.5, "As high as its words need it in the bar")
         return sign
     }

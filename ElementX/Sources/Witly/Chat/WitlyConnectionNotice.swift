@@ -16,7 +16,7 @@ enum WitlyConnectionNotice {
     /// How far below the safe area it ends on a page with a usual bar. It is about 40 high.
     static let usualEnd = Spot.usualBarHeight + Spot.gap + 40
     /// Where it stands now in a place of ours. It only informs, so a tap there is for the page below it (`PassthroughWindow`).
-    fileprivate(set) static var standing: CGRect?
+    static var standing: CGRect?
     
     /// The window with the app's pages. The message is in another one, over it.
     static var appWindow: UIWindow? {
@@ -55,6 +55,9 @@ enum WitlyConnectionNotice {
         let down: CGFloat
         let sideways: CGFloat
         let isOverChat: Bool
+        /// In a bar that is too low for it as it is, such as on an iPhone on its side before iOS 26 (32 high). It has less room around its
+        /// words there. Below the bar it would lie on the title of the page.
+        var isLow = false
         
         /// Nil if nothing lies over an open chat, and no page that opened from below is where Element has it.
         init?(in chats: WitlyInboxesOnScreen = WitlyNoSignal.chats, sign: Sign = .init(), appWindow: UIWindow? = WitlyConnectionNotice.appWindow) {
@@ -67,10 +70,11 @@ enum WitlyConnectionNotice {
             self = spot
         }
         
-        private init(down: CGFloat, sideways: CGFloat, isOverChat: Bool) {
+        private init(down: CGFloat, sideways: CGFloat, isOverChat: Bool, isLow: Bool = false) {
             self.down = down
             self.sideways = sideways
             self.isOverChat = isOverChat
+            self.isLow = isLow
         }
         
         private static func below(_ cover: UIView) -> Self? {
@@ -91,23 +95,27 @@ enum WitlyConnectionNotice {
             let bars = Self.bars(in: view).map { (view: $0, frame: $0.convert($0.bounds, to: window)) }
                 .filter { $0.frame.maxY > page.minY && $0.frame.minY < page.minY + 100 }
             let lowest = bars.max { $0.frame.maxY < $1.frame.maxY }
-            let top = (lowest?.view as? UINavigationBar).flatMap { Self.lineTop(of: sign, in: $0, page: page, window: window) }
-                ?? (lowest?.frame.maxY ?? page.minY + Self.usualBarHeight) + Self.gap
-            return .init(down: top - usualTop, sideways: page.midX - window.bounds.midX, isOverChat: false)
+            let sideways = page.midX - window.bounds.midX
+            if let bar = lowest?.view as? UINavigationBar, let line = Self.line(for: sign, in: bar, page: page, window: window) {
+                // The line is half the room away from the page's edge. Goes by that alone: the message only gets lower after this.
+                let isLow = (line - page.minY) * 2 < 55
+                let height = isLow ? min(sign.size.height, 30) : sign.size.height
+                return .init(down: line - height / 2 - usualTop, sideways: sideways, isOverChat: false, isLow: isLow)
+            }
+            let top = (lowest?.frame.maxY ?? page.minY + Self.usualBarHeight) + Self.gap
+            return .init(down: top - usualTop, sideways: sideways, isOverChat: false)
         }
         
-        /// In line with the buttons. Nil if the bar has a title, or the message would touch a button or the page's edge.
-        private static func lineTop(of sign: Sign, in bar: UINavigationBar, page: CGRect, window: UIWindow) -> CGFloat? {
+        /// The middle of the buttons. Nil if the bar has a title, or the message would touch a button.
+        private static func line(for sign: Sign, in bar: UINavigationBar, page: CGRect, window: UIWindow) -> CGFloat? {
             guard bar.topItem?.titleView == nil, bar.topItem?.title?.isEmpty ?? true else { return nil }
             let frame = bar.convert(bar.bounds, to: window)
             let parts = Self.parts(in: bar).map { $0.convert($0.bounds, to: window) }
                 // What is as wide as the bar is only its background.
                 .filter { $0.width >= 10 && $0.height >= 10 && $0.width <= frame.width / 2 }
             let line = parts.min { $0.minX < $1.minX }?.midY ?? frame.midY
-            let place = CGRect(x: page.midX - sign.size.width / 2, y: line - sign.size.height / 2, width: sign.size.width, height: sign.size.height)
-            guard place.minY >= page.minY + 4, place.maxY <= frame.maxY + gap,
-                  !parts.contains(where: { $0.intersects(place.insetBy(dx: -gap, dy: 0)) }) else { return nil }
-            return place.minY
+            let room = CGRect(x: page.midX - sign.size.width / 2 - gap, y: frame.minY, width: sign.size.width + 2 * gap, height: frame.height)
+            return parts.contains { $0.intersects(room) } ? nil : line
         }
         
         /// The buttons of a bar, and whatever else can be seen in it.
@@ -130,10 +138,24 @@ enum WitlyConnectionNotice {
 }
 
 extension View {
+    /// Taps are for the page only while the message shows. It fades for a moment after that, and another one can be there already.
+    func witlyForgetsConnectionNotice(unless indicator: UserIndicator?) -> some View {
+        onChange(of: indicator.map { WitlyConnectionNotice.ids.contains($0.id) } ?? false, initial: true) { _, isShown in
+            if !isShown {
+                WitlyConnectionNotice.standing = nil
+            }
+        }
+    }
+    
     /// Says that this is the top bar of its page, for one that has its own in place of the system's.
     func witlyIsTopBar() -> some View {
         background { WitlyTopBarMark() }
     }
+}
+
+extension EnvironmentValues {
+    /// Whether Element's short message has 4 above and below its words instead of 10.
+    @Entry var witlyIsLowNotice = false
 }
 
 struct WitlyTopBarMark: UIViewRepresentable {
@@ -177,6 +199,11 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
         WitlyConnectionNotice.ids.contains(indicator.id)
     }
     
+    private func largestText(in place: WitlyConnectionNotice.Spot?) -> DynamicTypeSize {
+        guard let place, !place.isOverChat else { return .accessibility5 }
+        return place.isLow ? .xLarge : .xxxLarge
+    }
+    
     private var sign: WitlyConnectionNotice.Sign {
         var sign = WitlyConnectionNotice.Sign(usualTop: usualTop, usualHeight: line + 20)
         sign.size = frame?.size ?? sign.size
@@ -191,7 +218,8 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
         let place = isAboutConnection ? spot : nil
         toast(WitlyConnectionNotice.worded(indicator, isOverChat: place?.isOverChat == true))
             // In line with the X it has as much room as the bar, whose own words don't grow on either.
-            .dynamicTypeSize(...(place?.isOverChat == false ? DynamicTypeSize.xxxLarge : .accessibility5))
+            .dynamicTypeSize(...largestText(in: place))
+            .environment(\.witlyIsLowNotice, place?.isLow == true)
             .overlay {
                 if ProcessInfo.isRunningUITests, isAboutConnection {
                     // VoiceOver hears of the connection in another way, so a test couldn't find the message.
@@ -214,7 +242,6 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
                 }
             }
             .onChange(of: place == nil ? nil : frame) { WitlyConnectionNotice.standing = $1 }
-            .onDisappear { WitlyConnectionNotice.standing = nil }
             // Nothing tells when another page or sheet opens, or a sheet is pulled up.
             .task(id: isAboutConnection) {
                 while isAboutConnection, !Task.isCancelled {

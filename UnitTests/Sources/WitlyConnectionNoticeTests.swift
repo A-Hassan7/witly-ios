@@ -165,6 +165,7 @@ struct WitlyConnectionNoticeTests {
         #expect(sign.frame.minY >= edge.minY + 4, "It lies over the upper edge of the page")
         #expect(abs(sign.frame.midX - edge.midX) < 1)
         #expect(!sign.frame.intersects(close))
+        #expect(WitlyConnectionNotice.Spot(in: .init(), appWindow: app)?.isLow == false)
         
         // A tap on it is for the page.
         try await waitUntil { WitlyConnectionNotice.standing.map { abs($0.midY - close.midY) < 1 } ?? false }
@@ -172,6 +173,41 @@ struct WitlyConnectionNoticeTests {
         // Back where Element has it once the page is closed.
         app.rootViewController?.dismiss(animated: false)
         try await waitUntil { abs(sign.frame.minY - sign.usualTop) < 1 && WitlyConnectionNotice.standing == nil }
+    }
+    
+    @Test("In a low bar, as on an iPhone on its side before iOS 26, it is lower and stays above the title of the page", arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func lowBar(textSize: UIContentSizeCategory) async throws {
+        let app = try appWindow()
+        let page = UIViewController()
+        page.modalPresentationStyle = .pageSheet
+        let bar = UINavigationBar(frame: CGRect(x: 0, y: 0, width: app.bounds.width, height: 32))
+        bar.addSubview(UIButton(frame: CGRect(x: 16, y: 0, width: 50, height: 32)))
+        page.view.addSubview(bar)
+        app.rootViewController?.present(page, animated: false)
+        try await waitUntil { page.view.window != nil }
+        
+        let sign = try SignWindow(offline, over: app, textSize: textSize)
+        let place = frame(of: bar, in: app)
+        try await waitUntil { sign.frame.height > 20 && abs(sign.frame.midY - place.midY) < 1 && sign.frame.height < 32 }
+        #expect(sign.frame.minY > frame(of: page.view, in: app).minY)
+        // The title starts 8 below the bar (`WitlyLogOutQuestionOnItsSide`).
+        #expect(sign.frame.maxY < place.maxY + 1)
+    }
+    
+    @Test("Once another message is the active one, taps in the old place are no longer let through")
+    func forgotten() async throws {
+        let controller = UserIndicatorController()
+        let app = try appWindow()
+        let over = try UIWindow(windowScene: #require(app.windowScene))
+        over.windowLevel = .statusBar
+        controller.window = over
+        over.isHidden = false
+        controller.submitIndicator(offline, delay: nil)
+        // It is on the screen by then, and has said where it is.
+        try await Task.sleep(for: .milliseconds(300))
+        WitlyConnectionNotice.standing = CGRect(x: 0, y: 0, width: 80, height: 40)
+        controller.submitIndicator(.init(id: "other", title: "Copied", persistent: true), delay: nil)
+        try await waitUntil { WitlyConnectionNotice.standing == nil }
     }
     
     @Test("Where the page has a title, or something else in the middle of its bar, it stands below the bar", arguments: [true, false])
