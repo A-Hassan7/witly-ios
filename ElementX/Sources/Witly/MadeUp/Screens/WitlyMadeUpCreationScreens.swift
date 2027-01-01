@@ -665,13 +665,24 @@ final class WitlyMadeUpNoCreationsScreen: WitlyMadeUpCreationsScreen {
     }
 }
 
-final class WitlyMadeUpCreationPageScreen: WitlyMadeUpCreationsScreen {
+class WitlyMadeUpCreationPageScreen: WitlyMadeUpCreationsScreen {
     override class var name: String {
         "creation-page"
     }
     
     override var openedID: WitlyCreation.ID? {
         WitlyMadeUp.readyMeme.id
+    }
+}
+
+/// The same without its picture, so that Send and Save fail.
+final class WitlyMadeUpCreationPageNotSentScreen: WitlyMadeUpCreationPageScreen {
+    override class var name: String {
+        "creation-page-not-sent"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
     }
 }
 
@@ -711,7 +722,7 @@ private struct WitlyMadeUpCreationPageSheetView: View {
 }
 
 /// Opened in a chat with a name that doesn't fit the button.
-final class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
+class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
     override class var name: String {
         "creation-page-long-name"
     }
@@ -733,6 +744,17 @@ final class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
         .task { await assistant.refresh() }
         // The button with the name is in the middle, and with very large text right under the picture.
         .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : WitlyRedesign.isOn("WITLY_MIDDLE") ? .center : nil))
+    }
+}
+
+/// The same without its picture, so that Send and Save fail.
+final class WitlyMadeUpCreationLongNameNotSentScreen: WitlyMadeUpCreationLongNamePageScreen {
+    override class var name: String {
+        "creation-page-long-name-not-sent"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-creation-week-2": .init("{}", status: 500)]) { $1 }
     }
 }
 

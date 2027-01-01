@@ -417,6 +417,59 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
+    /// With very large text what went wrong with Send is right under it, and the page scrolls only as far as that needs.
+    func testAFailedSendIsSaidUnderSendWithVeryLargeText() {
+        for (screen, size) in [("creation-page-not-sent", "UICTContentSizeCategoryAccessibilityM"),
+                               ("creation-page-not-sent", "UICTContentSizeCategoryAccessibilityXXXL"),
+                               // Send is so high here that it has to scroll.
+                               ("creation-page-long-name-not-sent", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            let name = "\(screen) \(size)"
+            let app = open(screen, switches: ["WITLY_MAKE"], textSize: size)
+            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts["Something went wrong"].firstMatch)
+            XCTAssertTrue(send.waitForExistence(timeout: 20), name)
+            Thread.sleep(forTimeInterval: 1)
+            let before = send.frame
+            send.tap()
+            XCTAssertTrue(note.waitForExistence(timeout: 10), name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Not-Sent-\(name)")
+            
+            XCTAssertEqual(note.frame.minY - send.frame.maxY, 12, accuracy: 1, name)
+            XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY + 0.5, name)
+            XCTAssertTrue(send.isHittable, name)
+            XCTAssertEqual(app.staticTexts.matching(identifier: "Something went wrong").count, 1, name)
+            let scrolled = before.minY - send.frame.minY
+            XCTAssertGreaterThanOrEqual(scrolled, -1, name)
+            if scrolled > 1 {
+                // Only the home indicator can be below it.
+                XCTAssertGreaterThan(note.frame.maxY, app.frame.maxY - 60, "Further than it needs: \(name)")
+            }
+            let good = app.buttons["Good"].firstMatch
+            XCTAssertTrue(good.waitForExistence(timeout: 5), name)
+            XCTAssertGreaterThan(good.frame.minY, note.frame.maxY, name)
+        }
+    }
+    
+    /// What went wrong with Save stays near Save, also with very large text. At the usual size so does what went wrong with Send.
+    func testOtherwiseWhatWentWrongIsBelowTheButtons() {
+        for (size, button) in [("UICTContentSizeCategoryAccessibilityM", "Save"), ("UICTContentSizeCategoryL", "Save"), ("UICTContentSizeCategoryL", "Send")] {
+            let name = "\(button) \(size)"
+            let app = open("creation-page-not-sent", switches: ["WITLY_MAKE"], textSize: size)
+            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts["Something went wrong"].firstMatch)
+            XCTAssertTrue(send.waitForExistence(timeout: 20), name)
+            Thread.sleep(forTimeInterval: 1)
+            let before = send.frame
+            (button == "Send" ? send : app.buttons["Save"].firstMatch).tap()
+            XCTAssertTrue(note.waitForExistence(timeout: 10), name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Went-Wrong-\(name)")
+            XCTAssertEqual(note.frame.minY - app.buttons["Change"].firstMatch.frame.maxY, 12, accuracy: 1, name)
+            if button == "Send" {
+                XCTAssertEqual(send.frame.minY, before.minY, accuracy: 1, "It doesn't scroll.")
+            }
+        }
+    }
+    
     // MARK: - The pill
     
     /// Up from the button that was tapped, over the sheet that closes, and never in two places. Slowly, for the pictures.
