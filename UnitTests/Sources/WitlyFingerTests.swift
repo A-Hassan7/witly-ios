@@ -1021,10 +1021,6 @@ extension WitlyFingerTests {
         #expect(rows[bar + 50] > 0.95)
     }
     
-    private static func scrollView(in view: UIView) -> UIScrollView? {
-        (view as? UIScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
-    }
-    
     /// Of each row of points, in its middle: 1 for black and 0 for white.
     private static func darkness(of window: UIWindow) throws -> [CGFloat] {
         let format = UIGraphicsImageRendererFormat()
