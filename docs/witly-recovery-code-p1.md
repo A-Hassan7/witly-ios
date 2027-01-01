@@ -76,7 +76,7 @@ The homeserver only shows the newest version of the backup. An older one by anot
 | An identity that this phone made and that hasn't signed it | The next section |
 | Any other identity, or no clear answer | Nothing, and the reset stays closed |
 
-**The reset always asks, unlike in Element.** Its page has Cancel, and "Continue" asks "Are you sure you want to reset your digital identity?" before anything happens. Element 26.12 leaves out both when the reset is the only way on, which is the only case where Witly offers it. "Sign out" on that page asks "Log out of Witly?" first, and on "Confirm your digital identity" it warns about the messages if they would be lost (`Witly/AGENTS.md` §12). Element signs out at once. Decided by the owner on 30 December 2026 (`PATCHES.md` #68 and #76).
+**The reset always asks, unlike in Element.** Its page has Cancel, and "Continue" asks "Are you sure you want to reset your digital identity?" before anything happens. Element 26.12 leaves out both when the reset is the only way on, which is the only case where Witly offers it. "Log out" on that page and on "Confirm your digital identity" ("Sign out" in Element) warns about the messages if they would be lost, and otherwise asks "Log out of Witly?" (`Witly/AGENTS.md` §12). Element signs out at once. Decided by the owner on 30 December 2026 (`PATCHES.md` #68 and #76).
 
 Element's page of the reset says that nothing is lost if the account has no encrypted chats. Here it never says so (`WitlyIdentityReset.mode`), as there is always a backup or recovery that would go.
 
@@ -89,8 +89,8 @@ A few cases stay open:
 - **Another phone's backup shows up and this phone's own is deleted by then.** Confirming this phone with the other one doesn't give it a backup here either. The way out is the same as in the next point, a recovery key made on the other phone, or "Can't confirm?" where the page offers it. Until then this phone has no backup. The SDK counts its keys as not backed up, so a log-out warns.
 - **The app was closed or offline in the very moment of the deletion, and a second phone signs in before the next start.** The account had no identity, so the second phone makes one, and its own backup. This phone goes on believing in the deleted backup then, and opens on "Confirm your digital identity".
   - **Confirming this phone with the second one doesn't end that.** The SDK only asks the other device for the backup's key if it has none stored, and it still has the one of the deleted backup. So the new backup stays without this phone's keys, the second phone can't read the older messages, and "Allow key storage" ends with an error. Nothing is lost on this phone.
-  - **A recovery key made on the second phone ends it.** There the user taps "Create recovery key" in the inbox, saves the key that is shown, and confirms "Have you saved your recovery key?"; before that no key is made. This phone, once confirmed, then shows "Your key storage is out of sync" in the inbox, and the user enters that key under "Enter your recovery key". The SDK switches to the new backup and uploads this phone's keys, and the second phone can read the older messages after its next start. The order matters: before the second phone has made a key, this phone only offers "Allow key storage" with its error, and nothing tells the user to go to the other phone. A key made on this phone doesn't help, as by the code it would hold the key of the deleted backup.
-  - **A log-out would lose those messages, so it warns.** The SDK notices that the backup is gone only when it has a key to upload, and forgets that at every start. So `WitlyLogoutCheck` doesn't rely on it: as long as `WitlyBackupLetGo` still says that the deletion was begun, the backup doesn't count as working. Opening recovery on this phone, as above, ends the warning, as the SDK then has checked the key against the server's backup. So does "Sign out" on "Confirm your digital identity". On the page of the reset it only asks "Log out of Witly?".
+  - **A recovery key made on the second phone ends it.** There the user taps "Create recovery key" in the inbox, and saves the key that is shown, which counts from then on; before that tap no key is made. This phone, once confirmed, then shows "Your key storage is out of sync" in the inbox, and the user enters that key under "Enter your recovery key". The SDK switches to the new backup and uploads this phone's keys, and the second phone can read the older messages after its next start. The order matters: before the second phone has made a key, this phone only offers "Allow key storage" with its error, and nothing tells the user to go to the other phone. A key made on this phone doesn't help, as by the code it would hold the key of the deleted backup.
+  - **A log-out would lose those messages, so it warns.** The SDK notices that the backup is gone only when it has a key to upload, and forgets that at every start. So `WitlyLogoutCheck` doesn't rely on it. It asks the server whether there is a backup, and a log-out warns when there is none and when nobody can tell. That the server has one isn't enough either, as it can be another one: as long as `WitlyBackupLetGo` still says that the deletion was begun, the backup doesn't count as working. Opening recovery on this phone, as above, ends the warning, as the SDK then has checked the key against the server's backup. "Log out" on "Confirm your digital identity" and on the page of the reset makes the same check.
   - The app doesn't correct it by itself: the call would also empty the recovery that the second phone may have set up.
 
 ### An identity that hasn't signed this phone
@@ -119,7 +119,7 @@ Two states stay as they are (`canNeverFinish()`). After a "Try again" that ended
 - **The message backup isn't this phone's, or nobody can open it.** A second phone made it, or this phone made it and was closed before it had the key. An empty one of the second kind is only deleted on a confirmed device.
 - **The phone holds a saved code already.** That is only so if an account with the same name was there before, such as a homeserver that was made again. A saved code is never replaced by the set-up, so nothing is signed. The set-up stays unfinished, and goes on if the code is gone.
 
-**"Sign out" would lose the only keys of the identity.** So on this page it shows the usual warning, "You're about to lose access to your encrypted chats".
+**"Log out" would lose the only keys of the identity.** So on this page it shows the usual warning, "You're about to lose access to your encrypted chats".
 
 **A phone that was already signed out can't be helped this way.** After that the private keys are gone, and for the app the account looks like that of somebody who lost everything. It still needs the real reset with the one-time pass from Witly's server, which the app doesn't have yet.
 
@@ -149,7 +149,9 @@ What stays: until its first upload was refused, the SDK itself goes on believing
 
 ## A key that the user changes or types
 
-`SecureBackupController` hands a recovery key to `WitlyRecoveryCodeKeeper` once the SDK has accepted it: after "Change recovery key" made a new one, and after a typed key opened the recovery (in Settings, from the banner in the inbox, or on "Confirm your digital identity"). It takes the place of the saved code of this account, so the next sign-in uses it by itself, and iCloud Keychain carries it to the user's other devices, where the old one is outdated too. A key that was refused changes nothing. This is the only way a saved code is ever replaced. It also clears the storage-pending warning, as a working code is saved now.
+`SecureBackupController` hands a recovery key to `WitlyRecoveryCodeKeeper` once the SDK has accepted it: after "Change recovery key" made a new one, and after a typed key opened the recovery (in Settings, from the banner in the inbox, or on "Confirm your digital identity"). It takes the place of the saved code of this account, so the next sign-in uses it by itself, and iCloud Keychain carries it to the user's other devices, where the old one is outdated too. A key that was refused changes nothing. If the answer about a new key got lost, the app compares it with the homeserver's later and hands it over then (`Witly/AGENTS.md` §12). This is the only way a saved code is ever replaced. It also clears the storage-pending warning, as a working code is saved now.
+
+Copying a new code puts it on the clipboard of this device only, for two minutes.
 
 ## The next sign-in
 
@@ -185,7 +187,33 @@ When the page opens, `WitlyRecoveryCodeCheck` compares the saved codes with the 
 
 The check only reads. The SDK's `recover` would also sign the device again and restart the key backup, each time the page opens.
 
+"Copy" below the code puts it on the clipboard of this device only, for two minutes (`WitlyRecoveryCodeClipboard`).
+
+## A code that the user hasn't kept yet
+
+Witly makes the code by itself, so the user hears of it once, from `WitlyCodeReminder`. Nothing is said during the sign-up, and there is no notification.
+
+| | When | Until |
+|---|---|---|
+| The card "Keep your recovery code safe" in Chats | An app is connected and its chats are there, this phone can show the code, and the app is opened on another day than the one on which this phone first saw this code. It waits while another notice stands there | "Show my code" or × is tapped, for good |
+| The row "Save recovery code" in You, or the badge in today's settings | The same moment | The code is kept |
+| "Keep your code safe" on the page Recovery code, and "Not saved yet" in Privacy and lock. The tile in You says nothing about the code | At once | The code is kept |
+
+**A new code that nobody has seen** is different: the answer to it got lost, and later it turned out to count. Then the card and the row come at once, not on another day, and if there was a working code before, everything says that the old one no longer works ("You have a new recovery code", "Save your new recovery code", "Save your new code"). If the page of the new code is still open, it says so itself and there is no card.
+
+**Kept** is a code for which "I've saved it" was tapped, or one that the user made or entered by hand. Looking at it isn't enough, nor is "Copy", as the copy is gone after two minutes. None of this shows while the backup is switched off, or while the app can't tell.
+
+**Where that is remembered: for the account**, in its account data on the user's own homeserver, as `com.witly.recovery_code`:
+
+```json
+{"kept_key": "<ID of a key>", "card_key": "<ID of a key>"}
+```
+
+Each is the ID of the key that was the default one at the time (`m.secret_storage.default_key`). The homeserver has given out that ID itself, and nothing can be learned from it about the code. **The code, or anything made from it, never goes there.** A later code has another ID, so it starts over. The phone remembers the same in its `UserDefaults`, for the time without a connection: what couldn't be sent is sent with a later look. A log-out removes that part.
+
 ## Checks before shipping
+
+- On a new account: on the first day Chats has no card. On the next day there is one, and after a tap on it none, also on a second phone. "Not saved yet" goes on both phones once one of them says "I've saved it".
 
 - Build the complete app with Xcode and exercise the fresh-account first-device path. Check whether SDK verification/backup states settle in time and whether the banner clears only when storage is confirmed.
 - While the first phone's set-up is unfinished and its app is closed, do on the server what a reset on another phone does first: delete the backup, empty the default key, and make a backup signed by another session. Open the app again: it sets nothing up, and the server still has no default key.
@@ -194,6 +222,7 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Close the app after the homeserver made the message backup and before the SDK stored its key. The next start replaces the backup and finishes the set-up. With a key in the backup, or after a reset that was begun and not finished, nothing is deleted.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On a verified iPhone, also after a new sign-in, open the Recovery code page, tap “Show Witly recovery code,” authenticate and check the app shows no code offline, and has no row for an outdated one, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
+- Get a new code and cut the connection right after the tap, so that the homeserver takes it and the answer gets lost. With the connection back the open page changes to "Save your new code" by itself. The same with the app closed in between: Chats has the card at once, and the code it leads to opens the older messages after a new sign-in.
 - Change the recovery key, log out and sign in again: the older messages can be read with nothing typed. The same after typing a key once. A wrong key leaves the saved code as it is.
 - Switch "Back up my chats" off, close the app and open it again, also in airplane mode and after an update: it stays off, and the server has no backup (`GET /room_keys/version` answers 404). Switch it on: it stays on after a restart. Switch it off, restart, get a new code: the server has a backup again. The same if the connection is lost during the first try and the second one works: after signing in again with that code the older messages can be read. A new account has one without doing anything.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.

@@ -15,8 +15,9 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
     private let userIndicatorController = UserIndicatorControllerMock()
     
     @Test
-    func copyingTheKeyEnablesDone() {
+    func copyingTheKeyEnablesDone() async throws {
         let viewModel = makeViewModel(recoveryState: .disabled)
+        try await deferFulfillment(viewModel.context.observe(\.viewState.recoveryKey)) { $0 != nil }.fulfill() // WITLY SEAM (new-code)
         #expect(!viewModel.context.viewState.doneButtonEnabled)
         
         viewModel.context.send(viewAction: .copyKey)
@@ -54,12 +55,12 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
         let viewModel = makeViewModel(recoveryState: .incomplete)
         secureBackupController.confirmRecoveryKeyReturnValue = .failure(.failedConfirmingRecoveryKey)
         
-        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0 != nil }
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.keyValidity)) { $0 == .invalid }
         viewModel.context.confirmationRecoveryKey = "not the key"
         viewModel.context.send(viewAction: .confirmKey)
         try await deferred.fulfill()
         
-        #expect(viewModel.context.alertInfo?.title == L10n.screenRecoveryKeyConfirmErrorTitle)
+        #expect(viewModel.context.viewState.witlyKeyProblem == L10n.screenRecoveryKeyConfirmErrorTitle) // WITLY SEAM (new-code): under the field.
     }
     
     @Test
@@ -72,13 +73,12 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
     }
     
     @Test
-    func theConfirmationAlertCanBeDismissedWithoutActivatingTheKey() {
+    func theConfirmationAlertCanBeDismissedWithoutFinishing() {
         let viewModel = makeViewModel(recoveryState: .disabled)
         
         viewModel.context.send(viewAction: .confirmKeySaved)
         
         #expect(viewModel.context.alertInfo?.secondaryButton?.role == .cancel)
-        #expect(!secureBackupController.activateRecoveryKeyCalled)
         #expect(!viewModel.context.viewState.isCompleted)
     }
     
@@ -87,6 +87,7 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
     private func makeViewModel(recoveryState: SecureBackupRecoveryState) -> SecureBackupRecoveryKeyScreenViewModel {
         secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
         secureBackupController.generateRecoveryKeyReturnValue = "a key"
+        secureBackupController.activateRecoveryKeyReturnValue = .success(()) // WITLY SEAM (new-code)
         
         return SecureBackupRecoveryKeyScreenViewModel(secureBackupController: secureBackupController,
                                                       userIndicatorController: userIndicatorController,

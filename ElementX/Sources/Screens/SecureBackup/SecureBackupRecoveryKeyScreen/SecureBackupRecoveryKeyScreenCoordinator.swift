@@ -16,7 +16,12 @@ struct SecureBackupRecoveryKeyScreenCoordinatorParameters {
     /// Whether the screen is for checking the existing recovery key, rather than following the recovery state.
     var isCheckingKey = false
     var presentationContext = SecureBackupRecoveryKeyScreenPresentationContext.standard
+    var witlyEndsOnceSaved = false // WITLY SEAM (log-out question): without the page that says that the new key is active.
+    /// WITLY SEAM (log-out question, new-code): back to the page before, which doesn't go on. There is no backup that the right key opens, or no
+    /// new key. Only while removing the device.
+    var witlyGoesBack: () -> Void = { }
     var witlyUnsentMessages: () async -> String? = { nil } // WITLY SEAM (unsent-messages)
+    var witlyEntrance = WitlyNewCodeEntrance.askedFor // WITLY SEAM (new-code)
 }
 
 enum SecureBackupRecoveryKeyScreenCoordinatorAction {
@@ -25,6 +30,7 @@ enum SecureBackupRecoveryKeyScreenCoordinatorAction {
 
 final class SecureBackupRecoveryKeyScreenCoordinator: SecureBackupRecoveryKeyCoordinatorProtocol {
     private var viewModel: SecureBackupRecoveryKeyScreenViewModelProtocol
+    private let witlyGoesBack: () -> Void // WITLY SEAM (log-out question)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -34,11 +40,14 @@ final class SecureBackupRecoveryKeyScreenCoordinator: SecureBackupRecoveryKeyCoo
     }
     
     init(parameters: SecureBackupRecoveryKeyScreenCoordinatorParameters) {
+        witlyGoesBack = parameters.witlyGoesBack // WITLY SEAM (log-out question)
         viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: parameters.secureBackupController,
                                                            userIndicatorController: parameters.userIndicatorController,
                                                            isModallyPresented: parameters.isModallyPresented,
                                                            isCheckingKey: parameters.isCheckingKey,
                                                            presentationContext: parameters.presentationContext,
+                                                           witlyEndsOnceSaved: parameters.witlyEndsOnceSaved,
+                                                           witlyEntrance: parameters.witlyEntrance,
                                                            witlyUnsentMessages: parameters.witlyUnsentMessages)
     }
     
@@ -50,6 +59,8 @@ final class SecureBackupRecoveryKeyScreenCoordinator: SecureBackupRecoveryKeyCoo
             switch action {
             case .complete:
                 self.actionsSubject.send(.complete)
+            case .witlyBackupIsGone, .witlyClosedWithoutCode: // WITLY SEAM (log-out question, new-code)
+                witlyGoesBack()
             }
         }
         .store(in: &cancellables)

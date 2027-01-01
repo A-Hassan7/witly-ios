@@ -7,6 +7,7 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 import MatrixRustSDK
+import Synchronization
 
 /// Whether a saved code opens the account's recovery as it is now.
 ///
@@ -17,8 +18,10 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     enum Result {
         case works
         case outdated
-        /// Offline, or an answer that says nothing.
+        /// An answer that says nothing. Except for `compare` also without one.
         case unknown
+        /// Only `compare` says so.
+        case notConnected
     }
     
     /// The content of the user's account data of this type. Nil when the homeserver didn't give it.
@@ -26,11 +29,41 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     
     @concurrent
     func check(_ code: WitlyRecoveryCode) async -> Result {
-        guard let pointer = await accountData(Self.defaultKeyType),
+        await check(code, pointer: accountData(Self.defaultKeyType))
+    }
+    
+    @concurrent
+    private func check(_ code: WitlyRecoveryCode, pointer: Data?) async -> Result {
+        guard let pointer,
               let keyID = try? JSONDecoder().decode(DefaultKey.self, from: pointer).key,
               let content = await accountData("m.secret_storage.key.\(keyID)"),
               let description = try? JSONDecoder().decode(KeyDescription.self, from: content) else { return .unknown }
         return description.isOpened(by: code.rawValue).map { $0 ? .works : .outdated } ?? .unknown
+    }
+    
+    /// As `check`, for an account that may have no code at all: then this one opens nothing either.
+    @concurrent
+    func check(_ code: WitlyRecoveryCode, defaultKey: @Sendable () async -> WitlyMatrix4SDefaultKeyRemoteState) async -> Result {
+        let pointer = await accountData(Self.defaultKeyType)
+        guard pointer.map(Self.namesNoKey) != true else { return .outdated }
+        let result = await check(code, pointer: pointer)
+        guard result == .unknown else { return result }
+        return await defaultKey() == .absent ? .outdated : .unknown
+    }
+    
+    static func compare(_ code: String, for session: Session, urlSession: URLSession = .witly) async -> Result {
+        let connection = Connection()
+        let check = WitlyRecoveryCodeCheck(session: session, urlSession: urlSession) { connection.isLost.withLock { $0 = true } }
+        let result = await check.check(.init(rawValue: code)) {
+            guard !connection.isLost.withLock(\.self) else { return .indeterminate }
+            return await WitlyMatrix4SDefaultKeyRemoteProbe().fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId,
+                                                                                         accessToken: session.accessToken)
+        }
+        return result == .unknown && connection.isLost.withLock(\.self) ? .notConnected : result
+    }
+    
+    private final class Connection: Sendable {
+        let isLost = Mutex(false)
     }
     
     static let defaultKeyType = "m.secret_storage.default_key"
@@ -38,6 +71,16 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     /// Whether this content of `defaultKeyType` names a key. It is emptied when the recovery is switched off.
     static func isDefaultKey(_ content: Data) -> Bool {
         (try? JSONDecoder().decode(DefaultKey.self, from: content)) != nil
+    }
+    
+    /// Whether the homeserver has emptied it, as an entry of an account can't be deleted. Anything that isn't such an entry says nothing.
+    private static func namesNoKey(_ content: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: content)) is [String: Any] && defaultKeyID(content) == nil
+    }
+    
+    /// The ID of the key that it names.
+    static func defaultKeyID(_ content: Data) -> String? {
+        (try? JSONDecoder().decode(DefaultKey.self, from: content).key).flatMap { $0.isEmpty ? nil : $0 }
     }
     
     private struct DefaultKey: Decodable {
@@ -127,7 +170,8 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
 }
 
 nonisolated extension WitlyRecoveryCodeCheck {
-    init(session: Session, urlSession: URLSession = .witly) {
+    /// - Parameter onNoConnection: the homeserver couldn't be reached at all.
+    init(session: Session, urlSession: URLSession = .witly, onNoConnection: @escaping @Sendable () -> Void = { }) {
         accountData = { type in
             guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
             let url = homeserver.appending(path: "_matrix/client/v3/user")
@@ -138,9 +182,13 @@ nonisolated extension WitlyRecoveryCodeCheck {
             request.timeoutInterval = 5
             request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
             // The request carries the access token, so it only ever goes to the homeserver itself.
-            guard let (data, response) = try? await urlSession.data(for: request, delegate: WitlyMatrix4SDefaultKeyRemoteProbe.RejectRedirects()),
-                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            return data
+            do {
+                let (data, response) = try await urlSession.data(for: request, delegate: WitlyMatrix4SDefaultKeyRemoteProbe.RejectRedirects())
+                return (response as? HTTPURLResponse)?.statusCode == 200 ? data : nil
+            } catch {
+                onNoConnection()
+                return nil
+            }
         }
     }
 }

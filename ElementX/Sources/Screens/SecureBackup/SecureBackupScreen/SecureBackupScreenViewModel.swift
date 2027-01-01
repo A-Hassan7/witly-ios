@@ -15,6 +15,10 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     private let secureBackupController: SecureBackupControllerProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     
+    // WITLY SEAM (new-code)
+    private let witlyIsCodeCertain: () -> Bool
+    private let witlyIsRedesigned: Bool
+    
     private var actionsSubject: PassthroughSubject<SecureBackupScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -22,9 +26,13 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     
     init(secureBackupController: SecureBackupControllerProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
-         chatBackupDetailsURL: URL) {
+         chatBackupDetailsURL: URL,
+         witlyIsRedesigned: Bool = WitlyRedesign.showsBoard,
+         witlyIsCodeCertain: @escaping () -> Bool = { true }) {
         self.secureBackupController = secureBackupController
         self.userIndicatorController = userIndicatorController
+        self.witlyIsCodeCertain = witlyIsCodeCertain
+        self.witlyIsRedesigned = witlyIsRedesigned
         
         super.init(initialViewState: .init(chatBackupDetailsURL: chatBackupDetailsURL,
                                            bindings: SecureBackupScreenViewStateBindings(keyStorageEnabled: secureBackupController.keyBackupState.value.keyStorageToggleState)))
@@ -42,6 +50,18 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
                 self.state.bindings.keyStorageEnabled = state.keyStorageToggleState
             }
             .store(in: &cancellables)
+        
+        // WITLY SEAM (log-out question): the SDK can go on for long with a backup that the server has lost, so this page asks.
+        secureBackupController.recoveryState.map { _ in }
+            .merge(with: secureBackupController.keyBackupState.map { _ in })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self else { return }
+                state.witlyIsBackupLost = self.secureBackupController.witlyIsBackupLost == true
+                state.witlyIsCodeUnclear = self.secureBackupController.witlyUnclearCode != nil // WITLY SEAM (new-code)
+            }
+            .store(in: &cancellables)
+        Task { _ = await secureBackupController.witlyIsBackupOnServer() }
     }
     
     // MARK: - Public
@@ -49,10 +69,14 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     override func process(viewAction: SecureBackupScreenViewAction) {
         switch viewAction {
         case .recoveryKey:
-            actionsSubject.send(.manageRecoveryKey)
+            witlyManageRecoveryKey() // WITLY SEAM (new-code)
         case .keyStorageToggled(let enable):
             let keyBackupState = secureBackupController.keyBackupState.value
             switch (keyBackupState, enable) {
+            // WITLY SEAM (log-out question): the code that there is wouldn't open the new backup, so that one is made with a new code.
+            case (.unknown, true) where secureBackupController.recoveryState.value == .enabled || secureBackupController.witlyIsBackupLost == true:
+                state.bindings.keyStorageEnabled = keyBackupState.keyStorageToggleState
+                witlyManageRecoveryKey() // WITLY SEAM (new-code)
             case (.unknown, true):
                 state.bindings.keyStorageEnabled = keyBackupState.keyStorageToggleState // Reset the toggle in case enabling fails
                 Task { await enableBackup() }
@@ -66,6 +90,16 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     }
     
     // MARK: - Private
+    
+    /// WITLY SEAM (new-code): the page that follows makes a new code at once.
+    private func witlyManageRecoveryKey() {
+        guard let question = WitlyNewCodeQuestion(secureBackupController, isCodeCertain: witlyIsCodeCertain()) else {
+            return actionsSubject.send(.manageRecoveryKey)
+        }
+        state.bindings.alertInfo = question.alert(id: .init(), isChange: !witlyIsRedesigned) { [weak self] in
+            self?.actionsSubject.send(.manageRecoveryKey)
+        }
+    }
     
     private func enableBackup() async {
         let loadingIndicatorIdentifier = "SecureBackupScreenLoading"

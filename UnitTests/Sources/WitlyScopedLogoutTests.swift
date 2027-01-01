@@ -647,6 +647,9 @@ final class WitlySignOutCleanupTests {
             _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
             try pending.markStoragePending(for: account.userID, deviceID: deviceID)
             defaults.set("7", forKey: WitlyBackupLetGo.key(account.userID, deviceID))
+            defaults.set(true, forKey: WitlyBackupChoice.everyKeyMark(account.userID, deviceID))
+            defaults.set(true, forKey: WitlyBackupChoice.withoutCodeMark(account.userID, deviceID))
+            defaults.set(WitlyUnclearCode.first.rawValue, forKey: WitlyBackupChoice.unclearCodeMark(account.userID, deviceID))
             if savesCode {
                 try codes.saveCode(.init(rawValue: code), for: account)
             }
@@ -703,6 +706,9 @@ final class WitlySignOutCleanupTests {
         #expect(try !staged.hasAttemptedMarker(for: account, deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(!pending.isStoragePending(for: account.userID, deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(defaults.string(forKey: WitlyBackupLetGo.key(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
+        #expect(!defaults.bool(forKey: WitlyBackupChoice.everyKeyMark(account.userID, deviceID)), sourceLocation: sourceLocation)
+        #expect(!defaults.bool(forKey: WitlyBackupChoice.withoutCodeMark(account.userID, deviceID)), sourceLocation: sourceLocation)
+        #expect(defaults.string(forKey: WitlyBackupChoice.unclearCodeMark(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: account) == (isLeft ? .init(rawValue: code) : nil), sourceLocation: sourceLocation)
     }
     
@@ -718,6 +724,9 @@ final class WitlySignOutCleanupTests {
         #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
         #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(defaults.string(forKey: WitlyBackupLetGo.key(otherAccount.userID, otherDeviceID)) == "7", sourceLocation: sourceLocation)
+        #expect(defaults.bool(forKey: WitlyBackupChoice.everyKeyMark(otherAccount.userID, otherDeviceID)), sourceLocation: sourceLocation)
+        #expect(defaults.bool(forKey: WitlyBackupChoice.withoutCodeMark(otherAccount.userID, otherDeviceID)), sourceLocation: sourceLocation)
+        #expect(defaults.string(forKey: WitlyBackupChoice.unclearCodeMark(otherAccount.userID, otherDeviceID)) == "first", sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: otherAccount) == .init(rawValue: code), sourceLocation: sourceLocation)
     }
     
