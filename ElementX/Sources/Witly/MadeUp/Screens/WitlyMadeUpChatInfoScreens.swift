@@ -253,6 +253,11 @@ class WitlyMadeUpChatInfoAppScreen: WitlyMadeUpAppScreen {
     override var checkDuration: Duration {
         .seconds(5)
     }
+    
+    /// For the notice after Block, with its Undo.
+    override var showsIndicators: Bool {
+        true
+    }
 }
 
 /// The same for a chat that has a poll.
