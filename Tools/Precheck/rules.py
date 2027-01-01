@@ -533,6 +533,45 @@ def steady_buttons(change):
             yield button.path, first, "A slow scroll in this sheet presses the `{}` it starts on. {}".format(button.button, fix)
 
 
+RED = re.compile(r"\brole:[^,\n]*\.destructive\b")
+RED_RESTS = re.compile(r"witlyWaitsUnderFirstTap|witlyTapRest")
+
+
+def red_buttons(code):
+    """Start and end of each red `WitlySteadyButton`, with what is set on it."""
+    for match in re.finditer(r"(?<![\w.])WitlySteadyButton\s*\(", code):
+        arguments = steady.brackets_end(code, match.end() - 1)
+        if not RED.search(code, match.end(), arguments):
+            continue
+        end = steady.call_end(code, match.end() - 1)
+        while True:
+            modifier = re.compile(r"\s*\.\w+").match(code, end)
+            if not modifier:
+                break
+            end = steady.call_end(code, modifier.end())
+        yield match.start(), end
+
+
+@rule("red-button-rest", "403, 408, 412")
+def red_button_rest(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("ElementX/Sources/") or "/MadeUp/" in file.path:
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        # Set around the button, or the whole window rests when it comes up.
+        if re.search(r"witlyTapRest|WitlyLateTaps\.shared\.stop|\.modifier\(Witly\w*Rest\(", code):
+            continue
+        lost = any(RED_RESTS.search(line) for line in file.removed)
+        for start, end in red_buttons(code):
+            first, last = line_at(code, start), line_at(code, end)
+            if RED_RESTS.search(code, start, end) or not lost and not any(first <= line <= last for line in file.added):
+                continue
+            yield file.path, first, (
+                "This red button takes a tap at once, so a quick second tap can sign out or delete before anybody has read what it does. In a sheet that opens with it put "
+                "`.witlyWaitsUnderFirstTap()` on it. Where it takes the place of another button, set a `witlyTapRest` on it (`Common/WitlyFinger.swift`). If it only asks "
+                "first, or can't be pressed before something was typed, say so with `precheck:ignore`.")
+
+
 @rule("takes-pulls", "255, 275", only_warns=True)
 def takes_pulls(change):
     if not any(file.path.startswith(steady.FOLDER + "/") and "/MadeUp/" not in file.path for file in change.present(".swift")):
