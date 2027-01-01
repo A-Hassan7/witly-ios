@@ -24,22 +24,7 @@ struct WitlyQuestion: Identifiable {
     var startsAtTitle = false
 }
 
-extension EnvironmentValues {
-    /// How long a card takes every tap, once it opens and once it was answered. Longer in a UI test, which can need a second for the next tap.
-    @Entry var witlyQuestionRest = WitlyQuestion.rest
-}
-
 extension WitlyQuestion {
-    /// How long the card in the middle of the screen takes every tap without an answer: once it opens, and once it was answered. The second
-    /// of two quick taps would answer a question that nobody has read yet, or press what lies below the card.
-    nonisolated static let rest: Duration = .milliseconds(400)
-    
-    /// By the clock, so that nothing can leave the card without an answer for longer.
-    static func takesAnswer(openedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now, rest: Duration = WitlyQuestion.rest) -> Bool {
-        guard let openedAt else { return true }
-        return openedAt.duration(to: now) >= rest
-    }
-    
     /// - Parameter alert: One whose way out has the role `.cancel`, or is its main button.
     init<T>(_ alert: AlertInfo<T>) {
         let buttons = (alert.verticalButtons ?? []) + [alert.primaryButton, alert.secondaryButton].compactMap(\.self)
@@ -59,7 +44,7 @@ private extension WitlyQuestion.Answer {
 }
 
 /// The card itself: solid, so that nothing shines through, with the same quiet fill for all of its buttons. Whoever shows it gives it its
-/// place and keeps every finger off the page.
+/// place in a `WitlyQuestionOverPage`, which keeps every finger off the page and stops late taps.
 struct WitlyQuestionCard: View {
     let question: WitlyQuestion
     let identifier: String
@@ -77,6 +62,8 @@ struct WitlyQuestionCard: View {
         ViewThatFits(in: .vertical) {
             card
             ScrollView { card }
+                // Says that there is more.
+                .scrollIndicatorsFlash(onAppear: true)
         }
         .background(WitlyTokens.input, in: .rect(cornerRadius: WitlyTokens.Radius.group))
         .clipShape(.rect(cornerRadius: WitlyTokens.Radius.group))
@@ -179,6 +166,56 @@ struct WitlyQuestionCard: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Longer in a UI test, which can need a second for the next tap.
+    @Entry var witlyQuestionRest = WitlyRestTime.question
+}
+
+/// How one of our small questions goes, with the dimming behind it. Also with Reduce Motion, as nothing moves. It is over long before taps count
+/// again (`WitlyRestTime.question`), as both start with the answer.
+enum WitlyQuestionFade {
+    nonisolated static let time: Duration = .milliseconds(150)
+    static let animation = Animation.easeOut(duration: 0.15)
+}
+
+/// A question over the page, with what keeps every finger off the page around its card. The second of two taps would answer a question that
+/// nobody has read yet, or press what lies below the card once it has gone, so for a moment no tap counts, before and after the answer.
+struct WitlyQuestionOverPage<Card: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.witlyQuestionRest) private var time
+    
+    let question: WitlyQuestion
+    /// False if whoever shows it does that.
+    var fades = true
+    let onAnswer: (WitlyQuestion.Answer) -> Void
+    /// The card in its place. It gets what to do with an answer.
+    @ViewBuilder let card: (_ choose: @escaping (WitlyQuestion.Answer) -> Void) -> Card
+    
+    @State private var isVisible = false
+    @State private var isAnswered = false
+    
+    var body: some View {
+        ZStack {
+            WitlyQuestionVeil { choose(question.wayOut) }
+            card(choose)
+        }
+        .opacity(isVisible || !fades ? 1 : 0)
+        .onAppear {
+            WitlyLateTaps.shared.stop(for: time)
+            withAnimation(reduceMotion ? nil : WitlyQuestionFade.animation) { isVisible = true }
+        }
+    }
+    
+    /// Only the first one counts, also for VoiceOver and a keyboard while the card fades.
+    private func choose(_ answer: WitlyQuestion.Answer) {
+        guard !isAnswered else { return }
+        isAnswered = true
+        WitlyLateTaps.shared.stop(for: time)
+        withAnimation(WitlyQuestionFade.animation) { isVisible = false }
+        onAnswer(answer)
+    }
+}
+
 /// Keeps every finger off the page behind a question. A tap beside the card changes nothing, as the way out.
 struct WitlyQuestionVeil: View {
     let onTap: () -> Void
@@ -195,19 +232,21 @@ struct WitlyQuestionVeil: View {
 // MARK: - In the middle of the screen
 
 extension View {
-    /// Asks in the middle of the screen, over everything, as an alert does. What was chosen happens once the card is gone.
-    func witlyQuestion(_ question: Binding<WitlyQuestion?>) -> some View {
-        modifier(WitlyQuestionModifier(question: question))
+    /// Asks in the middle of the screen, over everything, as an alert does. What was chosen happens as soon as the card has faded.
+    /// - Parameter hold: the view model, if the actions only hold it weakly (`context.witlyHold`). Without it an answer is lost if the page goes
+    ///   in that time.
+    func witlyQuestion(_ question: Binding<WitlyQuestion?>, holding hold: @escaping () -> AnyObject? = { nil }) -> some View {
+        modifier(WitlyQuestionModifier(question: question, hold: hold))
     }
     
     /// Shows Element's alerts of a page. Those with `witlyIsCard` are our card.
-    func witlyAlert<T: Hashable>(item: Binding<AlertInfo<T>?>) -> some View {
+    func witlyAlert<T: Hashable>(item: Binding<AlertInfo<T>?>, holding hold: @escaping () -> AnyObject? = { nil }) -> some View {
         alert(item: item.witlyShown(asCard: false))
             .witlyQuestion(.init {
                 item.witlyShown(asCard: true).wrappedValue.map { WitlyQuestion($0) }
             } set: { _ in
                 item.witlyShown(asCard: true).wrappedValue = nil
-            })
+            }, holding: hold)
     }
 }
 
@@ -225,88 +264,101 @@ extension Binding {
 
 private struct WitlyQuestionModifier: ViewModifier {
     @Binding var question: WitlyQuestion?
+    let hold: () -> AnyObject?
+    
+    @Environment(\.witlyQuestionRest) private var time
     
     /// The same, but it comes and goes without the movement from below.
     @State private var shown: WitlyQuestion?
-    @State private var chosen: WitlyQuestion.Answer?
+    @State private var given = WitlyGivenAnswer()
     
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: $shown, onDismiss: act) { shown in
+            .fullScreenCover(item: $shown, onDismiss: closed) { shown in
                 WitlyQuestionPage(question: shown) { answer in
-                    chosen = answer
+                    given.give(answer.action, holding: hold())
                     question = nil
+                    // By the clock, so nothing can keep a card there that nobody sees any more.
+                    Task {
+                        try? await Task.sleep(for: WitlyQuestionFade.time)
+                        show(nil)
+                    }
                 }
             }
             .onChange(of: question?.id, initial: true) {
-                withTransaction(\.disablesAnimations, true) { shown = question }
+                if question != nil {
+                    // The second of two taps can also come before the card is there, on what opened it.
+                    WitlyLateTaps.shared.stop(for: time)
+                }
+                // After an answer the card fades first, and then `closed()` shows what has come meanwhile.
+                if !given.isWaiting {
+                    show(question)
+                }
             }
     }
     
-    /// Not while the card is still there, as an answer can lead to another page.
-    private func act() {
-        let action = chosen?.action
-        chosen = nil
-        action?()
+    private func show(_ question: WitlyQuestion?) {
+        withTransaction(\.disablesAnimations, true) { shown = question }
+    }
+    
+    private func closed() {
+        given.carryOut()
+        if let question {
+            show(question)
+        }
+    }
+}
+
+/// An answer on its way. It is carried out as soon as the card is gone and not before, as it can lead to another page, which iOS doesn't open
+/// while the card is closing. It is never lost: if the page goes while the card fades, nobody says that the card is gone, and it is carried out
+/// anyway.
+final class WitlyGivenAnswer {
+    private var action: (() -> Void)?
+    /// What the action needs and only holds weakly itself.
+    private var held: AnyObject?
+    private var limit: Task<Void, Never>?
+    
+    var isWaiting: Bool {
+        action != nil
+    }
+    
+    /// Only the first one counts.
+    func give(_ action: @escaping () -> Void, holding held: AnyObject?, limit: Duration = .seconds(1)) {
+        guard self.action == nil else { return }
+        self.action = action
+        self.held = held
+        self.limit = Task {
+            try? await Task.sleep(for: limit)
+            if !Task.isCancelled {
+                self.carryOut()
+            }
+        }
+    }
+    
+    func carryOut() {
+        guard let action else { return }
+        limit?.cancel()
+        self.action = nil
+        withExtendedLifetime(held, action)
+        held = nil
     }
 }
 
 private struct WitlyQuestionPage: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.witlyQuestionRest) private var rest
-    
     let question: WitlyQuestion
     let onAnswer: (WitlyQuestion.Answer) -> Void
     
-    @State private var isVisible = false
-    @State private var openedAt: ContinuousClock.Instant?
-    @State private var chosen: WitlyQuestion.Answer?
-    
     var body: some View {
-        ZStack {
-            // Still there when the card can't be seen any more.
-            Color.clear
-                .ignoresSafeArea()
-                .contentShape(.rect)
-                .onTapGesture { }
-                .accessibilityHidden(true)
-            ZStack {
-                WitlyQuestionVeil { choose(question.wayOut) }
-                GeometryReader { geometry in
-                    WitlyQuestionCard(question: question, identifier: WitlyQuestionA11yIdentifiers.card, onAnswer: choose)
-                        .frame(width: WitlyQuestionCard.width(on: geometry.size))
-                        .padding(.vertical, 8)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                }
-            }
-            .opacity(isVisible ? 1 : 0)
-            .accessibilityHidden(chosen != nil)
-        }
-        .onAppear {
-            openedAt = openedAt ?? .now
-            show(true)
-        }
-        // Goes with the page, so nothing waits for an answer that nobody can give any more.
-        .task(id: chosen != nil) {
-            guard let chosen else { return }
-            try? await Task.sleep(for: rest)
-            if !Task.isCancelled {
-                onAnswer(chosen)
+        WitlyQuestionOverPage(question: question, onAnswer: onAnswer) { choose in
+            GeometryReader { geometry in
+                WitlyQuestionCard(question: question, identifier: WitlyQuestionA11yIdentifiers.card, onAnswer: choose)
+                    .frame(width: WitlyQuestionCard.width(on: geometry.size))
+                    .padding(.vertical, 8)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
             }
         }
         .background { WitlyQuestionMark() }
         .presentationBackground(.clear)
-    }
-    
-    /// Only the first counts, also while the card is going, and none as soon as it opens. The buttons look the same all the time.
-    private func choose(_ answer: WitlyQuestion.Answer) {
-        guard chosen == nil, WitlyQuestion.takesAnswer(openedAt: openedAt, rest: rest) else { return }
-        chosen = answer
-        show(false)
-    }
-    
-    private func show(_ isShown: Bool) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { isVisible = isShown }
     }
 }
 

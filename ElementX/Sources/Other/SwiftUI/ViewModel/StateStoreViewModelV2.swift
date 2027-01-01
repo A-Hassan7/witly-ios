@@ -86,6 +86,12 @@ class StateStoreViewModelV2<State: BindableState, ViewAction> {
             viewModel?.process(viewAction: viewAction)
         }
         
+        // WITLY SEAM (given answer)
+        /// For somebody who sends an action in a moment, so that it isn't lost if the page goes before.
+        func witlyHold() -> AnyObject? {
+            viewModel
+        }
+        
         fileprivate init(initialViewState: State, mediaProvider: MediaProviderProtocol?, contentScannerService: ContentScannerServiceProtocol?) {
             self.viewState = initialViewState
             self.mediaProvider = mediaProvider

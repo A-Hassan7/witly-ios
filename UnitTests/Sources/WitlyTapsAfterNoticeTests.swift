@@ -7,7 +7,8 @@
 import SwiftUI
 import Testing
 
-/// The second of two taps on "Undo" must not press what lies below the notice.
+/// The second of two taps on "Undo" must not press what lies below the notice. One after the other, as all stop taps at the same place.
+@Suite(.serialized)
 struct WitlyTapsAfterNoticeTests {
     private let window: UIWindow
     
@@ -24,14 +25,15 @@ struct WitlyTapsAfterNoticeTests {
         window.isHidden = false
         let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
         try await waitUntil { notice.place?.frame?.contains(center) == true }
-        #expect(!isStopped(at: center), "Undo itself can be tapped")
+        // Undo itself can be tapped, once the test before is over.
+        try await waitUntil { !isStopped(at: center) }
         
         let start = ContinuousClock.now
         notice.id = nil
         try await waitUntil { isStopped(at: center) }
         #expect(!isStopped(at: .init(x: center.x, y: center.y + 150)))
         try await waitUntil { !isStopped(at: center) }
-        #expect(start.duration(to: .now) >= WitlyNoticePlace.stay)
+        #expect(start.duration(to: .now) >= WitlyRestTime.undo)
     }
     
     @Test("A tap on the button counts at once, before its notice has gone")
@@ -41,13 +43,13 @@ struct WitlyTapsAfterNoticeTests {
         window.rootViewController = UIHostingController(rootView: Page(notice: notice))
         window.isHidden = false
         let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
-        try await waitUntil { notice.place?.frame?.contains(center) == true }
+        try await waitUntil { notice.place?.frame?.contains(center) == true && !isStopped(at: center) }
         notice.place?.takeTaps()
         try await waitUntil { isStopped(at: center) }
     }
     
-    /// Its window lets every tap through to the page where nothing is drawn.
-    @Test("Above every page, the window of the notice keeps the taps for a moment")
+    /// Its window lets every tap through to the page where nothing is drawn, so the window of the page has to stop them.
+    @Test("Above every page, a tap where the notice stood does nothing for a moment")
     func abovePages() async throws {
         defer { window.isHidden = true }
         let controller = UserIndicatorController()
@@ -66,8 +68,9 @@ struct WitlyTapsAfterNoticeTests {
         let start = ContinuousClock.now
         controller.activeIndicator?.witlyUndo?.onUndo?()
         #expect(controller.activeIndicator == nil)
-        try await waitUntil { !keepsTap(at: point) }
-        #expect(start.duration(to: .now) >= WitlyNoticePlace.stay)
+        try await waitUntil { isStopped(at: point) }
+        try await waitUntil { !isStopped(at: point) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.undo)
     }
     
     // MARK: - Helpers
@@ -108,7 +111,7 @@ struct WitlyTapsAfterNoticeTests {
     }
     
     private func isStopped(at point: CGPoint) -> Bool {
-        window.hitTest(point, with: nil) is WitlyTapStopView
+        WitlyLateTaps.shared.stopsTap(at: point)
     }
     
     /// As `PassthroughWindow` decides it.

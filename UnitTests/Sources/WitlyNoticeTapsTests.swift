@@ -56,14 +56,6 @@ struct WitlyNoticeTapsTests {
         #expect(questions == 1)
     }
     
-    @Test("Where a notice with a button stood, the tap stays for a moment too")
-    func afterNotice() {
-        defer { window.isHidden = true }
-        let root = showRoot(with: WitlyTapStopView())
-        #expect(WitlyNoticeTaps.target(at: inside, in: window, hit: root) === root)
-        #expect(WitlyNoticeTaps.target(at: beside, in: window, hit: root) == nil)
-    }
-    
     @Test("Without a notice, or with one that is hidden, nothing stays")
     func noNotice() {
         defer { window.isHidden = true }

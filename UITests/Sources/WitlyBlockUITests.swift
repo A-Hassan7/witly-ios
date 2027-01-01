@@ -79,7 +79,7 @@ final class WitlyBlockUITests: XCTestCase {
         wait(for: row, toSay: "Also blocks them on WhatsApp.")
     }
     
-    /// In Blocked people, where a tap on the row below opens a question again. After Block nothing opens, even without the 0.4 seconds.
+    /// In Blocked people, where a tap on the row below opens a question again. After Block nothing opens, even if the card doesn't rest.
     func testASecondQuickTapOnCancelOpensNothingBelowTheQuestion() {
         for textSize in Self.textSizes {
             var app = launch("blockedInApps", textSize: textSize)
@@ -132,6 +132,66 @@ final class WitlyBlockUITests: XCTestCase {
         XCTFail("There has to be a row below Unblock, or this proves nothing")
     }
     
+    /// With the largest text and as long as the card really rests, with taps as far apart as those of somebody who taps slowly.
+    func testASecondSlowTapInBlockedPeopleDoesNotAnswerTheQuestion() throws {
+        for gap in Self.slowGaps {
+            let app = launch("blockedInApps", textSize: Self.largestText)
+            let row = person("Nadia", in: app)
+            wait(for: row, toSay: "Also on WhatsApp")
+            let point = pointOnRow(below: "Unblock", asking: "Nadia", rows: ["Nadia"], in: app) ?? besideCard(on: row, in: app)
+            try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+            let card = question(in: app)
+            XCTAssertTrue(card.waitForExistence(timeout: 2), "The second tap answered it after \(gap) s")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "unblock-row-tapped-slowly-\(gap)")
+            XCTAssertTrue(card.exists, "The second tap answered it after \(gap) s")
+            XCTAssertTrue(row.exists, "Unblocked after \(gap) s")
+            
+            // Now it counts.
+            scroll(to: card.buttons["Unblock"].firstMatch, in: app).tap()
+            XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(row.waitForNonExistence(timeout: 20), "The answer got lost")
+        }
+    }
+    
+    func testASecondSlowTapInChatInfoDoesNotAnswerTheQuestion() throws {
+        for gap in Self.slowGaps {
+            let app = launch("chatInfoApp", textSize: Self.largestText)
+            let point = besideCard(on: blockRow(in: app), in: app)
+            try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+            let card = question(in: app)
+            XCTAssertTrue(card.waitForExistence(timeout: 2), "The second tap answered it after \(gap) s")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "block-row-tapped-slowly-\(gap)")
+            XCTAssertTrue(card.exists, "The second tap answered it after \(gap) s")
+            XCTAssertFalse(undo(in: app).exists, "Blocked after \(gap) s")
+            
+            scroll(to: card.buttons["Block"].firstMatch, in: app).tap()
+            XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20), "The answer got lost")
+        }
+    }
+    
+    /// The first tap is beside the card, which is the way out at any text size, and a row lies below it.
+    func testASecondSlowTapAfterAnAnswerOpensNothing() throws {
+        for gap in Self.slowGaps {
+            let app = launch("blockedInApps", textSize: Self.largestText)
+            let row = person("Nadia", in: app)
+            wait(for: row, toSay: "Also on WhatsApp")
+            let point = besideCard(on: row, in: app)
+            row.tap()
+            let card = openedQuestion(in: app)
+            try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "beside-card-tapped-slowly-\(gap)")
+            XCTAssertFalse(card.exists, "The second tap opened the question of the row below after \(gap) s")
+            
+            // The same place opens it now, or this proves nothing.
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: point.x, dy: point.y)).tap()
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+        }
+    }
+    
     /// The alert of iOS stopped in the middle of a sentence. Run it on an iPhone SE.
     func testTheWholeQuestionCanBeReadWithTheLargestTextAndCancelChangesNothing() {
         let app = launch("chatInfoApp", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
@@ -153,6 +213,7 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertFalse(undo(in: app).exists)
         
         // Beside the card.
+        Thread.sleep(forTimeInterval: Self.rest)
         row.tap()
         XCTAssertTrue(openedQuestion(in: app).exists)
         app.coordinate(withNormalizedOffset: .init(dx: 0.01, dy: 0.5)).tap()
@@ -434,7 +495,7 @@ final class WitlyBlockUITests: XCTestCase {
     }
     
     /// For a tap on a row after a notice with Undo has gone. The place where the notice stood keeps every tap for one more second, so that
-    /// the second of two quick taps on Undo presses nothing (`WitlyTapsAfterNotice.swift`), and the notice can have covered the row.
+    /// the second of two quick taps on Undo presses nothing (`WitlyRestTime.undo`), and the notice can have covered the row.
     private func waitUntilRowsBelowNoticeTakeTaps(in app: XCUIApplication) {
         XCTAssertTrue(undo(in: app).waitForNonExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1.5)
@@ -479,7 +540,9 @@ final class WitlyBlockUITests: XCTestCase {
     /// The rows have to reach the middle of the screen. On a tall iPhone they only do with the second one.
     private static let textSizes = ["UICTContentSizeCategoryXXXL", "UICTContentSizeCategoryAccessibilityM"]
     
-    /// A little more than a question of `blockedInAppsSlow` takes every tap, once it opens and once it was answered.
+    /// A little more than a question takes no tap, once it opens and once it was answered (`WitlyRestTime.question`).
+    private static let rest: TimeInterval = 0.8
+    /// The same for a question of `blockedInAppsSlow`.
     private static let slowRest: TimeInterval = 9
     
     /// Opens the question about somebody in Blocked people and closes it again.
@@ -490,12 +553,25 @@ final class WitlyBlockUITests: XCTestCase {
         let frames = rows.map { person($0, in: app) }.filter(\.exists).map(\.frame)
         asked.tap()
         let card = openedQuestion(in: app)
-        let place = card.buttons[button].firstMatch.frame
-        card.buttons["Cancel"].firstMatch.tap()
+        // With the largest text it can be outside of the card, until that is scrolled.
+        let place = card.buttons[button].firstMatch.frame.intersection(card.frame)
+        scroll(to: card.buttons["Cancel"].firstMatch, in: app).tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5))
         // Until the page takes taps again.
-        Thread.sleep(forTimeInterval: 0.5)
+        Thread.sleep(forTimeInterval: Self.rest)
         return frames.map { $0.intersection(place) }.first { !$0.isNull && $0.height > 10 }.map { .init(x: $0.midX, y: $0.midY) }
+    }
+    
+    private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    /// In seconds. Both counted when the card only rested for 0.4 seconds.
+    private static let slowGaps = [0.65, 0.5]
+    
+    /// On the part of the row that can be seen, near its edge: our card is never as wide.
+    private func besideCard(on row: XCUIElement, in app: XCUIApplication) -> CGPoint {
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let seen = row.frame.intersection(.init(x: 0, y: top, width: app.frame.width, height: app.frame.maxY - 40 - top))
+        XCTAssertGreaterThan(seen.height, 20, "\(row.frame)")
+        return .init(x: seen.minX + 12, y: seen.midY)
     }
     
     /// About 0.4 seconds apart. `doubleTap()` proves nothing: its second tap never reaches what the first one brought.
@@ -518,11 +594,11 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertFalse(question.exists)
     }
     
-    /// Once it takes an answer, which it doesn't in its first 0.4 seconds.
+    /// Once it takes an answer, which it doesn't at first.
     private func openedQuestion(in app: XCUIApplication) -> XCUIElement {
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 10))
-        Thread.sleep(forTimeInterval: 0.5)
+        Thread.sleep(forTimeInterval: Self.rest)
         return question
     }
     

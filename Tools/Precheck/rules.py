@@ -434,6 +434,40 @@ def takes_pulls(change):
             "that starts on it to `WitlySheetHeightUITests`. A sheet that never has its full height doesn't need it: then say so with `precheck:ignore`.")
 
 
+# What a place of its own against late taps looked like so far: a view that takes a tap and does nothing, a time since something was opened or
+# pressed, and a switch for taps that a wait turns back.
+EMPTY_TAP = re.compile(r"\.onTapGesture\s*\{\s*\}|\.onTapGesture\(perform:\s*\{\s*\}\)")
+TIME_SINCE = re.compile(r"\b\w*(?:opened|shown|answered|chosen|tapped|pressed)At\b[^\n]*(?:\.duration\(to:|\.timeIntervalSince)|[-–]\s*\w*(?:opened|shown|answered|chosen|tapped|pressed)At\b", re.I)
+TAP_SWITCH = re.compile(r"\.(?:allowsHitTesting|disabled)\(([^\n]*)\)")
+LATE_TAPS = "ElementX/Sources/Witly/Common/WitlyLateTaps.swift"
+
+
+def waits_for_taps(code):
+    """Where a name is set after a sleep that decides elsewhere in the file whether taps count."""
+    names = set(re.findall(r"\w+", " ".join(TAP_SWITCH.findall(code)))) - {"true", "false", "nil", "self"}
+    for _, _, start, end in [*functions(code), *((None, None, *body(code, match.end() - 1)) for match in re.finditer(r"(?:\bTask|\.task(?:\([^)\n]*\))?)\s*\{", code))]:
+        sleep = re.search(r"\bsleep\(for:", code[start:end])
+        if sleep:
+            for match in re.finditer(r"(?<![=!<>.\w])(?:self\??\.)?(\w+)\s*=(?!=)\s*(?:true|false|nil)\b", code[start + sleep.end():end]):
+                if match[1] in names:
+                    yield start + sleep.start()
+
+
+@rule("own-tap-rest", "360, 361, 373")
+def own_tap_rest(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("ElementX/Sources/Witly/") or "/MadeUp/" in file.path or file.path == LATE_TAPS:
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        places = [match.start() for pattern in (EMPTY_TAP, TIME_SINCE) for match in pattern.finditer(code)] + [*waits_for_taps(code)]
+        for line in sorted({line_at(code, place) for place in places}):
+            if line in file.added:
+                yield file.path, line, (
+                    "This looks like a wait of its own against late taps. `WitlyLateTaps.shared.stop(at:for:)` does that for every place: it lets a scroll through, starts again "
+                    "with each tap, and VoiceOver and a keyboard don't wait. Put the time into `WitlyRestTime` (`Common/WitlyLateTaps.swift`, §13 of Witly's guide). "
+                    "If it is for something else, say so with `precheck:ignore`.")
+
+
 # Attributes and modifiers in front of a declaration, also on lines of their own.
 BEFORE = (r"(?P<before>(?:(?:@\w+(?:\.\w+)*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?|(?:private|fileprivate|internal|package|public|open)(?:\(set\))?"
           r"|final|indirect|nonisolated(?:\(\w+\))?|static|class|override|mutating|nonmutating|convenience|required|isolated|distributed)\s+)*)")

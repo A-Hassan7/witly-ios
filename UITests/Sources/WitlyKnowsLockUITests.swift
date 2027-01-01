@@ -137,12 +137,13 @@ final class WitlyKnowsLockUITests: XCTestCase {
         XCTAssertTrue(question.staticTexts["Discard changes?"].exists)
         XCTAssertTrue(question.staticTexts["Unlock first if you want to save them."].exists)
         XCTAssertFalse(question.buttons["Save"].exists)
-        // The card takes no answer in its first 0.4 seconds.
-        Thread.sleep(forTimeInterval: 0.5)
+        // The card takes no tap at first, and its place none for as long after the answer.
+        Thread.sleep(forTimeInterval: 0.8)
         question.buttons["Cancel"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         
         // Once open, what was typed is there and can be saved.
+        Thread.sleep(forTimeInterval: 0.8)
         app.buttons["Unlock"].tap()
         XCTAssertTrue(app.buttons["Unlock"].waitForNonExistence(timeout: 5))
         app.navigationBars.buttons["Back"].firstMatch.tap()
