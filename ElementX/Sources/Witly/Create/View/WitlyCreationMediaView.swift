@@ -294,7 +294,8 @@ struct WitlyCreationActions: View {
                 await onOpenTool(assistant.creations.draft(toChange: creation, scope: scope))
             } else {
                 // A video of an image is about how it moves, so the image's description doesn't fit.
-                await onOpenTool(.init(scope: scope, kind: kind, photos: assistant.creations.photos(for: kind, from: creation.id)))
+                let (photos, missing) = await assistant.creations.photos(for: kind, from: creation.id)
+                onOpenTool(.init(scope: scope, kind: kind, photos: photos, missingPhotos: missing))
             }
         }
     }

@@ -350,15 +350,26 @@ final class WitlyCreationStore {
     }
     
     /// What to make something else of this from: the finished image for a video, and the original photos for a
-    /// changed image while they last, because faces lose detail with every change.
-    func photos(for kind: WitlyCreationKind, from id: WitlyCreation.ID) async -> [WitlyCreationPhoto] {
-        if kind == .image {
-            let photos = await originalPhotos(of: id)
-            if !photos.isEmpty {
-                return photos
+    /// changed image while they last, because faces lose detail with every change. Also what of that couldn't be loaded, which has to be said.
+    /// - Parameter oldKind: what it was, for one that isn't there any more.
+    func photos(for kind: WitlyCreationKind, from id: WitlyCreation.ID,
+                madeAs oldKind: WitlyCreationKind? = nil) async -> (photos: [WitlyCreationPhoto], missing: WitlyCreationDraft.MissingPhotos?) {
+        let last = creation(id: id)
+        let isVideo = (last?.kind ?? oldKind)?.medium == .video
+        var own = origins[id]?.photos ?? []
+        var missing: WitlyCreationDraft.MissingPhotos?
+        if kind == .image || isVideo {
+            if let last {
+                (own, missing) = await ownPhotos(of: last)
+            }
+            // A video has no picture of its own to start from. One that was made from words alone misses nothing.
+            if !own.isEmpty || isVideo {
+                return (own, missing)
             }
         }
-        return await finishedPhoto(of: id)
+        let finished = await finishedPhoto(of: id)
+        guard !finished.isEmpty else { return ([], missing ?? .one) }
+        return (finished, missing.map { WitlyCreationDraft.MissingPhotos.replaced(wereSeveral: $0 == .several) })
     }
     
     /// Everything this was made with, to change it. The photos are downloaded again after the app was restarted. If some of them can't

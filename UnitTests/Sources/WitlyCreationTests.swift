@@ -156,7 +156,7 @@ struct WitlyCreationTests {
         
         _ = try await store.make(kind: .image, prompt: "Mars", origin: origin)
         #expect(await service.uploads == 1)
-        #expect(await store.photos(for: .image, from: first.id).first === photo)
+        #expect(await store.photos(for: .image, from: first.id).photos.first === photo)
     }
     
     @Test
@@ -166,7 +166,7 @@ struct WitlyCreationTests {
         let creation = try await store.make(kind: .image, prompt: "Dragon", origin: .init(photos: [], scope: .inbox))
         try await waitUntil { store.creation(id: creation.id)?.status == .done }
         
-        #expect(await store.photos(for: .image, from: creation.id).first?.uploadedID == "file-\(creation.id)")
+        #expect(await store.photos(for: .image, from: creation.id).photos.first?.uploadedID == "file-\(creation.id)")
     }
     
     @Test
@@ -226,6 +226,52 @@ struct WitlyCreationTests {
         let draft = await store.draft(toChange: image, scope: .inbox)
         #expect(draft.photos.isEmpty)
         #expect(draft.missingPhotos == .one)
+    }
+    
+    @Test("What something else is made from can be gone too, and then it says so")
+    func makingSomethingElseSaysThatPhotosAreMissing() async {
+        // To change it: what is left of its own photos, then the finished picture.
+        var (photos, missing) = await self.photos(for: .image, fromA: .image, madeFrom: ["a", "b"], without: [])
+        #expect(photos.count == 2)
+        #expect(missing == nil)
+        (photos, missing) = await self.photos(for: .image, fromA: .image, madeFrom: ["a", "b"], without: ["b"])
+        #expect(photos.count == 1)
+        #expect(missing == .several)
+        (photos, missing) = await self.photos(for: .image, fromA: .image, madeFrom: ["a"], without: ["a"])
+        #expect(photos.map(\.uploadedID) == ["finished"])
+        #expect(missing == .replaced(wereSeveral: false))
+        (photos, missing) = await self.photos(for: .image, fromA: .image, madeFrom: [], without: ["finished"])
+        #expect(photos.isEmpty)
+        #expect(missing == .one)
+        
+        // A video of it starts from the finished picture alone.
+        (photos, missing) = await self.photos(for: .video, fromA: .image, madeFrom: ["a"], without: ["a"])
+        #expect(photos.map(\.uploadedID) == ["finished"])
+        #expect(missing == nil)
+        (photos, missing) = await self.photos(for: .video, fromA: .image, madeFrom: ["a"], without: ["finished"])
+        #expect(photos.isEmpty)
+        #expect(missing == .one)
+        
+        // A video has no picture of its own, and one from words alone misses nothing.
+        (photos, missing) = await self.photos(for: .video, fromA: .video, madeFrom: ["a"], without: [])
+        #expect(photos.count == 1)
+        #expect(missing == nil)
+        (photos, missing) = await self.photos(for: .video, fromA: .video, madeFrom: ["a"], without: ["a"])
+        #expect(photos.isEmpty)
+        #expect(missing == .one)
+        (photos, missing) = await self.photos(for: .video, fromA: .video, madeFrom: [], without: [])
+        #expect(photos.isEmpty)
+        #expect(missing == nil)
+    }
+    
+    private func photos(for kind: WitlyCreationKind, fromA last: WitlyCreationKind, madeFrom photoIDs: [String],
+                        without gone: Set<String>) async -> (photos: [WitlyCreationPhoto], missing: WitlyCreationDraft.MissingPhotos?) {
+        let creation = WitlyCreation(id: "1", kind: last, status: .done, prompt: "Moon", photoIDs: photoIDs, createdAt: .now,
+                                     result: .init(fileID: "finished", mediaType: last == .video ? "video/mp4" : "image/jpeg",
+                                                   expiresAt: .now.addingTimeInterval(86400)))
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 600), made: [creation], goneFiles: gone))
+        await store.refresh()
+        return await store.photos(for: kind, from: "1")
     }
     
     @Test
@@ -313,7 +359,7 @@ struct WitlyCreationTests {
         #expect(file.pathExtension == "jpg")
         #expect(await store.image(for: meme) != nil)
         // To make a video of it.
-        #expect(await store.photos(for: .video, from: "1").first?.uploadedID == "file")
+        #expect(await store.photos(for: .video, from: "1").photos.first?.uploadedID == "file")
         #expect(try await WitlyCreationMedia.markedCopy(of: file, kind: .meme, label: "Made with AI").pathExtension == "jpg")
     }
     
