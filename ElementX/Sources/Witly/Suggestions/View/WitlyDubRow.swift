@@ -9,8 +9,10 @@ import SwiftUI
 /// The one row under the idea card. A tap swaps what is in it, and the row stays where it is: "Make" and "Suggestions", the moods, what can be
 /// made, or a hint for Witly. It never says a price.
 struct WitlyDubRow: View {
-    /// At every text size, as the text in it grows no further than fits.
+    /// At every text size, as the text in it grows no further than fits. Only the field for a hint can be higher, see `WitlyIdeaCard.dubRowHeight`.
     static let height: CGFloat = 48
+    /// One line at the first accessibility text size, with as much around it as at the largest normal one.
+    static let largestHintHeight: CGFloat = 54
     static let spaceBelow: CGFloat = 8
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,16 +33,16 @@ struct WitlyDubRow: View {
                 case .makeAndSuggestions: makeAndSuggestions
                 case .moods: moods
                 case .make: kinds
-                case .hint: WitlyDubHint(card: card, canSend: viewModel.canGiveHint, onSend: viewModel.giveHint)
+                case .hint: WitlyDubHint(card: card, isNarrow: isNarrow, canSend: viewModel.canGiveHint, onSend: viewModel.giveHint)
                 }
             }
+            // As the filters over the chats. Holding a button shows its words large, but what one types can't be held.
+            .dynamicTypeSize(...(row == .hint ? DynamicTypeSize.accessibility1 : .xxxLarge))
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .trailing)
             .id(row)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
         }
         .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: row)
-        // As the filters over the chats. Holding a button shows its words large.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .onChange(of: row) { focused = row }
         .accessibilityElement(children: .contain)
         // As on the card. Without it the gesture would leave the chat.
@@ -142,9 +144,11 @@ struct WitlyDubHintKey: View {
 
 private struct WitlyDubHint: View {
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     /// Has the words, as this field goes with the card.
     @Bindable var card: WitlyIdeaCard
+    let isNarrow: Bool
     /// Not while something is being made. What was written stays meanwhile.
     let canSend: Bool
     let onSend: (String) -> Void
@@ -160,11 +164,21 @@ private struct WitlyDubHint: View {
         .init(isReady: !isHeld, isInUse: isFocused)
     }
     
+    /// The words in the empty field get smaller where they don't fit on its line. Those of the field itself would be cut.
+    private var fitsPrompt: Bool {
+        isNarrow && dynamicTypeSize.isAccessibilitySize
+    }
+    
+    private var outline: RoundedRectangle {
+        .rect(cornerRadius: card.dubRowHeight / 2)
+    }
+    
     var body: some View {
         WitlyDubBackButton(label: UntranslatedL10n.screenWitlyDubBackToMoods) { card.show(.moods) }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         HStack(spacing: 5) {
             TextField(text: $card.hint) {
-                Text(UntranslatedL10n.screenWitlyDubHintField).foregroundStyle(WitlyTokens.muted)
+                Text(fitsPrompt ? "" : UntranslatedL10n.screenWitlyDubHintField).foregroundStyle(WitlyTokens.muted)
             }
             .font(WitlyTokens.Fonts.body)
             .foregroundStyle(WitlyTokens.ink)
@@ -173,6 +187,17 @@ private struct WitlyDubHint: View {
             .submitLabel(.send)
             .onSubmit(send)
             .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
+            .overlay(alignment: .leading) {
+                if fitsPrompt, card.hint.isEmpty {
+                    Text(UntranslatedL10n.screenWitlyDubHintField)
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(WitlyTokens.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .accessibilityLabel(UntranslatedL10n.screenWitlyDubHintField)
             .accessibilityIdentifier("witly-dub-hint_field")
             WitlySteadyButton(action: send) {
@@ -189,8 +214,9 @@ private struct WitlyDubHint: View {
             .accessibilityIdentifier("witly-dub-hint_send")
         }
         .padding(.leading, 14)
-        .padding(.trailing, 2)
-        .frame(minHeight: WitlyDubRow.height)
+        // As much as above and below the button.
+        .padding(.trailing, (card.dubRowHeight - WitlyTokens.tapSize) / 2)
+        .frame(minHeight: card.dubRowHeight)
         // The field itself is only as high as its text. Behind it, so that a tap on the text still puts the cursor where it was.
         .background {
             Color.clear
@@ -198,8 +224,8 @@ private struct WitlyDubHint: View {
                 .onTapGesture { isFocused = true }
                 .accessibilityHidden(true)
         }
-        .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 24)))
-        .witlyFieldMark(isInUse: isFocused, in: .rect(cornerRadius: 24))
+        .modifier(WitlyDubKeyBackground(shape: outline))
+        .witlyFieldMark(isInUse: isFocused, in: outline)
         .onAppear {
             // Not again after Back from a page over the chat, see `WitlyCoveredPage`.
             guard !hasAppeared else { return }
