@@ -296,7 +296,9 @@ struct WitlyChatSearchScreen: View {
             }
         }
         .onDisappear(perform: search.disappeared)
-        .modifier(WitlyFoundInvitationSheet(question: $question, answers: invitationAnswers()))
+        .modifier(WitlyFoundInvitationSheet(question: $question, answers: invitationAnswers(), words: search.query) { id in
+            search.chats.contains { $0.id == id }
+        })
         .onChange(of: search.isShown) { _, isShown in
             if !isShown {
                 question = nil

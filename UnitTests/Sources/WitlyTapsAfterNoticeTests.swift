@@ -48,6 +48,33 @@ struct WitlyTapsAfterNoticeTests {
         try await waitUntil { isStopped(at: center) }
     }
     
+    @Test("In a list that can be answered no tap counts for a moment once a row goes, but one that comes stops nothing")
+    func rows() async throws {
+        defer { window.isHidden = true }
+        let list = Rows()
+        window.rootViewController = UIHostingController(rootView: RowsPage(list: list))
+        window.isHidden = false
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { list.isShown && !isStopped(at: center) }
+        
+        list.ids = ["a", "b", "c"]
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!isStopped(at: center))
+        
+        let start = ContinuousClock.now
+        list.ids = ["b", "c"]
+        try await waitUntil { isStopped(at: center) }
+        #expect(!isStopped(at: .init(x: center.x, y: center.y + 150)), "Only in the list")
+        try await waitUntil { !isStopped(at: center) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+        
+        // Such as another question that is open.
+        list.isPaused = true
+        list.ids = ["c"]
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!isStopped(at: center))
+    }
+    
     /// Its window lets every tap through to the page where nothing is drawn, so the window of the page has to stop them.
     @Test("Above every page, a tap where the notice stood does nothing for a moment")
     func abovePages() async throws {
@@ -122,6 +149,24 @@ struct WitlyTapsAfterNoticeTests {
         
         var body: some View {
             Color.clear.onAppear { notice.place = place }
+        }
+    }
+    
+    @Observable
+    fileprivate final class Rows {
+        var ids = ["a", "b"]
+        var isPaused = false
+        @ObservationIgnored var isShown = false
+    }
+    
+    private struct RowsPage: View {
+        let list: Rows
+        
+        var body: some View {
+            Color.white
+                .frame(width: 200, height: 200)
+                .witlyRestsWhenRowsGo(list.ids, isPaused: list.isPaused)
+                .onAppear { list.isShown = true }
         }
     }
     

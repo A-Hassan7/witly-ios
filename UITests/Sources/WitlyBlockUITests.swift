@@ -331,6 +331,7 @@ final class WitlyBlockUITests: XCTestCase {
         button.tap()
         XCTAssertTrue(undo(in: app).waitForExistence(timeout: 10))
         XCTAssertEqual(undo(in: app).label, "Undo block")
+        waitUntilRequestsTakeTaps()
         undo(in: app).tap()
         let unblocked = app.staticTexts["Unblocked. The invitation stays declined."].firstMatch
         XCTAssertTrue(unblocked.waitForExistence(timeout: 10))
@@ -366,8 +367,74 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(invitation("Nina", in: app).waitForNonExistence(timeout: 5), "It is declined all the same")
         
         declineWithoutBlock()
+        waitUntilRequestsTakeTaps()
         undo(in: app).tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    /// The next row comes up under the finger.
+    func testASecondQuickTapOnAnAnswerOpensNoOtherRequest() throws {
+        // It starts the app four times. The plan allows two minutes.
+        executionTimeAllowance = 600
+        for (answer, gap) in [("decline", 0.45), ("decline", 0.6), ("decline_and_block", 0.6), ("accept", 0.6)] {
+            let app = launch("requests_invitations")
+            let row = invitation("Park run", in: app)
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            let place = row.frame
+            row.tap()
+            try checkSecondTap(at: place, after: gap, on: answer, in: app)
+        }
+    }
+    
+    /// The row goes only after the sheet has closed and its time is over.
+    func testATapRightAfterALateRowHasGoneOpensNoOtherRequest() throws {
+        let app = launch("requests_invitations", ["WITLY_INVITATION": "slow"])
+        let row = standing(invitation("Park run", in: app))
+        let place = row.frame
+        row.tap()
+        let decline = standing(app.buttons["witly-requests-decline"].firstMatch).frame
+        // The sheet needs about half a second, and then the made-up server one.
+        try WitlyFingers.play([.tap(.init(x: decline.midX, y: decline.midY), at: 0), .tap(.init(x: place.midX, y: place.midY), at: 2)])
+        
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "invitation-declined-late")
+        XCTAssertFalse(app.staticTexts["Join Park run?"].exists, "Its row was still there, so this Mac is too slow for the times of this test")
+        XCTAssertFalse(app.buttons["Cancel"].firstMatch.exists, "The tap opened the next request")
+        XCTAssertFalse(invitation("Park run", in: app).exists, "It is declined")
+        // Or that tap had nothing to open.
+        tap(at: place, in: app)
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "Later the same tap opens the row that is there")
+    }
+    
+    /// The second of two taps on a row comes when the sheet is there.
+    func testASecondQuickTapOnARowAnswersNothing() throws {
+        var app = launch("requests_invitations")
+        standing(invitation("Park run", in: app)).tap()
+        let place = standing(app.buttons["witly-requests-decline"].firstMatch).frame
+        
+        for gap in [0.45, 0.6] {
+            app = launch("requests_invitations")
+            let row = standing(invitation("Park run", in: app)).frame
+            try WitlyFingers.play([.tap(.init(x: row.midX, y: row.midY), at: 0), .tap(.init(x: place.midX, y: place.midY), at: gap)])
+            let decline = app.buttons["witly-requests-decline"].firstMatch
+            XCTAssertTrue(decline.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "invitation-opened-twice-\(gap)")
+            XCTAssertTrue(decline.exists, "A tap \(gap) s after the one on the row answered")
+            // Or that tap had nothing to press.
+            tap(at: place, in: app)
+            XCTAssertTrue(decline.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5), "Later the same tap declines")
+        }
+    }
+    
+    func testASecondQuickTapOnDeclineOpensNoOtherRequestWithTheLargestText() throws {
+        let size = "UICTContentSizeCategoryAccessibilityXXXL"
+        // The first row stays where it is. While the sheet is open, nobody can say where that is.
+        let row = invitation("Ines", in: launch("requests", textSize: size))
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        let place = row.frame
+        try checkSecondTap(at: place, after: 0.6, on: "decline", in: launch("requests_join", textSize: size))
     }
     
     func testReportAnInvitation() {
@@ -451,6 +518,26 @@ final class WitlyBlockUITests: XCTestCase {
         attach(app, "found-invitation-blocked")
     }
     
+    func testASecondQuickTapOnAnAnswerInTheSearchOpensNoChat() throws {
+        var place = CGRect.zero
+        let app = try openFoundInvitation(typing: "P") { app in
+            let (found, chat) = (standing(invitation("Park run", in: app)), standing(person("Priya", in: app)))
+            // Whichever is the first now, the chat is there once the invitation has gone.
+            place = found.frame.minY < chat.frame.minY ? found.frame : chat.frame
+        }
+        let decline = standing(app.buttons["witly-requests-decline"].firstMatch).frame
+        try WitlyFingers.play([.tap(.init(x: decline.midX, y: decline.midY), at: 0), .tap(.init(x: place.midX, y: place.midY), at: 0.6)])
+        
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "found-invitation-declined-twice")
+        let field = app.textFields["witly-inbox-search"].firstMatch
+        XCTAssertTrue(field.exists, "The second tap opened a chat")
+        XCTAssertFalse(invitation("Park run", in: app).exists, "It is declined")
+        // Or that tap had nothing to open.
+        tap(at: place, in: app)
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Later the same tap opens the chat")
+    }
+    
     func testWithoutTheSwitchAFoundInvitationOpensElementsPage() throws {
         let app = try openFoundInvitation(["WITLY_BLOCK": "0"])
         XCTAssertTrue(app.buttons["Decline and block"].firstMatch.waitForExistence(timeout: 10))
@@ -493,6 +580,41 @@ final class WitlyBlockUITests: XCTestCase {
         return row
     }
     
+    /// Once it has stopped moving, and the page takes taps.
+    private func standing(_ element: XCUIElement) -> XCUIElement {
+        XCTAssertTrue(element.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        return element
+    }
+    
+    private func tap(at place: CGRect, in app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.midX, dy: place.midY)).tap()
+    }
+    
+    private func checkSecondTap(at place: CGRect, after gap: Double, on answer: String, in app: XCUIApplication) throws {
+        let button = app.buttons["witly-requests-\(answer)"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        XCTAssertTrue(scroll(to: button, in: app).isHittable)
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        let first = CGPoint(x: button.frame.midX, y: button.frame.midY)
+        let second = CGPoint(x: place.midX, y: place.midY)
+        try WitlyFingers.play([.tap(first, at: 0), .tap(second, at: gap)])
+        
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "invitation-\(answer)-twice-\(gap)")
+        XCTAssertFalse(app.buttons["Cancel"].firstMatch.exists, "A tap \(gap) s after \(answer) opened another request")
+        XCTAssertFalse(invitation("Park run", in: app).exists, "It is answered")
+        // Or that tap had nothing to open.
+        tap(at: place, in: app)
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "Later the same tap opens the row that is there")
+    }
+    
+    /// After an answer the page takes no tap for a moment, and neither does the notice above it (`WitlyRestTime.question`).
+    private func waitUntilRequestsTakeTaps() {
+        Thread.sleep(forTimeInterval: 0.9)
+    }
+    
     private func undo(in app: XCUIApplication) -> XCUIElement {
         app.buttons["witly-undo"].firstMatch
     }
@@ -513,7 +635,8 @@ final class WitlyBlockUITests: XCTestCase {
     }
     
     /// Finds "Park run" with Find a chat and taps it.
-    private func openFoundInvitation(_ settings: [String: String] = [:]) throws -> XCUIApplication {
+    private func openFoundInvitation(_ settings: [String: String] = [:], typing words: String = "Park run",
+                                     beforeTap: (XCUIApplication) -> Void = { _ in }) throws -> XCUIApplication {
         guard #available(iOS 26, *) else { throw XCTSkip("The bar has no search before iOS 26") }
         let app = launch("app_requests", ["WITLY_INBOX": "1", "WITLY_BAR": "1", "WITLY_ASK": "1"].merging(settings) { $1 })
         let search = app.buttons["witly-tabs-search"].firstMatch
@@ -522,9 +645,10 @@ final class WitlyBlockUITests: XCTestCase {
         let field = app.textFields["witly-inbox-search"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
-        field.typeText("Park run")
+        field.typeText(words)
         let found = invitation("Park run", in: app)
         XCTAssertTrue(found.waitForExistence(timeout: 10))
+        beforeTap(app)
         found.tap()
         return app
     }

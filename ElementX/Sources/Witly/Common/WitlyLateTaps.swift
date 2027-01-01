@@ -200,3 +200,34 @@ final class WitlyLateTaps {
         }
     }
 }
+
+extension View {
+    /// For a list whose rows can be answered. Once one goes, those below move up under the finger, and the second of two taps would be for the
+    /// next one. So for a moment the list takes no tap (`WitlyLateTaps`). It goes around the list, not on what scrolls.
+    /// - Parameter isPaused: while something lies over the list that was opened on purpose.
+    func witlyRestsWhenRowsGo(_ ids: [String], isPaused: Bool = false) -> some View {
+        modifier(WitlyRestWhenRowsGo(ids: ids, isPaused: isPaused))
+    }
+}
+
+private struct WitlyRestWhenRowsGo: ViewModifier {
+    let ids: [String]
+    let isPaused: Bool
+    
+    /// In the window.
+    @State private var frame = CGRect.zero
+    /// Not below another page.
+    @State private var isInFront = false
+    
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onChange(of: ids) { old, new in
+                if isInFront, !isPaused, !Set(old).isSubset(of: new) {
+                    WitlyLateTaps.shared.stop(at: frame, for: WitlyRestTime.question)
+                }
+            }
+            .onAppear { isInFront = true }
+            .onDisappear { isInFront = false }
+    }
+}
