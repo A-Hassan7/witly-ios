@@ -132,6 +132,49 @@ private extension WitlyMadeUp {
     }
 }
 
+/// "Confirm your digital identity" for an account without a recovery code or another device. "Try again" finds the same, or with
+/// `WITLY_IDENTITY=offline` no answer.
+final class WitlyMadeUpLockedAccountScreen: WitlyMadeUpScreen {
+    private let viewModel: IdentityConfirmationScreenViewModel = {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .unverified, recoveryState: .disabled))
+        var looks = 0
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(), witlyLookForWayIn: {
+            looks += 1
+            return looks > 1 && ProcessInfo.witlySetting("WITLY_IDENTITY") == "offline" ? .noAnswer : .nothing
+        }, witlyCanDeleteAccount: true)
+    }()
+    
+    override class var name: String {
+        "lockedAccount"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpLockedAccountView(viewModel: viewModel))
+    }
+}
+
+private struct WitlyMadeUpLockedAccountView: View {
+    let viewModel: IdentityConfirmationScreenViewModel
+    
+    @State private var isDeleting = false
+    
+    var body: some View {
+        ElementNavigationStack {
+            IdentityConfirmationScreen(context: viewModel.context)
+        }
+        // As `UserSessionFlowCoordinator` does.
+        .onReceive(viewModel.actionsPublisher) { action in
+            if action == .witlyDeleteAccount {
+                isDeleting = true
+            }
+        }
+        .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
+    }
+}
+
 // MARK: - Connected apps
 
 /// One of each kind.

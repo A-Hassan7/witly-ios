@@ -15,6 +15,8 @@ enum IdentityConfirmationScreenViewModelAction: Equatable {
     case skip
     case reset(hasConfirmationOptions: Bool)
     case logoutWithoutConfirmation
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
 }
 
 struct IdentityConfirmationScreenViewState: BindableState {
@@ -47,6 +49,18 @@ struct IdentityConfirmationScreenViewState: BindableState {
         !witlyOffersReset && availableActions?.isEmpty == true && ![.trying, .failed].contains(witlySavedCode)
     }
     
+    /// WITLY SEAM (identity-reset): what "Try again" found when the page stays.
+    enum WitlyCheckedAgain {
+        case unchanged
+        case noAnswer
+    }
+    
+    var witlyCheckedAgain: WitlyCheckedAgain?
+    
+    /// WITLY SEAM (account-deletion): the homeserver said that nothing is left that could confirm this device, and the account can be deleted
+    /// in this app. The page says so, and offers that.
+    var witlyIsLocked = false
+    
     /// WITLY SEAM (log-out question)
     var bindings = IdentityConfirmationScreenBindings()
 }
@@ -66,6 +80,8 @@ enum IdentityConfirmationScreenViewAction {
     case witlyRetrySavedCode
     /// WITLY SEAM (identity-reset)
     case witlyCheckAgain
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
     /// Only possible in debug builds.
     case skip
     case reset

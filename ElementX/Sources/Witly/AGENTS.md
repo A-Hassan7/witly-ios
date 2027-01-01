@@ -778,8 +778,15 @@ Whenever the app becomes active it looks again for a code that couldn't be read 
 **Nothing offers Element's reset of an identity that the account has** (`WitlyIdentityReset.isOffered`, seam #68): it
 can't be finished in Witly, as the homeserver then asks for a password that nobody has. That hides "Can't confirm?" on "Confirm your digital identity" and "Forgot your recovery code?" on the inbox banner
 "Your backup needs your recovery code". Where "Can't confirm?" was the only way on, "Try again" asks once more whether there is
-another device or a recovery to confirm with. A device that is confirmed meanwhile goes on by itself. Decided by the owner on
+another device or a recovery to confirm with, and if the page stays it says under the text that nothing has changed, or that
+Witly can't connect. A device that is confirmed meanwhile goes on by itself. Decided by the owner on
 29 December 2026, until Witly's own reset is there.
+
+**An account that nothing can open any more** has no recovery code and no other confirmed device, so this phone can't be
+confirmed. The page then says "Your messages are locked" and offers "Delete account", which opens the usual pages
+(§12) over it; closing them leads back. It only says so if the homeserver clearly does (`WitlyWayIn`): no default key, an identity,
+and no other device that this identity signed, the Witly AI device left out. The SDK can't tell, as it answers from the phone.
+Whatever isn't clear leaves the page as it was, and so does a build that can't delete accounts.
 
 **An account without an identity gets a new one by itself** (`WitlyMissingIdentityRepair`): that is
 what a connection lost during the sign-up leaves behind, see `docs/witly-recovery-code-p1.md`. The page looks for it once

@@ -45,6 +45,22 @@ nonisolated enum WitlyMissingIdentity {
     case needsReset
 }
 
+/// Whether there is anything that could confirm this device: a recovery code, or another confirmed device.
+nonisolated enum WitlyWayIn {
+    /// The homeserver clearly says that there is neither.
+    case nothing
+    case possible
+    case noAnswer
+    
+    /// The SDK's own answers come from the phone once it knows the identity, so they can be old.
+    @MainActor
+    static func look(for clientProxy: ClientProxyProtocol) async -> WitlyWayIn {
+        guard let recovery = (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery else { return .possible }
+        let look = ExpiringTaskRunner { await recovery.wayIn() }
+        return await (try? look.run(timeout: .seconds(10))) ?? .noAnswer
+    }
+}
+
 @MainActor
 extension WitlyMissingIdentity {
     /// Never at the same time as the recovery set-up, which starts as soon as the device is confirmed. It would wait 10 seconds

@@ -58,6 +58,26 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return signingKeys.allSatisfy { signatures[$0] == nil }
     }
     
+    enum OtherDevices {
+        case oneConfirmed, noneConfirmed
+        /// The homeserver doesn't list this device or an identity.
+        case unclear
+    }
+    
+    /// Whether the account's identity has signed another device, which could confirm this one. The account's Witly AI device can't.
+    /// Nil when the homeserver doesn't say.
+    func otherDevices(for session: Session) async -> OtherDevices? {
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
+              let keys = try? JSONDecoder().decode(AccountKeys.self, from: data) else { return nil }
+        guard let devices = keys.deviceKeys[session.userId], devices[session.deviceId] != nil, keys.masterKeys?[session.userId] != nil,
+              let signingKeys = keys.selfSigningKeys?[session.userId]?.keys?.keys, !signingKeys.isEmpty else { return .unclear }
+        let isConfirmed = devices.contains { deviceID, device in
+            guard deviceID != session.deviceId, !WitlyOwnDevices.isWitlyAIDevice(deviceID) else { return false }
+            return signingKeys.contains { device.signatures?[session.userId]?[$0] != nil }
+        }
+        return isConfirmed ? .oneConfirmed : .noneConfirmed
+    }
+    
     enum BackupOrigin: Equatable {
         case thisDevice(version: String, isEmpty: Bool)
         case elsewhere, noBackup

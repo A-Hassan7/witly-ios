@@ -106,6 +106,34 @@ nonisolated struct WitlyOwnKeysTests {
         #expect(await !ownKeys(identity: answer, backup: mine).isSignatureMissing(for: session, masterKey: "mine"))
     }
     
+    // MARK: Another device to confirm with
+    
+    /// The devices beside this one, with the keys that have signed each.
+    @Test(arguments: [([:], WitlyOwnKeys.OtherDevices.noneConfirmed),
+                      (["SECOND": ["SECOND"]], .noneConfirmed),
+                      (["SECOND": ["SECOND", "older"]], .noneConfirmed),
+                      (["WITLYAIAB12CD34EF": ["WITLYAIAB12CD34EF", "signing"]], .noneConfirmed),
+                      (["SECOND": ["SECOND", "signing"]], .oneConfirmed),
+                      (["SECOND": ["SECOND"], "THIRD": ["THIRD", "signing"]], .oneConfirmed)] as [([String: [String]], WitlyOwnKeys.OtherDevices)])
+    func onlyAnotherDeviceThatTheIdentityHasSignedCounts(others: [String: [String]], outcome: WitlyOwnKeys.OtherDevices) async {
+        let devices = others.merging(["FIRST": ["FIRST"]]) { $1 }.map { device, signers in
+            #""\#(device)":{"signatures":{"\#(user)":{\#(signers.map { #""ed25519:\#($0)":"x""# }.joined(separator: ","))}}}"#
+        }
+        let answer = (200, #"{"device_keys":{"\#(user)":{\#(devices.joined(separator: ","))}},"master_keys":{"\#(user)":{"keys":{"ed25519:mine":"mine"}}},"self_signing_keys":{"\#(user)":{"keys":{"ed25519:signing":"signing"}}}}"#)
+        #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == outcome)
+    }
+    
+    @Test
+    func whatTheHomeserverDoesNotSayAboutTheDevicesIsNoAnswer() async {
+        for answer in [(0, ""), (200, ""), (200, "{}"), (404, notFound.1), (502, notFound.1)] {
+            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == nil)
+        }
+        // It leaves out what it can't look up.
+        for answer in [(200, #"{"device_keys":{}}"#), (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}}}"#), identity("mine")] {
+            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == .unclear)
+        }
+    }
+    
     @Test
     func theOriginOfTheBackupIsTold() async {
         // Without a number it may hold some.

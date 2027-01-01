@@ -14,6 +14,8 @@ enum OnboardingFlowCoordinatorAction {
     case requestPresentation(animated: Bool)
     case dismiss
     case logoutWithoutConfirmation
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
 }
 
 class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
@@ -296,6 +298,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 Task { await startEncryptionResetFlow(hasConfirmationOptions: hasConfirmationOptions) }
             case .logoutWithoutConfirmation:
                 actionsSubject.send(.logoutWithoutConfirmation)
+            case .witlyDeleteAccount:
+                actionsSubject.send(.witlyDeleteAccount)
             }
         }
         .store(in: &cancellables)

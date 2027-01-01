@@ -457,6 +457,25 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(server.resetCalls == (outcome == .replaced ? 1 : 0))
     }
     
+    // MARK: An account that nothing can open any more
+    
+    @Test
+    func anAccountIsLockedOnlyIfTheHomeserverSaysSo() async {
+        #expect(await recovery().wayIn() == .nothing)
+        
+        for remote in [WitlyMatrix4SDefaultKeyRemoteState.present, .indeterminate] {
+            server.state.withLock { $0.remote = remote }
+            #expect(await recovery().wayIn() == (remote == .present ? .possible : .noAnswer))
+        }
+        server.state.withLock {
+            $0.remote = .absent
+            $0.hasIdentity = false
+        }
+        #expect(await recovery().wayIn() == .possible, "It can still get a new identity.")
+        server.state.withLock { $0.isOffline = true }
+        #expect(await recovery().wayIn() == .noAnswer)
+    }
+    
     // MARK: An identity whose signature of this device never reached the homeserver
     
     @Test(arguments: [BackupState.enabled, .unknown])

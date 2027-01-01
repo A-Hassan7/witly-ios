@@ -24,6 +24,9 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     // WITLY SEAM (identity-reset)
     private let witlyReplaceMissingIdentity: () async -> WitlyMissingIdentity
     private let witlyReplacedTimeout: Duration
+    private let witlyLookForWayIn: () async -> WitlyWayIn
+    private let witlyCanDeleteAccount: Bool
+    private var witlyWayIn = WitlyWayIn.possible
     private var witlyHasLookedForIdentity = false
     private var witlyIsLookingForIdentity = false
     
@@ -41,12 +44,15 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
          witlySavedCode: WitlySavedRecoveryCode? = nil, witlySavedCodeTimeout: Duration = .seconds(30),
          witlyNotificationCenter: NotificationCenter = .default,
          witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }, witlyReplacedTimeout: Duration = .seconds(10),
+         witlyLookForWayIn: @escaping () async -> WitlyWayIn = { .possible }, witlyCanDeleteAccount: Bool = WitlyConfig.isAccountDeletionEnabled,
          witlyLogoutCheck: WitlyLogoutCheck? = nil, witlyIndicators: UserIndicatorControllerProtocol? = nil) {
         self.userSession = userSession
         self.witlySavedCode = witlySavedCode
         self.witlySavedCodeTimeout = witlySavedCodeTimeout
         self.witlyReplaceMissingIdentity = witlyReplaceMissingIdentity
         self.witlyReplacedTimeout = witlyReplacedTimeout
+        self.witlyLookForWayIn = witlyLookForWayIn
+        self.witlyCanDeleteAccount = witlyCanDeleteAccount
         self.witlyLogoutCheck = witlyLogoutCheck ?? WitlyLogoutCheck(clientProxy: userSession.clientProxy)
         self.witlyIndicators = witlyIndicators
         
@@ -89,6 +95,9 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             actionsSubject.send(.skip)
         case .witlyCheckAgain:
             witlyCheckAgain()
+        case .witlyDeleteAccount:
+            guard state.witlyIsLocked else { return }
+            actionsSubject.send(.witlyDeleteAccount)
         case .reset:
             witlyReset()
         case .logout:
@@ -143,6 +152,13 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             }
         }
         
+        // WITLY SEAM (account-deletion): known before the buttons show. Without an answer the page says what it said before.
+        if !availableActions.isEmpty || state.witlyOffersReset {
+            state.witlyIsLocked = false
+        } else if witlyWayIn != .noAnswer {
+            state.witlyIsLocked = witlyWayIn == .nothing && witlyCanDeleteAccount
+        }
+        
         state.availableActions = availableActions
     }
     
@@ -155,6 +171,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         if outcome == .replaced || outcome == .signedDevice {
             try? await Task.sleep(for: witlyReplacedTimeout)
         }
+        witlyWayIn = outcome == .notMissing ? await witlyLookForWayIn() : .possible
     }
     
     /// WITLY SEAM (identity-reset): looks once more first, as the reset is a trap as soon as the homeserver has an identity.
@@ -182,11 +199,15 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     private func witlyCheckAgain() {
         guard state.witlyOffersCheckAgain else { return }
         state.availableActions = nil
+        state.witlyCheckedAgain = nil
         witlyHasLookedForIdentity = false
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self else { return }
             await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
+            if state.witlyOffersCheckAgain {
+                state.witlyCheckedAgain = witlyWayIn == .noAnswer ? .noAnswer : .unchanged
+            }
         }
     }
     

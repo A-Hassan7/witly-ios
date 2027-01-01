@@ -81,11 +81,18 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
     private let witlyAcceptedDeletion: WitlyAcceptedDeletion
+    /// The first pages were done while the account was being deleted over them, so they close with that page.
+    private var witlyOnboardingEndsWithDeletion = false
     /// Over everything else: while the app goes on with a deletion it was closed during, and always with the bar.
     private var witlyDeletionCoordinator: WitlyAccountDeletionScreenCoordinator?
     /// From sending the request until the user has read how it ended.
     private var witlyStaysOnDeletion: Bool {
         witlyDeletionCoordinator != nil && witlyIsDeletingAccountSubject.value
+    }
+    
+    /// It is over the first pages after a sign-in, which stay behind it. Nothing else may open as long as those are there.
+    private var witlyIsDeletionOverOnboarding: Bool {
+        witlyDeletionCoordinator != nil && onboardingStackCoordinator.fullScreenCoverCoordinator != nil
     }
     
     // WITLY SEAM (assistant): Ask Witly's sheet, and the ways from there into the app. See PATCHES.md.
@@ -138,7 +145,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     var witlyIsCovered: Bool {
         guard !witlyIsMakingRoom else { return true }
         // With the bar, a deletion that isn't sent yet makes room for a route, see `clearPresentedSheets`.
-        if witlyTabs != nil, witlyDeletionCoordinator != nil {
+        if witlyTabs != nil, witlyDeletionCoordinator != nil, !witlyIsDeletionOverOnboarding {
             return witlyStaysOnDeletion
         }
         return navigationTabCoordinator.fullScreenCoverCoordinator != nil
@@ -514,10 +521,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 case .requestPresentation(let animated):
                     navigationTabCoordinator.setFullScreenCoverCoordinator(onboardingStackCoordinator, animated: animated)
                 case .dismiss:
+                    guard !(witlyStaysOnDeletion && witlyIsDeletionOverOnboarding) else { // WITLY SEAM (account-deletion)
+                        witlyOnboardingEndsWithDeletion = true
+                        return
+                    }
+                    witlyCloseAccountDeletion()
                     navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
                     actionsSubject.send(.witlyCoverClosed) // WITLY SEAM (onboarding)
                 case .logoutWithoutConfirmation:
                     actionsSubject.send(.logout)
+                case .witlyDeleteAccount: // WITLY SEAM (account-deletion)
+                    witlyShowAccountDeletion(isOverOnboarding: true)
                 }
             }
             .store(in: &cancellables)
@@ -621,13 +635,21 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     private func witlyCloseAccountDeletion() {
         guard witlyDeletionCoordinator != nil else { return }
+        let isOverOnboarding = witlyIsDeletionOverOnboarding
         witlyDeletionCoordinator = nil
-        navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+        if isOverOnboarding {
+            onboardingStackCoordinator.setFullScreenCoverCoordinator(nil)
+        }
+        if !isOverOnboarding || witlyOnboardingEndsWithDeletion {
+            witlyOnboardingEndsWithDeletion = false
+            navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+        }
         witlyIsDeletingAccountSubject.send(false)
     }
     
     /// Covers the bar too, as nothing else may be reached until the user has read how it ended.
-    func witlyShowAccountDeletion(isResumed: Bool = false) { // Not private, for the tests.
+    /// - Parameter isOverOnboarding: From "Confirm your digital identity", which is there again when the user closes it.
+    func witlyShowAccountDeletion(isResumed: Bool = false, isOverOnboarding: Bool = false) { // Not private, for the tests.
         let session = WitlySession()
         let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
                                                                 acceptedDeletion: witlyAcceptedDeletion,
@@ -657,7 +679,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let navigationStackCoordinator = NavigationStackCoordinator()
         navigationStackCoordinator.setRootCoordinator(coordinator)
-        navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: !isResumed)
+        if isOverOnboarding {
+            onboardingStackCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator)
+        } else {
+            navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: !isResumed)
+        }
     }
     
     // MARK: - Settings

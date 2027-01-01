@@ -2912,6 +2912,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesUnconfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unconfirmed") }
     /// Unnamed device
     internal static var screenWitlyDevicesUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unnamed") }
+    /// This account has no recovery code and no other device to confirm this phone with. That’s why Witly can’t open it here. You can delete the account and start again with a new one.
+    internal static var screenWitlyLockedAccountMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_message") }
+    /// Witly can’t connect right now. Try again in a moment.
+    internal static var screenWitlyLockedAccountNoAnswer: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_no_answer") }
+    /// Your messages are locked
+    internal static var screenWitlyLockedAccountTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_title") }
+    /// We checked again, and nothing has changed.
+    internal static var screenWitlyLockedAccountUnchanged: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_unchanged") }
     /// You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.
     internal static var screenWitlyLogOutNoCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_log_out_no_code") }
     /// Log out anyway
