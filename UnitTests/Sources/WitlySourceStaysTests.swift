@@ -146,6 +146,8 @@ struct WitlySourceStaysTests {
         #expect(abs(below + height - table.bounds.height) < 2)
     }
     
+    /// This passes without the repair too. The fault shows in the UI test
+    /// `WitlySourceStaysUITests.testAChatStaysAtTheMessageItOpenedAtWithTheLargestText`.
     @Test("At the largest text the message is in its place too")
     func largestText() async throws {
         list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
@@ -170,7 +172,9 @@ struct WitlySourceStaysTests {
         try await openAtSource(forward: .idle)
         list.scrollViewWillBeginDragging(table)
         table.contentOffset.y = -1
+        table.layoutIfNeeded()
         list.scrollViewDidEndDragging(table, willDecelerate: false)
+        try await Task.sleep(for: .milliseconds(200))
         list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
         try await Task.sleep(for: .milliseconds(500))
         #expect(table.contentOffset.y <= 0)
