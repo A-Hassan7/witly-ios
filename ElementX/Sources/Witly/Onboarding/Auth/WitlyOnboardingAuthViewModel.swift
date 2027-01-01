@@ -56,6 +56,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         clearDiagnostics()
         state.errorMessage = nil
         state.canSignInInstead = false
+        state.passwordError = nil
         
         switch viewAction {
         case .continueWithGoogle:
@@ -75,6 +76,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         case .signInInstead:
             state.bindings.password = ""
             state.intent = .signIn
+            state.mode = .emailPassword
         case .useEmailCodeInstead:
             Task { await sendEmailCode() }
         case .sendEmailCode:
@@ -182,19 +184,22 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             state.errorMessage = Self.invalidEmail
             return
         }
-        guard password.count >= 8 else {
-            state.errorMessage = "Password must be at least 8 characters."
+        if let passwordError = Self.passwordError(for: password) {
+            state.passwordError = passwordError
             return
         }
         
         guard !state.isLoading else { return }
         state.isLoading = true
         let startedAt = Date()
-        // Cleared unconditionally and immediately after the single request that needs it — the
-        // password is never kept in state, logged, or persisted beyond this point.
+        // Cleared immediately after the single request that needs it — the password is never kept in state, logged, or
+        // persisted beyond this point. Only one that is weak, or that couldn't be used yet, stays typed.
+        var isPasswordKept = false
         defer {
             state.isLoading = false
-            state.bindings.password = ""
+            if !isPasswordKept {
+                state.bindings.password = ""
+            }
         }
         
         do {
@@ -213,7 +218,13 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // Only the HTTP status is logged — `error.message` may be a server string that embeds
             // the submitted email.
             WitlyLog.error("Email/password sign-up failed (status \(error.status))")
-            if error.refusesEmail {
+            if error.refusesPasswordAsWeak {
+                state.passwordError = UntranslatedL10n.screenWitlySignUpPasswordWeak
+                isPasswordKept = true
+            } else if error.refusesMoreEmails {
+                state.errorMessage = UntranslatedL10n.screenWitlySignUpTooManyEmails
+                isPasswordKept = true
+            } else if error.refusesEmail {
                 guard await !signInToExistingAccount(email: email, password: password) else { return }
                 state.errorMessage = UntranslatedL10n.screenWitlySignUpEmailRefused
                 state.canSignInInstead = true
@@ -226,6 +237,20 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             let isOffline = (error as? URLError)?.isWitlyOffline == true
             state.errorMessage = isOffline ? UntranslatedL10n.screenWitlyDevicesOffline : Self.signUpFailed
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
+        }
+    }
+    
+    /// What is wrong with a new password, before it is sent. The server takes 72 bytes, and calls more than that invalid without
+    /// saying what.
+    private static func passwordError(for password: String) -> String? {
+        if password.count < 8 {
+            "Password must be at least 8 characters."
+        } else if password.count > 72 {
+            UntranslatedL10n.screenWitlySignUpPasswordTooLong
+        } else if password.utf8.count > 72 {
+            UntranslatedL10n.screenWitlySignUpPasswordTooManyBytes
+        } else {
+            nil
         }
     }
     

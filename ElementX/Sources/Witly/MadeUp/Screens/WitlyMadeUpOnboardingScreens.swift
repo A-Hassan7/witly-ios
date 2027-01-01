@@ -18,7 +18,7 @@ final class WitlyMadeUpWelcomeScreen: WitlyMadeUpScreen {
 }
 
 /// The ways to sign in. Nothing is sent before a form is filled in, or Google or Apple is chosen. Every email has an account, and no
-/// password is right.
+/// password is right. With `WITLY_SIGN_UP=confirm` a new account has to confirm its email, and with `weak` every new password is too weak.
 final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingAuthViewModel?
     
@@ -27,8 +27,13 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["POST /auth/v1/signup": .init(#"{"error_code": "user_already_exists"}"#, status: 422),
-                               "POST /auth/v1/token": .init(#"{"error_code": "invalid_credentials"}"#, status: 400)]) { $1 }
+        let signUp: WitlyMadeUpAnswer = switch ProcessInfo.witlySetting("WITLY_SIGN_UP") {
+        case "confirm": #"{"id": "made-up"}"#
+        case "weak": .init(#"{"error_code": "weak_password"}"#, status: 422)
+        default: .init(#"{"error_code": "user_already_exists"}"#, status: 422)
+        }
+        return super.answers.merging(["POST /auth/v1/signup": signUp,
+                                      "POST /auth/v1/token": .init(#"{"error_code": "invalid_credentials"}"#, status: 400)]) { $1 }
     }
     
     override var view: AnyView {

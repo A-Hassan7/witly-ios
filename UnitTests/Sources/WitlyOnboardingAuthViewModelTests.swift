@@ -183,7 +183,7 @@ struct WitlySignInFailureTests {
     }
     
     @Test("An email that can't sign up leads to signing in, and stays typed",
-          arguments: ["user_already_exists", "email_exists", "user_banned", "email_address_not_authorized", "over_email_send_rate_limit"])
+          arguments: ["user_already_exists", "email_exists", "user_banned", "email_address_not_authorized"])
     func signUpWithARefusedEmail(errorCode: String) async throws {
         let (viewModel, session) = makeSignUp(.answer(422, errorCode: errorCode), signIn: .answer(400, errorCode: "invalid_credentials"))
         #expect(!viewModel.state.canSignInInstead)
@@ -216,11 +216,65 @@ struct WitlySignInFailureTests {
         try await deferred.fulfill()
         #expect(viewModel.state.errorMessage == nil)
         #expect(!viewModel.state.canSignInInstead)
+        
+        viewModel.process(viewAction: .signInInstead)
+        
+        #expect(viewModel.state.mode == .emailPassword)
+        #expect(viewModel.state.intent == .signIn)
+        #expect(viewModel.state.bindings.emailAddress == "user@example.com")
+        #expect(viewModel.state.bindings.password.isEmpty)
+    }
+    
+    @Test("A password that the server finds too weak stays typed, and only its own sentence shows")
+    func signUpWithAWeakPassword() async throws {
+        let (viewModel, session) = makeSignUp(.answer(422, errorCode: "weak_password"), signIn: .session)
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.passwordError)) { $0 == UntranslatedL10n.screenWitlySignUpPasswordWeak }
+        viewModel.process(viewAction: .submitEmailPassword)
+        
+        try await deferred.fulfill()
+        #expect(viewModel.state.bindings.password == "password")
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!viewModel.state.canSignInInstead)
+        #expect(await !session.isAuthenticated)
+    }
+    
+    @Test("A password that is too short or too long is told apart before anything is sent", arguments: [
+        (String(repeating: "a", count: 7), "Password must be at least 8 characters."),
+        (String(repeating: "a", count: 73), UntranslatedL10n.screenWitlySignUpPasswordTooLong),
+        (String(repeating: "é", count: 37), UntranslatedL10n.screenWitlySignUpPasswordTooManyBytes),
+        (String(repeating: "a", count: 72), nil)
+    ] as [(String, String?)])
+    func passwordLength(password: String, words: String?) async throws {
+        let (viewModel, session) = makeSignUp(.session, signIn: .session)
+        viewModel.state.bindings.password = password
+        
+        guard let words else {
+            let deferred = deferFulfillment(viewModel.actionsPublisher) { _ in true }
+            viewModel.process(viewAction: .submitEmailPassword)
+            try await deferred.fulfill()
+            return
+        }
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.passwordError)) { $0 == words }
+        viewModel.process(viewAction: .submitEmailPassword)
+        
+        try await deferred.fulfill()
+        #expect(viewModel.state.bindings.password == password)
+        #expect(await !session.isAuthenticated)
+    }
+    
+    @Test("If no more emails are sent for now, everything stays typed to try again")
+    func signUpWithTooManyEmails() async throws {
+        let (viewModel, _) = makeSignUp(.answer(429, errorCode: "over_email_send_rate_limit"), signIn: .session)
+        
+        #expect(try await message(after: .submitEmailPassword, in: viewModel) == UntranslatedL10n.screenWitlySignUpTooManyEmails)
+        #expect(viewModel.state.bindings.emailAddress == "user@example.com")
+        #expect(viewModel.state.bindings.password == "password")
+        #expect(!viewModel.state.canSignInInstead)
+        #expect(!viewModel.state.isLoading)
     }
     
     @Test("A sign-up that fails for another reason doesn't blame the email", arguments: [
-        (SignInURLProtocol.Outcome.answer(422, errorCode: "weak_password"), "Couldn't create your account. Please try again."),
-        (.answer(500, errorCode: nil), "Couldn't create your account. Please try again."),
+        (SignInURLProtocol.Outcome.answer(500, errorCode: nil), "Couldn't create your account. Please try again."),
         (.answer(429, errorCode: "over_request_rate_limit"), "Couldn't create your account. Please try again."),
         (.answer(400, errorCode: "email_address_invalid"), "Enter a valid email address."),
         (.answer(400, errorCode: "validation_failed"), "Enter a valid email address."),

@@ -72,7 +72,17 @@ nonisolated struct SupabaseAuthError: Error, Sendable {
     var refusesEmail: Bool {
         guard let errorCode else { return false }
         return ["user_already_exists", "email_exists", "identity_already_exists", "user_banned", "email_not_confirmed",
-                "email_address_not_authorized", "over_email_send_rate_limit"].contains(errorCode)
+                "email_address_not_authorized"].contains(errorCode)
+    }
+    
+    /// Whether no more emails are sent for now, to this address or by the whole project. That says nothing about the email.
+    var refusesMoreEmails: Bool {
+        errorCode == "over_email_send_rate_limit"
+    }
+    
+    /// Whether a new password is too weak for the server. It looks at that before it looks for an account.
+    var refusesPasswordAsWeak: Bool {
+        errorCode == "weak_password"
     }
     
     /// Whether the email isn't one.

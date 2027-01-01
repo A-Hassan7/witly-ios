@@ -75,6 +75,8 @@ struct WitlyOnboardingAuthViewState: BindableState {
     var capabilities = WitlyAuthCapabilities.current
     var isLoading = false
     var errorMessage: String?
+    /// What is wrong with a new password. It stands under its field.
+    var passwordError: String?
     /// Whether a sign-up was refused because of the email, so that "Sign in" stands under the error.
     var canSignInInstead = false
     var diagnosticsPrompt: WitlyDiagnosticsPrompt?
@@ -85,7 +87,8 @@ struct WitlyOnboardingAuthViewState: BindableState {
 struct WitlyOnboardingAuthViewStateBindings {
     var emailAddress = ""
     /// Only ever read once to submit a request, then cleared immediately — never persisted, logged,
-    /// or kept around longer than the single request that needs it.
+    /// or kept around longer than the single request that needs it. It stays typed where the person
+    /// has to change it, or only to try again later.
     var password = ""
     var phoneNumber = ""
     var code = ""

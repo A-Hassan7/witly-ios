@@ -270,6 +270,18 @@ struct WitlyOnboardingAuthScreen: View {
                     .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
                                               accessibilityIdentifier: "witlyPasswordField"))
                     .focused($focus, equals: .password)
+                if let passwordError = context.viewState.passwordError {
+                    Text(passwordError)
+                        .font(.compound.bodySM)
+                        .foregroundColor(.compound.textCriticalPrimary)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("witlyPasswordErrorMessage")
+                }
+            }
+            .onChange(of: context.viewState.passwordError) { _, error in
+                // Once the form takes taps again.
+                guard error != nil else { return }
+                Task { focus = .password }
             }
             
             Button(emailPasswordSubmitTitle) {
@@ -304,6 +316,17 @@ struct WitlyOnboardingAuthScreen: View {
                 .font(.compound.bodyMD)
                 .foregroundColor(.compound.textSecondary)
                 .multilineTextAlignment(.center)
+            
+            // Always, and the same for everybody: for an email that has an account no mail comes, and the page mustn't tell.
+            Text(UntranslatedL10n.screenWitlySignUpNoEmail)
+                .font(.compound.bodySM)
+                .foregroundColor(.compound.textSecondary)
+                .multilineTextAlignment(.center)
+            Button(UntranslatedL10n.screenWitlySignUpSignInInstead) {
+                context.send(viewAction: .signInInstead)
+            }
+            .buttonStyle(.compound(.tertiary, size: .small))
+            .accessibilityIdentifier("witlySignInInsteadButton")
         }
     }
     
