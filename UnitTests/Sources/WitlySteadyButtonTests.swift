@@ -274,6 +274,7 @@ struct WitlySteadyButtonTests {
     @Test("Without a connection \"Log out anyway\" rests where \"Log out\" was, and \"Stay signed in\" doesn't", arguments: [true, false])
     func logOutAnywayRests(isResting: Bool) async throws {
         let secureBackupController = SecureBackupControllerMock()
+        secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled).asCurrentValuePublisher()
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
         let clientProxy = ClientProxyMock(.init(homeserverReachability: .unreachable))
         clientProxy.secureBackupController = secureBackupController
