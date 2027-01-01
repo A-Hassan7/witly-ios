@@ -442,9 +442,26 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     
     private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
         for _ in 0..<8 where !app.shows(allOf: element) {
-            app.swipeUp()
+            if app.keyboards.firstMatch.exists {
+                dragAboveTheKeyboard(app)
+            } else {
+                app.swipeUp()
+            }
         }
         XCTAssertTrue(app.shows(allOf: element))
+    }
+    
+    /// Drags the page up beside its fields, which also puts the keyboard away. On an iPhone SE `swipeUp()` starts on the keys and moves nothing.
+    private func dragAboveTheKeyboard(_ app: XCUIApplication) {
+        // The row above the keys isn't a part of the keyboard for a test.
+        let row = app.otherElements["SystemInputAssistantView"].firstMatch
+        let keys = app.keyboards.firstMatch.frame.minY
+        let top = row.exists && row.frame.height > 0 ? min(row.frame.minY, keys) : keys
+        let bar = app.navigationBars.firstMatch.frame.maxY
+        let edge = app.windows.firstMatch.frame.maxX - 10
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(.init(dx: edge, dy: top - 20))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(.init(dx: edge, dy: bar + 20)), withVelocity: .default, thenHoldForDuration: 0.1)
     }
     
     /// Nobody waits in front of a page that can't finish without being told.

@@ -166,7 +166,8 @@ final class WitlyKeepCodeUITests: XCTestCase {
                 
                 app = launch(look == .today ? "recoveryNotKeptToday" : "recoveryNotKept", look, size: size)
                 let show = app.buttons[Self.show].firstMatch
-                XCTAssertTrue(show.waitForExistence(timeout: 20))
+                // With large text the button is below the screen, and the list doesn't have it until it is scrolled to.
+                XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 20))
                 attach("page-\(name)")
                 reach(show, in: app)
                 show.tap()
