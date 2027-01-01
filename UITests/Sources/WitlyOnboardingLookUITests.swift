@@ -171,6 +171,7 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         
         let password = app.secureTextFields["witlyPasswordField"].firstMatch
         XCTAssertGreaterThanOrEqual(message.frame.minY, password.frame.maxY - 0.5)
+        XCTAssertGreaterThan(message.frame.height, 30, "It is cut to one line")
         XCTAssertEqual((password.value as? String)?.count, "example-password".count, "It stays typed")
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The cursor is in the field again")
@@ -218,7 +219,11 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         let password = app.secureTextFields["witlyPasswordField"].firstMatch
         let signIn = app.buttons["witlySignInInsteadButton"].firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["We couldn’t create an account with this email. If you’ve used Witly before, sign in instead."].exists)
+        let refusal = app.staticTexts["We couldn’t create an account with this email. If you’ve used Witly before, sign in instead."].firstMatch
+        XCTAssertTrue(refusal.exists)
+        if textSize == "UICTContentSizeCategoryL" {
+            XCTAssertGreaterThan(refusal.frame.height, 30, "It is cut to one line")
+        }
         XCTAssertEqual(app.buttons["witlySubmitEmailPasswordButton"].firstMatch.label, "Create account", "It doesn't switch by itself")
         for _ in 0..<8 where !signIn.isHittable {
             app.swipeDown()

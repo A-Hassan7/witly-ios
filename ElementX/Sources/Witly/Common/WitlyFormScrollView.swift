@@ -73,22 +73,42 @@ struct WitlyFormLastField<Field: View, Send: View>: View {
     @ViewBuilder let field: Field
     @ViewBuilder let button: Send
     
-    @State private var height: CGFloat = 0
-    @Environment(\.witlyFormRoom) private var room
-    
-    private var fits: Bool {
-        height + WitlyKeepsAboveKeyboardModifier.gap <= room
-    }
+    /// Both in the content of the form.
+    @State private var wholePlace: CGRect = .zero
+    @State private var fieldPlace: CGRect = .zero
+    /// How often something changed that can need scrolling.
+    @State private var changes = 0
+    @Environment(\.witlyFormBottomInset) private var bottomInset
     
     var body: some View {
-        // Only one of the two scrolls at a time, or they would undo each other.
         VStack(spacing: spacing) {
             field
-                .modifier(WitlyKeepsAboveKeyboardModifier(text: text, isFocused: isFocused && !fits, scrollsOnFocus: true))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { fieldPlace = $0 }
             button
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .modifier(WitlyKeepsAboveKeyboardModifier(text: text, isFocused: isFocused && fits, scrollsOnFocus: true))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { wholePlace = $0 }
+        .onChange(of: wholePlace) { changes += 1 }
+        .onChange(of: fieldPlace) { changes += 1 }
+        .onChange(of: text) { changes += 1 }
+        .onChange(of: isFocused) { changes += 1 }
+        .onChange(of: bottomInset) { old, new in
+            if new > old {
+                changes += 1
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in changes += 1 }
+        .task(id: changes) {
+            show()
+            // iOS scrolls to the field alone when it gets the keyboard, which can end later.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            show()
+        }
+    }
+    
+    private func show() {
+        guard isFocused, let form = UITextField.witlyFocused(with: text)?.witlyForm else { return }
+        form.witlyShow([wholePlace, fieldPlace], gap: WitlyKeepsAboveKeyboardModifier.gap)
     }
 }
 
@@ -178,8 +198,6 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
     
     let text: String
     let isFocused: Bool
-    /// SwiftUI only scrolls to the field itself then, and not to what has to be in sight with it.
-    var scrollsOnFocus = false
     
     @State private var id = UUID()
     @State private var height: CGFloat = 0
@@ -207,7 +225,7 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
             }
             .onChange(of: isFocused) {
                 // From one field to the next, when the keyboard is up already.
-                if scrollsOnFocus || note?.frame != nil && bottomInset > UIScrollView.witlyLeastKeyboard {
+                if note?.frame != nil, bottomInset > UIScrollView.witlyLeastKeyboard {
                     scroll()
                 }
             }
@@ -321,6 +339,16 @@ private extension UIScrollView {
         witlyStart(at: WitlyFormReach.start(now: visible.minY, room: visible.height, length: contentSize.height, field: field, line: line, note: note, gap: gap))
     }
     
+    /// The first of the parts that there is room for, or the start of the last one.
+    func witlyShow(_ parts: [CGRect], gap: CGFloat) {
+        let visible = witlyVisible
+        if let part = parts.first(where: { $0.height + gap <= visible.height }) {
+            witlyShow(part, line: part, note: part, gap: gap)
+        } else if let part = parts.last {
+            witlyStart(at: min(part.minY, max(0, contentSize.height - visible.height)))
+        }
+    }
+    
     /// Whether the keyboard does.
     func witlyCuts(_ note: CGRect) -> Bool {
         adjustedContentInset.bottom > Self.witlyLeastKeyboard && WitlyFormReach.isCut(note, at: witlyVisible.maxY)
@@ -335,6 +363,29 @@ private extension UIScrollView {
     private func witlyStart(at start: CGFloat) {
         guard abs(start - witlyVisible.minY) > 1 else { return }
         setContentOffset(.init(x: contentOffset.x, y: start - adjustedContentInset.top), animated: true)
+    }
+}
+
+private extension UIView {
+    /// The form around it.
+    var witlyForm: UIScrollView? {
+        var around = superview
+        while let view = around, !(view is UIScrollView) {
+            around = view.superview
+        }
+        return around as? UIScrollView
+    }
+}
+
+private extension UITextField {
+    /// The one with the cursor, as in `UITextView`. A field of a single line, or for a password, is one of these.
+    static func witlyFocused(with text: String) -> UITextField? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap(textFields)
+            .first { $0.isFirstResponder && $0.text == text }
+    }
+    
+    private static func textFields(in view: UIView) -> [UITextField] {
+        [view as? UITextField].compactMap(\.self) + view.subviews.flatMap(textFields)
     }
 }
 
@@ -363,14 +414,6 @@ private extension UITextView {
         guard let selection = selectedTextRange, let form = witlyForm else { return nil }
         let cursor = caretRect(for: atStart ? selection.start : selection.end)
         return cursor.isNull || cursor.isInfinite ? nil : convert(cursor, to: form)
-    }
-    
-    var witlyForm: UIScrollView? {
-        var around = superview
-        while let view = around, !(view is UIScrollView) {
-            around = view.superview
-        }
-        return around as? UIScrollView
     }
     
     private static func textViews(in view: UIView) -> [UITextView] {

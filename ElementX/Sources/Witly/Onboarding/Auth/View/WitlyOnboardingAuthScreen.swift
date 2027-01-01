@@ -144,6 +144,7 @@ struct WitlyOnboardingAuthScreen: View {
                 .font(WitlyTokens.Fonts.preview)
                 .foregroundStyle(WitlyTokens.danger)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("witlyAuthErrorMessage")
         }
@@ -333,6 +334,7 @@ struct WitlyOnboardingAuthScreen: View {
                         Text(passwordError)
                             .font(WitlyTokens.Fonts.preview)
                             .foregroundStyle(WitlyTokens.danger)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.leading, 4)
                             .allowsHitTesting(false)
                             .accessibilityIdentifier("witlyPasswordErrorMessage")
