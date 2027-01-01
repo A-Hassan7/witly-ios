@@ -49,7 +49,10 @@ final class WitlyNewUserUITests: XCTestCase {
         }
         
         let app = launch("inbox", .light)
-        XCTAssertTrue(app.staticTexts[Self.newChat].firstMatch.waitForExistence(timeout: 20))
+        let lastChat = scrollToTheLastChat(in: app)
+        let newChat = app.staticTexts[Self.newChat].firstMatch
+        XCTAssertTrue(newChat.waitForExistence(timeout: 20))
+        XCTAssertGreaterThanOrEqual(newChat.frame.minY, lastChat.frame.maxY - 0.5, "It stands after the last chat")
         XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
     }
     
@@ -129,9 +132,12 @@ final class WitlyNewUserUITests: XCTestCase {
         for appearance in Appearance.allCases {
             let app = launch("inbox_stopped_three", appearance)
             XCTAssertTrue(app.buttons["witly-inbox-stopped"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "inbox_stopped_three", appearance)
+            
+            // Both would stand after the last chat.
+            scrollToTheLastChat(in: app)
             XCTAssertFalse(app.staticTexts[Self.newChat].exists)
             XCTAssertFalse(app.buttons["witly-inbox-connect_app"].exists)
-            attach(app, "inbox_stopped_three", appearance)
         }
     }
     
@@ -232,6 +238,25 @@ final class WitlyNewUserUITests: XCTestCase {
     
     private func tile(_ setting: String, saying text: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "witly-board-\(setting)", text)).firstMatch
+    }
+    
+    /// Down to the end of the list of all made-up chats, until nothing moves any more. On an iPhone SE they fill the screen, and the list only
+    /// has what is near it, so what comes after them can't be found before.
+    @discardableResult
+    private func scrollToTheLastChat(in app: XCUIApplication) -> XCUIElement {
+        let chat = { (name: String) in app.buttons[A11yIdentifiers.homeScreen.roomName(name)].firstMatch }
+        XCTAssertTrue(chat("Priya").waitForExistence(timeout: 20))
+        let last = chat("Leila")
+        var before: CGFloat?
+        for _ in 0..<6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            let now = last.exists ? last.frame.maxY : nil
+            if let before, let now, abs(now - before) < 0.5 { return last }
+            before = now
+        }
+        XCTFail("The end of the list isn't reached")
+        return last
     }
     
     private func launch(_ screen: String, _ appearance: Appearance, isRedesign: Bool = true) -> XCUIApplication {

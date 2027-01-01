@@ -26,11 +26,18 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     
     @concurrent
     func check(_ code: WitlyRecoveryCode) async -> Result {
-        guard let pointer = await accountData("m.secret_storage.default_key"),
+        guard let pointer = await accountData(Self.defaultKeyType),
               let keyID = try? JSONDecoder().decode(DefaultKey.self, from: pointer).key,
               let content = await accountData("m.secret_storage.key.\(keyID)"),
               let description = try? JSONDecoder().decode(KeyDescription.self, from: content) else { return .unknown }
         return description.isOpened(by: code.rawValue).map { $0 ? .works : .outdated } ?? .unknown
+    }
+    
+    static let defaultKeyType = "m.secret_storage.default_key"
+    
+    /// Whether this content of `defaultKeyType` names a key. It is emptied when the recovery is switched off.
+    static func isDefaultKey(_ content: Data) -> Bool {
+        (try? JSONDecoder().decode(DefaultKey.self, from: content)) != nil
     }
     
     private struct DefaultKey: Decodable {

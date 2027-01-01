@@ -5232,6 +5232,7 @@
             { "path": "WitlyLivelyTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyLocationSharingTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyLoginWaiterTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyLogoutBackupTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyLookTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMadeUpTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMakeFormTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

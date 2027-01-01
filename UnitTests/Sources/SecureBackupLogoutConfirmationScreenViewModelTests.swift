@@ -380,6 +380,114 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         try await logout.fulfill()
     }
     
+    /// WITLY SEAM (log-out question)
+    @Test("Opened while nobody knows about the recovery the page follows once that is known, and a tap from before doesn't count",
+          arguments: [true, false])
+    func followsTheRecovery(isBackedUp: Bool) async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        defer { backupIsDone.finish() }
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .success(())
+        }
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
+        let viewModel = makeViewModel(following: recoveryState)
+        let context = viewModel.context
+        #expect(context.viewState.mode == .saveRecoveryKey)
+        context.send(viewAction: .logout)
+        try await waitUntil { context.viewState.mode == .waitingToStart(hasStalled: false) }
+        
+        let noLogout = deferFailure(viewModel.actions, timeout: .seconds(1)) { $0.isLogout }
+        recoveryState.send(.disabled)
+        if isBackedUp {
+            try await waitUntil { context.viewState.mode == .noRecovery }
+            backupIsDone.finish()
+        }
+        try await noLogout.fulfill()
+        #expect(context.viewState.mode == .noRecovery)
+        #expect(context.viewState.witlyQuestionReturns == 1)
+        
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.send(viewAction: .logout)
+        try await logout.fulfill()
+    }
+    
+    /// WITLY SEAM (log-out question): the buttons move then, so they rest.
+    @Test("A recovery that gets known changes only the buttons about the code, and they rest", arguments: [SecureBackupRecoveryState.enabled, .incomplete])
+    func followsAKnownRecovery(known: SecureBackupRecoveryState) async throws {
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
+        let viewModel = makeViewModel(following: recoveryState)
+        recoveryState.send(known)
+        try await waitUntil { viewModel.context.viewState.witlyQuestionReturns == 1 }
+        #expect(viewModel.context.viewState.mode == .saveRecoveryKey)
+        #expect(viewModel.context.viewState.witlyOffersCodeCheck == (known == .enabled))
+        #expect(viewModel.context.viewState.witlyOffersNewCode == (known == .enabled))
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("The page opens with \"Get a new code\" only while the recovery is in order, and with the check also while only the app doesn't know that",
+          arguments: [(SecureBackupRecoveryState.enabled, true, true), (.unknown, true, false), (.incomplete, false, false), (.settingUp, false, false)])
+    func buttonsAboutTheCode(state: SecureBackupRecoveryState, offersCheck: Bool, offersNewCode: Bool) {
+        let viewModel = makeViewModel(following: .init(state))
+        #expect(viewModel.context.viewState.witlyOffersCodeCheck == offersCheck)
+        #expect(viewModel.context.viewState.witlyOffersNewCode == offersNewCode)
+        #expect(viewModel.context.viewState.witlyQuestionReturns == 0, "Nothing has moved yet.")
+    }
+    
+    /// WITLY SEAM (log-out question): without one it would call the right code incorrect.
+    @Test("While nobody knows about the recovery the check of the code comes with the connection and goes with it")
+    func codeCheckNeedsAConnection() async throws {
+        reachabilitySubject.send(.unreachable)
+        let viewModel = makeViewModel(following: .init(.unknown))
+        #expect(!viewModel.context.viewState.witlyOffersCodeCheck)
+        reachabilitySubject.send(.reachable)
+        try await waitUntil { viewModel.context.viewState.witlyOffersCodeCheck }
+        #expect(viewModel.context.viewState.witlyQuestionReturns == 1)
+        reachabilitySubject.send(.unreachable)
+        try await waitUntil { !viewModel.context.viewState.witlyOffersCodeCheck }
+        #expect(viewModel.context.viewState.witlyQuestionReturns == 2)
+        #expect(!viewModel.context.viewState.witlyOffersNewCode)
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("Back online without a code the page says that there is none, and with a new one the log-out waits for the backup")
+    func backOnlineWithoutACode() async throws {
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        reachabilitySubject.send(.unreachable)
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
+        let viewModel = makeViewModel(following: recoveryState)
+        let context = viewModel.context
+        context.send(viewAction: .logout)
+        try await waitUntil { context.viewState.mode == .offline }
+        recoveryState.send(.disabled)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(context.viewState.mode == .offline, "It says so until the connection is back.")
+        reachabilitySubject.send(.reachable)
+        try await waitUntil { context.viewState.mode == .noRecovery }
+        
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(())
+        let calls = secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        let cancellable = viewModel.actions.sink { action in
+            if case .generateRecoveryKey(let continuation) = action {
+                continuation.yield()
+                recoveryState.send(.enabled)
+            }
+        }
+        defer { cancellable.cancel() }
+        context.send(viewAction: .generateRecoveryKey)
+        try await logout.fulfill()
+        #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount > calls)
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("With another device the page doesn't say that this is the only one")
+    func anotherDevice() {
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                                      mode: .saveRecoveryKey, witlyHasOtherDevice: true)
+        #expect(viewModel.context.viewState.subtitle == L10n.screenSignoutOtherVerifiedDeviceDialogContent)
+    }
+    
     /// WITLY SEAM (unsent-messages): a message that was never sent exists only on this phone.
     /// Without an answer of the SDK the question has no number.
     @Test(arguments: [SecureBackupLogoutConfirmationScreenViewMode.saveRecoveryKey, .noRecovery], [2, nil] as [Int?])
@@ -544,6 +652,12 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         
         // Unlike removing the device without a recovery key, the new keys have to be uploaded.
         #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1)
+    }
+    
+    /// WITLY SEAM (log-out question): as the app opens it.
+    private func makeViewModel(following recoveryState: CurrentValueSubject<SecureBackupRecoveryState, Never>) -> SecureBackupLogoutConfirmationScreenViewModel {
+        secureBackupController.recoveryState = recoveryState.asCurrentValuePublisher()
+        return .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey, witlyFollowsRecovery: true)
     }
     
     /// WITLY SEAM (log-out question)

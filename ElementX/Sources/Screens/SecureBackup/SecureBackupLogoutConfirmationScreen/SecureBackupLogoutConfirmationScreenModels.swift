@@ -62,10 +62,15 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     let learnMoreURL: URL
     var mode: SecureBackupLogoutConfirmationScreenViewMode
     var userProfile: UserProfile
-    /// WITLY SEAM (own-devices): the homeserver didn't say whether this is the only device, so the page doesn't either.
+    /// WITLY SEAM (own-devices): there is another device, or the homeserver didn't say, so the page doesn't say that this is the only one.
     var witlyMayHaveOtherDevice = false
     /// WITLY SEAM (log-out question): "Log out" was tapped without a connection, and it isn't clear yet whether anything is left to back up.
     var witlyIsCheckingBackup = false
+    /// WITLY SEAM (log-out question): how often a question took the place of another page by itself. Its buttons take no tap for a moment then.
+    var witlyQuestionReturns = 0
+    /// WITLY SEAM (log-out question): "Check my recovery code" and "Get a new code" only show while they can work.
+    var witlyOffersCodeCheck = true
+    var witlyOffersNewCode = true
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()
     
