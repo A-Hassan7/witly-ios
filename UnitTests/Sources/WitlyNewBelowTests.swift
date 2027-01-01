@@ -163,158 +163,183 @@ struct WitlyNewBelowTests {
     }
 }
 
-/// The same in an open chat, with the app's own list of 40 messages.
+/// The same in an open chat.
 @MainActor
 struct WitlyNewBelowInChatTests {
-    private typealias Live = CurrentValueSubject<([TimelineItemProxy], TimelinePaginationState), Never>
-    
-    private static let source = 20
-    private static let atEnd = TimelinePaginationState(backward: .endReached, forward: .endReached)
-    private let live = Live((Self.items(0..<40), Self.atEnd))
-    
     @Test("It comes with the arrow in both kinds of chat, whatever Element's setting for the jump to unread messages is",
           arguments: [(true, true), (true, false), (false, true), (false, false)])
     func newMessage(isLive: Bool, hasSetting: Bool) async throws {
-        let viewModel = makeViewModel(opensAt: isLive ? nil : Self.source)
-        viewModel.state.jumpToReadMarkerEnabled = hasSetting
+        let chat = WitlyNewBelowChat(opensAt: isLive ? nil : WitlyNewBelowChat.source)
+        let context = chat.viewModel.context
+        chat.viewModel.state.jumpToReadMarkerEnabled = hasSetting
         if isLive {
-            viewModel.context.isScrolledToBottom = false
+            context.isScrolledToBottom = false
         } else {
-            viewModel.state.timelineState.isLive = false
+            chat.viewModel.state.timelineState.isLive = false
         }
-        try await liveItemsHaveCome(to: viewModel)
-        #expect(viewModel.context.viewState.shouldShowScrollToBottomButton)
-        #expect(!viewModel.context.viewState.witlyShowsNewBelow)
+        // What was there when the chat opened comes in on the next turn.
+        try await deferFailure(context.$viewState, timeout: .milliseconds(200)) { $0.witlyHasNewBelow }.fulfill()
+        #expect(context.viewState.shouldShowScrollToBottomButton)
         
-        let shown = deferFulfillment(viewModel.context.$viewState) { $0.witlyShowsNewBelow }
-        live.send((Self.items(0..<41), Self.atEnd))
+        let shown = deferFulfillment(context.$viewState) { $0.witlyShowsNewBelow }
+        chat.live.send((WitlyNewBelowChat.items(0..<41), WitlyNewBelowChat.atEnd))
         try await shown.fulfill()
         
-        viewModel.state.timelineState.isLive = true
-        viewModel.context.isScrolledToBottom = true
-        #expect(!viewModel.context.viewState.witlyShowsNewBelow, "There is no dot without the arrow")
+        chat.viewModel.state.timelineState.isLive = true
+        context.isScrolledToBottom = true
+        #expect(!context.viewState.witlyShowsNewBelow, "There is no dot without the arrow")
     }
     
     @Test("An unread chat that opens at a message has it from the start, and one that opens in the usual way doesn't", arguments: [true, false])
     func unread(opensAtMessage: Bool) async throws {
-        let viewModel = makeViewModel(opensAt: opensAtMessage ? Self.source : nil, unreadCount: 3)
+        let chat = WitlyNewBelowChat(opensAt: opensAtMessage ? WitlyNewBelowChat.source : nil, unreadCount: 3)
         if opensAtMessage {
-            try await deferFulfillment(viewModel.context.$viewState) { $0.witlyHasNewBelow }.fulfill()
+            try await chat.dotIsThere()
         } else {
-            try await deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.witlyHasNewBelow }.fulfill()
+            try await deferFailure(chat.viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.witlyHasNewBelow }.fulfill()
         }
     }
     
     @Test("The moment at the end of the list before the jump doesn't count, and nor does the time in the background")
     func notInView() async throws {
-        let viewModel = makeViewModel(opensAt: Self.source, unreadCount: 3)
-        try await deferFulfillment(viewModel.context.$viewState) { $0.witlyHasNewBelow }.fulfill()
-        viewModel.context.send(viewAction: .witlySawNewest(eventID: "$39"))
-        #expect(viewModel.context.viewState.witlyHasNewBelow)
-        viewModel.context.send(viewAction: .scrolledToFocussedItem)
-        viewModel.context.send(viewAction: .witlySawNewest(eventID: "$39"))
-        #expect(!viewModel.context.viewState.witlyHasNewBelow)
+        let chat = WitlyNewBelowChat(opensAt: WitlyNewBelowChat.source, unreadCount: 3)
+        let context = chat.viewModel.context
+        try await chat.dotIsThere()
+        context.send(viewAction: .witlySawNewest(eventID: "$39"))
+        #expect(context.viewState.witlyHasNewBelow)
+        context.send(viewAction: .scrolledToFocussedItem)
+        context.send(viewAction: .witlySawNewest(eventID: "$39"))
+        #expect(!context.viewState.witlyHasNewBelow)
         
-        let inBackground = makeViewModel(opensAt: Self.source, unreadCount: 3, appState: .background)
-        try await deferFulfillment(inBackground.context.$viewState) { $0.witlyHasNewBelow }.fulfill()
-        inBackground.context.send(viewAction: .scrolledToFocussedItem)
-        inBackground.context.send(viewAction: .witlySawNewest(eventID: "$39"))
-        #expect(inBackground.context.viewState.witlyHasNewBelow)
+        let inBackground = WitlyNewBelowChat(opensAt: WitlyNewBelowChat.source, unreadCount: 3, appState: .background)
+        try await inBackground.dotIsThere()
+        inBackground.viewModel.context.send(viewAction: .scrolledToFocussedItem)
+        inBackground.viewModel.context.send(viewAction: .witlySawNewest(eventID: "$39"))
+        #expect(inBackground.viewModel.context.viewState.witlyHasNewBelow)
     }
     
     @Test("After a jump that failed, the newest message in view counts")
     func failedJump() async throws {
-        let viewModel = makeViewModel(opensAt: 400, unreadCount: 3)
-        try await deferFulfillment(viewModel.context.$viewState) { $0.witlyHasNewBelow }.fulfill()
-        viewModel.context.send(viewAction: .witlySawNewest(eventID: "$39"))
-        #expect(!viewModel.context.viewState.witlyHasNewBelow)
+        let chat = WitlyNewBelowChat(opensAt: 400, unreadCount: 3)
+        try await chat.dotIsThere()
+        chat.viewModel.context.send(viewAction: .witlySawNewest(eventID: "$39"))
+        #expect(!chat.viewModel.context.viewState.witlyHasNewBelow)
     }
     
     @Test("The list says so at its end, not at the message that it opened at, and not behind another tab")
     func list() async throws {
-        let viewModel = makeViewModel(opensAt: Self.source, unreadCount: 3)
-        try await deferFulfillment(viewModel.context.$viewState) { $0.witlyHasNewBelow }.fulfill()
-        let list = makeList(viewModel)
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = list
-        window.isHidden = false
-        window.layoutIfNeeded()
-        let table = try #require(list.view.subviews.compactMap { $0 as? UITableView }.first)
-        
-        let early = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(500)) { !$0.witlyHasNewBelow }
-        let appeared = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.focussedEvent?.appearance == .hasAppeared }
-        list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
-        list.focussedEvent = viewModel.context.viewState.timelineState.focussedEvent
-        try await appeared.fulfill()
-        list.focussedEvent = viewModel.context.viewState.timelineState.focussedEvent
+        let chat = WitlyNewBelowChat(opensAt: WitlyNewBelowChat.source, unreadCount: 3)
+        let context = chat.viewModel.context
+        try await chat.dotIsThere()
+        let early = deferFailure(context.$viewState, timeout: .milliseconds(500)) { !$0.witlyHasNewBelow }
+        try await chat.showList()
         try await early.fulfill()
-        #expect(table.contentOffset.y > 0)
+        #expect(chat.table.contentOffset.y > 0)
         
-        window.rootViewController = UIViewController()
-        #expect(list.view.window == nil)
-        let behind = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { !$0.witlyHasNewBelow }
-        list.scrollViewWillBeginDragging(table)
-        table.contentOffset.y = -1
-        list.scrollViewDidScroll(table)
-        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        chat.goToAnotherTab()
+        let behind = deferFailure(context.$viewState, timeout: .milliseconds(300)) { !$0.witlyHasNewBelow }
+        chat.scrollToEnd()
         try await behind.fulfill()
         
-        let seen = deferFulfillment(viewModel.context.$viewState) { !$0.witlyHasNewBelow }
-        window.rootViewController = list
-        window.layoutIfNeeded()
+        let seen = deferFulfillment(context.$viewState) { !$0.witlyHasNewBelow }
+        chat.comeBack()
         try await seen.fulfill()
-        withExtendedLifetime(window) { }
     }
+}
+
+/// A chat with messages 0 to 39 from somebody else. With `showList()` they are in the app's own list, in a window.
+@MainActor
+final class WitlyNewBelowChat {
+    static let source = 20
+    static let atEnd = TimelinePaginationState(backward: .endReached, forward: .endReached)
     
-    // MARK: - Helpers
+    let live: CurrentValueSubject<([TimelineItemProxy], TimelinePaginationState), Never>
+    let timelineController: TimelineControllerMock
+    let viewModel: TimelineViewModel
+    let table: UITableView
     
-    private static func items(_ numbers: Range<Int>) -> [TimelineItemProxy] {
-        numbers.map { WitlyMadeUp.text("Song \($0)", id: "$\($0)", from: WitlyMadeUp.priyaOnWhatsApp) }
-    }
+    private let list: TimelineTableViewController
+    private let window: UIWindow
+    private var updates: AnyCancellable?
     
-    /// What was there when the chat opened is taken over on the next turn.
-    private func liveItemsHaveCome(to viewModel: TimelineViewModel) async throws {
-        try await deferFailure(viewModel.context.$viewState, timeout: .milliseconds(200)) { $0.witlyHasNewBelow }.fulfill()
-    }
-    
-    private func makeViewModel(opensAt number: Int?, unreadCount: UInt = 0, appState: UIApplication.State = .active) -> TimelineViewModel {
+    /// - Parameters:
+    ///   - number: The message that it opens at, or nil for its newest one.
+    ///   - items: In place of the 40 messages, in the timeline of the chat and in the list.
+    init(opensAt number: Int? = nil, unreadCount: UInt = 0, appState: UIApplication.State = .active, items: [TimelineItemProxy] = WitlyNewBelowChat.items(0..<40)) {
+        live = .init((items, Self.atEnd))
         let roomProxy = JoinedRoomProxyMock(.init(name: ""))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.unreadMessagesCount = unreadCount
         let provider = TimelineItemProviderMock()
         provider.kind = .live
-        provider.itemProxies = live.value.0
+        provider.itemProxies = items
         provider.paginationState = Self.atEnd
         provider.updatePublisher = live.eraseToAnyPublisher()
         roomProxy.timeline = TimelineProxyMock(.init(timelineItemProvider: provider))
         
-        let rows = (0..<40).map { number in
-            TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock, isOutgoing: false,
-                                 isEditable: false, canBeRepliedTo: true, sender: .init(id: WitlyMadeUp.priyaOnWhatsApp.id), content: .init(body: "Song \(number)"))
-        }
+        timelineController = TimelineControllerMock(.init(timelineItems: WitlyMadeUp.rows(of: items)))
         let userSession = UserSessionMock(.init())
-        return TimelineViewModel(roomProxy: roomProxy,
-                                 focussedEventID: number.map { "$\($0)" },
-                                 timelineController: TimelineControllerMock(.init(timelineItems: rows)),
-                                 userSession: userSession,
-                                 mediaPlayerProvider: MediaPlayerProviderMock(),
-                                 userIndicatorController: UserIndicatorControllerMock(),
-                                 appMediator: AppMediatorMock(.init(appState: appState)),
-                                 analyticsService: AnalyticsServiceMock(.init()),
-                                 emojiProvider: EmojiProvider(userSettings: .mock()),
-                                 linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
-                                 timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        viewModel = TimelineViewModel(roomProxy: roomProxy,
+                                      focussedEventID: number.map { "$\($0)" },
+                                      timelineController: timelineController,
+                                      userSession: userSession,
+                                      mediaPlayerProvider: MediaPlayerProviderMock(),
+                                      userIndicatorController: UserIndicatorControllerMock(),
+                                      appMediator: AppMediatorMock(.init(appState: appState)),
+                                      analyticsService: AnalyticsServiceMock(.init()),
+                                      emojiProvider: EmojiProvider(userSettings: .mock()),
+                                      linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                      timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        let context = viewModel.context
+        let list = TimelineTableViewController(coordinator: .init(viewModelContext: context),
+                                               isScrolledToBottom: .init(get: { context.isScrolledToBottom }, set: { context.isScrolledToBottom = $0 }),
+                                               isReadMarkerVisible: .constant(false),
+                                               hasNewMessagesAtBottom: .constant(false),
+                                               floatingDate: .constant(nil),
+                                               scrollToBottomPublisher: .init(),
+                                               scrollToFirstItemForDatePublisher: .init(),
+                                               scrollToReadMarkerPublisher: .init(),
+                                               witlyPageLoadedPublisher: .init())
+        self.list = list
+        window = UIWindow(frame: .init(x: 0, y: 0, width: 390, height: 700))
+        table = list.view.subviews.compactMap { $0 as? UITableView }.first ?? .init()
     }
     
-    private func makeList(_ viewModel: TimelineViewModel) -> TimelineTableViewController {
-        TimelineTableViewController(coordinator: .init(viewModelContext: viewModel.context),
-                                    isScrolledToBottom: .constant(true),
-                                    isReadMarkerVisible: .constant(false),
-                                    hasNewMessagesAtBottom: .constant(false),
-                                    floatingDate: .constant(nil),
-                                    scrollToBottomPublisher: .init(),
-                                    scrollToFirstItemForDatePublisher: .init(),
-                                    scrollToReadMarkerPublisher: .init(),
-                                    witlyPageLoadedPublisher: .init())
+    static func items(_ numbers: Range<Int>) -> [TimelineItemProxy] {
+        numbers.map { WitlyMadeUp.text("Song \($0)", id: "$\($0)", from: WitlyMadeUp.priyaOnWhatsApp) }
+    }
+    
+    func dotIsThere() async throws {
+        try await deferFulfillment(viewModel.context.$viewState) { $0.witlyHasNewBelow }.fulfill()
+    }
+    
+    /// As SwiftUI does it: the page is there before its messages. Comes back once the list is at the message that the chat opens at.
+    func showList() async throws {
+        window.windowScene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window.isHidden = false
+        comeBack()
+        let coordinator = TimelineViewRepresentable.Coordinator(viewModelContext: viewModel.context)
+        updates = viewModel.context.$viewState
+            .receive(on: DispatchQueue.main)
+            .sink { [list] _ in coordinator.update(tableViewController: list) }
+        if viewModel.context.viewState.timelineState.focussedEvent != nil {
+            try await deferFulfillment(viewModel.context.$viewState) { $0.timelineState.focussedEvent?.appearance == .hasAppeared }.fulfill()
+        }
+    }
+    
+    func goToAnotherTab() {
+        window.rootViewController = UIViewController()
+    }
+    
+    func comeBack() {
+        window.rootViewController = list
+        window.layoutIfNeeded()
+    }
+    
+    /// With a finger.
+    func scrollToEnd() {
+        list.scrollViewWillBeginDragging(table)
+        table.contentOffset.y = -1
+        list.scrollViewDidScroll(table)
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
     }
 }
