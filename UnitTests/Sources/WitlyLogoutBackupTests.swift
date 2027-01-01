@@ -65,9 +65,9 @@ struct WitlyLogoutBackupTests {
     }
     
     /// Nothing can be waited for there, and the page would say that the backup carries on.
-    @Test("Without a backup that runs, or without a code, the question stays the one that warns",
+    @Test("Without a backup that runs the question stays the one that warns",
           arguments: [(SecureBackupRecoveryState.unknown, SecureBackupKeyBackupState.unknown), (.enabled, .unknown), (.enabled, .enabling),
-                      (.enabled, .disabling), (.incomplete, .unknown), (.disabled, .enabled)])
+                      (.enabled, .disabling), (.incomplete, .unknown)])
     func noBackupToWaitFor(recoveryState: SecureBackupRecoveryState, backupState: SecureBackupKeyBackupState) async {
         let flow = Flow(.init(recoveryState: recoveryState, keyBackupState: backupState, witlyIsBackedUp: false))
         let logOut = Task { await flow.coordinator.runLogoutFlow() }
@@ -81,13 +81,42 @@ struct WitlyLogoutBackupTests {
         #expect(!flow.showsPage)
         let title = switch backupState {
         case .unknown: UntranslatedL10n.screenWitlyLogoutNoBackupTitle
-        case .enabled: L10n.screenSignoutRecoveryDisabledTitle
-        case .enabling, .disabling: UntranslatedL10n.screenWitlyLogoutConfirmTitle // Nobody can tell yet.
+        case .enabled, .enabling, .disabling: UntranslatedL10n.screenWitlyLogoutConfirmTitle // Nobody can tell yet.
         }
         #expect(flow.root.alertInfo?.title == title)
-        #expect(flow.root.alertInfo?.message == (backupState == .enabled ? UntranslatedL10n.screenWitlyLogOutNoCode : UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage))
-        #expect(flow.root.alertInfo?.primaryButton.title == (backupState == .enabled ? UntranslatedL10n.screenWitlyAccountLogoutTitle : UntranslatedL10n.screenWitlyLogoutAnyway))
+        #expect(flow.root.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage)
+        #expect(flow.root.alertInfo?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
         #expect(!flow.backup.waitForKeyBackupUploadUploadStateSubjectCalled)
+    }
+    
+    /// Nobody gets back in there, and only the page offers a code. What is left to back up doesn't matter then.
+    @Test("Without a code the only device gets the page, with a connection and without one, also where no backup runs",
+          arguments: [(SecureBackupKeyBackupState.enabled, false), (.enabled, true), (.unknown, true)])
+    func noCodeOnTheOnlyDevice(backupState: SecureBackupKeyBackupState, isOffline: Bool) async {
+        let flow = Flow(.init(recoveryState: .disabled, keyBackupState: backupState, witlyNewCodeStartsBackup: false, witlyIsBackedUp: false), isOffline: isOffline)
+        await flow.coordinator.runLogoutFlow()
+        #expect(flow.showsPage)
+        #expect(flow.root.alertInfo == nil)
+    }
+    
+    @Test("When only the phone knows that there is no code the page comes without a connection, where it offers none")
+    func onlyThePhoneKnowsThatThereIsNoCode() async {
+        let flow = Flow(.init(recoveryState: .unknown, witlyHasCodeOnPhone: false), isOffline: true)
+        await flow.coordinator.runLogoutFlow()
+        #expect(flow.showsPage)
+        #expect(flow.root.alertInfo == nil)
+    }
+    
+    @Test("With another device, or when nobody knows whether there is one, the question about the code stays", arguments: [true, false])
+    func noCodeButMaybeAnotherDevice(isGuess: Bool) async {
+        let flow = Flow(.init(recoveryState: .disabled), isOnlyDevice: isGuess)
+        WitlyOwnDevices.setIsGuess(isGuess, userID: "@user:one.example.com", deviceID: "instbackup")
+        defer { WitlyOwnDevices.setIsGuess(false, userID: "@user:one.example.com", deviceID: "instbackup") }
+        await flow.coordinator.runLogoutFlow()
+        #expect(!flow.showsPage)
+        #expect(flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
+        #expect(flow.root.alertInfo?.message == UntranslatedL10n.screenWitlyLogOutNoCode)
+        #expect(flow.root.alertInfo?.primaryButton.title == UntranslatedL10n.screenWitlyAccountLogoutTitle)
     }
     
     @Test("Log out waits while the backup is being switched on, and then asks about what there is",
@@ -118,14 +147,14 @@ struct WitlyLogoutBackupTests {
         #expect(flow.backup.witlyNewCodeStartsBackupAsksServerReceivedAsksServer == true)
     }
     
-    /// Element's question stays there: with another device the messages are on that one, and while a backup runs there is nothing to start.
-    @Test("With another device, or while the backup runs, that page doesn't open", arguments: [true, false])
+    /// With another device the messages are on that one, and while a backup runs there is nothing to start.
+    @Test("With another device, or while the backup runs, nobody asks whether a new code starts one", arguments: [true, false])
     func noPageAboutANewCode(hasOtherDevice: Bool) async {
         let flow = Flow(.init(recoveryState: .disabled, keyBackupState: hasOtherDevice ? .unknown : .enabled, witlyNewCodeStartsBackup: true),
                         isOnlyDevice: !hasOtherDevice)
         await flow.coordinator.runLogoutFlow()
-        #expect(!flow.showsPage)
-        #expect(flow.root.alertInfo?.title == (hasOtherDevice ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : L10n.screenSignoutRecoveryDisabledTitle))
+        #expect(flow.showsPage == !hasOtherDevice)
+        #expect(flow.root.alertInfo?.title == (hasOtherDevice ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : nil))
         #expect(!flow.backup.witlyNewCodeStartsBackupAsksServerCalled)
     }
     
@@ -572,8 +601,11 @@ struct WitlyLogoutBackupTests {
             return (tabs?.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
         }
         
-        init(_ configuration: SecureBackupControllerMock.Configuration, isOnlyDevice: Bool = true) {
+        init(_ configuration: SecureBackupControllerMock.Configuration, isOnlyDevice: Bool = true, isOffline: Bool = false) {
             let clientProxy = WitlyLogoutBackupTests.clientProxy(configuration, isOnlyDevice: isOnlyDevice)
+            if isOffline {
+                clientProxy.homeserverReachabilityPublisher = .init(.unreachable)
+            }
             backup = SecureBackupControllerMock(configuration)
             clientProxy.secureBackupController = backup
             let userSession = UserSessionMock(.init(clientProxy: clientProxy))

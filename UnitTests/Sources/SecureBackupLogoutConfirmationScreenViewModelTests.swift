@@ -479,7 +479,7 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         recoveryState.send(.settingUp)
         try await waitUntil { !viewModel.context.viewState.witlyOffersNewCode && viewModel.context.viewState.mode == .saveRecoveryKey }
         recoveryState.send(before)
-        try await waitUntil { viewModel.context.viewState.mode == mode && viewModel.context.viewState.witlyOffersNewCode == (before == .enabled) }
+        try await waitUntil { viewModel.context.viewState.mode == mode && viewModel.context.viewState.witlyOffersNewCode }
         #expect(viewModel.context.viewState.witlyOffersCodeCheck == (before == .enabled))
     }
     

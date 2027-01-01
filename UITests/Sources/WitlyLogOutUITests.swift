@@ -119,7 +119,7 @@ final class WitlyLogOutUITests: XCTestCase {
             XCTAssertFalse(app.alerts.firstMatch.exists)
             attach(app, "No-backup-runs-\(appearance)")
             
-            app.buttons["Get a new code"].firstMatch.tap()
+            app.buttons["Get a recovery code"].firstMatch.tap()
             let copy = app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.copyRecoveryKey].firstMatch
             XCTAssertTrue(copy.waitForExistence(timeout: 10), "It has to make the code at once")
             attach(app, "No-backup-new-code-\(appearance)")

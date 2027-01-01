@@ -2918,8 +2918,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_message") }
     /// Log out of Witly?
     internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_title") }
-    /// This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Get a new code first. It also starts your backup, and you can log out once that’s finished.
+    /// This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Get a code first, then you can log out.
+    internal static var screenWitlyLogoutLostAccountCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_lost_account_code_message") }
+    /// This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Get a code first. It also starts your backup, and you can log out once that’s finished.
     internal static var screenWitlyLogoutLostAccountMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_lost_account_message") }
+    /// This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Witly can’t connect right now, so stay signed in and get a code once it can.
+    internal static var screenWitlyLogoutLostAccountOfflineMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_lost_account_offline_message") }
     /// You won’t be able to get back in
     internal static var screenWitlyLogoutLostAccountTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_lost_account_title") }
     /// You may have unsent messages. If you log out now, they’ll be lost.

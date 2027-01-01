@@ -19,7 +19,6 @@ struct SecureBackupScreen: View {
             // WITLY SEAM (log-out question)
             if context.viewState.witlyIsBackupLost {
                 WitlyLostBackupSection { context.send(viewAction: .recoveryKey) }
-                keyBackupSection
             } else if context.viewState.recoveryState == .incomplete {
                 // Show recovery options for confirming the recovery key and
                 // getting access to secrets and implicitly the key backup

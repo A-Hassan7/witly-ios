@@ -74,7 +74,11 @@
 "screen_witly_logout_no_backup_title" = "Your messages aren’t being backed up";
 /* No backup runs, and there is surely no recovery code and no other device. */
 "screen_witly_logout_lost_account_title" = "You won’t be able to get back in";
-"screen_witly_logout_lost_account_message" = "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Get a new code first. It also starts your backup, and you can log out once that’s finished.";
+"screen_witly_logout_lost_account_message" = "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Get a code first. It also starts your backup, and you can log out once that’s finished.";
+/* The same while the backup runs. */
+"screen_witly_logout_lost_account_code_message" = "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Get a code first, then you can log out.";
+/* The same without a connection, whether a backup runs or not. */
+"screen_witly_logout_lost_account_offline_message" = "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. Witly can’t connect right now, so stay signed in and get a code once it can.";
 "screen_witly_logout_offline_message" = "Witly can’t connect right now, and some of your messages aren’t backed up yet. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.";
 "screen_witly_logout_offline_stay" = "Stay signed in";
 "screen_witly_logout_offline_title" = "Your backup isn’t finished";

@@ -337,6 +337,26 @@ struct WitlyBackupStaysOffTests {
         #expect(phone.state.withLock { $0.hasBackup && $0.backupOfCode == $0.backup })
     }
     
+    /// The phone goes on with it at a start, and the server says that it is there.
+    @Test("A backup that was there at the start counts as lost without another start, after a refused upload and once the server is asked",
+          arguments: [true, false])
+    func lostWhileTheAppRuns(isNoticedBySDK: Bool) async throws {
+        _ = try await openAppWithACode()
+        let app = try await openApp(ending: [.enabled])
+        try await reportRecovery(in: app)
+        try await settle()
+        #expect(await app.witlyIsBackupOnServer() == true)
+        #expect(app.witlyIsBackupLost == false)
+        
+        phone.state.withLock { $0.backup = nil }
+        if isNoticedBySDK {
+            phone.refuseUpload()
+        } else {
+            #expect(await app.witlyIsBackupOnServer() == false)
+        }
+        try await waitUntil { app.witlyIsBackupLost == true }
+    }
+    
     nonisolated enum NotLost: CaseIterable {
         case switchedOff, offline, anotherBackup, otherIdentity, unfinishedRepair, missesAnotherKey
     }

@@ -804,8 +804,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         // first, as the SDK also reports a backup that is gone.
         await WitlyLogoutCheck.waitWhileBackupChanges(userSession.clientProxy, clock: witlyClock)
         let isBackupOnServer = await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
+        let hasNoCode = await WitlyLogoutCheck.recoveryState(userSession.clientProxy) == .disabled
         if isLastDevice, await WitlyLogoutCheck.newCodeStartsBackup(userSession.clientProxy) {
-            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: true)
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: true, witlyHasNoCode: hasNoCode)
         }
         
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
@@ -823,7 +824,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         let recoveryState = await WitlyLogoutCheck.recoveryState(userSession.clientProxy)
         // The last upload can show that the backup is gone.
         let isStillThere = WitlyLogoutCheck.isBackupWorking(userSession.clientProxy) ? isBackupOnServer : await WitlyLogoutCheck.isBackupOnServer(userSession.clientProxy)
-        let words: WitlyLogoutCheck.Words? = switch WitlyLogoutCheck.Risk(isBackupOnServer: isStillThere, recoveryState: recoveryState) {
+        let risk = WitlyLogoutCheck.Risk(isBackupOnServer: isStillThere, recoveryState: recoveryState)
+        // WITLY SEAM (log-out question): without a code and another device nobody gets back in, and the page says so.
+        if isLastDevice, recoveryState == .disabled, WitlyLogoutCheck.saysLostAccount(userSession.clientProxy, risk: risk, isOffline: witlyIsOffline) {
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: risk == .noBackup, witlyHasNoCode: true)
+        }
+        let words: WitlyLogoutCheck.Words? = switch risk {
         case .none, .unfinishedBackup: nil
         case .noBackup: .noBackup
         case .unknownBackup: .unknownBackup
@@ -841,6 +847,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), words: words, unsent: unsent, instead: witlyIsInOrder ? nil : settings) { [weak self] in
             self?.witlyLogOut(isWarned: words != nil)
         }
+    }
+    
+    /// WITLY SEAM (log-out question)
+    private var witlyIsOffline: Bool {
+        userSession.clientProxy.homeserverReachabilityPublisher.value != .reachable
+            || flowParameters.appMediator.networkMonitor.reachabilityPublisher.value != .reachable
     }
     
     /// WITLY SEAM (log-out question): as far as the phone knows.
@@ -874,7 +886,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     /// - Parameter witlyHasOtherDevice: WITLY SEAM (log-out question): then the page doesn't say that this is the only one.
     /// - Parameter witlyHasNoBackup: WITLY SEAM (log-out question): then the page says that no backup runs.
-    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool, witlyHasOtherDevice: Bool = false, witlyHasNoBackup: Bool = false) {
+    /// - Parameter witlyHasNoCode: WITLY SEAM (log-out question): as far as the phone knows, while the SDK can't say.
+    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool, witlyHasOtherDevice: Bool = false, witlyHasNoBackup: Bool = false,
+                                             witlyHasNoCode: Bool = false) {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = SecureBackupLogoutFlowCoordinator(parameters: .init(userSession: userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
@@ -883,7 +897,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                               // WITLY SEAM (log-out question)
                                                                               witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher,
                                                                               witlyHasOtherDevice: witlyHasOtherDevice,
-                                                                              witlyHasNoBackup: witlyHasNoBackup))
+                                                                              witlyHasNoBackup: witlyHasNoBackup,
+                                                                              witlyHasNoCodeOnPhone: witlyHasNoCode))
         
         coordinator.actionsPublisher
             .sink { [weak self] action in

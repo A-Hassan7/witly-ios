@@ -93,7 +93,8 @@ struct WitlyRecoveryScreen: View {
                 // No backup runs, and nobody can tell why. Only a new code makes one that it opens, so nothing says that the code is saved.
                 WitlyBoardGroup(foot: UntranslatedL10n.screenWitlySecurityNewCodeFoot) { newCode }
             }
-            if state != .incomplete || context.viewState.witlyIsBackupLost {
+            // Nobody switches off a backup that is lost. It comes back with the new one.
+            if state != .incomplete, !context.viewState.witlyIsBackupLost {
                 backup
             }
         }

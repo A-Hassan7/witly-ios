@@ -83,6 +83,8 @@ struct WitlyLogOutQuestionOnItsSide: View {
             arranged(remove, cancel)
         case .saveRecoveryKey:
             arranged(logOut, checkCode, newCode)
+        case .noRecovery where context.viewState.witlyLosesAccount:
+            WitlyNoBackupButtons(context: context, isInRow: !dynamicTypeSize.isAccessibilitySize)
         case .noRecovery:
             arranged(getCode, logOutAnyway)
         case .waitingToStart, .backupOngoing:
@@ -267,7 +269,7 @@ struct WitlyLogOutQuestionRest: ViewModifier {
     }
 }
 
-/// The buttons of the page that says that no backup runs on this phone.
+/// The buttons of the page that says that no backup runs on this phone, or that a log-out costs the whole account.
 struct WitlyNoBackupButtons: View {
     let context: SecureBackupLogoutConfirmationScreenViewModel.Context
     /// As on an iPhone on its side, with the main one last.
@@ -297,8 +299,11 @@ struct WitlyNoBackupButtons: View {
     @ViewBuilder
     private var newCode: some View {
         if context.viewState.witlyOffersNewCode {
-            WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { context.send(viewAction: .generateRecoveryKey) }
-                .buttonStyle(.compound(.secondary))
+            // A new one only where there can be one already.
+            WitlySteadyButton(context.viewState.witlyLosesAccount ? L10n.bannerSetUpRecoverySubmit : L10n.screenSignoutSaveRecoveryKeyActionGenerate) {
+                context.send(viewAction: .generateRecoveryKey)
+            }
+            .buttonStyle(.compound(.secondary))
         }
     }
     

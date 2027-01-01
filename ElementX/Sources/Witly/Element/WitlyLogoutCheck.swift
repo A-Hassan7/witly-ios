@@ -177,6 +177,13 @@ final class WitlyLogoutCheck {
         }
     }
     
+    /// Whether the page before a log-out can say that nobody gets back in, for the only device without a code. Only when that is sure. And with a
+    /// connection only where the page can offer a code, as its text speaks of one.
+    static func saysLostAccount(_ clientProxy: ClientProxyProtocol, risk: Risk, isOffline: Bool) -> Bool {
+        guard !WitlyOwnDevices.isGuess(userID: clientProxy.userID, deviceID: clientProxy.deviceID ?? "") else { return false }
+        return isOffline || risk == .noRecovery && clientProxy.secureBackupController.recoveryState.value == .disabled
+    }
+    
     /// What the question before a log-out says about a risk.
     struct Words {
         let title: String

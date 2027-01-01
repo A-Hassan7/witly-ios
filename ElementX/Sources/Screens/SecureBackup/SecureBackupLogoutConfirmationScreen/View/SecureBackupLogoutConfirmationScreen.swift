@@ -147,6 +147,8 @@ struct SecureBackupLogoutConfirmationScreen: View {
                     }
                     .buttonStyle(.compound(.tertiary))
                 }
+            case .noRecovery where context.viewState.witlyLosesAccount: // WITLY SEAM (log-out question)
+                WitlyNoBackupButtons(context: context)
             case .noRecovery:
                 // WITLY SEAM (log-out question)
                 WitlySteadyButton { // WITLY SEAM (slow scroll)

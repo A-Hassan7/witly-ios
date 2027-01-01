@@ -88,9 +88,7 @@ final class WitlyBackupUITests: XCTestCase {
             for other in ["Code saved", "Show my code", "I already have a code", "A new code replaces the old one.", "Enter recovery key"] {
                 XCTAssertFalse(text(containing: other, in: app).exists, other)
             }
-            if look == .redesign {
-                XCTAssertEqual(app.switches["Back up my chats"].firstMatch.value as? String, "0")
-            }
+            XCTAssertEqual(app.switches.count, 0, "Nobody switches off a backup that is lost")
         }
     }
     

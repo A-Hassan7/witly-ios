@@ -37,7 +37,8 @@ final class WitlySheetHeightUITests: XCTestCase {
     private let popular = Sheet(screen: "popular", button: "Preview Just one song")
     // The three questions before a log-out are one page of Element's. From the top, each has less in it.
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
-    private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
+    private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code", environment: ["WITLY_LOG_OUT": "otherDevice"])
+    private let lostAccount = Sheet(screen: "logOutNoCode", button: "Stay signed in")
     private let offline = Sheet(screen: "logOutOffline", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
     private let slowBackup = Sheet(screen: "logOutSlow", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
     private let noBackup = Sheet(screen: "logOutNoBackup", button: "Stay signed in")
@@ -896,15 +897,17 @@ final class WitlySheetHeightUITests: XCTestCase {
                buttons: ["Log out", "Check my recovery code", "Get a new code"]),
          .init(sheet: noCode, title: "You’re about to lose access", text: "You don’t have a recovery code yet",
                buttons: ["Get a recovery code", "Log out anyway"]),
+         .init(sheet: lostAccount, title: "You won’t be able to get back in", text: "This is your only device, and you don’t have a recovery code.",
+               buttons: ["Stay signed in", "Get a recovery code", "Log out anyway"]),
          .init(sheet: offline, title: "Your backup isn’t finished", text: "Witly can’t connect right now, and",
                buttons: ["Stay signed in", "Log out anyway"]),
          .init(sheet: slowBackup, title: "Your backup isn’t finished", text: "Some of your messages aren’t backed up yet. This can",
                buttons: ["Stay signed in", "Log out anyway"]),
          .init(sheet: noBackup, title: "You won’t be able to get back in", text: "This is your only device, and you don’t have a recovery code.",
-               buttons: ["Stay signed in", "Get a new code", "Log out anyway"]),
+               buttons: ["Stay signed in", "Get a recovery code", "Log out anyway"]),
          .init(sheet: noBackupWithCode, title: "Your messages aren’t being backed up", text: "If you log out now, you may not be able to open some",
                buttons: ["Stay signed in", "Get a new code", "Log out anyway"]),
-         .init(sheet: noBackupOffline, title: "Your messages aren’t being backed up", text: "Witly can’t connect right now. If you log out now",
+         .init(sheet: noBackupOffline, title: "You won’t be able to get back in", text: "This is your only device, and you don’t have a recovery code.",
                buttons: ["Stay signed in", "Log out anyway"])]
     }
     

@@ -35,7 +35,8 @@ final class WitlyMadeUpNotificationsQuestionScreen: WitlyMadeUpScreen {
 /// Log out on the only device, with a recovery code.
 class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     fileprivate lazy var viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode,
-                                                                                   witlyFollowsRecovery: followsRecovery, witlySlowTime: slowTime)
+                                                                                   witlyHasOtherDevice: hasOtherDevice, witlyFollowsRecovery: followsRecovery,
+                                                                                   witlySlowTime: slowTime)
     
     override class var name: String {
         "logOutOnlyDevice"
@@ -53,6 +54,11 @@ class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     
     /// Otherwise the recovery counts as in order.
     var followsRecovery: Bool {
+        false
+    }
+    
+    /// Or nobody knows.
+    var hasOtherDevice: Bool {
         false
     }
     
@@ -203,7 +209,8 @@ final class WitlyMadeUpLogOutNoBackupScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     }
 }
 
-/// The same without a recovery code.
+/// The same without a recovery code, while the backup runs. With `WITLY_LOG_OUT=offline` there is no connection, and with `otherDevice` there may be
+/// another device, so the account isn't lost.
 final class WitlyMadeUpLogOutNoCodeScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     override class var name: String {
         "logOutNoCode"
@@ -211,6 +218,23 @@ final class WitlyMadeUpLogOutNoCodeScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     
     override var mode: SecureBackupLogoutConfirmationScreenViewMode {
         .noRecovery
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "offline" {
+            clientProxy.homeserverReachabilityPublisher = .init(.unreachable)
+        }
+        return clientProxy
+    }
+    
+    override var followsRecovery: Bool {
+        true
+    }
+    
+    override var hasOtherDevice: Bool {
+        ProcessInfo.witlySetting("WITLY_LOG_OUT") == "otherDevice"
     }
 }
 

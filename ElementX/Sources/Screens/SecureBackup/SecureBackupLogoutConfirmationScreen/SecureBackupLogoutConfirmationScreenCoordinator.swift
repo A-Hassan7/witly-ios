@@ -16,6 +16,7 @@ struct SecureBackupLogoutConfirmationScreenCoordinatorParameters {
     let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
     var witlyHasOtherDevice = false
     var witlyFollowsRecovery = false
+    var witlyHasNoCodeOnPhone = false
 }
 
 enum SecureBackupLogoutConfirmationScreenCoordinatorAction {
@@ -39,7 +40,8 @@ final class SecureBackupLogoutConfirmationScreenCoordinator: CoordinatorProtocol
         viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: parameters.userSession, mode: parameters.mode,
                                                                   witlyNetwork: parameters.witlyNetwork,
                                                                   witlyHasOtherDevice: parameters.witlyHasOtherDevice,
-                                                                  witlyFollowsRecovery: parameters.witlyFollowsRecovery)
+                                                                  witlyFollowsRecovery: parameters.witlyFollowsRecovery,
+                                                                  witlyHasNoCodeOnPhone: parameters.witlyHasNoCodeOnPhone)
     }
     
     func start() {

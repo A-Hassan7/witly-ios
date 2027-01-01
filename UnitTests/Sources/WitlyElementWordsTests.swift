@@ -208,7 +208,14 @@ struct WitlyElementWordsTests {
         #expect(UntranslatedL10n.screenWitlyLogoutLostAccountTitle == "You won’t be able to get back in")
         #expect(UntranslatedL10n.screenWitlyLogoutLostAccountMessage ==
             "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. "
-            + "Get a new code first. It also starts your backup, and you can log out once that’s finished.")
+            + "Get a code first. It also starts your backup, and you can log out once that’s finished.")
+        // The same while the backup runs, and without a connection.
+        #expect(UntranslatedL10n.screenWitlyLogoutLostAccountCodeMessage ==
+            "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. "
+            + "Get a code first, then you can log out.")
+        #expect(UntranslatedL10n.screenWitlyLogoutLostAccountOfflineMessage ==
+            "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. "
+            + "Witly can’t connect right now, so stay signed in and get a code once it can.")
         #expect(UntranslatedL10n.screenWitlyLogoutNoBackupTitle == "Your messages aren’t being backed up")
         #expect(UntranslatedL10n.screenWitlyLogoutNoBackupMessage ==
             "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. "

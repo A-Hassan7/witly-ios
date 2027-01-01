@@ -85,7 +85,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     /// WITLY SEAM (log-out question): "Check my recovery code" and "Get a new code" only show while they can work.
     var witlyOffersCodeCheck = true
     var witlyOffersNewCode = true
-    /// WITLY SEAM (log-out question): the page that says that no backup runs also says how a new code helps, which needs the server.
+    /// WITLY SEAM (log-out question): the pages that say what a log-out costs also say how a new code helps, which needs the server.
     var witlyIsConnected = true
     /// WITLY SEAM (log-out question): there is surely no recovery code and no other device, so a log-out costs the whole account.
     var witlyLosesAccount = false
@@ -107,6 +107,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     
     var title: String {
         switch mode {
+        case _ where witlySaysLostAccount: // WITLY SEAM (log-out question)
+            UntranslatedL10n.screenWitlyLogoutLostAccountTitle
         case .confirmationOnly:
             L10n.screenSignoutOtherVerifiedDeviceDialogTitle
         case .saveRecoveryKey:
@@ -119,12 +121,14 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .offline, .witlySlowBackup:
             UntranslatedL10n.screenWitlyLogoutOfflineTitle
         case .witlyNoBackup:
-            witlySaysLostAccount ? UntranslatedL10n.screenWitlyLogoutLostAccountTitle : UntranslatedL10n.screenWitlyLogoutNoBackupTitle
+            UntranslatedL10n.screenWitlyLogoutNoBackupTitle
         }
     }
     
     var subtitle: String {
         switch mode {
+        case _ where witlySaysLostAccount: // WITLY SEAM (log-out question)
+            witlyLostAccountMessage
         case .confirmationOnly:
             L10n.screenSignoutOtherVerifiedDeviceDialogContent
         case .saveRecoveryKey:
@@ -139,9 +143,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .witlySlowBackup:
             UntranslatedL10n.screenWitlyLogoutSlowMessage
         case .witlyNoBackup:
-            if witlySaysLostAccount {
-                UntranslatedL10n.screenWitlyLogoutLostAccountMessage
-            } else if !witlyIsConnected {
+            if !witlyIsConnected {
                 UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage
             } else if witlyOffersNewCode {
                 UntranslatedL10n.screenWitlyLogoutNoBackupMessage
@@ -153,9 +155,23 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
 }
 
 private extension SecureBackupLogoutConfirmationScreenViewState {
-    /// WITLY SEAM (log-out question): the text speaks of a new code, so it needs the button.
+    /// WITLY SEAM (log-out question): with a connection the text speaks of a code, so it needs the button.
     var witlySaysLostAccount: Bool {
-        witlyLosesAccount && witlyIsConnected && witlyOffersNewCode
+        switch mode {
+        case .noRecovery, .witlyNoBackup: witlyLosesAccount && (!witlyIsConnected || witlyOffersNewCode)
+        case .offline: witlyLosesAccount && !witlyWaitsForNewBackup
+        default: false
+        }
+    }
+    
+    var witlyLostAccountMessage: String {
+        if mode == .offline || !witlyIsConnected {
+            UntranslatedL10n.screenWitlyLogoutLostAccountOfflineMessage
+        } else if mode == .noRecovery {
+            UntranslatedL10n.screenWitlyLogoutLostAccountCodeMessage
+        } else {
+            UntranslatedL10n.screenWitlyLogoutLostAccountMessage
+        }
     }
 }
 

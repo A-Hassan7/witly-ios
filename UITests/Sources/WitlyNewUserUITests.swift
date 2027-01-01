@@ -234,9 +234,9 @@ final class WitlyNewUserUITests: XCTestCase {
             let app = launch("logOutNoBackup", appearance)
             XCTAssertTrue(app.staticTexts["You won’t be able to get back in"].firstMatch.waitForExistence(timeout: 20))
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "This is your only device, and you don’t have a recovery code. "
-                    + "If you log out now, you can’t open this account again, even if you sign back in. Get a new code first. "
+                    + "If you log out now, you can’t open this account again, even if you sign back in. Get a code first. "
                     + "It also starts your backup, and you can log out once that’s finished.")).firstMatch.exists)
-            let buttons = ["Stay signed in", "Get a new code", "Log out anyway"].map { app.buttons[$0].firstMatch }
+            let buttons = ["Stay signed in", "Get a recovery code", "Log out anyway"].map { app.buttons[$0].firstMatch }
             XCTAssertTrue(buttons.allSatisfy(\.exists))
             for (upper, lower) in zip(buttons, buttons.dropFirst()) {
                 XCTAssertGreaterThanOrEqual(lower.frame.minY, upper.frame.maxY - 0.5, "The order stays")
@@ -265,11 +265,11 @@ final class WitlyNewUserUITests: XCTestCase {
     func testLogOutWithoutABackupAndAConnection() {
         for appearance in Appearance.allCases {
             let app = launch("logOutNoBackup", appearance, settings: ["WITLY_LOG_OUT": "offline"])
-            XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.waitForExistence(timeout: 20))
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Witly can’t connect right now. If you log out now")).firstMatch.exists)
+            XCTAssertTrue(app.staticTexts["You won’t be able to get back in"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "Witly can’t connect right now, so stay signed in and get a code once it can.")).firstMatch.exists)
             let (stay, logOut) = (app.buttons["Stay signed in"].firstMatch, app.buttons["Log out anyway"].firstMatch)
             XCTAssertGreaterThanOrEqual(logOut.frame.minY, stay.frame.maxY - 0.5, "The order stays")
-            XCTAssertFalse(app.buttons["Get a new code"].exists)
+            XCTAssertFalse(app.buttons["Get a recovery code"].exists)
             attach(app, "logOutNoBackup-offline", appearance)
             stay.tap()
             XCTAssertTrue(app.staticTexts["Still signed in"].firstMatch.waitForExistence(timeout: 5))
@@ -290,13 +290,40 @@ final class WitlyNewUserUITests: XCTestCase {
     func testLogOutWithoutARecoveryCode() {
         for appearance in Appearance.allCases {
             let app = launch("logOutNoCode", appearance)
+            XCTAssertTrue(app.staticTexts["You won’t be able to get back in"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "even if you sign back in. Get a code first, then you can log out.")).firstMatch.exists)
+            let buttons = ["Stay signed in", "Get a recovery code", "Log out anyway"].map { app.buttons[$0].firstMatch }
+            XCTAssertTrue(buttons.allSatisfy(\.exists))
+            for (upper, lower) in zip(buttons, buttons.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(lower.frame.minY, upper.frame.maxY - 0.5, "The order stays")
+            }
+            XCTAssertFalse(app.buttons["Remove this device anyway"].exists)
+            attach(app, "logOutNoCode", appearance)
+        }
+    }
+    
+    func testLogOutWithoutARecoveryCodeAndAConnection() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutNoCode", appearance, settings: ["WITLY_LOG_OUT": "offline"])
+            XCTAssertTrue(app.staticTexts["You won’t be able to get back in"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "so stay signed in and get a code once it can.")).firstMatch.exists)
+            XCTAssertTrue(app.buttons["Stay signed in"].exists && app.buttons["Log out anyway"].exists)
+            XCTAssertFalse(app.buttons["Get a recovery code"].exists)
+            attach(app, "logOutNoCode-offline", appearance)
+        }
+    }
+    
+    /// Only messages are lost then, as far as anybody knows.
+    func testLogOutWithoutARecoveryCodeButMaybeWithAnotherDevice() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutNoCode", appearance, settings: ["WITLY_LOG_OUT": "otherDevice"])
             let getCode = app.buttons["Get a recovery code"].firstMatch
             XCTAssertTrue(getCode.waitForExistence(timeout: 20))
             let logOut = app.buttons["Log out anyway"].firstMatch
             XCTAssertTrue(logOut.exists)
             XCTAssertLessThan(getCode.frame.minY, logOut.frame.minY, "The order stays")
-            XCTAssertFalse(app.buttons["Remove this device anyway"].exists)
-            attach(app, "logOutNoCode", appearance)
+            XCTAssertFalse(app.staticTexts["You won’t be able to get back in"].exists)
+            attach(app, "logOutNoCode-otherDevice", appearance)
         }
     }
     

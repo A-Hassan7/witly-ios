@@ -200,6 +200,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
     }
     
     private func witlyServerHasBackup(_ hasBackup: Bool?) {
+        if hasBackup == false, witlyHasBackupOnServer != false {
+            witlySetMissing(nil) // What was known is about a backup that was still there.
+        }
         witlyHasBackupOnServer = hasBackup
         if hasBackup == false {
             witlyAskWhyMissing()

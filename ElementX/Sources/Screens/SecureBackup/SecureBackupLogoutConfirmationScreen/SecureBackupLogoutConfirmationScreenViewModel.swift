@@ -49,6 +49,13 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     private var witlyHadEveryKey = false
     /// A new code can fail after the server has made the backup, and then no other one starts it.
     private var witlyCanStartBackup = true
+    /// Nobody could ask the server whether a new code starts the backup, so that is done once the connection is back. Until then the page stays
+    /// as it is without one.
+    private var witlyAsksAboutNewCode = false
+    @CancellableTask
+    private var witlyNewCodeTask: Task<Void, Never>?
+    /// What the last sync left on the phone, which counts while the SDK can't say.
+    private let witlyHasNoCodeOnPhone: Bool
     /// Cancel under a question doesn't end the wait for the backup. But then the page only asks once that is over.
     private var witlyAsksOnceFinished = false
     
@@ -60,7 +67,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     init(userSession: UserSessionProtocol, mode: SecureBackupLogoutConfirmationScreenViewMode,
          // WITLY SEAM (log-out question)
          witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable),
-         witlyHasOtherDevice: Bool = false, witlyFollowsRecovery: Bool = false,
+         witlyHasOtherDevice: Bool = false, witlyFollowsRecovery: Bool = false, witlyHasNoCodeOnPhone: Bool = false,
          witlyClock: any Clock<Duration> = ContinuousClock(), witlySlowTime: Duration = .seconds(5)) {
         self.witlyNetwork = witlyNetwork
         self.witlyClock = witlyClock
@@ -68,6 +75,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         witlyHasNoBackup = mode == .witlyNoBackup
         witlyHasNoCode = mode == .noRecovery
         self.witlyFollowsRecovery = witlyFollowsRecovery
+        self.witlyHasNoCodeOnPhone = witlyHasNoCodeOnPhone
         clientProxy = userSession.clientProxy
         secureBackupController = userSession.clientProxy.secureBackupController
         homeserverReachabilityPublisher = userSession.clientProxy.homeserverReachabilityPublisher
@@ -82,9 +90,10 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         
         // WITLY SEAM (log-out question)
         witlyHadEveryKey = witlyHasNoBackup && witlyRecoveryState == .enabled
+        witlyAsksAboutNewCode = witlyReachability != .reachable
         state.witlyOffersCodeCheck = witlyCodeButtons.check
         state.witlyOffersNewCode = witlyCodeButtons.new
-        state.witlyIsConnected = witlyReachability == .reachable
+        state.witlyIsConnected = witlyIsConnected
         state.witlyLosesAccount = witlyLosesAccount
         
         userSession.clientProxy.userProfilePublisher
@@ -101,6 +110,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
                 let backupState = report.state
                 let hasMoved = witlyHasMoved(report.count, backupState)
                 let reachability = witlyReachability
+                witlyAskAboutNewCode()
                 witlyFollowCodeButtons()
                 // WITLY SEAM (log-out question)
                 if state.witlyIsCheckingBackup, reachability == .reachable {
@@ -165,7 +175,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         guard witlyFollowsRecovery else { return }
         secureBackupController.recoveryState
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.witlyFollowRecovery($0) }
+            .sink { [weak self] _ in self?.witlyFollowRecovery() }
             .store(in: &cancellables)
     }
     
@@ -286,10 +296,10 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     
     /// WITLY SEAM (log-out question): opened while nobody knew whether there is a recovery code, the page follows once that is known. A tap on
     /// the other question doesn't count then: without a code the messages are lost, however complete the backup is.
-    private func witlyFollowRecovery(_ recoveryState: SecureBackupRecoveryState) {
+    private func witlyFollowRecovery() {
         guard !witlyIsLoggingOut else { return }
         witlyFollowCodeButtons()
-        let hasNoCode = recoveryState == .disabled
+        let hasNoCode = witlyRecoveryState == .disabled
         guard hasNoCode != witlyHasNoCode else { return }
         witlyHasNoCode = hasNoCode
         // The page without a connection asks by itself once it is back. And with a new code the log-out goes on, see `requestRecoveryKey`.
@@ -302,13 +312,13 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     /// WITLY SEAM (log-out question): both need the server. A new code can only be made while the recovery is in order. A check also works while
     /// only the app doesn't know the state. Without a connection, and with a recovery that isn't complete, it could call the right code wrong.
     private var witlyCodeButtons: (check: Bool, new: Bool) {
-        guard witlyReachability == .reachable else { return (false, false) }
-        let recoveryState = witlyRecoveryState
+        guard witlyIsConnected else { return (false, false) }
+        let recoveryState = witlyFollowsRecovery ? secureBackupController.recoveryState.value : .enabled
         guard !witlyHasNoBackup else {
             let hasEveryKey = witlyHadEveryKey || secureBackupController.witlyIsBackupLost == true
             return (false, witlyCanStartBackup && ([.enabled, .disabled].contains(recoveryState) || recoveryState == .incomplete && hasEveryKey))
         }
-        return ([.enabled, .unknown].contains(recoveryState), recoveryState == .enabled)
+        return ([.enabled, .unknown].contains(recoveryState), [.enabled, .disabled].contains(recoveryState))
     }
     
     /// WITLY SEAM (log-out question): without a code and another device nothing can confirm a new sign-in. Only when both are sure.
@@ -317,20 +327,48 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     }
     
     private var witlyRecoveryState: SecureBackupRecoveryState {
-        witlyFollowsRecovery ? secureBackupController.recoveryState.value : .enabled
+        guard witlyFollowsRecovery else { return .enabled }
+        let recoveryState = secureBackupController.recoveryState.value
+        return recoveryState == .unknown && witlyHasNoCodeOnPhone ? .disabled : recoveryState
+    }
+    
+    private var witlyIsConnected: Bool {
+        witlyReachability == .reachable && !(witlyHasNoBackup && witlyAsksAboutNewCode)
+    }
+    
+    /// WITLY SEAM (log-out question): the page that says that no backup runs can have been opened without a connection.
+    private func witlyAskAboutNewCode() {
+        guard witlyHasNoBackup else { return }
+        guard witlyReachability == .reachable else {
+            witlyNewCodeTask = nil
+            witlyAsksAboutNewCode = true
+            return
+        }
+        guard witlyAsksAboutNewCode, witlyNewCodeTask == nil else { return }
+        witlyNewCodeTask = Task { [weak self, clientProxy] in
+            let canStartBackup = await WitlyLogoutCheck.newCodeStartsBackup(clientProxy)
+            guard let self, !Task.isCancelled else { return }
+            witlyNewCodeTask = nil
+            witlyAsksAboutNewCode = false
+            guard !witlyIsLoggingOut, witlyHasNoBackup else { return }
+            witlyCanStartBackup = canStartBackup
+            witlyFollowCodeButtons()
+        }
     }
     
     /// WITLY SEAM (log-out question): the others move when one comes or goes, so they take no tap for a moment.
     private func witlyFollowCodeButtons() {
         let buttons = witlyCodeButtons
-        let isConnected = witlyReachability == .reachable
-        let hasOtherWords = state.mode == .witlyNoBackup && (isConnected, witlyLosesAccount) != (state.witlyIsConnected, state.witlyLosesAccount)
+        let isConnected = witlyIsConnected
+        // Without a code the page follows by itself once there is one, see `witlyFollowRecovery`.
+        let saysWhatIsLost = state.mode == .witlyNoBackup || state.mode == .noRecovery && witlyLosesAccount
+        let hasOtherWords = saysWhatIsLost && (isConnected, witlyLosesAccount) != (state.witlyIsConnected, state.witlyLosesAccount)
         state.witlyIsConnected = isConnected
         state.witlyLosesAccount = witlyLosesAccount
         guard hasOtherWords || buttons != (state.witlyOffersCodeCheck, state.witlyOffersNewCode) else { return }
         state.witlyOffersCodeCheck = buttons.check
         state.witlyOffersNewCode = buttons.new
-        if [.saveRecoveryKey, .witlyNoBackup].contains(state.mode) {
+        if state.mode == .saveRecoveryKey || saysWhatIsLost {
             state.witlyQuestionReturns += 1
         }
     }
@@ -554,6 +592,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         witlyHasNoBackup = true
         witlyHadEveryKey = witlyRecoveryState == .enabled
         witlyCanStartBackup = true
+        witlyAsksAboutNewCode = witlyReachability != .reachable
         (state.witlyOffersCodeCheck, state.witlyOffersNewCode) = witlyCodeButtons
         witlyAsk()
         state.witlyQuestionReturns += 1
