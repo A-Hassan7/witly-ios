@@ -164,7 +164,7 @@ nonisolated extension WitlyNotice {
         case .unsupported: UntranslatedL10n.screenWitlyNoticeUnsupported
         case .restricted: UntranslatedL10n.screenWitlyNoticeRestricted
         case .liveLocation: UntranslatedL10n.screenWitlyNoticeLiveLocation
-        case .call: UntranslatedL10n.screenWitlyNoticeCall
+        case .call: platform == .instagram ? UntranslatedL10n.screenWitlyNoticeInstagramCall : UntranslatedL10n.screenWitlyNoticeCall
         case .huddle: UntranslatedL10n.screenWitlyNoticeHuddle
         case .error: UntranslatedL10n.screenWitlyNoticeError
         case .other: platform.displayName.map { UntranslatedL10n.screenWitlyNoticeOther($0) }
@@ -324,6 +324,8 @@ nonisolated extension WitlyNotice {
     }
 }
 
+#if IS_MAIN_APP
+
 // MARK: - Look
 
 extension WitlyNotice {
@@ -358,10 +360,11 @@ nonisolated extension WitlyPlatformIdentity {
 }
 
 extension RoomTimelineItemFactoryProtocol {
-    /// The same, and it knows the app of the room: for what a bridge reports, and for the names of people.
+    /// The same, and it knows the room and its app: for what a bridge reports, and for the names of people.
     func witlyMaking(rowsOf roomProxy: JoinedRoomProxyProtocol) -> RoomTimelineItemFactoryProtocol {
         guard var factory = self as? RoomTimelineItemFactory else { return self }
         factory.witlyPlatform = .ofRoom(roomProxy)
+        factory.witlyRoomID = roomProxy.id
         return factory
     }
 }
@@ -380,3 +383,4 @@ extension WitlyPlatformIdentity {
         .ofRoom(creators: roomProxy.infoPublisher.value.creators, ownUserID: roomProxy.ownUserID)
     }
 }
+#endif

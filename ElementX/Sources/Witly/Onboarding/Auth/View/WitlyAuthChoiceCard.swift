@@ -22,6 +22,8 @@ struct WitlyAuthChoiceCard: View {
         case system(String)
     }
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     let title: String
     let icon: Icon
     let layout: Layout
@@ -41,17 +43,39 @@ struct WitlyAuthChoiceCard: View {
         .accessibilityHint(isAvailable ? accessibilityHint : "Not available yet")
     }
     
+    /// At the accessibility sizes the words have the whole width under the icon, and no word breaks.
+    @ViewBuilder
     private var label: some View {
-        HStack(alignment: .center, spacing: 12) {
-            WitlyAuthChoiceIcon(icon: icon)
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 8)
-            if layout == .entry {
-                WitlyBoardChevron()
-                    .flipsForRightToLeftLayoutDirection(true)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 0) {
+                    WitlyAuthChoiceIcon(icon: icon)
+                    Spacer(minLength: 8)
+                    chevron
+                }
+                WitlyWholeWords(text: title)
+                    .font(WitlyTokens.Fonts.bodyStrong)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.vertical, 6)
+        } else {
+            HStack(alignment: .center, spacing: 12) {
+                WitlyAuthChoiceIcon(icon: icon)
+                Text(title)
+                    .font(WitlyTokens.Fonts.bodyStrong)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                chevron
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var chevron: some View {
+        if layout == .entry {
+            WitlyBoardChevron()
+                .flipsForRightToLeftLayoutDirection(true)
         }
     }
 }

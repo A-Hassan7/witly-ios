@@ -24,6 +24,7 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
     private let session: WitlySession
     private let authService: SupabaseAuthService
     private let urlSession: URLSession
+    private let challengePath: String
     private let oauthSignIn: OAuthSignIn
     private let isEnabled: () -> Bool
     private let now: () -> Date
@@ -33,12 +34,14 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
     init(session: WitlySession,
          authService: SupabaseAuthService = SupabaseAuthService(),
          urlSession: URLSession = .witly,
+         challengePath: String = "/account/deletion-challenge",
          oauthSignIn: @escaping OAuthSignIn,
          isEnabled: @escaping () -> Bool = { WitlyConfig.isAccountDeletionEnabled },
          now: @escaping () -> Date = Date.init) {
         self.session = session
         self.authService = authService
         self.urlSession = urlSession
+        self.challengePath = challengePath
         self.oauthSignIn = oauthSignIn
         self.isEnabled = isEnabled
         self.now = now
@@ -56,7 +59,7 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
             throw WitlyAccountDeletionError.networkUnavailable
         }
         
-        var request = makeRequest(path: "/account/deletion-challenge", method: "POST", bearer: token)
+        var request = makeRequest(path: challengePath, method: "POST", bearer: token)
         request.httpBody = Data("{}".utf8)
         
         let data: Data

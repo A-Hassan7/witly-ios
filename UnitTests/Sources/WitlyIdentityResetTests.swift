@@ -87,6 +87,156 @@ struct WitlyIdentityResetTests {
         #expect(!state([], savedCode: .failed).witlyOffersCheckAgain)
     }
     
+    // MARK: An account that nothing can open any more
+    
+    @Test("The page says that the account is locked, and offers to delete it")
+    func lockedAccount() async throws {
+        let page = try await pageWithoutAWayOn(wayIn: .nothing)
+        #expect(page.context.viewState.witlyIsLocked)
+        #expect(page.context.viewState.witlyCheckedAgain == nil)
+        
+        let deferred = deferFulfillment(page.actionsPublisher) { $0 == .witlyDeleteAccount }
+        page.context.send(viewAction: .witlyDeleteAccount)
+        try await deferred.fulfill()
+    }
+    
+    @Test("The page stays as it is while that isn't sure, or if the app can't delete accounts",
+          arguments: [(WitlyIdentityWayIn.possible, true), (.onlyThisPhone, true), (.noAnswer, true), (.nothing, false)])
+    func perhapsNotLocked(wayIn: WitlyIdentityWayIn, canDelete: Bool) async throws {
+        let page = try await pageWithoutAWayOn(wayIn: wayIn, canDelete: canDelete)
+        #expect(!page.context.viewState.witlyIsLocked)
+        
+        let deferred = deferFailure(page.actionsPublisher, timeout: .milliseconds(300)) { $0 == .witlyDeleteAccount }
+        page.context.send(viewAction: .witlyDeleteAccount)
+        try await deferred.fulfill()
+    }
+    
+    @Test("\"Try again\" says that nothing changed, or that there is no answer, and then the page still says what it knew")
+    func tryAgainSaysWhatItFound() async throws {
+        var wayIn = WitlyIdentityWayIn.nothing
+        let page = try await pageWithoutAWayOn(wayIn: wayIn)
+        
+        for (answer, said) in [(WitlyIdentityWayIn.nothing, IdentityConfirmationScreenViewState.WitlyCheckedAgain.unchanged), (.noAnswer, .noAnswer)] {
+            wayIn = answer
+            page.context.send(viewAction: .witlyCheckAgain)
+            #expect(page.context.viewState.witlyCheckedAgain == nil)
+            let checked = deferFulfillment(page.context.observe(\.viewState.witlyCheckedAgain)) { $0 != nil }
+            try await checked.fulfill()
+            #expect(page.context.viewState.witlyCheckedAgain == said)
+            #expect(page.context.viewState.witlyIsLocked)
+        }
+        
+        wayIn = .possible
+        page.context.send(viewAction: .witlyCheckAgain)
+        let checked = deferFulfillment(page.context.observe(\.viewState.witlyCheckedAgain)) { $0 != nil }
+        try await checked.fulfill()
+        #expect(!page.context.viewState.witlyIsLocked)
+    }
+    
+    @Test("A phone that can never finish what it began is locked too, but only after \"Try again\"", arguments: [true, false])
+    func cannotFinish(canDelete: Bool) async throws {
+        let page = try await pageWithoutAWayOn(wayIn: .onlyThisPhone, canDelete: canDelete) { .cannotFinish }
+        #expect(!page.context.viewState.witlyIsLocked)
+        
+        page.context.send(viewAction: .witlyCheckAgain)
+        let checked = deferFulfillment(page.context.observe(\.viewState.witlyCheckedAgain)) { $0 != nil }
+        try await checked.fulfill()
+        
+        #expect(page.context.viewState.witlyCheckedAgain == .unchanged)
+        #expect(page.context.viewState.witlyIsLocked == canDelete)
+        #expect(page.context.viewState.witlyOffersCheckAgain)
+    }
+    
+    @Test("A try that failed for now, or none at all, never makes the page say that the account is locked, also when everything else got an answer")
+    func cannotFinishForNow() async throws {
+        var outcome = WitlyMissingIdentity.cannotFinish
+        let page = try await pageWithoutAWayOn(wayIn: .onlyThisPhone) { outcome }
+        
+        for (next, isLocked) in [(WitlyMissingIdentity.notMissing, false), (.cannotFinish, true), (.notMissing, false)] {
+            outcome = next
+            page.context.send(viewAction: .witlyCheckAgain)
+            let checked = deferFulfillment(page.context.observe(\.viewState.witlyCheckedAgain)) { $0 != nil }
+            try await checked.fulfill()
+            
+            #expect(page.context.viewState.witlyIsLocked == isLocked)
+            #expect(page.context.viewState.witlyCheckedAgain == (isLocked ? .unchanged : .noAnswer))
+            #expect(page.context.viewState.witlyOffersCheckAgain)
+        }
+    }
+    
+    @Test("Without an answer to \"Try again\" such a phone isn't called locked")
+    func cannotFinishWithoutAnAnswer() async throws {
+        var wayIn = WitlyIdentityWayIn.onlyThisPhone
+        let page = try await pageWithoutAWayOn(wayIn: wayIn) { .cannotFinish }
+        wayIn = .noAnswer
+        
+        page.context.send(viewAction: .witlyCheckAgain)
+        let checked = deferFulfillment(page.context.observe(\.viewState.witlyCheckedAgain)) { $0 != nil }
+        try await checked.fulfill()
+        
+        #expect(page.context.viewState.witlyCheckedAgain == .noAnswer)
+        #expect(!page.context.viewState.witlyIsLocked)
+    }
+    
+    @Test("Another device that comes back is offered in place of deleting the account")
+    func lockedAccountFindsADevice() async throws {
+        let page = try await pageWithoutAWayOn(wayIn: .nothing)
+        #expect(page.context.viewState.witlyIsLocked)
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
+        
+        page.context.send(viewAction: .witlyCheckAgain)
+        try await waitForActions(of: page)
+        
+        #expect(!page.context.viewState.witlyIsLocked)
+        #expect(page.context.viewState.availableActions == [.interactiveVerification])
+    }
+    
+    // MARK: A lost recovery code
+    
+    @Test("Whoever doesn't have what the page offers gets on from there",
+          arguments: [(SecureBackupRecoveryState.incomplete, false, WitlyLostCode.code),
+                      (.enabled, true, .codeAndDevice),
+                      (.disabled, true, .device)])
+    func lostCode(recovery: SecureBackupRecoveryState, hasDevice: Bool, lost: WitlyLostCode) async throws {
+        security.send(.init(verificationState: .unverified, recoveryState: recovery))
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(hasDevice)
+        let page = makePage()
+        try await waitForActions(of: page)
+        #expect(page.context.viewState.witlyLostCode == lost)
+        
+        let deferred = deferFulfillment(page.actionsPublisher) { $0 == .witlyLostCode(lost) }
+        page.context.send(viewAction: .witlyLostCode)
+        try await deferred.fulfill()
+    }
+    
+    @Test("A device that the page didn't hear of is asked for once more, and without an answer the next page names it too",
+          arguments: [(true, WitlyLostCode.codeAndDevice), (false, .code), (nil, .codeAndDevice)] as [(Bool?, WitlyLostCode)])
+    func lostCodeAfterAFailedLook(hasDevice: Bool?, lost: WitlyLostCode) async throws {
+        security.send(.init(verificationState: .unverified, recoveryState: .enabled))
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
+        let page = makePage()
+        try await waitForActions(of: page)
+        #expect(page.context.viewState.availableActions == [.recovery])
+        
+        if let hasDevice {
+            clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(hasDevice)
+        }
+        let deferred = deferFulfillment(page.actionsPublisher) { $0 == .witlyLostCode(lost) }
+        page.context.send(viewAction: .witlyLostCode)
+        #expect(page.context.viewState.availableActions == nil, "It shows that it is loading")
+        try await deferred.fulfill()
+        #expect(page.context.viewState.availableActions == (hasDevice == true ? [.interactiveVerification, .recovery] : [.recovery]))
+    }
+    
+    @Test("An app that can't delete accounts doesn't offer it, as the page would have no way on")
+    func lostCodeWithoutDeletion() async throws {
+        security.send(.init(verificationState: .unverified, recoveryState: .enabled))
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
+        let page = makePage(canDelete: false)
+        try await waitForActions(of: page)
+        #expect(page.context.viewState.witlyLostCode == nil)
+    }
+    
     // MARK: An account without an identity
     
     @Test(arguments: [WitlyMissingIdentity.replaced, .signedDevice])
@@ -187,8 +337,10 @@ struct WitlyIdentityResetTests {
         
         let alert = try #require(page.context.alertInfo)
         let isSafe = recovery == .enabled && backup == .enabled
-        #expect(alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle))
+        #expect(alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle
+                : backup == .unknown ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : L10n.screenSignoutRecoveryDisabledTitle))
         #expect(alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : backup == .unknown ? UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
                 : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
         #expect(alert.secondaryButton?.title == L10n.actionCancel)
         
@@ -299,9 +451,11 @@ struct WitlyIdentityResetTests {
     }
     
     private func makePage(timeout: Duration = .seconds(10),
-                          replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) -> IdentityConfirmationScreenViewModel {
+                          replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing },
+                          wayIn: @escaping @autoclosure () -> WitlyIdentityWayIn = .possible, canDelete: Bool = true) -> IdentityConfirmationScreenViewModel {
         IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
-                                            witlyReplaceMissingIdentity: replaceMissingIdentity, witlyReplacedTimeout: timeout)
+                                            witlyReplaceMissingIdentity: replaceMissingIdentity, witlyReplacedTimeout: timeout,
+                                            witlyLookForWayIn: { wayIn() }, witlyCanDeleteAccount: canDelete)
     }
     
     private func waitForActions(of page: IdentityConfirmationScreenViewModel) async throws {
@@ -310,9 +464,10 @@ struct WitlyIdentityResetTests {
     }
     
     /// No other device and no recovery, as on a first device that isn't confirmed yet.
-    private func pageWithoutAWayOn(replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) async throws -> IdentityConfirmationScreenViewModel {
+    private func pageWithoutAWayOn(wayIn: @escaping @autoclosure () -> WitlyIdentityWayIn = .possible, canDelete: Bool = true,
+                                   replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) async throws -> IdentityConfirmationScreenViewModel {
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
-        let page = makePage(replaceMissingIdentity: replaceMissingIdentity)
+        let page = makePage(replaceMissingIdentity: replaceMissingIdentity, wayIn: wayIn(), canDelete: canDelete)
         try await waitForActions(of: page)
         #expect(page.context.viewState.witlyOffersCheckAgain)
         return page

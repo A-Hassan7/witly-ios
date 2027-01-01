@@ -16,9 +16,12 @@ struct SecureBackupScreen: View {
     
     var body: some View {
         Form {
-            // Show recovery options for confirming the recovery key and
-            // getting access to secrets and implicitly the key backup
-            if context.viewState.recoveryState == .incomplete {
+            // WITLY SEAM (log-out question)
+            if context.viewState.witlyIsBackupLost {
+                WitlyLostBackupSection { context.send(viewAction: .recoveryKey) }
+            } else if context.viewState.recoveryState == .incomplete {
+                // Show recovery options for confirming the recovery key and
+                // getting access to secrets and implicitly the key backup
                 recoveryKeySection
             } else {
                 keyBackupSection
@@ -73,7 +76,7 @@ struct SecureBackupScreen: View {
         Section {
             switch context.viewState.recoveryState {
             case .enabled:
-                if let recoveryCodeClient {
+                if let recoveryCodeClient, !context.viewState.witlyIsCodeUnclear { // WITLY SEAM (new-code)
                     WitlyRecoveryCodeRevealRow(client: recoveryCodeClient)
                 }
                 ListRow(label: .default(title: L10n.screenChatBackupRecoveryActionChange,

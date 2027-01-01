@@ -119,6 +119,15 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         setupVisibleRangeObservers()
         
         setupNotificationSettingsSubscription()
+        
+        // WITLY SEAM (bridge notices): no updates stand for a row that can say more now, so that it waits for its turn in the same stream.
+        WitlyMissingMediaLookup.shared.found
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] roomID in
+                self?.witlyFoundRoomIDs.insert(roomID)
+                self?.diffsContinuation.yield([])
+            }
+            .store(in: &cancellables)
     }
     
     deinit {
@@ -298,10 +307,20 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             .store(in: &cancellables)
     }
     
+    /// WITLY SEAM (bridge notices): the chats of which it is known by now what their last message was missing.
+    private var witlyFoundRoomIDs = Set<String>()
+    
+    private func witlyFoundRows() -> [RoomListEntriesUpdate] {
+        defer { witlyFoundRoomIDs = [] }
+        return rooms.enumerated().filter { witlyFoundRoomIDs.contains($0.element.id) }.map { .set(index: UInt32($0.offset), value: $0.element.room) }
+    }
+    
     fileprivate func updateRoomsWithDiffs(_ diffs: [RoomListEntriesUpdate]) async {
         // Building the room summaries (SDK fetches + string building) and applying the
         // CollectionDifference can be expensive, so compute off the main actor and only
         // hop back to publish the result.
+        let diffs = diffs.isEmpty ? witlyFoundRows() : diffs // WITLY SEAM (bridge notices)
+        guard !diffs.isEmpty else { return }
         rooms = await Self.updatedRooms(from: diffs, on: rooms, eventStringBuilder: eventStringBuilder, name: name)
     }
     
@@ -382,7 +401,9 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
                 // WITLY SEAM: a message that can't be read counts for the order, but has nothing to show.
                 if !content.witlyIsUnreadable {
-                    attributedLastMessage = eventStringBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
+                    var witlyBuilder = eventStringBuilder
+                    witlyBuilder.witlyMedium = WitlyMissingMediaLookup.shared.medium(ofLast: content, from: senderID, at: timestamp, in: room) // WITLY SEAM (bridge notices)
+                    attributedLastMessage = witlyBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 }
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):

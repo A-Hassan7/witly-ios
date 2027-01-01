@@ -31,7 +31,7 @@ final class NotificationServiceTests {
     
     // MARK: - Pushers
     
-    @Test("Registering sets the pusher")
+    @Test("Registering sets a pusher that has the homeserver send only IDs, and a fixed text")
     func register() async throws {
         let service = makeService()
         let deviceToken = Data("1234".utf8)
@@ -39,7 +39,7 @@ final class NotificationServiceTests {
         await service.register(.init(deviceToken: deviceToken, appendsPusher: false))
         
         let defaultPayload = APNSPayload(aps: APSInfo(mutableContent: 1,
-                                                      alert: APSAlert(locKey: "Notification", locArgs: [])),
+                                                      alert: APSAlert(locKey: "New message", locArgs: [])),
                                          pusherNotificationClientIdentifier: nil)
         let expectedConfiguration = try PusherConfiguration(identifiers: .init(pushkey: deviceToken.base64EncodedString(), appId: appSettings.pusherAppID),
                                                             kind: .http(data: .init(url: appSettings.pushGatewayNotifyEndpoint.absoluteString,
@@ -245,6 +245,24 @@ final class NotificationServiceTests {
         #expect(removalRules.isEmpty)
     }
     
+    @Test("Notifications of deleted messages are looked for once the chats are there, and whenever the app becomes active")
+    func removeDeletedMessages() async throws {
+        let server = WitlyAlertServer.mock(events: ["$deleted": #"{"content":{},"unsigned":{"redacted_because":{}}}"#, "$there": #"{"content":{}}"#])
+        let service = makeService(server: server)
+        let alerts = ["$deleted", "$there"].map { WitlyDeliveredAlert(id: $0, roomID: "!room:example.com", eventID: $0, date: .now) }
+        #expect(deletionFinders.isEmpty)
+        
+        let deferred = deferFulfillment(service.actionsPublisher) { $0.isWitlyRemoveDeleted }
+        roomListSubject.send([.mock(id: "!room:example.com", name: "Room")])
+        try await deferred.fulfill()
+        #expect(deletionFinders.count == 1)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(deletionFinders.count == 2)
+        
+        let find = try #require(deletionFinders.last)
+        #expect(await find(alerts).map(\.id) == ["$deleted"])
+    }
+    
     @Test("Tearing down deletes the pusher and removes every notification")
     func tearDown() async throws {
         let service = makeService()
@@ -259,9 +277,9 @@ final class NotificationServiceTests {
     
     // MARK: - Helpers
     
-    private func makeService(isEnabled: Bool = true) -> NotificationService {
+    private func makeService(isEnabled: Bool = true, server: WitlyAlertServer? = nil) -> NotificationService {
         userSettings.account.enableNotifications = isEnabled
-        let service = NotificationService(clientProxy: clientProxy, userSettings: userSettings)
+        let service = NotificationService(clientProxy: clientProxy, userSettings: userSettings) { server }
         service.actionsPublisher
             .sink { [weak self] action in
                 self?.actions.append(action)
@@ -281,8 +299,24 @@ final class NotificationServiceTests {
         }
     }
     
+    private var deletionFinders: [([WitlyDeliveredAlert]) async -> [WitlyDeliveredAlert]] {
+        actions.compactMap { action in
+            guard case let .witlyRemoveDeleted(find) = action else { return nil }
+            return find
+        }
+    }
+    
     private func isRequestAuthorization(_ action: NotificationServiceAction?) -> Bool {
         guard case .requestAuthorization = action else { return false }
         return true
+    }
+}
+
+private extension NotificationServiceAction {
+    var isWitlyRemoveDeleted: Bool {
+        switch self {
+        case .witlyRemoveDeleted: true
+        case .removeDeliveredNotifications, .requestAuthorization: false
+        }
     }
 }

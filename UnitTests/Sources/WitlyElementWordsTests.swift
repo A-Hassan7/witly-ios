@@ -67,6 +67,13 @@ struct WitlyElementWordsTests {
         #expect(L10n.screenRecoveryKeySetupConfirmationDescription == text)
     }
     
+    @Test("The page with a new code says that it replaces the one before")
+    func aNewCodeReplacesTheOneBefore() {
+        let text = ours["screen_recovery_key_save_description"]
+        #expect(text?.hasSuffix(" It replaces any code you had before.") == true)
+        #expect(L10n.screenRecoveryKeySaveDescription == text)
+    }
+    
     /// The card in the list of chats also shows when nobody can tell whether there is a backup. Its text is that of the recovery page.
     @Test
     func theCardAboutACodeDoesNotSayThatChatsAreBackedUp() {
@@ -191,6 +198,36 @@ struct WitlyElementWordsTests {
             + "If you log out now, you may not be able to open them again, even with your recovery code. "
             + "Stay signed in, and the backup carries on when Witly is open and connected.")
         #expect(UntranslatedL10n.screenWitlyLogoutOfflineStay == "Stay signed in")
+        // With one, while the backup is slow. The question on "Confirm your digital identity" has the same without its last sentence.
+        #expect(UntranslatedL10n.screenWitlyLogoutUnfinishedMessage ==
+            "Some of your messages aren’t backed up yet. This can take a moment. "
+            + "If you log out now, you may not be able to open them again, even with your recovery code.")
+        #expect(UntranslatedL10n.screenWitlyLogoutSlowMessage ==
+            UntranslatedL10n.screenWitlyLogoutUnfinishedMessage + " Stay signed in, and the backup carries on when Witly is open and connected.")
+        // While no backup runs on this phone.
+        #expect(UntranslatedL10n.screenWitlyLogoutLostAccountTitle == "You won’t be able to get back in")
+        #expect(UntranslatedL10n.screenWitlyLogoutLostAccountMessage ==
+            "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. "
+            + "Get a code first. It also starts your backup, and you can log out once that’s finished.")
+        // The same while the backup runs, and without a connection.
+        #expect(UntranslatedL10n.screenWitlyLogoutLostAccountCodeMessage ==
+            "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. "
+            + "Get a code first, then you can log out.")
+        #expect(UntranslatedL10n.screenWitlyLogoutLostAccountOfflineMessage ==
+            "This is your only device, and you don’t have a recovery code. If you log out now, you can’t open this account again, even if you sign back in. "
+            + "Witly can’t connect right now, so stay signed in and get a code once it can.")
+        #expect(UntranslatedL10n.screenWitlyLogoutNoBackupTitle == "Your messages aren’t being backed up")
+        #expect(UntranslatedL10n.screenWitlyLogoutNoBackupMessage ==
+            "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. "
+            + "Get a new code first. It also starts your backup, and you can log out once that’s finished.")
+        // Where no new code can be had, and in the questions without that page.
+        #expect(UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage ==
+            "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code.")
+        #expect(UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage ==
+            "Witly can’t connect right now. If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. "
+            + "Stay signed in, and get a new code once Witly is connected. That also starts your backup.")
+        // The button at the top of "Confirm your digital identity", and the one on the page of the reset.
+        #expect(L10n.screenIdentityConfirmationSignOut == "Log out")
         // What other pages say when a device is removed stays as it was.
         #expect(L10n.screenSignoutOtherVerifiedDeviceDialogTitle == "Remove this device from your account?")
     }

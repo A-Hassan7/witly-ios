@@ -22,10 +22,15 @@ enum IdentityConfirmationScreenCoordinatorAction {
     case skip
     case reset(hasConfirmationOptions: Bool)
     case logoutWithoutConfirmation
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
+    /// WITLY SEAM (account-deletion): they don't have what the page offers.
+    case witlyLostCode(WitlyLostCode)
 }
 
 final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     private let viewModel: IdentityConfirmationScreenViewModelProtocol
+    private let witlyUserSession: UserSessionProtocol // WITLY SEAM (identity-reset)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -35,10 +40,12 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: IdentityConfirmationScreenCoordinatorParameters) {
+        witlyUserSession = parameters.userSession // WITLY SEAM (identity-reset)
         viewModel = IdentityConfirmationScreenViewModel(userSession: parameters.userSession,
                                                         userSettings: parameters.userSettings,
                                                         witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy), // WITLY SEAM (saved-code)
                                                         witlyReplaceMissingIdentity: { await WitlyMissingIdentity.replace(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
+                                                        witlyLookForWayIn: { await WitlyIdentityWayIn.look(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
                                                         witlyIndicators: parameters.witlyIndicators) // WITLY SEAM (log-out question)
     }
     
@@ -58,12 +65,20 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
                 actionsSubject.send(.reset(hasConfirmationOptions: hasConfirmationOptions))
             case .logoutWithoutConfirmation:
                 actionsSubject.send(.logoutWithoutConfirmation)
+            case .witlyDeleteAccount:
+                actionsSubject.send(.witlyDeleteAccount)
+            case .witlyLostCode(let lost):
+                actionsSubject.send(.witlyLostCode(lost))
             }
         }
         .store(in: &cancellables)
     }
     
     func toPresentable() -> AnyView {
+        #if DEBUG || WITLY_DEV // WITLY SEAM (identity-reset): for testers.
+        AnyView(IdentityConfirmationScreen(context: viewModel.context).modifier(WitlyStartFreshTest(clientProxy: witlyUserSession.clientProxy)))
+        #else
         AnyView(IdentityConfirmationScreen(context: viewModel.context))
+        #endif
     }
 }

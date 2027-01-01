@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 @testable import ElementX
 import SwiftUI
 import Testing
@@ -198,6 +199,52 @@ struct WitlyYouSafetyPagesTests {
         for state in [SecureBackupRecoveryState.unknown, .settingUp] {
             #expect(WitlyRecoverySummary(state: state, saveState: .notConfirmed, savedCopy: .works) == nil)
         }
+    }
+    
+    @Test("When the server has lost the backup the page offers only a new code, and says what that does")
+    func lostBackup() {
+        let summary = WitlyRecoverySummary.lostBackup
+        #expect(summary.title == "Your messages aren’t being backed up")
+        #expect(summary.message == "The code you saved can’t open your old messages on a new phone any more. Get a new one. "
+            + "That starts your backup again, with every message this phone can still open.")
+        #expect(summary.action == "Get a new code")
+        #expect(!summary.hasCode && !summary.canShowCode)
+    }
+    
+    /// The SDK goes on with a backup that is gone, so the page asks the server when it opens.
+    @Test("The page finds out that the server has lost the backup, its switch leads to a new code then, and a new code ends it")
+    func pageFindsALostBackup() async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .incomplete, keyBackupState: .enabled, witlyIsBackupOnServer: false))
+        let markAsGone = try #require(controller.witlyIsBackupOnServerClosure)
+        controller.witlyIsBackupOnServerClosure = { [weak controller] in
+            controller?.witlyIsBackupLost = true
+            return await markAsGone()
+        }
+        let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
+                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+        #expect(!viewModel.context.viewState.witlyIsBackupLost)
+        try await waitUntil { viewModel.context.viewState.witlyIsBackupLost }
+        #expect(viewModel.context.viewState.keyBackupState == .unknown)
+        
+        var opensCode = false
+        let cancellable = viewModel.actions.sink { action in
+            guard case .manageRecoveryKey = action else { return }
+            opensCode = true
+        }
+        defer { cancellable.cancel() }
+        viewModel.context.send(viewAction: .keyStorageToggled(true))
+        #expect(opensCode)
+        #expect(!controller.enableCalled)
+        
+        _ = await controller.activateRecoveryKey()
+        try await waitUntil { !viewModel.context.viewState.witlyIsBackupLost }
+    }
+    
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
     }
     
     /// The Board and the inbox say nothing then either.
