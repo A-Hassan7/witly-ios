@@ -336,7 +336,11 @@ class TimelineTableViewController: UIViewController {
         }
         
         tableView.frame = CGRect(origin: .zero, size: view.frame.size)
-        witlyReturnToHeldEvent() // WITLY SEAM (stays there): also when the keyboard takes half of the page.
+        // WITLY SEAM (stays there): also when the keyboard takes half of the page, and when the rows were there before the list had a size.
+        if let focussedEvent, focussedEvent.appearance == .immediate {
+            witlyPlaceAtOnce(eventID: focussedEvent.eventID)
+        }
+        witlyReturnToHeldEvent()
     }
     
     /// Configures a diffable data source for the timeline's table view.
@@ -506,8 +510,12 @@ class TimelineTableViewController: UIViewController {
     
     /// Scrolls to the item with the corresponding event ID if loaded in the timeline.
     private func scrollToItem(eventID: String, animated: Bool) {
+        if !animated {
+            witlyPlaceAtOnce(eventID: eventID) // WITLY SEAM (stays there)
+        }
         DispatchQueue.main.async { [weak self] in // Fixes #2805
             guard let self else { return }
+            witlyHideDateOfJump() // WITLY SEAM (stays there)
             if let kvPair = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID }),
                let indexPath = dataSource?.indexPath(for: kvPair.key) {
                 // WITLY SEAM (stays there): Element scrolls to `.top`, the lower edge, where the arrow covers it.
@@ -665,6 +673,29 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
+    /// WITLY SEAM (stays there): in the turn in which the rows come in, so that the end of the list isn't seen first.
+    private func witlyPlaceAtOnce(eventID: String) {
+        guard !tableView.bounds.isEmpty, !witlyIsTouched(),
+              let id = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID })?.key,
+              let indexPath = dataSource?.indexPath(for: id) else { return }
+        witlyPlace(indexPath)
+    }
+    
+    /// WITLY SEAM (stays there): with the accessibility text sizes the date would cover the message that the list went to, so it waits until the
+    /// user scrolls. With VoiceOver it stays, as a thread reads it out. With Switch Control nothing is held, so there it waits for the jump alone.
+    private var witlyJumpHidesDate: Bool {
+        guard traitCollection.preferredContentSizeCategory.isAccessibilityCategory, !UIAccessibility.isVoiceOverRunning else { return false }
+        let isOnItsWay = focussedEvent.map { $0.appearance != .hasAppeared } ?? false
+        return witlyHeldEventID != nil || witlyIsMovingToEvent || (isOnItsWay && !witlyMayHold)
+    }
+    
+    /// WITLY SEAM (stays there): the one from the scrolling before the jump.
+    private func witlyHideDateOfJump() {
+        guard witlyJumpHidesDate, floatingDate != nil else { return }
+        floatingDateHideWorkItem?.cancel()
+        floatingDate = nil
+    }
+    
     /// WITLY SEAM (stays there): in the middle if the message fits above the arrow, else with its top at the top. The list is upside down.
     private func witlyOffset(for indexPath: IndexPath) -> CGFloat {
         let message = tableView.rectForRow(at: indexPath)
@@ -757,6 +788,7 @@ class TimelineTableViewController: UIViewController {
 extension TimelineTableViewController: UITableViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         paginatePublisher.send(())
+        let witlyHidesDate = witlyJumpHidesDate // WITLY SEAM (stays there): asked now, as the jump can be over in the next turn.
         
         // Dispatch to fix runtime warning about making changes during a view update.
         DispatchQueue.main.async { [weak self] in
@@ -772,7 +804,7 @@ extension TimelineTableViewController: UITableViewDelegate {
                 }
             }
             
-            if !isScrolledToBottom {
+            if !isScrolledToBottom, !witlyHidesDate, !witlyJumpHidesDate {
                 updateFloatingDate()
             }
             

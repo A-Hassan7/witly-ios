@@ -12,24 +12,33 @@ import Testing
 /// A chat that opens at a message stays there until the user scrolls. `WitlySourceStaysUITests` does it with a finger.
 @MainActor
 struct WitlySourceStaysTests {
+    enum Jump: CaseIterable {
+        /// A source, search result or link in a chat that isn't open.
+        case opening
+        case quotedMessage
+        /// A pin, or a search result or link in the open chat.
+        case loadedMessage, messageThatIsNotLoaded
+    }
+    
+    private final class ShownDate {
+        var date: Date?
+    }
+    
     private static let source = 20
     /// Taller than the page.
     private static let longOne = 10
     private let timelineController: TimelineControllerMock
     private let viewModel: TimelineViewModel
+    private let coordinator: TimelineViewRepresentable.Coordinator
     private let list: TimelineTableViewController
     private let table: UITableView
     private let window: UIWindow
     private let asked = PassthroughSubject<Void, Never>()
     private let wentLive = PassthroughSubject<Void, Never>()
+    private let shownDate = ShownDate()
     
     init() throws {
-        let items = (0..<40).map { number in
-            TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock, isOutgoing: false,
-                                 isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
-                                 content: .init(body: number == Self.longOne ? Array(repeating: "Song", count: 100).joined(separator: "\n") : "Song \(number)"))
-        }
-        timelineController = TimelineControllerMock(.init(timelineItems: items))
+        timelineController = TimelineControllerMock(.init(timelineItems: Self.songs(0..<40)))
         timelineController.paginateForwardsRequestSizeClosure = { [asked] _ in
             asked.send(())
             return .success(())
@@ -47,11 +56,12 @@ struct WitlySourceStaysTests {
                                       emojiProvider: EmojiProvider(userSettings: .mock()),
                                       linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                       timelineControllerFactory: TimelineControllerFactoryMock(.init()))
-        list = TimelineTableViewController(coordinator: .init(viewModelContext: viewModel.context),
+        coordinator = .init(viewModelContext: viewModel.context)
+        list = TimelineTableViewController(coordinator: coordinator,
                                            isScrolledToBottom: .constant(true),
                                            isReadMarkerVisible: .constant(false),
                                            hasNewMessagesAtBottom: .constant(false),
-                                           floatingDate: .constant(nil),
+                                           floatingDate: .init(get: { [shownDate] in shownDate.date }, set: { [shownDate] in shownDate.date = $0 }),
                                            scrollToBottomPublisher: .init(),
                                            scrollToFirstItemForDatePublisher: .init(),
                                            scrollToReadMarkerPublisher: .init(),
@@ -209,6 +219,44 @@ struct WitlySourceStaysTests {
         try checkIsInTheMiddle()
     }
     
+    @Test("The message is in its place in the turn in which the rows come in, so the newest ones aren't seen first", arguments: [false, true])
+    func placedAtOnce(hasRowsFirst: Bool) throws {
+        list.isLive = false
+        if hasRowsFirst {
+            list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
+            list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .immediate)
+        } else {
+            list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .immediate)
+            list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
+        }
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("With the accessibility text sizes a jump shows no date, and the first scroll after it does. With the others both do",
+          arguments: Jump.allCases, [UIContentSizeCategory.large, .accessibilityMedium, .accessibilityExtraExtraExtraLarge])
+    func dateOfJump(jump: Jump, textSize: UIContentSizeCategory) async throws {
+        list.traitOverrides.preferredContentSizeCategory = textSize
+        // As SwiftUI does it, one turn after each change.
+        let updates = viewModel.context.$viewState
+            .receive(on: DispatchQueue.main)
+            .sink { [coordinator, list] _ in coordinator.update(tableViewController: list) }
+        defer { updates.cancel() }
+        try await Task.sleep(for: .milliseconds(800))
+        
+        if jump != .opening {
+            try await scroll()
+            try #require(shownDate.date != nil)
+            try await go(jump)
+            try await Task.sleep(for: .milliseconds(800))
+        }
+        #expect(viewModel.context.viewState.timelineState.focussedEvent?.appearance == .hasAppeared)
+        #expect(table.contentOffset.y > 30, "At the end there is never a date")
+        #expect((shownDate.date == nil) == textSize.isAccessibilityCategory)
+        
+        try await scroll()
+        #expect(shownDate.date != nil)
+    }
+    
     @Test("With the keyboard open the message is still above the arrow")
     func lessRoom() async throws {
         try await openAtSource(forward: .idle)
@@ -240,6 +288,40 @@ struct WitlySourceStaysTests {
     }
     
     // MARK: - Helpers
+    
+    private static func songs(_ numbers: Range<Int>) -> [TextRoomTimelineItem] {
+        numbers.map { number in
+            TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock, isOutgoing: false,
+                                 isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
+                                 content: .init(body: number == longOne ? Array(repeating: "Song", count: 100).joined(separator: "\n") : "Song \(number)"))
+        }
+    }
+    
+    private func go(_ jump: Jump) async throws {
+        switch jump {
+        case .opening:
+            break
+        case .quotedMessage:
+            viewModel.context.send(viewAction: .focusOnEventID("$15"))
+        case .loadedMessage:
+            await viewModel.focusOnEvent(eventID: "$15")
+        case .messageThatIsNotLoaded:
+            timelineController.focusOnEventTimelineSizeClosure = { [timelineController] _, _ in
+                timelineController.callbacks.send(.updatedTimelineItems(timelineItems: Self.songs(60..<100), isSwitchingTimelines: true))
+                timelineController.callbacks.send(.isLive(false))
+                return .success(())
+            }
+            await viewModel.focusOnEvent(eventID: "$75")
+        }
+    }
+    
+    /// A little, with a finger.
+    private func scroll() async throws {
+        list.scrollViewWillBeginDragging(table)
+        table.contentOffset.y -= 20
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        try await Task.sleep(for: .milliseconds(100))
+    }
     
     private func checkIsInTheMiddle() throws {
         let (below, height) = try (distanceToSource(), heightOfSource())
