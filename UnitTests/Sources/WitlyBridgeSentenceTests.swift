@@ -6,7 +6,6 @@
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
-import MatrixRustSDKMocks
 import Testing
 
 /// The sentences are word for word those in the source of the bridges: mautrix-whatsapp 26.09 and 26.11, the Instagram bridge 26.11 and
@@ -278,63 +277,7 @@ struct WitlyBridgeSentenceTests {
         #expect(quoted(.text(content: .init(body: Self.photo, formatted: nil)), from: priya) == Self.photo)
     }
     
-    @Test("A quote of media that the phone didn't have any more says what it was once the chat has shown it")
-    func quotedMissingMedia() {
-        let words = Self.retry + "media no longer available on phone"
-        #expect(WitlyMissingMedia.medium(ofEvent: "$quotedMissingMedia") == nil)
-        _ = WitlyMadeUp.rows(of: [WitlyMadeUp.sentence(words, id: "$quotedMissingMedia", from: priya,
-                                                       original: ["fi.mau.whatsapp.failed_media": ["type_description": "voice message"]])])
-        #expect(WitlyMissingMedia.medium(ofEvent: "$quotedMissingMedia") == .voice)
-        let notice = WitlyNotice(.notice(content: .init(body: words, formatted: nil)), from: priya.id, ownUserID: WitlyMadeUp.me.id, roomPlatform: .whatsapp, medium: .voice)
-        #expect(notice?.shortText(by: "Priya") == "Voice message")
-    }
-    
-    @Test("The inbox looks it up once in what the phone has of the chat", arguments: [
-        ("photo", "photo"), ("video message", "video"), ("voice message", "voice"), ("audio attachment", "audio"), ("sticker", "sticker"),
-        ("file attachment", "file")
-    ])
-    func lastMissingMedia(name: String, medium: String) async {
-        let words = Self.retry + "media no longer available on phone"
-        let events = [WitlyMadeUp.sentence(words, id: "$last-\(name)", from: priya, original: ["fi.mau.whatsapp.failed_media": ["type_description": name]]),
-                      WitlyMadeUp.text("nice", id: "$after", from: WitlyMadeUp.me)]
-        let (room, timeline) = makeRoom("!last-\(name)", events)
-        guard case .event(let last) = events[0] else { return }
-        for _ in 0..<2 {
-            #expect(await WitlyMissingMedia.medium(ofLast: last.content, from: priya.id, at: 1, in: room)?.rawValue == medium)
-        }
-        #expect(timeline.addListenerListenerCallsCount == 1)
-    }
-    
-    @Test("No other message is looked up in the inbox")
-    func lastMessageOfAnotherKind() async {
-        let events = [WitlyMadeUp.text("nice", id: "$1", from: priya), WitlyMadeUp.sentence(Self.photo, id: "$2", from: priya),
-                      WitlyMadeUp.sentence(Self.retry + "media no longer available on phone\n\nour dog", id: "$3", from: priya)]
-        let (room, timeline) = makeRoom("!other", events)
-        for case .event(let event) in events {
-            #expect(await WitlyMissingMedia.medium(ofLast: event.content, from: priya.id, at: 1, in: room) == nil)
-        }
-        #expect(timeline.addListenerListenerCallsCount == 0)
-    }
-    
     // MARK: - Helpers
-    
-    private func makeRoom(_ roomID: String, _ events: [TimelineItemProxy]) -> (RoomSDKMock, TimelineSDKMock) {
-        let items = events.compactMap { event -> MatrixRustSDK.TimelineItem? in
-            guard case .event(let event) = event else { return nil }
-            let item = TimelineItemSDKMock()
-            item.asEventReturnValue = event.item
-            return item
-        }
-        let timeline = TimelineSDKMock()
-        timeline.addListenerListenerClosure = { listener in
-            listener.onUpdate(diff: [.reset(values: items)])
-            return TaskHandleSDKMock()
-        }
-        let room = RoomSDKMock()
-        room.idReturnValue = roomID
-        room.timelineReturnValue = timeline
-        return (room, timeline)
-    }
     
     /// The old and the new one side by side.
     private func expectSame(_ text: String, _ kind: String, _ reason: String, from sender: WitlyMadeUp.Person, in platform: WitlyPlatformIdentity) throws {

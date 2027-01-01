@@ -15,8 +15,6 @@ nonisolated struct RoomEventStringBuilder {
     let shouldPrefixSenderName: Bool
     /// WITLY SEAM (bridge notices): the app that the room is from.
     var witlyPlatform = WitlyPlatformIdentity.unknown
-    /// WITLY SEAM (bridge notices): what is missing in the message, if the message itself doesn't say.
-    var witlyMedium: WitlyNotice.Medium?
     
     func buildAttributedString(for eventItemProxy: EventTimelineItemProxy) -> AttributedString? {
         buildAttributedString(for: eventItemProxy.content,
@@ -38,8 +36,7 @@ nonisolated struct RoomEventStringBuilder {
             switch messageLikeContent.kind {
             case .message(let messageContent):
                 // WITLY SEAM (bridge notices)
-                if let notice = WitlyNotice(messageContent.msgType, from: sender.id, ownUserID: stateEventStringBuilder.userID, roomPlatform: witlyPlatform,
-                                            medium: witlyMedium) {
+                if let notice = WitlyNotice(messageContent.msgType, from: sender.id, ownUserID: stateEventStringBuilder.userID, roomPlatform: witlyPlatform) {
                     guard let text = notice.shortText(by: displayName) else { return nil }
                     // A line has the name in it, if it needs one.
                     return notice.line(by: displayName) == nil ? prefix(text, with: displayName, isOutgoing: isOutgoing) : AttributedString(text)
