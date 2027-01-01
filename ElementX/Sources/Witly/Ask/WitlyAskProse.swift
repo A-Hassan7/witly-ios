@@ -22,8 +22,10 @@ nonisolated struct WitlyAskProse: Equatable {
     
     let blocks: [Block]
     
-    init(_ text: String) {
-        blocks = Self.withLead(Self.blocks(of: text))
+    /// - Parameter hasLead: False under a title, which leads already.
+    init(_ text: String, hasLead: Bool = true) {
+        let blocks = Self.blocks(of: text)
+        self.blocks = hasLead ? Self.withLead(blocks) : blocks
     }
     
     private static func blocks(of text: String) -> [Block] {

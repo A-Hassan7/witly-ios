@@ -239,13 +239,15 @@ private struct WitlyAskProseView: View {
     let onSource: (WitlyAskSource) -> Void
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(WitlyAskProse(answer.text).blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .paragraph(let lead, let rest):
-                    words(paragraph(lead: lead, rest: rest))
-                case .list(let items):
-                    list(items)
+        let sections = answer.helpSections
+        VStack(alignment: .leading, spacing: WitlyAskHelpTitle.sectionSpacing) {
+            if sections.isEmpty {
+                blocks(of: WitlyAskProse(answer.text))
+            }
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                VStack(alignment: .leading, spacing: WitlyAskHelpTitle.spacing) {
+                    WitlyAskHelpTitle(title: section.title)
+                    blocks(of: WitlyAskProse(section.text, hasLead: false))
                 }
             }
         }
@@ -259,6 +261,19 @@ private struct WitlyAskProseView: View {
             }
             return .handled
         })
+    }
+    
+    private func blocks(of prose: WitlyAskProse) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(prose.blocks.enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .paragraph(let lead, let rest):
+                    words(paragraph(lead: lead, rest: rest))
+                case .list(let items):
+                    list(items)
+                }
+            }
+        }
     }
     
     private func list(_ items: [WitlyAskProse.Item]) -> some View {

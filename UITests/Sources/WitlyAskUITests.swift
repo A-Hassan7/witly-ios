@@ -296,6 +296,43 @@ final class WitlyAskUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Witly couldn’t answer this'")).firstMatch
     }
     
+    // MARK: - Witly's help
+    
+    /// The texts answer their titles, so without them they can begin with "Not all of it.".
+    func testATextFromTheHelpHasItsTitle() {
+        let app = launch("ask-help")
+        let title = app.staticTexts["How do I add a chat app to Witly?"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        attach(app, "Help-Title")
+        let words = text("In Witly, open Settings.", in: app)
+        XCTAssertEqual(words.frame.minY - title.frame.maxY, 4, accuracy: 2)
+        XCTAssertEqual(words.frame.minX, title.frame.minX, accuracy: 1)
+    }
+    
+    func testEachTextFromTheHelpHasItsTitle() {
+        checkEachTextHasItsTitle("Help-Titles", in: launch("ask-help-two"))
+    }
+    
+    func testEachTextFromTheHelpHasItsTitleInTheDark() {
+        checkEachTextHasItsTitle("Help-Titles-Dark", in: launch("ask-help-two", settings: ["WITLY_DARK": "1"]))
+    }
+    
+    private func checkEachTextHasItsTitle(_ name: String, in app: XCUIApplication) {
+        let second = app.staticTexts["Can I take a chat app out of Witly again, and what happens to its chats then?"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 20))
+        attach(app, name)
+        let first = app.staticTexts["How do I add a chat app to Witly?"].firstMatch
+        let end = text("Choose the app.", in: app)
+        let words = text("Its chats go from Witly", in: app)
+        XCTAssertLessThan(first.frame.maxY, end.frame.minY)
+        XCTAssertEqual(second.frame.minY - end.frame.maxY, 16, accuracy: 3)
+        XCTAssertEqual(words.frame.minY - second.frame.maxY, 4, accuracy: 2)
+        XCTAssertGreaterThan(second.frame.height, first.frame.height * 1.5, "A long title wraps")
+        let lines = app.staticTexts.matching(NSPredicate(format: "label == 'From Witly’s help'"))
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertGreaterThan(lines.firstMatch.frame.minY, words.frame.maxY)
+    }
+    
     // MARK: - The +
     
     func testTheMenuOfThePlus() {
