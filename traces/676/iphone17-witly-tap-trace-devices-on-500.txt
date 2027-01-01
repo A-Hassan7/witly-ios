@@ -1,0 +1,28 @@
+0 app: began at 201 319, 19 ms ago, on PlatformGroupContainer, ours has it: false
+4     no sheet
+16     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+69 app: ended at 201 319, 22 ms ago, on PlatformGroupContainer, ours has it: false
+994   ours: asked, takes it: false, state 0
+995 app: began at 201 753, 4 ms ago, on PlatformGroupContainer, ours has it: false
+996     sheet drawn at 0, stands at 614, opening: false, closing: false, takes fingers: true
+1002     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+1003     gesture _UIFlexInteractionPanGestureRecognizer on UIWindow, state 1
+1069 app: ended at 201 753, 12 ms ago, on PlatformGroupContainer, ours has it: false
+1505   ours: asked, takes it: false, state 0
+1507 app: began at 201 753, 19 ms ago, on PlatformGroupContainer, ours has it: false
+1508     sheet drawn at 0, stands at 874, opening: false, closing: true, takes fingers: true
+1570 app: ended at 201 753, 14 ms ago, on PlatformGroupContainer, ours has it: false
+1990   ours: asked, takes it: false, state 0
+1991 app: began at 201 753, 3 ms ago, on PlatformGroupContainer, ours has it: false
+1992     no sheet
+2053 app: ended at 201 753, 14 ms ago, on PlatformGroupContainer, ours has it: false
+2500   ours: asked, takes it: false, state 0
+2502 app: began at 201 753, 5 ms ago, on PlatformGroupContainer, ours has it: false
+2503     no sheet
+2569 app: ended at 201 753, 22 ms ago, on PlatformGroupContainer, ours has it: false
+3000 app: began at 201 753, 3 ms ago, on PlatformGroupContainer, ours has it: false
+3001     no sheet
+3069 app: ended at 201 753, 22 ms ago, on PlatformGroupContainer, ours has it: false
+3486 app: began at 201 753, 3 ms ago, on PlatformGroupContainer, ours has it: false
+3486     no sheet
+3552 app: ended at 201 753, 19 ms ago, on PlatformGroupContainer, ours has it: false

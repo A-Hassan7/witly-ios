@@ -1,0 +1,30 @@
+0 app: began at 187 268, 19 ms ago, on PlatformGroupContainer, ours has it: false
+0     no sheet
+7     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+60 app: ended at 187 268, 13 ms ago, on PlatformGroupContainer, ours has it: false
+494   ours: asked, takes it: false, state 0
+495 app: began at 187 90, 3 ms ago, on UIDimmingView, ours has it: false
+495     sheet drawn at 0, stands at 440, opening: true, closing: false, takes fingers: true
+577 app: ended at 187 90, 19 ms ago, on UIDimmingView, ours has it: false
+987   ours: asked, takes it: false, state 0
+988 app: began at 187 90, 3 ms ago, on WindowView, ours has it: false
+989     sheet drawn at 0, stands at 666, opening: false, closing: true, takes fingers: true
+1060 app: ended at 187 90, 8 ms ago, on WindowView, ours has it: false
+1497   ours: asked, takes it: false, state 0
+1498 app: began at 187 90, 4 ms ago, on WindowView, ours has it: false
+1499     no sheet
+1577 app: ended at 187 90, 16 ms ago, on WindowView, ours has it: false
+1979   ours: asked, takes it: false, state 0
+1979 app: began at 187 90, 1 ms ago, on WindowView, ours has it: false
+1980     no sheet
+2043 app: ended at 187 90, 15 ms ago, on WindowView, ours has it: false
+2497   ours: asked, takes it: false, state 0
+2498 app: began at 187 90, 3 ms ago, on WindowView, ours has it: false
+2499     no sheet
+2560 app: ended at 187 90, 16 ms ago, on WindowView, ours has it: false
+2984 app: began at 187 90, 1 ms ago, on WindowView, ours has it: false
+2985     no sheet
+3043 app: ended at 187 90, 10 ms ago, on WindowView, ours has it: false
+3499 app: began at 187 90, 3 ms ago, on WindowView, ours has it: false
+3500     no sheet
+3560 app: ended at 187 90, 14 ms ago, on WindowView, ours has it: false

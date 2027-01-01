@@ -1,0 +1,54 @@
+0 app: began at 201 376, 17 ms ago, on PlatformGroupContainer, ours has it: false
+1     no sheet
+13     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+72 app: ended at 201 376, 22 ms ago, on PlatformGroupContainer, ours has it: false
+81 question comes
+81 stop for 0.7 seconds, place all
+1185   ours: asked, takes it: false, state 0
+1186 app: began at 201 619, 3 ms ago, on PlatformGroupContainer, ours has it: false
+1186     sheet drawn at 0, stands at 501, opening: false, closing: false, takes fingers: true
+1188     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+1255 app: ended at 201 619, 5 ms ago, on PlatformGroupContainer, ours has it: false
+1258 question gone
+1258 stop for 0.7 seconds, place all
+1789   ours: asked, takes it: true, state 0
+1790 app: began at 201 619, 6 ms ago, on PlatformGroupContainer, ours has it: true
+1790     sheet drawn at 0, stands at 874, opening: false, closing: true, takes fingers: true
+1791   ours: began, has a finger: true, state 0
+1791     gesture Recognizer on UIWindow, state 1
+1815 stop for 0.7 seconds, place (0.0, 116.0, 402.0, 724.0)
+1856 app: ended at 201 619, 5 ms ago, on nothing, ours has it: true
+1856   ours: ended, known: true, moved: false
+1856   starts again, ends in 0.6273952086621863 seconds
+1856   starts again, ends in 0.655856583 seconds
+1857   ours: reset, still had a finger: false
+2396   ours: asked, takes it: true, state 0
+2398 app: began at 201 619, 5 ms ago, on PlatformGroupContainer, ours has it: true
+2399     no sheet
+2400   ours: began, has a finger: true, state 0
+2401     gesture Recognizer on UIWindow, state 1
+2456 app: ended at 201 619, 12 ms ago, on nothing, ours has it: true
+2457   ours: ended, known: true, moved: false
+2459   starts again, ends in 0.634469416645458 seconds
+2460   starts again, ends in 0.6332497496454579 seconds
+2462   ours: reset, still had a finger: false
+2993   ours: asked, takes it: true, state 0
+2994 app: began at 201 619, 4 ms ago, on PlatformGroupContainer, ours has it: true
+2995     no sheet
+2996   ours: began, has a finger: true, state 0
+2997     gesture Recognizer on UIWindow, state 1
+3056 app: ended at 201 619, 16 ms ago, on nothing, ours has it: true
+3057   ours: ended, known: true, moved: false
+3058   starts again, ends in 0.6321278749809042 seconds
+3058   starts again, ends in 0.6315088749809042 seconds
+3059   ours: reset, still had a finger: false
+3593   ours: asked, takes it: true, state 0
+3594 app: began at 201 619, 3 ms ago, on PlatformGroupContainer, ours has it: true
+3595     no sheet
+3596   ours: began, has a finger: true, state 0
+3597     gesture Recognizer on UIWindow, state 1
+3656 app: ended at 201 619, 15 ms ago, on nothing, ours has it: true
+3657   ours: ended, known: true, moved: false
+3659   starts again, ends in 0.59919375 seconds
+3660   starts again, ends in 0.6309812916580178 seconds
+3661   ours: reset, still had a finger: false

@@ -1,0 +1,39 @@
+0 app: began at 201 319, 18 ms ago, on PlatformGroupContainer, ours has it: false
+1     no sheet
+11     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+63 app: ended at 201 319, 15 ms ago, on PlatformGroupContainer, ours has it: false
+699   ours: asked, takes it: false, state 0
+700 app: began at 201 753, 19 ms ago, on PlatformGroupContainer, ours has it: false
+700     sheet drawn at 0, stands at 614, opening: false, closing: false, takes fingers: true
+717     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+718     gesture _UIFlexInteractionPanGestureRecognizer on UIWindow, state 1
+763 app: ended at 201 753, 15 ms ago, on PlatformGroupContainer, ours has it: false
+1031   ours: asked, takes it: false, state 0
+1033 app: began at 201 753, 4 ms ago, on PlatformGroupContainer, ours has it: false
+1033     sheet drawn at 0, stands at 874, opening: false, closing: true, takes fingers: true
+1114 app: ended at 201 753, 19 ms ago, on PlatformGroupContainer, ours has it: false
+1380   ours: asked, takes it: false, state 0
+1381 app: began at 201 753, 10 ms ago, on PlatformGroupContainer, ours has it: false
+1381     no sheet
+1446 app: ended at 201 753, 9 ms ago, on PlatformGroupContainer, ours has it: false
+1739   ours: asked, takes it: false, state 0
+1740 app: began at 201 753, 4 ms ago, on PlatformGroupContainer, ours has it: false
+1741     no sheet
+1814 app: ended at 201 753, 11 ms ago, on PlatformGroupContainer, ours has it: false
+2084   ours: asked, takes it: false, state 0
+2086 app: began at 201 753, 5 ms ago, on PlatformGroupContainer, ours has it: false
+2087     no sheet
+2147 app: ended at 201 753, 15 ms ago, on PlatformGroupContainer, ours has it: false
+2436   ours: asked, takes it: false, state 0
+2438 app: began at 201 753, 5 ms ago, on PlatformGroupContainer, ours has it: false
+2439     no sheet
+2497 app: ended at 201 753, 13 ms ago, on PlatformGroupContainer, ours has it: false
+2789 app: began at 201 753, 3 ms ago, on PlatformGroupContainer, ours has it: false
+2790     no sheet
+2847 app: ended at 201 753, 11 ms ago, on PlatformGroupContainer, ours has it: false
+3138 app: began at 201 753, 3 ms ago, on PlatformGroupContainer, ours has it: false
+3139     no sheet
+3197 app: ended at 201 753, 12 ms ago, on PlatformGroupContainer, ours has it: false
+3488 app: began at 201 753, 3 ms ago, on PlatformGroupContainer, ours has it: false
+3489     no sheet
+3547 app: ended at 201 753, 11 ms ago, on PlatformGroupContainer, ours has it: false

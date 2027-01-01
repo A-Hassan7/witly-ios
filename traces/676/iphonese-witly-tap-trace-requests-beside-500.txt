@@ -1,0 +1,66 @@
+0 app: began at 187 325, 8 ms ago, on PlatformGroupContainer, ours has it: false
+0     no sheet
+6     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+79 app: ended at 187 325, 20 ms ago, on PlatformGroupContainer, ours has it: false
+87 question comes
+87 stop for 0.7 seconds, place all
+499   ours: asked, takes it: true, state 0
+500 app: began at 187 90, 1 ms ago, on UIDimmingView, ours has it: true
+500     sheet drawn at 0, stands at 327, opening: true, closing: false, takes fingers: true
+500   ours: began, has a finger: true, state 0
+501     gesture Recognizer on UIWindow, state 1
+579 app: ended at 187 90, 13 ms ago, on nothing, ours has it: true
+579   ours: ended, known: true, moved: false
+579   starts again, ends in 0.6192999999932405 seconds
+580   ours: reset, still had a finger: false
+995   ours: asked, takes it: true, state 0
+996 app: began at 187 90, 2 ms ago, on UIDimmingView, ours has it: true
+996     sheet drawn at 0, stands at 327, opening: false, closing: false, takes fingers: true
+997   ours: began, has a finger: true, state 0
+997     gesture Recognizer on UIWindow, state 1
+1078 app: ended at 187 90, 18 ms ago, on nothing, ours has it: true
+1079   ours: ended, known: true, moved: false
+1079   starts again, ends in 0.6148747916739844 seconds
+1080   ours: reset, still had a finger: false
+1500   ours: asked, takes it: true, state 0
+1501 app: began at 187 90, 1 ms ago, on UIDimmingView, ours has it: true
+1501     sheet drawn at 0, stands at 327, opening: false, closing: false, takes fingers: true
+1502   ours: began, has a finger: true, state 0
+1502     gesture Recognizer on UIWindow, state 1
+1579 app: ended at 187 90, 12 ms ago, on nothing, ours has it: true
+1580   ours: ended, known: true, moved: false
+1581   starts again, ends in 0.6184961252949076 seconds
+1583   ours: reset, still had a finger: false
+2002   ours: asked, takes it: true, state 0
+2004 app: began at 187 90, 5 ms ago, on UIDimmingView, ours has it: true
+2004     sheet drawn at 0, stands at 327, opening: false, closing: false, takes fingers: true
+2005   ours: began, has a finger: true, state 0
+2005     gesture Recognizer on UIWindow, state 1
+2062 app: ended at 187 90, 13 ms ago, on nothing, ours has it: true
+2062   ours: ended, known: true, moved: false
+2063   starts again, ends in 0.6365810409866187 seconds
+2063   ours: reset, still had a finger: false
+2500   ours: asked, takes it: true, state 0
+2501 app: began at 187 90, 1 ms ago, on UIDimmingView, ours has it: true
+2501     sheet drawn at 0, stands at 327, opening: false, closing: false, takes fingers: true
+2501   ours: began, has a finger: true, state 0
+2502     gesture Recognizer on UIWindow, state 1
+2562 app: ended at 187 90, 12 ms ago, on nothing, ours has it: true
+2562   ours: ended, known: true, moved: false
+2563   starts again, ends in 0.524574459 seconds
+2563   ours: reset, still had a finger: false
+2999   ours: asked, takes it: true, state 0
+3000 app: began at 187 90, 1 ms ago, on UIDimmingView, ours has it: true
+3000     sheet drawn at 0, stands at 327, opening: false, closing: false, takes fingers: true
+3001   ours: began, has a finger: true, state 0
+3001     gesture Recognizer on UIWindow, state 1
+3062 app: ended at 187 90, 13 ms ago, on nothing, ours has it: true
+3062   ours: ended, known: true, moved: false
+3063   starts again, ends in 0.024601709 seconds
+3063   ours: reset, still had a finger: false
+3502   ours: asked, takes it: false, state 0
+3503 app: began at 187 90, 1 ms ago, on UIDimmingView, ours has it: false
+3503     sheet drawn at 0, stands at 327, opening: false, closing: false, takes fingers: true
+3562 app: ended at 187 90, 11 ms ago, on UIDimmingView, ours has it: false
+4102 question gone
+4103 stop for 0.7 seconds, place all

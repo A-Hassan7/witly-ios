@@ -1,0 +1,30 @@
+0 app: began at 201 319, 21 ms ago, on PlatformGroupContainer, ours has it: false
+1     no sheet
+12     gesture UIKitResponderGestureRecognizer on HostingView, state 1
+64 app: ended at 201 319, 18 ms ago, on PlatformGroupContainer, ours has it: false
+487   ours: asked, takes it: false, state 0
+489 app: began at 201 90, 4 ms ago, on UIDimmingView, ours has it: false
+490     sheet drawn at 0, stands at 614, opening: true, closing: false, takes fingers: true
+564 app: ended at 201 90, 13 ms ago, on UIDimmingView, ours has it: false
+991   ours: asked, takes it: false, state 0
+993 app: began at 201 90, 11 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+993     sheet drawn at 0, stands at 874, opening: false, closing: true, takes fingers: true
+1064 app: ended at 201 90, 16 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+1481   ours: asked, takes it: false, state 0
+1482 app: began at 201 90, 3 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+1482     no sheet
+1564 app: ended at 201 90, 19 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+1992   ours: asked, takes it: false, state 0
+1993 app: began at 201 90, 4 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+1994     no sheet
+2047 app: ended at 201 90, 8 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+2491   ours: asked, takes it: false, state 0
+2493 app: began at 201 90, 4 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+2494     no sheet
+2547 app: ended at 201 90, 9 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+2987 app: began at 201 90, 3 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+2988     no sheet
+3047 app: ended at 201 90, 12 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+3487 app: began at 201 90, 2 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
+3488     no sheet
+3547 app: ended at 201 90, 12 ms ago, on _UIIntrinsicContentSizeInvalidationForwardingWrapperView, ours has it: false
