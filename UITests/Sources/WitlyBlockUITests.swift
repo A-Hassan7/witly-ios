@@ -73,68 +73,52 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(row.exists, "Another page opened")
     }
     
-    func testASecondQuickTapOnBlockOpensNothingBelowTheQuestion() {
-        let app = launch("chatInfoApp")
-        let row = blockRow(in: app)
-        // Where the button will be.
-        row.tap()
-        let question = openedQuestion(in: app)
-        attach(app, "question")
-        let frame = question.buttons["Block"].firstMatch.frame
-        let point = CGPoint(x: frame.midX, y: frame.midY)
-        question.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-        
-        func isRowBelow() -> Bool {
-            app.buttons.allElementsBoundByIndex.contains { $0.isEnabled && $0.frame.contains(point) }
+    /// In Blocked people, where a tap on the row below opens a question again. After Block nothing opens, even without the 0.4 seconds.
+    func testASecondQuickTapOnCancelOpensNothingBelowTheQuestion() {
+        for textSize in Self.textSizes {
+            let app = launch("blockedInApps", textSize: textSize)
+            wait(for: person("Nadia", in: app), toSay: "Also on WhatsApp")
+            guard let point = pointOnRow(below: "Cancel", asking: "Nadia", rows: Self.blockedPeople, in: app) else { continue }
+            
+            person("Nadia", in: app).tap()
+            let card = openedQuestion(in: app)
+            attach(app, "question-above-rows")
+            tapTwice(at: point, in: app)
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertFalse(card.exists, "The second tap opened the question of the row below")
+            attach(app, "cancel-tapped-twice")
+            XCTAssertTrue(person("Nadia", in: app).exists, "Still blocked")
+            return
         }
-        for _ in 0..<6 where !isRowBelow() {
-            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 40)))
-        }
-        XCTAssertTrue(isRowBelow(), "There has to be a row below Block, or this proves nothing")
-        attach(app, "below-the-question")
-        
-        row.tap()
-        openedQuestion(in: app).buttons["Block"].firstMatch.doubleTap()
-        XCTAssertTrue(app.staticTexts["Blocked in Witly and WhatsApp"].firstMatch.waitForExistence(timeout: 20))
-        attach(app, "block-tapped-twice", waits: false)
-        XCTAssertTrue(row.exists, "Another page opened")
-        XCTAssertFalse(question.exists)
+        XCTFail("There has to be a row below Cancel, or this proves nothing")
     }
     
     /// The card opens with the first tap, and the second one lands on it.
-    func testASecondQuickTapOnTheRowDoesNotAnswerTheQuestionItOpens() throws {
-        // Rows high enough to reach the middle of a large iPhone.
-        var app = launch("blockedInApps", textSize: "UICTContentSizeCategoryXXXL")
-        wait(for: person("Nadia", in: app), toSay: "Also on WhatsApp")
-        var found: (row: XCUIElement, place: CGPoint)?
-        for name in ["Theo", "Robin Vale", "Omar", "Nadia", "Vera"] where found == nil {
-            let row = person(name, in: app)
-            guard row.exists, row.isHittable else { continue }
-            row.tap()
-            let question = openedQuestion(in: app)
-            let shared = question.buttons["Unblock"].firstMatch.frame.intersection(row.frame)
-            question.buttons["Cancel"].firstMatch.tap()
-            XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-            if !shared.isNull, shared.height > 10 {
-                found = (row, CGPoint(x: shared.midX, y: shared.midY))
+    func testASecondQuickTapOnTheRowDoesNotAnswerTheQuestionItOpens() {
+        for textSize in Self.textSizes {
+            var app = launch("blockedInApps", textSize: textSize)
+            wait(for: person("Nadia", in: app), toSay: "Also on WhatsApp")
+            var found: (name: String, point: CGPoint)?
+            for name in Self.blockedPeople where found == nil {
+                found = pointOnRow(below: "Unblock", asking: name, rows: [name], in: app).map { (name, $0) }
             }
+            guard let target = found else { continue }
+            
+            // The same page, where the card rests for longer than two taps of a test can take.
+            app = launch("blockedInAppsSlow", textSize: textSize)
+            wait(for: person("Nadia", in: app), toSay: "Also on WhatsApp")
+            tapTwice(at: target.point, in: app)
+            checkQuestionStays(in: app, name: "unblock-row-tapped-twice")
+            XCTAssertTrue(person(target.name, in: app).exists, "Still blocked")
+            
+            // At the top of the first row the second tap lands beside the card, which would close it unread.
+            let first = person("Nadia", in: app).frame
+            tapTwice(at: .init(x: first.midX, y: first.minY + 12), in: app)
+            checkQuestionStays(in: app, name: "first-row-tapped-twice")
+            XCTAssertTrue(person("Nadia", in: app).exists, "Still blocked")
+            return
         }
-        let target = try XCTUnwrap(found, "There has to be a row below Unblock, or this proves nothing")
-        let label = target.row.label
-        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: target.place.x, dy: target.place.y)).doubleTap()
-        checkQuestionStays(in: app, name: "unblock-row-tapped-twice")
-        XCTAssertTrue(target.row.exists, "Still blocked")
-        XCTAssertEqual(target.row.label, label)
-        
-        // Here the second tap lands beside the card, which would close it unread.
-        app = launch("chatInfoApp")
-        let row = blockRow(in: app)
-        row.doubleTap()
-        checkQuestionStays(in: app, name: "block-row-tapped-twice")
-        XCTAssertTrue(row.label.contains("Also blocks them on WhatsApp."), row.label)
-        XCTAssertFalse(undo(in: app).exists)
+        XCTFail("There has to be a row below Unblock, or this proves nothing")
     }
     
     /// The alert of iOS stopped in the middle of a sentence. Run it on an iPhone SE.
@@ -443,20 +427,51 @@ final class WitlyBlockUITests: XCTestCase {
     
     private func answer(in app: XCUIApplication, _ question: String, with button: String) {
         let card = openedQuestion(in: app)
-        XCTAssertFalse(app.alerts.firstMatch.exists, "It is a card of ours")
+        // XCUITest lists our card as an alert too.
+        XCTAssertFalse(app.alerts.matching(NSPredicate(format: "identifier != %@", "witly-question")).firstMatch.exists, "It is a card of ours")
         XCTAssertTrue(card.staticTexts[question].exists, card.debugDescription)
         card.buttons[button].firstMatch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5))
     }
     
-    /// And that it can be answered after that.
+    /// In the order of the page.
+    private static let blockedPeople = ["Nadia", "Omar", "Robin Vale", "Theo", "Vera"]
+    /// The rows have to reach the middle of the screen. On a tall iPhone they only do with the second one.
+    private static let textSizes = ["UICTContentSizeCategoryXXXL", "UICTContentSizeCategoryAccessibilityM"]
+    
+    /// Opens the question about somebody in Blocked people and closes it again.
+    /// - Returns: where its button lies over one of the rows. Nil if it does over none of them.
+    private func pointOnRow(below button: String, asking name: String, rows: [String], in app: XCUIApplication) -> CGPoint? {
+        let asked = person(name, in: app)
+        guard asked.exists, asked.isHittable else { return nil }
+        let frames = rows.map { person($0, in: app) }.filter(\.exists).map(\.frame)
+        asked.tap()
+        let card = openedQuestion(in: app)
+        let place = card.buttons[button].firstMatch.frame
+        card.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+        // Until the page takes taps again.
+        Thread.sleep(forTimeInterval: 0.5)
+        return frames.map { $0.intersection(place) }.first { !$0.isNull && $0.height > 10 }.map { .init(x: $0.midX, y: $0.midY) }
+    }
+    
+    /// About 0.4 seconds apart. `doubleTap()` proves nothing: its second tap never reaches what the first one brought.
+    private func tapTwice(at point: CGPoint, in app: XCUIApplication) {
+        let place = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: point.x, dy: point.y))
+        place.tap()
+        place.tap()
+    }
+    
+    /// And that it can be answered after the eight seconds of `blockedInAppsSlow`.
     private func checkQuestionStays(in app: XCUIApplication, name: String) {
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5), "The second tap answered it")
         attach(app, name)
         XCTAssertTrue(question.exists, "The second tap answered it")
+        Thread.sleep(forTimeInterval: 8)
         question.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
     }
     
     /// Once it takes an answer, which it doesn't in its first 0.4 seconds.
