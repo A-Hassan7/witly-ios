@@ -303,6 +303,7 @@ class LocationSharingScreenViewModel: LocationSharingScreenViewModelType, Locati
         
         switch result {
         case .success:
+            timelineController.callbacks.send(.witlySent) // WITLY SEAM (stays there)
             actionsSubject.send(.close)
         case .failure(let error):
             MXLog.error("Failed to start live location sharing: \(error)")

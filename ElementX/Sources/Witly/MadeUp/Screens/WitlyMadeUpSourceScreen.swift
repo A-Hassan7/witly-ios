@@ -38,13 +38,13 @@ private extension WitlyMadeUp {
         "$song-\(number)"
     }
     
-    /// The app's own controller. The phone has songs 36 to 43, and the page around song 34 ends at song 39.
+    /// The app's own controller. The phone has songs 42 to 49, and the page around song 34 ends at song 45.
     static func sourceController(roomProxy: JoinedRoomProxyMock) -> TimelineController {
-        let (live, _) = timeline(kind: .live, songs: 36..<44, forward: .endReached)
-        let (around, updates) = timeline(kind: .detached, songs: 0..<40, forward: .idle)
+        let (live, _) = timeline(kind: .live, songs: 42..<50, forward: .endReached)
+        let (around, updates) = timeline(kind: .detached, songs: 0..<46, forward: .idle)
         around.paginateForwardsRequestSizeClosure = { @MainActor _ in
             try? await Task.sleep(for: .seconds(1))
-            updates.send((songs(0..<44), .init(backward: .endReached, forward: .endReached)))
+            updates.send((songs(0..<50), .init(backward: .endReached, forward: .endReached)))
             // So that the chat knows that this was the end when the answer is there.
             try? await Task.sleep(for: .milliseconds(300))
             return .success(())

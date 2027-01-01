@@ -98,6 +98,7 @@ class TimelineTableViewController: UIViewController {
     /// Whether or not the current timeline is live or built around an event ID.
     var isLive = true {
         didSet {
+            witlyKeepEndClearOfArrow() // WITLY SEAM (stays there)
             // Update isScrolledToBottom when switching back to a live timeline.
             if isLive {
                 scrollViewDidScroll(tableView)
@@ -303,6 +304,7 @@ class TimelineTableViewController: UIViewController {
         }
         
         tableView.frame = CGRect(origin: .zero, size: view.frame.size)
+        witlyReturnToHeldEvent() // WITLY SEAM (stays there): also when the keyboard takes half of the page.
     }
     
     /// Configures a diffable data source for the timeline's table view.
@@ -470,10 +472,13 @@ class TimelineTableViewController: UIViewController {
             guard let self else { return }
             if let kvPair = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID }),
                let indexPath = dataSource?.indexPath(for: kvPair.key) {
-                // Scrolling to the middle created a small bump in the timeline
-                // Using top, which is bottom in the reversed timeline helps with rendering
-                // in full long messages and images
-                tableView.scrollToRow(at: indexPath, at: .top, animated: animated)
+                // WITLY SEAM (stays there): Element scrolls to `.top`, the lower edge, where the arrow covers it.
+                if animated {
+                    let fits = tableView.rectForRow(at: indexPath).height <= tableView.bounds.height - witlyArrowSpace
+                    tableView.scrollToRow(at: indexPath, at: fits ? .middle : .bottom, animated: true)
+                } else {
+                    witlyPlace(indexPath)
+                }
                 coordinator.send(viewAction: .scrolledToFocussedItem)
                 // Ensure VoiceOver focus happens after the scroll animation (if any)
                 DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) {
@@ -524,11 +529,62 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there): found by its event, as its row may be a new one.
-    private func witlyReturnToHeldEvent() {
+    private func witlyReturnToHeldEvent(animated: Bool = false) {
         guard let witlyHeldEventID, focussedEvent?.appearance == .hasAppeared,
               let id = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == witlyHeldEventID })?.key,
               let indexPath = dataSource?.indexPath(for: id) else { return }
-        tableView.scrollToRow(at: indexPath, at: .top, animated: false)
+        if animated {
+            let offset = witlyOffset(for: indexPath)
+            if abs(offset - tableView.contentOffset.y) > 1 {
+                tableView.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
+            }
+        } else {
+            witlyPlace(indexPath)
+        }
+    }
+    
+    /// WITLY SEAM (stays there)
+    private func witlyPlace(_ indexPath: IndexPath) {
+        if tableView.indexPathsForVisibleRows?.contains(indexPath) != true {
+            tableView.scrollToRow(at: indexPath, at: .middle, animated: false)
+        }
+        // The height of a row is a guess until it has been in sight, and so is where the message is.
+        for _ in 0..<3 {
+            tableView.layoutIfNeeded()
+            let offset = witlyOffset(for: indexPath)
+            guard abs(offset - tableView.contentOffset.y) > 1 else { return }
+            tableView.contentOffset.y = offset
+        }
+    }
+    
+    /// WITLY SEAM (stays there): in the middle if the message fits above the arrow, else with its top at the top. The list is upside down.
+    private func witlyOffset(for indexPath: IndexPath) -> CGFloat {
+        let message = tableView.rectForRow(at: indexPath)
+        let room = tableView.bounds.height - witlyBannerSpace - message.height
+        let below = min(max(room / 2, witlyArrowSpace), room)
+        let highest = tableView.contentSize.height - tableView.bounds.height
+        return max(min(message.minY - below, highest), -max(tableView.contentInset.top, 1))
+    }
+    
+    /// WITLY SEAM (stays there): what the arrow of `RoomScreen` takes at the lower edge, with the one to the unread messages above it.
+    var witlyArrowSpace: CGFloat {
+        let arrow = UIFontMetrics(forTextStyle: .title1).scaledValue(for: 36)
+        return 16 + (arrow + 16) * (coordinator.context.viewState.jumpToReadMarkerEnabled ? 2 : 1)
+    }
+    
+    /// WITLY SEAM (stays there): what the pinned messages cover at the top.
+    private var witlyBannerSpace: CGFloat {
+        let viewState = coordinator.context.viewState
+        guard [.live, .detached].contains(viewState.timelineKind), !viewState.pinnedEventIDs.isEmpty else { return 0 }
+        return 32 + UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 38)
+    }
+    
+    /// WITLY SEAM (stays there): a timeline that isn't live always has the arrow, so its newest message can be moved up from there.
+    private func witlyKeepEndClearOfArrow() {
+        tableView.contentInset.top = isLive ? 0 : witlyArrowSpace
+        if isLive, tableView.contentOffset.y < -1 {
+            tableView.contentOffset.y = -1
+        }
     }
     
     /// Updates the `isReadMarkerVisible` binding based on whether the read marker is currently
@@ -635,6 +691,7 @@ extension TimelineTableViewController: UITableViewDelegate {
     }
     
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        witlyReturnToHeldEvent(animated: true) // WITLY SEAM (stays there): now that the heights on the way are known.
         sendLastVisibleItemReadReceipt()
     }
 }

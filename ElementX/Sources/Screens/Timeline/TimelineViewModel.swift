@@ -522,10 +522,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.composer(action: .clear))
                 case .fullyReadEventID(let eventID):
                     witlyUpdateFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
-                case .witlyFailedRedacting: // WITLY SEAM (message-menu)
-                    witlySayDeletingFailed()
-                case .witlyReactionFailed(let words, let question): // WITLY SEAM (bridge notices)
-                    question.map(displayAlert) ?? displayErrorToast(words)
+                case .witlySent, .witlyFailedRedacting, .witlyReactionFailed:
+                    witlyHandle(callback)
                 }
             }
             .store(in: &cancellables)
@@ -1275,9 +1273,25 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }) else { return }
         let event = timelineController.debugInfo(for: itemID)
         Task { [weak self] in
-            guard let self, let resend = state.witlyMessageChat?.resend,
-                  await !resend(undelivered, event.originalJSON, event.latestEditJSON) else { return }
-            displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+            guard let self, let resend = state.witlyMessageChat?.resend else { return }
+            if await !resend(undelivered, event.originalJSON, event.latestEditJSON) {
+                displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+            } else if undelivered.what == .message {
+                scrollToBottom() // WITLY SEAM (stays there): it is a new message, and the old one goes.
+            }
+        }
+    }
+    
+    private func witlyHandle(_ callback: TimelineControllerCallback) {
+        switch callback {
+        case .witlySent: // WITLY SEAM (stays there)
+            scrollToBottom()
+        case .witlyFailedRedacting: // WITLY SEAM (message-menu)
+            witlySayDeletingFailed()
+        case .witlyReactionFailed(let words, let question): // WITLY SEAM (bridge notices)
+            question.map(displayAlert) ?? displayErrorToast(words)
+        default:
+            break
         }
     }
     

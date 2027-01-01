@@ -27,18 +27,22 @@ final class WitlySourceStaysUITests: XCTestCase {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
         
-        let (source, newest) = (song(34, in: app), song(43, in: app))
+        let (source, newest) = (song(34, in: app), song(49, in: app))
         XCTAssertTrue(source.waitForExistence(timeout: 20))
         // Until the chat has come in.
         Thread.sleep(forTimeInterval: 1)
         let place = source.frame
+        let arrow = app.buttons[A11yIdentifiers.roomScreen.scrollToBottom]
+        XCTAssertTrue(arrow.exists)
+        checkIsInSight(source, above: arrow, in: app)
         attach(app, "Source-Opened-\(hasNewLook ? "New" : "Today")")
         // What comes after it would be there after 1.3 seconds.
         Thread.sleep(forTimeInterval: 4)
         attach(app, "Source-Later-\(hasNewLook ? "New" : "Today")")
         XCTAssertTrue(source.exists, "The chat left the message")
         XCTAssertEqual(source.frame.midY, place.midY, accuracy: 2, "The message moved")
-        XCTAssertFalse(newest.exists)
+        checkIsInSight(source, above: arrow, in: app)
+        XCTAssertFalse(newest.exists && newest.isHittable)
         
         // The user's own scrolling leads on to the newest message.
         for _ in 0..<5 where !(newest.exists && newest.isHittable) {
@@ -46,6 +50,13 @@ final class WitlySourceStaysUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
         }
         XCTAssertTrue(newest.isHittable)
+    }
+    
+    /// All of it, between the bar at the top and the arrow.
+    private func checkIsInSight(_ message: XCUIElement, above arrow: XCUIElement, in app: XCUIApplication) {
+        XCTAssertGreaterThan(message.frame.height, 0)
+        XCTAssertGreaterThanOrEqual(message.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5, "The message is cut off at the top")
+        XCTAssertLessThanOrEqual(message.frame.maxY, arrow.frame.minY + 0.5, "The message isn't above the arrow")
     }
     
     private func song(_ number: Int, in app: XCUIApplication) -> XCUIElement {
