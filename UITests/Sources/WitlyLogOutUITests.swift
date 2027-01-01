@@ -8,6 +8,10 @@ import XCTest
 /// Log out on the page Account in You. Run it on an iPhone.
 @MainActor
 final class WitlyLogOutUITests: XCTestCase {
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     /// The look for unsent messages takes 8 seconds there.
     func testADoubleTapShowsThatItLooksAndAsksOnce() {
         let app = launch("logOut")
@@ -89,12 +93,14 @@ final class WitlyLogOutUITests: XCTestCase {
             XCTAssertFalse(app.alerts.firstMatch.exists)
             XCTAssertFalse(app.buttons["Check my recovery code"].firstMatch.exists, "It would call the right code incorrect")
             XCTAssertFalse(app.buttons["Get a new code"].firstMatch.exists, "It would open a page that only says that an error occurred")
+            checkOfflineIsInLineWithTheX(in: app)
             attach(app, "Opened-offline-question-\(appearance)")
             
             app.buttons[A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout].firstMatch.tap()
             let title = app.staticTexts["Your backup isn’t finished"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 10))
             XCTAssertTrue(app.buttons["Log out anyway"].firstMatch.exists)
+            checkOfflineIsInLineWithTheX(in: app)
             attach(app, "Opened-offline-not-finished-\(appearance)")
             
             app.buttons["Stay signed in"].firstMatch.tap()
@@ -103,7 +109,55 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
+    /// The page is up to its edge below the sign "Offline", and not half behind it.
+    func testOfflineStandsInLineWithTheXAtTheLargestTextAndOnItsSide() {
+        for size in ["L", "AccessibilityXXXL"] {
+            let app = launch("logOut", settings: ["WITLY_LOG_OUT": "openedOffline"], textSize: size)
+            attach(app, "Offline-\(size)-before")
+            tapLogOut(in: app)
+            XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForExistence(timeout: 20))
+            checkOfflineIsInLineWithTheX(in: app)
+            attach(app, "Offline-\(size)-upright")
+            
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let isTurned = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
+            wait(for: [isTurned], timeout: 10)
+            checkOfflineIsInLineWithTheX(in: app)
+            attach(app, "Offline-\(size)-on-its-side")
+            
+            XCUIDevice.shared.orientation = .portrait
+            let isBack = expectation(for: NSPredicate { _, _ in app.frame.width < app.frame.height }, evaluatedWith: nil)
+            wait(for: [isBack], timeout: 10)
+            let sign = checkOfflineIsInLineWithTheX(in: app)
+            // It takes nothing from the page: pulled down from there, the page closes.
+            let start = sign.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.7)))
+            XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForNonExistence(timeout: 5))
+            attach(app, "Offline-\(size)-after")
+        }
+    }
+    
     // MARK: - Helpers
+    
+    /// The X is inside the page, and the sign isn't higher, so the sign is too.
+    @discardableResult
+    private func checkOfflineIsInLineWithTheX(in app: XCUIApplication) -> XCUIElement {
+        let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+        XCTAssertTrue(sign.waitForExistence(timeout: 10))
+        let close = app.navigationBars.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        // It looks for its place five times a second, and then moves there.
+        let isThere = expectation(for: NSPredicate { _, _ in abs(sign.frame.midY - close.frame.midY) < 2 }, evaluatedWith: nil)
+        let result = XCTWaiter.wait(for: [isThere], timeout: 5)
+        if result != .completed {
+            attach(app, "Offline-in-the-wrong-place")
+        }
+        XCTAssertEqual(result, .completed, "Offline is at \(sign.frame), the X at \(close.frame)")
+        XCTAssertEqual(sign.frame.midX, app.frame.midX, accuracy: 2)
+        XCTAssertFalse(sign.frame.intersects(close.frame))
+        XCTAssertLessThanOrEqual(sign.frame.height, 50.5, "As high as its words need it in the bar")
+        return sign
+    }
     
     /// The question of Log out on the page Account, with something to do before it.
     private func openWarning(in app: XCUIApplication) -> XCUIElement {
@@ -123,6 +177,10 @@ final class WitlyLogOutUITests: XCTestCase {
         account.tap()
         let logOut = app.buttons["witly-account-logout"].firstMatch
         XCTAssertTrue(logOut.waitForExistence(timeout: 10))
+        for _ in 0..<5 where !logOut.isHittable || logOut.frame.midY > app.frame.height * 0.8 {
+            // At the largest text it is further down.
+            app.swipeUp()
+        }
         logOut.tap()
     }
     
@@ -133,14 +191,14 @@ final class WitlyLogOutUITests: XCTestCase {
         XCTAssertTrue(element.waitForNonExistence(timeout: 5))
     }
     
-    private func launch(_ screen: String, isDark: Bool = false, settings: [String: String] = [:]) -> XCUIApplication {
+    private func launch(_ screen: String, isDark: Bool = false, settings: [String: String] = [:], textSize: String = "L") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_DARK": isDark ? "1" : "0"].merging(settings) { $1 }
         for name in ["LOOK", "BAR", "BOARD"] {
             app.launchEnvironment["WITLY_\(name)"] = "1"
         }
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(textSize)"]
         app.launch()
         return app
     }

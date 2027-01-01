@@ -8,6 +8,8 @@ import SwiftUI
 import Testing
 
 /// Element's message about the connection stands below the top bar of what lies over an open chat, and says "No signal" there.
+/// One after the other: where the message stands is the same for the whole app (`WitlyConnectionNotice.standing`).
+@Suite(.serialized)
 struct WitlyConnectionNoticeTests {
     private let chats = WitlyInboxesOnScreen(pause: .milliseconds(20))
     private let call: Call
@@ -149,6 +151,59 @@ struct WitlyConnectionNoticeTests {
         #expect(WitlyConnectionNotice.Spot(in: chats) != nil)
     }
     
+    // MARK: - On a page that opens from below, without a chat
+    
+    @Test("On a page that opens from below it stands inside it, centred and in line with the X, also at the largest text", arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func inLineWithTheX(textSize: UIContentSizeCategory) async throws {
+        let (sheet, app) = try await openSheet(title: "")
+        let sign = try SignWindow(offline, over: app, textSize: textSize)
+        let edge = frame(of: sheet.view, in: app)
+        let close = try #require(closeButton(in: sheet.navigationBar, of: app))
+        
+        try await waitUntil { sign.frame.height > 20 && abs(sign.frame.midY - close.midY) < 1 }
+        #expect(sign.title == "Offline")
+        #expect(sign.frame.minY >= edge.minY + 4, "It lies over the upper edge of the page")
+        #expect(abs(sign.frame.midX - edge.midX) < 1)
+        #expect(!sign.frame.intersects(close))
+        
+        // A tap on it is for the page.
+        try await waitUntil { WitlyConnectionNotice.standing.map { abs($0.midY - close.midY) < 1 } ?? false }
+        
+        // Back where Element has it once the page is closed.
+        app.rootViewController?.dismiss(animated: false)
+        try await waitUntil { abs(sign.frame.minY - sign.usualTop) < 1 && WitlyConnectionNotice.standing == nil }
+    }
+    
+    @Test("Where the page has a title, or something else in the middle of its bar, it stands below the bar", arguments: [true, false])
+    func belowATitle(isTitle: Bool) async throws {
+        let (sheet, app) = try await openSheet(title: isTitle ? "Recovery code" : "")
+        if !isTitle {
+            let middle = UILabel(frame: CGRect(x: sheet.navigationBar.bounds.midX - 30, y: 10, width: 60, height: 20))
+            sheet.navigationBar.addSubview(middle)
+        }
+        let sign = try SignWindow(offline, over: app, textSize: .large)
+        let bar = frame(of: sheet.navigationBar, in: app)
+        try await waitUntil { sign.frame.height > 20 && abs(sign.frame.minY - bar.maxY - 8) < 1 }
+        #expect(sign.frame.minY > frame(of: sheet.view, in: app).minY)
+        #expect(sign.title == "Offline")
+    }
+    
+    @Test("A low sheet, a page that fills the screen and no page at all leave it where Element has it", arguments: [0, 1, 2])
+    func elsewhere(page: Int) async throws {
+        let app = try appWindow()
+        if page > 0 {
+            let over = UIViewController()
+            over.modalPresentationStyle = page == 1 ? .pageSheet : .fullScreen
+            if page == 1 {
+                over.sheetPresentationController?.detents = [.custom { _ in 200 }]
+            }
+            app.rootViewController?.present(over, animated: false)
+            try await waitUntil { over.view.window != nil && (page == 2 || frame(of: over.view, in: app).minY > app.bounds.midY) }
+        }
+        #expect(WitlyConnectionNotice.Spot(in: .init(), appWindow: app) == nil)
+        app.rootViewController?.dismiss(animated: false)
+    }
+    
     // MARK: - While it shows
     
     @Test("Another short message stands at the top as before, and the one about the connection is back in its place after it")
@@ -285,6 +340,84 @@ struct WitlyConnectionNoticeTests {
         let shown = try Shown(offline, in: chats, lowered: lowered, scene: #require(window.windowScene))
         try await waitUntil { shown.toast.window != nil && shown.toast.title == "No signal" && abs(shown.down - lowered) < 1 }
         return shown
+    }
+    
+    /// The message as the app shows it, in a window over the one with the pages.
+    private final class SignWindow {
+        private final class Seen {
+            var title = ""
+            var frame = CGRect.zero
+        }
+        
+        private struct Page: View {
+            let indicator: UserIndicator
+            let app: UIWindow
+            let seen: Seen
+            
+            var body: some View {
+                WitlyConnectionNoticeView(indicator: indicator, in: .init(), appWindow: { app }, toast: { shown in
+                    UserIndicatorToastView(indicator: shown)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { seen.frame = $0 }
+                        .onChange(of: shown.title, initial: true) { seen.title = shown.title }
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+        }
+        
+        private let seen = Seen()
+        private let window: UIWindow
+        
+        var title: String {
+            seen.title
+        }
+        
+        var frame: CGRect {
+            seen.frame
+        }
+        
+        var usualTop: CGFloat {
+            window.safeAreaInsets.top
+        }
+        
+        init(_ indicator: UserIndicator, over app: UIWindow, textSize: UIContentSizeCategory) throws {
+            window = try UIWindow(windowScene: #require(app.windowScene))
+            window.windowLevel = .statusBar
+            window.traitOverrides.preferredContentSizeCategory = textSize
+            window.rootViewController = UIHostingController(rootView: Page(indicator: indicator, app: app, seen: seen))
+            window.isHidden = false
+        }
+    }
+    
+    /// Not the window with the chat.
+    private func appWindow() throws -> UIWindow {
+        let app = try UIWindow(windowScene: #require(window.windowScene))
+        app.rootViewController = UIViewController()
+        app.isHidden = false
+        return app
+    }
+    
+    /// A page with an X, as before a log-out.
+    private func openSheet(title: String) async throws -> (UINavigationController, UIWindow) {
+        let app = try appWindow()
+        let page = UIViewController()
+        page.title = title
+        page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close)
+        let sheet = UINavigationController(rootViewController: page)
+        sheet.modalPresentationStyle = .pageSheet
+        app.rootViewController?.present(sheet, animated: false)
+        try await waitUntil { sheet.view.window != nil && closeButton(in: sheet.navigationBar, of: app) != nil }
+        return (sheet, app)
+    }
+    
+    private func closeButton(in view: UIView, of window: UIWindow) -> CGRect? {
+        if view is UIControl, view.bounds.width > 20, view.bounds.width < 100 {
+            return frame(of: view, in: window)
+        }
+        return view.subviews.lazy.compactMap { closeButton(in: $0, of: window) }.first
+    }
+    
+    private func frame(of view: UIView, in window: UIWindow) -> CGRect {
+        view.convert(view.bounds, to: window)
     }
     
     private func top(of view: UIView) -> CGFloat {
