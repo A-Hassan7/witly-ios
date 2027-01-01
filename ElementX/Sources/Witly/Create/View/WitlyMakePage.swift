@@ -60,6 +60,10 @@ struct WitlyMakePage: View {
     @State private var size = CGSize(width: 390, height: 700)
     /// How many failures the page has scrolled to.
     @State private var shownFailures = 0
+    /// Of Send and whatever else comes up where "Stop making" was.
+    @State private var rest = WitlyTapRest()
+    /// A sheet lies over the page, also while it goes away.
+    @State private var isCovered = false
     @AccessibilityFocusState private var isStopFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -105,14 +109,22 @@ struct WitlyMakePage: View {
                 }
             }
         }
-        .sheet(item: $sheet) { page(of: $0) }
-        .onChange(of: sheet == nil) { closeIfDeleted() }
+        .sheet(item: $sheet, onDismiss: { isCovered = sheet != nil }, content: { page(of: $0) })
+        .onChange(of: sheet == nil) { _, isGone in
+            if !isGone {
+                isCovered = true
+            }
+            closeIfDeleted()
+            tellIfGone()
+        }
+        .witlyRestsFromTaps(rest, onceMade: selectedID, isInProgress: creation(selectedID)?.isInProgress, isCovered: isCovered)
         .onChange(of: store.creation(id: selectedID)?.isInProgress) { _, isInProgress in
             // There is nothing left to stop.
             if isInProgress != true {
                 creationToStop = nil
             }
             closeIfDeleted()
+            tellIfGone()
         }
         .onChange(of: creationToStop == nil) { _, isAnswered in
             // VoiceOver goes back to the button. Once it is stopped there is none.
@@ -134,6 +146,7 @@ struct WitlyMakePage: View {
         .task {
             guard store.creation(id: selectedID) == nil else { return }
             await store.refresh()
+            tellIfGone()
         }
     }
     
@@ -154,6 +167,7 @@ struct WitlyMakePage: View {
                 }
                 if let problem = creation.problem, !problem.canTryAgain {
                     turnedDown(creation, problem: problem)
+                        .environment(\.witlyTapRest, rest)
                 } else {
                     canvas(creation)
                         .padding(.bottom, 20)
@@ -164,11 +178,15 @@ struct WitlyMakePage: View {
                             noteUnderSend(about: creation, scroll: scroll)
                         }
                         .padding(.bottom, 16)
+                        .environment(\.witlyTapRest, rest)
                     }
                     WitlyMakePageWords(creations: creations, selected: creation, assistant: assistant)
                         .padding(.bottom, 16)
                     makeAnother(like: creation)
+                        // At the other sizes it stays where it is.
+                        .environment(\.witlyTapRest, dynamicTypeSize.isAccessibilitySize ? rest : nil)
                     actions(creation)
+                        .environment(\.witlyTapRest, rest)
                         .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                 }
             }
@@ -317,6 +335,13 @@ struct WitlyMakePage: View {
               !(handler.isBusy && stopped?.id == selectedID) else { return }
         isClosing = true
         onClose()
+    }
+    
+    /// For VoiceOver, when it was deleted on another device while the page is open. Not over what is typed in a sheet, so that waits.
+    private func tellIfGone() {
+        guard store.hasLoaded, store.creation(id: selectedID) == nil, !store.deletedIDs.contains(selectedID), sheet == nil,
+              !(handler.isBusy && stopped?.id == selectedID) else { return }
+        handler.tellGone(selectedID)
     }
     
     private func tryAgain(_ creation: WitlyCreation) {

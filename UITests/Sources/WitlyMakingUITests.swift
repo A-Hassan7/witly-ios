@@ -232,6 +232,33 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 5))
     }
     
+    /// A tap that was meant for "Stop making" must not send the picture. Send rests for twelve seconds here, and for one in the app.
+    func testSendTakesNoTapThatWasMeantForStop() {
+        let app = open("make-page-finishes")
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 15))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        let place = CGVector(dx: stop.frame.midX, dy: stop.frame.midY)
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertFalse(send.exists)
+        XCTAssertTrue(send.waitForExistence(timeout: 40))
+        app.coordinate(withNormalizedOffset: .zero).withOffset(place).tap()
+        XCTAssertTrue(send.frame.contains(CGPoint(x: place.dx, y: place.dy)), "Send is where the other button was.")
+        checkOnlyALaterTapSends(send, in: app, "Make")
+    }
+    
+    /// The card in Ask Witly has Send as soon as it is ready, where something else was.
+    func testSendInAskWitlyTakesNoTapAtOnce() {
+        let app = open("creation-ask-finishes")
+        XCTAssertTrue(app.buttons["witly-creation-card-open"].waitForExistence(timeout: 15))
+        let send = app.buttons["witly-creation-card-send"]
+        XCTAssertFalse(send.exists)
+        XCTAssertTrue(send.waitForExistence(timeout: 40))
+        send.tap()
+        checkOnlyALaterTapSends(send, in: app, "Ask")
+    }
+    
     // MARK: - The page Make
     
     /// One is being made and one is ready. Neither moves anything when it is chosen.
@@ -574,7 +601,9 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertFalse(send.exists)
         XCTAssertFalse(app.buttons["witly-make-another"].exists)
         XCTAssertFalse(app.staticTexts[didNotWork].exists)
-        app.navigationBars["Make"].swipeDown(velocity: .fast)
+        // A swipe over the bar alone is too short to move the sheet.
+        let start = app.navigationBars["Make"].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))
         XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 5))
     }
     
@@ -895,6 +924,16 @@ final class WitlyMakingUITests: XCTestCase {
                 checkIsInSight(note, in: app, name)
             }
         }
+    }
+    
+    /// Right after a tap on Send while it rests. Sending takes it away on these screens.
+    private func checkOnlyALaterTapSends(_ send: XCUIElement, in app: XCUIApplication, _ name: String) {
+        XCTAssertFalse(send.waitForNonExistence(timeout: 3), "The tap has sent it.")
+        XCTAssertTrue(send.isEnabled, "It looks as always.")
+        attach(app, "Send-Rests-\(name)")
+        Thread.sleep(forTimeInterval: 12)
+        send.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
     }
     
     private func checkIsInSight(_ note: XCUIElement, in app: XCUIApplication, _ name: String) {

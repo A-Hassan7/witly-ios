@@ -44,6 +44,51 @@ struct WitlyFingerTests {
         #expect(isDownAtLift == false)
     }
     
+    @Test("A button that took the place of another takes no tap that began before its second was over",
+          arguments: [(-5000, false), (-1, false), (0, false), (999, false), (1000, true), (5000, true)] as [(Int, Bool)])
+    func rest(milliseconds: Int, isTaken: Bool) {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        let start = now + .milliseconds(milliseconds)
+        // However late it lifts.
+        let end = max(start, now) + .seconds(3)
+        finger.touched(at: 400, time: start)
+        finger.lifted(at: end)
+        #expect(rest.takesPress(of: finger, at: end) == isTaken)
+    }
+    
+    @Test("It takes none at all until it is on the screen, and then the second starts")
+    func restUntilShown() {
+        let rest = WitlyTapRest()
+        #expect(rest.takesTap(begunAt: now), "Without a change there is no rest.")
+        rest.began()
+        #expect(!rest.takesTap(begunAt: now + .seconds(60)))
+        rest.shown(at: now + .seconds(60))
+        #expect(!rest.takesTap(begunAt: now + .milliseconds(60999)))
+        #expect(rest.takesTap(begunAt: now + .seconds(61)))
+        // Only a change starts it again.
+        rest.shown(at: now + .seconds(70))
+        #expect(rest.takesTap(begunAt: now + .seconds(70)))
+    }
+    
+    @Test("A resting button isn't pressed by a finger, but by a keyboard, which needs none")
+    func restingButton() {
+        let rest = WitlyTapRest()
+        rest.began()
+        var presses = 0
+        let press = finger.pressing(after: rest) { presses += 1 }
+        press()
+        #expect(presses == 1)
+        finger.touched(at: 400)
+        press()
+        finger.lifted()
+        press()
+        #expect(presses == 1)
+        finger.pressing { presses += 1 }()
+        #expect(presses == 2, "Other buttons are as always.")
+    }
+    
     @Test("A page in a sheet hears of a tap beside it, and of nothing else",
           arguments: [(true, 0, true), (true, 40, false), (false, 0, false)] as [(Bool, CGFloat, Bool)])
     func tapsBeside(isBeside: Bool, distance: CGFloat, isHeard: Bool) {

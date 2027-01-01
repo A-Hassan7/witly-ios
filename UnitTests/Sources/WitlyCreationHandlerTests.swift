@@ -297,8 +297,20 @@ struct WitlyCreationHandlerTests {
         #expect(assistant.creations.deletedIDs.isEmpty, "The page Make stays open to say so.")
         #expect(handler.note(about: first) == nil, "Nothing asks to try again.")
         #expect(handler.failures == 0)
+        #expect(handler.toldGoneID == "1", "VoiceOver reads it.")
         #expect(!handler.isBusy(with: first))
         #expect(sent.rooms.isEmpty)
+    }
+    
+    @Test("VoiceOver reads that it is gone only while its page is on the screen")
+    func whatIsGoneIsToldOnThePage() {
+        let handler = WitlyCreationHandler(assistant: makeAssistant(MakingServer()))
+        handler.isShown = false
+        handler.tellGone("1")
+        #expect(handler.toldGoneID == nil)
+        handler.isShown = true
+        handler.tellGone("1")
+        #expect(handler.toldGoneID == "1")
     }
     
     enum Trouble: CaseIterable {
