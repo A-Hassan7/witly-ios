@@ -2274,6 +2274,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetLookingSpoken: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_looking_spoken") }
     /// Make
     internal static var screenWitlyCreateSheetMake: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_make") }
+    /// Your meme didn’t load. This starts from your words.
+    internal static var screenWitlyCreateSheetMemeMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_meme_missing") }
+    /// Your meme didn’t load.
+    internal static var screenWitlyCreateSheetMemeMissingNoWords: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_meme_missing_no_words") }
     /// Your request may have gone through. Trying again won’t make it twice.
     internal static var screenWitlyCreateSheetNoAnswerMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_answer_message") }
     /// Reply ideas and Ask Witly share the same balance.
@@ -2306,6 +2310,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetPhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_missing") }
     /// Your own photos didn’t load. This starts from the finished picture.
     internal static var screenWitlyCreateSheetPhotosReplaced: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_replaced") }
+    /// Your picture didn’t load. This starts from your words.
+    internal static var screenWitlyCreateSheetPictureMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_picture_missing") }
+    /// Your picture didn’t load.
+    internal static var screenWitlyCreateSheetPictureMissingNoWords: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_picture_missing_no_words") }
     /// Popular memes and GIFs
     internal static var screenWitlyCreateSheetPopular: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular") }
     /// Popular

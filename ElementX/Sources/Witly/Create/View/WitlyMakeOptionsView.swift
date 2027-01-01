@@ -74,7 +74,8 @@ struct WitlyMakeOptionsView: View {
     }
     
     var body: some View {
-        WitlyMakeFrame(onHeight: onHeight) {
+        // The next photo moves into the place of one that is taken out.
+        WitlyMakeFrame(removable: form.usedPhotos.map(\.id.uuidString), onHeight: onHeight) {
             WitlyMakeHead(closeTitle: L10n.actionBack, onClose: onBack) {
                 WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetOptions(kind.name))
             }

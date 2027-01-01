@@ -237,6 +237,36 @@ final class WitlyMadeUpMakePhotosReplacedScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// A video of a picture from words alone, when that picture can't be loaded.
+final class WitlyMadeUpMakePictureMissingScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-picture-missing"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .inbox, kind: .video, prompt: "He waves at the crowd", missingPhotos: .finished(isMeme: false))
+    }
+    
+    override var isInChat: Bool {
+        false
+    }
+}
+
+/// The same of a meme, and with nothing in the note yet.
+final class WitlyMadeUpMakeMemeMissingScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-meme-missing"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .inbox, kind: .video, missingPhotos: .finished(isMeme: true))
+    }
+    
+    override var isInChat: Bool {
+        false
+    }
+}
+
 /// A video from a photo, which has the shape of that photo.
 final class WitlyMadeUpMakeVideoPhotoScreen: WitlyMadeUpMakeScreen {
     override class var name: String {

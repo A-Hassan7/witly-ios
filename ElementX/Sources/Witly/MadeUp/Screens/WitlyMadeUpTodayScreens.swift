@@ -91,18 +91,32 @@ final class WitlyMadeUpTodayQuestionsScreen: WitlyMadeUpScreen {
 }
 
 /// The tool to make something, with all it needs for a video. Making one closes it.
-final class WitlyMadeUpTodayToolScreen: WitlyMadeUpScreen {
+class WitlyMadeUpTodayToolScreen: WitlyMadeUpScreen {
     private let assistant = WitlyAssistant.preview()
-    private let draft = WitlyCreationDraft(scope: .inbox, kind: .video, prompt: "They wave at the camera", photos: [.preview(.systemTeal)])
     
     override class var name: String {
         "today-tool"
+    }
+    
+    var draft: WitlyCreationDraft {
+        .init(scope: .inbox, kind: .video, prompt: "They wave at the camera", photos: [.preview(.systemTeal)])
     }
     
     override var view: AnyView {
         AnyView(WitlyMadeUpSheet { [assistant, draft] _ in
             WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: draft)
         })
+    }
+}
+
+/// The same for a picture from three photos.
+final class WitlyMadeUpTodayToolPhotosScreen: WitlyMadeUpTodayToolScreen {
+    override class var name: String {
+        "today-tool-photos"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .inbox, prompt: "All of them on a bigger stage", photos: [.preview(.systemTeal), .preview(.systemOrange), .preview(.systemIndigo)])
     }
 }
 

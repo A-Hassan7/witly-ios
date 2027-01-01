@@ -228,6 +228,18 @@ struct WitlyCreationTests {
         #expect(draft.missingPhotos == .one)
     }
     
+    @Test("A picture from words alone that can't be loaded is said too, when it is changed")
+    func changingAnImageFromWordsThatIsGone() async {
+        let image = creation(.image, madeFrom: [])
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 600), made: [image], goneFiles: ["finished"]))
+        await store.refresh()
+        
+        let draft = await store.draft(toChange: image, scope: .inbox)
+        #expect(draft.photos.isEmpty)
+        #expect(draft.prompt == "Moon")
+        #expect(draft.missingPhotos == .finished(isMeme: false))
+    }
+    
     @Test("What something else is made from can be gone too, and then it says so")
     func makingSomethingElseSaysThatPhotosAreMissing() async {
         // To change it: what is left of its own photos, then the finished picture.
@@ -264,8 +276,24 @@ struct WitlyCreationTests {
         #expect(missing == nil)
     }
     
-    @Test("A creation from words alone never misses a photo, whatever became of it",
-          arguments: [.image, .video] as [WitlyCreationKind], [.running, .refused, .failed, .done] as [WitlyCreation.Status])
+    @Test("When the finished picture of one from words alone can't be loaded, that is said, also once it is gone from the list",
+          arguments: [.image, .video] as [WitlyCreationKind], [.image, .meme] as [WitlyCreationKind])
+    func whatWasMadeFromWordsMissesItsPicture(kind: WitlyCreationKind, last: WitlyCreationKind) async {
+        let made = creation(last, madeFrom: [])
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 600), made: [made], goneFiles: ["finished"]))
+        await store.refresh()
+        for isGone in [false, true] {
+            if isGone {
+                await store.forget(id: made.id)
+            }
+            let (photos, missing) = await store.photos(for: kind, from: made.id, madeAs: last)
+            #expect(photos.isEmpty)
+            #expect(missing == .finished(isMeme: last == .meme), "gone: \(isGone)")
+        }
+    }
+    
+    @Test("One from words alone that wasn't made misses nothing, as it never had a picture",
+          arguments: [.image, .video] as [WitlyCreationKind], [.queued, .running, .refused, .failed] as [WitlyCreation.Status])
     func whatHadNoPhotoMissesNone(kind: WitlyCreationKind, status: WitlyCreation.Status) async {
         let (photos, missing) = await self.photos(for: kind, fromA: .image, madeFrom: [], without: ["finished"], status: status)
         #expect(photos.isEmpty)

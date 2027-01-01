@@ -111,6 +111,8 @@ struct WitlyCreationToolView: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            // The next one moves into the place of one that is taken out.
+            .witlyRestsWhenRowsGo(draft.usedPhotos.map(\.id.uuidString))
             Text(draft.kind == .image ? UntranslatedL10n.screenWitlyCreatePhotosHintImage : UntranslatedL10n.screenWitlyCreatePhotosHintVideo)
                 .font(.compound.bodySM)
                 .foregroundStyle(.compound.textSecondary)

@@ -45,6 +45,8 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     var isEditing = false
     /// It was on the screen until now. With a hardware keyboard there is none, and nothing that could jump.
     var hasKeyboard = false
+    /// What a tap takes out of the content. Once one goes the rest moves up, and for a moment nothing there takes a tap (`witlyRestsWhenRowsGo`).
+    var removable: [String] = []
     /// How high the sheet has to be for all of it, or no end of it for a large sheet.
     let onHeight: (CGFloat) -> Void
     @ViewBuilder let head: Head
@@ -97,6 +99,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
                 }
                 .witlySteadyButtons()
             }
+            .witlyRestsWhenRowsGo(removable)
             if !scrollsWhole {
                 // Make costs credits, so a finger that pulls here must not press it.
                 paddedFoot.witlySteadyButtons().witlyTakesPulls().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }

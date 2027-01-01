@@ -323,19 +323,20 @@ struct WitlyMakeSheet: View {
     @ViewBuilder
     private var missingPhotosLine: some View {
         if let line = form.missingPhotosLine {
-            quiet(line)
+            // On the left under the title, as all that is around it there. In the middle under the note.
+            quiet(line, isCentred: !saysMissingPhotosFirst)
                 .accessibilityIdentifier("witly-make-missing-photos")
                 .modifier(WitlyMakeComesIntoView(value: line, hasCome: $hasShownMissingPhotos))
         }
     }
     
-    private func quiet(_ line: String) -> some View {
+    private func quiet(_ line: String, isCentred: Bool = true) -> some View {
         Text(line)
             .font(WitlyTokens.Fonts.note)
             .foregroundStyle(WitlyTokens.Make.quiet)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(isCentred ? .center : .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: isCentred ? .center : .leading)
             .padding(.top, 8)
     }
     

@@ -563,6 +563,25 @@ final class WitlyMadeUpMakePageNotMadeNoPhotoScreen: WitlyMadeUpMakePageScreen {
     }
 }
 
+/// One that wasn't made beside one that is ready. The photo of the first takes long to load, so "Try again" has to wait for it.
+final class WitlyMadeUpMakePageNotMadeSlowPhotoScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-made-slow-photo"
+    }
+    
+    override var creations: [WitlyCreation] {
+        var failed = WitlyMadeUp.failedPicture
+        failed.photoIDs = ["slow"]
+        return [failed, WitlyMadeUp.readyMeme]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var photo = WitlyMadeUpAnswer(file: UIImage.witlyPreview(.systemTeal).jpegData(compressionQuality: 0.8) ?? Data())
+        photo.delay = 20
+        return super.answers.merging(["GET /create/files/slow": photo]) { $1 }
+    }
+}
+
 /// The company behind the model turned it down.
 final class WitlyMadeUpMakePageRefusedScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {
