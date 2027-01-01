@@ -75,6 +75,88 @@ struct WitlyTapsAfterNoticeTests {
         #expect(!isStopped(at: center))
     }
     
+    @Test("In the past questions of Ask Witly no tap counts for a moment once one is deleted, in both looks", arguments: [true, false])
+    func pastQuestionGoes(isNewLook: Bool) async throws {
+        defer { window.isHidden = true }
+        let assistant = WitlyAssistant.preview(history: .init(saved: .samples))
+        let list = WitlyAskHistoryList(conversation: assistant.conversation(for: .inbox), assistant: assistant)
+        let page = if isNewLook {
+            AnyView(NavigationStack { WitlyPastQuestionsPage(list: list) })
+        } else {
+            AnyView(WitlyAskHistoryView(list: list))
+        }
+        window.rootViewController = UIHostingController(rootView: page)
+        window.isHidden = false
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { list.conversations.count == 2 && !isStopped(at: center) }
+        // Until the rows are there.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!isStopped(at: center), "Rows that come stop nothing")
+        
+        let first = try #require(list.conversations.first)
+        let start = ContinuousClock.now
+        await list.delete(first)
+        #expect(list.conversations.count == 1)
+        try await waitUntil { isStopped(at: center) }
+        try await waitUntil { !isStopped(at: center) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+    }
+    
+    /// As with a slow server: the first one goes only now.
+    @Test("A past question that goes while the next one is asked about doesn't stop the answer, in both looks", arguments: [true, false])
+    func pastQuestionGoesBehindAnAlert(isNewLook: Bool) async throws {
+        defer { window.isHidden = true }
+        let assistant = WitlyAssistant.preview(history: .init(saved: .samples))
+        let list = WitlyAskHistoryList(conversation: assistant.conversation(for: .inbox), assistant: assistant)
+        let page = if isNewLook {
+            AnyView(NavigationStack { WitlyPastQuestionsPage(list: list) })
+        } else {
+            AnyView(WitlyAskHistoryView(list: list))
+        }
+        window.rootViewController = UIHostingController(rootView: page)
+        window.isHidden = false
+        // SwiftUI tells of its buttons only if something asks for them.
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        let title = isNewLook ? UntranslatedL10n.screenWitlyAskPastDelete : UntranslatedL10n.screenWitlyAskHistoryDeleteAll
+        try await waitUntil { list.conversations.count == 2 && window.accessibleButton(title) != nil && !isStopped(at: center) }
+        
+        let button = try #require(window.accessibleButton(title))
+        #expect(button.accessibilityActivate())
+        try await waitUntil { window.rootViewController.map(showsAlert) == true }
+        // Until it stands.
+        try await Task.sleep(for: .milliseconds(500))
+        
+        let first = try #require(list.conversations.first)
+        await list.delete(first)
+        #expect(list.conversations.count == 1)
+        var wasStopped = false
+        for _ in 0..<30 {
+            wasStopped = wasStopped || isStopped(at: center)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!wasStopped)
+        #expect(window.rootViewController.map(showsAlert) == true, "It is still open")
+    }
+    
+    @Test("No tap counts for a moment once an alert has closed, as its rows can go later, but it can be answered at once")
+    func alertCloses() async throws {
+        defer { window.isHidden = true }
+        let alert = Alert()
+        window.rootViewController = UIHostingController(rootView: AlertPage(alert: alert))
+        window.isHidden = false
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { alert.isShown && !isStopped(at: center) }
+        
+        alert.isPresented = true
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!isStopped(at: center))
+        alert.isPresented = false
+        try await waitUntil { isStopped(at: center) }
+        try await waitUntil { !isStopped(at: center) }
+    }
+    
     #if DEBUG
     /// `WitlyBlockUITests` can't show it on a fast iPhone: the sheet takes its first tap hardly sooner than its rest is over.
     @Test("On Requests no tap counts for a moment once the sheet of an invitation opens")
@@ -192,6 +274,26 @@ struct WitlyTapsAfterNoticeTests {
                 .witlyRestsWhenRowsGo(list.ids, isPaused: list.isPaused)
                 .onAppear { list.isShown = true }
         }
+    }
+    
+    @Observable
+    fileprivate final class Alert {
+        var isPresented = false
+        @ObservationIgnored var isShown = false
+    }
+    
+    private struct AlertPage: View {
+        let alert: Alert
+        
+        var body: some View {
+            Color.white
+                .witlyRestsOnceClosed(alert.isPresented)
+                .onAppear { alert.isShown = true }
+        }
+    }
+    
+    private func showsAlert(_ controller: UIViewController) -> Bool {
+        controller is UIAlertController || controller.presentedViewController is UIAlertController || controller.children.contains { showsAlert($0) }
     }
     
     private func isStopped(at point: CGPoint) -> Bool {

@@ -74,6 +74,36 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 5))
     }
     
+    /// Today's look. A swipe deletes without asking, and the next question comes up under the finger. Opening one closes the sheet.
+    func testASecondQuickTapOnDeleteOpensNoOtherPastQuestion() throws {
+        for gap in [0.45, 0.6] {
+            let app = launch("today-questions", settings: ["WITLY_REDESIGN": "0"])
+            func question(_ start: String) -> XCUIElement {
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+            }
+            let (first, next) = (question("What did we say about Friday?"), question("Who’s bringing the cake?"))
+            XCTAssertTrue(first.waitForExistence(timeout: 20))
+            // Until the sheet stands.
+            Thread.sleep(forTimeInterval: 1)
+            // Not as far as would delete it by itself.
+            let start = first.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: -110, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            let delete = app.buttons["Delete"].firstMatch
+            XCTAssertTrue(delete.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            let place = CGPoint(x: delete.frame.midX, y: delete.frame.midY)
+            try WitlyFingers.play([.tap(place, at: 0), .tap(place, at: gap)])
+            
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "Past-Question-Deleted-Twice-\(gap)")
+            XCTAssertFalse(first.exists, "It is deleted")
+            XCTAssertTrue(next.exists, "A tap \(gap) s after Delete opened the next question")
+            // Or that tap had nothing to open.
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.x, dy: place.y)).tap()
+            XCTAssertTrue(next.waitForNonExistence(timeout: 10), "Later the same tap opens it")
+        }
+    }
+    
     func testAPastQuestionUnderAICreditsOpensInAskWitly() {
         let app = launch("settings")
         let credits = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AI credits'")).firstMatch

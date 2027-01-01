@@ -142,6 +142,70 @@ struct WitlyAskSourceLayout<Number: View, Words: View>: View {
     }
 }
 
+/// Where the parts of a website's row stand: the arrow beside the words. At the accessibility text sizes it goes above them, as in a message's
+/// row, but only where a word wouldn't fit beside it.
+struct WitlyAskWebsiteLayout<Words: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    @ViewBuilder let words: Words
+    
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ViewThatFits(in: .horizontal) {
+                beside
+                WitlyAskSourceLayout { } words: { words }
+            }
+        } else {
+            beside
+        }
+    }
+    
+    private var beside: some View {
+        HStack(spacing: 10) {
+            words
+                .frame(maxWidth: .infinity, alignment: .leading)
+            WitlyAskSourceChevron()
+        }
+    }
+}
+
+/// A website an answer is based on: its title, and its address below.
+struct WitlyAskWebsiteRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let website: WitlyAskWebSource
+    
+    var body: some View {
+        WitlyAskWebsiteLayout {
+            VStack(alignment: .leading, spacing: 3) {
+                // A past conversation has no titles.
+                title(website.title.isEmpty ? website.site : website.title)
+                    .font(WitlyTokens.Fonts.body.weight(.medium))
+                    .foregroundStyle(WitlyTokens.ink)
+                if !website.title.isEmpty {
+                    Text(website.site)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                        .lineLimit(1)
+                        // Only the words of the title move the arrow.
+                        .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .multilineTextAlignment(.leading)
+        }
+    }
+    
+    @ViewBuilder
+    private func title(_ text: String) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            WitlyWidestWord(text: text)
+        } else {
+            Text(text)
+                .lineLimit(2)
+        }
+    }
+}
+
 /// A message an answer is based on: what it says, and who said it when. At the accessibility text sizes who and when come first.
 private struct WitlyAskSourceRow: View {
     private enum Content {
@@ -244,12 +308,11 @@ private struct WitlyAskWebsiteRows: View {
     let websites: [WitlyAskWebSource]
     
     @Environment(\.openURL) private var openURL
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             ForEach(websites) { website in
-                WitlySteadyButton { openURL(website.url) } label: { row(website) }
+                WitlySteadyButton { openURL(website.url) } label: { WitlyAskWebsiteRow(website: website).witlyAskSourceBox() }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityRemoveTraits(.isButton)
@@ -262,28 +325,6 @@ private struct WitlyAskWebsiteRows: View {
                     .padding(.horizontal, 13)
             }
         }
-    }
-    
-    private func row(_ website: WitlyAskWebSource) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                // A past conversation has no titles.
-                Text(website.title.isEmpty ? website.site : website.title)
-                    .font(WitlyTokens.Fonts.body.weight(.medium))
-                    .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                if !website.title.isEmpty {
-                    Text(website.site)
-                        .font(WitlyTokens.Fonts.note)
-                        .foregroundStyle(WitlyTokens.muted)
-                        .lineLimit(1)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            WitlyAskSourceChevron()
-        }
-        .witlyAskSourceBox()
     }
 }
 
