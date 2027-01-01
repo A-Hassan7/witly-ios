@@ -17,13 +17,13 @@ final class WitlyBackupUITests: XCTestCase {
     
     override func setUp() async throws {
         continueAfterFailure = false
-        executionTimeAllowance = 300
+        executionTimeAllowance = 600
     }
     
     /// A code would switch it on again.
     func testNothingOffersACodeWhileTheBackupIsSwitchedOff() {
         for look in Look.allCases {
-            let app = openChats(look, isBackupOff: true)
+            let app = openChats(look, backup: "off")
             // It would be there by now.
             Thread.sleep(forTimeInterval: 3)
             attach(app, "chats-off-\(look)")
@@ -43,12 +43,40 @@ final class WitlyBackupUITests: XCTestCase {
     
     func testWithoutACodeTheCardSaysWhatItIsFor() {
         for look in Look.allCases {
-            let app = openChats(look, isBackupOff: false)
+            let app = openChats(look, backup: "on")
             XCTAssertTrue(app.buttons[Self.offerButton].firstMatch.waitForExistence(timeout: 10))
             attach(app, "chats-no-code-\(look)")
             XCTAssertTrue(app.staticTexts[Self.offer].firstMatch.exists)
             XCTAssertTrue(app.staticTexts["Use it to open old messages on a new phone. Keep it somewhere safe."].firstMatch.exists)
             XCTAssertFalse(text(containing: "backed up", in: app).exists)
+        }
+    }
+    
+    /// The card and You only lead to the page. The code is made there.
+    func testALostBackupIsSaidInChatsAndInYou() {
+        for look in Look.allCases {
+            let app = openChats(look, backup: "gone")
+            let button = app.buttons[Self.offerButton].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "chats-gone-\(look)")
+            XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.exists)
+            XCTAssertTrue(app.staticTexts["Get a new recovery code to start your backup again."].firstMatch.exists)
+            XCTAssertEqual(button.label, "Get a new code")
+            XCTAssertFalse(app.buttons["Forgot your recovery code?"].exists)
+            
+            button.tap()
+            XCTAssertTrue(text(containing: "The code you saved can’t open your old messages on a new phone any more.", in: app).waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "chats-gone-page-\(look)")
+            
+            guard look == .redesign else { continue }
+            app.navigationBars.buttons.firstMatch.tap()
+            let needs = app.buttons["witly-board-needs"].firstMatch
+            XCTAssertTrue(needs.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "you-gone")
+            XCTAssertTrue(app.buttons["witly-board-privacy"].firstMatch.label.contains("Code needed"))
         }
     }
     
@@ -73,10 +101,170 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
+    /// The phone has every key, but the code from before opens nothing any more.
+    func testWithoutABackupTheRecoveryPageOffersOnlyANewCode() {
+        for look in Look.allCases {
+            let app = launch("recoveryBackupGone", look)
+            let newCode = app.buttons["Get a new code"].firstMatch
+            XCTAssertTrue(newCode.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "recovery-backup-gone-\(look)")
+            XCTAssertTrue(newCode.isHittable)
+            XCTAssertTrue(text(containing: "Your messages aren’t being backed up", in: app).exists)
+            XCTAssertTrue(text(containing: "The code you saved can’t open your old messages on a new phone any more. Get a new one. "
+                    + "That starts your backup again, with every message this phone can still open.", in: app).exists)
+            for other in ["Code saved", "Show my code", "I already have a code", "Enter recovery key"] {
+                XCTAssertFalse(text(containing: other, in: app).exists, other)
+            }
+            XCTAssertEqual(app.switches.count, 0, "Nobody switches off a backup that is lost")
+        }
+    }
+    
+    /// The code from before stops working with the new one, so nothing is made before the answer.
+    func testANewCodeIsOnlyMadeAfterAQuestion() {
+        for look in Look.allCases {
+            for (code, message) in [("sure", "The recovery code you have now stops working straight away. Save the new one before you carry on."),
+                                    ("unsure", "If you have a recovery code, it stops working straight away. Save the new one before you carry on.")] {
+                let app = launch("recoveryQuestion", look, ["WITLY_CODE": code])
+                let button = look == .today ? app.buttons[A11yIdentifiers.secureBackupScreen.recoveryKey].firstMatch : app.buttons["Get a new code"].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssertFalse(text(containing: "A new code replaces the old one", in: app).exists)
+                button.tap()
+                let question = app.alerts[look == .today ? "Change your recovery code?" : "Get a new code?"].firstMatch
+                let isThere = question.waitForExistence(timeout: 5)
+                attach(app, "new-code-question-\(code)-\(look)")
+                XCTAssertTrue(isThere)
+                XCTAssertTrue(question.staticTexts[message].exists)
+                XCTAssertTrue(question.buttons[look == .today ? "Change recovery code" : "Get a new code"].exists)
+                question.buttons["Cancel"].firstMatch.tap()
+                XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(button.exists)
+            }
+        }
+    }
+    
+    /// Without an answer of the server there is no code to save. The second try has one.
+    func testWithoutAConnectionNoNewCodeIsShown() {
+        for look in Look.allCases {
+            for (code, message) in [("offline", "Witly can’t connect right now. Nothing has changed, and a code you saved before still works."),
+                                    ("lost", "Witly lost the connection before your new code was ready. Keep the code you have, and try again in a moment.")] {
+                let app = launch("newRecoveryCode", look, ["WITLY_CODE": code])
+                XCTAssertTrue(app.staticTexts["No new code yet"].firstMatch.waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "no-new-code-\(code)-\(look)")
+                XCTAssertTrue(app.staticTexts[message].firstMatch.exists)
+                let copy = app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.copyRecoveryKey].firstMatch
+                XCTAssertFalse(copy.exists)
+                XCTAssertEqual(app.buttons.matching(identifier: "Cancel").count, 1)
+                
+                app.buttons["Try again"].firstMatch.tap()
+                XCTAssertTrue(copy.waitForExistence(timeout: 5))
+                XCTAssertFalse(app.staticTexts["No new code yet"].exists)
+                XCTAssertFalse(app.buttons["Cancel"].exists, "This code counts already, so the page stays until it is saved")
+            }
+        }
+    }
+    
+    /// The app asks again by itself. As long as it can't, the page promises nothing about either code.
+    func testANewCodeThatIsStillCheckedPromisesNothing() {
+        for look in Look.allCases {
+            let app = launch("newRecoveryCode", look, ["WITLY_CODE": "unclear"])
+            XCTAssertTrue(app.staticTexts["We’re still checking your new code"].firstMatch.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "new-code-unclear-\(look)")
+            XCTAssertTrue(text(containing: "Witly can’t connect right now, so we can’t tell yet whether your new code has replaced the old one. "
+                    + "Keep the one you have, and try again in a moment.", in: app).exists)
+            XCTAssertFalse(text(containing: "Nothing has changed", in: app).exists)
+            let copy = app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.copyRecoveryKey].firstMatch
+            XCTAssertFalse(copy.exists)
+            XCTAssertEqual(app.buttons.matching(identifier: "Cancel").count, 1)
+            
+            app.buttons["Try again"].firstMatch.tap()
+            XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        }
+    }
+    
+    /// The server had taken the code after all. Nobody taps anything until the page says so.
+    func testAnOpenPageFindsOutThatTheNewCodeWorks() {
+        for look in Look.allCases {
+            let app = launch("newRecoveryCode", look, ["WITLY_CODE": "found"])
+            XCTAssertTrue(app.staticTexts["No new code yet"].firstMatch.waitForExistence(timeout: 20))
+            let show = app.buttons["Show my code"].firstMatch
+            XCTAssertTrue(show.waitForExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "new-code-found-\(look)")
+            XCTAssertTrue(app.staticTexts["Save your new code"].firstMatch.exists)
+            XCTAssertTrue(text(containing: "Your new recovery code is ready, and the old one no longer works. Write the new one down or put it in a password "
+                    + "manager, so it isn’t only on this phone.", in: app).exists)
+            XCTAssertFalse(text(containing: "EsTM", in: app).exists, "It waits for its own button")
+            XCTAssertFalse(app.buttons["Try again"].exists)
+            XCTAssertFalse(app.buttons["Cancel"].exists)
+            
+            show.tap()
+            XCTAssertTrue(text(containing: "EsTM", in: app).waitForExistence(timeout: 5))
+            attach(app, "new-code-found-shown-\(look)")
+            let saved = app.buttons["I’ve saved it"].firstMatch
+            XCTAssertTrue(saved.isHittable)
+            saved.tap()
+            XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
+        }
+    }
+    
+    /// Nobody knows which code counts, so nobody writes down the wrong one.
+    func testWhileItIsUnclearNoCodeIsShown() {
+        for look in Look.allCases {
+            let app = launch("recoveryUnclear", look)
+            let button = look == .today ? app.buttons[A11yIdentifiers.secureBackupScreen.recoveryKey].firstMatch : app.buttons["Get a new code"].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "recovery-unclear-\(look)")
+            for other in ["Code saved", "Show my code", "Show Witly recovery code"] {
+                XCTAssertFalse(text(containing: other, in: app).exists, other)
+            }
+        }
+    }
+    
+    /// "Incorrect" is only said of a code that was compared. The typed one stays each time.
+    func testUnderATypedCodeStandsOnlyWhatIsKnown() {
+        checkTypedCodes(["offline", "unclear", "wrong"])
+    }
+    
+    func testARightCodeThatDoesNotOpenTheBackupSaysSo() {
+        checkTypedCodes(["closed"])
+    }
+    
+    private func checkTypedCodes(_ codes: [String]) {
+        let notChecked = "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment."
+        let unclear = "That didn’t work, but your code may be right. Try again in a moment."
+        let wrong = "Incorrect recovery code"
+        let closed = "Your code is right, but it doesn’t open your message backup. If you’re signed in to Witly on another phone, try entering it there."
+        for look in Look.allCases {
+            for screen in ["checkRecoveryCode", "enterRecoveryCode"] {
+                for (code, sentence) in [("offline", notChecked), ("unclear", unclear), ("wrong", wrong), ("closed", closed)] where codes.contains(code) {
+                    let app = launch(screen, look, ["WITLY_CODE": code])
+                    let field = app.secureTextFields[A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField].firstMatch
+                    XCTAssertTrue(field.waitForExistence(timeout: 20))
+                    field.tap()
+                    field.typeText("made up code")
+                    app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.confirm].firstMatch.tap()
+                    let isThere = text(containing: sentence, in: app).waitForExistence(timeout: 5)
+                    attach(app, "typed-\(screen)-\(code)-\(look)")
+                    XCTAssertTrue(isThere, "\(screen), \(code)")
+                    for other in [notChecked, unclear, wrong, closed] where other != sentence {
+                        XCTAssertFalse(text(containing: other, in: app).exists, other)
+                    }
+                    XCTAssertEqual(app.alerts.count, 0)
+                    XCTAssertEqual((field.value as? String)?.count, "made up code".count, "The typed code stays")
+                }
+            }
+        }
+    }
+    
     // MARK: - Helpers
     
-    private func openChats(_ look: Look, isBackupOff: Bool) -> XCUIApplication {
-        let app = launch("noCode", look, ["WITLY_BACKUP": isBackupOff ? "off" : "on"])
+    private func openChats(_ look: Look, backup: String) -> XCUIApplication {
+        let app = launch("noCode", look, ["WITLY_BACKUP": backup])
         XCTAssertTrue(text(containing: "Priya", in: app).waitForExistence(timeout: 20))
         return app
     }

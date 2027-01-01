@@ -32,8 +32,10 @@ nonisolated enum WitlyIdentityReset {
 
 /// What the page "Confirm your digital identity" found and did by itself.
 nonisolated enum WitlyMissingIdentity {
-    /// The account has an identity, or that isn't clear, or making one failed.
+    /// The account has an identity, or that isn't clear, or making one or finishing the sign-up failed for now.
     case notMissing
+    /// It has one. Finishing this phone's sign-up was tried just now, and can never work (`WitlyFirstDeviceRecovery.canNeverFinish()`).
+    case cannotFinish
     /// It has the one that this phone made, and now the device is signed (`WitlyFirstDeviceRecovery.finishSignUp()`).
     /// The SDK reports it as confirmed soon after.
     case signedDevice
@@ -43,6 +45,24 @@ nonisolated enum WitlyMissingIdentity {
     /// The page never gets here with recovery set up: it offers the recovery key and doesn't look.
     /// Element's reset works here, as the homeserver only asks for a password when it has an identity.
     case needsReset
+}
+
+/// Whether there is anything that could confirm this device: a recovery code, or another confirmed device.
+nonisolated enum WitlyIdentityWayIn {
+    /// The homeserver clearly says that there is neither.
+    case nothing
+    /// Neither, but this phone made the identity or has a sign-up or repair to finish. That may work at the next try, or never.
+    case onlyThisPhone
+    case possible
+    case noAnswer
+    
+    /// The SDK's own answers come from the phone once it knows the identity, so they can be old.
+    @MainActor
+    static func look(for clientProxy: ClientProxyProtocol) async -> WitlyIdentityWayIn {
+        guard let recovery = (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery else { return .possible }
+        let look = ExpiringTaskRunner { await recovery.wayIn() }
+        return await (try? look.run(timeout: .seconds(10))) ?? .noAnswer
+    }
 }
 
 @MainActor
@@ -60,14 +80,19 @@ extension WitlyMissingIdentity {
         let isMissing = await recovery.missingIdentity.isIdentityMissing()
         guard isMissing || recovery.isUnfinished else { return .notMissing }
         var outcome = WitlyMissingIdentity.notMissing
+        var wasTried = false // Not while another set-up is running.
         // An identity alone makes no code, so nothing changes about what is said of the code. Finishing the sign-up does.
         _ = await controller.witlySetUpRecovery(isFirstTry: !isMissing && !recovery.isPending) {
+            wasTried = true
             if isMissing {
                 outcome = await recovery.missingIdentity.run()
             } else if await recovery.finishSignUp() {
                 outcome = .signedDevice
             }
             return outcome != .notMissing
+        }
+        if outcome == .notMissing, wasTried, !isMissing, await recovery.canNeverFinish() {
+            return .cannotFinish
         }
         return outcome
     }

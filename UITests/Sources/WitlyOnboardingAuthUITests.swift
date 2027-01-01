@@ -18,6 +18,7 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         let mobile = app.buttons["witlyMobileNumberRow"]
         
         XCTAssertTrue(google.waitForExistence(timeout: 10))
+        waitUntilItsFrameIsStill(mobile)
         for card in [google, apple, email, mobile] {
             XCTAssertTrue(card.isHittable)
             XCTAssertGreaterThanOrEqual(card.frame.height, 52 - 0.5) // 52 can come back as 51.99999999999997.
@@ -147,6 +148,18 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         // The form slides in.
         Thread.sleep(forTimeInterval: 1)
         return app
+    }
+    
+    /// Right after the launch the app is still zooming open on a busy Mac, and everything measures smaller. The last card moves the most.
+    private func waitUntilItsFrameIsStill(_ element: XCUIElement) {
+        let end = Date.now.addingTimeInterval(10)
+        var before: CGRect?
+        while Date.now < end {
+            let now = element.frame
+            if now == before { return }
+            before = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {

@@ -374,14 +374,14 @@ final class WitlyRecoveryCodeKeptTests {
             currentKey = "changed-code"
             return "changed-code"
         }
-        encryption.recoverAndFixBackupRecoveryKeyClosure = { [unowned self] key in
+        encryption.recoverRecoveryKeyClosure = { [unowned self] key in
             guard key == currentKey else { throw TestError.refused }
         }
         return encryption
     }
     
     private func makeController(_ encryption: EncryptionSDKMock? = nil) -> SecureBackupController {
-        let keeper = WitlyRecoveryCodeKeeper(account: account, deviceID: "DEVICE", store: codes, pendingIndicator: pending)
+        let keeper = WitlyRecoveryCodeKeeper(account: account, deviceID: "DEVICE", store: codes, staged: staged, pendingIndicator: pending)
         return SecureBackupController(encryption: encryption ?? makeEncryption()) { await keeper.keep($0) }
     }
     

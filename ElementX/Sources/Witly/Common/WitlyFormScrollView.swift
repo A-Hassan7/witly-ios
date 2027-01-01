@@ -38,6 +38,8 @@ final class WitlyFormNote {
 /// A form with a text field that can grow, which stays above the keyboard with `witlyKeepsAboveKeyboard`. With a `witlyFormNote` its content
 /// has to be a single view.
 struct WitlyFormScrollView<Content: View>: View {
+    /// How a drag puts the keyboard away.
+    var dismissesKeyboard: ScrollDismissesKeyboardMode = .interactively
     @ViewBuilder let content: Content
     
     @State private var bottomInset: CGFloat = 0
@@ -50,7 +52,7 @@ struct WitlyFormScrollView<Content: View>: View {
                 content
                     .coordinateSpace(.named(WitlyFormNote.space))
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(dismissesKeyboard)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { bottomInset = $1 }
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { room = $1 }
             .environment(\.witlyScrollTo) { proxy.scrollTo($0) }
@@ -58,6 +60,55 @@ struct WitlyFormScrollView<Content: View>: View {
             .environment(\.witlyFormRoom, room)
             .environment(\.witlyFormNote, note)
         }
+    }
+}
+
+/// The last field of a form with the button that sends it, in a `WitlyFormScrollView`. Both stay above the keyboard while the field is typed in,
+/// with what stands between them, such as why a password was refused. Without room for all of it the field stays, with what belongs to it.
+struct WitlyFormLastField<Field: View, Send: View>: View {
+    let text: String
+    let isFocused: Bool
+    let spacing: CGFloat
+    /// With its title, and what is wrong with it.
+    @ViewBuilder let field: Field
+    @ViewBuilder let button: Send
+    
+    /// Both in the content of the form.
+    @State private var wholePlace: CGRect = .zero
+    @State private var fieldPlace: CGRect = .zero
+    /// How often something changed that can need scrolling.
+    @State private var changes = 0
+    @Environment(\.witlyFormBottomInset) private var bottomInset
+    
+    var body: some View {
+        VStack(spacing: spacing) {
+            field
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { fieldPlace = $0 }
+            button
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { wholePlace = $0 }
+        .onChange(of: wholePlace) { changes += 1 }
+        .onChange(of: fieldPlace) { changes += 1 }
+        .onChange(of: text) { changes += 1 }
+        .onChange(of: isFocused) { changes += 1 }
+        .onChange(of: bottomInset) { old, new in
+            if new > old {
+                changes += 1
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in changes += 1 }
+        .task(id: changes) {
+            show()
+            // iOS scrolls to the field alone when it gets the keyboard, which can end later.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            show()
+        }
+    }
+    
+    private func show() {
+        guard isFocused, let form = UITextField.witlyFocused(with: text)?.witlyForm else { return }
+        form.witlyShow([wholePlace, fieldPlace], gap: WitlyKeepsAboveKeyboardModifier.gap)
     }
 }
 
@@ -288,6 +339,16 @@ private extension UIScrollView {
         witlyStart(at: WitlyFormReach.start(now: visible.minY, room: visible.height, length: contentSize.height, field: field, line: line, note: note, gap: gap))
     }
     
+    /// The first of the parts that there is room for, or the start of the last one.
+    func witlyShow(_ parts: [CGRect], gap: CGFloat) {
+        let visible = witlyVisible
+        if let part = parts.first(where: { $0.height + gap <= visible.height }) {
+            witlyShow(part, line: part, note: part, gap: gap)
+        } else if let part = parts.last {
+            witlyStart(at: min(part.minY, max(0, contentSize.height - visible.height)))
+        }
+    }
+    
     /// Whether the keyboard does.
     func witlyCuts(_ note: CGRect) -> Bool {
         adjustedContentInset.bottom > Self.witlyLeastKeyboard && WitlyFormReach.isCut(note, at: witlyVisible.maxY)
@@ -302,6 +363,29 @@ private extension UIScrollView {
     private func witlyStart(at start: CGFloat) {
         guard abs(start - witlyVisible.minY) > 1 else { return }
         setContentOffset(.init(x: contentOffset.x, y: start - adjustedContentInset.top), animated: true)
+    }
+}
+
+private extension UIView {
+    /// The form around it.
+    var witlyForm: UIScrollView? {
+        var around = superview
+        while let view = around, !(view is UIScrollView) {
+            around = view.superview
+        }
+        return around as? UIScrollView
+    }
+}
+
+private extension UITextField {
+    /// The one with the cursor, as in `UITextView`. A field of a single line, or for a password, is one of these.
+    static func witlyFocused(with text: String) -> UITextField? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap(textFields)
+            .first { $0.isFirstResponder && $0.text == text }
+    }
+    
+    private static func textFields(in view: UIView) -> [UITextField] {
+        [view as? UITextField].compactMap(\.self) + view.subviews.flatMap(textFields)
     }
 }
 
@@ -330,14 +414,6 @@ private extension UITextView {
         guard let selection = selectedTextRange, let form = witlyForm else { return nil }
         let cursor = caretRect(for: atStart ? selection.start : selection.end)
         return cursor.isNull || cursor.isInfinite ? nil : convert(cursor, to: form)
-    }
-    
-    var witlyForm: UIScrollView? {
-        var around = superview
-        while let view = around, !(view is UIScrollView) {
-            around = view.superview
-        }
-        return around as? UIScrollView
     }
     
     private static func textViews(in view: UIView) -> [UITextView] {

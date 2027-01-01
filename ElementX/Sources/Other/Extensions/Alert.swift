@@ -95,13 +95,18 @@ struct AlertInfoButton: Identifiable {
     let id = UUID()
     let title: String
     var role: ButtonRole?
+    var witlyIsMain = false // WITLY SEAM (question-cancel)
     let action: (() -> Void)?
 }
 
 // WITLY SEAM (question-cancel)
 extension AlertInfo {
     /// Return on a keyboard takes the way out of a question with a red button. By itself iOS presses the red one.
+    /// Where a button is the main one it takes that, and iOS makes it stand out.
     func witlyShortcut(for button: AlertButton) -> KeyboardShortcut? {
+        if let main = verticalButtons?.first(where: \.witlyIsMain) {
+            return button.id == main.id ? .defaultAction : nil
+        }
         let buttons = [primaryButton, secondaryButton].compactMap(\.self) + (verticalButtons ?? [])
         return button.role == .cancel && buttons.contains { $0.role == .destructive } ? .defaultAction : nil
     }
@@ -123,6 +128,7 @@ extension View {
                     Button(button.title, role: button.role) {
                         button.action?()
                     }
+                    .keyboardShortcut(item.witlyShortcut(for: button)) // WITLY SEAM (question-cancel)
                 }
             }
             

@@ -467,6 +467,34 @@ final class WitlySignOutCleanupTests {
         try expectTheOtherAccountIsUntouched()
     }
     
+    /// "If you log out, sign in again on this phone first." The user hasn't seen the new code, and nobody may know yet whether it counts.
+    /// "Forgot PIN?" counts as the system's sign-out, and "Log out" on both pages about the identity as the user's.
+    @Test(arguments: [WitlyLogoutIntent.system, .explicitCustomerRequest], [true, false])
+    func theNextSignInTriesANewCodeThatNobodyHasSeen(intent: WitlyLogoutIntent, isDeviceLoggedOut: Bool) async throws {
+        let cleanup = try await signedIn()
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        #expect(WitlyRecoveryCodeKeeper(account: account, deviceID: deviceID, store: codes, staged: staged, pendingIndicator: pending).stage("new-code"))
+        
+        _ = await cleanup.finish(departure(intent, isDeviceLoggedOut: isDeviceLoggedOut))
+        
+        #expect(await nextSignIn().confirmDevice() == .confirmed)
+    }
+    
+    @Test
+    func aDeletedAccountLeavesNoNewCodeEither() async throws {
+        let cleanup = try await signedIn()
+        #expect(WitlyRecoveryCodeKeeper(account: account, deviceID: deviceID, store: codes, staged: staged, pendingIndicator: pending).stage("new-code"))
+        
+        _ = await cleanup.finish(departure(.accountDeleted, isDeviceLoggedOut: false))
+        
+        #expect(await nextSignIn().confirmDevice() == .notSaved)
+    }
+    
+    /// "Confirm your digital identity" after the next sign-in does this by itself. Only the new code works.
+    private func nextSignIn() -> WitlySavedRecoveryCode {
+        WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged) { $0.rawValue == "new-code" }
+    }
+    
     @Test(arguments: [WitlyLogoutIntent.system, .signInRefused])
     func aSignOutFromAnotherDeviceIsLikeALogout(intent: WitlyLogoutIntent) async throws {
         let cleanup = try await signedIn(isSignedOutElsewhere: true)
@@ -647,6 +675,10 @@ final class WitlySignOutCleanupTests {
             _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
             try pending.markStoragePending(for: account.userID, deviceID: deviceID)
             defaults.set("7", forKey: WitlyBackupLetGo.key(account.userID, deviceID))
+            defaults.set(true, forKey: WitlyBackupChoice.everyKeyMark(account.userID, deviceID))
+            defaults.set(true, forKey: WitlyBackupChoice.withoutCodeMark(account.userID, deviceID))
+            defaults.set(WitlyUnclearCode.first.rawValue, forKey: WitlyBackupChoice.unclearCodeMark(account.userID, deviceID))
+            defaults.set(["state": "begun"], forKey: WitlyStartFreshMark.key(account.userID, deviceID))
             if savesCode {
                 try codes.saveCode(.init(rawValue: code), for: account)
             }
@@ -673,6 +705,7 @@ final class WitlySignOutCleanupTests {
         }
         WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
         WitlyLeftLogins(defaults: defaults).started("login", service: .whatsapp)
+        WitlyUnfinishedSetup(defaults: defaults).begin(userID: userID)
         await cleanup.sessionStarted()
         return cleanup
     }
@@ -692,6 +725,7 @@ final class WitlySignOutCleanupTests {
         #expect(swipeHint.count == 0 && !swipeHint.hasSwiped, sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
         #expect(defaults.data(forKey: WitlyLeftLogins.key) == nil, sourceLocation: sourceLocation)
+        #expect(WitlyUnfinishedSetup(defaults: defaults).userID == nil, sourceLocation: sourceLocation)
         #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(WitlyKeptQuestions(userID: account.userID, keychain: keptQuestions).questions.isEmpty, sourceLocation: sourceLocation)
         #expect(WitlyAskDrafts(userID: account.userID, directory: directory).text(for: .inbox).isEmpty, sourceLocation: sourceLocation)
@@ -701,6 +735,10 @@ final class WitlySignOutCleanupTests {
         #expect(try !staged.hasAttemptedMarker(for: account, deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(!pending.isStoragePending(for: account.userID, deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(defaults.string(forKey: WitlyBackupLetGo.key(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
+        #expect(!defaults.bool(forKey: WitlyBackupChoice.everyKeyMark(account.userID, deviceID)), sourceLocation: sourceLocation)
+        #expect(!defaults.bool(forKey: WitlyBackupChoice.withoutCodeMark(account.userID, deviceID)), sourceLocation: sourceLocation)
+        #expect(defaults.string(forKey: WitlyBackupChoice.unclearCodeMark(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
+        #expect(defaults.dictionary(forKey: WitlyStartFreshMark.key(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: account) == (isLeft ? .init(rawValue: code) : nil), sourceLocation: sourceLocation)
     }
     
@@ -716,6 +754,9 @@ final class WitlySignOutCleanupTests {
         #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
         #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(defaults.string(forKey: WitlyBackupLetGo.key(otherAccount.userID, otherDeviceID)) == "7", sourceLocation: sourceLocation)
+        #expect(defaults.bool(forKey: WitlyBackupChoice.everyKeyMark(otherAccount.userID, otherDeviceID)), sourceLocation: sourceLocation)
+        #expect(defaults.bool(forKey: WitlyBackupChoice.withoutCodeMark(otherAccount.userID, otherDeviceID)), sourceLocation: sourceLocation)
+        #expect(defaults.string(forKey: WitlyBackupChoice.unclearCodeMark(otherAccount.userID, otherDeviceID)) == "first", sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: otherAccount) == .init(rawValue: code), sourceLocation: sourceLocation)
     }
     
@@ -755,6 +796,9 @@ struct WitlySignOutFlowTests {
     private let answer = Answer()
     private let assistant = WitlyAssistant.inert()
     private let share = AppRoute.share(.text(roomID: nil, text: "Hello"))
+    private let staged = WitlyRecoveryPassphraseStagingStore(service: "tests.\(UUID().uuidString)")
+    private let pending = WitlyRecoveryStoragePendingIndicatorStore(service: "tests.\(UUID().uuidString)")
+    private let codes = WitlyRecoveryCodeStore(service: "tests.\(UUID().uuidString)")
     
     private final class Answer {
         var isSignedOutElsewhere = false
@@ -770,9 +814,9 @@ struct WitlySignOutFlowTests {
         let cleanup = WitlySignOutCleanup(session: session, isSignedOutElsewhere: { [answer] in answer.isSignedOutElsewhere }, files: files,
                                           installationSecrets: .init(keychainService: "tests.\(UUID().uuidString)"),
                                           cryptoIdentities: .init(keychainService: "tests.\(UUID().uuidString)"),
-                                          stagedPassphrases: .init(service: "tests.\(UUID().uuidString)"),
-                                          pendingIndicator: .init(service: "tests.\(UUID().uuidString)"),
-                                          recoveryCodes: .init(service: "tests.\(UUID().uuidString)"),
+                                          stagedPassphrases: staged,
+                                          pendingIndicator: pending,
+                                          recoveryCodes: codes,
                                           keptQuestions: .init(service: "tests.\(UUID().uuidString)"),
                                           askDrafts: .temporaryDirectory.appending(component: UUID().uuidString),
                                           // The app has one list for all. A sign-out here can go on into other tests, which would lose theirs.
@@ -1214,6 +1258,63 @@ struct WitlySignOutFlowTests {
     }
     
     // MARK: Signing out
+    
+    private nonisolated enum LogOut: CaseIterable {
+        case forgotPIN, pageAboutTheIdentity
+    }
+    
+    /// What the question says about a new recovery code.
+    private nonisolated enum NewCode: CaseIterable {
+        case unclear, unclearFirst, unseen, unseenFirst
+        
+        var endsOldCode: Bool {
+            [.unclear, .unseen].contains(self)
+        }
+        
+        var isUnseen: Bool {
+            [.unseen, .unseenFirst].contains(self)
+        }
+    }
+    
+    /// Both questions promise it: "If you log out, sign in again on this phone first."
+    @Test(arguments: LogOut.allCases, NewCode.allCases)
+    private func theNewCodeStaysForTheNextSignIn(logOut: LogOut, newCode: NewCode) async throws {
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        clientProxy.homeserver = "https://one.example.com"
+        clientProxy.deviceID = "instleaving"
+        let account = WitlyCanonicalAccount(userID: userID, homeserverURL: clientProxy.homeserver)
+        defer { codes.removeCode(for: account) }
+        if newCode.endsOldCode {
+            try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        }
+        let keeper = WitlyRecoveryCodeKeeper(account: account, deviceID: "instleaving", store: codes, staged: staged, pendingIndicator: pending)
+        #expect(keeper.stage("new-code"))
+        if newCode.isUnseen {
+            await keeper.keep("new-code")
+        }
+        
+        switch logOut {
+        case .forgotPIN: // As `AppCoordinator` does.
+            await manager.logoutAll()
+        case .pageAboutTheIdentity: // As `RootFlowCoordinator` does.
+            witly.signOut.mark(.explicitCustomerRequest)
+            await manager.logout(userID: userID)
+        }
+        #expect(clientProxy.logoutCallsCount == 1)
+        
+        var tried = [String]()
+        let saved = WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged) {
+            tried.append($0.rawValue)
+            return $0.rawValue == "new-code"
+        }
+        // "Confirm your digital identity" after the next sign-in. Nobody taps anything.
+        let returning = makeUserSession(userID: userID)
+        returning.sessionSecurityStatePublisher = .init(.init(verificationState: .unverified, recoveryState: .enabled))
+        let page = IdentityConfirmationScreenViewModel(userSession: returning, userSettings: .mock(), witlySavedCode: saved)
+        try await waitUntil { tried.last == "new-code" }
+        #expect(page.context.viewState.witlySavedCode == .trying, "It goes on by itself once the device is confirmed.")
+        #expect(tried == (newCode == .unclear ? ["old-code", "new-code"] : ["new-code"]))
+    }
     
     @Test
     func aLogoutThatTheUserAskedForEndsTheWitlySignInToo() async {

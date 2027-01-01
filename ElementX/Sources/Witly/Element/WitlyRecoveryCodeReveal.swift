@@ -40,6 +40,7 @@ final class WitlyRecoveryCodeReveal {
             && client.verificationStatePublisher.value == .verified
             && client.secureBackupController.recoveryState.value == .enabled
             && client.secureBackupController.keyBackupState.value == .enabled
+            && client.secureBackupController.witlyUnclearCode == nil // Nobody writes down the wrong one.
     }
     
     /// Without an answer, as when offline, the row stays: showing the code asks again and then says what to do.

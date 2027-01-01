@@ -20,6 +20,7 @@ nonisolated extension EncryptionSDKMock {
         
         verificationStateReturnValue = configuration.verificationState
         recoveryStateReturnValue = configuration.witlyRecoveryState // WITLY SEAM (log-out question)
+        restoreMissingBackupRecoveryKeyReturnValue = .backupExists // WITLY SEAM (kept-code)
         backupStateListenerListenerReturnValue = TaskHandleSDKMock()
         recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
         verificationStateListenerListenerReturnValue = TaskHandleSDKMock()
