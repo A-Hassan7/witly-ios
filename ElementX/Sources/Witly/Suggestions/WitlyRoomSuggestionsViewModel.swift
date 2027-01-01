@@ -50,7 +50,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The message the composer replies to.
     @Published private var replyTarget: WitlyReplyTarget?
-    /// The message the user replies to, also one that has no `replyTarget`, such as their own.
+    /// The message the user replies to, also one that has no `replyTarget`, as it isn't loaded.
     private var replyID: String?
     /// What `replyID` was when the round was asked for.
     private var roundReplyID: String?
@@ -65,6 +65,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private var putAway: PutAway?
+    /// Rounds that were done when the field stopped replying to their message, by its event ID. They have been paid for, so they are there again
+    /// with the same quote, until the user sends something.
+    private var quotedRounds: [String: WitlyRoomSuggestionsState] = [:]
     /// Drives the Witly bottom sheet's presentation — see `WitlySuggestionsBarContainer`.
     @Published var isPanelPresented = false {
         didSet { sheetsChanged() }
@@ -297,6 +300,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 forgetPaidRound()
             }
             self.assistant.leftRounds.forget(in: self.roomID, where: isOver)
+            quotedRounds = [:]
             // An automatic round that waits for the credits would be too late.
             creditsTask?.cancel()
             userAnswered()
@@ -412,9 +416,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             ideaCard?.close()
         }
         // The one that a round was left with counts for as long as the message itself isn't loaded.
-        let target = eventID.flatMap { watcher.replyTarget(eventID: $0) ?? (replyTarget?.eventID == $0 ? replyTarget : nil) }
+        let target = eventID.flatMap { loadedTarget(eventID: $0) ?? (replyTarget?.eventID == $0 ? replyTarget : nil) }
         if target != replyTarget {
-            if latestRound.replyTo != nil {
+            if let left = latestRound.replyTo {
+                if latestRound.phase == .ready, !isRoundOver, ideaCard?.isDone == false {
+                    quotedRounds[left.eventID] = latestRound
+                }
                 leaveRound()
                 latestRound = .idle
             }
@@ -423,15 +430,38 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         if latestRound.phase == .idle || isRoundFromBefore, watcher.hasMessages {
             _ = readLeftRound(isAsked: false)
         }
-        restorePutAway()
+        restoreDoneRound()
+    }
+    
+    /// Today's bar has nothing for the user's own messages.
+    private func loadedTarget(eventID: String) -> WitlyReplyTarget? {
+        guard let target = watcher.replyTarget(eventID: eventID), ideaCard != nil || !target.isOwn else { return nil }
+        return target
+    }
+    
+    /// What was paid for already for the message that the field replies to.
+    private func takeDoneRound() -> WitlyRoomSuggestionsState? {
+        let quoted = replyID.flatMap { quotedRounds.removeValue(forKey: $0) }
+        if let putAway, putAway.eventID == replyID, let round = putAway.round {
+            return round
+        }
+        // Not once its text has changed.
+        return quoted?.replyTo == replyTarget ? quoted : nil
     }
     
     /// The field replies to their message again. They wait behind the mascot.
-    private func restorePutAway() {
-        guard let ideaCard, !isOff, latestRound.phase == .idle, let putAway, putAway.eventID == replyID, let round = putAway.round else { return }
+    private func restoreDoneRound() {
+        // What was still being made for it comes first, and is read at the next tap.
+        guard let ideaCard, !isOff, latestRound.phase == .idle || latestRound.replyTo != replyTarget,
+              !assistant.leftRounds.hasAny(in: roomID, replyTo: replyID), let round = takeDoneRound() else { return }
+        if latestRound.phase != .idle {
+            // The one about the chat, which is there again after the reply.
+            leaveRound()
+        }
         if replyTarget == nil {
             replyTarget = round.replyTo
         }
+        ideaUsedAfter = nil
         roundReplyID = replyID
         isRoundOver = false
         isRoundFromBefore = false
@@ -460,7 +490,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// "Suggest a reply" in the menu of a message.
     func suggestReply(toEventID eventID: String) {
         composerReplyChanged(eventID: eventID)
-        guard replyTarget != nil else { return }
+        guard let replyTarget, !replyTarget.isOwn else { return }
         let wasPutAway = putAway?.eventID == eventID
         putAway = nil
         if wasPutAway, idea != nil, let ideaCard {
@@ -767,6 +797,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func turnedOff() {
         assistant.keptRounds.forget(roomID)
         putAway = nil
+        quotedRounds = [:]
         cancelRound()
         latestRound = .idle
         ideaCard?.close()
@@ -1567,6 +1598,7 @@ extension WitlyRoomSuggestionsViewModel {
     private func turnedOutToBeOff() {
         endOneMore()
         putAway = nil
+        quotedRounds = [:]
         latestRound = .idle
         ideaCard?.close()
         assistant.knows.loader.chatsOff.changed(roomID, isOff: true)

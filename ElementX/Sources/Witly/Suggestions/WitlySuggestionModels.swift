@@ -96,9 +96,11 @@ nonisolated struct WitlyReplyTarget: Equatable, Sendable {
     let eventID: String
     let senderID: String
     let body: String
+    /// The user wrote it.
+    var isOwn = false
     
     var jsonObject: [String: Any] {
-        ["event_id": eventID, "sender_id": senderID, "is_own": false, "body": body]
+        ["event_id": eventID, "sender_id": senderID, "is_own": isOwn, "body": body]
     }
 }
 

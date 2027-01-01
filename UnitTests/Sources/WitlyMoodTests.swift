@@ -2515,6 +2515,59 @@ extension WitlyMoodTests {
         viewModel.stop()
     }
     
+    @Test("With a quote only a card for that message shows, whoever wrote it, and none is paid for twice", arguments: [false, true])
+    func cardBelongsToItsQuote(isOwn: Bool) async throws {
+        let items = [message("first", at: clock.now.addingTimeInterval(-60), isOutgoing: isOwn),
+                     message("second", at: clock.now.addingTimeInterval(-30), isOutgoing: isOwn),
+                     message("newest", at: clock.now)]
+        let timeline = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = try await finishedRound(timelineController: timeline)
+        #expect(viewModel.isIdeaShowing)
+        
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(viewModel.idea == nil, "It is about the chat")
+        #expect(viewModel.fieldMascot == .rest)
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(viewModel.idea != nil)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        viewModel.composerReplyChanged(eventID: "first")
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        let variables = try #require(requests().last?["variables"] as? [String: Any])
+        let replyTo = try #require(variables["reply_to"] as? [String: Any])
+        #expect(replyTo["event_id"] as? String == "first")
+        #expect(replyTo["is_own"] as? Bool == isOwn)
+        
+        viewModel.composerReplyChanged(eventID: "second")
+        #expect(viewModel.idea == nil, "It is for the other message")
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo?.eventID == "first")
+        
+        viewModel.composerReplyChanged(eventID: nil)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo == nil)
+        // Also while the one about the chat shows.
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo?.eventID == "first")
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        // Those from before the user's message are out of date.
+        update(timeline, items + [message("mine", at: clock.now.addingTimeInterval(60), isOutgoing: true)])
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(viewModel.idea == nil)
+        viewModel.stop()
+    }
+    
     @Test("An idea that waited as a draft ends its round once it is sent, also with one more on its way")
     func usedIdeaOfALeftRound() async throws {
         MoodURLProtocol.server.moreDelay = 0.3

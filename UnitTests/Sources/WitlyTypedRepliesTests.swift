@@ -241,15 +241,15 @@ struct WitlyTypedRepliesTests {
         viewModel.stop()
     }
     
-    @Test("An idea about the chat waits while the user replies to a message of their own, unless they asked for it then")
-    func replyToOwnMessage() async throws {
+    @Test("An idea about the chat waits while the user replies to a message that isn't loaded, unless they asked for it then")
+    func replyToMessageThatIsNotLoaded() async throws {
         let clock = Clock(now: end)
         let timelineController = TimelineControllerMock(.init())
         let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
         clock.now = end.addingTimeInterval(60)
         receive(at: .distantFuture, in: timelineController)
         viewModel.generate(isAutomatic: true)
-        // Like one of their own, it has no reply target.
+        // Without its text it has no reply target.
         viewModel.composerReplyChanged(eventID: "$own")
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(!viewModel.isIdeaShowing)
