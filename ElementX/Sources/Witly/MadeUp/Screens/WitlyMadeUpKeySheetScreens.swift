@@ -123,7 +123,8 @@ final class WitlyMadeUpEncryptionResetScreen: WitlyMadeUpScreen {
 final class WitlyMadeUpEnterRecoveryCodeScreen: WitlyMadeUpScreen {
     private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
         let controller = SecureBackupControllerMock(.init(recoveryState: .incomplete))
-        controller.confirmRecoveryKeyClosure = { _ in .failure(ProcessInfo.witlyTypedCodeError) }
+        let error = ProcessInfo.witlyTypedCodeError
+        controller.confirmRecoveryKeyClosure = { _ in .failure(error) }
         return .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(), isModallyPresented: true)
     }()
     
