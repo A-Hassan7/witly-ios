@@ -379,6 +379,44 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
+    // MARK: - Your creation
+    
+    /// With very large text Send is right under the picture, and nothing else moves.
+    func testSendIsUnderThePictureWithVeryLargeText() {
+        for size in ["UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            let app = open("creation-page", switches: ["WITLY_MAKE"], textSize: size)
+            let (picture, send) = creation(in: app)
+            attach(app, "Your-Creation-\(size)")
+            XCTAssertEqual(send.frame.minY - picture.frame.maxY, 12, accuracy: 1, size)
+            XCTAssertTrue(send.isHittable, size)
+            XCTAssertLessThanOrEqual(send.frame.maxY, app.frame.maxY + 0.5, size)
+            
+            let (good, notFunny, save, change) = (app.buttons["Good"].firstMatch, app.buttons["Not funny"].firstMatch,
+                                                  app.buttons["Save"].firstMatch, app.buttons["Change"].firstMatch)
+            for button in [good, notFunny, save, change] {
+                XCTAssertTrue(button.waitForExistence(timeout: 5), "\(button) \(size)")
+            }
+            XCTAssertGreaterThan(good.frame.minY, send.frame.maxY, size)
+            XCTAssertGreaterThan(save.frame.minY, max(good.frame.maxY, notFunny.frame.maxY), size)
+            XCTAssertGreaterThan(change.frame.minY, save.frame.maxY, size)
+            XCTAssertEqual(app.buttons.matching(identifier: "witly-creation-send").count, 1, size)
+        }
+    }
+    
+    func testSendIsBesideSaveWithOtherText() {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryXXXL"] {
+            let app = open("creation-page", switches: ["WITLY_MAKE"], textSize: size)
+            let (_, send) = creation(in: app)
+            attach(app, "Your-Creation-\(size)")
+            let (notFunny, save, change) = (app.buttons["Not funny"].firstMatch, app.buttons["Save"].firstMatch, app.buttons["Change"].firstMatch)
+            XCTAssertGreaterThan(send.frame.minY, notFunny.frame.maxY, size)
+            XCTAssertEqual(send.frame.minY, save.frame.minY, accuracy: 1, size)
+            XCTAssertEqual(send.frame.minY, change.frame.minY, accuracy: 1, size)
+            XCTAssertLessThan(send.frame.maxX, save.frame.minX, size)
+            XCTAssertLessThan(save.frame.maxX, change.frame.minX, size)
+        }
+    }
+    
     // MARK: - The pill
     
     /// Up from the button that was tapped, over the sheet that closes, and never in two places. Slowly, for the pictures.
@@ -580,6 +618,15 @@ final class WitlyMakingUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// The picture on "Your creation", once it has loaded, and Send.
+    private func creation(in app: XCUIApplication) -> (picture: XCUIElement, send: XCUIElement) {
+        let picture = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Jonah taking the stage")).firstMatch
+        let send = app.buttons["witly-creation-send"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        return (picture, send)
+    }
     
     private func pill(_ app: XCUIApplication, says title: String) -> XCUIElement {
         let pill = app.buttons.matching(identifier: "witly-making-open").matching(NSPredicate(format: "label == %@", "\(title), open in Make")).firstMatch

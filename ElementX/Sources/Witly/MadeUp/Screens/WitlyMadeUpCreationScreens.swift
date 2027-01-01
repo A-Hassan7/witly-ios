@@ -731,7 +731,7 @@ final class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
                 }
         }
         .task { await assistant.refresh() }
-        // The button with the name is in the middle.
+        // The button with the name is in the middle, and with very large text right under the picture.
         .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : WitlyRedesign.isOn("WITLY_MIDDLE") ? .center : nil))
     }
 }

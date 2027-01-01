@@ -95,6 +95,10 @@ struct WitlyCreationPage: View {
             WitlyPictureLayout(maxHeight: max(height * 0.47, 200)) {
                 WitlyCreationMediaView(creation: creation, store: store, cornerRadius: WitlyTokens.Radius.quickButton, showsMark: false)
             }
+            // With very large text it would only come after a long scroll.
+            if dynamicTypeSize.isAccessibilitySize {
+                sendButton(creation, goal: goal)
+            }
             WitlyCreationPriceView(creation: creation, assistant: assistant)
             WitlyCreationRatingView(creation: creation, store: store)
             if let result = creation.result {
@@ -111,8 +115,9 @@ struct WitlyCreationPage: View {
         let spacing = WitlyTokens.Space.betweenQuickButtons
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
         return layout {
-            quickButton(goal.sendTitle, icon: "paperplane") { handler.send(creation, to: goal) }
-                .accessibilityIdentifier("witly-creation-send")
+            if !dynamicTypeSize.isAccessibilitySize {
+                sendButton(creation, goal: goal)
+            }
             quickButton(isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave, icon: isSaved ? "checkmark" : "square.and.arrow.down") {
                 handler.save(creation)
             }
@@ -125,6 +130,11 @@ struct WitlyCreationPage: View {
         }
         // All as high as the highest, as a name can need two lines.
         .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    private func sendButton(_ creation: WitlyCreation, goal: WitlyAssistant.Destination) -> some View {
+        quickButton(goal.sendTitle, icon: "paperplane") { handler.send(creation, to: goal) }
+            .accessibilityIdentifier("witly-creation-send")
     }
     
     private func quickButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
