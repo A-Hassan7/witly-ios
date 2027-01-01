@@ -667,7 +667,7 @@ The pages behind the rows of a group's chat info: People, a person, roles and pe
 - **The arrow to the newest message has a dot while there is a message below that the user hasn't seen** (seam #162, `Chat/WitlyNewBelow.swift`), in every chat, muted or not, and in every build.
   - Only a message from somebody else counts, by the rule that puts a chat in its place in Chats: `WitlyLastMessage.counts` says it once more for the app, so change it together with the SDK's.
   - A chat that opens at an older message has the dot from the start if it is unread. One that opens in the usual way starts at its newest message.
-  - It goes once the newest entry has been in view: the list is live, at its end and on the screen, and the app is open. The moment at the end before a jump doesn't count, and nor does a message that comes in behind another tab.
+  - It goes once the newest entry has been in view: the list is at its end and on the screen, and the app is open. The end of a list that isn't live counts once the live timeline has that message too, which can be a little later. The moment at the end before a jump doesn't count, and nor does a message that comes in behind another tab.
   - It looks at the live timeline of the chat (`roomProxy.timeline`), as the one around a message knows nothing of new ones.
   - VoiceOver reads the arrow with the value "New messages". Nothing is read out by itself. Element's own dot on this arrow is not used.
 - **A message counts as read only once it has been in view** (seam #163). Our bridges hand a read receipt on, so the other person sees it, and WhatsApp marks everything up to that message.

@@ -20,6 +20,8 @@ nonisolated struct WitlyNewBelow {
     /// The newest entry that has been in view or, until one has, the one that was there when the chat opened.
     private var seenEventID: String?
     private var hasBeenAtNewest = false
+    /// The newest entry in view of a timeline that isn't live, until the live one has it too.
+    private var seenElsewhere: String?
     private var wasUnread = false
     
     private(set) var isThere = false
@@ -41,7 +43,15 @@ nonisolated struct WitlyNewBelow {
         if !hasBeenAtNewest, seenEventID == nil {
             seenEventID = liveItems.last { Self.eventID(of: $0) != nil }.flatMap(Self.eventID)
         }
+        takeSeenElsewhere()
         update()
+    }
+    
+    /// The end of a timeline that isn't live is in view. The chat may have opened at its newest message before the live timeline
+    /// has loaded that one, so it is looked for again with each update.
+    mutating func sawEndElsewhere(eventID: String) {
+        seenElsewhere = eventID
+        takeSeenElsewhere()
     }
     
     /// The newest entry is in view.
@@ -49,6 +59,7 @@ nonisolated struct WitlyNewBelow {
     mutating func sawNewest(eventID: String?) {
         hasBeenAtNewest = true
         wasUnread = false
+        seenElsewhere = nil
         seenEventID = eventID ?? seenEventID
         // What follows without a row can't be seen, and must not leave the dot there for ever.
         for item in newItems.reversed() {
@@ -65,6 +76,12 @@ nonisolated struct WitlyNewBelow {
     }
     
     // MARK: - Private
+    
+    /// An entry older than what was seen says nothing. What came after it in the live timeline is still new.
+    private mutating func takeSeenElsewhere() {
+        guard let eventID = seenElsewhere, eventID == seenEventID || newItems.contains(where: { Self.eventID(of: $0) == eventID }) else { return }
+        sawNewest(eventID: eventID)
+    }
     
     private mutating func update() {
         // An unread chat without a message from somebody else, such as an empty one, has nothing to show below.

@@ -104,8 +104,8 @@ enum TimelineViewAction {
     
     case displayPredecessorRoom
     case joinActiveCall(isVoiceCall: Bool)
-    /// WITLY SEAM (new below): the live timeline is at its newest entry, in view. Nil if none has an event ID.
-    case witlySawNewest(eventID: String?)
+    /// WITLY SEAM (new below): the list is at its newest entry, in view. Nil if none has an event ID.
+    case witlySawNewest(eventID: String?, isLive: Bool = true)
     case witlyCopied // WITLY SEAM (copied): a block of code, which its view copies itself.
 }
 
