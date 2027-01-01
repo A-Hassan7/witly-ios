@@ -70,6 +70,35 @@ struct WitlyLateTapsTests {
         #expect(!taps.stopsTap(at: other, begunAt: moment(700)))
     }
     
+    /// While the app is busy, the end can pass before it hears of the tap.
+    @Test("A tap made in time is stopped also if the app hears of it only after the end, and a later one counts")
+    func heardLate() {
+        taps.stop(for: WitlyRestTime.question, now: now)
+        taps.forgetOld(now: moment(900))
+        #expect(taps.stopsTap(at: point, begunAt: moment(650)))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(700)))
+        // It starts the time again, from when it was made.
+        taps.tapWasStopped(at: point, begunAt: moment(650))
+        #expect(taps.stopsTap(at: point, begunAt: moment(1349)))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(1350)))
+        
+        // However long the app was busy. Then it is forgotten.
+        taps.forgetOld(now: moment(9000))
+        taps.forgetOld(now: moment(9999))
+        #expect(taps.stopsTap(at: point, begunAt: moment(1349)))
+        taps.forgetOld(now: moment(10000))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(1349)))
+    }
+    
+    @Test("The gesture takes only a finger that went down in time. Any other one it doesn't even see, also while it is still on the window")
+    func onlyInTime() {
+        let recognizer = WitlyLateTaps.Recognizer(taps: taps)
+        let start = ProcessInfo.processInfo.systemUptime
+        taps.stop(for: WitlyRestTime.question, now: ContinuousClock.now - .seconds(0.8))
+        #expect(recognizer.gestureRecognizer(recognizer, shouldReceive: Finger(at: point, time: start - 0.5)))
+        #expect(!recognizer.gestureRecognizer(recognizer, shouldReceive: Finger(at: point, time: start)))
+    }
+    
     @Test("A scroll goes on, and nothing else")
     func whatGoesOn() {
         let recognizer = WitlyLateTaps.Recognizer(taps: taps)
@@ -100,6 +129,25 @@ struct WitlyLateTapsTests {
         }
         let last = count()
         #expect(last == 0)
+    }
+    
+    private final class Finger: UITouch {
+        private let point: CGPoint
+        private let time: TimeInterval
+        
+        init(at point: CGPoint, time: TimeInterval) {
+            self.point = point
+            self.time = time
+            super.init()
+        }
+        
+        override var timestamp: TimeInterval {
+            time
+        }
+        
+        override func location(in view: UIView?) -> CGPoint {
+            point
+        }
     }
     
     private func moment(_ time: Int) -> ContinuousClock.Instant {
@@ -148,11 +196,17 @@ struct WitlySystemQuestionsTests {
         #expect(shown.accessibilityElementsHidden)
         #expect(question.view.accessibilityIdentifier == WitlySystemQuestions.Cover.identifier)
         
-        try await waitUntil { cover == nil }
+        try await waitUntil { !shown.point(inside: point, with: Touch()) }
         // It is seen here a little late.
         #expect(start.duration(to: .now) >= WitlyRestTime.question - .milliseconds(100))
-        #expect(!shown.point(inside: point, with: Touch()))
-        #expect(question.view.accessibilityIdentifier == nil)
+        try await waitUntil { question.view.accessibilityIdentifier == nil }
+        #expect(cover === shown, "It stays for a tap that the app hears of late")
+        let end = ContinuousClock.now
+        #expect(shown.point(inside: point, with: Touch(secondsAgo: start.duration(to: end) / .seconds(1))), "One that was made in time")
+        #expect(!shown.point(inside: point, with: Touch()), "One that is made now")
+        
+        try await waitUntil { cover == nil }
+        #expect(!shown.point(inside: point, with: Touch(secondsAgo: 2)))
         #expect(question.presentingViewController != nil, "The question is still there")
     }
     
@@ -162,8 +216,9 @@ struct WitlySystemQuestionsTests {
         show(UIHostingController(rootView: Page(isSheet: isSheet, hasTwoAnswers: true)))
         try await waitUntil { cover != nil }
         let start = ContinuousClock.now
-        try await waitUntil { cover == nil }
+        try await waitUntil { cover?.point(inside: point, with: Touch()) != true }
         #expect(start.duration(to: .now) >= WitlyRestTime.question - .milliseconds(100))
+        try await waitUntil { cover == nil }
     }
     
     @Test("A message with one button doesn't wait")
@@ -244,14 +299,21 @@ struct WitlySystemQuestionsTests {
         case secondQuestion, turning, background, answer
     }
     
-    /// A finger that goes down now, as a window asks with it where it is.
+    /// A finger that goes down now, or of which the app hears late, as a window asks with it where it is.
     private final class Touch: UIEvent {
+        private let time: TimeInterval
+        
+        init(secondsAgo: Double = 0) {
+            time = ProcessInfo.processInfo.systemUptime - secondsAgo
+            super.init()
+        }
+        
         override var type: UIEvent.EventType {
             .touches
         }
         
         override var timestamp: TimeInterval {
-            ProcessInfo.processInfo.systemUptime
+            time
         }
     }
     

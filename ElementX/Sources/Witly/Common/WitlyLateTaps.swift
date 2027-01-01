@@ -18,6 +18,9 @@ enum WitlyRestTime {
     nonisolated static let send: Duration = .seconds(1)
     /// As long as a place can rest in all, whatever is tapped meanwhile. Send has the same.
     nonisolated static let most: Duration = .seconds(3)
+    /// Not a rest: how long a stop is kept once it is over. The app can hear only then of a tap that was made in time, if it was busy. Nothing is
+    /// stopped for longer, as what counts is when the finger went down.
+    nonisolated static let delivery: Duration = .seconds(1)
 }
 
 /// Stops late taps at a place: those that were meant for what stood there a moment ago, or that come before anybody can have read what is there
@@ -40,6 +43,8 @@ final class WitlyLateTaps {
         /// It is over then at the latest.
         let limit: ContinuousClock.Instant
         var end: ContinuousClock.Instant
+        /// When the app first saw that it is over. While the app is busy it sees nothing, and hears of no tap either.
+        var isOverSince: ContinuousClock.Instant?
     }
     
     private let windows: () -> [UIWindow]
@@ -74,7 +79,21 @@ final class WitlyLateTaps {
         }
     }
     
+    /// Forgets the stops that are over, each a second after this was first asked about it.
+    func forgetOld(now: ContinuousClock.Instant = .now) {
+        for index in stops.indices {
+            stops[index].isOverSince = now < stops[index].end ? nil : stops[index].isOverSince ?? now
+        }
+        stops.removeAll { $0.isOverSince.map { now - $0 >= WitlyRestTime.delivery } == true }
+    }
+    
+    /// Whether a finger that goes down now can be stopped.
     var isStopping: Bool {
+        stops.contains { $0.end > ContinuousClock.now }
+    }
+    
+    /// Whether the app can still hear of a finger that has to be stopped.
+    var isWaiting: Bool {
         !stops.isEmpty
     }
     
@@ -104,7 +123,7 @@ final class WitlyLateTaps {
             while let self, !Task.isCancelled {
                 // What a finger began goes on until it lifts, and can start the time again.
                 if !recognizers.contains(where: \.hasFinger) {
-                    stops.removeAll { $0.end <= .now }
+                    forgetOld()
                 }
                 guard !stops.isEmpty else {
                     for recognizer in recognizers {
@@ -139,6 +158,11 @@ final class WitlyLateTaps {
             delegate = self
             // A button of UIKit's hears that it isn't pressed.
             cancelsTouchesInView = true
+        }
+        
+        /// It doesn't even see any other finger, so it can't hold one up while it is on the window for longer than it stops taps.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            taps?.stopsTap(at: touch.location(in: nil), begunAt: WitlyFinger.start(of: touch)) == true
         }
         
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -295,7 +319,8 @@ enum WitlySystemQuestions {
     /// clock alone. It goes sooner if something else comes over the question, if the window gets another size, as when the phone is turned, and if
     /// the app goes to the background.
     final class Cover: UIView {
-        /// The question has it while it takes no answer, for the UI tests. VoiceOver doesn't read it.
+        /// The question has it while it takes no answer, for the UI tests. The view itself stays a little longer, for a tap that the app hears of
+        /// late. VoiceOver doesn't read it.
         static let identifier = "witly-question-rests"
         
         private(set) weak var question: UIAlertController?
@@ -331,11 +356,12 @@ enum WitlySystemQuestions {
             frame = window.bounds
             window.addSubview(self)
             formerIdentifier = question?.view.accessibilityIdentifier
-            question?.view.accessibilityIdentifier = Self.identifier
+            tellTests()
             leaving = Task { [weak self] in
                 repeat {
                     try? await Task.sleep(for: .milliseconds(100))
                     guard !Task.isCancelled else { return }
+                    self?.tellTests()
                 } while self?.isNeeded == true
                 self?.leave()
             }
@@ -405,9 +431,13 @@ enum WitlySystemQuestions {
             }
         }
         
-        /// A finger that is still down can start the time again.
+        private func tellTests() {
+            question?.viewIfLoaded?.accessibilityIdentifier = taps.isStopping ? Self.identifier : formerIdentifier
+        }
+        
+        /// A finger that is still down can start the time again, and the app can still hear of one that went down in time.
         private var isNeeded: Bool {
-            isOverQuestion && ContinuousClock.now < limit && (taps.isStopping || !presses.isEmpty)
+            isOverQuestion && ContinuousClock.now < limit && (taps.isWaiting || !presses.isEmpty)
         }
         
         /// Not once it was answered, such as with a key, or something else has come over it.
