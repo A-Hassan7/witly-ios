@@ -53,6 +53,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     private let witlyNewsUpdates: AnyPublisher<WitlyInboxNews, Never> // WITLY SEAM (inbox-screen)
     private let witlyCanReport: Bool // WITLY SEAM (inbox-screen)
     let witlyRequests: WitlyRequests // WITLY SEAM (requests)
+    private let witlyInvitationAnswer: WitlyInvitationAnswer.Maker? // WITLY SEAM (requests)
     private let witlyIsOffline: AnyPublisher<Bool, Never> // WITLY SEAM (no-signal)
     private let witlyChatActions: WitlyChatActions // WITLY SEAM (inbox-screen)
     private let witlyPhoneWait: WitlyPhoneWait // WITLY SEAM (inbox-screen)
@@ -70,6 +71,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
         witlyPlatformIndex = parameters.userSession.clientProxy.platformIndex.snapshotPublisher // WITLY SEAM (inbox-screen)
         witlyCanReport = parameters.userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled // WITLY SEAM (inbox-screen)
         witlyRequests = WitlyRedesign.showsInbox ? WitlyRequests(clientProxy: parameters.userSession.clientProxy, openChat: parameters.selectedRoomPublisher) : .inert() // WITLY SEAM (requests)
+        witlyInvitationAnswer = WitlyInvitationAnswer.maker(userSession: parameters.userSession, userIndicatorController: parameters.userIndicatorController) // WITLY SEAM (requests)
         witlyAppsWithChats = parameters.userSession.clientProxy.witlyAppsWithChats // WITLY SEAM (inbox-screen)
         witlyListUpdates = parameters.userSession.clientProxy.roomSummaryProvider.witlyListUpdates // WITLY SEAM (inbox-screen)
         witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
@@ -159,7 +161,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     /// WITLY SEAM (requests)
     private func showWitlyRequests() {
         guard !witlyRequests.isPageOpen else { return }
-        actionsSubject.send(.presentWitlyRequests(WitlyRequestsCoordinator(requests: witlyRequests, context: viewModel.context) { [weak self] userID, roomID in
+        actionsSubject.send(.presentWitlyRequests(WitlyRequestsCoordinator(requests: witlyRequests, context: viewModel.context, makeAnswer: witlyInvitationAnswer) { [weak self] userID, roomID in
             self?.actionsSubject.send(.presentDeclineAndBlock(userID: userID, roomID: roomID))
         }))
     }

@@ -330,7 +330,7 @@ struct WitlyBlockingTests {
         #expect(!clientProxy.unignoreUserCalled, "Only a tap takes it back.")
         
         bridge.behaviour = .refuses
-        notice.witlyUndo?.onUndo()
+        notice.witlyUndo?.onUndo?()
         #expect(indicators.retractIndicatorWithIdReceivedId == notice.id)
         try await Self.wait { indicators.submitIndicatorDelayCallsCount == 2 }
         #expect(indicators.submitIndicatorDelayReceivedArguments?.indicator.title == "Unblocked only in Witly")
@@ -639,7 +639,7 @@ struct WitlyBlockingTests {
         #expect(context.alertInfo == nil)
         #expect(context.viewState.dmRecipientInfo?.member.isIgnored == true)
         
-        Self.notice(in: indicators)?.onUndo()
+        Self.notice(in: indicators)?.onUndo?()
         try await Self.wait { context.viewState.dmRecipientInfo?.member.isIgnored == false }
         #expect(bridge.sent.map(\.isBlocked) == [true, false])
         #expect(clientProxy.unignoreUserReceivedInvocations == [member.userID])
@@ -658,7 +658,7 @@ struct WitlyBlockingTests {
         
         bridge.behaviour = .waits
         let looks = bridge.looks
-        Self.notice(in: indicators)?.onUndo()
+        Self.notice(in: indicators)?.onUndo?()
         try await Self.wait { bridge.looks > looks }
         opened.stop()
         bridge.behaviour = behaviour
@@ -680,7 +680,7 @@ struct WitlyBlockingTests {
         try await Self.wait { Self.notice(in: indicators) != nil }
         
         bridge.behaviour = .waits
-        Self.notice(in: indicators)?.onUndo()
+        Self.notice(in: indicators)?.onUndo?()
         opened.stop()
         bridge.behaviour = .confirms
         
@@ -706,7 +706,7 @@ struct WitlyBlockingTests {
         #expect(Self.notice(in: indicators)?.bottomPadding == 84)
         
         bridge.behaviour = .refuses
-        Self.notice(in: indicators)?.onUndo()
+        Self.notice(in: indicators)?.onUndo?()
         try await Self.wait { Self.toasts(in: indicators).contains("Unblocked only in Witly") }
     }
     
@@ -755,7 +755,7 @@ struct WitlyBlockingTests {
         #expect(Self.notice(in: indicators)?.text == "Blocked only in Witly")
         
         let unignored = deferFulfillment(viewModel.context.$viewState) { $0.memberDetails?.isIgnored == false }
-        Self.notice(in: indicators)?.onUndo()
+        Self.notice(in: indicators)?.onUndo?()
         try await unignored.fulfill()
         #expect(clientProxy.unignoreUserReceivedInvocations == [member.userID])
         #expect(bridge.sent.isEmpty)

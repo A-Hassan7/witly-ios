@@ -80,6 +80,15 @@
 "screen_witly_requests_chat_title" = "Chat with %1$@?";
 "screen_witly_requests_join_message" = "Invitation from %1$@.";
 "screen_witly_requests_decline_and_block" = "Decline and block in Witly";
+"screen_witly_requests_declined_and_blocked" = "Declined and blocked in Witly";
+"screen_witly_requests_undo_block" = "Undo block";
+"screen_witly_requests_unblocked" = "Unblocked. The invitation stays declined.";
+"screen_witly_requests_not_blocked" = "Declined, but not blocked.";
+"screen_witly_requests_report" = "Report invitation";
+"screen_witly_requests_report_and_decline" = "Report and decline";
+"screen_witly_requests_reported" = "Reported and declined";
+"screen_witly_requests_reported_and_blocked" = "Reported, declined and blocked in Witly";
+"screen_witly_requests_reported_not_declined" = "Reported, but the invitation couldn’t be declined.";
 "screen_witly_requests_empty_title" = "No requests";
 "screen_witly_requests_empty_message" = "New requests appear here.";
 "screen_witly_requests_unknown_title" = "Couldn’t check for requests";

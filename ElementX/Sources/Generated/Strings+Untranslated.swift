@@ -1465,6 +1465,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Decline and block in Witly
     internal static var screenWitlyRequestsDeclineAndBlock: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_decline_and_block") }
+    /// Declined and blocked in Witly
+    internal static var screenWitlyRequestsDeclinedAndBlocked: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_declined_and_blocked") }
     /// New requests appear here.
     internal static var screenWitlyRequestsEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_empty_message") }
     /// No requests
@@ -1493,10 +1495,26 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyRequestsJoinTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_join_title", String(describing: p1))
     }
+    /// Declined, but not blocked.
+    internal static var screenWitlyRequestsNotBlocked: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_not_blocked") }
+    /// Report invitation
+    internal static var screenWitlyRequestsReport: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_report") }
+    /// Report and decline
+    internal static var screenWitlyRequestsReportAndDecline: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_report_and_decline") }
+    /// Reported and declined
+    internal static var screenWitlyRequestsReported: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_reported") }
+    /// Reported, declined and blocked in Witly
+    internal static var screenWitlyRequestsReportedAndBlocked: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_reported_and_blocked") }
+    /// Reported, but the invitation couldn’t be declined.
+    internal static var screenWitlyRequestsReportedNotDeclined: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_reported_not_declined") }
     /// Review
     internal static var screenWitlyRequestsReview: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_review") }
     /// Requests
     internal static var screenWitlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_title") }
+    /// Unblocked. The invitation stays declined.
+    internal static var screenWitlyRequestsUnblocked: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_unblocked") }
+    /// Undo block
+    internal static var screenWitlyRequestsUndoBlock: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_undo_block") }
     /// Couldn’t check for requests
     internal static var screenWitlyRequestsUnknownTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_unknown_title") }
     /// Plural format key: "%#@COUNT@"

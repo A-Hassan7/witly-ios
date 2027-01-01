@@ -171,6 +171,20 @@ extension UserIndicatorControllerProtocol {
         submitIndicator(.init(id: witlyBlockNoticeID, title: notice.text, witlyStay: WitlyTokens.Stay.messageWithUndo, witlyUndo: notice))
     }
     
+    /// Shows a notice above every page. A tap on its button takes it away, and what follows from that is a notice of its own.
+    func showWitlyNotice(_ notice: WitlyUndoIndicator) {
+        let id = "witly-notice-\(notice.id)"
+        var shown = notice
+        if let onUndo = notice.onUndo {
+            shown.onUndo = {
+                retractIndicatorWithId(id)
+                onUndo()
+            }
+        }
+        submitIndicator(.init(id: id, title: notice.text, witlyStay: notice.onUndo == nil ? WitlyTokens.Stay.shortMessage : WitlyTokens.Stay.messageWithUndo,
+                              witlyUndo: shown))
+    }
+    
     func retractWitlyBlockNotice() {
         retractIndicatorWithId(witlyBlockNoticeID)
     }

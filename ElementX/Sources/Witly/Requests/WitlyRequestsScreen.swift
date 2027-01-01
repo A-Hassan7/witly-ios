@@ -11,16 +11,24 @@ enum WitlyRequestsA11yIdentifiers {
     static let accept = "witly-requests-accept"
     static let decline = "witly-requests-decline"
     static let declineAndBlock = "witly-requests-decline_and_block"
+    static let report = "witly-requests-report"
+    static let reason = "witly-requests-reason"
+    static let blockPerson = "witly-requests-block_person"
+    static let reportAndDecline = "witly-requests-report_and_decline"
+    static let failure = "witly-requests-failure"
 }
 
 final class WitlyRequestsCoordinator: CoordinatorProtocol {
     private let requests: WitlyRequests
     private let context: HomeScreenViewModel.Context
+    private let makeAnswer: WitlyInvitationAnswer.Maker?
     private let onDeclineAndBlock: (_ userID: String, _ roomID: String) -> Void
     
-    init(requests: WitlyRequests, context: HomeScreenViewModel.Context, onDeclineAndBlock: @escaping (_ userID: String, _ roomID: String) -> Void) {
+    init(requests: WitlyRequests, context: HomeScreenViewModel.Context, makeAnswer: WitlyInvitationAnswer.Maker?,
+         onDeclineAndBlock: @escaping (_ userID: String, _ roomID: String) -> Void) {
         self.requests = requests
         self.context = context
+        self.makeAnswer = makeAnswer
         self.onDeclineAndBlock = onDeclineAndBlock
     }
     
@@ -33,7 +41,7 @@ final class WitlyRequestsCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyRequestsScreen(requests: requests, context: context, onDeclineAndBlock: onDeclineAndBlock))
+        AnyView(WitlyRequestsScreen(requests: requests, context: context, makeAnswer: makeAnswer, onDeclineAndBlock: onDeclineAndBlock))
     }
 }
 
@@ -43,10 +51,13 @@ struct WitlyRequestsScreen: View {
     enum Question: Identifiable {
         case answer(HomeScreenRoom)
         case join(HomeScreenRoom)
+        /// The page that reports an invitation, before anything is sent.
+        case report(userID: String, roomID: String)
         
         var id: String {
             switch self {
             case .answer(let room), .join(let room): room.id
+            case .report(_, let roomID): "report-\(roomID)"
             }
         }
     }
@@ -56,6 +67,8 @@ struct WitlyRequestsScreen: View {
     @ObservedObject var requests: WitlyRequests
     @ObservedObject var context: HomeScreenViewModel.Context
     @State var question: Question?
+    /// Nil while `WITLY_BLOCK` is off. Then `onDeclineAndBlock` opens Element's page.
+    var makeAnswer: WitlyInvitationAnswer.Maker?
     var onDeclineAndBlock: (_ userID: String, _ roomID: String) -> Void = { _, _ in }
     
     /// Runs once the question is gone, as it can bring up the next one.
@@ -95,6 +108,10 @@ struct WitlyRequestsScreen: View {
             switch question {
             case .answer(let room): answerSheet(room)
             case .join(let room): joinSheet(room)
+            case .report(let userID, let roomID):
+                if let makeAnswer {
+                    WitlyReportInvitationPage(answer: makeAnswer(userID, roomID))
+                }
             }
         }
         .alert(item: $context.alertInfo)
@@ -186,8 +203,16 @@ struct WitlyRequestsScreen: View {
                 choose { context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: room.id)) }
             }
             .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.decline)
-            // As in Element's own question: only where the homeserver takes reports, as they are on that page too.
-            if context.viewState.reportRoomEnabled, let inviter = room.inviter {
+            if let makeAnswer, let inviter = room.inviter {
+                WitlyDeclineAndBlockButton(answer: makeAnswer(inviter.id, room.id))
+                if context.viewState.reportRoomEnabled {
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyRequestsReport) {
+                        choose { question = .report(userID: inviter.id, roomID: room.id) }
+                    }
+                    .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.report)
+                }
+            } else if context.viewState.reportRoomEnabled, let inviter = room.inviter {
+                // As in Element's own question: only where the homeserver takes reports, as they are on that page too.
                 WitlyTextButton(title: UntranslatedL10n.screenWitlyRequestsDeclineAndBlock) {
                     choose { onDeclineAndBlock(inviter.id, room.id) }
                 }

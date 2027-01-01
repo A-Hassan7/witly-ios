@@ -13,6 +13,9 @@ class WitlyMadeUpRequestsScreen: WitlyMadeUpScreen {
         "requests"
     }
     
+    /// Of the running app, so that what is shown above the page is there too.
+    private var userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock()
+    
     var waiting: [RoomSummary] {
         WitlyMadeUp.waiting
     }
@@ -26,7 +29,12 @@ class WitlyMadeUpRequestsScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpRequestsView(waiting: waiting, question: question, isAnswered: isAnswered))
+        AnyView(WitlyMadeUpRequestsView(waiting: waiting, question: question, isAnswered: isAnswered, userIndicatorController: userIndicatorController))
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        userIndicatorController = context.userIndicatorController
+        return super.start(in: context)
     }
 }
 
@@ -110,25 +118,69 @@ final class WitlyMadeUpRequestsChatScreen: WitlyMadeUpRequestsInvitationsScreen 
     }
 }
 
+/// The page "Report invitation". Only with `WITLY_BLOCK=1`.
+final class WitlyMadeUpRequestsReportScreen: WitlyMadeUpRequestsScreen {
+    override static var name: String {
+        "requests_report"
+    }
+    
+    override var question: WitlyRequestsScreen.Question? {
+        .report(userID: WitlyMadeUp.nina.id, roomID: waiting[2].id)
+    }
+}
+
+/// One step that goes wrong, once.
+private final class WitlyMadeUpFailure {
+    private(set) var step: String?
+    
+    init(step: String?) {
+        self.step = step
+    }
+    
+    func happens(at step: String) -> Bool {
+        guard self.step == step else { return false }
+        self.step = nil
+        return true
+    }
+}
+
 private struct WitlyMadeUpRequestsView: View {
     @State private var viewModel: HomeScreenViewModel
     private let requests: WitlyRequests
     private let question: WitlyRequestsScreen.Question?
+    private let makeAnswer: WitlyInvitationAnswer.Maker?
     
-    init(waiting: [RoomSummary], question: WitlyRequestsScreen.Question? = nil, isAnswered: Bool = true) {
+    /// With `WITLY_INVITATION=report`, `decline` or `block` that step fails the first time, and with `undo` every try to unblock does.
+    init(waiting: [RoomSummary], question: WitlyRequestsScreen.Question? = nil, isAnswered: Bool = true,
+         userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock()) {
         let summaries = waiting + WitlyMadeUp.chats.map(\.summary)
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
+        let failure = WitlyMadeUpFailure(step: ProcessInfo.witlySetting("WITLY_INVITATION"))
+        clientProxy.roomForIdentifierClosure = { id in
+            guard waiting.contains(where: { $0.id == id }), !failure.happens(at: "decline") else { return nil }
+            return .invited(InvitedRoomProxyMock(.init(id: id)))
+        }
+        clientProxy.reportRoomForIdentifierReasonClosure = { _, _ in
+            failure.happens(at: "report") ? .failure(.sdkError(ClientProxyMockError.generic)) : .success(())
+        }
+        clientProxy.ignoreUserClosure = { _ in
+            failure.happens(at: "block") ? .failure(.sdkError(ClientProxyMockError.generic)) : .success(())
+        }
+        if failure.step == "undo" {
+            clientProxy.unignoreUserClosure = { _ in .failure(.sdkError(ClientProxyMockError.generic)) }
+        }
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         _viewModel = .init(initialValue: HomeScreenViewModel(userSession: userSession,
                                                              availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                              selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                                              analyticsService: AnalyticsServiceMock(.init()),
                                                              bugReportService: BugReportServiceMock(.init()),
-                                                             userIndicatorController: UserIndicatorControllerMock()))
+                                                             userIndicatorController: userIndicatorController))
         requests = WitlyMadeUp.requests(in: summaries, isAnswered: isAnswered)
         self.question = question
+        makeAnswer = WitlyInvitationAnswer.maker(userSession: userSession, userIndicatorController: userIndicatorController)
     }
     
     var body: some View {
@@ -136,7 +188,7 @@ private struct WitlyMadeUpRequestsView: View {
             // Below another page, so that the arrow back is there.
             WitlyTokens.paper
                 .navigationDestination(isPresented: .constant(true)) {
-                    WitlyRequestsScreen(requests: requests, context: viewModel.context, question: question)
+                    WitlyRequestsScreen(requests: requests, context: viewModel.context, question: question, makeAnswer: makeAnswer)
                 }
         }
     }

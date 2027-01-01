@@ -134,6 +134,81 @@ final class WitlyBlockUITests: XCTestCase {
         attach(app, "unchecked-nobody")
     }
     
+    // MARK: - Invitations
+    
+    func testDeclineAndBlockAnInvitation() {
+        let app = launch("requests_join")
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        attach(app, "invitation")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(undo(in: app).label, "Undo block")
+        attach(app, "invitation-blocked")
+        undo(in: app).tap()
+        XCTAssertTrue(app.staticTexts["Unblocked. The invitation stays declined."].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(button.exists)
+    }
+    
+    func testAnInvitationThatCannotBeDeclinedOrBlockedAtFirst() {
+        var app = launch("requests_chat", ["WITLY_INVITATION": "decline"])
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        button.tap()
+        XCTAssertTrue(app.staticTexts["witly-requests-failure"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(undo(in: app).exists)
+        attach(app, "invitation-not-declined")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+        
+        app = launch("requests_chat", ["WITLY_INVITATION": "block"])
+        let secondButton = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(secondButton.waitForExistence(timeout: 20))
+        secondButton.tap()
+        XCTAssertTrue(app.staticTexts["Declined, but not blocked."].firstMatch.waitForExistence(timeout: 10))
+        undo(in: app).tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    func testReportAnInvitation() {
+        let app = launch("requests_join", ["WITLY_INVITATION": "report"])
+        let report = app.buttons["witly-requests-report"].firstMatch
+        XCTAssertTrue(report.waitForExistence(timeout: 20))
+        report.tap()
+        
+        let send = app.buttons["witly-requests-report_and_decline"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Report invitation"].exists)
+        XCTAssertFalse(send.isEnabled, "Without a reason")
+        attach(app, "invitation-report")
+        let reason = app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch
+        reason.tap()
+        app.typeText("Spam")
+        
+        XCTAssertTrue(scroll(to: send, in: app).isHittable)
+        send.tap()
+        XCTAssertTrue(app.staticTexts["witly-requests-failure"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(send.isEnabled, "What was typed stays")
+        send.tap()
+        XCTAssertTrue(app.staticTexts["Reported and declined"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(undo(in: app).exists)
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+    }
+    
+    /// No row is dropped: the sheet scrolls.
+    func testEveryAnswerToAnInvitationCanBeReachedWithTheLargestText() {
+        for screen in ["requests_join", "requests_chat"] {
+            let app = launch(screen, textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+            XCTAssertTrue(app.buttons["witly-requests-accept"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "\(screen)-largest")
+            for id in ["accept", "decline", "decline_and_block", "report"] {
+                let button = scroll(to: app.buttons["witly-requests-\(id)"].firstMatch, in: app)
+                XCTAssertTrue(button.isHittable, "\(screen): \(id)")
+            }
+            XCTAssertTrue(scroll(to: app.buttons["Cancel"].firstMatch, in: app).isHittable, screen)
+        }
+    }
+    
     // MARK: - Helpers
     
     private func blockRow(in app: XCUIApplication) -> XCUIElement {
@@ -172,11 +247,11 @@ final class WitlyBlockUITests: XCTestCase {
         return element
     }
     
-    private func launch(_ screen: String, _ settings: [String: String] = [:]) -> XCUIApplication {
+    private func launch(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_REDESIGN": "1", "WITLY_BLOCK": "1"].merging(settings) { $1 }
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
     }
