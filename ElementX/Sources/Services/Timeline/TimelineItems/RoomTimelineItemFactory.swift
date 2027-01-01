@@ -19,6 +19,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     
     /// WITLY SEAM (bridge notices): the app that the room is from, set by the timeline.
     var witlyPlatform = WitlyPlatformIdentity.unknown
+    /// WITLY SEAM (bridge notices): the room itself, set with it.
+    var witlyRoomID: String?
     
     init(userID: String,
          attributedStringBuilder: AttributedStringBuilderProtocol,
@@ -108,9 +110,11 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             case .msgLike(let messageLikeContent):
                 switch messageLikeContent.kind {
                 case .message(let messageContent):
-                    let replyContent = buildMessageTimelineItemContent(messageType: messageContent.msgType,
-                                                                       senderID: sender.id,
-                                                                       senderDisplayName: sender.displayName)
+                    // WITLY SEAM (bridge notices): what was missing, where only the quoted message itself says it.
+                    let replyContent = witlyQuote(messageContent.msgType, eventID: details.eventId(), from: sender)
+                        ?? buildMessageTimelineItemContent(messageType: messageContent.msgType,
+                                                           senderID: sender.id,
+                                                           senderDisplayName: sender.displayName)
                     return .init(details: .loaded(sender: sender,
                                                   eventID: details.eventId(),
                                                   eventContent: .message(replyContent)),
@@ -239,8 +243,15 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                        witlyNotice: notice)
     }
     
+    private func witlyQuote(_ message: MessageType, eventID: String, from sender: TimelineItemSender) -> EventBasedMessageTimelineItemContentType? {
+        guard let medium = WitlyMissingMedia.medium(ofEvent: eventID),
+              let notice = WitlyNotice(message, from: sender.id, ownUserID: userID, roomPlatform: witlyPlatform, medium: medium),
+              let text = notice.shortText(by: sender.displayName ?? sender.id) else { return nil }
+        return .text(.init(body: text))
+    }
+    
     private func witlyNotice(_ message: MessageType?, from senderID: String, item: EventTimelineItem? = nil) -> WitlyNotice? {
-        message.flatMap { WitlyNotice($0, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, item: item) }
+        message.flatMap { WitlyNotice($0, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, item: item, roomID: witlyRoomID) }
     }
     
     private func buildTextTimelineItem(for eventItemProxy: EventTimelineItemProxy,

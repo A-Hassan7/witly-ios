@@ -107,6 +107,16 @@ struct RoomEventStringBuilderTests {
         #expect(text(WitlyMadeUp.sentence("⚠️ Your reaction was not bridged: not logged in", id: "$10", from: bot)) == "Reaction not sent")
     }
     
+    @Test("The preview of media that the phone didn't have any more says what it was, if that is known")
+    func missingMedia() {
+        let words = "Failed to bridge media after re-requesting it from your phone: media no longer available on phone"
+        guard case .event(let event) = WitlyMadeUp.sentence(words, id: "$1", from: WitlyMadeUp.priyaOnWhatsApp) else { return }
+        var direct = madeUpPreviewBuilder
+        #expect(direct.buildAttributedString(for: event)?.string == "File")
+        direct.witlyMedium = .photo
+        #expect(direct.buildAttributedString(for: event)?.string == "Photo")
+    }
+    
     @Test
     func witlyDirectRoomPreviewHasNoSenderPrefixButGroupKeepsIt() {
         let bobMessage = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob")
