@@ -222,11 +222,11 @@ struct WitlyMessageMenu: View {
     
     // MARK: - Actions
     
-    /// Beside each other. With the largest text below each other, each as wide as the menu.
+    /// Beside each other, in two lines where a word wouldn't fit. With the largest text below each other, each as wide as the menu.
     private func quickButtons(_ quick: [TimelineItemMenuAction]) -> some View {
         let layout = isLargeText
             ? AnyLayout(VStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
-            : AnyLayout(HStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
+            : AnyLayout(WitlyQuickButtonsLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
         return layout {
             ForEach(quick) { action in
                 quickButton(action)
@@ -252,10 +252,16 @@ struct WitlyMessageMenu: View {
                 // The same for all: the words start in one line, and the buttons are equally high.
                 .frame(width: max(iconSize, mascotSize), height: max(iconSize, mascotSize))
                 .accessibilityHidden(true)
-                Text(entry.title)
-                    .font(WitlyTokens.Fonts.note.weight(.semibold))
-                    .foregroundStyle(action == .suggestReply ? accent.text : WitlyTokens.ink)
-                    .multilineTextAlignment(isLargeText ? .leading : .center)
+                Group {
+                    if isLargeText {
+                        Text(entry.title)
+                            .multilineTextAlignment(.leading)
+                    } else {
+                        WitlyWidestWord(text: entry.title, alignment: .center)
+                    }
+                }
+                .font(WitlyTokens.Fonts.note.weight(.semibold))
+                .foregroundStyle(action == .suggestReply ? accent.text : WitlyTokens.ink)
             }
             .padding(.vertical, 9)
             .padding(.horizontal, isLargeText ? WitlyTokens.Space.insideTile : 3)
@@ -289,6 +295,31 @@ struct WitlyMessageMenu: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             context.send(viewAction: action)
         }
+    }
+}
+
+/// Buttons of the same width beside each other. If one of them needs more than its share, they stand in two lines: five as three and two,
+/// as in the drawing.
+struct WitlyQuickButtonsLayout: Layout {
+    let spacing: CGFloat
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        grid(of: subviews, in: proposal.width).sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        grid(of: subviews, in: bounds.width).placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+    }
+    
+    /// - Parameter widest: what the widest button needs.
+    func columns(for count: Int, widest: CGFloat, in width: CGFloat) -> Int {
+        let choices = [count, (count + 1) / 2].filter { $0 > 0 }
+        return choices.first { CGFloat($0) * (widest + spacing) - spacing <= width } ?? 1
+    }
+    
+    private func grid(of subviews: Subviews, in width: CGFloat?) -> WitlyPlusGrid {
+        let widest: CGFloat = subviews.map { $0.sizeThatFits(.unspecified).width.rounded(.up) }.max() ?? 0
+        return .init(columns: columns(for: subviews.count, widest: widest, in: width ?? .infinity), spacing: spacing)
     }
 }
 
