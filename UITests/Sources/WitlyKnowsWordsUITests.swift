@@ -46,21 +46,53 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     }
     
     func testYourRulesOpensTheirOwnPage() {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsYou"]
-        app.launch()
-        
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your rules'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        for _ in 0..<5 where !row.isHittable {
-            drag(app, from: 0.7, to: 0.3)
-        }
-        row.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["witly-board-rules_text"].waitForExistence(timeout: 5))
+        let (app, _) = openRules()
         attach(app, "Rules-From-Your-Page")
+        // Nothing was typed, so it doesn't ask.
         app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(rulesRow(in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(question(in: app).exists)
+    }
+    
+    /// As Back does. Only "Discard" throws it away.
+    func testCancelOnYourRulesAsksOnceSomethingIsTyped() {
+        let (app, text) = openRules()
+        let cancel = typeHello(in: text, of: app)
+        cancel.tap()
+        let question = question(in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "What was typed is gone without a question")
+        XCTAssertTrue(question.staticTexts["Save changes?"].exists)
+        XCTAssertTrue(question.buttons["Save"].exists)
+        attach(app, "Rules-Cancel-Asks")
+        answer("Cancel", to: question)
+        XCTAssertTrue(hasHello(text), "What was typed is still there")
+        
+        cancel.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        answer("Discard", to: question)
+        XCTAssertTrue(text.waitForNonExistence(timeout: 5), "The page closes")
+        XCTAssertTrue(rulesRow(in: app).waitForExistence(timeout: 5))
+    }
+    
+    /// "Cancel" of the page lies about where "Save" of the question comes up, and threw away what was typed.
+    func testASecondQuickTapAfterBackLosesNothing() throws {
+        for gap in [0.15, 0.25] {
+            let (app, text) = openRules()
+            let cancel = typeHello(in: text, of: app).frame
+            let bar = app.navigationBars.firstMatch.frame
+            let back = app.navigationBars.buttons["Back"].firstMatch.frame
+            // XCTest plays taps this close together only beside a finger that is down all the time, so one rests on the title.
+            try WitlyFingers.play([.init(down: 0, at: .init(x: bar.midX, y: bar.midY), up: 0.8),
+                                   .tap(.init(x: back.midX, y: back.midY), at: 0.1),
+                                   .tap(.init(x: cancel.midX, y: cancel.midY), at: 0.1 + gap)])
+            let question = question(in: app)
+            XCTAssertTrue(question.waitForExistence(timeout: 5), "Back asks, and a tap \(gap) s later answers nothing")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Rules-Back-Then-Cancel-\(gap)")
+            XCTAssertTrue(question.exists, "A tap \(gap) s after Back answered it")
+            answer("Cancel", to: question)
+            XCTAssertTrue(hasHello(text), "What was typed is gone, \(gap) s after Back")
+        }
     }
     
     /// Where Witly is off, the page says so before the words, and that they aren't used after them.
@@ -95,6 +127,60 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// From the user's own page, so that there is one to go back to.
+    private func openRules() -> (app: XCUIApplication, text: XCUIElement) {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsYou"]
+        app.launch()
+        
+        let row = rulesRow(in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for _ in 0..<5 where !row.isHittable {
+            drag(app, from: 0.7, to: 0.3)
+        }
+        row.tap()
+        let text = app.descendants(matching: .any)["witly-board-rules_text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        return (app, text)
+    }
+    
+    private func rulesRow(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your rules'")).firstMatch
+    }
+    
+    /// - Returns: "Cancel" of the page, above the keyboard.
+    private func typeHello(in text: XCUIElement, of app: XCUIApplication) -> XCUIElement {
+        text.tap()
+        text.typeText("Hello")
+        XCTAssertTrue(hasHello(text))
+        let cancel = app.buttons["Cancel"].firstMatch
+        for _ in 0..<5 where !cancel.isHittable {
+            drag(app, from: 0.4, to: 0.12)
+        }
+        XCTAssertTrue(cancel.isHittable)
+        // Until the page stands.
+        Thread.sleep(forTimeInterval: 1)
+        return cancel
+    }
+    
+    private func hasHello(_ text: XCUIElement) -> Bool {
+        text.exists && (text.value as? String)?.contains("Hello") == true
+    }
+    
+    /// Our card, not an alert.
+    private func question(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["witly-question"].firstMatch
+    }
+    
+    /// It takes no tap at first, and the page none for as long after the answer (`WitlyRestTime.question`).
+    private func answer(_ button: String, to question: XCUIElement) {
+        Thread.sleep(forTimeInterval: 0.8)
+        question.buttons[button].firstMatch.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.8)
+    }
     
     /// From a person's page, as in the app, so that it is a sheet.
     private func openWords(textSize: String) -> XCUIApplication {

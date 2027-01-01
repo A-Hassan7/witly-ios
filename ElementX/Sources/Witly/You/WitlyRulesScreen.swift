@@ -99,7 +99,16 @@ struct WitlyRulesScreen: View {
         case .failed:
             problem(.none, UntranslatedL10n.screenWitlyKnowsFailedTitle)
         case .loaded(let editor):
-            WitlyRulesForm(editor: editor) { save(editor) }
+            WitlyRulesForm(editor: editor, onCancel: cancel) { save(editor) }
+        }
+    }
+    
+    /// Asks as Back does, or what was typed would be gone without a word.
+    private func cancel() {
+        if hasChanges {
+            isLeaving = true
+        } else {
+            dismiss()
         }
     }
     
@@ -123,8 +132,8 @@ struct WitlyRulesScreen: View {
 }
 
 private struct WitlyRulesForm: View {
-    @Environment(\.dismiss) private var dismiss
     @Bindable var editor: WitlyKnowsEditor
+    let onCancel: () -> Void
     let onSave: () -> Void
     
     @FocusState private var isFocused: Bool
@@ -153,7 +162,7 @@ private struct WitlyRulesForm: View {
                     }
                     .disabled(!editor.canSave)
                     .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
-                    WitlyTextButton(title: L10n.actionCancel) { dismiss() }
+                    WitlyTextButton(title: L10n.actionCancel, action: onCancel)
                         .disabled(editor.isSaving)
                 }
             }
