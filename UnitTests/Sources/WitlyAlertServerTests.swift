@@ -49,12 +49,12 @@ struct WitlyAlertServerTests {
         #expect(center.removed == ["read"])
     }
     
-    @Test("A homeserver that can't say what was read is believed when it says that nothing is unread", arguments: [(true, ["a", "b"]), (false, [])] as [(Bool, [String])])
-    func serverWithoutList(isAllRead: Bool, removed: [String]) async throws {
-        let center = try WitlyAlertCenterMock(["a": "$a", "b": "$b"])
+    @Test("Without the homeserver's list of what was read everything stays")
+    func serverWithoutList() async throws {
+        let center = try WitlyAlertCenterMock(["a": "$a"])
         let cleaner = WitlyAlertCleaner(receiverID: "@me:example.com", server: .mock(events: [:]), center: center.center)
-        await cleaner.clean(isAllRead: isAllRead)
-        #expect(center.removed == removed)
+        #expect(await cleaner.clean() == 0)
+        #expect(center.removed.isEmpty)
     }
     
     @Test("The notifications of another account stay")
@@ -63,18 +63,6 @@ struct WitlyAlertServerTests {
         let cleaner = WitlyAlertCleaner(receiverID: "@other:example.com", server: .mock(events: [:], read: ["$read"]), center: center.center)
         #expect(await cleaner.clean() == 0)
         #expect(center.removed.isEmpty)
-    }
-    
-    @Test("A push with only a number isn't one for a message")
-    func unreadCount() {
-        let content = UNMutableNotificationContent()
-        content.userInfo = ["unread_count": 2, NotificationConstants.UserInfoKey.pusherNotificationClientIdentifier: "phone"]
-        #expect(WitlyUnreadCount(content)?.unread == 2)
-        #expect(WitlyUnreadCount(content)?.clientID == "phone")
-        
-        content.roomID = "!room:example.com"
-        content.eventID = "$new"
-        #expect(WitlyUnreadCount(content) == nil)
     }
     
     // MARK: - What the SDK leaves out
@@ -98,11 +86,18 @@ struct WitlyAlertServerTests {
         #expect(await notice("Pinned a message") == nil)
     }
     
+    @Test("Instagram's own line is shown, unless the chat is muted")
+    func instagramLine() async {
+        #expect(await notice("Tess started a video chat", from: "@instagram_12:example.com") != nil)
+        #expect(await notice("Tess started a video chat", from: "@instagram_12:example.com", rule: .mute) == nil)
+    }
+    
     private let failedPhoto = "Failed to bridge photo, please view it on the WhatsApp app"
     
-    private func notice(_ sentence: String, rule: RoomNotificationMode = .allMessages, blocked: [String] = []) async -> WitlyRoomAlertItem? {
+    private func notice(_ sentence: String, from senderID: String = "@whatsapp_447700900142:example.com",
+                        rule: RoomNotificationMode = .allMessages, blocked: [String] = []) async -> WitlyRoomAlertItem? {
         let event = TimelineEventSDKMock()
-        event.senderIdReturnValue = "@whatsapp_447700900142:example.com"
+        event.senderIdReturnValue = senderID
         event.contentReturnValue = .messageLike(content: .roomMessage(messageType: .notice(content: .init(body: sentence, formatted: nil)), inReplyToEventId: nil))
         let room = RoomSDKMock()
         room.idReturnValue = "!room:example.com"

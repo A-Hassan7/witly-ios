@@ -672,6 +672,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyNoticeHuddleEnded: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_huddle_ended") }
     /// Join it in Slack.
     internal static var screenWitlyNoticeHuddleNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_huddle_note") }
+    /// Instagram call
+    internal static var screenWitlyNoticeInstagramCall: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_instagram_call") }
     /// %1$@ kept a message
     internal static func screenWitlyNoticeKept(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_kept", String(describing: p1))

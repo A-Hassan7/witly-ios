@@ -22,12 +22,20 @@ nonisolated struct WitlyAlert: Equatable {
         UntranslatedL10n.screenWitlyNoticeNewMessage
     }
     
-    /// - Parameter showsText: The switch "Show message text".
-    init(of item: NotificationItemProxyProtocol, text: String?, showsText: Bool) {
+    /// - Parameters:
+    ///   - showsText: The switch "Show message text".
+    ///   - isInstagramLine: Whether Instagram itself wrote the text, see below.
+    init(of item: NotificationItemProxyProtocol, text: String?, showsText: Bool, isInstagramLine: Bool = false) {
         let name = item.senderID.isEmpty ? "" : WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)
         let chat = item.isDM && !name.isEmpty ? name : item.roomDisplayName
         title = chat.isBlank ? InfoPlistReader(bundle: .app).bundleDisplayName : chat
         
+        guard !isInstagramLine else {
+            // It names the person itself, and with the switch off nobody is named.
+            let words = showsText ? text : nil
+            body = words.flatMap { $0.isBlank ? nil : $0 } ?? UntranslatedL10n.screenWitlyNoticeOther(WitlyPlatformIdentity.instagram.displayName ?? "")
+            return
+        }
         guard let text, !text.isBlank else {
             body = Self.newMessage
             return
@@ -46,7 +54,22 @@ nonisolated struct WitlyAlert: Equatable {
         return notice.shortText(by: WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)) ?? newMessage
     }
     
-    /// Whether this stands for something that somebody sent. The small lines in the middle of a chat don't, such as "Pinned a message".
+    /// Whether this is a line of Instagram's own about a call or a poll, such as "Tess started a video chat". The bridge can't tell these
+    /// from messages, so they wake the phone, and without Apple's permission to hide a notification the pusher's "New message" might show.
+    /// So they show in their own words, without a sound.
+    static func isInstagramLine(_ message: MessageType, from senderID: String, ownUserID: String) -> Bool {
+        guard WitlyBridgeIdentity.platform(ofGhost: senderID) == .instagram, WitlyBridgeIdentity.isOnOwnServer(senderID, ownUserID: ownUserID) else {
+            return false
+        }
+        if let notice = WitlyNotice(message, from: senderID, ownUserID: ownUserID, roomPlatform: .unknown) {
+            return notice.kind == .call
+        }
+        // Everything else that the bridge says itself is a sentence that `WitlyNotice` knows.
+        guard case .notice = message else { return false }
+        return true
+    }
+    
+    /// Whether this alerts: what stands for something that somebody sent, and Instagram's lines. The small lines in the middle of a chat don't, such as "Pinned a message".
     static func counts(_ message: MessageType, from senderID: String, ownUserID: String) -> Bool {
         if let notice = WitlyNotice(message, from: senderID, ownUserID: ownUserID, roomPlatform: .unknown) {
             // The name of a kind that this app doesn't know yet may be that of a line.
@@ -57,8 +80,7 @@ nonisolated struct WitlyAlert: Equatable {
         }
         return switch message {
         case .other: false
-        // Instagram's lines about calls and polls start like this. They have no kind of their own.
-        case .notice(let content): !WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: ownUserID) && !content.body.hasPrefix("* ")
+        case .notice: !WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: ownUserID)
         default: true
         }
     }
