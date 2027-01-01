@@ -230,7 +230,10 @@ extension View {
     /// For a page that asks with these sheets. The second of two taps would answer what nobody has read yet when a sheet opens, and open the
     /// next row when it closes. So for a moment no tap counts, both times.
     func witlyRestsAroundQuestion(_ question: WitlyRequestsScreen.Question?) -> some View {
-        onChange(of: question?.id) { WitlyLateTaps.shared.stop(for: WitlyRestTime.question) }
+        onChange(of: question?.id) { _, new in
+            WitlyTapTrace.say(new == nil ? "question gone" : "question comes")
+            WitlyLateTaps.shared.stop(for: WitlyRestTime.question)
+        }
     }
 }
 

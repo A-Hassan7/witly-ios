@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import os
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
@@ -62,6 +63,7 @@ final class WitlyLateTaps {
     /// From now on. A finger that is already down isn't stopped.
     func stop(at place: CGRect? = nil, for time: Duration, now: ContinuousClock.Instant = .now) {
         // Three times as long where a UI test needs a long time.
+        WitlyTapTrace.say("stop for \(time), place \(place.map { "\($0)" } ?? "all")")
         begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place?.contains($0) != false }
     }
     
@@ -85,6 +87,7 @@ final class WitlyLateTaps {
         for index in stops.indices where ids.contains(stops[index].id) {
             stops[index].end = min(max(stops[index].end, start + stops[index].time), stops[index].limit)
             stops[index].isOverSince = nil
+            WitlyTapTrace.say("  starts again, ends in \(ContinuousClock.now.duration(to: stops[index].end))")
         }
     }
     
@@ -177,7 +180,9 @@ final class WitlyLateTaps {
         
         /// It doesn't even see any other finger, so it can't hold one up while it is on the window for longer than it stops taps.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            taps?.stopsTap(at: touch.location(in: nil), begunAt: WitlyFinger.start(of: touch)) == true
+            let takes = taps?.stopsTap(at: touch.location(in: nil), begunAt: WitlyFinger.start(of: touch)) == true
+            WitlyTapTrace.say("  ours: asked, takes it: \(takes), state \(state.rawValue)")
+            return takes
         }
         
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -190,6 +195,7 @@ final class WitlyLateTaps {
                 }
                 presses[ObjectIdentifier(touch)] = press
             }
+            WitlyTapTrace.say("  ours: began, has a finger: \(hasFinger), state \(state.rawValue)")
             if hasFinger, state == .possible {
                 state = .began
             }
@@ -203,6 +209,7 @@ final class WitlyLateTaps {
             for touch in touches {
                 // While the app is busy, the last part of its way can come only now.
                 move(touch)
+                WitlyTapTrace.say("  ours: ended, known: \(presses[ObjectIdentifier(touch)] != nil), moved: \(presses[ObjectIdentifier(touch)]?.hasMoved == true)")
                 if let press = presses.removeValue(forKey: ObjectIdentifier(touch)), !press.hasMoved {
                     taps?.tapWasStopped(at: press.point, begunAt: press.start)
                 }
@@ -212,6 +219,9 @@ final class WitlyLateTaps {
         
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
             for touch in touches {
+                move(touch)
+                WitlyTapTrace.say("  ours: cancelled, known: \(presses[ObjectIdentifier(touch)] != nil), moved: \(presses[ObjectIdentifier(touch)]?.hasMoved == true)")
+                WitlyTapTrace.sayGestures(of: touch)
                 presses[ObjectIdentifier(touch)] = nil
             }
             finish()
@@ -219,6 +229,7 @@ final class WitlyLateTaps {
         
         override func reset() {
             super.reset()
+            WitlyTapTrace.say("  ours: reset, still had a finger: \(hasFinger)")
             presses = [:]
         }
         
@@ -251,6 +262,80 @@ final class WitlyLateTaps {
             // Another finger can still be down.
             guard presses.isEmpty, state == .began || state == .changed else { return }
             state = .ended
+        }
+    }
+}
+
+// MARK: - Trace
+
+/// Only in this trial: writes what becomes of each finger to the file that `WITLY_TRACE` names, and to the log. Places and times, no content.
+enum WitlyTapTrace {
+    private static let file = ProcessInfo.processInfo.environment["WITLY_TRACE"].map { URL(filePath: $0) }
+    private static let logger = Logger(subsystem: "witly-tap-trace", category: "taps")
+    private static let start = ProcessInfo.processInfo.systemUptime
+    private static var text = ""
+    
+    static func say(_ line: String) {
+        guard let file else { return }
+        let time = Int(((ProcessInfo.processInfo.systemUptime - start) * 1000).rounded())
+        logger.notice("\(time) \(line, privacy: .public)")
+        text += "\(time) \(line)\n"
+        try? text.write(to: file, atomically: true, encoding: .utf8)
+    }
+    
+    /// Everything but those that wait.
+    static func sayGestures(of touch: UITouch) {
+        for gesture in touch.gestureRecognizers ?? [] where gesture.state != .possible {
+            say("    gesture \(type(of: gesture)) on \(gesture.view.map { "\(type(of: $0))" } ?? "nothing"), state \(gesture.state.rawValue)")
+        }
+    }
+    
+    /// Every finger that the app hears of at all, before anything else gets it.
+    static func watch() {
+        _ = watching
+    }
+    
+    private static let watching: Void = {
+        let selector = #selector(UIApplication.sendEvent(_:))
+        guard file != nil, let method = class_getInstanceMethod(UIApplication.self, selector) else { return }
+        typealias Call = @convention(c) (UIApplication, Selector, UIEvent) -> Void
+        let original = unsafeBitCast(method_getImplementation(method), to: Call.self)
+        let both: @convention(block) (UIApplication, UIEvent) -> Void = { application, event in
+            let touches = event.type == .touches ? (event.allTouches ?? []).filter { [.began, .ended, .cancelled].contains($0.phase) } : []
+            touches.forEach(sayApp)
+            original(application, selector, event)
+            for touch in touches where touch.phase == .began {
+                sayGestures(of: touch)
+            }
+        }
+        class_replaceMethod(UIApplication.self, selector, imp_implementationWithBlock(both), method_getTypeEncoding(method))
+    }()
+    
+    private static func sayApp(_ touch: UITouch) {
+        let point = touch.location(in: nil)
+        let late = Int(((ProcessInfo.processInfo.systemUptime - touch.timestamp) * 1000).rounded())
+        let ours = touch.gestureRecognizers?.contains { $0 is WitlyLateTaps.Recognizer } == true
+        say("app: \(name(of: touch.phase)) at \(Int(point.x)) \(Int(point.y)), \(late) ms ago, on \(touch.view.map { "\(type(of: $0))" } ?? "nothing"), ours has it: \(ours)")
+        guard touch.phase == .began else { return }
+        say("    " + sheet(in: touch.window))
+    }
+    
+    /// Where the sheet is drawn now and where it will stand, and whether iOS lets it take a finger.
+    private static func sheet(in window: UIWindow?) -> String {
+        guard let root = window?.rootViewController else { return "no window" }
+        guard let page = sequence(first: root, next: \.presentedViewController).reversed().first, page !== root,
+              let presentation = page.presentationController, let view = presentation.presentedView else { return "no sheet" }
+        let drawn = view.layer.presentation()?.frame.minY ?? -1
+        let takes = sequence(first: view, next: \.superview).allSatisfy(\.isUserInteractionEnabled)
+        return "sheet drawn at \(Int(drawn)), stands at \(Int(view.frame.minY)), opening: \(page.isBeingPresented), closing: \(page.isBeingDismissed), takes fingers: \(takes)"
+    }
+    
+    private static func name(of phase: UITouch.Phase) -> String {
+        switch phase {
+        case .began: "began"
+        case .ended: "ended"
+        case .cancelled: "cancelled"
+        default: "other"
         }
     }
 }
@@ -377,6 +462,7 @@ enum WitlySystemQuestions {
     
     /// Once, when the app starts.
     static func takeNoLateTaps() {
+        WitlyTapTrace.watch()
         // For the red buttons of our sheets.
         WitlyOpeningTap.watch()
         guard isOn else { return }

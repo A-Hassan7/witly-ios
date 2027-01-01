@@ -424,6 +424,53 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTFail(counts ? "No tap after \(gap) s has counted" : "This Mac never played a tap \(gap) s after the first")
     }
     
+    // MARK: - Trial
+    
+    /// What becomes of each of many taps while a sheet comes up. It judges nothing. Each trace is in the result and in /tmp/witly-tap-trace-….txt.
+    func testTraceTapsOnAMovingSheet() throws {
+        for (screen, opener, answer) in [("requests", "Park run", "witly-requests-accept"), ("devices", "witly-devices-sign_out_others", "witly-devices-confirm")] {
+            var app = launchTraced(screen, name: "places")
+            let row = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", opener, opener)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            let first = middle(of: row)
+            app.coordinate(at: first).tap()
+            let button = app.buttons[answer].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            let place = middle(of: button)
+            let beside = CGPoint(x: app.frame.midX, y: app.frame.minY + 90)
+            
+            for (name, point, gap) in [("on", place, 0.35), ("on", place, 0.5), ("on", place, 0.6), ("beside", beside, 0.5)] {
+                let title = "\(screen)-\(name)-\(Int(gap * 1000))"
+                app = launchTraced(screen, name: title)
+                XCTAssertTrue(row.waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 1)
+                try WitlyFingers.play([.tap(first, at: 0)] + (1...Int(3.6 / gap)).map { .tap(point, at: Double($0) * gap) })
+                Thread.sleep(forTimeInterval: 1)
+                let trace = (try? String(contentsOfFile: Self.traceFile(title), encoding: .utf8)) ?? "No trace"
+                let attachment = XCTAttachment(string: trace)
+                attachment.name = "trace-\(title)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                XCTAssertTrue(trace.contains("app: began"), "\(title): \(trace)")
+            }
+        }
+    }
+    
+    private static func traceFile(_ name: String) -> String {
+        "/tmp/witly-tap-trace-\(name).txt"
+    }
+    
+    private func launchTraced(_ screen: String, name: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_REDESIGN": "1", "WITLY_BLOCK": "1", "WITLY_TRACE": Self.traceFile(name)]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        return app
+    }
+    
     // MARK: - Helpers
     
     private func launchDeletion(size: String, settings: [String: String] = [:]) -> XCUIApplication {
