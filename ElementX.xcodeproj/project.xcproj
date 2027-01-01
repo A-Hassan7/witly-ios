@@ -3696,6 +3696,7 @@
                   "children": [
                     { "path": "WitlyBackButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBoardRows.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyClock.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyControls.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyDiagnosticsAlert.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyFadeWhereCut.swift", "target-membership": [ "ElementX/compile-sources" ] },

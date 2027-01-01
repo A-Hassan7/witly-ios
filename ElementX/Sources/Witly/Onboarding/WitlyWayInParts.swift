@@ -240,11 +240,11 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
         .foregroundStyle(WitlyAccent.coral.onFill)
         .background(WitlyAccent.coral.fill, ignoresSafeAreaEdges: .all)
         .witlyWayInLook()
-        // For the clock, which would be white on coral in dark.
+        // What scrolls goes behind the bar.
         .toolbarBackground(WitlyAccent.coral.fill, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.light, for: .navigationBar)
-        .modifier(WitlyWayInDarkArrow())
+        .modifier(WitlyWayInDarkBar())
     }
     
     private var middle: some View {
@@ -268,9 +268,9 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
     }
 }
 
-/// Before iOS 26 the arrow back has the colour of the window, which is coral too. It belongs to the bar that all pages share, so
-/// it gets its own colour back when the coral page goes.
-private struct WitlyWayInDarkArrow: ViewModifier {
+/// The clock would be white on coral in dark (`WitlyClock`). Before iOS 26 the arrow back has the colour of the window, which is coral too. It
+/// belongs to the bar that all pages share. Both get their own colour back when the coral page goes.
+private struct WitlyWayInDarkBar: ViewModifier {
     @State private var arrow = Arrow()
     
     func body(content: Content) -> some View {
@@ -294,7 +294,12 @@ private struct WitlyWayInDarkArrow: ViewModifier {
             didSet { update() }
         }
         
+        isolated deinit {
+            WitlyClock.setDark(false, for: self)
+        }
+        
         private func update() {
+            WitlyClock.setDark(isDark, for: self)
             bar?.tintColor = isDark ? UIColor(WitlyAccent.coral.onFill) : nil
         }
     }
