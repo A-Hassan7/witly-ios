@@ -672,6 +672,7 @@ final class WitlySignOutCleanupTests {
             swipeHint.swiped()
         }
         WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
+        WitlyLeftLogins(defaults: defaults).started("login", service: .whatsapp)
         await cleanup.sessionStarted()
         return cleanup
     }
@@ -690,6 +691,7 @@ final class WitlySignOutCleanupTests {
         let swipeHint = WitlySwipeHintMemory(userID: account.userID, defaults: defaults)
         #expect(swipeHint.count == 0 && !swipeHint.hasSwiped, sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
+        #expect(defaults.data(forKey: WitlyLeftLogins.key) == nil, sourceLocation: sourceLocation)
         #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(WitlyKeptQuestions(userID: account.userID, keychain: keptQuestions).questions.isEmpty, sourceLocation: sourceLocation)
         #expect(WitlyAskDrafts(userID: account.userID, directory: directory).text(for: .inbox).isEmpty, sourceLocation: sourceLocation)

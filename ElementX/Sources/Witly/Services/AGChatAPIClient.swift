@@ -162,6 +162,8 @@ nonisolated struct WitlyCreditsResponse: Sendable, Codable, Equatable {
     var resetPeriod: String?
     /// Whether this server answers questions about Witly itself, for free. An older one doesn't say.
     var helpAnswers: Bool?
+    /// Today's free ones are used up. Left out while they aren't, and by an older server.
+    var helpLimit: WitlyHelpLimit?
     
     enum CodingKeys: String, CodingKey {
         case tokensRemaining = "tokens_remaining"
@@ -169,6 +171,7 @@ nonisolated struct WitlyCreditsResponse: Sendable, Codable, Equatable {
         case lastResetAt = "last_reset_at"
         case resetPeriod = "reset_period"
         case helpAnswers = "help_answers"
+        case helpLimit = "daily_limit"
     }
 }
 

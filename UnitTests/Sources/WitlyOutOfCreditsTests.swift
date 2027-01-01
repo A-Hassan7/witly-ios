@@ -228,6 +228,27 @@ struct WitlyOutOfCreditsTests {
         #expect(assistant.credits.helpLimit == limit)
     }
     
+    @Test("The balance alone says that the free questions are used up, and one without it takes nothing back")
+    func theBalanceKnowsTheDailyLimit() async throws {
+        let json = #"{"tokens_allocated": 100, "tokens_used": 100, "tokens_remaining": 0, "help_answers": true, "daily_limit": {"questions": 30, "resets_at": "2027-01-01T00:00:00+00:00"}}"#
+        let balance = Balance(remaining: 0, allocated: 100)
+        balance.response = try AGChatAPIClient.jsonDecoder.decode(WitlyCreditsResponse.self, from: Data(json.utf8))
+        let limit = WitlyHelpLimit(questions: 30, resetsAt: Self.midnight)
+        let assistant = makeAssistant(balance)
+        await assistant.refresh()
+        
+        #expect(balance.loads == 1, "the page asks for the balance anyway")
+        #expect(assistant.credits.helpLimit == limit)
+        for (words, _) in shownWords(assistant) {
+            #expect(words.at(Self.midnight - 60).title == limit.title)
+        }
+        
+        // As from an older server.
+        balance.response.helpLimit = nil
+        await assistant.credits.refresh()
+        #expect(assistant.credits.helpLimit == limit)
+    }
+    
     @Test("A question that the server deals with ends the limit, also while the clock of the phone is behind", arguments: [nil, WitlyAskError.outOfCredits])
     func theDailyLimitEndsWithTheNextQuestion(error: WitlyAskError?) async throws {
         let assistant = makeAssistant(Balance(remaining: 0, allocated: 100), events: error == nil ? [.answer(WitlyAskAnswer(text: "Open Settings."))] : [],

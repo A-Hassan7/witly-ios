@@ -14,6 +14,7 @@ private actor FakeBridge: WitlyBridgeLoginAPI {
     private var isStartHeld: Bool
     private var isCancelHeld: Bool
     private let isApproved: Bool
+    private var isAway = false
     
     private(set) var starts = 0
     private(set) var submits = 0
@@ -24,6 +25,14 @@ private actor FakeBridge: WitlyBridgeLoginAPI {
         self.isStartHeld = isStartHeld
         self.isCancelHeld = isCancelHeld
         self.isApproved = isApproved
+    }
+    
+    func setAway(_ isAway: Bool) {
+        self.isAway = isAway
+    }
+    
+    func holdCancel() {
+        isCancelHeld = true
     }
     
     func letGo() {
@@ -68,6 +77,7 @@ private actor FakeBridge: WitlyBridgeLoginAPI {
         while isCancelHeld {
             try await Task.sleep(for: .milliseconds(5))
         }
+        guard !isAway else { throw URLError(.notConnectedToInternet) }
         guard let statusAfterCancel else { throw AGChatAPIError(status: 404, detail: "Not Found") }
         return try status(statusAfterCancel, of: service)
     }
@@ -91,10 +101,29 @@ nonisolated enum Way: CaseIterable {
     case leavePage
 }
 
+nonisolated enum Nothing: CaseIterable {
+    case connected
+    case ranOut
+    case signedOut
+    case olderServer
+}
+
 /// Leaving a sign-in that isn't finished ends it in the bridge, so that a late approval connects nothing.
 @MainActor
-struct WitlyOpenLoginsTests {
+final class WitlyOpenLoginsTests {
     private let recentConnections = WitlyRecentConnections()
+    private let defaultsName = UUID().uuidString
+    private let defaults: UserDefaults
+    private var now = Date(timeIntervalSince1970: 0)
+    private lazy var leftLogins = makeLeftLogins()
+    
+    init() throws {
+        defaults = try #require(UserDefaults(suiteName: defaultsName))
+    }
+    
+    deinit {
+        UserDefaults().removePersistentDomain(forName: defaultsName)
+    }
     
     @Test("Each way out ends the login in the bridge, once", arguments: Way.allCases, [WitlyConnectPlatform.instagram, .whatsapp])
     func ends(way: Way, platform: WitlyConnectPlatform) async {
@@ -225,12 +254,172 @@ struct WitlyOpenLoginsTests {
         #expect(await bridge.cancelled.isEmpty)
     }
     
+    // MARK: - The app was closed
+    
+    @Test("Closed during a login and opened again: the login goes on, as the user may be approving it",
+          arguments: [WitlyConnectPlatform.instagram, .whatsapp])
+    func openedAgain(platform: WitlyConnectPlatform) async {
+        let bridge = FakeBridge()
+        let closed = await waitingPage(bridge, platform: platform)
+        #expect(defaults.data(forKey: WitlyLeftLogins.key) != nil)
+        
+        await makeLeftLogins().endLeft(api: bridge, recentConnections: recentConnections)
+        
+        #expect(await bridge.cancelled.isEmpty)
+        withExtendedLifetime(closed) { }
+    }
+    
+    @Test("Closed during a login, and the user starts again: the old login ends before the new one starts",
+          arguments: [WitlyConnectPlatform.instagram, .whatsapp])
+    func nextLogin(platform: WitlyConnectPlatform) async {
+        let bridge = FakeBridge()
+        let closed = await waitingPage(bridge, platform: platform)
+        leftLogins = makeLeftLogins()
+        
+        await bridge.holdCancel()
+        let viewModel = makeViewModel(bridge)
+        await openForm(viewModel, platform: platform)
+        submit(viewModel, platform: platform)
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await bridge.starts == 1)
+        
+        await bridge.letGo()
+        #expect(await eventually { isWaiting(viewModel) })
+        #expect(await bridge.starts == 2)
+        #expect(await bridge.cancelled == ["l1"])
+        withExtendedLifetime(closed) { }
+    }
+    
+    @Test("Closed during a login, and the user starts one for another app: the first goes on")
+    func nextLoginOfAnotherApp() async {
+        let bridge = FakeBridge()
+        let closed = await waitingPage(bridge, platform: .instagram)
+        leftLogins = makeLeftLogins()
+        
+        let viewModel = await waitingPage(bridge, platform: .whatsapp)
+        
+        #expect(await bridge.starts == 2)
+        #expect(await bridge.cancelled.isEmpty)
+        withExtendedLifetime((closed, viewModel)) { }
+    }
+    
+    @Test("Approved while the app was closed, and the user starts again: connected, and no second login",
+          arguments: [WitlyConnectPlatform.instagram, .whatsapp])
+    func approvedMeanwhile(platform: WitlyConnectPlatform) async {
+        let bridge = FakeBridge(statusAfterCancel: "CONNECTED")
+        let closed = await waitingPage(bridge, platform: platform)
+        leftLogins = makeLeftLogins()
+        
+        let viewModel = makeViewModel(bridge)
+        await openForm(viewModel, platform: platform)
+        submit(viewModel, platform: platform)
+        
+        #expect(await eventually { viewModel.state.phase == .connected })
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(isConnected(platform))
+        #expect(await bridge.starts == 1)
+        withExtendedLifetime(closed) { }
+    }
+    
+    @Test("Back from the other app with the page still open: its login goes on")
+    func stillOnThePage() async {
+        let bridge = FakeBridge()
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        
+        await leftLogins.endLeft(api: bridge, recentConnections: recentConnections)
+        
+        #expect(await bridge.cancelled.isEmpty)
+        #expect(isWaiting(viewModel))
+        viewModel.stop()
+    }
+    
+    @Test("Left without a connection: it is ended the next time the app comes to the front, also after it was closed",
+          arguments: [false, true])
+    func leftOffline(isClosed: Bool) async {
+        let bridge = FakeBridge()
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        await bridge.setAway(true)
+        viewModel.stop()
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        try? await Task.sleep(for: .milliseconds(50))
+        
+        await bridge.setAway(false)
+        if isClosed {
+            leftLogins = makeLeftLogins()
+        }
+        await leftLogins.endLeft(api: bridge, recentConnections: recentConnections)
+        await leftLogins.endLeft(api: bridge, recentConnections: recentConnections)
+        
+        #expect(await bridge.cancelled == ["l1", "l1"])
+    }
+    
+    @Test("The app was closed before a login that the user left had ended: it is ended when the app is opened again")
+    func closedWhileEnding() async {
+        let bridge = FakeBridge(statusAfterCancel: "CONNECTED", isCancelHeld: true)
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        viewModel.stop()
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        #expect(!isConnected(.instagram))
+        
+        let opened = makeLeftLogins()
+        let ending = Task { await opened.endLeft(api: bridge, recentConnections: recentConnections) }
+        #expect(await eventually { await bridge.cancelled == ["l1", "l1"] })
+        await bridge.letGo()
+        await ending.value
+        
+        #expect(isConnected(.instagram))
+    }
+    
+    @Test("A login that this phone doesn't know goes on when its own ends")
+    func anotherPhone() async {
+        let bridge = FakeBridge()
+        _ = try? await bridge.startBridgeLogin(service: .instagram, flowId: "instagram-password")
+        let closed = await waitingPage(bridge, platform: .instagram)
+        leftLogins = makeLeftLogins()
+        
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        
+        #expect(await bridge.starts == 3)
+        #expect(await bridge.cancelled == ["l2"])
+        withExtendedLifetime((closed, viewModel)) { }
+    }
+    
+    @Test("Nothing is left to end", arguments: Nothing.allCases)
+    func nothingLeft(why: Nothing) async {
+        let bridge = FakeBridge(statusAfterCancel: why == .olderServer ? nil : "LOGGED_OUT", isApproved: why == .connected)
+        let viewModel = makeViewModel(bridge)
+        await openForm(viewModel, platform: .instagram)
+        submit(viewModel, platform: .instagram)
+        #expect(await eventually { viewModel.state.phase == .connected || isWaiting(viewModel) })
+        
+        switch why {
+        case .connected: break
+        case .ranOut: now += WitlyLeftLogins.lifetime
+        case .signedOut: WitlyLeftLogins.forget(defaults: defaults)
+        case .olderServer: viewModel.stop()
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        let before = await bridge.cancelled
+        
+        let opened = makeLeftLogins()
+        await opened.endLeft(api: bridge, recentConnections: recentConnections)
+        #expect(await !opened.endEarlier(service: .instagram, api: bridge))
+        
+        #expect(await bridge.cancelled == before)
+        withExtendedLifetime(viewModel) { }
+    }
+    
     // MARK: - Helpers
+    
+    private func makeLeftLogins() -> WitlyLeftLogins {
+        WitlyLeftLogins(defaults: defaults) { [unowned self] in now }
+    }
     
     private func makeViewModel(_ bridge: FakeBridge) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareBridge: { }, prepareInstagramBridge: { },
                                         whatsAppLogin: bridge, instagramLogin: WitlyInstagramLogin(api: bridge),
-                                        recentConnections: recentConnections)
+                                        recentConnections: recentConnections, leftLogins: leftLogins)
     }
     
     /// A page whose login waits for the user.

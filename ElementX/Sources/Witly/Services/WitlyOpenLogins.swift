@@ -19,6 +19,12 @@ final nonisolated class WitlyOpenLogins: Sendable {
     }
     
     private let state = Mutex(State())
+    private let leftLogins: WitlyLeftLogins?
+    
+    /// - Parameter leftLogins: keeps the logins for when they can't be ended on leaving.
+    init(leftLogins: WitlyLeftLogins? = nil) {
+        self.leftLogins = leftLogins
+    }
     
     /// The same calls, with every login that is started through them noted here.
     func tracking(_ api: any WitlyBridgeLoginAPI) -> any WitlyBridgeLoginAPI {
@@ -56,7 +62,18 @@ final nonisolated class WitlyOpenLogins: Sendable {
     
     /// For when the app is connected: there is nothing left to end.
     func forget() {
-        state.withLock { $0 = State() }
+        let logins = state.withLock { state in
+            defer { state = State() }
+            return state.logins
+        }
+        guard !logins.isEmpty, let leftLogins else { return }
+        Task {
+            for login in logins {
+                if let id = await login.id {
+                    await leftLogins.left(id, isOver: true)
+                }
+            }
+        }
     }
     
     // MARK: - Private
@@ -67,13 +84,20 @@ final nonisolated class WitlyOpenLogins: Sendable {
             // The app is connected after all, which the page is about to show.
             throw CancellationError()
         }
+        if let leftLogins, await leftLogins.endEarlier(service: service, api: api) {
+            return .alreadyFinished
+        }
         
         // A task of its own: if the user leaves meanwhile, the answer still has to arrive, as only that has the ID.
         let login = try state.withLock { state in
             // Inside the lock, or a login could be noted just after `end()` had looked.
             try Task.checkCancellation()
-            let login = WitlyOpenLogin(service: service, api: api, start: Task {
-                try await api.startBridgeLogin(service: service, flowId: flowID)
+            let login = WitlyOpenLogin(service: service, api: api, leftLogins: leftLogins, start: Task { [leftLogins] in
+                let step = try await api.startBridgeLogin(service: service, flowId: flowID)
+                if let id = step.loginId, !id.isEmpty {
+                    await leftLogins?.started(id, service: service)
+                }
+                return step
             })
             state.logins.append(login)
             return login
@@ -87,14 +111,31 @@ final nonisolated class WitlyOpenLogins: Sendable {
 private nonisolated struct WitlyOpenLogin: Sendable {
     let service: BridgeService
     let api: any WitlyBridgeLoginAPI
+    let leftLogins: WitlyLeftLogins?
     let start: Task<LoginStep, Error>
+    
+    /// Nil if it never started.
+    var id: String? {
+        get async {
+            guard let id = try? await start.value.loginId, !id.isEmpty else { return nil }
+            return id
+        }
+    }
     
     /// Returns whether the login had finished just before.
     func end() async -> Bool {
-        guard let loginID = try? await start.value.loginId, !loginID.isEmpty else { return false }
-        let status = try? await api.cancelBridgeLogin(service: service, loginId: loginID)
-        return status?.loginStatus == "CONNECTED"
+        guard let id = await id else { return false }
+        await leftLogins?.leaving(id)
+        let ending = await api.endLogin(id, service: service)
+        await leftLogins?.left(id, isOver: ending != .failed)
+        return ending == .hadFinished
     }
+}
+
+private nonisolated extension LoginStep {
+    /// For a login that isn't needed any more, as an earlier one had finished while the app was closed.
+    static let alreadyFinished = LoginStep(loginId: nil, stepId: "", type: "complete", instructions: nil,
+                                           displayAndWait: nil, userInput: nil, cookies: nil)
 }
 
 private nonisolated struct WitlyTrackedLoginAPI: WitlyBridgeLoginAPI {

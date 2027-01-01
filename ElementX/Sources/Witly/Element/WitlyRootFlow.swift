@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Foundation
+import Combine
+import SwiftUI
 
 /// What `RootFlowCoordinator` needs from Witly. Without one, which is how Element's own tests run it, the root flow is
 /// Element's.
@@ -14,11 +15,17 @@ final class WitlyRootFlow: WitlyOnboardingFlowCoordinatorDelegate {
     
     private var onboardingFlowCoordinator: WitlyOnboardingFlowCoordinator?
     private var onSignIn: ((UserSessionProtocol) -> Void)?
+    private var becameActive: AnyCancellable?
     
     init(signOut: WitlySignOut,
          makeAssistant: @escaping (UserSessionProtocol, AppLockServiceProtocol) -> WitlyAssistant = { .init(userSession: $0, appLockService: $1) }) {
         self.signOut = signOut
         self.makeAssistant = makeAssistant
+        
+        becameActive = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { _ in
+                Task { await WitlyLeftLogins.shared.endLeft(api: AGChatAPIClient(session: WitlySession()), recentConnections: .shared) }
+            }
     }
     
     // MARK: - Sign-in

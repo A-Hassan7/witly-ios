@@ -138,6 +138,15 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5))
     }
     
+    /// The app was closed after today's last free question.
+    func testAfterANewStartTheCardKnowsThatTheFreeQuestionsAreUsedUp() {
+        let app = launch("askTabHelpLimitKnown")
+        XCTAssertTrue(text("That’s today’s 30 free help questions", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(text("You’ll get 30 more", in: app).exists)
+        XCTAssertFalse(text("You can still ask how Witly works.", in: app).exists, "The next question would be refused")
+        attach(app, "Free-Help-Used-Up-After-A-Start")
+    }
+    
     func testATapOnYouLeavesTheCreditsForYou() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only an iPad has the bar on this page")
         let app = launch("askTabNoCredits")
@@ -354,6 +363,8 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 20))
+        // While its page still says "Loading…", iOS takes no tap.
+        _ = app.buttons["Collections"].firstMatch.waitForExistence(timeout: 20)
         attach(app, "Photos")
         cancel.tap()
         XCTAssertTrue(photo.waitForExistence(timeout: 10), "The menu is back")

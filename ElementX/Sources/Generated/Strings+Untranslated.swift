@@ -962,6 +962,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenAdvancedSettingsOptimiseImageUploadQualityTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_advanced_settings_optimise_image_upload_quality_title") }
     /// Show in private chats
     internal static var screenAdvancedSettingsShowMediaTimelinePrivateRooms: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_advanced_settings_show_media_timeline_private_rooms") }
+    /// Unblock this person
+    internal static var screenBlockedUsersUnblockAlertTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_blocked_users_unblock_alert_title") }
     /// Delete encrypted backup
     internal static var screenChatBackupKeyBackupActionDisable: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_chat_backup_key_backup_action_disable") }
     /// Encrypted backup
@@ -1014,6 +1016,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenDeclineAndBlockBlockUserOptionTitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_decline_and_block_block_user_option_title") }
     /// Block this person
     internal static var screenDmDetailsBlockUser: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_dm_details_block_user") }
+    /// Unblock this person
+    internal static var screenDmDetailsUnblockUser: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_dm_details_unblock_user") }
     /// Only reset your digital identity if you don't have access to another verified device and you don't have your recovery code.
     internal static var screenEncryptionResetFooter: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_footer") }
     /// You don’t have access to any other verified devices or a recovery code, so you’ll need to reset your digital identity to continue using the app.
@@ -1146,6 +1150,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenRoomChangeRoleConfirmDemoteSelfDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_change_role_confirm_demote_self_description") }
     /// Block this person
     internal static var screenRoomMemberDetailsBlockUser: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_member_details_block_user") }
+    /// Unblock this person
+    internal static var screenRoomMemberDetailsUnblockUser: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_member_details_unblock_user") }
     /// Plural format key: "%1$@ and %2$#@COUNT@"
     internal static func screenRoomMultipleKnockRequestsTitle(_ p1: Any, _ p2: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedElement", "screen_room_multiple_knock_requests_title", String(describing: p1), p2)

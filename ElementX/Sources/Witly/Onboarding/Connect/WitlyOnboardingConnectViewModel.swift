@@ -82,11 +82,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
          loginWaitTiming: WitlyLoginWaiter.Timing = .init(),
          diagnostics: WitlyDiagnosticsReporter = .unavailable,
          initialPlatform: WitlyConnectPlatform? = nil,
-         recentConnections: WitlyRecentConnections = .init()) {
+         recentConnections: WitlyRecentConnections = .init(),
+         leftLogins: WitlyLeftLogins? = nil) {
         self.recentConnections = recentConnections
         let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
         let connectController = WitlyBridgeConnectController(api: api)
-        let openLogins = WitlyOpenLogins()
+        let openLogins = WitlyOpenLogins(leftLogins: leftLogins)
         self.openLogins = openLogins
         self.whatsAppLogin = openLogins.tracking(whatsAppLogin ?? api)
         self.prepareBridge =
@@ -494,9 +495,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         do {
             let progress = try await slackLogin.start()
             guard await checkSlackAccount(generation: generation) else { return }
-            // Starting only ever yields the email step, and the bridge has emailed nothing at this point.
-            guard case .stage(.email) = progress else { throw WitlySlackLoginError.unsupportedStep }
-            handleSlack(progress)
+            // Starting only ever yields the email step, and the bridge has emailed nothing at this point. It is
+            // complete if an earlier login had finished (`WitlyOpenLogins`).
+            switch progress {
+            case .complete, .stage(.email): handleSlack(progress)
+            case .stage: throw WitlySlackLoginError.unsupportedStep
+            }
         } catch {
             guard await checkSlackAccount(generation: generation) else { return }
             handleSlackFailure(error)
