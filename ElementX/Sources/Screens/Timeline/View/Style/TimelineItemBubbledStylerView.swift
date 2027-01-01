@@ -189,6 +189,9 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                     }
                 }
                 .witlyTakesVoiceOverCursor(timelineItem.id.eventID) // WITLY SEAM (stays there)
+                #if DEBUG
+                .witlyTrialOpensInChat(timelineItem.id, in: context)
+                #endif
             
             // Do not display reactions in the pinned events timeline
             if context.viewState.timelineKind != .pinned,

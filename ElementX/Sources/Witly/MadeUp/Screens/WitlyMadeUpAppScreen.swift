@@ -65,6 +65,14 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         .init(isOffline ? .unreachable : .reachable)
     }
     
+    /// What makes the list of messages of each chat.
+    var timelineControllerFactory: TimelineControllerFactoryMock {
+        WitlyMadeUp.timelineControllerFactory
+    }
+    
+    /// Once the app is there.
+    func didStart(_ assistant: WitlyAssistant) { }
+    
     /// Whether Element's messages over the app show, such as the one with a wheel.
     var showsIndicators: Bool {
         isOffline
@@ -97,7 +105,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                   bugReportService: BugReportServiceMock(.init()),
-                                                  timelineControllerFactory: WitlyMadeUp.timelineControllerFactory,
+                                                  timelineControllerFactory: timelineControllerFactory,
                                                   emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
                                                   linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: appMediator,
@@ -126,6 +134,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
             assistant.conversation(for: .inbox).text = askedInstead.draft
             assistant.ask(askedInstead.words)
         }
+        didStart(assistant)
         return nil
     }
 }
@@ -385,6 +394,9 @@ extension WitlyMadeUp {
 /// Finds the messages behind an answer in the invented chats.
 private struct WitlyMadeUpSourceLoader: WitlyAskSourceLoaderProtocol {
     func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
+        if let song = WitlyMadeUp.song(source.eventID), let chat = WitlyMadeUp.chats.first(where: { $0.id == source.roomID }) {
+            return .init(name: chat.name, avatar: .room(id: chat.id, name: chat.name, avatarURL: nil), platform: chat.platform, date: .mock, text: song, sender: chat.name)
+        }
         guard let chat = WitlyMadeUp.chats.first(where: { $0.id == source.roomID }),
               let message = chat.messages.first(where: { $0.id == source.eventID }) else { return nil }
         return .init(name: WitlyAskSourceLoader.name(sender: message.sender?.name ?? L10n.commonYou, room: chat.name, isDirect: !chat.isGroup, isOwn: message.sender == nil),

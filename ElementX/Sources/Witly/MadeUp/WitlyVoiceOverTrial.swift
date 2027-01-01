@@ -36,12 +36,7 @@ final class WitlyVoiceOverTrial {
                 log("NOTIFIED \(describe(element))")
             }
             .store(in: &cancellables)
-    }
-    
-    /// Ten times a second: where the cursor is, whether VoiceOver has said so or not.
-    func watch(_ table: UITableView) {
-        self.table = table
-        timer?.invalidate()
+        // Ten times a second: where the cursor is, whether VoiceOver has said so or not.
         timer = .scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -52,6 +47,15 @@ final class WitlyVoiceOverTrial {
                 }
             }
         }
+    }
+    
+    func watch(_ table: UITableView) {
+        self.table = table
+    }
+    
+    /// Once a page or sheet has come in, or is gone.
+    func page(_ kind: TimelineKind, isThere: Bool) {
+        log("\(kind == .pinned ? "the sheet with the pins" : "the chat") \(isThere ? "is there" : "is gone")")
     }
     
     /// For a big step also who made it.
@@ -85,6 +89,20 @@ final class WitlyVoiceOverTrial {
     private func log(_ words: String) {
         let time = String(format: "%.3f", Date().timeIntervalSince(start))
         logger.notice("\(time, privacy: .public) \(words, privacy: .public)")
+    }
+}
+
+extension View {
+    /// In the list of pinned messages a double tap goes to the message, in place of "Message actions" and "View in timeline".
+    @ViewBuilder
+    func witlyTrialOpensInChat(_ itemID: TimelineItemIdentifier, in context: TimelineViewModel.Context) -> some View {
+        if WitlyVoiceOverTrial.current != nil, context.viewState.timelineKind == .pinned {
+            accessibilityAction {
+                context.send(viewAction: .handleTimelineItemMenuAction(itemID: itemID, action: .viewInRoomTimeline))
+            }
+        } else {
+            self
+        }
     }
 }
 #endif

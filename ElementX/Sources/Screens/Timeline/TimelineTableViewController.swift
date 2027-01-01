@@ -311,7 +311,8 @@ class TimelineTableViewController: UIViewController {
         
         configureDataSource()
         #if DEBUG
-        if let trial = WitlyVoiceOverTrial.current {
+        // Not the list of the pinned messages, which is over the chat.
+        if let trial = WitlyVoiceOverTrial.current, coordinator.context.viewState.timelineKind != .pinned {
             trial.watch(tableView)
             witlyVoiceOverCursor.onTaken = { trial.taken($0) }
         }
@@ -340,7 +341,17 @@ class TimelineTableViewController: UIViewController {
         super.viewDidAppear(animated)
         sendLastVisibleItemReadReceipt() // WITLY SEAM (read once seen)
         witlySayNewestInView()
+        #if DEBUG
+        WitlyVoiceOverTrial.current?.page(coordinator.context.viewState.timelineKind, isThere: true)
+        #endif
     }
+    
+    #if DEBUG
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        WitlyVoiceOverTrial.current?.page(coordinator.context.viewState.timelineKind, isThere: false)
+    }
+    #endif
     
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()

@@ -52,6 +52,122 @@ final class WitlyMadeUpUnreadEarlierScreen: WitlyMadeUpScreen {
     }
 }
 
+// MARK: - In the app, not for merging
+
+/// The whole app with the songs in the chat with Priya, for `WITLY_VOICEOVER=app`. The phone has those from 42 on.
+class WitlyMadeUpSongsAppScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "app-songs"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        let chat = WitlyMadeUp.chats[0]
+        let roomProxy = chat.roomProxy
+        addPins(to: roomProxy)
+        let otherRoom = clientProxy.roomForIdentifierClosure
+        clientProxy.roomForIdentifierClosure = { id in
+            guard id == chat.id else { return await otherRoom?(id) }
+            return .joined(roomProxy)
+        }
+        return clientProxy
+    }
+    
+    override var timelineControllerFactory: TimelineControllerFactoryMock {
+        let factory = super.timelineControllerFactory
+        let other = factory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderClosure
+        factory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderClosure = { roomProxy, eventID, itemFactory, mediaProvider in
+            guard roomProxy.id == WitlyMadeUp.chats[0].id, let songs = roomProxy as? JoinedRoomProxyMock else {
+                return other?(roomProxy, eventID, itemFactory, mediaProvider) ?? TimelineControllerMock(.init())
+            }
+            return WitlyMadeUp.sourceController(roomProxy: songs, source: eventID, songs: 50, newMessageAfter: nil, newFrom: nil, liveFrom: 42)
+        }
+        return factory
+    }
+    
+    func addPins(to roomProxy: JoinedRoomProxyMock) { }
+}
+
+/// Ask Witly with an answer from song 34. A double tap on that source pushes the chat. Start it with `WITLY_BAR=1`.
+/// With `WITLY_ASK=1` as well, the source is behind "Sources", in a sheet that closes before the chat is pushed.
+final class WitlyMadeUpSourcePushedScreen: WitlyMadeUpSongsAppScreen {
+    override class var name: String {
+        "app-source"
+    }
+    
+    override var assistantAction: WitlyAssistantAction? {
+        .showConversation(.inbox)
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let source: [String: Any] = ["number": 1, "room_id": WitlyMadeUp.chats[0].id, "event_id": WitlyMadeUp.songID(34)]
+        let answer = WitlyMadeUp.json(["text": "Priya picked one [1].", "found": true, "sources": [source]] as [String: Any])
+        return super.answers.merging(["GET /ai/stream/made-up": .init("event: answer\ndata: \(answer)\n\n")]) { $1 }
+    }
+    
+    override func didStart(_ assistant: WitlyAssistant) {
+        _ = WitlyVoiceOverTrial.current
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.text = "Which song is for Friday?"
+        conversation.send()
+        // So that the source shows without another tap.
+        Task {
+            for _ in 0..<200 {
+                try? await Task.sleep(for: .milliseconds(100))
+                for entry in conversation.entries {
+                    if case .answer = entry.content {
+                        conversation.references[entry.id] = .all
+                        return
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The chat at its newest song, with song 34 pinned. "View All" opens the sheet with the pinned messages, and a double tap on the song there
+/// closes it and goes to the song at once.
+final class WitlyMadeUpPinAfterSheetScreen: WitlyMadeUpSongsAppScreen {
+    override class var name: String {
+        "app-pin"
+    }
+    
+    override var route: AppRoute? {
+        .room(roomID: WitlyMadeUp.chats[0].id, via: [])
+    }
+    
+    override var timelineControllerFactory: TimelineControllerFactoryMock {
+        let factory = super.timelineControllerFactory
+        factory.buildPinnedEventsTimelineControllerRoomProxyTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _ in
+            let id = WitlyMadeUp.songID(34)
+            let song = TextRoomTimelineItem(id: .event(uniqueID: .init(id), eventOrTransactionID: .eventID(id)), timestamp: .mock, isOutgoing: false,
+                                            isEditable: false, canBeRepliedTo: true, sender: .init(id: WitlyMadeUp.priya.id, displayName: WitlyMadeUp.priya.name),
+                                            content: .init(body: WitlyMadeUp.song(id) ?? ""))
+            return .success(WitlyMadeUp.timelineController(kind: .pinned, items: [song], roomProxy: roomProxy))
+        }
+        return factory
+    }
+    
+    override func addPins(to roomProxy: JoinedRoomProxyMock) {
+        let id = WitlyMadeUp.songID(34)
+        roomProxy.pinnedEventIDs = [id]
+        (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.pinnedEventIDs = [id]
+        let pins = SignallingTimelineItemProviderMock(itemProxies: [WitlyMadeUp.text(WitlyMadeUp.song(id) ?? "", id: id, from: WitlyMadeUp.priyaOnWhatsApp)])
+        roomProxy.pinnedEventsTimelineReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: pins)))
+    }
+    
+    override func didStart(_ assistant: WitlyAssistant) {
+        _ = WitlyVoiceOverTrial.current
+    }
+}
+
+extension WitlyMadeUp {
+    /// The words of one of the songs, nil for any other message.
+    static func song(_ eventID: String) -> String? {
+        eventID.hasPrefix("$song-") ? "Song \(eventID.dropFirst(6)) for Friday" : nil
+    }
+}
+
 private struct WitlyMadeUpSourceView: View {
     @State private var chat: WitlyMadeUpOpenChat
     
