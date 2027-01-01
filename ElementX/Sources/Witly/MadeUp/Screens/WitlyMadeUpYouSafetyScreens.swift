@@ -62,6 +62,10 @@ private extension WitlyMadeUp {
         let clientProxy = clientProxy
         clientProxy.ignoredUsersPublisher = .init(people.map(\.id))
         clientProxy.profileForClosure = { id in .success(people.first { $0.id == id } ?? UserProfile(userID: id)) }
+        return blocked(clientProxy)
+    }
+    
+    static func blocked(_ clientProxy: ClientProxyMock) -> AnyView {
         let viewModel = BlockedUsersScreenViewModel(hideProfiles: false, userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                     userIndicatorController: UserIndicatorControllerMock())
         return page(WitlyBlockedPeopleScreen(context: viewModel.context), keeping: viewModel)
@@ -504,6 +508,17 @@ final class WitlyMadeUpBlockedScreen: WitlyMadeUpScreen {
     }
 }
 
+/// In Witly, in the other app, or both. Needs `WITLY_BLOCK=1`, and `WITLY_BRIDGE` says how the bridges answer.
+final class WitlyMadeUpBlockedInAppsScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "blockedInApps"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.blocked(WitlyMadeUp.clientProxyWithBlockedPeople)
+    }
+}
+
 final class WitlyMadeUpBlockedNobodyScreen: WitlyMadeUpScreen {
     override class var name: String {
         "blockedNobody"
@@ -553,6 +568,26 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
             try? await Task.sleep(for: .seconds(8))
             return 0
         }
+        return clientProxy
+    }
+}
+
+/// The app without a recovery code. With `WITLY_BACKUP=off` that is so because the user has switched the backup off, and then nothing
+/// offers a code. `WitlyBackupUITests` looks for it in Chats and in You.
+final class WitlyMadeUpNoCodeScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "noCode"
+    }
+    
+    override var recoveryState: SecureBackupRecoveryState {
+        .disabled
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        let isOff = ProcessInfo.witlySetting("WITLY_BACKUP") == "off"
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: isOff ? .unknown : .enabled,
+                                                                              witlyIsBackupSwitchedOff: isOff))
         return clientProxy
     }
 }

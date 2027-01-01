@@ -34,6 +34,33 @@ extension WitlyMadeUp {
                                   signal: CurrentValueSubject(signal).eraseToAnyPublisher(), debounce: .zero)
     }
     
+    enum PhoneWait {
+        case none, always
+        /// Until `laterDelay` is over.
+        case atFirst
+    }
+    
+    /// - Parameters:
+    ///   - wait: when the bridge says that the import waits for the phone.
+    ///   - isSyncingAtFirst: whether chats are being caught up on until `laterDelay` is over.
+    static func phoneWait(_ wait: PhoneWait, isSyncingAtFirst: Bool = false) -> WitlyPhoneWait {
+        let later = Date.now.addingTimeInterval(laterDelay)
+        let trouble = CurrentValueSubject<WitlyConnectionTrouble?, Never>(isSyncingAtFirst ? .syncing : nil)
+        if isSyncingAtFirst {
+            Task {
+                try? await Task.sleep(for: .seconds(laterDelay))
+                trouble.send(nil)
+            }
+        }
+        return WitlyPhoneWait(trouble: trouble.eraseToAnyPublisher(), interval: .seconds(1)) {
+            switch wait {
+            case .none: nil
+            case .atFirst where Date.now > later: #"{"state": "importing", "phone_progress": 45}"#
+            case .always, .atFirst: #"{"state": "importing", "waiting_for_phone": true, "phone_progress": 40}"#
+            }
+        }
+    }
+    
     /// For scrolling. The names count, so that a gap or a wrong place would be seen.
     static func manyChats(_ count: Int) -> [Chat] {
         (0..<count).map { index in

@@ -120,6 +120,24 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(credits.exists, "You is at its first page")
     }
     
+    /// Someone without credits asks one more free question about Witly than there are in a day.
+    func testAfterTheLastFreeQuestionTheCardSaysWhenThereAreMore() {
+        let app = launch("askTabHelpLimit")
+        let hint = text("You can still ask how Witly works.", in: app)
+        XCTAssertTrue(hint.waitForExistence(timeout: 20), "Nobody would know that help is free")
+        attach(app, "Free-Help-Hint")
+        
+        ask(in: app)
+        XCTAssertTrue(text("That’s today’s 30 free help questions", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(text("You’ll get 30 more", in: app).exists)
+        XCTAssertFalse(text("Out of AI credits", in: app).exists, "The day the credits come back is weeks away")
+        XCTAssertFalse(hint.exists)
+        attach(app, "Free-Help-Used-Up")
+        
+        app.buttons["See credits"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5))
+    }
+    
     func testATapOnYouLeavesTheCreditsForYou() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only an iPad has the bar on this page")
         let app = launch("askTabNoCredits")
@@ -304,6 +322,20 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(plus(in: app).isHittable, "The Make sheet is over the page")
     }
     
+    /// It is as high as what is in it, as in a chat: nothing is left free between the note and the price. In a chat with everything loaded too.
+    func testTheMakeSheetIsAsHighAsInAChat() {
+        checkMakeSheetIsAsHighAsInAChat("Usual", textSize: "UICTContentSizeCategoryL")
+    }
+    
+    func testTheMakeSheetIsAsHighAsInAChatWithLargeText() {
+        checkMakeSheetIsAsHighAsInAChat("Large", textSize: "UICTContentSizeCategoryXXXL")
+    }
+    
+    /// There it takes all of the height.
+    func testTheMakeSheetIsAsHighAsInAChatWithAccessibilityText() {
+        checkMakeSheetIsAsHighAsInAChat("Accessibility", textSize: "UICTContentSizeCategoryAccessibilityM")
+    }
+    
     func testYourCreationsAreInTheMenuOfThePlus() {
         let app = launch("askTab")
         plus(in: app).tapWhenThere()
@@ -374,8 +406,18 @@ final class WitlyAskUITests: XCTestCase {
         let app = launch("askTab", textSize: Self.largestText)
         let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 20))
-        checkSlowScroll(app, from: recent, isAtEnd: false)
-        checkSlowScroll(app, from: recent, isAtEnd: false, afterResting: 1.2)
+        let field = field("Message Witly", in: app)
+        // On a small iPhone hardly any of the question shows above the field at first.
+        for _ in 0..<3 {
+            let missing = Self.fingerSize - recent.frame.intersection(startPage(in: app, above: field)).height
+            guard missing > 0 else { break }
+            // In the margin, where there is no button. The first points of a drag don't scroll.
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: startPage(in: app, above: field).maxY - 20))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -missing - 20)), withVelocity: .slow, thenHoldForDuration: 0.5)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        checkSlowScroll(app, from: recent, isAtEnd: false) { self.startPage(in: app, above: field) }
+        checkSlowScroll(app, from: recent, isAtEnd: false, afterResting: 1.2) { self.startPage(in: app, above: field) }
     }
     
     // MARK: - Slow scrolls in the sheet of a chat
@@ -684,6 +726,7 @@ final class WitlyAskUITests: XCTestCase {
     // MARK: - Helpers
     
     private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    private static let fingerSize: CGFloat = 40
     
     private func askTab(in app: XCUIApplication) -> XCUIElement {
         tab("Ask Witly", identifier: "witly-tabs-ask", in: app)
@@ -709,13 +752,80 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 10))
     }
     
+    /// The page behind the price is lower, so this shows that a later change arrives too, also at the usual text size.
+    func testTheMakeSheetChangesItsHeightAsInAChat() {
+        let ask = launch("askTab")
+        plus(in: ask).tapWhenThere()
+        ask.buttons["Make something"].firstMatch.tapWhenThere()
+        let inAsk = checkBill(in: ask, "Make-Bill-From-Ask")
+        let chat = launch("dubMake")
+        chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
+        let inAChat = checkBill(in: chat, "Make-Bill-From-A-Chat")
+        XCTAssertEqual(inAsk.bill, inAChat.bill, accuracy: 1.5)
+        XCTAssertEqual(inAsk.back, inAChat.back, accuracy: 1.5)
+        // A short phone gives every page all of its height.
+        if chat.windows.firstMatch.frame.height >= 716 {
+            XCTAssertGreaterThan(abs(inAsk.bill - inAsk.back), 10, "The two pages are as high as each other, so this proves nothing")
+        }
+    }
+    
+    /// Where the button at the top right is on the page behind the price, and back on the form.
+    private func checkBill(in app: XCUIApplication, _ name: String) -> (bill: CGFloat, back: CGFloat) {
+        _ = checkMakeSheet(in: app, "\(name)-Before")
+        app.buttons["witly-make-price"].firstMatch.tap()
+        let backs = app.buttons.matching(identifier: "Back")
+        XCTAssertTrue(backs.firstMatch.waitForExistence(timeout: 5), name)
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, name)
+        // A chat has a Back of its own, behind the sheet.
+        let back = backs.allElementsBoundByIndex.first { $0.isHittable } ?? backs.firstMatch
+        let bill = back.frame.minY
+        back.tap()
+        return (bill, checkMakeSheet(in: app, "\(name)-Back").top)
+    }
+    
+    private func checkMakeSheetIsAsHighAsInAChat(_ name: String, textSize: String) {
+        let ask = launch("askTab", textSize: textSize)
+        plus(in: ask).tapWhenThere()
+        ask.buttons["Make something"].firstMatch.tapWhenThere()
+        let inAsk = checkMakeSheet(in: ask, "Make-From-Ask-\(name)")
+        for screen in ["dubMake", "dubMakeLoaded"] {
+            let chat = launch(screen, textSize: textSize)
+            chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
+            let inAChat = checkMakeSheet(in: chat, "Make-From-\(screen)-\(name)")
+            XCTAssertEqual(inAsk.gap, inAChat.gap, accuracy: 1.5, "\(screen), \(name)")
+            XCTAssertEqual(inAsk.top, inAChat.top, accuracy: 1.5, "\(screen), \(name)")
+        }
+    }
+    
+    /// The distance from the words on the meme to the price, and where the title is.
+    private func checkMakeSheet(in app: XCUIApplication, _ name: String) -> (gap: CGFloat, top: CGFloat) {
+        let price = app.buttons["witly-make-price"].firstMatch
+        XCTAssertTrue(price.waitForExistence(timeout: 20), name)
+        XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), name)
+        // Until it has come up and checked its height.
+        Thread.sleep(forTimeInterval: 2.5)
+        attach(app, name)
+        let words = app.textFields["witly-make-lettering"].firstMatch
+        return (price.frame.minY - words.frame.maxY, app.buttons["witly-make-kind"].firstMatch.frame.minY)
+    }
+    
     /// In the menu of a past question. The button beside each question is called "Delete question".
     private func menuItem(in app: XCUIApplication) -> XCUIElement {
         app.buttons["Delete"].firstMatch
     }
     
+    /// What scrolls on the start page: below the header and above the field, whose background begins 15 points above its text.
+    private func startPage(in app: XCUIApplication, above field: XCUIElement) -> CGRect {
+        let top = app.buttons["New question"].firstMatch.frame.maxY
+        let bottom = min(field.frame.minY, app.buttons["Send question"].firstMatch.frame.minY) - 16
+        return .init(x: 0, y: top, width: app.frame.width, height: max(0, bottom - top))
+    }
+    
     /// Moves the finger slowly, in one and a half seconds. Either button shows something over the page when it is pressed.
-    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool, afterResting rest: TimeInterval = 0.05) {
+    /// - Parameter page: where the button shows, if something can cover a part of it. The finger then starts in the middle of what shows of it.
+    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool, afterResting rest: TimeInterval = 0.05,
+                                 in page: (() -> CGRect)? = nil) {
         for distance in [34, 60] as [CGFloat] {
             // Quickly, which presses nothing. The other way it would close the sheet.
             for _ in 0..<4 where isAtEnd {
@@ -728,7 +838,16 @@ final class WitlyAskUITests: XCTestCase {
                 return
             }
             let before = button.frame.minY
-            let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            var start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            if let page {
+                let shown = button.frame.intersection(page())
+                guard shown.height >= Self.fingerSize else {
+                    attach(app, "Slow-Scroll-Covered")
+                    XCTFail("Too little of \(button) shows for a finger")
+                    return
+                }
+                start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: shown.midX, dy: shown.midY))
+            }
             start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
                         withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
             Thread.sleep(forTimeInterval: 1.5)

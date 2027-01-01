@@ -52,6 +52,17 @@ struct WitlyDevSwitchesTests {
         #expect(switches.variables == ["WITLY_CHAT_READERS"])
     }
     
+    /// It blocks real people in other apps.
+    @Test
+    func blockingInOtherAppsIsSwitchedOnlyByItself() {
+        #expect(!switches.isOn(.block))
+        switches.setEverything(isOn: false)
+        switches.setEverything(isOn: true)
+        #expect(!switches.isOn(.block))
+        switches.set(.block, isOn: true)
+        #expect(switches.variables == Self.redesign.union(["WITLY_BLOCK"]))
+    }
+    
     /// Today's look keeps today's chat info.
     @Test
     func chatInfoIsAPartLikeTheOthers() {
@@ -137,7 +148,7 @@ struct WitlyDevSwitchesTests {
     
     // MARK: - Helpers
     
-    /// All but who can read a chat, whose texts aren't approved.
+    /// All but who can read a chat, whose texts aren't approved, and blocking in other apps, which wasn't tried with a real account.
     private static let redesign: Set = ["WITLY_BAR", "WITLY_LOOK", "WITLY_INBOX", "WITLY_BOARD", "WITLY_IDEA_CARD", "WITLY_MAKE", "WITLY_ASK",
                                         "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU", "WITLY_POPULAR", "WITLY_CHAT_INFO"]
 }

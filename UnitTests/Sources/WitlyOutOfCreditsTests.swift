@@ -174,6 +174,137 @@ struct WitlyOutOfCreditsTests {
         #expect(view.fieldDisabledReason == UntranslatedL10n.screenWitlyAskFieldUnavailable)
     }
     
+    // MARK: Free questions about Witly
+    
+    private static let midnight = Date(timeIntervalSince1970: 1_798_761_600) // 1 January 2027, 00:00 UTC
+    private static let help = "You can still ask how Witly works."
+    
+    @Test("Both looks say that help is free, but only where the server answers it. An older one doesn't say so", arguments: [true, false, nil])
+    func theHintThatHelpIsFree(helpAnswers: Bool?) async throws {
+        let balance = Balance(remaining: 0, allocated: 100)
+        balance.response.helpAnswers = helpAnswers
+        let assistant = makeAssistant(balance)
+        await assistant.credits.refresh()
+        let date = try #require(assistant.credits.resetDateText)
+        
+        for (words, title) in shownWords(assistant) {
+            #expect(words.at(.now).title == title)
+            let lines = try #require(words.at(.now).message).split(separator: "\n").map(String.init)
+            #expect(lines.count == (helpAnswers == true ? 2 : 1))
+            #expect(lines[0].contains(date))
+            #expect(lines.contains(Self.help) == (helpAnswers == true))
+        }
+    }
+    
+    @Test
+    func theCreditsSayWhetherHelpIsFree() throws {
+        let json = #"{"tokens_allocated": 100, "tokens_used": 100, "tokens_remaining": 0, "help_answers": true}"#
+        #expect(try AGChatAPIClient.jsonDecoder.decode(WitlyCreditsResponse.self, from: Data(json.utf8)).helpAnswers == true)
+        let older = #"{"tokens_allocated": 100, "tokens_used": 100, "tokens_remaining": 0}"#
+        #expect(try AGChatAPIClient.jsonDecoder.decode(WitlyCreditsResponse.self, from: Data(older.utf8)).helpAnswers == nil)
+    }
+    
+    @Test("After today's last free question both looks say so until there are new ones, and never name the day the credits come back")
+    func theDailyLimit() async throws {
+        let balance = Balance(remaining: 0, allocated: 100)
+        balance.response.helpAnswers = true
+        let limit = WitlyHelpLimit(questions: 30, resetsAt: Self.midnight)
+        let assistant = makeAssistant(balance, error: .helpLimit(limit))
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask("How do I delete my account?")
+        try await waitUntil { assistant.credits.helpLimit != nil && assistant.credits.isHelpFree }
+        
+        let before = Self.midnight - 60 * 60
+        #expect(assistant.credits.isUsedUp)
+        for (words, title) in shownWords(assistant) {
+            #expect(words.at(before).title == "That’s today’s 30 free help questions")
+            #expect(words.at(before).message == limit.message(at: before))
+            #expect(words.at(Self.midnight).title == title)
+            #expect(words.at(Self.midnight).message?.hasSuffix(Self.help) == true)
+        }
+        
+        // What else is refused knows nothing about the free questions.
+        await assistant.credits.requestWasRefused().value
+        #expect(assistant.credits.helpLimit == limit)
+    }
+    
+    @Test("A question that the server deals with ends the limit, also while the clock of the phone is behind", arguments: [nil, WitlyAskError.outOfCredits])
+    func theDailyLimitEndsWithTheNextQuestion(error: WitlyAskError?) async throws {
+        let assistant = makeAssistant(Balance(remaining: 0, allocated: 100), events: error == nil ? [.answer(WitlyAskAnswer(text: "Open Settings."))] : [],
+                                      error: error)
+        await assistant.credits.requestWasRefused(helpLimit: .init(questions: 30, resetsAt: .distantFuture)).value
+        #expect(assistant.credits.helpLimit != nil)
+        
+        assistant.conversation(for: .inbox).ask("How do I log out of Witly?")
+        try await waitUntil { assistant.credits.helpLimit == nil }
+        #expect(assistant.credits.isUsedUp)
+    }
+    
+    @Test("A question that fails says nothing about the limit")
+    func aFailureKeepsTheDailyLimit() async throws {
+        let balance = Balance(remaining: 0, allocated: 100)
+        let assistant = makeAssistant(balance, error: .failed)
+        await assistant.credits.requestWasRefused(helpLimit: .init(questions: 30, resetsAt: .distantFuture)).value
+        let loads = balance.loads
+        
+        assistant.conversation(for: .inbox).ask("How do I log out of Witly?")
+        try await waitUntil { balance.loads > loads }
+        #expect(assistant.credits.helpLimit != nil)
+    }
+    
+    /// The limit ends at midnight UTC. How a time is written is up to the system, and differs between its versions.
+    @Test("The time of new free questions is that of the phone",
+          arguments: [("America/New_York", "en_GB", -60, false, "19:00"),
+                      ("Europe/Berlin", "en_GB", -120, true, "1:00"),
+                      // Midnight has passed there.
+                      ("Europe/Berlin", "en_GB", -30, false, "1:00"),
+                      ("Asia/Kolkata", "en_GB", -60, false, "5:30"),
+                      ("America/Toronto", "en_CA", -60, false, "7:00"),
+                      ("Europe/Berlin", "en_CA", -120, true, "1:00"),
+                      // The time can end with a full stop there.
+                      ("America/New_York", "es_US", -60, false, "7:00")])
+    func theTimeOfNewQuestions(zone: String, locale: String, minutes: Int, isTomorrow: Bool, hour: String) throws {
+        let timeZone = try #require(TimeZone(identifier: zone))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: locale)
+        formatter.timeZone = timeZone
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        let written = formatter.string(from: Self.midnight)
+        let time = written.hasSuffix(".") ? String(written.dropLast()) : written
+        
+        let shown = message(minutes: minutes, in: timeZone, locale: locale)
+        #expect(withPlainSpaces(shown) == withPlainSpaces("You’ll get 30 more \(isTomorrow ? "tomorrow " : "")at \(time)."))
+        #expect(shown.contains(hour))
+        #expect(!shown.hasSuffix(".."))
+    }
+    
+    @Test
+    func newQuestionsAtMidnightComeTomorrow() throws {
+        let london = try #require(TimeZone(identifier: "Europe/London"))
+        #expect(message(minutes: -60, in: london, locale: "en_GB") == "You’ll get 30 more tomorrow.")
+    }
+    
+    /// - Parameter minutes: from the end of the limit.
+    private func message(minutes: Int, in timeZone: TimeZone, locale: String) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return WitlyHelpLimit(questions: 30, resetsAt: Self.midnight)
+            .message(at: Self.midnight + Double(minutes * 60), calendar: calendar, locale: Locale(identifier: locale))
+    }
+    
+    /// The one before "PM" can be a narrow one.
+    private func withPlainSpaces(_ text: String) -> String {
+        text.replacing(/\s/, with: " ")
+    }
+    
+    /// Of the redesign and of today's look, each with its usual title.
+    private func shownWords(_ assistant: WitlyAssistant) -> [(WitlyAskUsedUpWords, String)] {
+        let conversation = assistant.conversation(for: .inbox)
+        return [(WitlyAskPage(conversation: conversation, assistant: assistant).usedUpWords, "Out of AI credits"),
+                (WitlyAskView(conversation: conversation, assistant: assistant, mediaProvider: nil).usedUpWords, "You’re out of AI credits")]
+    }
+    
     // MARK: Suggested replies
     
     @Test

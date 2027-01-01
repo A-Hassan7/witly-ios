@@ -153,7 +153,60 @@ nonisolated struct WitlyBridgeNotesTests {
         #expect(await Self.requests(for: []).isEmpty)
     }
     
+    // MARK: - Since when somebody is blocked
+    
+    /// The newest first, as the homeserver sends them.
+    @Test
+    func theDateIsThatOfTheChangeAndNotOfALaterNote() async {
+        let blocked = #"{"com.beeper.user_blocked":true}"#
+        let events = [Self.event(channel: blocked, time: 9000), Self.event(channel: blocked, time: 5000),
+                      Self.event(channel: "{}", time: 2000), Self.event(channel: blocked, time: 1000)]
+        #expect(await Self.blockedSince(events) == Date(timeIntervalSince1970: 5))
+    }
+    
+    /// Nor is there a date if they aren't blocked, or if the change isn't among the newest notes.
+    @Test
+    func withoutTheChangeThereIsNoDate() async {
+        let blocked = #"{"com.beeper.user_blocked":true}"#
+        #expect(await Self.blockedSince([Self.event(channel: blocked, time: 9000)]) == nil)
+        #expect(await Self.blockedSince([Self.event(channel: "{}", time: 9000), Self.event(channel: blocked, time: 5000)]) == nil)
+        #expect(await Self.blockedSince([]) == nil)
+        #expect(await Self.blockedSince([Self.event(channel: blocked), Self.event(channel: "{}")], status: 500) == nil)
+    }
+    
+    @Test(arguments: ["@user:one.example.com", "@instagram_12:one.example.com", "@instagrambot:two.example.com"])
+    func aForgedNoteGivesNoDate(sender: String) async {
+        let blocked = #"{"com.beeper.user_blocked":true}"#
+        let events = [Self.event(channel: blocked, time: 9000), Self.event(channel: "{}", time: 8000, sender: sender),
+                      Self.event(channel: blocked, time: 5000), Self.event(channel: "{}", time: 2000)]
+        #expect(await Self.blockedSince(events) == Date(timeIntervalSince1970: 5))
+    }
+    
+    @Test
+    func theDateIsAskedForWithTheNotesAlone() async throws {
+        let requests = Mutex([URLRequest]())
+        _ = await WitlyBridgeNotes { request in
+            requests.withLock { $0.append(request) }
+            return try Self.response(to: request, #"{"chunk":[]}"#)
+        }.blockedSince(in: "!a:example.com", session: Self.session)
+        
+        #expect(requests.withLock { $0.count } == 1)
+        let request = try #require(requests.withLock { $0.first })
+        #expect(request.httpMethod == "GET")
+        #expect(request.httpBody == nil)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer invented-token")
+        let components = try #require(request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
+        #expect(components.host == "one.example.com")
+        #expect(components.path == "/_matrix/client/v3/rooms/!a:example.com/messages")
+        #expect(components.queryItems == [.init(name: "dir", value: "b"), .init(name: "limit", value: "100"), .init(name: "filter", value: #"{"types":["m.bridge"]}"#)])
+    }
+    
     // MARK: - Private
+    
+    private static func blockedSince(_ events: [String], status: Int = 200) async -> Date? {
+        let answer = #"{"chunk":[\#(events.joined(separator: ","))]}"#
+        return await WitlyBridgeNotes { try response(to: $0, answer, status: status) }.blockedSince(in: "!a:example.com", session: session)
+    }
     
     private static let bot = "@instagrambot:one.example.com"
     

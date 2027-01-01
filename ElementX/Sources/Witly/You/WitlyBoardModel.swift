@@ -366,7 +366,8 @@ final class WitlyBoardModel {
         // The check goes first, as in the inbox: Matrix may call it set up though nobody has the code.
         recoveryCode = switch (recoverySaveCheck.state, security.verificationState, security.recoveryState) {
         case (.notConfirmed, _, _): .notConfirmed
-        case (.settingUp, _, _): .unknown
+        // Nothing is said about a code that the user doesn't want.
+        case (.settingUp, _, _), (.switchedOff, _, _): .unknown
         case (.settled, _, .enabled): .saved
         case (.settled, .verified, .disabled): .missing
         case (.settled, .verified, .incomplete): .notOnThisPhone

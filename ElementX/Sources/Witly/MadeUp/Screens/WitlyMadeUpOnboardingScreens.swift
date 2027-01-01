@@ -34,7 +34,8 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
 }
 
 /// Connecting an app, at the page that `WITLY_CONNECT` says: `whatsAppReady` (without it as well), or what the user is told
-/// before Instagram's check, `instagramSignIn`, `instagramCaptcha` or `instagramOther`.
+/// before Instagram's check, `instagramSignIn`, `instagramCaptcha` or `instagramOther`. `instagramRefused` and `instagramServerAway`
+/// go through a login whose approval ends like that, and `whatsAppCode` and `whatsAppServerAway` through one with a code.
 final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingConnectViewModel?
     
@@ -43,8 +44,12 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(keychainService: "witly.madeup.session"))
-        switch ProcessInfo.witlySetting("WITLY_CONNECT") {
+        let page = ProcessInfo.witlySetting("WITLY_CONNECT")
+        let api = WitlyMadeUpLoginAPI(ending: .init(page: page))
+        let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(keychainService: "witly.madeup.session"),
+                                                        prepareInstagramBridge: { }, whatsAppLogin: api, instagramLogin: .init(api: api),
+                                                        loginWaitTiming: .init(firstPause: 0.01, longestPause: 0.01))
+        switch page {
         case "instagramSignIn":
             viewModel.show(.madeUp("fi.mau.meta.instagram.web_challenge", field: "sessionid", isCookie: true))
         case "instagramCaptcha":
@@ -57,6 +62,16 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
         case "instagramWaiting":
             viewModel.state.platform = .instagram
             viewModel.state.phase = .instagramWaiting(.init(loginId: "example", stepId: "example", instructions: nil, displayCode: nil, txnId: nil))
+        case "instagramRefused", "instagramServerAway":
+            viewModel.state.platform = .instagram
+            viewModel.state.phase = .instagramLogin
+            viewModel.state.bindings.instagramUsername = "example"
+            viewModel.state.bindings.instagramPassword = "example"
+            viewModel.process(viewAction: .submitInstagramCredentials)
+        case "whatsAppCode", "whatsAppServerAway":
+            viewModel.state.phase = .phone
+            viewModel.state.bindings.phoneNumber = "+15550100"
+            viewModel.process(viewAction: .submitPhone)
         case "whatsAppNumber":
             viewModel.state.phase = .phone
         default:
@@ -64,6 +79,59 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
         }
         Self.kept = viewModel
         return AnyView(ElementNavigationStack { WitlyOnboardingConnectScreen(context: viewModel.context) })
+    }
+}
+
+/// A login that asks for an approval or shows a code, and then ends. Nothing leaves the phone.
+private nonisolated struct WitlyMadeUpLoginAPI: WitlyBridgeLoginAPI {
+    enum Ending {
+        case none
+        case refused
+        case serverAway
+        
+        init(page: String?) {
+            switch page {
+            case "instagramRefused": self = .refused
+            case "instagramServerAway", "whatsAppServerAway": self = .serverAway
+            default: self = .none
+            }
+        }
+    }
+    
+    let ending: Ending
+    
+    func bridgeLoginFlows(service: BridgeService) async throws -> [BridgeLoginFlow] {
+        WitlyInstagramLogin.passwordFlowIDs.map { .init(id: $0, name: nil, description: nil) }
+    }
+    
+    func startBridgeLogin(service: BridgeService, flowId: String) async throws -> LoginStep {
+        let types = service == .instagram ? ["username", "password"] : ["phone_number"]
+        let fields = types.map { LoginStepField(type: $0, id: $0, name: $0, description: nil) }
+        return .init(loginId: "example", stepId: "example", type: "user_input", instructions: nil,
+                     displayAndWait: nil, userInput: .init(fields: fields), cookies: nil)
+    }
+    
+    func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
+                               txnId: String?, data: [String: String]) async throws -> LoginStep {
+        if stepType == "display_and_wait" {
+            switch ending {
+            case .none: try await Task.sleep(for: .seconds(3600))
+            case .refused: throw AGChatAPIError(status: 400, detail: "example", code: "FI.MAU.META_UNSUPPORTED_WEB_CHECKPOINT")
+            case .serverAway: throw AGChatAPIError(status: 502, detail: "example")
+            }
+        }
+        let display = LoginStepDisplayAndWait(type: service == .instagram ? "nothing" : "code",
+                                              data: service == .instagram ? nil : "ABCD-EFGH", imageUrl: nil)
+        return .init(loginId: "example", stepId: "example", type: "display_and_wait", instructions: nil,
+                     displayAndWait: display, userInput: nil, cookies: nil)
+    }
+    
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        throw AGChatAPIError(status: 404, detail: "example")
+    }
+    
+    func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
+        throw AGChatAPIError(status: 502, detail: "example")
     }
 }
 

@@ -83,6 +83,12 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
         ideaCount += 1
         ideas.append(idea)
     }
+    
+    /// Those of the replies that these take the place of, as far as the user asked for them. They keep their colour.
+    mutating func keepAsked(_ old: [WitlyIdea]) {
+        ideas = old.filter(\.isAsked)
+        ideaCount = ideas.map { $0.place + 1 }.max() ?? 0
+    }
 }
 
 /// Someone else's message that the user is replying to. Its text is never logged.

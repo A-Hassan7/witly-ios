@@ -182,6 +182,8 @@ struct WitlyKnowsPage<Content: View>: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.bottom, 40)
                 .frame(maxWidth: .infinity)
+                // The page can be in a sheet.
+                .witlySteadyButtons()
         }
         .witlyKnowsSurface(surface)
     }
@@ -331,7 +333,7 @@ struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     WitlyBoardRowLayout(isPicture: isPicture) { words } icon: { icon } end: { details }

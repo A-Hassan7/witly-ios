@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import SwiftUI
 import XCTest
 
 /// The Make sheet on made-up data. With the largest text its fields are as high as their text, so they take most of the screen, and all of it
@@ -20,6 +21,9 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(make.waitForExistence(timeout: 10))
         let line = app.staticTexts["witly-make-line"].firstMatch
         XCTAssertFalse(line.exists, "Nothing is missing before Make is tapped.")
+        let empty = app.textFields["witly-make-prompt"].firstMatch
+        XCTAssertEqual(empty.label, "Describe the meme")
+        XCTAssertTrue([empty.placeholderValue, empty.value as? String].contains("Describe the meme…"), "\(empty.value ?? "")")
         attach(app, "Make-Empty")
         
         make.tap()
@@ -124,6 +128,42 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 5))
         XCTAssertEqual(options.value as? String, "Wide")
         XCTAssertEqual(app.textFields["witly-make-prompt"].firstMatch.value as? String, "Jonah on stage at karaoke, tiny crowd, huge red cape.")
+    }
+    
+    /// With a photo there are four, and "Same as photo" is longer than a quarter of the row. Where they don't fit beside each other they stand
+    /// below each other. Run it on an iPhone SE too, which has the least room.
+    func testTheShapesAreNeverCut() {
+        for (size, name) in [(UIContentSizeCategory.large, "Usual"), (.extraExtraExtraLarge, "Large"), (.accessibilityExtraExtraExtraLarge, "Largest")] {
+            let app = open("make-options", textSize: size.rawValue)
+            let titles = ["Same as photo", "Square", "Tall", "Wide"]
+            XCTAssertTrue(app.buttons[titles[0]].firstMatch.waitForExistence(timeout: 10), name)
+            // iOS draws a sheet that doesn't fill the screen a little smaller on some iPhones, with all that is in it. "Done" is as wide as the
+            // sheet but for 20 at each side, so it tells by how much.
+            let scale = app.buttons["Done"].firstMatch.frame.width / (app.frame.width - 40)
+            XCTAssertTrue((0.9...1.005).contains(scale), "\(name): \(scale)")
+            let frames = titles.map { app.buttons[$0].firstMatch.frame.applying(.init(scaleX: 1 / scale, y: 1 / scale)) }
+            attach(app, "Make-Shapes-\(name)")
+            let isRow = abs(frames[0].midY - frames[1].midY) < 1
+            if size == .large {
+                XCTAssertTrue(isRow, "All four fit beside each other at the usual size.")
+            }
+            
+            let textSize = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: .init(preferredContentSizeCategory: size)).pointSize
+            let font = UIFont.systemFont(ofSize: textSize, weight: .medium)
+            for (title, frame) in zip(titles, frames) {
+                let place = "\(name), \(title): \(frame), drawn at \(scale)"
+                // 9 at each side.
+                let room = CGSize(width: isRow ? .greatestFiniteMagnitude : frame.width - 18, height: .greatestFiniteMagnitude)
+                let words = (title as NSString).boundingRect(with: room, options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil)
+                XCTAssertGreaterThanOrEqual(frame.width - 18, words.width - 2, place)
+                XCTAssertGreaterThanOrEqual(frame.height, words.height - 2, place)
+                XCTAssertGreaterThanOrEqual(frame.minX, -0.5, place)
+                XCTAssertLessThanOrEqual(frame.maxX * scale, app.frame.maxX + 0.5, place)
+            }
+            for (frame, next) in zip(frames, frames.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(isRow ? next.minX - frame.maxX : next.minY - frame.maxY, 6, name)
+            }
+        }
     }
     
     func testThePriceOpensWhatItIsMadeOf() {

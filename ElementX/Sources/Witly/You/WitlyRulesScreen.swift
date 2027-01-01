@@ -117,6 +117,7 @@ struct WitlyRulesScreen: View {
                 Task { await model.retry() }
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .witlySteadyButtons()
         }
     }
 }
@@ -158,6 +159,8 @@ private struct WitlyRulesForm: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 6)
+            // The page can be in a sheet, from "Why these replies?".
+            .witlySteadyButtons()
         }
         .scrollDismissesKeyboard(.interactively)
     }

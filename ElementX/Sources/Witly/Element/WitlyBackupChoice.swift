@@ -17,6 +17,8 @@ struct WitlyBackupChoice {
     let isOffOnPhone: @MainActor () async -> Bool?
     /// Nil when the homeserver doesn't say.
     let isOffOnServer: @MainActor () async -> Bool?
+    /// Then "off" can come from the repair of a missing identity, which switches the backup off for a moment, and not from the user.
+    let isRepairUnfinished: @MainActor () -> Bool
     /// The user has just done it. A repair of the identity that isn't finished would make a new backup at the next start.
     let switchedOff: @MainActor () -> Void
 }
@@ -29,6 +31,9 @@ extension WitlyBackupChoice {
         }, isOffOnServer: {
             guard let session = try? client.session() else { return nil }
             return await ownKeys.isBackupSwitchedOff(for: session)
+        }, isRepairUnfinished: {
+            guard let session = try? client.session() else { return false }
+            return letGo.state(for: session) != nil
         }, switchedOff: {
             guard let session = try? client.session() else { return }
             letGo.set(nil, for: session)

@@ -19,6 +19,10 @@ final class WitlyCredits {
     private(set) var resetDate: Date?
     /// The backend turned down a request for lack of credits, whatever the balance says.
     private(set) var isRefused = false
+    /// Questions about Witly itself are answered for free, also when nothing is left.
+    private(set) var isHelpFree = false
+    /// Today's free questions about Witly are used up. Only asking one more tells, so nothing is known after a new start of the app.
+    private(set) var helpLimit: WitlyHelpLimit?
     /// What the pages about the balance say.
     private(set) var state = WitlyCreditsState.loading
     @ObservationIgnored private var isLoading = false
@@ -92,10 +96,19 @@ final class WitlyCredits {
         isNearlyUsedUp && lowMemory.take(now: now)
     }
     
+    /// The server dealt with a question of Ask Witly without naming the limit, so it is over, whatever the clock of this phone says.
+    func helpWasPossible() {
+        helpLimit = nil
+    }
+    
     /// A request was turned down for lack of credits.
+    /// - Parameter helpLimit: only Ask Witly is told about it. What else is refused changes nothing about it.
     @discardableResult
-    func requestWasRefused() -> Task<Void, Never> {
+    func requestWasRefused(helpLimit: WitlyHelpLimit? = nil) -> Task<Void, Never> {
         isRefused = true
+        if let helpLimit {
+            self.helpLimit = helpLimit
+        }
         return Task {
             if let response = await answer() {
                 update(response, isRefused: true)
@@ -136,9 +149,63 @@ final class WitlyCredits {
         remaining = response.tokensAllocated.flatMap { $0 > 0 ? response.tokensRemaining : 0 }
         resetDate = response.lastResetAt.flatMap { Self.nextReset(after: $0, period: response.resetPeriod) }
         self.isRefused = isRefused
+        isHelpFree = response.helpAnswers ?? false
         if let remaining, remaining >= Self.tokensPerQuestion {
             lowMemory.startAgain()
         }
+    }
+}
+
+/// How many free questions about Witly somebody without credits had today, and when there are new ones. Both come from the server.
+nonisolated struct WitlyHelpLimit: Equatable, Sendable, Decodable {
+    let questions: Int
+    /// Midnight UTC, which is another time of the day on most phones.
+    let resetsAt: Date
+    
+    enum CodingKeys: String, CodingKey {
+        case questions
+        case resetsAt = "resets_at"
+    }
+    
+    var title: String {
+        UntranslatedL10n.screenWitlyAskHelpLimitTitle(questions.formatted())
+    }
+    
+    /// "You’ll get 30 more at 19:00.", in the time of this phone.
+    func message(at now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        let number = questions.formatted()
+        let isToday = calendar.isDate(resetsAt, inSameDayAs: now)
+        if !isToday, calendar.startOfDay(for: resetsAt) == resetsAt {
+            return UntranslatedL10n.screenWitlyAskHelpLimitTomorrow(number)
+        }
+        var time = resetsAt.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+        // The sentence has its own, and in some languages the time is "7:00 p.m.".
+        if time.hasSuffix(".") {
+            time.removeLast()
+        }
+        return isToday ? UntranslatedL10n.screenWitlyAskHelpLimitToday(number, time) : UntranslatedL10n.screenWitlyAskHelpLimitTomorrowAt(number, time)
+    }
+}
+
+/// What Ask Witly says while the credits are used up: the words of its look, and what somebody can still ask for free.
+struct WitlyAskUsedUpWords {
+    private let usual: (title: String, message: String?)
+    private let isHelpFree: Bool
+    private let helpLimit: WitlyHelpLimit?
+    
+    init(title: String, message: String?, credits: WitlyCredits) {
+        usual = (title, message)
+        isHelpFree = credits.isHelpFree
+        helpLimit = credits.helpLimit
+    }
+    
+    /// They change with the time: the limit ends by itself, and "tomorrow" is wrong after midnight. So show them in a `SwiftUI.TimelineView`.
+    func at(_ now: Date) -> (title: String, message: String?) {
+        if let helpLimit, now < helpLimit.resetsAt {
+            return (helpLimit.title, helpLimit.message(at: now))
+        }
+        guard isHelpFree else { return usual }
+        return (usual.title, [usual.message, UntranslatedL10n.screenWitlyAskHelpHint].compactMap(\.self).joined(separator: "\n"))
     }
 }
 

@@ -17,6 +17,8 @@ import UIKit.UIGestureRecognizerSubclass
         var isOffline = false
         /// The pill about what is being made.
         var hasMaking = false
+        /// The line that WhatsApp waits for the phone.
+        var isWaitingForPhone = false
     }
     
     private(set) var content = Content()

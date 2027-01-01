@@ -62,7 +62,7 @@ final class WitlyMadeUpPeopleNobodyScreen: WitlyMadeUpPeopleScreen {
     }
 }
 
-/// Element's page for inviting people. Those from other apps have no ID, and those on Matrix do.
+/// Element's page for inviting people, with those that a user can meet there: all from other apps, and so without an ID.
 final class WitlyMadeUpInvitePeopleScreen: WitlyMadeUpPeopleScreen {
     override class var name: String {
         "invitePeople"
@@ -73,14 +73,25 @@ final class WitlyMadeUpInvitePeopleScreen: WitlyMadeUpPeopleScreen {
     }
 }
 
-/// The same after two were chosen, one from WhatsApp and one on Matrix.
+/// The same after two were chosen, one from WhatsApp and one from Slack.
 final class WitlyMadeUpInvitePeopleChosenScreen: WitlyMadeUpPeopleScreen {
     override class var name: String {
         "invitePeopleChosen"
     }
     
     override var page: AnyView {
-        AnyView(group.invite(isChosen: true))
+        AnyView(group.invite(chosen: [WitlyMadeUpGroup.suggested[0], WitlyMadeUpGroup.suggested[4]]))
+    }
+}
+
+/// The same with somebody on Matrix chosen, who has the ID under the name. A user has to type the whole ID to find them.
+final class WitlyMadeUpInvitePeopleMatrixScreen: WitlyMadeUpPeopleScreen {
+    override class var name: String {
+        "invitePeopleMatrix"
+    }
+    
+    override var page: AnyView {
+        AnyView(group.invite(chosen: [WitlyMadeUpGroup.suggested[0], .init(userID: "@ines:example.com", displayName: "Ines")]))
     }
 }
 
@@ -312,6 +323,14 @@ struct WitlyMadeUpGroup {
     static let numberID = "@whatsapp_447700900142:example.com"
     static let unknownID = "@whatsapp_lid-1234:example.com"
     static let botID = "@whatsappbot:example.com"
+    /// Who the page for inviting people suggests. In the app these are the people of the user's latest private chats, so nobody on Matrix.
+    static let suggested: [UserProfile] = [
+        .init(userID: WitlyMadeUp.priyaOnWhatsApp.id, displayName: WitlyMadeUp.priyaOnWhatsApp.name),
+        .init(userID: numberID),
+        .init(userID: unknownID),
+        .init(userID: "@instagram_1001:example.com", displayName: "Robin Vale"),
+        .init(userID: "@slack_t01-u1234:example.com", displayName: "Ines")
+    ]
     
     let chat: WitlyMadeUp.Chat
     let roomProxy: JoinedRoomProxyMock
@@ -378,24 +397,13 @@ struct WitlyMadeUpGroup {
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     
-    func invite(isChosen: Bool = false) -> some View {
-        let ines = UserProfile(userID: "@ines:example.com", displayName: "Ines")
-        let priya = UserProfile(userID: WitlyMadeUp.priyaOnWhatsApp.id, displayName: WitlyMadeUp.priyaOnWhatsApp.name)
+    func invite(chosen: [UserProfile] = []) -> some View {
         let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.recentConversationCounterpartsReturnValue = [
-            priya,
-            .init(userID: "@whatsapp_447700900142:example.com"),
-            .init(userID: "@whatsapp_lid-1234:example.com"),
-            .init(userID: "@instagram_1001:example.com", displayName: "Robin Vale"),
-            ines,
-            .init(userID: "@omar:example.com")
-        ]
+        clientProxy.recentConversationCounterpartsReturnValue = Self.suggested
         let viewModel = InviteUsersScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), roomType: .existingRoom(roomProxy: roomProxy),
                                                    isSkippable: false, userDiscoveryService: UserDiscoveryServiceMock(),
                                                    userIndicatorController: UserIndicatorControllerMock())
-        if isChosen {
-            [priya, ines].forEach { viewModel.context.send(viewAction: .toggleUser($0)) }
-        }
+        chosen.forEach { viewModel.context.send(viewAction: .toggleUser($0)) }
         return InviteUsersScreen(context: viewModel.context)
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }

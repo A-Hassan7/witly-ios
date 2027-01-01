@@ -24,6 +24,7 @@ final class WitlyDubUITests: XCTestCase {
                                  ("dubSwipeStill", "witly-dub-suggestions")]
     
     func testEveryState() {
+        executionTimeAllowance = 300
         for (screen, identifier) in Self.states {
             for isDark in [false, true] {
                 let app = open(screen, isDark: isDark)
@@ -102,7 +103,9 @@ final class WitlyDubUITests: XCTestCase {
         attach(app, "dubAway-Light")
         dub.tap()
         XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 5))
-        idea(1, in: app).swipeDown()
+        // As a thumb does it. On a card this low `swipeDown()` is 52 points in about three frames, which a busy Mac can miss.
+        let start = idea(1, in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.2))
+        start.press(forDuration: 0.02, thenDragTo: start.withOffset(.init(dx: 0, dy: 120)), withVelocity: 500, thenHoldForDuration: 0)
         XCTAssertTrue(card(in: app).waitForNonExistence(timeout: 5))
     }
     
@@ -161,13 +164,15 @@ final class WitlyDubUITests: XCTestCase {
             button.tap()
             let title = app.buttons["witly-make-kind"]
             XCTAssertTrue(title.waitForExistence(timeout: 10), kind)
+            XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
             attach(app, "dubMake-Sheet-\(kind)")
             app.buttons["witly-make-close"].tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 5), kind)
         }
     }
     
-    /// Witly's ideas wait there for the Make sheet: the one for the kind is filled in, and the menu opens it empty.
+    /// Witly's ideas wait there for the Make sheet: the one for the kind is filled in, for a picture the best one, as none is for that, and the
+    /// menu opens it empty.
     func testMakeHasTheIdeas() {
         for isDark in [false, true] {
             let app = open("dubMakeIdeas", isDark: isDark)
@@ -180,10 +185,11 @@ final class WitlyDubUITests: XCTestCase {
                 button.tap()
                 XCTAssertTrue(meme.waitForExistence(timeout: 10), kind)
                 XCTAssertTrue(video.exists, kind)
-                XCTAssertEqual(meme.isSelected, kind == "meme", kind)
+                XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
+                XCTAssertEqual(meme.isSelected, kind != "video", kind)
                 XCTAssertEqual(video.isSelected, kind == "video", kind)
                 let words = scene.value as? String ?? ""
-                XCTAssertEqual(words.hasPrefix("Jonah taking the stage."), kind == "meme", "\(kind): \(words)")
+                XCTAssertEqual(words.hasPrefix("Jonah taking the stage."), kind != "video", "\(kind): \(words)")
                 XCTAssertEqual(words.hasPrefix("The spotlight swings"), kind == "video", "\(kind): \(words)")
                 attach(app, "dubMakeIdeas-\(kind)-\(isDark ? "Dark" : "Light")")
                 app.buttons["witly-make-close"].tap()
@@ -203,26 +209,97 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
-    /// They come 15 seconds after the replies.
+    /// They come 15 seconds after the replies, and the one for the kind fills the empty field.
     func testLateIdeas() {
         let app = openMakeSheetBeforeItsIdeas()
         attach(app, "dubMakeLate-Before")
         XCTAssertTrue(app.buttons["JUST ONE SONG…"].firstMatch.waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["On my way"].firstMatch.waitForNonExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Not today"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["JUST ONE SONG…"].firstMatch.isSelected, "They fill nothing in")
+        XCTAssertFalse(element("witly-make-looking", in: app).exists)
+        XCTAssertTrue(app.buttons["JUST ONE SONG…"].firstMatch.isSelected)
+        let words = app.textFields["witly-make-prompt"].firstMatch.value as? String ?? ""
+        XCTAssertTrue(words.hasPrefix("Jonah taking the stage."), words)
+        XCTAssertEqual(app.textFields["witly-make-lettering"].firstMatch.value as? String, "JUST ONE SONG…")
+        // The words fade in.
+        Thread.sleep(forTimeInterval: 1)
         attach(app, "dubMakeLate-After")
     }
     
-    func testLateIdeasAfterATap() {
+    /// Only the row under a reply asks for an idea in the field.
+    func testLateIdeasFromTheMenu() {
+        let app = open("dubMakeLate")
+        XCTAssertTrue(app.buttons["witly-dub-make-meme"].waitForExistence(timeout: 20))
+        app.buttons["Put Dub away"].firstMatch.press(forDuration: 1)
+        let make = app.buttons["Make something"].firstMatch
+        XCTAssertTrue(make.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        make.tap()
+        XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 10), "Before they are there")
+        let meme = app.buttons["JUST ONE SONG…"].firstMatch
+        XCTAssertTrue(meme.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(meme.isSelected)
+        XCTAssertFalse((app.textFields["witly-make-prompt"].firstMatch.value as? String ?? "").hasPrefix("Jonah"))
+        attach(app, "dubMakeLate-Menu")
+    }
+    
+    /// With the cursor in the field nothing changes, though it is empty.
+    func testLateIdeasWithTheCursorInTheField() {
         let app = openMakeSheetBeforeItsIdeas()
-        let cat = app.buttons["Not today"].firstMatch
-        cat.tap()
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        scene.tap()
         // Longer than they take.
         Thread.sleep(forTimeInterval: 20)
-        XCTAssertTrue(cat.isSelected)
-        XCTAssertTrue(app.buttons["On my way"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["JUST ONE SONG…"].firstMatch.exists)
+        XCTAssertFalse((scene.value as? String ?? "").hasPrefix("Jonah"))
+    }
+    
+    /// The first one still comes to the place that waits for it, and nothing else changes.
+    func testLateIdeasAfterATap() {
+        let app = openMakeSheetBeforeItsIdeas()
+        let snail = app.buttons["On my way"].firstMatch
+        snail.tap()
+        XCTAssertTrue(element("witly-make-looking", in: app).exists)
+        let meme = app.buttons["JUST ONE SONG…"].firstMatch
+        XCTAssertTrue(meme.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(snail.isSelected)
+        XCTAssertFalse(meme.isSelected)
+        XCTAssertEqual(app.textFields["witly-make-prompt"].firstMatch.value as? String, "A snail racing down an empty motorway.")
+    }
+    
+    /// Without an idea Witly looks for one, and the empty field takes it.
+    func testMakeLooksForAnIdea() {
+        for isDark in [false, true] {
+            let app = open("dubMakeLook", isDark: isDark)
+            openMakeSheet("meme", in: app)
+            attach(app, "dubMakeLook-Looking-\(isDark ? "Dark" : "Light")")
+            let looking = element("witly-make-looking", in: app)
+            XCTAssertFalse(app.buttons["Looking…"].exists, "Nothing to tap")
+            let meme = app.buttons["JUST ONE SONG…"].firstMatch
+            XCTAssertTrue(meme.waitForExistence(timeout: 20))
+            XCTAssertTrue(looking.waitForNonExistence(timeout: 5))
+            let words = app.textFields["witly-make-prompt"].firstMatch
+            expectation(for: .init { _, _ in (words.value as? String ?? "").hasPrefix("Jonah taking the stage.") }, evaluatedWith: nil)
+            waitForExpectations(timeout: 5)
+            XCTAssertTrue(meme.isSelected)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "dubMakeLook-Found-\(isDark ? "Dark" : "Light")")
+        }
+    }
+    
+    /// When there is none the sheet is as always, and the next one doesn't look again.
+    func testMakeFindsNoIdea() {
+        let app = open("dubMakeLook")
+        openMakeSheet("video", in: app)
+        XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(element("witly-make-looking", in: app).exists)
+        XCTAssertFalse(app.buttons["Not today"].firstMatch.isSelected)
+        attach(app, "dubMakeLook-Nothing")
+        app.buttons["witly-make-close"].tap()
+        XCTAssertTrue(app.buttons["witly-make-kind"].waitForNonExistence(timeout: 5))
+        app.buttons["witly-dub-make-video"].tap()
+        XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("witly-make-looking", in: app).exists)
     }
     
     /// All in the row makes a new round, and the row stays open.
@@ -436,13 +513,19 @@ final class WitlyDubUITests: XCTestCase {
     
     private func openMakeSheetBeforeItsIdeas() -> XCUIApplication {
         let app = open("dubMakeLate")
-        let button = app.buttons["witly-dub-make-meme"]
+        openMakeSheet("meme", in: app)
+        return app
+    }
+    
+    /// Witly still looks for its idea then.
+    private func openMakeSheet(_ kind: String, in app: XCUIApplication) {
+        let button = app.buttons["witly-dub-make-\(kind)"]
         XCTAssertTrue(button.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
         button.tap()
-        XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(element("witly-make-looking", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["On my way"].firstMatch.exists)
-        return app
+        XCTAssertFalse(app.buttons["Not today"].firstMatch.exists)
     }
     
     /// Nothing in the row or on the card leaves the screen, and it all stands above the message field.

@@ -111,7 +111,7 @@ struct WitlyKnowsWordsBox: View {
     @Environment(\.witlyKnowsLook) private var look
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(UntranslatedL10n.screenWitlyKnowsYourWords)
@@ -145,7 +145,7 @@ struct WitlyKnowsDescribeButton: View {
     @Environment(\.witlyKnowsLook) private var look
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 8) {
                 CompoundIcon(\.edit, size: .xSmall, relativeTo: .compound.bodyLGSemibold)
                     .accessibilityHidden(true)
@@ -176,7 +176,7 @@ struct WitlyKnowsEverythingButton: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             Group {
                 if look.isNew, dynamicTypeSize.isAccessibilitySize {
                     WitlyKnowsLargeCountRow(count: count, label: UntranslatedL10n.screenWitlyKnowsEverything) { words } icon: { }
@@ -259,7 +259,7 @@ private struct WitlyKnowsWidgetView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     WitlyKnowsTopicIcon(style: look.style(of: widget.kind), size: 24)

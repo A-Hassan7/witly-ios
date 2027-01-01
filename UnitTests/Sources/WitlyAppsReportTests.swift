@@ -43,6 +43,24 @@ struct WitlyAppsReportTests {
         #expect(page.button == line.button)
     }
     
+    @Test("While the import waits for the phone the page stays, though the server already calls the app connected")
+    func waitingForPhone() {
+        #expect(WitlyEmptyInboxPage(report([.whatsapp: .connected]), isWaitingForPhone: true) == .bringingIn)
+        #expect(WitlyEmptyInboxPage(report([.whatsapp: .connectedImportingHistory]), isWaitingForPhone: true) == .bringingIn)
+        // What the user has to know first.
+        #expect(WitlyEmptyInboxPage(report([.whatsapp: .connected, .slack: .disconnected]), isWaitingForPhone: true).title == "Slack stopped")
+        #expect(WitlyEmptyInboxPage(report([.whatsapp: .interrupted]), isWaitingForPhone: true) == .reconnecting(.whatsapp))
+    }
+    
+    @Test("Chats can come in from an app unless it is certain that nobody is signed in to it", arguments: [
+        (.connected, true), (.connectedImportingHistory, true), (.interrupted, true), (.unknown, true), (.checking, true),
+        (.disconnected, false), (.readyToLink, false), (.removing, false), (.notConfigured, false), (.needsAttention, false), (.settingUp, false)
+    ] as [(WitlyPlatformStatus, Bool)])
+    func canBringIn(status: WitlyPlatformStatus, isPossible: Bool) {
+        #expect(report([.whatsapp: status]).canBringIn(.whatsapp) == isPossible)
+        #expect(WitlyAppsReport().canBringIn(.whatsapp))
+    }
+    
     @Test
     func theFirstThatFitsWins() {
         let inOrder: [WitlyPlatformStatus] = [.disconnected, .needsAttention, .interrupted, .connectedImportingHistory, .connected, .unknown, .notConfigured]

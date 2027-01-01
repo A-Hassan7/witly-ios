@@ -22,10 +22,10 @@ final class WitlyInviteUITests: XCTestCase {
     
     /// Look at the picture: no hyphen may stand where the address under Ines goes on to the next line.
     func testTheAddressOfSomebodyChosenIsReadWhole() {
-        let app = launch("invitePeopleChosen")
+        let app = launch("invitePeopleMatrix")
         let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ines' AND label CONTAINS '@ines:example.com'")).firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 20))
-        attach(app, "Invite-People-Chosen")
+        attach(app, "Invite-People-Matrix")
     }
     
     func testTheBannerForThoseWhoAskToJoin() {

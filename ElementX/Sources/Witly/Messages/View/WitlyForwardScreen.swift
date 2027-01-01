@@ -34,6 +34,7 @@ struct WitlyForwardScreen: View {
                 .padding(.top, WitlyTokens.Space.betweenGroups)
                 // One chosen now wouldn't get it any more.
                 .disabled(context.viewState.witlyIsSending)
+                .witlySteadyButtons()
             }
             // More chats are loaded when the end is in view.
             Color.clear
@@ -73,7 +74,7 @@ struct WitlyForwardScreen: View {
     private func row(_ room: MessageForwardingRoom) -> some View {
         let isChosen = context.viewState.selectedRoomIDs.contains(room.id)
         let isFull = context.viewState.isAtRoomSelectionLimit && !isChosen
-        return Button { context.send(viewAction: .selectRoom(roomID: room.id)) } label: {
+        return WitlySteadyButton { context.send(viewAction: .selectRoom(roomID: room.id)) } label: {
             HStack(alignment: picture.alignment, spacing: picture.spacing) {
                 roomPicture(room)
                     .witlyAppLogo(of: room.platform, size: picture.logoSize, on: WitlyTokens.paper)

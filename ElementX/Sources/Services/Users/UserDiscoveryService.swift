@@ -33,7 +33,9 @@ final class UserDiscoveryService: UserDiscoveryServiceProtocol {
     }
     
     private func merge(queriedProfile: UserProfile?, searchResults: SearchUsersResults) -> [UserProfile] {
-        let searchResults = searchResults.results
+        // WITLY SEAM (groups): no bridge's bot, unless somebody types its whole ID.
+        let ownUserID = clientProxy.userID
+        let searchResults = searchResults.results.filter { !WitlyBridgeIdentity.isOwnBridgeBot($0.id, ownUserID: ownUserID) }
         
         guard let queriedProfile else {
             return searchResults

@@ -263,7 +263,7 @@ private struct WitlyMakeChoices<Value: Hashable>: View {
     
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 7) { buttons }
+            WitlyMakeChoicesLayout(spacing: 7) { buttons }
             VStack(spacing: 7) { buttons }
         }
         .accessibilityElement(children: .contain)
@@ -277,8 +277,9 @@ private struct WitlyMakeChoices<Value: Hashable>: View {
                 Text(choice.title)
                     .font(WitlyTokens.Fonts.preview.weight(.medium))
                     .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
                     .background(isSelected ? accent.tint : WitlyTokens.Make.note, in: .rect(cornerRadius: 13))
                     .overlay {
@@ -291,6 +292,50 @@ private struct WitlyMakeChoices<Value: Hashable>: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
+    }
+}
+
+/// A row in which all are equally wide, except for those whose words need more. In an `HStack` all would be equally wide, and long words cut,
+/// although `ViewThatFits` had found room for them: it asks how wide all of them are together.
+nonisolated struct WitlyMakeChoicesLayout: Layout {
+    let spacing: CGFloat
+    
+    /// - Parameters:
+    ///   - needed: how wide each has to be for its words.
+    ///   - width: of the whole row.
+    static func widths(needed: [CGFloat], in width: CGFloat, spacing: CGFloat) -> [CGFloat] {
+        var widths = needed
+        var left = width - spacing * CGFloat(max(needed.count - 1, 0))
+        // The widest first, so that what is left for the others is known.
+        for (done, index) in needed.indices.sorted(by: { needed[$0] > needed[$1] }).enumerated() {
+            widths[index] = max(needed[index], left / CGFloat(needed.count - done))
+            left -= widths[index]
+        }
+        return widths
+    }
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let needed = needed(subviews)
+        let least = needed.reduce(0, +) + spacing * CGFloat(max(needed.count - 1, 0))
+        let width = max(proposal.width ?? least, least)
+        return .init(width: width, height: height(of: subviews, widths: Self.widths(needed: needed, in: width, spacing: spacing)))
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, Self.widths(needed: needed(subviews), in: bounds.width, spacing: spacing)) {
+            subview.place(at: .init(x: x, y: bounds.minY), proposal: .init(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+    
+    /// In whole points, or a rounding error could break a line.
+    private func needed(_ subviews: Subviews) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(.unspecified).width.rounded(.up) }
+    }
+    
+    private func height(of subviews: Subviews, widths: [CGFloat]) -> CGFloat {
+        zip(subviews, widths).map { $0.sizeThatFits(.init(width: $1, height: nil)).height }.max() ?? 0
     }
 }
 

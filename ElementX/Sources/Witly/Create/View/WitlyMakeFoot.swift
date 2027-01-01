@@ -18,6 +18,8 @@ struct WitlyMakeFoot: View {
     let onCredits: () -> Void
     let onMaking: () -> Void
     let onPhotoUse: () -> Void
+    /// Where the pill about it starts.
+    var pillStart: WitlyPillStart?
     
     /// Nil where the price can't be cut, as it doesn't scroll.
     @Environment(\.witlyFormNote) private var priceNote
@@ -43,6 +45,7 @@ struct WitlyMakeFoot: View {
                             isBusy: form.isStarting || form.isReadingPhoto, isIncomplete: isOn && form.notice != .noAnswer && form.gap != nil, action: tap)
                 .disabled(!isOn)
                 .accessibilityIdentifier("witly-make-order")
+                .background { WitlyPillMark { pillStart?.view = $0 }.allowsHitTesting(false) }
             WitlyMakePrivacy(hasPhoto: !form.usedPhotos.isEmpty, onPhotoUse: onPhotoUse)
         }
     }

@@ -10,6 +10,27 @@ import Testing
 /// What the Make sheet says and sends.
 @MainActor
 struct WitlyMakeFormTests {
+    // MARK: - The row of shapes
+    
+    /// The widths of the words are about those on an iPhone SE and an iPhone 17 at the usual text size.
+    @Test(arguments: [335, 362] as [CGFloat])
+    func aLongChoiceGetsTheRoomForItsWords(width: CGFloat) {
+        let needed: [CGFloat] = [121, 67, 43, 53]
+        let widths = WitlyMakeChoicesLayout.widths(needed: needed, in: width, spacing: 7)
+        #expect(zip(widths, needed).allSatisfy { $0 >= $1 })
+        #expect(widths[0] == 121)
+        #expect(widths[2] == widths[3])
+        #expect(abs(widths.reduce(0, +) + 21 - width) < 0.01)
+    }
+    
+    @Test
+    func choicesWithRoomForAllAreEquallyWide() {
+        #expect(WitlyMakeChoicesLayout.widths(needed: [67, 43, 53], in: 314, spacing: 7) == [100, 100, 100])
+        #expect(WitlyMakeChoicesLayout.widths(needed: [], in: 300, spacing: 7).isEmpty)
+        // Whatever the order: the last one is the widest here, and the row stays as wide as it is.
+        #expect(WitlyMakeChoicesLayout.widths(needed: [40, 60, 90], in: 204, spacing: 7) == [40, 60, 90])
+    }
+    
     // MARK: - What is offered
     
     @Test
