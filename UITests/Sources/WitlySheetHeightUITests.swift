@@ -451,6 +451,16 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkItAnswersAfterSlowDrags([.init(screen: "enterPIN", button: "Forgot PIN?")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
+    // MARK: - A red button at the lower edge
+    
+    func testRemoveThisDeviceTakesNoTapBeforeItsWordShows() {
+        checkThatItWaitsForItsWord("Remove", on: removeDevice)
+    }
+    
+    func testSignOutOfAnotherDeviceTakesNoTapBeforeItsWordShows() {
+        checkThatItWaitsForItsWord("Sign out", on: .init(screen: "devicesSignOut", button: "Cancel"))
+    }
+    
     // MARK: - With the keyboard open
     
     /// Right above the keyboard only the upper edge of "Remove" shows, without a word.
@@ -951,14 +961,39 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCTAssertTrue(hasMovedThePage, "\(sheet.screen): no pull had to move the page at any size, so nothing shows that they were on it")
     }
     
+    /// With the largest text, where the page scrolls. The fade is 40 high, so the middle of the word has to be 20 above the edge.
+    private func checkThatItWaitsForItsWord(_ title: String, on sheet: Sheet) {
+        let app = open(sheet, size: .largest)
+        // Exactly this: a line of the page behind can end with the same words.
+        let button = app.buttons[title].firstMatch
+        let edge = app.windows.firstMatch.frame.maxY
+        let half = button.frame.height / 2
+        XCTAssertGreaterThan(half, 30, "The finger has to go down above the fade, or this proves nothing")
+        
+        bring(button, to: edge - 8 - half, in: app)
+        XCTAssertEqual(button.frame.midY, edge - 8, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "\(sheet.screen)-Half-A-Word")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 6)).tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(button.exists && button.isEnabled, "\(title) was pressed before its word could be read")
+        
+        bring(button, to: edge - 32 - half, in: app)
+        XCTAssertEqual(button.frame.midY, edge - 32, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "\(sheet.screen)-Word")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.midY)).tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 5), "\(title) did nothing once its word could be read")
+    }
+    
     /// Scrolls until the upper edge of the button is there. Slowly, and the finger rests at the end, so that nothing goes on by itself.
-    private func bring(_ button: XCUIElement, to y: CGFloat, above keyboard: XCUIElement, in app: XCUIApplication) {
+    private func bring(_ button: XCUIElement, to y: CGFloat, above keyboard: XCUIElement? = nil, in app: XCUIApplication) {
         for _ in 0..<30 {
             let way = button.frame.minY - y
             guard abs(way) > 3 else { return }
             // The first points of a drag don't scroll.
             let step = min(max(way, -150), 150) + (way > 0 ? 10 : -10)
-            let start = lowOnThePage(above: keyboard, in: app).withOffset(.init(dx: 0, dy: min(step, 0)))
+            let low = keyboard.map { lowOnThePage(above: $0, in: app) }
+                ?? app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 1)).withOffset(.init(dx: 8, dy: -60))
+            let start = low.withOffset(.init(dx: 0, dy: min(step, 0)))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -step)), withVelocity: abs(way) < 50 ? 60 : 300, thenHoldForDuration: 0.3)
             Thread.sleep(forTimeInterval: 0.3)
         }

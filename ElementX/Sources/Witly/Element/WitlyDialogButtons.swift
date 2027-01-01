@@ -72,6 +72,16 @@ struct WitlyPINPageSpace: Equatable {
 }
 
 extension View {
+    /// For what scrolls in a `FullscreenDialog`, buttons and all. Only for a page without a text field, or it fades above the keyboard.
+    @ViewBuilder
+    func witlyDialogFades(_ fades: Bool) -> some View {
+        if fades {
+            witlyFadesWhereCut(height: 40, isUnderBar: true)
+        } else {
+            self
+        }
+    }
+    
     /// For the buttons of a `FullscreenDialog` that stay in place. They scroll then, so a slow pull must not press them either.
     @ViewBuilder
     func witlyDialogButtonsTakePulls(_ takePulls: Bool) -> some View {
