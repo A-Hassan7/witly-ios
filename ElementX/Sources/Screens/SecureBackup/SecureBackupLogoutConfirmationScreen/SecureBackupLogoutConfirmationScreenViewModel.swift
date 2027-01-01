@@ -33,6 +33,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
     @CancellableTask
     private var witlyOfflineTapTask: Task<Void, Never>?
+    private var witlyIsLoggingOut = false
     
     private var actionsSubject: PassthroughSubject<SecureBackupLogoutConfirmationScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupLogoutConfirmationScreenViewModelAction, Never> {
@@ -61,7 +62,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         backupUploadStateSubject.combineLatest(homeserverReachabilityPublisher, witlyNetwork) // WITLY SEAM (log-out question)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] backupState, _, _ in
-                guard let self else { return }
+                guard let self, !witlyIsLoggingOut else { return } // WITLY SEAM (log-out question)
                 let reachability = witlyReachability
                 // WITLY SEAM (log-out question)
                 if state.witlyIsCheckingBackup, reachability == .reachable {
@@ -74,6 +75,9 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
                 updateMode(backupState: backupState, reachability: reachability)
                 if !wasOffline, state.mode == .offline {
                     keyUploadWaitingTask = nil
+                    // WITLY SEAM (log-out question): only "Log out anyway" on that page logs out now, not what was tapped before it.
+                    witlyUnsentMessagesTask = nil
+                    state.bindings.alertInfo = nil
                 }
             }
             .store(in: &cancellables)
@@ -174,6 +178,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         guard witlyReachability != .reachable else { return witlyAskAgain() }
         witlyOfflineTapTask = nil
         keyUploadWaitingTask = nil
+        witlyUnsentMessagesTask = nil
         state.witlyIsCheckingBackup = false
         updateMode(backupState: .waiting, reachability: witlyReachability)
     }
@@ -220,12 +225,19 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
                     return
                 }
                 
-                witlyOfflineTapTask = nil // WITLY SEAM (log-out question): or the page would still say that it isn't finished.
-                actionsSubject.send(.logout)
+                witlyLogOut() // WITLY SEAM (log-out question)
             }
         } else {
-            actionsSubject.send(.logout)
+            witlyLogOut() // WITLY SEAM (log-out question)
         }
+    }
+    
+    /// WITLY SEAM (log-out question): the page stays as it is until it closes, or it could still say that the backup isn't finished.
+    private func witlyLogOut() {
+        witlyIsLoggingOut = true
+        witlyOfflineTapTask = nil
+        keyUploadStalledTask = nil
+        actionsSubject.send(.logout)
     }
     
     private func updateMode(backupState: SecureBackupSteadyState, reachability: HomeserverReachability) {

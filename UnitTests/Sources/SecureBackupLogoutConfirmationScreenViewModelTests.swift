@@ -282,6 +282,79 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     }
     
     /// WITLY SEAM (log-out question)
+    @Test("A tap that still looks for unsent messages doesn't log out on the page without a connection", arguments: [true, false])
+    func aTapStillLookingForUnsentMessages(isOfflineFromTheStart: Bool) async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        defer { backupIsDone.finish() }
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .failure(.failedUploadingForBackup)
+        }
+        if isOfflineFromTheStart {
+            reachabilitySubject.send(.unreachable)
+        }
+        context.send(viewAction: .logout)
+        try await waitUntil { secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1 }
+        
+        let (look, lookIsOver) = AsyncStream<Void>.makeStream()
+        clientProxy.witlyUnsentMessageCountClosure = {
+            for await _ in look { }
+            return 0
+        }
+        let noLogout = deferFailure(viewModel.actions, timeout: .seconds(2)) { _ in true }
+        context.send(viewAction: .logout)
+        try await waitUntil { clientProxy.witlyUnsentMessageCountCallsCount == 2 }
+        reachabilitySubject.send(.unreachable)
+        try await waitUntil { context.viewState.mode == .offline }
+        lookIsOver.finish()
+        try await noLogout.fulfill()
+        #expect(context.viewState.mode == .offline)
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("The question about unsent messages from before closes when the page says that Witly can't connect")
+    func theQuestionFromBeforeCloses() async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        defer { backupIsDone.finish() }
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .failure(.failedUploadingForBackup)
+        }
+        context.send(viewAction: .logout)
+        try await waitUntil { secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1 }
+        clientProxy.witlyUnsentMessageCountReturnValue = 2
+        context.send(viewAction: .logout)
+        try await waitUntil { context.alertInfo?.id == .witlyUnsentMessages }
+        
+        reachabilitySubject.send(.unreachable)
+        try await waitUntil { context.viewState.mode == .offline }
+        #expect(context.alertInfo == nil)
+        
+        // There it is asked again.
+        context.send(viewAction: .logout)
+        try await waitUntil { context.alertInfo?.id == .witlyUnsentMessages }
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("Once the log-out is sent the page stays as it is, whatever the connection does", arguments: [true, false])
+    func nothingChangesAfterTheLogout(isOffline: Bool) async throws {
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(())
+        reachabilitySubject.send(isOffline ? .unreachable : .reachable)
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.send(viewAction: .logout)
+        try await logout.fulfill()
+        let mode = context.viewState.mode
+        #expect(mode == (isOffline ? .saveRecoveryKey : .waitingToStart(hasStalled: false)))
+        
+        // Longer than the two seconds after which the page asks to check the connection.
+        let noChange = deferFailure(context.observe(\.viewState.mode), timeout: .milliseconds(2500)) { $0 != mode }
+        reachabilitySubject.send(isOffline ? .reachable : .unreachable)
+        try await noChange.fulfill()
+        #expect(context.viewState.witlyIsCheckingBackup == isOffline)
+        #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1)
+    }
+    
+    /// WITLY SEAM (log-out question)
     @Test("When the backup fails back online too, the page says so and one more tap logs out")
     func theBackupStillFailsBackOnline() async throws {
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { uploadState in
@@ -355,6 +428,8 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     
     @Test("Logging out with a recovery key shows the backup progress once it has stalled")
     func ongoingState() async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream() // WITLY SEAM (log-out question)
+        defer { backupIsDone.finish() }
         #expect(context.viewState.mode == .saveRecoveryKey)
         
         try await confirmation { confirmation in
@@ -362,6 +437,8 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
                 try? await Task.sleep(for: .seconds(4))
                 stateSubject.send(.uploading(uploadedKeyCount: 50, totalKeyCount: 100))
                 confirmation()
+                // WITLY SEAM (log-out question): once it is done the page no longer changes.
+                for await _ in backup { }
                 return .success(())
             }
             
@@ -379,6 +456,8 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     
     @Test("Losing the connection during the backup switches to the offline mode")
     func offlineState() async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream() // WITLY SEAM (log-out question)
+        defer { backupIsDone.finish() }
         #expect(context.viewState.mode == .saveRecoveryKey)
         
         try await confirmation { confirmation in
@@ -386,6 +465,8 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
                 try? await Task.sleep(for: .seconds(4))
                 stateSubject.send(.uploading(uploadedKeyCount: 50, totalKeyCount: 100))
                 confirmation()
+                // WITLY SEAM (log-out question): once it is done the page no longer changes.
+                for await _ in backup { }
                 return .success(())
             }
             

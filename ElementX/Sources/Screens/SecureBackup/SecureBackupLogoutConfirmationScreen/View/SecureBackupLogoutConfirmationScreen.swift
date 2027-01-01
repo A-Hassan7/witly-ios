@@ -157,17 +157,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             case .offline:
-                // WITLY SEAM (log-out question)
-                WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutOfflineStay) { // WITLY SEAM (slow scroll)
-                    context.send(viewAction: .cancel)
-                }
-                .buttonStyle(.compound(.primary))
-                
-                WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { // WITLY SEAM (slow scroll)
-                    context.send(viewAction: .logout)
-                }
-                .buttonStyle(.compound(.tertiary))
-                .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+                WitlyLogOutOfflineButtons(context: context) // WITLY SEAM (log-out question)
             }
         }
         .disabled(context.viewState.witlyIsCheckingBackup) // WITLY SEAM (log-out question)
@@ -263,6 +253,9 @@ struct SecureBackupLogoutConfirmationScreen_Previews: PreviewProvider, TestableP
                 uploadStateSubject.send(.uploading(uploadedKeyCount: 50, totalKeyCount: 100))
             }
             
+            // WITLY SEAM (log-out question): offline it fails, and the others are still at it, as the page no longer changes once it is done.
+            guard mode != .offline else { return .failure(.failedUploadingForBackup) }
+            try? await Task.sleep(for: .seconds(60))
             return .success(())
         }
         clientProxy.secureBackupController = secureBackupController
