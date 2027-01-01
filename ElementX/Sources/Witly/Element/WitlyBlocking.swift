@@ -42,9 +42,21 @@ struct WitlyBlocking {
         private static let platforms: Set<WitlyPlatformIdentity> = [.whatsapp, .instagram]
     }
     
+    /// What blocking somebody has changed, so that Undo takes back just that.
+    nonisolated struct Change: Equatable {
+        let userID: String
+        /// Nil if it only concerned Witly.
+        var chat: Chat?
+        /// False if they were blocked there before.
+        var isNewInWitly = true
+        var isNewInOtherApp = false
+    }
+    
     nonisolated enum Answer: Equatable {
-        /// All that was asked for has happened.
+        /// All that was asked for has happened, and there is nothing to say about it.
         case done
+        /// The same for a block that can be undone.
+        case blocked(Change)
         /// The bridge hasn't confirmed it, so only Witly's own block has changed for certain.
         case onlyInWitly(appName: String)
     }
@@ -72,18 +84,34 @@ struct WitlyBlocking {
     
     /// Asks the bridge, and sets Witly's own block at once, in any case and before the wait for the bridge, as the app may be closed
     /// meanwhile. It can't hide the answer: that is a note of the bridge's bot, and only the person is ignored.
-    func block(_ userID: String, in chat: Chat?) async -> Result<Answer, ClientProxyError> {
+    /// - Parameters:
+    ///   - chat: nil if it only concerns Witly.
+    ///   - isBlockedInWitly: whether they are already, if the caller knows. The app's own list can be behind.
+    func block(_ userID: String, in chat: Chat?, isBlockedInWitly: Bool? = nil) async -> Result<Answer, ClientProxyError> {
+        let wasBlockedInWitly = isBlockedInWitly ?? (clientProxy.ignoredUsersPublisher.value?.contains(userID) == true)
+        var change = Change(userID: userID, chat: chat, isNewInWitly: !wasBlockedInWitly, isNewInOtherApp: chat != nil)
         var isAsked = false
         if let chat {
+            // The bridge isn't told of changes made in Instagram, so there an old note says nothing about now.
+            if chat.platform == .whatsapp, await bridge.notes([chat.roomID])[chat.roomID]?.isBlocked == true {
+                change.isNewInOtherApp = false
+            }
             isAsked = await ask(chat, toBlock: true)
             WitlyOpenBlocks.setUnblock(chat.roomID, isOpen: false)
         }
         if case .failure(let error) = await clientProxy.ignoreUser(userID) {
             return .failure(error)
         }
-        guard let chat else { return .success(.done) }
-        let isConfirmed = isAsked ? await confirms(chat, isBlocked: true) : false
-        return .success(answer(isConfirmed, chat))
+        if let chat {
+            let isConfirmed = isAsked ? await confirms(chat, isBlocked: true) : false
+            guard isConfirmed else { return .success(.onlyInWitly(appName: chat.appName)) }
+        }
+        return .success(isOn && (change.isNewInWitly || change.isNewInOtherApp) ? .blocked(change) : .done)
+    }
+    
+    /// Takes back what a block has changed, and leaves what was there before it.
+    func undo(_ change: Change) async -> Result<Answer, ClientProxyError> {
+        await unblock(change.userID, in: change.isNewInOtherApp ? change.chat : nil, isBlockedInWitly: change.isNewInWitly)
     }
     
     /// The other app is only asked if the bridge says that they are blocked there through it. Else this could undo a block that the user

@@ -102,7 +102,7 @@ struct WitlyBlockingTests {
             let clientProxy = Self.clientProxy([chat])
             let blocking = Self.blocking(clientProxy, bridge)
             
-            #expect(try await blocking.block(userID, in: blocking.chat(chat.id, with: userID)).get() == .done)
+            #expect(try await blocking.block(userID, in: blocking.chat(chat.id, with: userID)).get() == .blocked(.init(userID: userID)))
             #expect(try await blocking.unblock(userID, in: blocking.chat(chat.id, with: userID)).get() == .done)
             
             #expect(bridge.sent.isEmpty)
@@ -143,7 +143,10 @@ struct WitlyBlockingTests {
         }
         let blocking = Self.blocking(clientProxy, bridge)
         
-        #expect(try await blocking.block(Self.person(chat), in: blocking.chat(chat.id, with: Self.person(chat))).get() == .done)
+        let inApp = blocking.chat(chat.id, with: Self.person(chat))
+        
+        #expect(try await blocking.block(Self.person(chat), in: inApp).get()
+            == .blocked(.init(userID: Self.person(chat), chat: inApp, isNewInOtherApp: true)))
         
         #expect(sentBefore == [.init(roomID: chat.id, isBlocked: true)])
         #expect(wasConfirmed)
@@ -156,23 +159,24 @@ struct WitlyBlockingTests {
     @Test
     func witlysOwnBlockIsThereBeforeTheBridgeAnswers() async throws {
         let bridge = StandInBridge(.waits)
-        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let clientProxy = Self.clientProxy([Self.instagram])
         let blocking = Self.blocking(clientProxy, bridge)
-        let userID = Self.person(Self.whatsApp)
+        let userID = Self.person(Self.instagram)
+        let chat = blocking.chat(Self.instagram.id, with: userID)
         
-        let block = Task { await blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)) }
+        let block = Task { await blocking.block(userID, in: chat) }
         for _ in 0..<1000 where !clientProxy.ignoreUserCalled || bridge.looks == 0 {
             try await Task.sleep(for: .milliseconds(2))
         }
         #expect(clientProxy.ignoreUserReceivedInvocations == [userID], "It is there while the bridge is still asked.")
         #expect(!WitlyBridgeIdentity.isBridgeBot(userID: userID))
         #expect(bridge.looks == 1)
-        #expect(bridge.sent == [.init(roomID: Self.whatsApp.id, isBlocked: true)])
+        #expect(bridge.sent == [.init(roomID: Self.instagram.id, isBlocked: true)])
         
         // Its answer still counts afterwards.
-        bridge.blocked = [Self.whatsApp.id]
+        bridge.blocked = [Self.instagram.id]
         bridge.behaviour = .confirms
-        #expect(try await block.value.get() == .done)
+        #expect(try await block.value.get() == .blocked(.init(userID: userID, chat: chat, isNewInOtherApp: true)))
     }
     
     @Test(arguments: [StandInBridge.Behaviour.refuses, .silent, .unreachable])
@@ -210,9 +214,10 @@ struct WitlyBlockingTests {
     @Test
     func aConfirmationWithinTheWaitCounts() async throws {
         let bridge = StandInBridge(.confirmsAtLook(3))
-        let blocking = Self.blocking([Self.whatsApp], bridge)
-        let userID = Self.person(Self.whatsApp)
-        #expect(try await blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)).get() == .done)
+        let blocking = Self.blocking([Self.instagram], bridge)
+        let userID = Self.person(Self.instagram)
+        let chat = blocking.chat(Self.instagram.id, with: userID)
+        #expect(try await blocking.block(userID, in: chat).get() == .blocked(.init(userID: userID, chat: chat, isNewInOtherApp: true)))
         #expect(bridge.looks == 3)
     }
     
@@ -224,6 +229,96 @@ struct WitlyBlockingTests {
         let userID = Self.person(Self.whatsApp)
         let result = await blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID))
         #expect((try? result.get()) == nil)
+    }
+    
+    // MARK: - Undo
+    
+    @Test(arguments: [WitlyPlatformIdentity.whatsapp, .instagram])
+    func undoTakesBackBoth(platform: WitlyPlatformIdentity) async throws {
+        let chat = platform == .instagram ? Self.instagram : Self.whatsApp
+        let bridge = StandInBridge()
+        let clientProxy = Self.clientProxy([chat])
+        let blocking = Self.blocking(clientProxy, bridge)
+        let userID = Self.person(chat)
+        
+        let change = try await Self.change(blocking.block(userID, in: blocking.chat(chat.id, with: userID)))
+        #expect(bridge.blocked == [chat.id])
+        #expect(!clientProxy.unignoreUserCalled)
+        
+        #expect(try await blocking.undo(change).get() == .done)
+        #expect(bridge.sent.map(\.isBlocked) == [true, false])
+        #expect(bridge.blocked.isEmpty)
+        #expect(clientProxy.unignoreUserReceivedInvocations == [userID])
+    }
+    
+    @Test
+    func undoLeavesABlockThatWasInWhatsAppBefore() async throws {
+        let bridge = StandInBridge(blocked: [Self.whatsApp.id])
+        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let blocking = Self.blocking(clientProxy, bridge)
+        let userID = Self.person(Self.whatsApp)
+        
+        let change = try await Self.change(blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)))
+        #expect(change.isNewInWitly && !change.isNewInOtherApp)
+        
+        #expect(try await blocking.undo(change).get() == .done)
+        #expect(bridge.sent.map(\.isBlocked) == [true])
+        #expect(bridge.blocked == [Self.whatsApp.id])
+        #expect(clientProxy.unignoreUserReceivedInvocations == [userID])
+    }
+    
+    @Test
+    func undoLeavesABlockThatWasInWitlyBefore() async throws {
+        let bridge = StandInBridge()
+        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let userID = Self.person(Self.whatsApp)
+        clientProxy.ignoredUsersPublisher = .init([userID])
+        let blocking = Self.blocking(clientProxy, bridge)
+        
+        let change = try await Self.change(blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)))
+        #expect(!change.isNewInWitly && change.isNewInOtherApp)
+        
+        #expect(try await blocking.undo(change).get() == .done)
+        #expect(bridge.blocked.isEmpty)
+        #expect(!clientProxy.unignoreUserCalled)
+    }
+    
+    @Test
+    func aBlockThatChangesNothingHasNoUndo() async throws {
+        let bridge = StandInBridge(blocked: [Self.whatsApp.id])
+        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let userID = Self.person(Self.whatsApp)
+        clientProxy.ignoredUsersPublisher = .init([userID])
+        let blocking = Self.blocking(clientProxy, bridge)
+        
+        #expect(try await blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)).get() == .done)
+        #expect(try await blocking.block(userID, in: nil).get() == .done)
+    }
+    
+    /// Where no page is left to say it.
+    @Test
+    func anUndoThatIsNotConfirmedIsSaidInAToast() async throws {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        let bridge = StandInBridge()
+        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let blocking = Self.blocking(clientProxy, bridge)
+        let indicators = UserIndicatorControllerMock()
+        let userID = Self.person(Self.whatsApp)
+        let change = try await Self.change(blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)))
+        
+        blocking.showNotice(change, bottomPadding: 24, in: indicators)
+        let notice = try #require(indicators.submitIndicatorDelayReceivedArguments?.indicator)
+        #expect(notice.witlyUndo?.text == "Blocked in Witly and WhatsApp")
+        #expect(notice.witlyStay == .seconds(5))
+        #expect(!clientProxy.unignoreUserCalled, "Only a tap takes it back.")
+        
+        bridge.behaviour = .refuses
+        notice.witlyUndo?.onUndo()
+        #expect(indicators.retractIndicatorWithIdReceivedId == notice.id)
+        try await Self.wait { indicators.submitIndicatorDelayCallsCount == 2 }
+        #expect(indicators.submitIndicatorDelayReceivedArguments?.indicator.title == "Unblocked only in Witly")
+        #expect(clientProxy.unignoreUserReceivedInvocations == [userID])
     }
     
     // MARK: - Unblock
@@ -416,7 +511,7 @@ struct WitlyBlockingTests {
     // MARK: - Words
     
     @Test
-    func theWordsAreTheApprovedOnes() {
+    func theWordsAreTheApprovedOnes() throws {
         Bundle.overrideLocalizations = ["en"]
         defer { Bundle.overrideLocalizations = nil }
         #expect(WitlyBlockPlace.onlyInWitly.text == "Only in Witly")
@@ -444,6 +539,9 @@ struct WitlyBlockingTests {
         let stillBlocked = WitlyBlockWords.onlyInWitly(isBlocked: false, appName: "WhatsApp")
         #expect(stillBlocked.title == "Unblocked only in Witly")
         #expect(stillBlocked.message == "They may still be blocked on WhatsApp. You can try again in Blocked people.")
+        let inInstagram = try #require(WitlyBlocking.Chat(Self.instagram.summary))
+        #expect(WitlyBlockWords.notice(.init(userID: "", chat: inInstagram)) == "Blocked in Witly and Instagram")
+        #expect(WitlyBlockWords.notice(.init(userID: "")) == "Blocked only in Witly")
         #expect(WitlyBlockWords.reportHint(alsoIn: "WhatsApp") == "Hides all their messages, old and new. Also blocks them on WhatsApp.")
         #expect(WitlyBlockWords.reportHint(alsoIn: nil) == L10n.screenReportContentBlockUserHint)
     }
@@ -465,6 +563,8 @@ struct WitlyBlockingTests {
         }
         
         #expect(WitlyBlockState(isOn: true).note(isBlocked: false) == "Only in Witly")
+        #expect(WitlyBlockState(appName: "Slack", isOn: true).note(isBlocked: false) == "Only in Witly. This won’t change anything in Slack.")
+        #expect(WitlyBlockState(appName: "Slack").note(isBlocked: false) == nil)
         #expect(WitlyBlockState().note(isBlocked: false) == nil)
         #expect(WitlyBlockState().question == nil)
     }
@@ -479,13 +579,8 @@ struct WitlyBlockingTests {
         let chat = Self.chat("details", .whatsapp, member.userID)
         let bridge = StandInBridge(.refuses)
         let clientProxy = Self.clientProxy([chat])
-        let viewModel = RoomDetailsScreenViewModel(roomProxy: JoinedRoomProxyMock(.init(id: chat.id, name: "Test", isDirect: true, members: [.mockMe, member])),
-                                                   userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                                   analyticsService: AnalyticsServiceMock(.init()),
-                                                   userIndicatorController: UserIndicatorControllerMock(),
-                                                   notificationSettingsProxy: NotificationSettingsProxyMock(with: .init()),
-                                                   attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
-                                                   witlyBlocking: Self.blocking(clientProxy, bridge))
+        let indicators = UserIndicatorControllerMock()
+        let viewModel = Self.chatInfo(chat, member, clientProxy, bridge, indicators)
         let context = viewModel.context
         try await deferFulfillment(context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }.fulfill()
         
@@ -499,20 +594,57 @@ struct WitlyBlockingTests {
         #expect(context.alertInfo?.title == "Blocked only in Witly")
         #expect(context.viewState.dmRecipientInfo?.member.isIgnored == true)
         #expect(bridge.sent == [.init(roomID: chat.id, isBlocked: true)])
+        #expect(!indicators.submitIndicatorDelayReceivedInvocations.contains { $0.indicator.witlyUndo != nil }, "Never both")
+    }
+    
+    @Test
+    func chatInfoHasUndoOnceTheBridgeHasConfirmed() async throws {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        let member = RoomMemberProxyMock.mockDan
+        let chat = Self.chat("details", .whatsapp, member.userID)
+        let bridge = StandInBridge()
+        let clientProxy = Self.clientProxy([chat])
+        let indicators = UserIndicatorControllerMock()
+        var wasConfirmed = false
+        indicators.submitIndicatorDelayClosure = { indicator, _ in
+            if indicator.witlyUndo != nil {
+                wasConfirmed = bridge.blocked == [chat.id]
+            }
+        }
+        let viewModel = Self.chatInfo(chat, member, clientProxy, bridge, indicators)
+        let context = viewModel.context
+        try await deferFulfillment(context.observe(\.viewState.dmRecipientInfo)) { $0 != nil }.fulfill()
+        
+        context.send(viewAction: .ignoreConfirmed)
+        try await Self.wait { Self.notice(in: indicators) != nil }
+        #expect(wasConfirmed)
+        #expect(Self.notice(in: indicators)?.text == "Blocked in Witly and WhatsApp")
+        #expect(context.alertInfo == nil)
+        #expect(context.viewState.dmRecipientInfo?.member.isIgnored == true)
+        
+        Self.notice(in: indicators)?.onUndo()
+        try await Self.wait { context.viewState.dmRecipientInfo?.member.isIgnored == false }
+        #expect(bridge.sent.map(\.isBlocked) == [true, false])
+        #expect(clientProxy.unignoreUserReceivedInvocations == [member.userID])
+        #expect(context.alertInfo == nil)
     }
     
     /// On the page of somebody in a group, though there is a chat between the two as well.
     @Test
     func thePageOfSomebodyInAGroupSendsNothing() async throws {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
         let member = RoomMemberProxyMock.mockAlice
         let bridge = StandInBridge()
         let clientProxy = Self.clientProxy([Self.chat("details", .whatsapp, member.userID)])
         let roomProxy = JoinedRoomProxyMock(.init(id: "!group:example.com", name: "Group"))
         roomProxy.getMemberUserIDClosure = { _ in .success(member) }
+        let indicators = UserIndicatorControllerMock()
         let viewModel = RoomMemberDetailsScreenViewModel(userID: member.userID, roomProxy: roomProxy,
                                                          userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                          analytics: AnalyticsServiceMock(.init()),
-                                                         userIndicatorController: UserIndicatorControllerMock(),
+                                                         userIndicatorController: indicators,
                                                          witlyBlocking: Self.blocking(clientProxy, bridge))
         try await deferFulfillment(viewModel.context.$viewState) { $0.memberDetails != nil }.fulfill()
         
@@ -521,6 +653,13 @@ struct WitlyBlockingTests {
         try await ignored.fulfill()
         
         #expect(clientProxy.ignoreUserReceivedInvocations == [member.userID])
+        try await Self.wait { Self.notice(in: indicators) != nil }
+        #expect(Self.notice(in: indicators)?.text == "Blocked only in Witly")
+        
+        let unignored = deferFulfillment(viewModel.context.$viewState) { $0.memberDetails?.isIgnored == false }
+        Self.notice(in: indicators)?.onUndo()
+        try await unignored.fulfill()
+        #expect(clientProxy.unignoreUserReceivedInvocations == [member.userID])
         #expect(bridge.sent.isEmpty)
     }
     
@@ -591,7 +730,58 @@ struct WitlyBlockingTests {
         try await finished.fulfill()
     }
     
+    @Test
+    func theSwitchWhileReportingHasUndoToo() async throws {
+        let clientProxy = Self.clientProxy([Self.whatsApp])
+        let userID = Self.person(Self.whatsApp)
+        let roomProxy = JoinedRoomProxyMock(.init(id: Self.whatsApp.id, name: "Test"))
+        roomProxy.reportContentReasonReturnValue = .success(())
+        let blocking = Self.blocking(clientProxy, StandInBridge())
+        let viewModel = ReportContentScreenViewModel(eventID: "$event", senderID: userID, roomProxy: roomProxy, clientProxy: clientProxy,
+                                                     witlyBlocking: blocking)
+        var actions = [ReportContentScreenViewModelAction]()
+        let cancellable = viewModel.actions.sink { actions.append($0) }
+        defer { cancellable.cancel() }
+        
+        viewModel.state.bindings.ignoreUser = true
+        viewModel.context.send(viewAction: .submit)
+        try await Self.wait { actions.last == .submitFinished }
+        
+        let change = WitlyBlocking.Change(userID: userID, chat: blocking.chat(Self.whatsApp.id, with: userID), isNewInOtherApp: true)
+        #expect(actions == [.submitStarted, .witlyBlocked(change), .submitFinished])
+        #expect(viewModel.context.witlyAlert == nil)
+    }
+    
     // MARK: - Helpers
+    
+    private static func change(_ result: Result<WitlyBlocking.Answer, ClientProxyError>) throws -> WitlyBlocking.Change {
+        guard case .blocked(let change) = try result.get() else {
+            throw ClientProxyMockError.generic
+        }
+        return change
+    }
+    
+    private static func notice(in indicators: UserIndicatorControllerMock) -> WitlyUndoIndicator? {
+        indicators.submitIndicatorDelayReceivedInvocations.compactMap(\.indicator.witlyUndo).last
+    }
+    
+    private static func wait(until isRight: () -> Bool) async throws {
+        for _ in 0..<500 where !isRight() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(isRight())
+    }
+    
+    private static func chatInfo(_ chat: WitlyMadeUp.Chat, _ member: RoomMemberProxyMock, _ clientProxy: ClientProxyMock, _ bridge: StandInBridge,
+                                 _ indicators: UserIndicatorControllerMock) -> RoomDetailsScreenViewModel {
+        .init(roomProxy: JoinedRoomProxyMock(.init(id: chat.id, name: "Test", isDirect: true, members: [.mockMe, member])),
+              userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+              analyticsService: AnalyticsServiceMock(.init()),
+              userIndicatorController: indicators,
+              notificationSettingsProxy: NotificationSettingsProxyMock(with: .init()),
+              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
+              witlyBlocking: blocking(clientProxy, bridge))
+    }
     
     private static func chat(_ name: String, _ platform: WitlyPlatformIdentity, _ userID: String) -> WitlyMadeUp.Chat {
         .init(id: "!blocking-\(name):example.com", name: name, platform: platform, people: [.init(name: name, id: userID)], messages: [])
@@ -611,6 +801,7 @@ struct WitlyBlockingTests {
         let summaries = chats.map(\.summary)
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.roomSummaryForIdentifierClosure = { id in summaries.first { $0.id == id } }
+        clientProxy.ignoredUsersPublisher = .init([])
         clientProxy.ignoreUserClosure = { _ in .success(()) }
         clientProxy.unignoreUserClosure = { _ in .success(()) }
         return clientProxy

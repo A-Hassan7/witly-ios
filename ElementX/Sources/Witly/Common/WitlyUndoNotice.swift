@@ -45,3 +45,35 @@ struct WitlyUndoNotice: View {
         }
     }
 }
+
+/// The same above every page, in place of a toast.
+struct WitlyUndoIndicator: Equatable {
+    let text: String
+    /// Above what lies at the bottom of the page.
+    let bottomPadding: CGFloat
+    let onUndo: () -> Void
+    
+    static func == (lhs: WitlyUndoIndicator, rhs: WitlyUndoIndicator) -> Bool {
+        lhs.text == rhs.text && lhs.bottomPadding == rhs.bottomPadding
+    }
+}
+
+struct WitlyUndoIndicatorView: View {
+    let indicator: WitlyUndoIndicator
+    /// An indicator stays for a moment after it was taken back, and Undo works once.
+    @State private var isUndone = false
+    
+    var body: some View {
+        ZStack {
+            if !isUndone {
+                WitlyUndoNotice(text: indicator.text) {
+                    isUndone = true
+                    indicator.onUndo()
+                }
+            }
+        }
+        .padding(.bottom, indicator.bottomPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .transition(.opacity)
+    }
+}

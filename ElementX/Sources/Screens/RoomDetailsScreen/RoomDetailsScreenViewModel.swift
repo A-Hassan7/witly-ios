@@ -113,6 +113,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     func stop() {
         state.bindings.mediaPreviewItem?.dismissImmediately()
         state.bindings.mediaPreviewItem = nil
+        userIndicatorController.retractWitlyBlockNotice() // WITLY SEAM (real block)
     }
     
     override func process(viewAction: RoomDetailsScreenViewAction) {
@@ -472,8 +473,9 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             return
         }
         
+        userIndicatorController.retractWitlyBlockNotice() // WITLY SEAM (real block)
         state.isProcessingIgnoreRequest = true
-        let result = await witlyBlocking.block(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID)) // WITLY SEAM (real block)
+        let result = await witlyBlocking.block(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID), isBlockedInWitly: false) // WITLY SEAM (real block)
         state.isProcessingIgnoreRequest = false
         switch result {
         case .success(let answer):
@@ -487,15 +489,21 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         }
     }
     
-    private func unignore() async {
+    private func unignore(_ witlyChange: WitlyBlocking.Change? = nil) async {
         guard let dmUserID = state.dmRecipientInfo?.member.id else {
             MXLog.error("Attempting to unignore a nil DM Recipient")
             state.bindings.alertInfo = .init(id: .unknown)
             return
         }
         
+        userIndicatorController.retractWitlyBlockNotice() // WITLY SEAM (real block)
         state.isProcessingIgnoreRequest = true
-        let result = await witlyBlocking.unblock(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID)) // WITLY SEAM (real block)
+        // WITLY SEAM (real block)
+        let result = if let witlyChange {
+            await witlyBlocking.undo(witlyChange)
+        } else {
+            await witlyBlocking.unblock(dmUserID, in: witlyBlocking.chat(roomProxy.id, with: dmUserID))
+        }
         state.isProcessingIgnoreRequest = false
         switch result {
         case .success(let answer):
@@ -514,6 +522,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     private func updateWitlyBlockedChat(with userID: String) {
         state.witlyBlock.isOn = witlyBlocking.isOn
         state.witlyBlock.chat = witlyBlocking.chat(roomProxy.id, with: userID)
+        state.witlyBlock.appName = WitlyBlockWords.platform(userID: userID, roomID: roomProxy.id, clientProxy: userSession.clientProxy).displayName
     }
     
     /// Where the person is blocked, for the row and the question.
@@ -532,7 +541,12 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     }
     
     private func witlyShow(_ answer: WitlyBlocking.Answer, isBlocked: Bool) async {
-        if case .onlyInWitly(let appName) = answer {
+        switch answer {
+        case .done:
+            break
+        case .blocked(let change):
+            userIndicatorController.showWitlyBlockNotice(change) { await self.unignore(change) }
+        case .onlyInWitly(let appName):
             let words = WitlyBlockWords.onlyInWitly(isBlocked: isBlocked, appName: appName)
             state.bindings.alertInfo = .init(id: .alert, title: words.title, message: words.message)
         }

@@ -47,6 +47,8 @@ struct UserIndicator: Equatable, Identifiable {
     var witlyStay: Duration?
     // WITLY SEAM (assistant): shown in place of the toast, and can be tapped.
     var witlyReadyToast: WitlyReadyToast?
+    // WITLY SEAM (real block): the same, with Undo.
+    var witlyUndo: WitlyUndoIndicator?
     
     // MARK: - Associated values from the type
     

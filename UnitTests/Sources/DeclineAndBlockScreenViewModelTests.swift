@@ -78,6 +78,26 @@ struct DeclineAndBlockScreenViewModelTests {
         #expect(clientProxy.ignoreUserCalled)
     }
     
+    /// WITLY SEAM (real block)
+    @Test
+    func theBlockHasUndo() async throws {
+        let indicators = UserIndicatorControllerMock()
+        clientProxy.ignoredUsersPublisher = .init([])
+        clientProxy.roomForIdentifierClosure = { .invited(InvitedRoomProxyMock(.init(id: $0))) }
+        var blocking = WitlyBlocking(clientProxy: clientProxy)
+        blocking.isOn = true
+        let viewModel = DeclineAndBlockScreenViewModel(userID: "@alice:matrix.org", roomID: "!room:matrix.org", clientProxy: clientProxy,
+                                                       userIndicatorController: indicators, witlyBlocking: blocking)
+        
+        let dismissed = deferFulfillment(viewModel.actionsPublisher) { $0 == .dismiss(hasDeclined: true) }
+        viewModel.context.send(viewAction: .decline)
+        try await dismissed.fulfill()
+        
+        #expect(clientProxy.ignoreUserReceivedInvocations == ["@alice:matrix.org"])
+        let notices = indicators.submitIndicatorDelayReceivedInvocations.compactMap(\.indicator.witlyUndo)
+        #expect(notices.map(\.text) == [UntranslatedL10n.screenWitlyBlockOnlyWitlyTitle])
+    }
+    
     /// WITLY SEAM (decline-words)
     @Test
     mutating func aFailedDeclineCanBeTriedAgain() async throws {

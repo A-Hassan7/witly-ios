@@ -1273,11 +1273,19 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyBlockDoneApp(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_done_app", String(describing: p1))
     }
+    /// Blocked in Witly and %1$@
+    internal static func screenWitlyBlockDoneBoth(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_done_both", String(describing: p1))
+    }
     /// You won’t see their messages in Witly.
     internal static var screenWitlyBlockMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_message") }
     /// You won’t see their messages in Witly. They can still message and call you on %1$@.
     internal static func screenWitlyBlockMessageApp(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_message_app", String(describing: p1))
+    }
+    /// Only in Witly. This won’t change anything in %1$@.
+    internal static func screenWitlyBlockOnlyWitlyApp(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_block_only_witly_app", String(describing: p1))
     }
     /// You won’t see their messages in Witly. They may still be able to message and call you on %1$@.
     internal static func screenWitlyBlockOnlyWitlyMessage(_ p1: Any) -> String {

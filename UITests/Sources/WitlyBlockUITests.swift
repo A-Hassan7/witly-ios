@@ -24,11 +24,25 @@ final class WitlyBlockUITests: XCTestCase {
         answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
         wait(for: row, toSay: "They won’t be able to message or call you on WhatsApp.")
         XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Blocked in Witly and WhatsApp"].firstMatch.exists)
         attach(app, "blocked")
+        XCTAssertTrue(undo(in: app).waitForNonExistence(timeout: 10))
         
         row.tap()
         answer(in: app, "You’ll see new messages from them again. Also unblocks them on WhatsApp.", with: "Unblock")
         wait(for: row, toSay: "Also blocks them on WhatsApp.")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+    
+    func testUndoInAChatBetweenTwo() {
+        let app = launch("chatInfoApp")
+        let row = blockRow(in: app)
+        row.tap()
+        answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
+        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20))
+        undo(in: app).tap()
+        wait(for: row, toSay: "Also blocks them on WhatsApp.")
+        XCTAssertFalse(undo(in: app).exists)
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
     
@@ -41,6 +55,7 @@ final class WitlyBlockUITests: XCTestCase {
         let alert = app.alerts["Blocked only in Witly"].firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 20))
         XCTAssertTrue(alert.staticTexts[onlyInWitly].exists)
+        XCTAssertFalse(undo(in: app).exists)
         attach(app, "refused")
         alert.buttons.firstMatch.tap()
         wait(for: row, toSay: "Only in Witly")
@@ -52,8 +67,29 @@ final class WitlyBlockUITests: XCTestCase {
         let app = launch("person", ["WITLY_CHAT_INFO": "1"])
         let block = scroll(to: app.buttons["room_member_details-ignore"].firstMatch, in: app)
         XCTAssertTrue(block.isHittable)
-        XCTAssertTrue(block.label.contains("Only in Witly"), block.label)
+        XCTAssertTrue(block.label.contains("Only in Witly. This won’t change anything in WhatsApp."), block.label)
         XCTAssertFalse(block.label.contains("Also"), block.label)
+        attach(app, "group")
+        
+        block.tap()
+        app.alerts.firstMatch.buttons["Block"].firstMatch.tap()
+        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Blocked only in Witly"].firstMatch.exists)
+        undo(in: app).tap()
+        wait(for: block, toSay: "This won’t change anything in WhatsApp.")
+    }
+    
+    /// "Decline and block in Witly" in the question about an invitation.
+    func testAnInvitation() {
+        let app = launch("requests_join")
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        button.tap()
+        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Blocked only in Witly"].firstMatch.exists)
+        attach(app, "invitation")
+        undo(in: app).tap()
+        XCTAssertTrue(undo(in: app).waitForNonExistence(timeout: 2))
     }
     
     func testBlockedPeople() {
@@ -118,6 +154,10 @@ final class WitlyBlockUITests: XCTestCase {
         let row = scroll(to: app.buttons["witly-chat_info-block"].firstMatch, in: app)
         XCTAssertTrue(row.isHittable)
         return row
+    }
+    
+    private func undo(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["witly-undo"].firstMatch
     }
     
     private func person(_ name: String, in app: XCUIApplication) -> XCUIElement {

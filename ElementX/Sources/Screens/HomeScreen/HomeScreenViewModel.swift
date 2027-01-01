@@ -22,6 +22,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     private let roomSummaryProvider: RoomSummaryProviderProtocol?
+    private let witlyBlocking: WitlyBlocking // WITLY SEAM (real block)
     
     private var actionsSubject: PassthroughSubject<HomeScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<HomeScreenViewModelAction, Never> {
@@ -35,7 +36,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
          analyticsService: AnalyticsServiceProtocol,
          bugReportService: BugReportServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
-         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil) { // WITLY SEAM (first-device)
+         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil, // WITLY SEAM (first-device)
+         witlyBlocking: WitlyBlocking? = nil) { // WITLY SEAM (real block)
         self.userSession = userSession
         self.availableSessionsPublisher = availableSessionsPublisher
         self.analyticsService = analyticsService
@@ -45,6 +47,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         spaceFilterSubject = CurrentValueSubject<SpaceServiceFilter?, Never>(nil)
         
         roomSummaryProvider = userSession.clientProxy.roomSummaryProvider
+        self.witlyBlocking = witlyBlocking ?? .init(clientProxy: userSession.clientProxy) // WITLY SEAM (real block)
         
         super.init(initialViewState: .init(userProfile: userSession.clientProxy.userProfilePublisher.value,
                                            bindings: .init(filtersState: .init(userSettings: userSession.userSettings))),
@@ -345,6 +348,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             Task { await showDeclineInviteConfirmationAlert(roomID: roomIdentifier) }
         case .witlyDeclineInviteAtOnce(let roomIdentifier): // WITLY SEAM (requests): its sheet has asked already
             Task { await declineInvite(roomID: roomIdentifier) }
+        case .witlyDeclineAndBlock(let userID, let roomIdentifier): // WITLY SEAM (requests)
+            Task { await witlyDeclineAndBlock(userID: userID, roomID: roomIdentifier) }
         }
     }
     
@@ -656,7 +661,27 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         actionsSubject.send(.presentDeclineAndBlock(userID: userID, roomID: roomID))
     }
     
-    private func declineInvite(roomID: String) async {
+    /// WITLY SEAM (real block): at once, as the sheet has asked already. With the switch off it opens Element's page, as in its own question.
+    private func witlyDeclineAndBlock(userID: String, roomID: String) async {
+        guard witlyBlocking.isOn else {
+            declineAndBlockInvite(userID: userID, roomID: roomID)
+            return
+        }
+        guard await declineInvite(roomID: roomID) else { return }
+        
+        switch await witlyBlocking.block(userID, in: nil) {
+        case .success(.blocked(let change)):
+            witlyBlocking.showNotice(change, bottomPadding: 24, in: userIndicatorController)
+        case .success:
+            break
+        case .failure:
+            userIndicatorController.submitIndicator(.init(title: L10n.errorUnknown))
+        }
+    }
+    
+    /// Whether it worked. If not, it has said so.
+    @discardableResult
+    private func declineInvite(roomID: String) async -> Bool {
         defer {
             userIndicatorController.retractIndicatorWithId(roomID)
         }
@@ -665,7 +690,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         
         guard case let .invited(roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID) else {
             displayDeclineError()
-            return
+            return false
         }
         
         let result = await roomProxy.rejectInvitation()
@@ -674,8 +699,10 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         case .success:
             userSession.notificationService.removeDeliveredMessageNotifications(for: roomID) // Normally handled by the room flow, but that's never presented in this case.
             userSettings.account.seenInvites.remove(roomID)
+            return true
         case .failure:
             displayDeclineError()
+            return false
         }
     }
     

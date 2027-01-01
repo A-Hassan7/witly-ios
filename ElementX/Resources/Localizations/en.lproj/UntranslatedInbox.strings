@@ -101,6 +101,12 @@
 /* Only for WhatsApp, and only once the bridge has confirmed it. Calls weren’t tried on Instagram. */
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_block_done_app" = "They won’t be able to message or call you on %1$@.";
+/* A notice with Undo, once the bridge has confirmed it. */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_block_done_both" = "Blocked in Witly and %1$@";
+/* Below "Block" in a group or a Slack chat. */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_block_only_witly_app" = "Only in Witly. This won’t change anything in %1$@.";
 "screen_witly_block_only_witly_title" = "Blocked only in Witly";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_block_only_witly_message" = "You won’t see their messages in Witly. They may still be able to message and call you on %1$@.";

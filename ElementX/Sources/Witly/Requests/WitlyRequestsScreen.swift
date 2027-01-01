@@ -16,12 +16,10 @@ enum WitlyRequestsA11yIdentifiers {
 final class WitlyRequestsCoordinator: CoordinatorProtocol {
     private let requests: WitlyRequests
     private let context: HomeScreenViewModel.Context
-    private let onDeclineAndBlock: (_ userID: String, _ roomID: String) -> Void
     
-    init(requests: WitlyRequests, context: HomeScreenViewModel.Context, onDeclineAndBlock: @escaping (_ userID: String, _ roomID: String) -> Void) {
+    init(requests: WitlyRequests, context: HomeScreenViewModel.Context) {
         self.requests = requests
         self.context = context
-        self.onDeclineAndBlock = onDeclineAndBlock
     }
     
     func start() {
@@ -33,7 +31,7 @@ final class WitlyRequestsCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyRequestsScreen(requests: requests, context: context, onDeclineAndBlock: onDeclineAndBlock))
+        AnyView(WitlyRequestsScreen(requests: requests, context: context))
     }
 }
 
@@ -56,7 +54,6 @@ struct WitlyRequestsScreen: View {
     @ObservedObject var requests: WitlyRequests
     @ObservedObject var context: HomeScreenViewModel.Context
     @State var question: Question?
-    var onDeclineAndBlock: (_ userID: String, _ roomID: String) -> Void = { _, _ in }
     
     /// Runs once the question is gone, as it can bring up the next one.
     @State private var choice: (() -> Void)?
@@ -189,7 +186,7 @@ struct WitlyRequestsScreen: View {
             // As in Element's own question: only where the homeserver takes reports, as they are on that page too.
             if context.viewState.reportRoomEnabled, let inviter = room.inviter {
                 WitlyTextButton(title: UntranslatedL10n.screenWitlyRequestsDeclineAndBlock) {
-                    choose { onDeclineAndBlock(inviter.id, room.id) }
+                    choose { context.send(viewAction: .witlyDeclineAndBlock(userID: inviter.id, roomIdentifier: room.id)) }
                 }
                 .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.declineAndBlock)
             }
