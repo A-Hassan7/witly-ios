@@ -69,6 +69,7 @@ private struct LateTapsPage: View {
                     .accessibilityIdentifier("late-ask")
             }
             .buttonStyle(.bordered)
+            .controlSize(.small)
             .padding(8)
             .fullScreenCover(isPresented: $isAsked) {
                 // As our question card: it comes and goes at once, and the page can be seen through it.
