@@ -148,7 +148,8 @@ final class WitlyInChatUITests: XCTestCase {
     }
     
     func testOnItsSideTurnOffClosesFromTheStripAndByPulling() {
-        checkThatItCloses("in-chat", showing: "Turn Witly off in this chat", from: "Turn Witly off in this chat", title: "Turn Witly off in this chat?")
+        checkThatItCloses("in-chat", showing: "Turn Witly off in this chat", from: "Turn Witly off in this chat", title: "Turn Witly off in this chat?",
+                          isBelow: true)
     }
     
     /// Off happens once the server has confirmed it, and then the page shows Off.
@@ -191,11 +192,16 @@ final class WitlyInChatUITests: XCTestCase {
     ///   - words: what the page shows once it is there.
     ///   - opens: whether a tap on those words brings up the button.
     ///   - opener: the button before the question. It is gone once something was forgotten or turned off.
-    private func checkThatItCloses(_ screen: String, showing words: String, opens: Bool = false, from opener: String, title: String, isNewLook: Bool = true) {
+    ///   - isBelow: whether the words start below the edge, where the list has not made them yet.
+    private func checkThatItCloses(_ screen: String, showing words: String, opens: Bool = false, from opener: String, title: String, isNewLook: Bool = true,
+                                   isBelow: Bool = false) {
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = launch(screen, isNewLook: isNewLook)
         let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        if isBelow {
+            XCTAssertTrue(app.scroll(toAllOf: shown), screen)
+        }
         XCTAssertTrue(shown.waitForExistence(timeout: 20), screen)
         let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", opener)).firstMatch
         if opens {
