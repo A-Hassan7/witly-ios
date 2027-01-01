@@ -29,16 +29,23 @@ nonisolated extension WitlyMadeUp {
     /// - Parameters:
     ///   - extra: What the bridge puts beside it.
     ///   - original: The same of the message in whose place it came, if it is an edit.
+    ///   - failedID: For what wasn't bridged, the event that it answers.
     ///   - isMarked: Whether what is from the user has the mark of the bridge.
-    static func sentence(_ text: String, id: String, from sender: Person, extra: [String: Any] = [:], original: [String: Any]? = nil, isMarked: Bool = true,
-                         at date: Date = .mock) -> TimelineItemProxy {
+    static func sentence(_ text: String, id: String, from sender: Person, extra: [String: Any] = [:], original: [String: Any]? = nil, about failedID: String? = nil,
+                         isMarked: Bool = true, at date: Date = .mock) -> TimelineItemProxy {
         func json(_ extra: [String: Any]) -> String? {
             let mark: [String: Any] = sender == me && isMarked ? ["fi.mau.double_puppet_source": "mautrix-whatsapp"] : [:]
             let content = (["msgtype": "m.notice", "body": text] as [String: Any]).merging(mark) { $1 }.merging(extra) { $1 }
             return (try? JSONSerialization.data(withJSONObject: ["content": content])).flatMap { String(data: $0, encoding: .utf8) }
         }
         return event(.notice(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json(extra), originalJSON: original.flatMap(json),
-                     about: nil, at: date)
+                     about: failedID, at: date)
+    }
+    
+    /// WhatsApp's line about a call, or what a person wrote in the same words.
+    static func call(_ text: String, id: String, from sender: Person, isMarked: Bool = true, at date: Date = .mock) -> TimelineItemProxy {
+        let json = isMarked ? #"{"content":{"com.beeper.action_message":{"type":"call","call_type":"voice"}}}"# : #"{"content":{}}"#
+        return event(.text(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json, about: nil, at: date)
     }
     
     /// Any type that the SDK doesn't know.
@@ -55,8 +62,10 @@ nonisolated extension WitlyMadeUp {
         return event(.text(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json, about: nil, at: date)
     }
     
-    static func deletedMessage(id: String, from sender: Person, at date: Date = .mock) -> TimelineItemProxy {
-        event(.redacted, id: id, from: sender, json: nil, about: nil, at: date)
+    /// - Parameter deletionID: What deleted it. Nil if the phone doesn't know.
+    static func deletedMessage(id: String, from sender: Person, deletedBy deletionID: String? = nil, at date: Date = .mock) -> TimelineItemProxy {
+        let json = deletionID.map { #"{"event_id":"\#(id)","content":{},"unsigned":{"redacted_because":{"event_id":"\#($0)"}}}"# }
+        return event(.redacted, id: id, from: sender, json: json, about: nil, at: date)
     }
     
     /// The rows as the app makes them.

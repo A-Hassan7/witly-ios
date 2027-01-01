@@ -127,6 +127,8 @@ nonisolated struct WitlyUndeliveredNotices {
     private(set) var keptReactions = [WitlyKeptReaction]()
     /// The messages that were sent again, whether or not the failed one is deleted yet.
     private(set) var replaced = Set<String>()
+    /// The notices of a bridge without kinds that stand on a message now, and so have no line of their own.
+    private(set) var placed = Set<String>()
     private let ownUserID: String
     
     /// - Parameters:
@@ -135,18 +137,31 @@ nonisolated struct WitlyUndeliveredNotices {
     ///   - answered: Those that were. The bridge says nothing when a reaction is gone at last, and writes a new notice if it isn't.
     init(in itemProxies: [TimelineItemProxy], ownUserID: String, unanswered: Set<String> = [], answered: Set<String> = []) {
         self.ownUserID = ownUserID
+        var places: [String: Place]?
         for case .event(let event) in itemProxies {
             guard case .msgLike(let content) = event.content, case .message(let message) = content.kind,
-                  case .other(let type, let body) = message.msgType, WitlyNotice.kind(of: type) == .notDelivered,
+                  Self.mayBeRefusal(message.msgType, from: event.sender.id, ownUserID: ownUserID),
                   let failedEventID = content.inReplyTo?.eventId(),
-                  let notice = WitlyNotice(type: type, body: body, from: event.sender.id, ownUserID: ownUserID, roomPlatform: .unknown,
-                                           json: event.item.lazyProvider.latestJson()),
+                  let notice = WitlyNotice(message.msgType, from: event.sender.id, ownUserID: ownUserID, roomPlatform: .unknown, item: event.item),
                   // Nobody else can say this about the user's messages.
                   notice.isFromBot, let app = notice.platform.displayName else { continue }
             
+            var details = notice.details
+            if notice.kind == .notBridged {
+                let known = places ?? Self.places(in: itemProxies)
+                places = known
+                // A reaction has no place to say it, and isn't taken back: old chats are full of these, and nobody waits for it any more.
+                guard details.what != "reaction", let place = known[failedEventID] else { continue }
+                details.what = place.what
+                details.target = place.eventID
+                if let noticeID = event.id.eventID { placed.insert(noticeID) }
+                // It never went out, so there was nothing to delete.
+                if place.what == "deletion", let mark = marks[place.eventID], mark.what == .message, mark.isCertain { continue }
+            }
+            
             func makeMark(_ what: WitlyUndelivered.What) -> WitlyUndelivered {
-                var mark = WitlyUndelivered(what: what, failedEventID: failedEventID, reason: notice.details.reason, isCertain: notice.details.isCertain,
-                                            mayRetry: notice.details.mayRetry, app: app)
+                var mark = WitlyUndelivered(what: what, failedEventID: failedEventID, reason: details.reason, isCertain: details.isCertain,
+                                            mayRetry: details.mayRetry, app: app)
                 if unanswered.contains(failedEventID) { mark.setUnanswered() }
                 return mark
             }
@@ -154,21 +169,53 @@ nonisolated struct WitlyUndeliveredNotices {
                 guard let eventID else { return }
                 marks[eventID] = makeMark(what)
             }
-            switch notice.details.what {
-            case "edit": mark(notice.details.target, .edit)
-            case "deletion": mark(notice.details.target, .deletion)
+            switch details.what {
+            case "edit": mark(details.target, .edit)
+            case "deletion": mark(details.target, .deletion)
             case "reaction": reactions.insert(failedEventID)
             case "reaction_removal":
                 var mark = makeMark(.reactionRemoval)
-                mark.reactionID = notice.details.target
+                mark.reactionID = details.target
                 if let reactionID = mark.reactionID { keptReactions.removeAll { $0.mark.reactionID == reactionID } }
-                keptReactions.append(.init(noticeID: event.id.eventID ?? failedEventID, noticedAt: event.timestamp, key: notice.details.reaction,
-                                           messageID: notice.details.message, mark: mark, isOnlyOne: notice.platform != .slack))
+                keptReactions.append(.init(noticeID: event.id.eventID ?? failedEventID, noticedAt: event.timestamp, key: details.reaction,
+                                           messageID: details.message, mark: mark, isOnlyOne: notice.platform != .slack))
             default: mark(failedEventID, .message)
             }
         }
         keptReactions.removeAll { answered.contains($0.mark.failedEventID) }
         findReplaced(in: itemProxies)
+    }
+    
+    private nonisolated struct Place {
+        let what: String
+        let eventID: String
+    }
+    
+    private static func mayBeRefusal(_ message: MessageType, from senderID: String, ownUserID: String) -> Bool {
+        switch message {
+        case .other(let type, _): WitlyNotice.kind(of: type) == .notDelivered
+        case .notice: WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: ownUserID)
+        default: false
+        }
+    }
+    
+    /// A bridge without kinds only names the event that failed. What that was shows on the user's own messages: it is one of them, or the
+    /// newest edit of one, or what deleted one. One that isn't here stays unknown.
+    private static func places(in itemProxies: [TimelineItemProxy]) -> [String: Place] {
+        var places = [String: Place]()
+        for case .event(let event) in itemProxies where event.isOwn {
+            guard let eventID = event.id.eventID else { continue }
+            places[eventID] = .init(what: "message", eventID: eventID)
+            let json = event.item.lazyProvider.latestJson()
+            if case .msgLike(let content) = event.content, case .redacted = content.kind {
+                if let deletionID = WitlyResend.deletionID(in: json) {
+                    places[deletionID] = .init(what: "deletion", eventID: eventID)
+                }
+            } else if let editID = WitlyResend.eventID(in: json), editID != eventID {
+                places[editID] = .init(what: "edit", eventID: eventID)
+            }
+        }
+        return places
     }
     
     /// Only looked for where something failed. Every try names the very first event, so of those that name the same one the newest counts.
@@ -199,9 +246,9 @@ nonisolated struct WitlyUndeliveredNotices {
     /// Puts the marks on the messages. Leaves out those that were sent again, and "Message removed" for one that never went out.
     func marked(_ items: [RoomTimelineItemProtocol]) -> [RoomTimelineItemProtocol] {
         let items = withKeptReactions(items)
-        guard !marks.isEmpty || !replaced.isEmpty else { return items }
+        guard !marks.isEmpty || !replaced.isEmpty || !placed.isEmpty else { return items }
         return items.compactMap { item in
-            if let eventID = (item as? EventBasedTimelineItemProtocol)?.id.eventID, replaced.contains(eventID) { return nil }
+            if let eventID = (item as? EventBasedTimelineItemProtocol)?.id.eventID, replaced.contains(eventID) || placed.contains(eventID) { return nil }
             guard var event = item as? EventBasedTimelineItemProtocol, let eventID = event.id.eventID, let mark = marks[eventID],
                   event.isOutgoing || mark.what == .deletion else { return item }
             if mark.what == .message, event.isRedacted { return nil }
