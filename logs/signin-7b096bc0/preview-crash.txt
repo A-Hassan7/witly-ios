@@ -1,0 +1,81 @@
+batch/pack-signin1 7b096bc0: PreviewTests, identityConfirmationScreen crashed. The crashed thread of each crash report of that minute.
+=== ElementX-2027-01-01-105404.ips
+exception: {"codes": "0x0000000000000001, 0x00000001c16c415c", "rawCodes": [1, 7540064604], "type": "EXC_BREAKPOINT", "signal": "SIGTRAP"} | termination: Trace/BPT trap: 5
+  0 libswiftCore.dylib               _assertionFailure(_:_:file:line:flags:)
+  1 PreviewTests                     PreviewTests.checkEnvironments() (PreviewTests.swift:43)
+  2 PreviewTests                     PreviewTests.init() (PreviewTests.swift:34)
+  3 PreviewTests                     static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_17Z7d4d7e41c72170bffMu0_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:5)
+  4 PreviewTests                     implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:None)
+  5 PreviewTests                     partial apply for implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (<compiler-generated>:None)
+  6 Testing                          specialized static Runner._applyScopingTraits(for:testCase:_:)
+  7 Testing                          specialized closure #1 in closure #1 in closure #1 in static Runner._runSingleTestCaseIteration(_:within:)
+  8 Testing                          <deduplicated_symbol>
+  9 Testing                          <deduplicated_symbol>
+ 10 Testing                          <deduplicated_symbol>
+ 11 Testing                          <deduplicated_symbol>
+ 12 Testing                          <deduplicated_symbol>
+ 13 Testing                          <deduplicated_symbol>
+ 14 Testing                          <deduplicated_symbol>
+ 15 Testing                          <deduplicated_symbol>
+ 16 libswift_Concurrency.dylib       completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*)
+
+=== ElementX-2027-01-01-105410.ips
+exception: {"codes": "0x0000000000000001, 0x00000001c16c415c", "rawCodes": [1, 7540064604], "type": "EXC_BREAKPOINT", "signal": "SIGTRAP"} | termination: Trace/BPT trap: 5
+  0 libswiftCore.dylib               _assertionFailure(_:_:file:line:flags:)
+  1 PreviewTests                     PreviewTests.checkEnvironments() (PreviewTests.swift:43)
+  2 PreviewTests                     PreviewTests.init() (PreviewTests.swift:34)
+  3 PreviewTests                     static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_17Z7d4d7e41c72170bffMu0_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:5)
+  4 PreviewTests                     implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:None)
+  5 PreviewTests                     partial apply for implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (<compiler-generated>:None)
+  6 Testing                          specialized static Runner._applyScopingTraits(for:testCase:_:)
+  7 Testing                          specialized closure #1 in closure #1 in closure #1 in static Runner._runSingleTestCaseIteration(_:within:)
+  8 Testing                          <deduplicated_symbol>
+  9 Testing                          <deduplicated_symbol>
+ 10 Testing                          <deduplicated_symbol>
+ 11 Testing                          <deduplicated_symbol>
+ 12 Testing                          <deduplicated_symbol>
+ 13 Testing                          <deduplicated_symbol>
+ 14 Testing                          <deduplicated_symbol>
+ 15 Testing                          <deduplicated_symbol>
+ 16 libswift_Concurrency.dylib       completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*)
+
+=== ElementX-2027-01-01-105421.ips
+exception: {"codes": "0x0000000000000001, 0x00000001c16c415c", "rawCodes": [1, 7540064604], "type": "EXC_BREAKPOINT", "signal": "SIGTRAP"} | termination: Trace/BPT trap: 5
+  0 libswiftCore.dylib               _assertionFailure(_:_:file:line:flags:)
+  1 PreviewTests                     PreviewTests.checkEnvironments() (PreviewTests.swift:43)
+  2 PreviewTests                     PreviewTests.init() (PreviewTests.swift:34)
+  3 PreviewTests                     static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_17Z7d4d7e41c72170bffMu0_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:5)
+  4 PreviewTests                     implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:None)
+  5 PreviewTests                     partial apply for implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (<compiler-generated>:None)
+  6 Testing                          specialized static Runner._applyScopingTraits(for:testCase:_:)
+  7 Testing                          specialized closure #1 in closure #1 in closure #1 in static Runner._runSingleTestCaseIteration(_:within:)
+  8 Testing                          <deduplicated_symbol>
+  9 Testing                          <deduplicated_symbol>
+ 10 Testing                          <deduplicated_symbol>
+ 11 Testing                          <deduplicated_symbol>
+ 12 Testing                          <deduplicated_symbol>
+ 13 Testing                          <deduplicated_symbol>
+ 14 Testing                          <deduplicated_symbol>
+ 15 Testing                          <deduplicated_symbol>
+ 16 libswift_Concurrency.dylib       completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*)
+
+=== ElementX-2027-01-01-105426.ips
+exception: {"codes": "0x0000000000000001, 0x00000001c16c415c", "rawCodes": [1, 7540064604], "type": "EXC_BREAKPOINT", "signal": "SIGTRAP"} | termination: Trace/BPT trap: 5
+  0 libswiftCore.dylib               _assertionFailure(_:_:file:line:flags:)
+  1 PreviewTests                     PreviewTests.checkEnvironments() (PreviewTests.swift:43)
+  2 PreviewTests                     PreviewTests.init() (PreviewTests.swift:34)
+  3 PreviewTests                     static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_17Z7d4d7e41c72170bffMu0_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:5)
+  4 PreviewTests                     implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (@__swiftmacro_12PreviewTestsAAV26identityConfirmationScreen4TestfMp_.swift:None)
+  5 PreviewTests                     partial apply for implicit closure #1 in static PreviewTests.$s12PreviewTestsAAV26identityConfirmationScreen4TestfMp_25generator7d4d7e41c72170bffMu_@Sendable () (<compiler-generated>:None)
+  6 Testing                          specialized static Runner._applyScopingTraits(for:testCase:_:)
+  7 Testing                          specialized closure #1 in closure #1 in closure #1 in static Runner._runSingleTestCaseIteration(_:within:)
+  8 Testing                          <deduplicated_symbol>
+  9 Testing                          <deduplicated_symbol>
+ 10 Testing                          <deduplicated_symbol>
+ 11 Testing                          <deduplicated_symbol>
+ 12 Testing                          <deduplicated_symbol>
+ 13 Testing                          <deduplicated_symbol>
+ 14 Testing                          <deduplicated_symbol>
+ 15 Testing                          <deduplicated_symbol>
+ 16 libswift_Concurrency.dylib       completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*)
+

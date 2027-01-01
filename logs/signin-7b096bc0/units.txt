@@ -1,0 +1,345 @@
+batch/pack-signin1 7b096bc0, iPhone 17 / iPhone SE, iOS 27.0: unit tests (all failed, then the repeat)
+=== units.xcresult
+
+WitlyBackupStaysOffTests/goneAtAStart()  "At a start the server is asked, a missing backup no longer counts as one, and a new code makes a new one"
+  Expectation failed: await app.witlyIsBackupOnServer() == true
+
+WitlyCodeReminderTests/youAsksOnlyOnceItIsTime()
+  Expectation failed: firstDay.recoveryCodeText == "Not saved yet"
+firstDay.recoveryCodeText → "Saved"
+  Expectation failed: firstDay.privacyText == "Lock on"
+firstDay.privacyText → "Lock on · Code saved"
+  Expectation failed: due.needs == [.saveCode]
+due.needs → []
+[.saveCode] → [ElementX.WitlyBoardModel.Need.saveCode]
+  Expectation failed: due.needs.first?.title == "Save recovery code"
+due.needs.first?.title → nil
+  Expectation failed: due.needs.first?.note == "Open old chats on a new phone."
+due.needs.first?.note → nil
+  Expectation failed: due.recoveryCodeText == "Not saved yet"
+due.recoveryCodeText → "Saved"
+  Expectation failed: due.privacyText == "Lock on"
+due.privacyText → "Lock on · Code saved"
+  Expectation failed: unseen.needs == [.saveUnseenCode]
+unseen.needs → []
+[.saveUnseenCode] → [ElementX.WitlyBoardModel.Need.saveUnseenCode]
+  Expectation failed: unseen.needs.first?.title == "Save your new recovery code"
+unseen.needs.first?.title → nil
+  Expectation failed: unseen.needs.first?.note == "Your old one no longer works."
+unseen.needs.first?.note → nil
+  Expectation failed: unseen.needs.first?.setting == .recovery
+unseen.needs.first?.setting → nil
+  Expectation failed: unseen.recoveryCodeText == "Not saved yet"
+unseen.recoveryCodeText → "Saved"
+
+WitlyIdentityResetTests/signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:)
+  Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+alert.title → "Your messages aren’t being backed up"
+(isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle) → "You’re about to lose access to your encrypted chats"
+  Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+alert.message → "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code."
+(isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle) → "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
+  Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+alert.message → "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code."
+(isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle) → "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in."
+
+WitlyLogOutWarningsTests/stepsStartAnew()  "Each step of the backup starts the five seconds anew"
+  Expectation failed: condition()
+  Expectation failed: await clock.waitForScheduledSleep() == duration
+  Expectation failed: condition(self)
+self → ()
+
+WitlyLogoutBackupTests/signOutWithAnUnfinishedBackup(page:)  ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out"
+  Expectation failed: condition()
+  Expectation failed: signOut.title == UntranslatedL10n.screenWitlyLogoutOfflineTitle
+signOut.title → nil
+UntranslatedL10n.screenWitlyLogoutOfflineTitle → "Your backup isn’t finished"
+  Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+signOut.buttons → [nil, nil]
+[UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel] → [Optional("Log out anyway"), Optional("Cancel")]
+
+WitlyLogoutBackupTests/signOutShowsThatItLooks(page:)  "While "Log out" on both pages looks at the backup, "Loading…" shows after a moment, and it goes when the question comes"
+  Expectation failed: !signOut.indicators.retractIndicatorWithIdCalled
+signOut.indicators.retractIndicatorWithIdCalled → true
+  Expectation failed: condition()
+
+WitlyLogoutBackupTests/signOutWithoutABackupOnTheServer(page:isOnServer:)  ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out"
+  Expectation failed: condition()
+  Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+signOut.title → nil
+(isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle) → "Your messages aren’t being backed up"
+  Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+signOut.buttons → [nil, nil]
+[UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel] → [Optional("Log out anyway"), Optional("Cancel")]
+  Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+signOut.title → nil
+(isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle) → "Log out of Witly?"
+
+WitlyLogoutBackupTests/signOutWithoutACode(page:)  ""Log out" on both pages warns without a code, and its Log out logs out"
+  Expectation failed: condition()
+
+WitlyLogoutBackupTests/signOutChangedUnderTheQuestion(page:)  "When something came in while "Log out of Witly?" stood on one of both pages, its Log out warns first, and the warning's logs out"
+  Expectation failed: condition()
+
+WitlyNewCodeTests/stillUnclearAfterARestart()  "After a restart without a connection the new code is still in doubt, and nothing is sent in its place"
+  Expectation failed: condition()
+  Expectation failed: page.context.viewState.recoveryKey == code
+page.context.viewState.recoveryKey → nil
+code → "EsT1 QMTe zW19 GqFL 1Spq 9fte HDrm yk7f JmSp fdvi Zew9 ZK6B"
+
+WitlyOwnDevicesTests/anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages()
+  Expectation failed: flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle
+flow.root.alertInfo?.title → nil
+L10n.screenSignoutRecoveryDisabledTitle → "You’re about to lose access to your encrypted chats"
+  Expectation failed: flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+flow.root.alertInfo?.message → nil
+(recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle) → "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
+  Expectation failed: !flow.showsRecoveryKeyWarning
+flow.showsRecoveryKeyWarning → true
+  Expectation failed: flow.root.alertInfo?.primaryButton.title == "Log out"
+flow.root.alertInfo?.primaryButton.title → nil
+  Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == [recovery == .disabled ? "Get a recovery code" : "Settings"]
+flow.root.alertInfo?.verticalButtons?.map(\.title) → nil
+[recovery == .disabled ? "Get a recovery code" : "Settings"] → ["Get a recovery code"]
+  Expectation failed: flow.showsBackupSettings
+flow → Flow(root: NavigationRootCoordinator(NavigationTabCoordinator([NavigationSplitCoordinator(NavigationStackCoordinator(ElementX.HomeScreenCoordinator) | Empty)], coordinator: ElementX.UserSessionFlowCoordinator)
+showsBackupSettings → false
+  Expectation failed: flow.root.alertInfo?.message == (backup == .unknown ? Self.noBackup : Self.noCode)
+flow.root.alertInfo?.message → nil
+(backup == .unknown ? Self.noBackup : Self.noCode) → "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
+  Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"]
+flow.root.alertInfo?.verticalButtons?.map(\.title) → nil: .enabling
+  Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"]
+flow.root.alertInfo?.verticalButtons?.map(\.title) → nil: .disabling
+
+WitlySteadyButtonTests/logOutAnywayRestsFromTheStart(mode:isResting:)  "A page that opens with "Log out anyway" takes no tap on it at first"
+  Expectation failed: logOuts == 0
+logOuts → 1
+
+WitlySteadyButtonTests/noLogOutBeforeTheNewBackup(height:)  "After a new code the page shows no "Log out" until the new backup is finished, upright and on its side"
+  Expectation failed: condition()
+
+=== units-again.xcresult
+
+WitlyBackupStaysOffTests/goneAtAStart()  "At a start the server is asked, a missing backup no longer counts as one, and a new code makes a new one"
+  Expectation failed: await app.witlyIsBackupOnServer() == true
+
+WitlyCodeReminderTests/youAsksOnlyOnceItIsTime()
+  Expectation failed: firstDay.recoveryCodeText == "Not saved yet"
+firstDay.recoveryCodeText → "Saved"
+  Expectation failed: firstDay.privacyText == "Lock on"
+firstDay.privacyText → "Lock on · Code saved"
+  Expectation failed: due.needs == [.saveCode]
+due.needs → []
+[.saveCode] → [ElementX.WitlyBoardModel.Need.saveCode]
+  Expectation failed: due.needs.first?.title == "Save recovery code"
+due.needs.first?.title → nil
+  Expectation failed: due.needs.first?.note == "Open old chats on a new phone."
+due.needs.first?.note → nil
+  Expectation failed: due.recoveryCodeText == "Not saved yet"
+due.recoveryCodeText → "Saved"
+  Expectation failed: due.privacyText == "Lock on"
+due.privacyText → "Lock on · Code saved"
+  Expectation failed: unseen.needs == [.saveUnseenCode]
+unseen.needs → []
+[.saveUnseenCode] → [ElementX.WitlyBoardModel.Need.saveUnseenCode]
+  Expectation failed: unseen.needs.first?.title == "Save your new recovery code"
+unseen.needs.first?.title → nil
+  Expectation failed: unseen.needs.first?.note == "Your old one no longer works."
+unseen.needs.first?.note → nil
+  Expectation failed: unseen.needs.first?.setting == .recovery
+unseen.needs.first?.setting → nil
+  Expectation failed: unseen.recoveryCodeText == "Not saved yet"
+unseen.recoveryCodeText → "Saved"
+
+WitlyIdentityResetTests/signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:)
+  Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+alert.title → "Your messages aren’t being backed up"
+(isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle) → "You’re about to lose access to your encrypted chats"
+  Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+alert.message → "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code."
+(isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle) → "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
+  Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+alert.message → "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code."
+(isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle) → "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in."
+
+WitlyLogoutBackupTests/signOutWithAnUnfinishedBackup(page:)  ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out"
+  Expectation failed: condition()
+  Expectation failed: signOut.title == UntranslatedL10n.screenWitlyLogoutOfflineTitle
+signOut.title → nil
+UntranslatedL10n.screenWitlyLogoutOfflineTitle → "Your backup isn’t finished"
+  Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+signOut.buttons → [nil, nil]
+[UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel] → [Optional("Log out anyway"), Optional("Cancel")]
+
+WitlyLogoutBackupTests/signOutShowsThatItLooks(page:)  "While "Log out" on both pages looks at the backup, "Loading…" shows after a moment, and it goes when the question comes"
+  Expectation failed: !signOut.indicators.retractIndicatorWithIdCalled
+signOut.indicators.retractIndicatorWithIdCalled → true
+  Expectation failed: condition()
+
+WitlyLogoutBackupTests/signOutWithoutABackupOnTheServer(page:isOnServer:)  ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out"
+  Expectation failed: condition()
+  Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+signOut.title → nil
+(isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle) → "Your messages aren’t being backed up"
+  Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+signOut.buttons → [nil, nil]
+[UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel] → [Optional("Log out anyway"), Optional("Cancel")]
+  Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+signOut.title → nil
+(isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle) → "Log out of Witly?"
+
+WitlyLogoutBackupTests/signOutWithoutACode(page:)  ""Log out" on both pages warns without a code, and its Log out logs out"
+  Expectation failed: condition()
+
+WitlyLogoutBackupTests/signOutChangedUnderTheQuestion(page:)  "When something came in while "Log out of Witly?" stood on one of both pages, its Log out warns first, and the warning's logs out"
+  Expectation failed: condition()
+
+WitlyNewCodeTests/stillUnclearAfterARestart()  "After a restart without a connection the new code is still in doubt, and nothing is sent in its place"
+  Expectation failed: condition()
+  Expectation failed: page.context.viewState.recoveryKey == code
+page.context.viewState.recoveryKey → nil
+code → "EsTf UDPf vb44 afU7 GKvY Gee9 vYzn o2Pc SMpF 7qrC rdVg h7ck"
+
+WitlyOwnDevicesTests/anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages()
+  Expectation failed: flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle
+flow.root.alertInfo?.title → nil
+L10n.screenSignoutRecoveryDisabledTitle → "You’re about to lose access to your encrypted chats"
+  Expectation failed: flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+flow.root.alertInfo?.message → nil
+(recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle) → "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
+  Expectation failed: !flow.showsRecoveryKeyWarning
+flow.showsRecoveryKeyWarning → true
+  Expectation failed: flow.root.alertInfo?.primaryButton.title == "Log out"
+flow.root.alertInfo?.primaryButton.title → nil
+  Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == [recovery == .disabled ? "Get a recovery code" : "Settings"]
+flow.root.alertInfo?.verticalButtons?.map(\.title) → nil
+[recovery == .disabled ? "Get a recovery code" : "Settings"] → ["Get a recovery code"]
+  Expectation failed: flow.showsBackupSettings
+flow → Flow(root: NavigationRootCoordinator(NavigationTabCoordinator([NavigationSplitCoordinator(NavigationStackCoordinator(ElementX.HomeScreenCoordinator) | Empty)], coordinator: ElementX.UserSessionFlowCoordinator)
+showsBackupSettings → false
+  Expectation failed: flow.root.alertInfo?.message == (backup == .unknown ? Self.noBackup : Self.noCode)
+flow.root.alertInfo?.message → nil
+(backup == .unknown ? Self.noBackup : Self.noCode) → "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
+  Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"]
+flow.root.alertInfo?.verticalButtons?.map(\.title) → nil: .enabling
+  Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"]
+flow.root.alertInfo?.verticalButtons?.map(\.title) → nil: .disabling
+
+WitlySteadyButtonTests/logOutAnywayRestsFromTheStart(mode:isResting:)  "A page that opens with "Log out anyway" takes no tap on it at first"
+  Expectation failed: logOuts == 0
+logOuts → 1
+
+WitlySteadyButtonTests/noLogOutBeforeTheNewBackup(height:)  "After a new code the page shows no "Log out" until the new backup is finished, upright and on its side"
+  Expectation failed: condition()
+
+
+--- From the run logs, each failed check with file:line
+== units.log
+Test "At a start the server is asked, a missing backup no longer counts as one, and a new code makes a new one" recorded an issue at WitlyBackupStaysOffTests.swift:312:9: Expectation failed: await app.witlyIsBackupOnServer() == true
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:330:9: Expectation failed: firstDay.recoveryCodeText == "Not saved yet"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:331:9: Expectation failed: firstDay.privacyText == "Lock on"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:334:9: Expectation failed: due.needs == [.saveCode]
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:335:9: Expectation failed: due.needs.first?.title == "Save recovery code"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:336:9: Expectation failed: due.needs.first?.note == "Open old chats on a new phone."
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:337:9: Expectation failed: due.recoveryCodeText == "Not saved yet"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:338:9: Expectation failed: due.privacyText == "Lock on"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:341:9: Expectation failed: unseen.needs == [.saveUnseenCode]
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:342:9: Expectation failed: unseen.needs.first?.title == "Save your new recovery code"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:343:9: Expectation failed: unseen.needs.first?.note == "Your old one no longer works."
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:344:9: Expectation failed: unseen.needs.first?.setting == .recovery
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:345:9: Expectation failed: unseen.recoveryCodeText == "Not saved yet"
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .disabled, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .disabled, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .incomplete, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .incomplete, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .unknown, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .unknown, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .enabled, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .enabled, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test "Each step of the backup starts the five seconds anew" recorded an issue at WitlyLogOutWarningsTests.swift:641:9: Expectation failed: condition()
+Test "Each step of the backup starts the five seconds anew" recorded an issue at WitlyLogOutWarningsTests.swift:634:9: Expectation failed: await clock.waitForScheduledSleep() == duration
+Test "Each step of the backup starts the five seconds anew" recorded an issue at WitlyLogOutWarningsTests.swift:782:9: Expectation failed: condition(self)
+Test ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:406:9: Expectation failed: signOut.title == UntranslatedL10n.screenWitlyLogoutOfflineTitle
+Test ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:407:9: Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+Test "While "Log out" on both pages looks at the backup, "Loading…" shows after a moment, and it goes when the question comes" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:431:9: Expectation failed: !signOut.indicators.retractIndicatorWithIdCalled
+Test "While "Log out" on both pages looks at the backup, "Loading…" shows after a moment, and it goes when the question comes" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → false at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → false at WitlyLogoutBackupTests.swift:527:9: Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → false at WitlyLogoutBackupTests.swift:528:9: Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → nil at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → nil at WitlyLogoutBackupTests.swift:527:9: Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → nil at WitlyLogoutBackupTests.swift:528:9: Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+Test ""Log out" on both pages warns without a code, and its Log out logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test "When something came in while "Log out of Witly?" stood on one of both pages, its Log out warns first, and the warning's logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test "After a restart without a connection the new code is still in doubt, and nothing is sent in its place" recorded an issue at WitlyNewCodeTests.swift:461:9: Expectation failed: condition()
+Test "After a restart without a connection the new code is still in doubt, and nothing is sent in its place" recorded an issue at WitlyNewCodeTests.swift:157:9: Expectation failed: page.context.viewState.recoveryKey == code
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:121:13: Expectation failed: flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:122:13: Expectation failed: flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:123:13: Expectation failed: !flow.showsRecoveryKeyWarning
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:125:13: Expectation failed: flow.root.alertInfo?.primaryButton.title == "Log out"
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:126:13: Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == [recovery == .disabled ? "Get a recovery code" : "Settings"]
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:128:13: Expectation failed: flow.showsBackupSettings
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:134:13: Expectation failed: flow.root.alertInfo?.message == (backup == .unknown ? Self.noBackup : Self.noCode)
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:135:13: Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"]
+Test "A page that opens with "Log out anyway" takes no tap on it at first" recorded an issue with 2 arguments mode → .witlyNoBackup, isResting → true at WitlySteadyButtonTests.swift:343:17: Expectation failed: logOuts == 0
+Test "A page that opens with "Log out anyway" takes no tap on it at first" recorded an issue with 2 arguments mode → .noRecovery, isResting → true at WitlySteadyButtonTests.swift:343:17: Expectation failed: logOuts == 0
+Test "After a new code the page shows no "Log out" until the new backup is finished, upright and on its side" recorded an issue with 1 argument height → .regular at WitlyAskTests.swift:656:5: Expectation failed: condition()
+Test "After a new code the page shows no "Log out" until the new backup is finished, upright and on its side" recorded an issue with 1 argument height → .compact at WitlyAskTests.swift:656:5: Expectation failed: condition()
+== units-again.log
+Test "At a start the server is asked, a missing backup no longer counts as one, and a new code makes a new one" recorded an issue at WitlyBackupStaysOffTests.swift:312:9: Expectation failed: await app.witlyIsBackupOnServer() == true
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:330:9: Expectation failed: firstDay.recoveryCodeText == "Not saved yet"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:331:9: Expectation failed: firstDay.privacyText == "Lock on"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:334:9: Expectation failed: due.needs == [.saveCode]
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:335:9: Expectation failed: due.needs.first?.title == "Save recovery code"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:336:9: Expectation failed: due.needs.first?.note == "Open old chats on a new phone."
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:337:9: Expectation failed: due.recoveryCodeText == "Not saved yet"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:338:9: Expectation failed: due.privacyText == "Lock on"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:341:9: Expectation failed: unseen.needs == [.saveUnseenCode]
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:342:9: Expectation failed: unseen.needs.first?.title == "Save your new recovery code"
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:343:9: Expectation failed: unseen.needs.first?.note == "Your old one no longer works."
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:344:9: Expectation failed: unseen.needs.first?.setting == .recovery
+Test youAsksOnlyOnceItIsTime() recorded an issue at WitlyCodeReminderTests.swift:345:9: Expectation failed: unseen.recoveryCodeText == "Not saved yet"
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .disabled, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .disabled, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .incomplete, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .incomplete, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .unknown, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .unknown, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .enabled, backup → .unknown at WitlyIdentityResetTests.swift:340:9: Expectation failed: alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle)
+Test signingOutWarnsWhenMessagesWouldBeLost(recovery:backup:) recorded an issue with 2 arguments recovery → .enabled, backup → .unknown at WitlyIdentityResetTests.swift:341:9: Expectation failed: alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+Test ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:406:9: Expectation failed: signOut.title == UntranslatedL10n.screenWitlyLogoutOfflineTitle
+Test ""Log out" on both pages says that the backup isn't finished, and its "Log out anyway" logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:407:9: Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+Test "While "Log out" on both pages looks at the backup, "Loading…" shows after a moment, and it goes when the question comes" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:431:9: Expectation failed: !signOut.indicators.retractIndicatorWithIdCalled
+Test "While "Log out" on both pages looks at the backup, "Loading…" shows after a moment, and it goes when the question comes" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → false at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → false at WitlyLogoutBackupTests.swift:527:9: Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → false at WitlyLogoutBackupTests.swift:528:9: Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → nil at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → nil at WitlyLogoutBackupTests.swift:527:9: Expectation failed: signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+Test ""Log out" on both pages warns when the server has no backup, or doesn't say, and its "Log out anyway" logs out" recorded an issue with 2 arguments page → .confirm, isOnServer → nil at WitlyLogoutBackupTests.swift:528:9: Expectation failed: signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel]
+Test ""Log out" on both pages warns without a code, and its Log out logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test "When something came in while "Log out of Witly?" stood on one of both pages, its Log out warns first, and the warning's logs out" recorded an issue with 1 argument page → .confirm at WitlyLogoutBackupTests.swift:580:9: Expectation failed: condition()
+Test "After a restart without a connection the new code is still in doubt, and nothing is sent in its place" recorded an issue at WitlyNewCodeTests.swift:461:9: Expectation failed: condition()
+Test "After a restart without a connection the new code is still in doubt, and nothing is sent in its place" recorded an issue at WitlyNewCodeTests.swift:157:9: Expectation failed: page.context.viewState.recoveryKey == code
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:121:13: Expectation failed: flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:122:13: Expectation failed: flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle)
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:123:13: Expectation failed: !flow.showsRecoveryKeyWarning
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:125:13: Expectation failed: flow.root.alertInfo?.primaryButton.title == "Log out"
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:126:13: Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == [recovery == .disabled ? "Get a recovery code" : "Settings"]
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:128:13: Expectation failed: flow.showsBackupSettings
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:134:13: Expectation failed: flow.root.alertInfo?.message == (backup == .unknown ? Self.noBackup : Self.noCode)
+Test anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() recorded an issue at WitlyOwnDevicesTests.swift:135:13: Expectation failed: flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"]
+Test "A page that opens with "Log out anyway" takes no tap on it at first" recorded an issue with 2 arguments mode → .noRecovery, isResting → true at WitlySteadyButtonTests.swift:343:17: Expectation failed: logOuts == 0
+Test "After a new code the page shows no "Log out" until the new backup is finished, upright and on its side" recorded an issue with 1 argument height → .regular at WitlyAskTests.swift:656:5: Expectation failed: condition()
+Test "After a new code the page shows no "Log out" until the new backup is finished, upright and on its side" recorded an issue with 1 argument height → .compact at WitlyAskTests.swift:656:5: Expectation failed: condition()

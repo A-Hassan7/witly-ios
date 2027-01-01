@@ -1,0 +1,17 @@
+batch/pack-signin1 7b096bc0, iPhone 17 / iPhone SE, iOS 27.0: WitlyBackupUITests on the SE
+=== se-Backup.xcresult
+
+WitlyBackupUITests/testUnderATypedCodeStandsOnlyWhatIsKnown()
+  XCTAssertTrue failed - checkRecoveryCode, offline
+
+=== se-Backup-again.xcresult
+
+WitlyBackupUITests/testUnderATypedCodeStandsOnlyWhatIsKnown()
+  XCTAssertTrue failed - checkRecoveryCode, offline
+
+
+--- From the run logs, each failed check with file:line
+== se-Backup.log
+WitlyBackupUITests.swift:244: error: -[UITests.WitlyBackupUITests testUnderATypedCodeStandsOnlyWhatIsKnown] : XCTAssertTrue failed - checkRecoveryCode, offline
+== se-Backup-again.log
+WitlyBackupUITests.swift:244: error: -[UITests.WitlyBackupUITests testUnderATypedCodeStandsOnlyWhatIsKnown] : XCTAssertTrue failed - checkRecoveryCode, offline

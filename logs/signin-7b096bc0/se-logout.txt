@@ -1,0 +1,35 @@
+batch/pack-signin1 7b096bc0, iPhone 17 / iPhone SE, iOS 27.0: WitlyLogOutUITests on the SE
+=== se-LogOut.xcresult
+
+WitlyLogOutUITests/testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText()
+  XCTAssertTrue failed
+  Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Alert` -> `Elements matching predicate '"Your messages aren’t being backed up" IN identifiers'`, given input App element pid: 99581
+
+WitlyLogOutUITests/testWithoutABackupANewCodeStartsOneBeforeTheLogOut()
+  XCTAssertFalse failed - Not before the backup is finished
+
+=== se-LogOut-again.xcresult
+
+WitlyLogOutUITests/testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText()
+  XCTAssertTrue failed
+  Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Alert` -> `Elements matching predicate '"Your messages aren’t being backed up" IN identifiers'`, given input App element pid: 2865
+
+WitlyLogOutUITests/testWithoutABackupANewCodeStartsOneBeforeTheLogOut()
+  XCTAssertFalse failed - Not before the backup is finished
+
+
+--- From the run logs, each failed check with file:line
+== se-LogOut.log
+WitlyLogOutUITests.swift:186: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:188: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:189: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:190: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:198: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Alert` -> `Elements matching predicate '"Your messages aren’t being backed up" IN identifiers'`, given input App element pid: 99581
+WitlyLogOutUITests.swift:137: error: -[UITests.WitlyLogOutUITests testWithoutABackupANewCodeStartsOneBeforeTheLogOut] : XCTAssertFalse failed - Not before the backup is finished
+== se-LogOut-again.log
+WitlyLogOutUITests.swift:186: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:188: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:189: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:190: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : XCTAssertTrue failed
+WitlyLogOutUITests.swift:198: error: -[UITests.WitlyLogOutUITests testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Alert` -> `Elements matching predicate '"Your messages aren’t being backed up" IN identifiers'`, given input App element pid: 2865
+WitlyLogOutUITests.swift:137: error: -[UITests.WitlyLogOutUITests testWithoutABackupANewCodeStartsOneBeforeTheLogOut] : XCTAssertFalse failed - Not before the backup is finished
