@@ -106,6 +106,20 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     }
     
     /// WITLY SEAM (log-out question)
+    @Test("Only the page without a connection has our own title and text")
+    func wordsWithoutAConnection() {
+        var state = context.viewState
+        for mode in [SecureBackupLogoutConfirmationScreenViewMode.waitingToStart(hasStalled: false), .waitingToStart(hasStalled: true), .backupOngoing(progress: 0.5)] {
+            state.mode = mode
+            #expect(state.title == L10n.screenSignoutKeyBackupOngoingTitle)
+            #expect(state.subtitle == L10n.screenSignoutKeyBackupOngoingSubtitle)
+        }
+        state.mode = .offline
+        #expect(state.title == UntranslatedL10n.screenWitlyLogoutOfflineTitle)
+        #expect(state.subtitle == UntranslatedL10n.screenWitlyLogoutOfflineMessage)
+    }
+    
+    /// WITLY SEAM (log-out question)
     @Test("The error goes once the app knows that it is offline")
     func offlineAfterTheError() async throws {
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)

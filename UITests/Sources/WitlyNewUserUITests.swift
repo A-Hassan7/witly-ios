@@ -153,12 +153,33 @@ final class WitlyNewUserUITests: XCTestCase {
             let logOut = app.buttons["Log out"].firstMatch
             XCTAssertTrue(logOut.waitForExistence(timeout: 20))
             logOut.tap()
-            XCTAssertTrue(app.staticTexts["Your keys are still being backed up"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["Your backup isn’t finished"].firstMatch.waitForExistence(timeout: 10))
             XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 3))
-            XCTAssertTrue(logOut.exists)
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Witly can’t connect right now, and")).firstMatch.exists)
+            let (stay, logOutAnyway) = (app.buttons["Stay signed in"].firstMatch, app.buttons["Log out anyway"].firstMatch)
+            XCTAssertTrue(stay.exists)
+            XCTAssertTrue(logOutAnyway.exists)
+            XCTAssertGreaterThanOrEqual(logOutAnyway.frame.minY, stay.frame.maxY - 0.5, "The order stays")
+            XCTAssertFalse(logOut.exists)
             XCTAssertFalse(app.buttons["Remove this device"].exists)
             XCTAssertTrue(app.buttons["Close"].firstMatch.exists)
             attach(app, "logOutOffline", appearance)
+        }
+    }
+    
+    func testOfflineOnlyLogOutAnywayLogsOut() {
+        for (button, result) in [("Stay signed in", "Still signed in"), ("Close", "Still signed in"), ("Log out anyway", "Logged out")] {
+            let app = launch("logOutOffline", .light)
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            logOut.tap()
+            XCTAssertTrue(app.buttons["Stay signed in"].firstMatch.waitForExistence(timeout: 10))
+            // Longer than the tap from before counts, which alone never logs out.
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertTrue(app.buttons[button].firstMatch.exists, button)
+            app.buttons[button].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts[result].firstMatch.waitForExistence(timeout: 5), button)
+            attach(app, "logOutOffline-\(button)", .light)
         }
     }
     

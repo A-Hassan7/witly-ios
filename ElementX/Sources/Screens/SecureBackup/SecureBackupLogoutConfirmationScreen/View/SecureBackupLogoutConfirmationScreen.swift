@@ -147,12 +147,24 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.tertiary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
-            case .waitingToStart, .backupOngoing, .offline:
+            case .waitingToStart, .backupOngoing:
                 // WITLY SEAM (log-out question)
                 WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
+                .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+            case .offline:
+                // WITLY SEAM (log-out question)
+                WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutOfflineStay) { // WITLY SEAM (slow scroll)
+                    context.send(viewAction: .cancel)
+                }
+                .buttonStyle(.compound(.primary))
+                
+                WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { // WITLY SEAM (slow scroll)
+                    context.send(viewAction: .logout)
+                }
+                .buttonStyle(.compound(.tertiary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             }
         }

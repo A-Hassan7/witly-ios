@@ -89,7 +89,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .waitingToStart, .backupOngoing:
             L10n.screenSignoutKeyBackupOngoingTitle
         case .offline:
-            L10n.screenSignoutKeyBackupOfflineTitle
+            UntranslatedL10n.screenWitlyLogoutOfflineTitle // WITLY SEAM (log-out question)
         }
     }
     
@@ -104,7 +104,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .waitingToStart, .backupOngoing:
             L10n.screenSignoutKeyBackupOngoingSubtitle
         case .offline:
-            L10n.screenSignoutKeyBackupOfflineSubtitle
+            UntranslatedL10n.screenWitlyLogoutOfflineMessage // WITLY SEAM (log-out question)
         }
     }
 }
