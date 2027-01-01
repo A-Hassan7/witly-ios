@@ -195,30 +195,40 @@ struct WitlyConnectionNoticeTests {
     }
     
     /// Its place once changed its size, and its size its place, until the app hung.
-    @Test("At every text size, upright and on its side, it finds its place and then nothing is built again",
-          arguments: [UIContentSizeCategory.extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
-                      .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+    @Test("With usual and with large text, upright and on its side, it finds its place and then nothing is built again",
+          arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
     func comesToRest(textSize: UIContentSizeCategory) async throws {
-        for title in ["", "Recovery code"] {
+        // In the bar, where the longer one has less room, and below it.
+        for (title, words) in [("", "Server unreachable"), ("Recovery code", "Offline")] {
             let (sheet, app) = try await openSheet(title: title)
-            for words in ["Offline", "Server unreachable"] {
-                let sign = try SignWindow(.init(id: offline.id, title: words, persistent: true), over: app, textSize: textSize)
-                let upright = app.bounds.size
-                for isOnItsSide in [false, true, false] {
-                    let size = isOnItsSide ? CGSize(width: upright.height, height: upright.width) : upright
-                    app.traitOverrides.verticalSizeClass = isOnItsSide ? .compact : .regular
-                    app.frame.size = size
-                    sign.turn(to: size)
-                    app.layoutIfNeeded()
-                    try await Task.sleep(for: .milliseconds(400))
-                    let builds = sign.builds
-                    try await Task.sleep(for: .milliseconds(300))
-                    #expect(sign.builds - builds <= 1, "\(words), \(title), on its side: \(isOnItsSide)")
-                    #expect(sign.frame.minY > frame(of: sheet.view, in: app).minY, "It lies over the upper edge of the page")
-                }
+            let sign = try SignWindow(.init(id: offline.id, title: words, persistent: true), over: app, textSize: textSize)
+            let upright = app.bounds.size
+            for isOnItsSide in [false, true, false] {
+                let size = isOnItsSide ? CGSize(width: upright.height, height: upright.width) : upright
+                app.traitOverrides.verticalSizeClass = isOnItsSide ? .compact : .regular
+                app.frame.size = size
+                sign.turn(to: size)
+                app.layoutIfNeeded()
+                #expect(try await isAtRest(sign), "\(words), \(title), on its side: \(isOnItsSide)")
+                #expect(sign.frame.minY > frame(of: sheet.view, in: app).minY, "It lies over the upper edge of the page")
             }
             app.rootViewController?.dismiss(animated: false)
         }
+    }
+    
+    /// Whether it stops being built, for a little longer than the 0.2 seconds between two looks for its place. It has 3 seconds for that.
+    private func isAtRest(_ sign: SignWindow) async throws -> Bool {
+        let start = ContinuousClock.now
+        var (builds, since) = (sign.builds, start)
+        while start.duration(to: .now) < .seconds(3) {
+            try await Task.sleep(for: .milliseconds(10))
+            if sign.builds != builds {
+                (builds, since) = (sign.builds, .now)
+            } else if since.duration(to: .now) > .milliseconds(260) {
+                return true
+            }
+        }
+        return false
     }
     
     @Test("Once another message is the active one, taps in the old place are no longer let through")

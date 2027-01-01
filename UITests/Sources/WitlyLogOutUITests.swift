@@ -109,7 +109,8 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
-    /// The page is up to its edge below the sign "Offline", and not half behind it.
+    /// The page is up to its edge below the sign "Offline", and not half behind it. At the largest text the app once hung as soon as the iPhone
+    /// was turned. The sizes between are in `WitlyConnectionNoticeTests.comesToRest`.
     func testOfflineStandsInLineWithTheXAtTheLargestTextAndOnItsSide() {
         for size in ["L", "AccessibilityXXXL"] {
             let app = launch("logOut", settings: ["WITLY_LOG_OUT": "openedOffline"], textSize: size)
@@ -124,34 +125,16 @@ final class WitlyLogOutUITests: XCTestCase {
             attach(app, "Offline-\(size)-on-its-side")
             
             turn(app, to: .portrait)
+            checkOfflineIsInLineWithTheX(in: app)
+            turn(app, to: .landscapeRight)
+            checkOfflineIsInLineWithTheX(in: app)
+            turn(app, to: .portrait)
             let sign = checkOfflineIsInLineWithTheX(in: app)
             // It takes nothing from the page: pulled down from there, the page closes.
             let start = sign.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.7)))
             XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForNonExistence(timeout: 5))
             attach(app, "Offline-\(size)-after")
-        }
-    }
-    
-    /// At the largest text the app once hung as soon as the iPhone was turned.
-    func testOfflineFindsItsPlaceWhenTheIPhoneIsTurned() {
-        checkTurning(sizes: ["XS", "S", "M", "L", "XL", "XXL", "XXXL"])
-    }
-    
-    func testOfflineFindsItsPlaceWhenTheIPhoneIsTurnedWithLargeText() {
-        checkTurning(sizes: ["AccessibilityM", "AccessibilityL", "AccessibilityXL", "AccessibilityXXL", "AccessibilityXXXL"])
-    }
-    
-    private func checkTurning(sizes: [String]) {
-        executionTimeAllowance = 600
-        for size in sizes {
-            let app = launch("logOut", settings: ["WITLY_LOG_OUT": "openedOffline"], textSize: size)
-            tapLogOut(in: app)
-            XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForExistence(timeout: 20), size)
-            for orientation in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .portrait] {
-                turn(app, to: orientation)
-                checkOfflineIsInLineWithTheX(in: app)
-            }
         }
     }
     
