@@ -193,6 +193,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .playReactionEffect(let origin):
             playReactionEffect(at: origin)
         case .sendReadReceiptIfNeeded(let lastVisibleItemID):
+            guard !state.timelineState.witlyIsJumping else { return } // WITLY SEAM (read once seen): asked here, as the task may start after the jump.
             Task { await sendReadReceiptIfNeeded(for: lastVisibleItemID) }
         case .paginateBackwards:
             paginateBackwards()

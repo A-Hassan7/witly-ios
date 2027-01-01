@@ -331,9 +331,16 @@ final class WitlyNewBelowChat {
         updates = viewModel.context.$viewState
             .receive(on: DispatchQueue.main)
             .sink { [list] _ in coordinator.update(tableViewController: list) }
-        if viewModel.context.viewState.timelineState.focussedEvent != nil {
+        let state = viewModel.context.viewState.timelineState
+        if let eventID = state.focussedEvent?.eventID, state.hasLoadedItem(with: eventID) {
             try await deferFulfillment(viewModel.context.$viewState) { $0.timelineState.focussedEvent?.appearance == .hasAppeared }.fulfill()
         }
+    }
+    
+    /// The chat and its list have these now.
+    func receive(_ items: [TimelineItemProxy]) {
+        live.send((items, Self.atEnd))
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: WitlyMadeUp.rows(of: items), isSwitchingTimelines: false))
     }
     
     func goToAnotherTab() {

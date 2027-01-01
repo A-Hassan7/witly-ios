@@ -670,6 +670,11 @@ The pages behind the rows of a group's chat info: People, a person, roles and pe
   - It goes once the newest entry has been in view: the list is live, at its end and on the screen, and the app is open. The moment at the end before a jump doesn't count, and nor does a message that comes in behind another tab.
   - It looks at the live timeline of the chat (`roomProxy.timeline`), as the one around a message knows nothing of new ones.
   - VoiceOver reads the arrow with the value "New messages". Nothing is read out by itself. Element's own dot on this arrow is not used.
+- **A message counts as read only once it has been in view** (seam #163). Our bridges hand a read receipt on, so the other person sees it, and WhatsApp marks everything up to that message.
+  - While a chat is open the list sends a receipt for the lowest message in view: not on its way to a message, not behind another tab or page, and not in the background.
+  - Leaving a chat marks all of it as read only if the arrow has no dot. Otherwise nothing more is sent, and the chat stays unread in Chats with what wasn't seen. Every way of leaving ends in `RoomScreenCoordinator.stop()`.
+  - A chat that opens in the usual way, a request from Instagram too, starts at its newest message and is read as before.
+  - **Whatever decides about the dot decides about this as well,** so an entry that can't be seen must never keep it there (`WitlyNewBelow.sawNewest`).
 - The made-up screens are `chat-events` and, without the rule, `chat-events-before`, and `chat-earlier` for a chat whose earlier messages load while its list is being made. `chat-source` opens at a message with newer ones after it, and `chat-source-new` too, where somebody writes ten seconds later.
 
 ### 8.8 What a person is called (`Element/WitlyPersonName.swift`)

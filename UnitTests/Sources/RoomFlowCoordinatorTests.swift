@@ -540,6 +540,28 @@ final class RoomFlowCoordinatorTests {
         try await fulfillment.fulfill()
     }
     
+    /// WITLY SEAM (read once seen): back, a swipe, another chat and signing out all end the flow.
+    @Test("Leaving a chat marks it as read, but not one that was opened at an older message and has unread ones below",
+          arguments: [(false, 3, true), (true, 0, true), (true, 3, false)])
+    func leavingMarksWhatWasSeen(opensAtMessage: Bool, unreadCount: UInt, isRead: Bool) async throws {
+        setupRoomFlowCoordinator()
+        let roomProxy = JoinedRoomProxyMock(.init(id: "1"))
+        (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.unreadMessagesCount = unreadCount
+        roomProxy.loadOrFetchEventDetailsForReturnValue = .success(TimelineEventSDKMock())
+        roomProxy.markAsReadReceiptTypeReturnValue = .success(())
+        roomProxy.timeline = TimelineProxyMock(.init(timelineItemProvider: SignallingTimelineItemProviderMock(itemProxies: WitlyNewBelowChat.items(0..<5))))
+        clientProxy.roomForIdentifierClosure = { _ in .joined(roomProxy) }
+        
+        try await processExpectingNewRootCoordinator(route: opensAtMessage ? .event(eventID: "1", roomID: "1", via: []) : .room(roomID: "1", via: []))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!roomProxy.markAsReadReceiptTypeCalled)
+        
+        try await clearRoute(expectedActions: [.finished])
+        try await waitForStackToClear()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(roomProxy.markAsReadReceiptTypeReceivedInvocations == (isRead ? [.read, .fullyRead] : []))
+    }
+    
     // MARK: - Spaces
     
     @Test

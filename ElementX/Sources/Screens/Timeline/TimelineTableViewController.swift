@@ -300,6 +300,7 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (new below): back from another tab or page, with what came in meanwhile.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        sendLastVisibleItemReadReceipt() // WITLY SEAM (read once seen)
         witlySayNewestInView()
     }
     
@@ -493,6 +494,7 @@ class TimelineTableViewController: UIViewController {
                     witlyPlace(indexPath)
                 }
                 coordinator.send(viewAction: .scrolledToFocussedItem)
+                sendLastVisibleItemReadReceipt() // WITLY SEAM (read once seen): none was sent on the way.
                 witlySayNewestInView() // WITLY SEAM (new below): one of the newest messages leaves the list at its end.
                 // Ensure VoiceOver focus happens after the scroll animation (if any)
                 DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) {
@@ -651,6 +653,7 @@ class TimelineTableViewController: UIViewController {
     }
     
     private func sendLastVisibleItemReadReceipt() {
+        guard view.window != nil else { return } // WITLY SEAM (read once seen): behind another tab or page nothing is in view.
         // Find the last visible timeline item and send a read receipt for it
         guard let visibleIndexPaths = tableView.indexPathsForVisibleRows else {
             return

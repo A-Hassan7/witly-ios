@@ -5267,6 +5267,7 @@
             { "path": "WitlyPopularTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPrivacySecurityScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyQuestionCardTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyReadOnceSeenTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyReceivedLocationTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyRecoveryBootstrapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyRecoveryCodeEligibilityGateTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
