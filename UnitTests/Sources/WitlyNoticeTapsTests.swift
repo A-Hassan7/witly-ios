@@ -47,9 +47,12 @@ struct WitlyNoticeTapsTests {
             questions += 1
             return root
         }
-        #expect(WitlyNoticeTaps.target(at: beside, in: window, hit: find()) == nil)
+        // Not inside `#expect`, which may call `find()` by itself.
+        let besideIt = WitlyNoticeTaps.target(at: beside, in: window, hit: find())
+        #expect(besideIt == nil)
         #expect(questions == 0)
-        #expect(WitlyNoticeTaps.target(at: inside, in: window, hit: find()) === root)
+        let inIt = WitlyNoticeTaps.target(at: inside, in: window, hit: find())
+        #expect(inIt === root)
         #expect(questions == 1)
     }
     
