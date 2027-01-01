@@ -40,7 +40,7 @@ final class WitlyDevicesUITests: XCTestCase {
         for screen in ["devicesThisNotConfirmed", "devicesThisNotConfirmedToday"] {
             for size in ["L", "XXXL", "AccessibilityXXXL"] {
                 let app = launch(screen, size: size)
-                XCTAssertTrue(app.staticTexts[Self.textOfThis].firstMatch.waitForExistence(timeout: 20))
+                XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", Self.textOfThis)).firstMatch.waitForExistence(timeout: 20))
                 XCTAssertFalse(row(in: app).exists)
                 attach("\(screen)-\(size)")
             }
