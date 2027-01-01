@@ -1302,13 +1302,17 @@ struct WitlySignOutFlowTests {
         }
         #expect(clientProxy.logoutCallsCount == 1)
         
-        // "Confirm your digital identity" after the next sign-in does this by itself.
         var tried = [String]()
         let saved = WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged) {
             tried.append($0.rawValue)
             return $0.rawValue == "new-code"
         }
-        #expect(await saved.confirmDevice() == .confirmed)
+        // "Confirm your digital identity" after the next sign-in. Nobody taps anything.
+        let returning = makeUserSession(userID: userID)
+        returning.sessionSecurityStatePublisher = .init(.init(verificationState: .unverified, recoveryState: .enabled))
+        let page = IdentityConfirmationScreenViewModel(userSession: returning, userSettings: .mock(), witlySavedCode: saved)
+        try await waitUntil { tried.last == "new-code" }
+        #expect(page.context.viewState.witlySavedCode == .trying, "It goes on by itself once the device is confirmed.")
         #expect(tried == (newCode == .unclear ? ["old-code", "new-code"] : ["new-code"]))
     }
     
