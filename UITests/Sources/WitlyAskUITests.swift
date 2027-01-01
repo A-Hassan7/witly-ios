@@ -287,7 +287,7 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(plus(in: app).isHittable, "The Make sheet is over the page")
     }
     
-    /// It is as high as what is in it, as in a chat: nothing is left free between the note and the price. In a chat with everything loaded too.
+    /// It is as high as what is in it, as in a chat: nothing is left free between the note and the price.
     func testTheMakeSheetIsAsHighAsInAChat() {
         checkMakeSheetIsAsHighAsInAChat("Usual", textSize: "UICTContentSizeCategoryL")
     }
@@ -712,9 +712,7 @@ final class WitlyAskUITests: XCTestCase {
         plus(in: ask).tapWhenThere()
         ask.buttons["Make something"].firstMatch.tapWhenThere()
         let inAsk = checkBill(in: ask, "Make-Bill-From-Ask")
-        let chat = launch("dubMake")
-        chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
-        let inAChat = checkBill(in: chat, "Make-Bill-From-A-Chat")
+        let inAChat = checkBill(in: openMakeSheetInAChatWithoutLooking(), "Make-Bill-From-A-Chat")
         XCTAssertEqual(inAsk.bill, inAChat.bill, accuracy: 1.5)
         XCTAssertEqual(inAsk.back, inAChat.back, accuracy: 1.5)
         XCTAssertGreaterThan(abs(inAsk.bill - inAsk.back), 10, "The two pages are as high as each other, so this proves nothing")
@@ -738,13 +736,35 @@ final class WitlyAskUITests: XCTestCase {
         plus(in: ask).tapWhenThere()
         ask.buttons["Make something"].firstMatch.tapWhenThere()
         let inAsk = checkMakeSheet(in: ask, "Make-From-Ask-\(name)")
-        for screen in ["dubMake", "dubMakeLoaded"] {
-            let chat = launch(screen, textSize: textSize)
-            chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
-            let inAChat = checkMakeSheet(in: chat, "Make-From-\(screen)-\(name)")
-            XCTAssertEqual(inAsk.gap, inAChat.gap, accuracy: 1.5, "\(screen), \(name)")
-            XCTAssertEqual(inAsk.top, inAChat.top, accuracy: 1.5, "\(screen), \(name)")
-        }
+        let inAChat = checkMakeSheet(in: openMakeSheetInAChatWithoutLooking(textSize: textSize), "Make-From-A-Chat-\(name)")
+        XCTAssertEqual(inAsk.gap, inAChat.gap, accuracy: 1.5, name)
+        XCTAssertEqual(inAsk.top, inAChat.top, accuracy: 1.5, name)
+        
+        // Where Witly looks for an idea there is room for a second line below the pictures, and for no more than that.
+        let looking = launch("dubMake", textSize: textSize)
+        looking.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
+        let whereItLooks = checkMakeSheet(in: looking, "Make-From-A-Chat-Looking-\(name)")
+        // A low sheet is higher by it. One with all of the height has that much less room above the price.
+        let more = inAChat.top - whereItLooks.top + inAChat.gap - whereItLooks.gap
+        let traits = UITraitCollection(preferredContentSizeCategory: .init(rawValue: textSize))
+        // That of the text in a chat, which is a little larger.
+        let line = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).lineHeight
+        XCTAssertGreaterThan(more, -1.5, name)
+        XCTAssertLessThan(more, line + 1.5, name)
+    }
+    
+    /// Ask Witly never looks for an idea when the sheet opens, and a sheet for which Witly looks is a line higher, so only a chat in which it
+    /// has looked already, and found nothing, has to have the same height.
+    private func openMakeSheetInAChatWithoutLooking(textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+        let chat = launch("dubMakeLook", textSize: textSize)
+        chat.buttons["witly-dub-make-image"].firstMatch.tapWhenThere()
+        // The first picture says "Looking…" until then.
+        XCTAssertTrue(chat.buttons["Not today"].firstMatch.waitForExistence(timeout: 20))
+        chat.buttons["witly-make-close"].firstMatch.tap()
+        XCTAssertTrue(chat.buttons["witly-make-kind"].firstMatch.waitForNonExistence(timeout: 5))
+        chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
+        XCTAssertTrue(chat.buttons["Not today"].firstMatch.waitForExistence(timeout: 5), "It looks again")
+        return chat
     }
     
     /// The distance from the words on the meme to the price, and where the title is.
