@@ -42,7 +42,7 @@ final class WitlyInChatUITests: XCTestCase {
             let app = launch(screen, isDark: true, size: "UICTContentSizeCategoryAccessibilityXXXL", colour: "mint")
             XCTAssertTrue(element(text, in: app).waitForExistence(timeout: 20), "\(screen) has no \(text)")
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "\(screen)-Largest")
+            attach("\(screen)-Largest")
         }
     }
     
@@ -84,14 +84,14 @@ final class WitlyInChatUITests: XCTestCase {
                         // Until the sheet stands.
                         Thread.sleep(forTimeInterval: 2)
                         let name = "Off-\(isNewLook ? "New" : "Today")-\(size)-\(isDark ? "Dark" : "Light")-\(orientation.isLandscape ? "Side" : "Upright")"
-                        attach(app, name)
+                        attach(name)
                         for (button, title) in [(confirm, "Turn off and delete"), (keep, "Keep Witly on")] {
                             for _ in 0..<15 where !button.isHittable {
-                                app.swipeUp(velocity: .slow)
+                                app.swipe(.up, velocity: .slow)
                             }
                             XCTAssertTrue(button.isHittable, "\(name): \(title)")
                         }
-                        attach(app, "\(name)-End")
+                        attach("\(name)-End")
                     }
                     keep.tap()
                     XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
@@ -124,7 +124,7 @@ final class WitlyInChatUITests: XCTestCase {
             XCTAssertFalse(app.buttons["witly-in_chat-\(gone)"].exists, "\(gone) is still there")
         }
         XCTAssertTrue(app.buttons["witly-in_chat-knows"].exists, "The user's own words stay")
-        attach(app, "After-Turning-Off")
+        attach("After-Turning-Off")
         
         turnOn.tap()
         XCTAssertTrue(turnOff.waitForExistence(timeout: 10))
@@ -138,7 +138,7 @@ final class WitlyInChatUITests: XCTestCase {
             XCTAssertTrue(element(text, in: app).waitForExistence(timeout: 20), "\(screen) has no \(text)")
             // Until the sheet stands.
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "\(screen)-\(isDark ? "Dark" : "Light")")
+            attach("\(screen)-\(isDark ? "Dark" : "Light")")
         }
     }
     
@@ -156,8 +156,9 @@ final class WitlyInChatUITests: XCTestCase {
         return app
     }
     
-    private func attach(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+    private func attach(_ name: String) {
+        // That of the app is cut with the phone on its side.
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
