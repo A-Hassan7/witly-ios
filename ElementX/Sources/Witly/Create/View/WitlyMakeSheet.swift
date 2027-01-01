@@ -146,9 +146,10 @@ struct WitlyMakeSheet: View {
             }
             .onChange(of: form.isIdeaGone) { _, isGone in
                 if isGone {
+                    // Before the wait, as the user can swipe the sheet away during it.
+                    onIdeaGone()
                     Task {
                         await keyboard.gone()
-                        onIdeaGone()
                         dismiss()
                     }
                 }
@@ -235,7 +236,7 @@ struct WitlyMakeSheet: View {
                 }
                 if focus == nil {
                     // The keyboard leaves no room for them.
-                    WitlyMakeTiles(ideas: starts, waitingPlace: ideas.waitingPlace, isChosen: form.isChosen, onChoose: choose,
+                    WitlyMakeTiles(ideas: starts, waitingPlace: ideas.waitingPlace, hasTwoLines: ideas.hasLooked, isChosen: form.isChosen, onChoose: choose,
                                    onPopular: assistant.popular.isAvailable ? { showsPopular = true } : nil, isLocked: form.isLocked)
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)

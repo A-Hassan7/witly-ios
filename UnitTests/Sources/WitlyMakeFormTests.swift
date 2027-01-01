@@ -13,6 +13,19 @@ struct WitlyMakeFormTests {
     // MARK: - The keyboard, for which the sheet waits before it closes
     
     @Test
+    func nothingCanBeChangedOnceItIsBeingMade() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        #expect(!form.isLocked)
+        #expect(await form.make() != nil)
+        #expect(form.isLocked)
+        #expect(form.isDone)
+        #expect(!form.isUnsettled, "It can be swiped away")
+        #expect(await form.make() == nil)
+        #expect(await service.orders.count == 1)
+    }
+    
+    @Test
     func theSheetWaitsUntilTheKeyboardHasGone() async throws {
         let keyboard = WitlyKeyboardWatch()
         // There is none.
