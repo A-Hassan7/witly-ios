@@ -37,7 +37,7 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
             .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
             .readHeight($sheetHeight)
         }
-        .witlyFadesWhereCut(height: witlyIsTyping ? 0 : 40) // WITLY SEAM (sheet height): or the text fades right above the keyboard.
+        .witlyFadesWhereCut(height: 40, isOff: witlyIsTyping) // WITLY SEAM (sheet height): or the text fades right above the keyboard.
         .padding(.top, topPadding) // For the drag indicator
         .witlySheetHeight(sheetHeight + topPadding) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)

@@ -678,7 +678,8 @@ extension WitlyFingerTests {
         return (0..<picture.height).map { 1 - CGFloat(pixels[$0 * picture.width + picture.width / 2]) / 255 }
     }
     
-    @Test("A fade that goes at the end of a page doesn't touch what scrolls, or the page could end elsewhere")
+    /// Above the home indicator: its room was counted twice once the fade had gone.
+    @Test("A fade that goes at the end of a page changes neither where that is nor what scrolls")
     func fadeLeavesThePageAlone() async throws {
         let counter = Counter()
         let list = ScrollView {
@@ -690,7 +691,9 @@ extension WitlyFingerTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = .init(x: 0, y: 0, width: 400, height: 400)
-        window.rootViewController = UIHostingController(rootView: list)
+        let controller = UIHostingController(rootView: list)
+        controller.additionalSafeAreaInsets.bottom = 34
+        window.rootViewController = controller
         window.isHidden = false
         defer { window.isHidden = true }
         window.layoutIfNeeded()
@@ -699,11 +702,13 @@ extension WitlyFingerTests {
         let scrollView = try #require(Self.scrollView(in: window))
         let place = try #require(counter.place)
         try #require(place.edges.bottom == 44)
+        try #require(place.inset >= 34 && scrollView.adjustedContentInset.bottom >= 34, "Without that room nothing can be counted twice")
         let (updates, size, insets) = (counter.count, scrollView.contentSize, scrollView.adjustedContentInset)
         
         let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
         scrollView.setContentOffset(.init(x: 0, y: end), animated: false)
-        try await Task.sleep(for: .milliseconds(700))
+        // The inset changed about 0.2 seconds after the fade began to go.
+        try await Task.sleep(for: .seconds(1))
         try #require(place.edges.bottom == 0, "The fade has to go, or this proves nothing")
         #expect(counter.count == updates)
         #expect(scrollView.contentOffset.y == end)
