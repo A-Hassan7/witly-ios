@@ -542,7 +542,7 @@ final class RoomFlowCoordinatorTests {
     
     /// WITLY SEAM (read once seen): back, a swipe, another chat and signing out all end the flow.
     @Test("Leaving a chat marks it as read, but not one that was opened at an older message and has unread ones below",
-          arguments: [(false, 3, true), (true, 0, true), (true, 3, false)])
+          arguments: [(false, 3, true), (true, 0, true), (true, 3, false)] as [(Bool, UInt, Bool)])
     func leavingMarksWhatWasSeen(opensAtMessage: Bool, unreadCount: UInt, isRead: Bool) async throws {
         setupRoomFlowCoordinator()
         let roomProxy = JoinedRoomProxyMock(.init(id: "1"))
