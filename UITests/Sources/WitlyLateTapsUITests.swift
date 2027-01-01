@@ -19,6 +19,21 @@ final class WitlyLateTapsUITests: XCTestCase {
         executionTimeAllowance = 900
     }
     
+    /// Every kind counts on this page without a stop, or the rest proves nothing.
+    func testWithoutAStop() {
+        let app = launch(way: "atOnce", place: "page", time: Self.long)
+        for (index, kind) in Self.kinds.enumerated() {
+            tap(kind, in: app)
+            if app.buttons["Opened"].waitForExistence(timeout: 1) {
+                app.buttons["Opened"].tap()
+            }
+            XCTAssertEqual(state(in: app)["through"], index + 1, kind)
+        }
+        XCTAssertEqual(state(in: app)["pressed"], 1, "The button looked pressed once")
+        element("button-0-left", in: app).press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Held"].waitForExistence(timeout: 2), "A long press opens the menu")
+    }
+    
     // MARK: - Takes the finger at once
     
     func testAtOnceAnswer() throws {
@@ -82,7 +97,7 @@ final class WitlyLateTapsUITests: XCTestCase {
             XCTAssertEqual(state(in: app)["through"], 1, "\(name): without a stop a tap counts")
             element("rows", in: app).tap()
             for kind in Self.kinds {
-                element(kind, in: app).tap()
+                tap(kind, in: app)
                 let state = state(in: app)
                 XCTAssertEqual(state["through"], 1, "\(name): a tap on \(kind) got through")
                 XCTAssertFalse(app.buttons["Opened"].exists, "\(name): a tap opened the menu")
@@ -112,9 +127,9 @@ final class WitlyLateTapsUITests: XCTestCase {
                 }
                 var found: [Int] = []
                 // Slowly and quickly, up and back.
-                for (way, velocity) in [(-200.0, XCUIGestureVelocity.slow), (100, .slow), (-150, .fast)] {
+                for (distance, velocity) in [(-200, .slow), (100, .slow), (-150, .fast)] as [(CGFloat, XCUIGestureVelocity)] {
                     let start = element("gesture-1", in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-                    start.press(forDuration: 0.01, thenDragTo: start.withOffset(.init(dx: 0, dy: way)), withVelocity: velocity, thenHoldForDuration: 0.3)
+                    start.press(forDuration: 0.01, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: velocity, thenHoldForDuration: 0.3)
                     found.append(state(in: app)["offset"] ?? -1)
                 }
                 let state = state(in: app)
@@ -138,14 +153,18 @@ final class WitlyLateTapsUITests: XCTestCase {
             let name = "\(way) \(place)"
             let app = launch(way: way, place: place, time: Self.long)
             let row = element("button-0-left", in: app).frame.union(element("button-0-right", in: app).frame)
-            element("rows", in: app).tap()
             let (left, right) = (CGPoint(x: row.minX + 30, y: row.midY), CGPoint(x: row.maxX - 30, y: row.midY))
+            try Fingers.play([.init(down: 0, at: left, up: 0.08), .init(down: 0, at: right, up: 0.08)])
+            let first = state(in: app)
+            let through = first["through"] ?? 0
+            XCTAssertGreaterThan(through, 0, "\(name): without a stop two fingers press")
+            element("rows", in: app).tap()
             // Both at once, then one that taps while the other one rests.
             try Fingers.play([.init(down: 0, at: left, up: 0.08), .init(down: 0, at: right, up: 0.08)])
-            XCTAssertEqual(state(in: app)["through"], 0, "\(name): two fingers at once got through")
+            XCTAssertEqual(state(in: app)["through"], through, "\(name): two fingers at once got through")
             try Fingers.play([.init(down: 0, at: left, up: 1), .init(down: 0.3, at: right, up: 0.4), .init(down: 0.6, at: right, up: 0.7)])
-            XCTAssertEqual(state(in: app)["through"], 0, "\(name): a tap beside a resting finger got through")
-            XCTAssertEqual(state(in: app)["pressed"], 0, "\(name): a button looked pressed")
+            XCTAssertEqual(state(in: app)["through"], through, "\(name): a tap beside a resting finger got through")
+            XCTAssertEqual(state(in: app)["pressed"], first["pressed"], "\(name): a button looked pressed")
             
             // One scrolls, and the other one taps meanwhile.
             let before = state(in: app)["offset"] ?? 0
@@ -155,13 +174,13 @@ final class WitlyLateTapsUITests: XCTestCase {
                               .init(down: 0.4, at: .init(x: right.x, y: list.maxY - 200), up: 0.5)])
             let after = state(in: app)
             note("\(name): two fingers \(after), offset before \(before)")
-            XCTAssertEqual(after["through"], 0, "\(name): a tap beside a scroll got through")
+            XCTAssertEqual(after["through"], through, "\(name): a tap beside a scroll got through")
             XCTAssertGreaterThan((after["offset"] ?? 0) - before, 80, "\(name): one of two fingers scrolls")
             
             // The first finger is beside the place, the second one in it.
             let beside = element("beside", in: app).frame
             try Fingers.play([.init(down: 0, at: .init(x: beside.midX, y: beside.midY), up: 0.6), .init(down: 0.2, at: right, up: 0.3)])
-            XCTAssertLessThanOrEqual(state(in: app)["through"] ?? 9, 1, "\(name): a second finger in the place got through")
+            XCTAssertLessThanOrEqual(state(in: app)["through"] ?? 99, through + 1, "\(name): a second finger in the place got through")
             note("\(name): first finger beside it \(state(in: app))")
         }
     }
@@ -276,6 +295,11 @@ final class WitlyLateTapsUITests: XCTestCase {
         app.descendants(matching: .any)["late-\(name)"].firstMatch
     }
     
+    /// A switch only reacts at its end.
+    private func tap(_ kind: String, in app: XCUIApplication) {
+        element(kind, in: app).coordinate(withNormalizedOffset: .init(dx: kind.hasPrefix("toggle") ? 0.94 : 0.5, dy: 0.5)).tap()
+    }
+    
     private func middle(of element: XCUIElement) -> CGPoint {
         .init(x: element.frame.midX, y: element.frame.midY)
     }
@@ -318,6 +342,7 @@ private enum Fingers {
         guard let recordClass = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type,
               let pathClass = NSClassFromString("XCPointerEventPath") as? NSObject.Type,
               let record = make(recordClass, "initWithName:interfaceOrientation:", as: NewRecord.self, { $0($1, $2, "late taps", 1) }),
+              XCUIDevice.shared.responds(to: NSSelectorFromString("eventSynthesizer")),
               let synthesizer = XCUIDevice.shared.value(forKey: "eventSynthesizer") as? NSObject,
               let synthesize = method("synthesizeEvent:completion:", of: synthesizer, as: Synthesize.self) else { throw missing }
         for finger in fingers {
@@ -335,7 +360,7 @@ private enum Fingers {
             record.perform(NSSelectorFromString("addPointerEventPath:"), with: path)
         }
         let done = XCTestExpectation(description: "The fingers are done")
-        let completion: @convention(block) (Bool, NSError?) -> Void = { isPlayed, _ in
+        let completion: @convention(block) @Sendable (Bool, NSError?) -> Void = { isPlayed, _ in
             if isPlayed {
                 done.fulfill()
             }
@@ -348,7 +373,7 @@ private enum Fingers {
     private typealias NewPath = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Unmanaged<NSObject>?
     private typealias Move = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Void
     private typealias Lift = @convention(c) (AnyObject, Selector, Double) -> Void
-    private typealias Synthesize = @convention(c) (AnyObject, Selector, NSObject, @convention(block) (Bool, NSError?) -> Void) -> Unmanaged<AnyObject>?
+    private typealias Synthesize = @convention(c) (AnyObject, Selector, NSObject, @convention(block) @Sendable (Bool, NSError?) -> Void) -> Unmanaged<AnyObject>?
     
     private static let missing = XCTSkip("This XCTest can't play fingers at exact times")
     
