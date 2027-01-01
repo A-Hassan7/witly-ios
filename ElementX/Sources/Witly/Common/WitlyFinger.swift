@@ -175,13 +175,19 @@ final class WitlyFinger {
 
 /// Buttons that come up where another one was take no tap for a second, as it may have been meant for that one. They look as always.
 /// It is for what can't be taken back, such as Send. Set it as `witlyTapRest` on these buttons, which have to be a `WitlySteadyButton` inside
-/// `witlySteadyButtons()`. Each press that isn't taken starts the second again, or the last of many quick taps would count. VoiceOver finds and
-/// reads the buttons as always, but waits as well: its focus can go from the old button to the new one by itself. A keyboard presses at once.
+/// `witlySteadyButtons()`. Each press that isn't taken starts the second again, or the last of many quick taps would count. But three seconds
+/// after they came up every press counts, or somebody who can't help tapping again within a second would never get to send. VoiceOver finds
+/// and reads the buttons as always, but waits as well: its focus can go from the old button to the new one by itself. A keyboard presses at
+/// once. A press that isn't taken doesn't show either, if the button's style uses `witlyPressed(_:opacity:)`.
 final class WitlyTapRest {
     nonisolated static let time: Duration = .seconds(1)
+    /// How many times as long it can get, whatever is tapped meanwhile.
+    nonisolated static let most = 3
     
     private var isWaiting = false
     private var end: ContinuousClock.Instant?
+    /// It is over then at the latest.
+    private var limit: ContinuousClock.Instant?
     private var time = WitlyTapRest.time
     
     /// The buttons have changed. They take nothing until `shown`.
@@ -195,6 +201,7 @@ final class WitlyTapRest {
         isWaiting = false
         self.time = time
         end = now + time
+        limit = now + time * Self.most
     }
     
     /// Counted from when the finger went down, so one that was already down on the old button never counts.
@@ -204,11 +211,19 @@ final class WitlyTapRest {
     }
     
     /// Asked once for each press. If it isn't taken the second starts again, from when the press began: so a finger that was held for long
-    /// doesn't add to it, and after a pause of a second the next press always counts.
+    /// doesn't add to it, and after a pause of a second the next press always counts. It never starts again beyond `limit`.
     func takesPress(begunAt start: ContinuousClock.Instant = .now) -> Bool {
         guard !takesTap(begunAt: start) else { return true }
-        end = end.map { max($0, start + time) }
+        if let end, let limit {
+            self.end = min(max(end, start + time), limit)
+        }
         return false
+    }
+    
+    /// Whether the button may look pressed: not if the press of this finger won't be taken. It can be asked at any time, and starts nothing again.
+    func showsPress(of finger: WitlyFinger?, at now: ContinuousClock.Instant = .now) -> Bool {
+        guard let finger, finger.isDownOrJustLifted(at: now), let start = finger.touchedAt else { return true }
+        return takesTap(begunAt: start)
     }
     
     func takesPress(of finger: WitlyFinger, at now: ContinuousClock.Instant = .now) -> Bool {

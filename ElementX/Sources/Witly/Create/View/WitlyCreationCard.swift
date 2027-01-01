@@ -110,7 +110,9 @@ struct WitlyCreationCard: View {
             .background(accent.fill, in: .capsule)
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        // The plain style would also show a press that isn't taken. Like that one it is fainter while it is busy.
+        .buttonStyle(WitlyBoardPressedStyle())
+        .opacity(isBusy ? 0.5 : 1)
         .disabled(isBusy)
         .accessibilityIdentifier("witly-creation-card-send")
     }

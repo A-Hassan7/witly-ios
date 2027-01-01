@@ -271,6 +271,40 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("With VoiceOver too somebody who presses again and again gets to send in the end")
+    func voiceOverHasTheLimitToo() async throws {
+        let rest = WitlyTapRest()
+        rest.began()
+        let view = WitlyMainButton(title: "Send") { presses.count += 1 }
+            .environment(\.witlyTapRest, rest)
+            .witlySteadyButtons()
+        try await withWindow(showing: view) { window in
+            let button = try await pulled("Send", in: window)
+            let start = ContinuousClock.now
+            rest.shown(at: start)
+            while presses.count == 0, ContinuousClock.now - start < .seconds(8) {
+                _ = button.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            #expect(presses.count == 1)
+            #expect(ContinuousClock.now - start >= .seconds(3))
+        }
+    }
+    
+    @Test("A press that isn't taken doesn't make the button fainter", arguments: [true, false])
+    func pressThatIsNotTaken(isResting: Bool) throws {
+        let (finger, rest) = (WitlyFinger(), WitlyTapRest())
+        if isResting {
+            rest.began()
+        }
+        finger.touched(at: 400)
+        let pressed = Color.black.frame(width: 4, height: 4)
+            .witlyPressed(true, opacity: 0.5)
+            .environment(\.witlyFinger, finger)
+            .environment(\.witlyTapRest, rest)
+        #expect(try abs(alpha(of: pressed) - (isResting ? 1 : 0.5)) < 0.05)
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")
@@ -283,6 +317,16 @@ struct WitlySteadyButtonTests {
     }
     
     // MARK: - Helpers
+    
+    /// In the middle of the view.
+    private func alpha(of view: some View) throws -> Double {
+        let image = try #require(ImageRenderer(content: view).cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: .init(x: 0, y: 0, width: 1, height: 1))
+        return Double(pixel[3]) / 255
+    }
     
     private func width(_ title: String) -> CGFloat {
         (title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]).width

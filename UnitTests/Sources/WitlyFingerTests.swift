@@ -77,13 +77,66 @@ struct WitlyFingerTests {
         let rest = WitlyTapRest()
         rest.began()
         rest.shown(at: now)
-        for start in stride(from: 100, through: 4900, by: 400) {
+        for start in stride(from: 100, through: 900, by: 200) {
             #expect(!tap(rest, at: start), "\(start)")
         }
-        #expect(!tap(rest, at: 5899))
-        #expect(tap(rest, at: 6899))
+        #expect(!tap(rest, at: 1899))
+        #expect(tap(rest, at: 2899))
         // It is over then, however quick the next ones are.
-        #expect(tap(rest, at: 7000))
+        #expect(tap(rest, at: 2950))
+    }
+    
+    @Test("Somebody who taps again and again gets to send three seconds after the button came up", arguments: [300, 500, 800, 950])
+    func tappingSlowlyForLong(pause: Int) {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        let taken = stride(from: 200, through: 8000, by: pause).filter { tap(rest, at: $0) }
+        let first = stride(from: 200, through: 8000, by: pause).first { $0 >= 3000 }
+        #expect(taken.first == first)
+        #expect(taken.allSatisfy { $0 >= 3000 })
+        #expect(taken.count > 1, "It stays open.")
+    }
+    
+    @Test("Neither the limit nor a held finger lets through a tap that began before it", arguments: [(2999, false), (3000, true)])
+    func limitOfTheRest(start: Int, isTaken: Bool) {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        for start in stride(from: 100, through: 2900, by: 400) {
+            #expect(!tap(rest, at: start), "\(start)")
+        }
+        #expect(tap(rest, at: start, for: 500) == isTaken)
+    }
+    
+    @Test("Quick taps that go on from Stop making over to Send never send", arguments: [80, 120, 150, 200, 250, 300], [0, 30, 60, 90])
+    func quickTapsAcrossTheChange(pause: Int, offset: Int) {
+        let rest = WitlyTapRest()
+        rest.began()
+        // Before it is on the screen.
+        #expect(!tap(rest, at: offset - 100, for: 40))
+        rest.shown(at: now)
+        for start in stride(from: offset, to: 3000, by: pause) {
+            #expect(!tap(rest, at: start, for: 40), "\(start)")
+        }
+    }
+    
+    @Test("A button looks pressed only if the press will be taken, and to ask for that starts nothing again")
+    func showsOnlyWhatItTakes() {
+        let rest = WitlyTapRest()
+        #expect(rest.showsPress(of: finger, at: now))
+        rest.began()
+        finger.touched(at: 400, time: now)
+        #expect(!rest.showsPress(of: finger, at: now))
+        rest.shown(at: now)
+        finger.touched(at: 400, time: now + .milliseconds(900))
+        #expect(!rest.showsPress(of: finger, at: now + .milliseconds(900)))
+        #expect(!rest.showsPress(of: finger, at: now + .seconds(2)), "Also while it is held for long.")
+        finger.lifted(at: now + .seconds(2))
+        #expect(rest.showsPress(of: finger, at: now + .seconds(3)), "A keyboard needs no finger, and presses at once.")
+        finger.touched(at: 400, time: now + .seconds(1))
+        #expect(rest.showsPress(of: finger, at: now + .seconds(1)))
+        #expect(rest.showsPress(of: nil))
     }
     
     @Test("A finger that was held for long doesn't start it again")

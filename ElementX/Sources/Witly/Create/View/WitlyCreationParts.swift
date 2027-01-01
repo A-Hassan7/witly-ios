@@ -500,7 +500,7 @@ struct WitlyCreationRatingView: View {
             .background(isSelected ? accent.tint : isQuiet ? .clear : WitlyTokens.soft, in: .capsule)
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WitlyBoardPressedStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("witly-creation-\(rating.rawValue)")
     }
