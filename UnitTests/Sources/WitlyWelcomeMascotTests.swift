@@ -5,16 +5,33 @@
 
 import CoreGraphics
 @testable import ElementX
+import SwiftUI
 import Testing
 
-/// How large Dub is on Welcome.
+/// How large Dub is on the coral pages, of which Welcome is the first.
 struct WitlyWelcomeMascotTests {
-    @Test("184 with its logos where there is room, then smaller down to 96, then gone", arguments: [
-        (335, 350, 184), (284, 238, 184),
-        (335, 237, 183), (283, 350, 183), (335, 150, 96), (196, 350, 96),
-        (335, 149, nil), (195, 350, nil), (335, 0, nil), (0, 0, nil)
-    ] as [(CGFloat, CGFloat, CGFloat?)])
-    func size(width: CGFloat, height: CGFloat, expected: CGFloat?) {
-        #expect(WitlyWelcomeMascot.size(in: .init(width: width, height: height)) == expected)
+    @Test("Smaller on a small iPhone and with large text, but never gone")
+    func size() {
+        #expect(size(isWelcome: true) == 184)
+        #expect(size(isWelcome: false) == 140)
+        #expect(size(isWelcome: true, isTight: true) == 120)
+        #expect(size(isWelcome: false, isTight: true) == 108)
+        #expect(size(isWelcome: true, textSize: .xxxLarge) == 184)
+        #expect(size(isWelcome: true, isTight: true, textSize: .xxLarge) == 96)
+        #expect(size(isWelcome: true, textSize: .accessibility1) == 96)
+        #expect(size(isWelcome: false, isTight: true, textSize: .accessibility5) == 96)
+    }
+    
+    @Test
+    func anSEAndDisplayZoomAreTight() {
+        #expect(WitlyWayIn.isTight(CGSize(width: 375, height: 667), isPhone: true))
+        #expect(WitlyWayIn.isTight(CGSize(width: 320, height: 693), isPhone: true))
+        #expect(WitlyWayIn.isTight(CGSize(width: 667, height: 375), isPhone: true))
+        #expect(!WitlyWayIn.isTight(CGSize(width: 375, height: 812), isPhone: true))
+        #expect(!WitlyWayIn.isTight(CGSize(width: 320, height: 640), isPhone: false))
+    }
+    
+    private func size(isWelcome: Bool, isTight: Bool = false, textSize: DynamicTypeSize = .large) -> CGFloat {
+        WitlyWayIn.coralMascot(isWelcome: isWelcome, isTight: isTight, textSize: textSize)
     }
 }

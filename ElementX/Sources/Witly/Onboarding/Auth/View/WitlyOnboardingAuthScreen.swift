@@ -39,7 +39,7 @@ struct WitlyOnboardingAuthScreen: View {
         .animation(.easeInOut(duration: 0.3), value: isChooser)
         .clipped()
         .background()
-        .backgroundStyle(.compound.bgCanvasDefault)
+        .backgroundStyle(WitlyTokens.paper)
         .disabled(context.viewState.isLoading)
         .interactiveDismissDisabled()
         .navigationBarBackButtonHidden(!isChooser)
@@ -63,37 +63,39 @@ struct WitlyOnboardingAuthScreen: View {
         .onDisappear { context.send(viewAction: .dismissDiagnostics) }
     }
     
-    // The chooser is one scrollable column (in FullscreenDialog's main content, so there's no
-    // pinned bottom gap) with 20pt gutters and a left-aligned header.
     private var chooserDialog: some View {
-        FullscreenDialog(topPadding: UIConstants.titleTopPaddingToNavigationBar, horizontalPadding: 20) {
-            VStack(alignment: .leading, spacing: 24) {
-                WitlyOnboardingBrandLabel()
-                header(alignment: .leading)
+        WitlyWayInPage(mark: .mascot(.idea), title: headerTitle, message: headerSubtitle) {
+            VStack(spacing: 16) {
                 errorLabel
-                content
                 loadingIndicator
             }
-        } bottomContent: {
-            EmptyView()
+        } buttons: {
+            chooserContent
         }
     }
     
-    // Header and form sit together as one block, vertically centered (scrolls if it overflows).
+    /// The fields stand under the title and the buttons at the lower edge, or right above the keyboard. All of it scrolls if it overflows.
     private var formDialog: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: 24) {
-                    header(alignment: .center)
+                VStack(spacing: 0) {
+                    WitlyWayInHeader(mark: .mascot(.rest), title: formTitle, message: formMessage, messageIdentifier: formMessageIdentifier)
                         .allowsHitTesting(false)
                     VStack(spacing: 16) {
                         errorLabel
-                        content
+                        formFields
                         loadingIndicator
+                    }
+                    .padding(.top, WitlyWayIn.isOnTightScreen ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent)
+                    Spacer(minLength: 16)
+                    VStack(spacing: 8) {
+                        formButtons
                     }
                 }
                 .readableFrame()
-                .padding(.horizontal, 16)
+                .padding(.horizontal, WitlyWayIn.edge)
+                .padding(.top, WitlyWayIn.isOnTightScreen ? 0 : 24)
+                .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also
                 // take the keyboard from the field that was just tapped. The texts let taps through to it.
@@ -108,14 +110,15 @@ struct WitlyOnboardingAuthScreen: View {
             .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
             .scrollDismissesKeyboard(.immediately)
         }
+        .witlyWayInLook()
     }
     
     @ViewBuilder
     private var errorLabel: some View {
         if let errorMessage = context.viewState.errorMessage {
             Text(errorMessage)
-                .font(.compound.bodySM)
-                .foregroundColor(.compound.textCriticalPrimary)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.danger)
                 .multilineTextAlignment(.center)
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("witlyAuthErrorMessage")
@@ -128,26 +131,6 @@ struct WitlyOnboardingAuthScreen: View {
             ProgressView()
                 .accessibilityIdentifier("witlyAuthLoadingIndicator")
         }
-    }
-    
-    private func header(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 8) {
-            if alignment == .center {
-                BigIcon(icon: \.userProfileSolid)
-                    .padding(.bottom, 8)
-            }
-            Text(headerTitle)
-                .font(.compound.headingMDBold)
-                .foregroundColor(.compound.textPrimary)
-                .multilineTextAlignment(alignment == .center ? .center : .leading)
-                .accessibilityAddTraits(.isHeader)
-            Text(headerSubtitle)
-                .font(.compound.bodyMD)
-                .foregroundColor(.compound.textSecondary)
-                .multilineTextAlignment(alignment == .center ? .center : .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
-        .padding(.horizontal, alignment == .center ? 16 : 0)
     }
     
     private var headerTitle: String {
@@ -164,23 +147,64 @@ struct WitlyOnboardingAuthScreen: View {
         }
     }
     
-    @ViewBuilder
-    private var content: some View {
+    // MARK: - The forms
+    
+    private var formTitle: String {
         switch context.viewState.mode {
-        case .chooser:
-            chooserContent
+        case .chooser: headerTitle
+        case .emailPassword: UntranslatedL10n.screenWitlySignInEmailTitle
+        case .emailPasswordConfirmationSent: UntranslatedL10n.screenWitlySignUpEmailSentTitle
+        case .mobileNumber: UntranslatedL10n.screenWitlySignInPhoneTitle
+        case .emailCode, .phoneCode: UntranslatedL10n.screenWitlySignInCodeTitle
+        case .unsupportedProvider(let provider): UntranslatedL10n.screenWitlySignInUnavailableTitle(provider.title)
+        }
+    }
+    
+    private var formMessage: String? {
+        switch context.viewState.mode {
+        case .chooser, .emailPassword, .mobileNumber: nil
+        case .emailPasswordConfirmationSent(let email): UntranslatedL10n.screenWitlySignUpEmailSentMessage(email)
+        case .emailCode(let destination), .phoneCode(let destination): UntranslatedL10n.screenWitlySignInCodeMessage(destination)
+        case .unsupportedProvider(let provider): provider.unavailableReason
+        }
+    }
+    
+    private var formMessageIdentifier: String {
+        switch context.viewState.mode {
+        case .unsupportedProvider: "witlyUnsupportedProviderContent"
+        default: ""
+        }
+    }
+    
+    @ViewBuilder
+    private var formFields: some View {
+        switch context.viewState.mode {
         case .emailPassword:
-            emailPasswordContent
-        case .emailPasswordConfirmationSent(let email):
-            confirmationSentContent(email: email)
-        case .emailCode(let email):
-            codeContent(destination: email, sendAction: .sendEmailCode, verifyAction: .verifyEmailCode)
+            emailPasswordFields
         case .mobileNumber:
-            mobileNumberContent
-        case .phoneCode(let phone):
-            codeContent(destination: phone, sendAction: .sendPhoneCode, verifyAction: .verifyPhoneCode)
-        case .unsupportedProvider(let provider):
-            unsupportedProviderContent(provider: provider)
+            mobileNumberField
+        case .emailCode, .phoneCode:
+            codeField
+        case .chooser, .emailPasswordConfirmationSent, .unsupportedProvider:
+            EmptyView()
+        }
+    }
+    
+    @ViewBuilder
+    private var formButtons: some View {
+        switch context.viewState.mode {
+        case .emailPassword:
+            emailPasswordButtons
+        case .mobileNumber:
+            WitlyMainButton(title: L10n.actionContinue) {
+                context.send(viewAction: .sendPhoneCode)
+            }
+        case .emailCode:
+            codeButtons(sendAction: .sendEmailCode, verifyAction: .verifyEmailCode)
+        case .phoneCode:
+            codeButtons(sendAction: .sendPhoneCode, verifyAction: .verifyPhoneCode)
+        case .chooser, .emailPasswordConfirmationSent, .unsupportedProvider:
+            EmptyView()
         }
     }
     
@@ -208,8 +232,8 @@ struct WitlyOnboardingAuthScreen: View {
             HStack(spacing: 12) {
                 chooserSeparatorLine
                 Text("or")
-                    .font(.compound.bodySM)
-                    .foregroundColor(.compound.textSecondary)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
                 chooserSeparatorLine
             }
             .accessibilityHidden(true)
@@ -221,7 +245,7 @@ struct WitlyOnboardingAuthScreen: View {
                 }
                 .accessibilityIdentifier("witlyEmailPasswordRow")
                 
-                WitlyAuthChoiceCard(title: "Mobile number", icon: .system("phone"), layout: .entry,
+                WitlyAuthChoiceCard(title: UntranslatedL10n.screenWitlySignInPhoneChoice, icon: .system("iphone"), layout: .entry,
                                     accessibilityHint: "Opens the mobile number form") {
                     context.send(viewAction: .showMobileNumber)
                 }
@@ -232,49 +256,39 @@ struct WitlyOnboardingAuthScreen: View {
     
     private var chooserSeparatorLine: some View {
         Rectangle()
-            .fill(Color.compound.borderInteractiveSecondary)
+            .fill(WitlyTokens.edge)
             .frame(height: 1)
     }
     
     // MARK: - Email + password
     
-    private var emailPasswordContent: some View {
-        VStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Email")
-                    .font(.compound.bodySMSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                    .allowsHitTesting(false)
-                TextField("you@example.com", text: $context.emailAddress)
-                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                              accessibilityIdentifier: "witlyEmailField"))
-                    .focused($focus, equals: .email)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Password")
-                    .font(.compound.bodySMSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                    .allowsHitTesting(false)
-                SecureField("At least 8 characters", text: $context.password)
-                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                              accessibilityIdentifier: "witlyPasswordField"))
-                    .focused($focus, equals: .password)
-            }
-            
-            Button(emailPasswordSubmitTitle) {
-                context.send(viewAction: .submitEmailPassword)
-            }
-            .buttonStyle(.compound(.primary))
-            .accessibilityIdentifier("witlySubmitEmailPasswordButton")
-            
-            Button("Use a code instead") {
-                context.send(viewAction: .useEmailCodeInstead)
-            }
-            .buttonStyle(.compound(.tertiary, size: .small))
+    @ViewBuilder
+    private var emailPasswordFields: some View {
+        WitlyWayInField(title: UntranslatedL10n.screenWitlySignInEmailField) {
+            TextField("you@example.com", text: $context.emailAddress)
+                .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyEmailField"))
+                .focused($focus, equals: .email)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        }
+        
+        WitlyWayInField(title: UntranslatedL10n.screenWitlySignUpPasswordTitle) {
+            SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
+                .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
+                .focused($focus, equals: .password)
+        }
+    }
+    
+    @ViewBuilder
+    private var emailPasswordButtons: some View {
+        WitlyMainButton(title: emailPasswordSubmitTitle) {
+            context.send(viewAction: .submitEmailPassword)
+        }
+        .accessibilityIdentifier("witlySubmitEmailPasswordButton")
+        
+        WitlyTextButton(title: UntranslatedL10n.screenWitlySignInCodeInstead) {
+            context.send(viewAction: .useEmailCodeInstead)
         }
     }
     
@@ -285,91 +299,36 @@ struct WitlyOnboardingAuthScreen: View {
         }
     }
     
-    private func confirmationSentContent(email: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "envelope.badge")
-                .font(.system(size: 32))
-                .foregroundStyle(.compound.iconAccentTertiary)
-            Text("Check your email")
-                .font(.compound.bodyLGSemibold)
-                .foregroundColor(.compound.textPrimary)
-            Text("We sent a confirmation link to \(email). Follow it to finish creating your account, then come back here and sign in.")
-                .font(.compound.bodyMD)
-                .foregroundColor(.compound.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-    }
-    
     // MARK: - Mobile number
     
-    private var mobileNumberContent: some View {
-        VStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Phone")
-                    .font(.compound.bodySMSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                    .allowsHitTesting(false)
-                TextField("+1 555 555 5555", text: $context.phoneNumber)
-                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                              accessibilityIdentifier: "witlyPhoneField"))
-                    .focused($focus, equals: .phone)
-                    .keyboardType(.phonePad)
-            }
-            
-            Button(L10n.actionContinue) {
-                context.send(viewAction: .sendPhoneCode)
-            }
-            .buttonStyle(.compound(.primary))
+    private var mobileNumberField: some View {
+        WitlyWayInField(title: UntranslatedL10n.screenWitlySignInPhoneField) {
+            TextField(UntranslatedL10n.screenWitlySignInPhoneHint, text: $context.phoneNumber)
+                .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPhoneField"))
+                .focused($focus, equals: .phone)
+                .keyboardType(.phonePad)
         }
     }
     
     // MARK: - OTP code entry (email or phone)
     
-    private func codeContent(destination: String, sendAction: WitlyOnboardingAuthViewAction,
-                             verifyAction: WitlyOnboardingAuthViewAction) -> some View {
-        VStack(spacing: 16) {
-            Text("We sent a code to \(destination)")
-                .font(.compound.bodyMD)
-                .foregroundColor(.compound.textSecondary)
-                .multilineTextAlignment(.center)
-                .allowsHitTesting(false)
-            
-            TextField("Enter code", text: $context.code)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                          accessibilityIdentifier: "witlyCodeField"))
-                .focused($focus, equals: .code)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
-            
-            Button(L10n.actionContinue) {
-                context.send(viewAction: verifyAction)
-            }
-            .buttonStyle(.compound(.primary))
-            
-            Button("Resend code") {
-                context.send(viewAction: sendAction)
-            }
-            .buttonStyle(.compound(.tertiary, size: .small))
-        }
+    private var codeField: some View {
+        TextField(UntranslatedL10n.screenWitlySignInCodeHint, text: $context.code)
+            .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyCodeField"))
+            .focused($focus, equals: .code)
+            .keyboardType(.numberPad)
+            .multilineTextAlignment(.center)
     }
     
-    // MARK: - Unsupported provider explanation
-    
-    private func unsupportedProviderContent(provider: WitlyUnsupportedAuthProvider) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.circle")
-                .font(.system(size: 32))
-                .foregroundStyle(.compound.iconSecondary)
-            Text("\(provider.title) isn't available yet")
-                .font(.compound.bodyLGSemibold)
-                .foregroundColor(.compound.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            Text(provider.unavailableReason)
-                .font(.compound.bodyMD)
-                .foregroundColor(.compound.textSecondary)
-                .multilineTextAlignment(.center)
+    @ViewBuilder
+    private func codeButtons(sendAction: WitlyOnboardingAuthViewAction, verifyAction: WitlyOnboardingAuthViewAction) -> some View {
+        WitlyMainButton(title: L10n.actionContinue) {
+            context.send(viewAction: verifyAction)
         }
-        .accessibilityIdentifier("witlyUnsupportedProviderContent")
+        
+        WitlyTextButton(title: UntranslatedL10n.screenWitlySignInResendCode) {
+            context.send(viewAction: sendAction)
+        }
     }
 }
 

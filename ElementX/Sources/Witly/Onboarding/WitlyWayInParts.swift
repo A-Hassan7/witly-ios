@@ -198,8 +198,10 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
     
     let mascot: WitlyMascotState
     let title: String
-    let message: String
+    var message: String?
     var isWelcome = false
+    /// Between the texts and `content`.
+    var aboveContent = WitlyWayIn.aboveContent
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
     
@@ -249,13 +251,15 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
                 .padding(.bottom, isTight ? 10 : 20)
             WitlyWayInTitle(text: title)
                 .font(titleFont)
-            Text(message)
-                .font(WitlyTokens.Fonts.body)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.body)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+            }
             content
-                .padding(.top, WitlyWayIn.aboveContent)
+                .padding(.top, aboveContent)
         }
         .frame(maxWidth: .infinity)
     }

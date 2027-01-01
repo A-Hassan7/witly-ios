@@ -29,10 +29,27 @@
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
 "screen_witly_preparing_title" = "Getting %1$@ ready…";
 "screen_witly_preparing_message" = "This only takes a moment.";
+"screen_witly_setup_title" = "Setting up your Witly…";
+"screen_witly_sign_in_code_hint" = "Enter code";
+"screen_witly_sign_in_code_instead" = "Use a code instead";
+/* %1$@ is a phone number or an email. Localazy: change %1$@ -> %1$s */
+"screen_witly_sign_in_code_message" = "We sent a code to %1$@";
 /* Under it: We sent a code to a number or an email. */
 "screen_witly_sign_in_code_title" = "Enter your code";
+"screen_witly_sign_in_email_field" = "Email";
 "screen_witly_sign_in_email_title" = "Email & password";
+"screen_witly_sign_in_phone_choice" = "Mobile number";
+"screen_witly_sign_in_phone_field" = "Phone";
+"screen_witly_sign_in_phone_hint" = "+1 555 555 5555";
 "screen_witly_sign_in_phone_title" = "Your phone number";
+"screen_witly_sign_in_resend_code" = "Resend code";
+/* A way to sign in, such as Apple, which is %1$@. Localazy: change %1$@ -> %1$s */
+"screen_witly_sign_in_unavailable_title" = "%1$@ isn’t available yet";
+/* %1$@ is the email. Localazy: change %1$@ -> %1$s */
+"screen_witly_sign_up_email_sent_message" = "We sent a confirmation link to %1$@. Follow it to finish creating your account, then come back here and sign in.";
+"screen_witly_sign_up_email_sent_title" = "Check your email";
+"screen_witly_sign_up_password_hint" = "At least 8 characters";
+"screen_witly_sign_up_password_title" = "Password";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
 "screen_witly_slack_captcha_button" = "Start Slack check";
@@ -76,5 +93,8 @@
 "screen_witly_slack_unavailable_title" = "Slack sign-in isn't available";
 "screen_witly_slack_workspace_message" = "Pick the Slack workspace to connect.";
 "screen_witly_slack_workspace_title" = "Choose a workspace";
+"screen_witly_welcome_bar_title" = "Witly";
+"screen_witly_welcome_get_started" = "Get started";
 "screen_witly_welcome_message" = "All your chats in one place. Lines when you’re stuck.";
+"screen_witly_welcome_sign_in" = "Already have an account? Sign in";
 "screen_witly_welcome_title" = "Say it with a wink.";
