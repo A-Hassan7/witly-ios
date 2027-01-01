@@ -16,17 +16,22 @@ final class WitlySourceStaysUITests: XCTestCase {
         check(hasNewLook: false)
     }
     
+    func testAChatStaysAtTheMessageItOpenedAtWithTheLargestText() {
+        check(hasNewLook: true, textSize: "AccessibilityXXXL")
+    }
+    
     // MARK: - Helpers
     
-    private func check(hasNewLook: Bool) {
+    private func check(hasNewLook: Bool, textSize: String = "L") {
         continueAfterFailure = false
         let app = XCUIApplication()
         let isOn = hasNewLook ? "1" : "0"
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-source",
                                  "WITLY_LOOK": isOn, "WITLY_IDEA_CARD": isOn]
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(textSize)"]
         app.launch()
         
+        let name = (hasNewLook ? "New" : "Today") + (textSize == "L" ? "" : "-Largest")
         let (source, newest) = (song(34, in: app), song(49, in: app))
         XCTAssertTrue(source.waitForExistence(timeout: 20))
         // Until the chat has come in.
@@ -35,17 +40,17 @@ final class WitlySourceStaysUITests: XCTestCase {
         let arrow = app.buttons[A11yIdentifiers.roomScreen.scrollToBottom]
         XCTAssertTrue(arrow.exists)
         checkIsInSight(source, above: arrow, in: app)
-        attach(app, "Source-Opened-\(hasNewLook ? "New" : "Today")")
+        attach(app, "Source-Opened-\(name)")
         // What comes after it would be there after 1.3 seconds.
         Thread.sleep(forTimeInterval: 4)
-        attach(app, "Source-Later-\(hasNewLook ? "New" : "Today")")
+        attach(app, "Source-Later-\(name)")
         XCTAssertTrue(source.exists, "The chat left the message")
         XCTAssertEqual(source.frame.midY, place.midY, accuracy: 2, "The message moved")
         checkIsInSight(source, above: arrow, in: app)
         XCTAssertFalse(newest.exists && newest.isHittable)
         
         // The user's own scrolling leads on to the newest message.
-        for _ in 0..<5 where !(newest.exists && newest.isHittable) {
+        for _ in 0..<(textSize == "L" ? 5 : 15) where !(newest.exists && newest.isHittable) {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 2)
         }
