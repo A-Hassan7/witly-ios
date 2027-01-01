@@ -23,7 +23,8 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     
     init() {
         secureBackupController = SecureBackupControllerMock()
-        // WITLY SEAM (log-out question): after a failure the page asks whether there still is a backup.
+        // WITLY SEAM (log-out question): after a failure the page asks whether there still is a backup, and which code counts.
+        secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled).asCurrentValuePublisher()
         secureBackupController.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
         secureBackupController.witlyIsBackupOnServerReturnValue = true
         
