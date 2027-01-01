@@ -86,7 +86,7 @@ struct WitlyOnboardingAuthScreen: View {
         ScrollViewReader { scrollView in
             GeometryReader { geometry in
                 ScrollView {
-                    form
+                    form(spacer: UIConstants.spacerHeight(in: geometry))
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                         // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also
                         // take the keyboard from the field that was just tapped. The texts let taps through to it.
@@ -111,7 +111,8 @@ struct WitlyOnboardingAuthScreen: View {
         .witlyWayInLook()
     }
     
-    private var form: some View {
+    /// - Parameter spacer: above and below it on a high screen, as in a `FullscreenDialog`.
+    private func form(spacer: CGFloat) -> some View {
         VStack(spacing: 0) {
             WitlyWayInHeader(mark: .mascot(.rest), title: formTitle, message: formMessage, messageIdentifier: formMessageIdentifier,
                              hasSmallMark: isTight)
@@ -126,13 +127,13 @@ struct WitlyOnboardingAuthScreen: View {
             VStack(spacing: 8) {
                 formButtons
             }
-            .padding(.bottom, 16)
+            .padding(.bottom, (focus == nil ? UIConstants.actionButtonBottomPadding : 16) + spacer)
             // With the space below them, which is then between them and the keyboard.
             .witlyScrollingDialogButtons()
         }
         .readableFrame()
         .padding(.horizontal, WitlyWayIn.edge)
-        .padding(.top, isTight ? 0 : 24)
+        .padding(.top, WitlyWayIn.belowBar(isTight: isTight) + spacer)
     }
     
     private var putsKeyboardAway: some View {

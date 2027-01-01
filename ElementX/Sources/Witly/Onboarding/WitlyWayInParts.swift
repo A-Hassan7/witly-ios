@@ -14,6 +14,11 @@ nonisolated enum WitlyWayIn {
     static let aboveContent: CGFloat = 24
     static let aboveContentWhenTight: CGFloat = 18
     
+    /// Between the navigation bar, which every page has, and the mark.
+    static func belowBar(isTight: Bool) -> CGFloat {
+        isTight ? 0 : 24
+    }
+    
     /// Such as an iPhone SE, and a larger one with Display Zoom.
     static func isTight(_ screen: CGSize, isPhone: Bool) -> Bool {
         isPhone && max(screen.width, screen.height) <= 700
@@ -45,6 +50,20 @@ extension View {
             .environment(\.witlyMascot, .dub)
             .tint(WitlyAccent.coral.text)
     }
+    
+    /// From iOS 26 a navigation bar with nothing in it, as on a page without the arrow back, takes no room. What is below it would then be higher
+    /// than on the next page.
+    func witlyKeepsBar(_ isNeeded: Bool = true) -> some View {
+        toolbar {
+            if isNeeded {
+                ToolbarItem(placement: .principal) {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+    }
 }
 
 // MARK: - White pages
@@ -67,23 +86,13 @@ struct WitlyWayInPage<Content: View, Buttons: View>: View {
     /// The text is why something didn't work.
     var isProblem = false
     var messageIdentifier = ""
-    /// False where the page hides the navigation bar.
-    var hasBar = true
     /// `.scroll` for a page with two text fields.
     var buttonsPlace = WitlyDialogButtons.scrollWithLargeText
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
     
-    private var topPadding: CGFloat {
-        if WitlyWayIn.isOnTightScreen {
-            hasBar ? 0 : 28
-        } else {
-            hasBar ? 24 : 76
-        }
-    }
-    
     var body: some View {
-        FullscreenDialog(topPadding: topPadding, horizontalPadding: WitlyWayIn.edge, bottomHorizontalPadding: WitlyWayIn.edge,
+        FullscreenDialog(topPadding: WitlyWayIn.belowBar(isTight: WitlyWayIn.isOnTightScreen), horizontalPadding: WitlyWayIn.edge, bottomHorizontalPadding: WitlyWayIn.edge,
                          witlyButtons: buttonsPlace) {
             VStack(spacing: WitlyWayIn.isOnTightScreen ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent) {
                 WitlyWayInHeader(mark: mark, title: title, message: message, isProblem: isProblem, messageIdentifier: messageIdentifier)
@@ -98,6 +107,7 @@ struct WitlyWayInPage<Content: View, Buttons: View>: View {
         }
         .background()
         .backgroundStyle(WitlyTokens.paper)
+        .witlyKeepsBar()
         .witlyWayInLook()
     }
 }
@@ -229,7 +239,8 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
                     VStack(spacing: 8) {
                         buttons
                     }
-                    .padding(.bottom, 16)
+                    // As on the white pages.
+                    .padding(.bottom, UIConstants.actionButtonBottomPadding + UIConstants.spacerHeight(in: geometry))
                 }
                 .readableFrame()
                 .padding(.horizontal, WitlyWayIn.edge)
@@ -245,6 +256,8 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.light, for: .navigationBar)
         .modifier(WitlyWayInDarkBar())
+        // Welcome has its name in the bar.
+        .witlyKeepsBar(!isWelcome)
     }
     
     private var middle: some View {

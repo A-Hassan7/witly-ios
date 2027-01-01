@@ -8,6 +8,14 @@ import XCTest
 /// The first pages of the app, with a picture of each in light and in dark. Run it on the smallest iPhone too.
 @MainActor
 final class WitlyOnboardingLookUITests: XCTestCase {
+    /// For where its title and its lowest button stand. Nil for what isn't at the usual place.
+    private struct HighPage {
+        let screen: String
+        var settings: [String: String] = [:]
+        var title: String?
+        var lowest: String?
+    }
+    
     /// What the app is started in. The simulator isn't asked to change: a new one doesn't.
     private var isDark = false
     
@@ -302,6 +310,55 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         swipeBack(in: app)
         Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(title.isHittable)
+    }
+    
+    /// From page to page, with the arrow back and without. The titles say where the marks are, which VoiceOver doesn't get. Run it on the largest
+    /// iPhone too, where the pages have more space above and below.
+    func testTheMarkAndTheLowestButtonKeepTheirHeight() {
+        let pages: [HighPage] = [
+            .init(screen: "signIn", settings: ["WITLY_SIGN_IN": "email"], title: "Email & password", lowest: "Use a code instead"),
+            .init(screen: "signIn", settings: ["WITLY_SIGN_IN": "phone"], title: "Your phone number", lowest: "Continue"),
+            .init(screen: "signIn", settings: ["WITLY_SIGN_IN": "code"], title: "Enter your code", lowest: "Resend code"),
+            .init(screen: "signIn", title: "Create your account"), // Its cards scroll, and may be higher than the screen.
+            .init(screen: "firstApp", title: "Connect your first app", lowest: "Skip for now"),
+            .init(screen: "connect", title: "WhatsApp is ready", lowest: "Continue"),
+            .init(screen: "connect", settings: ["WITLY_CONNECT": "whatsAppNumber"], title: "What’s your WhatsApp number?", lowest: "Send me a code"),
+            .init(screen: "notificationsQuestion", title: "Allow notifications and never miss a message", lowest: "Not now"),
+            .init(screen: "welcome", lowest: "Already have an account? Sign in"),
+            .init(screen: "connect", settings: ["WITLY_CONNECT": "connected"], lowest: "Take me to my chats"),
+            .init(screen: "connect", settings: ["WITLY_CONNECT": "connectedFirst"], lowest: "Take me to my chats")
+        ]
+        var top: CGFloat?
+        var bottom: CGFloat?
+        for page in pages {
+            let app = open(page.screen, page.settings)
+            let name = ([page.screen] + page.settings.values).joined(separator: "-")
+            let first = page.lowest.map { app.buttons[$0].firstMatch } ?? app.staticTexts[page.title ?? ""].firstMatch
+            XCTAssertTrue(first.waitForExistence(timeout: 20), name)
+            // It may slide in.
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Height-\(name)", isCoral: page.title == nil)
+            if let title = page.title {
+                let y = app.staticTexts[title].firstMatch.frame.minY
+                XCTAssertEqual(y, top ?? y, accuracy: 1, "The title of \(name)")
+                top = top ?? y
+            }
+            if page.lowest != nil {
+                let y = first.frame.maxY
+                XCTAssertEqual(y, bottom ?? y, accuracy: 1, "The lowest button of \(name)")
+                bottom = bottom ?? y
+            }
+        }
+        
+        // An app's page with the arrow, on top of the choice without one.
+        let app = open("firstApp")
+        let row = app.buttons["witlyConnectWhatsAppRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        let title = app.staticTexts["Getting WhatsApp ready…"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(title.frame.minY, top ?? 0, accuracy: 1)
     }
     
     func testWhatsAppsNumber() {

@@ -27,7 +27,7 @@ final class WitlyMadeUpNotificationsQuestionScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(NotificationPermissionsScreen(context: viewModel.context))
+        AnyView(ElementNavigationStack { NotificationPermissionsScreen(context: viewModel.context) })
     }
 }
 
