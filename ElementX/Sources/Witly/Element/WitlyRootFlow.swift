@@ -44,6 +44,11 @@ final class WitlyRootFlow: WitlyOnboardingFlowCoordinatorDelegate {
         onSignIn.take()?(userSession)
     }
     
+    /// The sign-out that follows is the user's own, as from Settings.
+    func witlyOnboardingFlowCoordinatorWillLogOut() {
+        signOut.mark(.explicitCustomerRequest)
+    }
+    
     // MARK: - Session
     
     func sessionStarted(_ userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol) {

@@ -120,19 +120,72 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
-    /// The arrow back is dark on coral, also in dark.
-    func testSettingUp() throws {
-        try inBothAppearances { appearance in
+    /// There is a page below, and no way back to it.
+    func testSettingUp() {
+        inBothAppearances { appearance in
             let app = open("settingUp")
-            XCTAssertTrue(app.staticTexts["Setting up your Witly…"].firstMatch.waitForExistence(timeout: 20))
-            let arrow = app.navigationBars.buttons.firstMatch
-            XCTAssertTrue(arrow.waitForExistence(timeout: 5))
+            let title = app.staticTexts["Setting up your Witly…"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 20))
             // It slides in.
             Thread.sleep(forTimeInterval: 1)
             attach(app, "Setting-Up-\(appearance)", isCoral: true)
-            
-            let inArrow = try greys(in: arrow.frame, of: app.screenshot(), width: app.frame.width)
-            XCTAssertLessThan(inArrow.lowerBound, 55, "The arrow in \(appearance)")
+            XCTAssertFalse(app.navigationBars.buttons.firstMatch.exists)
+            XCTAssertFalse(app.buttons["Log out"].exists)
+            swipeBack(in: app)
+            XCTAssertFalse(title.waitForNonExistence(timeout: 2))
+        }
+    }
+    
+    func testSettingUpTakesLong() {
+        inBothAppearances { appearance in
+            let app = open("settingUp", ["WITLY_SETUP": "long"])
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Setting-Up-Long-\(appearance)", isCoral: true)
+            XCTAssertTrue(app.staticTexts["Setting up your Witly…"].exists)
+            XCTAssertTrue(app.staticTexts["This is taking longer than usual."].exists)
+            XCTAssertTrue(logOut.isHittable)
+            XCTAssertGreaterThanOrEqual(logOut.frame.height, 43.5)
+            XCTAssertFalse(app.navigationBars.buttons.firstMatch.exists)
+        }
+    }
+    
+    func testSettingUpFails() {
+        for (page, message) in [("failed", "Your account is safe. Try again in a moment."), ("offline", "Check your internet connection and try again.")] {
+            inBothAppearances { appearance in
+                let app = open("settingUp", ["WITLY_SETUP": page])
+                let tryAgain = app.buttons["Try again"].firstMatch
+                XCTAssertTrue(tryAgain.waitForExistence(timeout: 20), page)
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "Setting-Up-\(page)-\(appearance)")
+                XCTAssertTrue(app.staticTexts["Setup didn’t finish"].exists, page)
+                XCTAssertTrue(app.staticTexts[message].exists, page)
+                XCTAssertTrue(app.buttons["Log out"].firstMatch.isHittable, page)
+                XCTAssertFalse(app.navigationBars.buttons.firstMatch.exists, page)
+                
+                tryAgain.tap()
+                XCTAssertTrue(app.staticTexts["Setting up your Witly…"].firstMatch.waitForExistence(timeout: 5), page)
+                XCTAssertFalse(app.buttons["Log out"].exists, page)
+            }
+        }
+    }
+    
+    /// Run it on an iPhone SE.
+    func testSettingUpAtTheLargestTextSize() {
+        for page in ["long", "failed", "offline"] {
+            let app = open("settingUp", ["WITLY_SETUP": page], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20), page)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Setting-Up-\(page)-Largest-Text", isCoral: page == "long")
+            let bottom = app.windows.firstMatch.frame.maxY
+            for _ in 0..<8 where logOut.frame.maxY > bottom {
+                app.swipeUp()
+            }
+            XCTAssertLessThanOrEqual(logOut.frame.maxY, bottom + 0.5, page)
+            XCTAssertTrue(logOut.isHittable, page)
+            attach(app, "Setting-Up-\(page)-Largest-Text-End", isCoral: page == "long")
         }
     }
     
@@ -143,14 +196,14 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             XCTAssertTrue(app.buttons["Get started"].firstMatch.waitForExistence(timeout: 20))
             XCTAssertLessThan(try clock(in: app, "Clock-Welcome-\(appearance)").lowerBound, 55, "Welcome in \(appearance)")
             
-            app = open("settingUp", ["WITLY_CLOCK": "1"])
-            let title = app.staticTexts["Setting up your Witly…"].firstMatch
+            app = open("connect", ["WITLY_CLOCK": "1", "WITLY_CONNECT": "connected"])
+            let title = app.staticTexts["WhatsApp is connected!"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 20))
-            XCTAssertLessThan(try clock(in: app, "Clock-Setting-Up-\(appearance)").lowerBound, 55, "Setting up in \(appearance)")
+            XCTAssertLessThan(try clock(in: app, "Clock-Connected-\(appearance)").lowerBound, 55, "Connected in \(appearance)")
             
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 5))
-            let after = try clock(in: app, "Clock-After-Setting-Up-\(appearance)")
+            let after = try clock(in: app, "Clock-After-Connected-\(appearance)")
             if isDark {
                 XCTAssertGreaterThan(after.upperBound, 200, "The page below in dark")
             } else {
@@ -324,6 +377,8 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             .init(screen: "connect", title: "WhatsApp is ready", lowest: "Continue"),
             .init(screen: "connect", settings: ["WITLY_CONNECT": "whatsAppNumber"], title: "What’s your WhatsApp number?", lowest: "Send me a code"),
             .init(screen: "notificationsQuestion", title: "Allow notifications and never miss a message", lowest: "Not now"),
+            .init(screen: "settingUp", settings: ["WITLY_SETUP": "failed"], title: "Setup didn’t finish", lowest: "Log out"),
+            .init(screen: "settingUp", settings: ["WITLY_SETUP": "long"], lowest: "Log out"),
             .init(screen: "welcome", lowest: "Already have an account? Sign in"),
             .init(screen: "connect", settings: ["WITLY_CONNECT": "connected"], lowest: "Take me to my chats"),
             .init(screen: "connect", settings: ["WITLY_CONNECT": "connectedFirst"], lowest: "Take me to my chats")
@@ -388,12 +443,20 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
-    func testConnected() {
-        inBothAppearances { appearance in
+    /// The arrow back is dark on coral, also in dark.
+    func testConnected() throws {
+        try inBothAppearances { appearance in
             let app = open("connect", ["WITLY_CONNECT": "connected"])
             XCTAssertTrue(app.staticTexts["WhatsApp is connected!"].firstMatch.waitForExistence(timeout: 20))
             XCTAssertTrue(app.buttons["Take me to my chats"].firstMatch.isHittable)
+            let arrow = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(arrow.waitForExistence(timeout: 5))
+            // It slides in.
+            Thread.sleep(forTimeInterval: 1)
             attach(app, "Connected-\(appearance)", isCoral: true)
+            
+            let inArrow = try greys(in: arrow.frame, of: app.screenshot(), width: app.frame.width)
+            XCTAssertLessThan(inArrow.lowerBound, 55, "The arrow in \(appearance)")
         }
     }
     

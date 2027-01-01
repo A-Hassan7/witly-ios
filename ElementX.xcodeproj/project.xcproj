@@ -4089,6 +4089,9 @@
                       "path": "AccountSetup",
                       "children": [
                         { "path": "WitlyOnboardingAccountSetupCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyOnboardingAccountSetupModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyOnboardingAccountSetupViewModel.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyOnboardingAccountSetupViewModelProtocol.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         {
                           "kind": "group",
                           "path": "View",
@@ -5164,6 +5167,7 @@
             { "path": "VoiceMessageRecorderTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAccountDeletionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAccountManagementTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyAccountSetupTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAddressTextTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAIDeviceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppearanceScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

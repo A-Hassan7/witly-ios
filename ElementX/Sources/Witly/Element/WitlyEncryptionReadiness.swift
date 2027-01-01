@@ -83,6 +83,8 @@ final class WitlyMatrixSessionPreparer {
     private let retryDelay: Duration
     
     private(set) var restoredSession: UserSessionProtocol?
+    /// While the SDK opens the session, which makes its keys.
+    private(set) var isRestoring = false
     
     init(restore: @escaping Restore,
          readiness: @escaping Readiness,
@@ -108,7 +110,10 @@ final class WitlyMatrixSessionPreparer {
             if let restoredSession {
                 session = restoredSession
             } else {
-                switch await restore(credentials) {
+                isRestoring = true
+                let result = await restore(credentials)
+                isRestoring = false
+                switch result {
                 case .success(let restored):
                     restoredSession = restored
                     session = restored
@@ -117,6 +122,11 @@ final class WitlyMatrixSessionPreparer {
                     lastError = .restore(error)
                     continue
                 }
+            }
+            
+            // The user may have logged out meanwhile. Then it shouldn't start to sync.
+            if Task.isCancelled {
+                break
             }
             
             switch await readiness(session.clientProxy) {
@@ -132,6 +142,13 @@ final class WitlyMatrixSessionPreparer {
     }
 }
 
+/// Why an attempt to set up the account ended. Another one always follows by itself.
+nonisolated enum WitlySetupFailure: Equatable {
+    /// The iPhone has no internet connection.
+    case offline
+    case other
+}
+
 /// Onboarding's single source of a ready Matrix session: provisions this installation, then restores
 /// and prepares its session, retrying until both succeed. The Connect step and the hand-off to the
 /// main app both await the same result, so no bridge login can start before encryption is ready and
@@ -144,12 +161,30 @@ final class WitlyOnboardingSessionGate {
     private let provision: Provision
     private let preparer: WitlyMatrixSessionPreparer
     private let retryInterval: Duration
+    private let isOffline: () -> Bool
     private let onFailure: () -> Void
     private let onReady: OnReady
     
+    private let failureSubject = CurrentValueSubject<WitlySetupFailure?, Never>(nil)
+    /// How the last attempt ended, sent again for each one. Nil before the first has failed.
+    var failurePublisher: CurrentValuePublisher<WitlySetupFailure?, Never> {
+        failureSubject.asCurrentValuePublisher()
+    }
+    
+    /// Before the next attempt.
+    private var pauseTask: Task<Void, Never>?
     private var task: Task<UserSessionProtocol, Error>?
     private var credentials: WitlyInstallationMatrixCredentials?
     private(set) var isReady = false
+    
+    var restoredSession: UserSessionProtocol? {
+        preparer.restoredSession
+    }
+    
+    /// Whether this phone has the keys of its new device, or gets them right now.
+    var holdsKeys: Bool {
+        preparer.restoredSession != nil || preparer.isRestoring
+    }
     
     var deviceID: String? {
         preparer.restoredSession?.clientProxy.deviceID ?? credentials?.deviceID
@@ -158,11 +193,13 @@ final class WitlyOnboardingSessionGate {
     init(provision: @escaping Provision,
          preparer: WitlyMatrixSessionPreparer,
          retryInterval: Duration = .seconds(10),
+         isOffline: @escaping () -> Bool = { false },
          onFailure: @escaping () -> Void = { },
          onReady: @escaping OnReady = { _, _ in }) {
         self.provision = provision
         self.preparer = preparer
         self.retryInterval = retryInterval
+        self.isOffline = isOffline
         self.onFailure = onFailure
         self.onReady = onReady
     }
@@ -178,13 +215,27 @@ final class WitlyOnboardingSessionGate {
         return try await task.value
     }
     
+    /// Starts the next attempt without the pause before it. One that is under way goes on.
+    func retryNow() {
+        pauseTask?.cancel()
+    }
+    
     func cancel() {
         task?.cancel()
+    }
+    
+    /// Cancels, and waits until nothing is under way any more.
+    /// - Returns: The session to log out, if there is one.
+    func end() async -> UserSessionProtocol? {
+        cancel()
+        _ = await task?.result
+        return restoredSession
     }
     
     private func run() async throws -> UserSessionProtocol {
         while true {
             try Task.checkCancellation()
+            var isConnectionLost = false
             do {
                 // Provisioning mints a token for this device, so it's done once and reused by every retry.
                 let credentials: WitlyInstallationMatrixCredentials
@@ -194,6 +245,7 @@ final class WitlyOnboardingSessionGate {
                     credentials = try await provision()
                     self.credentials = credentials
                 }
+                try Task.checkCancellation()
                 if case .success(let session) = await preparer.prepare(credentials: credentials) {
                     await onReady(session, credentials)
                     isReady = true
@@ -201,12 +253,34 @@ final class WitlyOnboardingSessionGate {
                 }
             } catch is CancellationError {
                 throw CancellationError()
+            } catch WitlyProvisioningError.timedOut {
+                // The server is still at it, so nothing has failed.
+                WitlyLog.warning("Provisioning takes long, asking on")
+                continue
             } catch {
                 WitlyLog.error("Provisioning failed: \(error)")
+                isConnectionLost = (error as? URLError)?.isWitlyOffline == true
             }
+            // Whatever a log-out cut off didn't fail.
+            try Task.checkCancellation()
+            failureSubject.send(isConnectionLost || isOffline() ? .offline : .other)
             onFailure()
-            try await Task.sleep(for: retryInterval)
+            try await pause()
         }
+    }
+    
+    private func pause() async throws {
+        let task = Task { [retryInterval] in
+            _ = try? await Task.sleep(for: retryInterval)
+        }
+        pauseTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        pauseTask = nil
+        try Task.checkCancellation()
     }
 }
 

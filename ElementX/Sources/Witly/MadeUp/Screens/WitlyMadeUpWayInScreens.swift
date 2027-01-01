@@ -44,14 +44,25 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The wait while Witly is being set up, which never ends here. Another page is below it, as in the app, so it has the arrow back.
+/// The wait while Witly is being set up, which never ends here. Another page is below it, as in the app. `WITLY_SETUP` shows it after two
+/// minutes (`long`), or after it failed (`failed`, and `offline` without internet).
 final class WitlyMadeUpSettingUpScreen: WitlyMadeUpScreen {
+    private static var kept: WitlyOnboardingAccountSetupViewModel?
+    
     override class var name: String {
         "settingUp"
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpPushed { WitlyOnboardingAccountSetupScreen() })
+        let phase: WitlyAccountSetupPhase = switch ProcessInfo.witlySetting("WITLY_SETUP") {
+        case "long": .takingLong
+        case "failed": .failed(.other)
+        case "offline": .failed(.offline)
+        default: .working
+        }
+        let viewModel = WitlyOnboardingAccountSetupViewModel.endless(phase)
+        Self.kept = viewModel
+        return AnyView(WitlyMadeUpPushed { WitlyOnboardingAccountSetupScreen(context: viewModel.context) })
     }
 }
 #endif

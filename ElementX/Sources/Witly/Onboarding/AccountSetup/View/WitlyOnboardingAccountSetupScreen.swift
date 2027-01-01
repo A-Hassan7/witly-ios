@@ -6,7 +6,8 @@
 import SwiftUI
 
 /// I2-2: the account-setup waiting screen. A line that changes stands over an indeterminate bar, under a stable "Setting up your Witly…".
-/// No technical terminology, no percentage/timers, no CTA — this should feel alive, not frozen, for however long the wait takes.
+/// No technical terminology, no percentage/timers — this should feel alive, not frozen, for however long the wait takes. It has no way back,
+/// as the form that made the account is below it. After two minutes, and on the white page after a failure, there is "Log out" instead.
 struct WitlyOnboardingAccountSetupScreen: View {
     private static let remarks = [
         "Getting your chats a comfy little home…",
@@ -21,9 +22,35 @@ struct WitlyOnboardingAccountSetupScreen: View {
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
+    let context: WitlyOnboardingAccountSetupViewModelType.Context
+    
     @State private var index = 0
     
+    private var isTakingLong: Bool {
+        context.viewState.phase == .takingLong
+    }
+    
     var body: some View {
+        Group {
+            if case .failed(let failure) = context.viewState.phase {
+                failed(failure)
+            } else {
+                working
+            }
+        }
+        .navigationBarBackButtonHidden()
+        .interactiveDismissDisabled()
+        .onChange(of: context.viewState.phase.isFailed) {
+            // Another page in the same place. VoiceOver goes to its title and says that.
+            AccessibilityNotification.ScreenChanged().post()
+        }
+        .onChange(of: isTakingLong) {
+            guard isTakingLong else { return }
+            AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlySetupSlow).post()
+        }
+    }
+    
+    private var working: some View {
         WitlyWayInCoralPage(mascot: .think, title: UntranslatedL10n.screenWitlySetupTitle, aboveContent: 10) {
             VStack(spacing: 16) {
                 remark
@@ -31,17 +58,22 @@ struct WitlyOnboardingAccountSetupScreen: View {
                     .frame(width: 216)
             }
         } buttons: {
-            EmptyView()
+            if isTakingLong {
+                WitlyWayInCoralLink(title: UntranslatedL10n.screenWitlyAccountLogoutTitle) {
+                    context.send(viewAction: .logOut)
+                }
+                .accessibilityIdentifier("witlySetupLogOutButton")
+            }
         }
-        .task {
-            while !Task.isCancelled {
+        .animation(reduceMotion ? nil : .elementDefault, value: isTakingLong)
+        .task(id: isTakingLong) {
+            while !isTakingLong, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(4))
                 withAnimation(reduceMotion ? nil : .elementDefault) {
                     index += 1
                 }
             }
         }
-        .interactiveDismissDisabled()
     }
     
     /// As high as the longest one, so that nothing moves when they change.
@@ -51,18 +83,71 @@ struct WitlyOnboardingAccountSetupScreen: View {
                 Text(remark)
                     .hidden()
             }
-            Text(Self.remarks[index % Self.remarks.count])
-                .id(index)
-                .transition(.opacity)
+            Text(UntranslatedL10n.screenWitlySetupSlow)
+                .hidden()
+            if isTakingLong {
+                Text(UntranslatedL10n.screenWitlySetupSlow)
+                    .transition(.opacity)
+            } else {
+                Text(Self.remarks[index % Self.remarks.count])
+                    .id(index)
+                    .transition(.opacity)
+            }
         }
         .font(WitlyTokens.Fonts.body)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
     }
+    
+    private func failed(_ failure: WitlySetupFailure) -> some View {
+        WitlyWayInPage(mark: .mascot(.off), title: UntranslatedL10n.screenWitlySetupFailedTitle,
+                       message: failure == .offline ? UntranslatedL10n.screenWitlySetupFailedOfflineMessage : UntranslatedL10n.screenWitlySetupFailedMessage,
+                       isProblem: true, messageIdentifier: "witlySetupErrorMessage") {
+            EmptyView()
+        } buttons: {
+            WitlyMainButton(title: L10n.actionTryAgain) {
+                context.send(viewAction: .tryAgain)
+            }
+            .accessibilityIdentifier("witlySetupTryAgainButton")
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyAccountLogoutTitle) {
+                context.send(viewAction: .logOut)
+            }
+            .accessibilityIdentifier("witlySetupLogOutButton")
+        }
+    }
 }
 
+// MARK: - Previews
+
 struct WitlyOnboardingAccountSetupScreen_Previews: PreviewProvider, TestablePreview {
+    static let viewModel = WitlyOnboardingAccountSetupViewModel.endless(.working)
+    static let longViewModel = WitlyOnboardingAccountSetupViewModel.endless(.takingLong)
+    static let failedViewModel = WitlyOnboardingAccountSetupViewModel.endless(.failed(.other))
+    static let offlineViewModel = WitlyOnboardingAccountSetupViewModel.endless(.failed(.offline))
+    
     static var previews: some View {
-        WitlyOnboardingAccountSetupScreen()
+        WitlyOnboardingAccountSetupScreen(context: viewModel.context)
+            .previewDisplayName("Working")
+        WitlyOnboardingAccountSetupScreen(context: longViewModel.context)
+            .previewDisplayName("Taking long")
+        WitlyOnboardingAccountSetupScreen(context: failedViewModel.context)
+            .previewDisplayName("Failed")
+        WitlyOnboardingAccountSetupScreen(context: offlineViewModel.context)
+            .previewDisplayName("Failed offline")
+    }
+}
+
+extension WitlyOnboardingAccountSetupViewModel {
+    /// A setup that never ends and asks no server, for previews and made-up screens.
+    static func endless(_ phase: WitlyAccountSetupPhase) -> WitlyOnboardingAccountSetupViewModel {
+        let preparer = WitlyMatrixSessionPreparer(restore: { _ in .failure(.failedRestoringSession(CancellationError())) },
+                                                  readiness: { _ in .failure(.syncDidNotStart) })
+        let gate = WitlyOnboardingSessionGate(provision: {
+            try await Task.sleep(for: .seconds(86400))
+            throw CancellationError()
+        }, preparer: preparer)
+        let viewModel = WitlyOnboardingAccountSetupViewModel(sessionGate: gate)
+        viewModel.state.phase = phase
+        return viewModel
     }
 }

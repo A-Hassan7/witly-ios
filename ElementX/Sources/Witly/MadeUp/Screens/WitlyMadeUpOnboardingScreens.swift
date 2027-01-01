@@ -9,7 +9,7 @@ import SwiftUI
 /// Connecting an app, at the page that `WITLY_CONNECT` says: `whatsAppReady` (without it as well), or what the user is told
 /// before Instagram's check, `instagramSignIn`, `instagramCaptcha` or `instagramOther`. `instagramRefused` and `instagramServerAway`
 /// go through a login whose approval ends like that, and `whatsAppCode` and `whatsAppServerAway` through one with a code.
-/// `choose` is the page before them, `connected` the one after them, `connectedFirst` the same on top of another page in onboarding, and `slackEmail` and `slackWorkspace` are two of Slack's.
+/// `choose` is the page before them, `connected` the one after them, with the arrow back, `connectedFirst` the same in onboarding, without it, and `slackEmail` and `slackWorkspace` are two of Slack's.
 final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingConnectViewModel?
     
@@ -68,7 +68,7 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
             viewModel.state.phase = .ready
         }
         Self.kept = viewModel
-        if page == "connectedFirst" {
+        if ["connected", "connectedFirst"].contains(page) {
             return AnyView(WitlyMadeUpPushed { WitlyOnboardingConnectScreen(context: viewModel.context) })
         }
         return AnyView(ElementNavigationStack { WitlyOnboardingConnectScreen(context: viewModel.context) })
