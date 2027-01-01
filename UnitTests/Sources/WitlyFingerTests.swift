@@ -625,7 +625,8 @@ extension WitlyFingerTests {
         let (covered, shown) = (title(in: page, middle: 650), title(in: page, middle: 630))
         #expect(covered.canBeRead)
         
-        page.place.keyboard = .init(x: 0, y: 640, width: 300, height: 400)
+        let screen = page.screen
+        page.place.keyboardChanged(to: .init(x: 0, y: 640, width: screen.width, height: screen.maxY - 640), on: screen)
         #expect(!covered.canBeRead)
         #expect(shown.canBeRead)
         page.lift(page.touch(y: 610))
@@ -636,9 +637,46 @@ extension WitlyFingerTests {
         page.tap(y: 645)
         #expect(page.presses == 1)
         
-        // Where iOS puts it once it has gone.
-        page.place.keyboard?.origin.y = 5000
+        // Left from before the iPhone was turned.
+        page.place.keyboardChanged(to: .init(x: 0, y: 300, width: 800, height: 93), on: .init(x: 0, y: 0, width: 852, height: 393))
+        #expect(page.place.keyboard != nil)
         #expect(covered.canBeRead)
+    }
+    
+    /// Or what can be seen would be dead once the iPhone is turned, as no new frame comes then.
+    @Test("A page keeps the frame of a keyboard only while that is at the lower edge of the screen",
+          arguments: [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification])
+    func frameOfAClosedKeyboard(name: Notification.Name) async throws {
+        let counter = Counter()
+        let list = ScrollView {
+            Color.black
+                .frame(height: 600)
+                .background { Probe(counter: counter) }
+        }
+        .witlyFadesWhereCut(height: 44, isOff: true)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: list)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        let place = try #require(counter.place)
+        
+        let screen = scene.screen.bounds
+        func post(_ frame: CGRect) {
+            NotificationCenter.default.post(name: name, object: scene.screen, userInfo: [UIResponder.keyboardFrameEndUserInfoKey: frame])
+        }
+        let open = CGRect(x: 0, y: screen.maxY - 300, width: screen.width, height: 300)
+        let floating = CGRect(x: 20, y: screen.maxY - 400, width: 300, height: 250)
+        let closed = CGRect(x: 0, y: screen.maxY, width: screen.width, height: 300)
+        // The closed one last, for whatever else listens.
+        for other in [floating, .zero, closed] {
+            post(open)
+            try #require(place.keyboard == open, "It has to hear of the keyboard, or this proves nothing")
+            post(other)
+            #expect(place.keyboard == nil, "\(other)")
+        }
     }
     
     private func title(in page: FadedPage, middle: CGFloat) -> WitlyButtonTitle {
@@ -759,11 +797,13 @@ extension WitlyFingerTests {
         private let window: UIWindow
         let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
         let place = WitlyFadePlace()
+        let screen: CGRect
         
         init(finger: WitlyFinger) throws {
             self.finger = finger
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             window = UIWindow(windowScene: scene)
+            screen = scene.screen.bounds
             let scrollView = UIView(frame: .init(x: 0, y: 100, width: 300, height: 600))
             page.addSubview(scrollView)
             window.addSubview(page)

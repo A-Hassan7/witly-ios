@@ -487,6 +487,33 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCTAssertTrue(remove.waitForNonExistence(timeout: 5), "A tap on its words still removes")
     }
     
+    /// Where the keyboard was on the side is the middle of the page upright.
+    func testTheButtonsWorkOnceTheKeyboardHasClosedAndTheIPhoneIsTurned() {
+        for title in ["Cancel", "Remove"] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = open(.init(screen: "question-remove-file", button: title), size: .usual)
+            let side = app.windows.firstMatch.frame.height
+            let field = app.textFields.firstMatch
+            for _ in 0..<4 where !field.isHittable {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            field.tap()
+            XCTAssertTrue(shows(app.keyboards.firstMatch, in: app), "Without the keyboard on the screen this proves nothing")
+            field.typeText("A reason\n")
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertFalse(shows(app.keyboards.firstMatch, in: app, within: 0), "The keyboard has to close, or this proves nothing")
+            
+            XCUIDevice.shared.orientation = .portrait
+            Thread.sleep(forTimeInterval: 2)
+            attachScreen("Remove-File-Turned-\(title)")
+            let button = button(title, in: app)
+            XCTAssertGreaterThan(button.frame.minY, side, "The button has to stand lower than the screen was high, or this proves nothing")
+            button.tap()
+            XCTAssertTrue(button.waitForNonExistence(timeout: 5), "\(title) did nothing")
+        }
+    }
+    
     func testTheRecoveryCodeAndItsButtonShowAboveTheKeyboard() throws {
         try checkTheKeyboard(.init(screen: "enterRecoveryCode", button: "Confirm"))
     }

@@ -73,8 +73,9 @@ final class WitlyFadePlace {
     var edges = WitlyFadedEdges()
     /// How far what shows goes on below the view, beside the home indicator.
     var inset: CGFloat = 0
-    /// The keyboard of the iPhone, in the coordinates of the screen. The inset counts the room that it takes, as if what scrolls showed there.
-    var keyboard: CGRect?
+    /// A keyboard at the lower edge of the screen, in the coordinates of the screen. The inset counts the room that it takes, as if what scrolls
+    /// showed there. Nil for any other, such as one that floats or has closed: a button that can be seen must never be dead.
+    private(set) var keyboard: CGRect?
     weak var view: UIView?
     
     func hides(_ touch: UITouch) -> Bool {
@@ -95,8 +96,27 @@ final class WitlyFadePlace {
         return y < 0 || isBehindKeyboard(y, in: view) ? 0 : edges.visibility(at: y, height: view.bounds.height + inset)
     }
     
+    /// - Parameter note: of a keyboard that changes its frame. Its object is the screen.
+    func keyboardChanged(_ note: Notification) {
+        guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let screen = note.object as? UIScreen else {
+            keyboard = nil
+            return
+        }
+        keyboardChanged(to: frame, on: screen.bounds)
+    }
+    
+    func keyboardChanged(to frame: CGRect, on screen: CGRect) {
+        keyboard = Self.isAtLowerEdge(frame, of: screen) ? frame : nil
+    }
+    
+    /// Once a keyboard has closed, its frame begins at the lower edge.
+    private static func isAtLowerEdge(_ keyboard: CGRect, of screen: CGRect) -> Bool {
+        !keyboard.isEmpty && keyboard.minY < screen.maxY - 1 && keyboard.maxY >= screen.maxY - 1
+    }
+    
     private func isBehindKeyboard(_ y: CGFloat, in view: UIView) -> Bool {
-        guard let keyboard, let screen = view.window?.windowScene?.screen else { return false }
+        // The iPhone can have been turned since.
+        guard let keyboard, let screen = view.window?.windowScene?.screen, Self.isAtLowerEdge(keyboard, of: screen.bounds) else { return false }
         return y >= view.convert(keyboard.origin, from: screen.coordinateSpace).y
     }
 }
@@ -267,11 +287,9 @@ private struct WitlyFadeWhereCut: ViewModifier {
                 withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreAbove = isMoreAbove }
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
-            // Only the finger is told of it, so nothing is updated. Once the keyboard has gone, its frame is below the screen.
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { [place] note in
-                let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-                place.keyboard = frame.flatMap { $0.isEmpty ? nil : $0 }
-            }
+            // Only the finger is told of it, so nothing is updated. A keyboard that begins to float may tell only the second.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { [place] in place.keyboardChanged($0) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { [place] in place.keyboardChanged($0) }
             .mask {
                 // Nothing in here may change its height when a fade comes or goes. The gradients shrank to 0 once, and with the negative padding
                 // below, the scroll view then counted the room for the home indicator twice: its bottom inset went from 34 to 68, and the
