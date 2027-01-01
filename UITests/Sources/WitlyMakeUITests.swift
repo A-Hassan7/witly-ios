@@ -21,6 +21,7 @@ final class WitlyMakeUITests: XCTestCase {
             let title = app.buttons["witly-make-kind"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 10))
             if kind != "meme" {
+                waitForRest()
                 title.tap()
                 let other = app.buttons[kind.capitalized].firstMatch
                 XCTAssertTrue(other.waitForExistence(timeout: 5), kind)
@@ -47,6 +48,7 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertEqual(empty.label, "Describe the meme")
         XCTAssertTrue([empty.placeholderValue, empty.value as? String].contains("Describe the meme…"), "\(empty.value ?? "")")
         attach(app, "Make-Empty")
+        waitForRest()
         
         make.tap()
         XCTAssertTrue(line.waitForExistence(timeout: 5))
@@ -78,8 +80,10 @@ final class WitlyMakeUITests: XCTestCase {
         let app = open("make-empty", textSize: usual)
         let popular = app.buttons["Popular memes and GIFs"].firstMatch
         XCTAssertTrue(popular.waitForExistence(timeout: 10))
-        app.textFields["witly-make-prompt"].firstMatch.tap()
-        try skipWithoutKeyboard(app)
+        waitForRest()
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        scene.tap()
+        try skipWithoutKeyboard(app, in: scene)
         XCTAssertTrue(popular.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Close"].exists)
         app.buttons["Done"].firstMatch.tap()
@@ -94,6 +98,7 @@ final class WitlyMakeUITests: XCTestCase {
         let app = open("make-empty", textSize: usual)
         let cat = app.buttons["Not today"].firstMatch
         XCTAssertTrue(cat.waitForExistence(timeout: 10))
+        waitForRest()
         cat.tap()
         let scene = app.textFields["witly-make-prompt"].firstMatch
         assertBecomesTrue { scene.value as? String == "A grumpy cat that refuses to leave the sofa." }
@@ -113,6 +118,7 @@ final class WitlyMakeUITests: XCTestCase {
         let words = app.textFields["witly-make-lettering"].firstMatch
         XCTAssertEqual(words.value as? String, "JUST ONE SONG…")
         
+        waitForRest()
         title.tap()
         let picture = app.buttons["Picture"].firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 5))
@@ -140,8 +146,9 @@ final class WitlyMakeUITests: XCTestCase {
         let app = open("make", textSize: usual)
         let words = app.textFields["witly-make-lettering"].firstMatch
         XCTAssertTrue(words.waitForExistence(timeout: 10))
+        waitForRest()
         words.tap()
-        try skipWithoutKeyboard(app)
+        try skipWithoutKeyboard(app, in: words)
         assertBecomesTrue { self.hasCursor(words) }
         app.buttons["witly-make-kind"].firstMatch.tap()
         let picture = app.buttons["Picture"].firstMatch
@@ -161,6 +168,7 @@ final class WitlyMakeUITests: XCTestCase {
         let options = app.buttons["witly-make-options"].firstMatch
         XCTAssertTrue(options.waitForExistence(timeout: 10))
         XCTAssertEqual(options.value as? String, "Square")
+        waitForRest()
         options.tap()
         let wide = app.buttons["Wide"].firstMatch
         XCTAssertTrue(wide.waitForExistence(timeout: 5))
@@ -215,6 +223,7 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(price.waitForExistence(timeout: 10))
         XCTAssertTrue(price.label.contains("Short by"), price.label)
         XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
+        waitForRest()
         price.tap()
         XCTAssertTrue(app.staticTexts["AI credits"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["You need more credits to make this."].exists)
@@ -254,6 +263,7 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertEqual(news.label, "Two are already being made")
         XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
         attach(app, "Make-Busy")
+        waitForRest()
         app.buttons["View"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Make"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 2)
@@ -432,8 +442,9 @@ final class WitlyMakeUITests: XCTestCase {
                 let app = open(screen, textSize: size)
                 let text = app.textFields[field].firstMatch
                 XCTAssertTrue(text.waitForExistence(timeout: 10), place)
+                waitForRest()
                 text.tap()
-                try skipWithoutKeyboard(app)
+                try skipWithoutKeyboard(app, in: text)
                 // The sheet moves with the keyboard.
                 Thread.sleep(forTimeInterval: 1.5)
                 attach(app, "Make-Keyboard-\(place)")
@@ -462,11 +473,12 @@ final class WitlyMakeUITests: XCTestCase {
                 let app = open("make", textSize: size)
                 let text = app.textFields[field].firstMatch
                 XCTAssertTrue(text.waitForExistence(timeout: 10), place)
+                waitForRest()
                 for _ in 0..<5 where text.frame.midY > app.frame.maxY - 60 {
                     app.swipeUp(velocity: .slow)
                 }
                 text.tap()
-                try skipWithoutKeyboard(app)
+                try skipWithoutKeyboard(app, in: text)
                 // The form scrolls once the keyboard is up.
                 Thread.sleep(forTimeInterval: 1.5)
                 attach(app, "Make-Keyboard-\(place)")
@@ -517,8 +529,16 @@ final class WitlyMakeUITests: XCTestCase {
         field.value(forKey: "hasKeyboardFocus") as? Bool == true
     }
     
-    private func skipWithoutKeyboard(_ app: XCUIApplication) throws {
-        try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+    /// The sheet takes no tap for 0.7 seconds once it opens (`WitlyRestTime.makeSheet`).
+    private func waitForRest() {
+        Thread.sleep(forTimeInterval: 0.8)
+    }
+    
+    /// - Parameter field: the one that was tapped. Without the cursor in it the tap did nothing, which is a failure and no reason to skip.
+    private func skipWithoutKeyboard(_ app: XCUIApplication, in field: XCUIElement, line: UInt = #line) throws {
+        guard !app.keyboards.firstMatch.waitForExistence(timeout: 10) else { return }
+        XCTAssertTrue(hasCursor(field), "The tap on the field did nothing.", line: line)
+        throw XCTSkip("The simulator has to show its own keyboard.")
     }
     
     private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryAccessibilityXXXL") -> XCUIApplication {
