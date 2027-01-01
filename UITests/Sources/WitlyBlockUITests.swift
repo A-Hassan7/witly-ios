@@ -47,7 +47,7 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
     
-    func testASecondTapOnUndoPressesNothingBelowIt() throws {
+    func testASecondTapOnUndoPressesNothingBelowIt() {
         let app = launch("chatInfoApp")
         let row = blockRow(in: app)
         // To the end, where "Remove from Chats" is below the notice.
@@ -63,13 +63,10 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(isSomethingBelow, "There has to be a row below Undo, or this proves nothing")
         
         let place = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: point.x, dy: point.y))
-        let start = Date.now
+        // About 0.4 seconds apart, and the place takes taps for a second. `doubleTap()` proves nothing: its second tap never reaches the row.
         place.tap()
-        Thread.sleep(forTimeInterval: 0.3)
         place.tap()
-        let time = Date.now.timeIntervalSince(start)
         attach(app, "undo-tapped-twice")
-        try XCTSkipIf(time > 1, "The simulator took \(time) seconds for two taps. The page can be tapped again by then.")
         XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "The second tap went through")
         XCTAssertTrue(row.exists, "Another page opened")
     }
@@ -353,8 +350,9 @@ final class WitlyBlockUITests: XCTestCase {
             send.exists && send.isHittable && send.frame.maxY <= keyboard.frame.minY + 0.5
         }
         for _ in 0..<8 where !isAboveKeyboard() {
-            // On the page, as a swipe over the whole screen starts on the keyboard of a small iPhone.
-            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.frame.midX, dy: keyboard.frame.minY - 30))
+            // On the page, as a swipe over the whole screen starts on the keyboard of a small iPhone. The bar with the suggested words is
+            // above the keyboard's frame, about 50 points high, and nothing scrolls from there.
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.frame.midX, dy: keyboard.frame.minY - 100))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -150)))
         }
         XCTAssertTrue(isAboveKeyboard())
