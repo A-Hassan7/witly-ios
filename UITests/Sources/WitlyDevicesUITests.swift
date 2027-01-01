@@ -40,9 +40,16 @@ final class WitlyDevicesUITests: XCTestCase {
         for screen in ["devicesThisNotConfirmed", "devicesThisNotConfirmedToday"] {
             for size in ["L", "XXXL", "AccessibilityXXXL"] {
                 let app = launch(screen, size: size)
-                XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", Self.textOfThis)).firstMatch.waitForExistence(timeout: 20))
-                XCTAssertFalse(row(in: app).exists)
+                // Today's page only has what was scrolled to.
+                XCTAssertTrue(element("iPhone 17", in: app).waitForExistence(timeout: 20))
+                let text = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.textOfThis)).firstMatch
+                scroll(to: text, in: app)
+                XCTAssertTrue(text.exists)
                 attach("\(screen)-\(size)")
+                let other = element("iPad Air", in: app)
+                scroll(to: other, in: app)
+                XCTAssertTrue(other.exists)
+                XCTAssertFalse(row(in: app).exists)
             }
         }
     }
@@ -76,10 +83,11 @@ final class WitlyDevicesUITests: XCTestCase {
         for screen in ["devicesNotConfirmed", "devicesNotConfirmedToday"] {
             for size in ["XXXL", "AccessibilityXXXL"] {
                 let app = launch(screen, size: size)
-                XCTAssertTrue(row(in: app).waitForExistence(timeout: 20))
+                // Today's page only has what was scrolled to, and with the largest text that isn't the iPad yet.
+                XCTAssertTrue(element("iPhone 17", in: app).waitForExistence(timeout: 20))
                 attach("\(screen)-\(size)")
                 // To "Sign out" below the text.
-                for _ in 0..<6 where !signOut(in: app).exists || signOut(in: app).frame.maxY > app.frame.maxY - 40 {
+                for _ in 0..<12 where !signOut(in: app).exists || signOut(in: app).frame.maxY > app.frame.maxY - 40 {
                     app.swipeUp(velocity: .slow)
                 }
                 attach("\(screen)-\(size)-end")
@@ -108,6 +116,16 @@ final class WitlyDevicesUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(signOut.frame.minY, row.frame.maxY - 0.5, "It stands below the text")
         XCTAssertFalse(app.buttons["Confirm"].exists)
         return signOut
+    }
+    
+    private func scroll(to element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<12 where !element.exists {
+            app.swipeUp(velocity: .slow)
+        }
+    }
+    
+    private func element(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
     
     private func row(in app: XCUIApplication) -> XCUIElement {

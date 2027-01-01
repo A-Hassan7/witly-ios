@@ -645,6 +645,16 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
         .known(["MADEUP", "MADEUPTOO"])
     }
     
+    /// "Sign out all other devices" finds none any more, and the next list is without them: only then does the page say that they are gone.
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var gone = WitlyMadeUpAnswer("{}", status: 404)
+        gone.changes = ["GET /devices": Self.onlyThisAnswer]
+        return super.answers.merging(["POST /devices/sign-out-others": gone]) { $1 }
+    }
+    
+    fileprivate static let onlyThisAnswer: WitlyMadeUpAnswer =
+        #"{"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true}]}"#
+    
     override var view: AnyView {
         let confirmedDevices = confirmedDevices
         let viewModel = WitlyDevicesViewModel(ownDeviceID: "MADEUP", service: AGChatAPIClient(session: WitlySession()),
@@ -753,7 +763,7 @@ final class WitlyMadeUpDevicesOnlyThisScreen: WitlyMadeUpDevicesScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["GET /devices": #"{"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true}]}"#]) { $1 }
+        super.answers.merging(["GET /devices": Self.onlyThisAnswer]) { $1 }
     }
 }
 

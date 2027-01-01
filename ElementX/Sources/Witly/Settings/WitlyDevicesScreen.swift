@@ -329,7 +329,7 @@ private nonisolated struct PreviewDevicesService: WitlyDevicesService {
 
 struct WitlyDevicesScreen_Previews: PreviewProvider, TestablePreview {
     static let devices = [WitlyDevice(id: "inst1", name: "iPhone 17", lastActiveAt: nil, isThisDevice: true),
-                          WitlyDevice(id: "inst2", name: "iPhone 13", lastActiveAt: Date(timeIntervalSince1970: 0), isThisDevice: false)]
+                          WitlyDevice(id: "inst2", name: "iPhone 13", lastActiveAt: Date(timeIntervalSince1970: 1_772_461_920), isThisDevice: false)]
     static let listViewModel = makeViewModel(devices)
     static let onlyThisViewModel = makeViewModel([devices[0]])
     
