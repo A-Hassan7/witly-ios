@@ -10,5 +10,13 @@
   {
     "name": "late-units",
     "tests": "WitlyLateTapsXTests WitlySystemQuestionsXTests WitlyTapsAfterNoticeXTests"
+  },
+  {
+    "name": "joint-units",
+    "tests": "WitlyTapsAfterNoticeXTests WitlyQuestionCardXTests"
+  },
+  {
+    "name": "joint-ui",
+    "tests": "WitlyQuestionsUITests"
   }
 ]
