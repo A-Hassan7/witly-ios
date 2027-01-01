@@ -16,10 +16,13 @@ enum WitlyRestTime {
     nonisolated static let undo: Duration = .seconds(1)
     /// Send and the buttons beside it, where "Stop making" was. They wait by themselves (`WitlyTapRest`), as VoiceOver has to wait there too.
     nonisolated static let send: Duration = .seconds(1)
+    /// As long as a place can rest in all, whatever is tapped meanwhile. Send has the same.
+    nonisolated static let most: Duration = .seconds(3)
 }
 
 /// Stops late taps at a place: those that were meant for what stood there a moment ago, or that come before anybody can have read what is there
-/// now. Each one starts the time again. A scroll goes through from its first move, and so does a pull at a sheet.
+/// now. Each one starts the time again, but after three seconds every tap counts, or somebody who can't help tapping again too soon would be
+/// locked out. A scroll goes through from its first move, and so does a pull at a sheet.
 ///
 /// Only a finger is stopped. VoiceOver, Switch Control and a keyboard press what they want, and Voice Control too where it needs no finger.
 /// Nothing looks different meanwhile. A menu of iOS can still open from a late tap, and a context menu from a late
@@ -34,6 +37,8 @@ final class WitlyLateTaps {
         /// In the window. Nil for all of it.
         let place: CGRect?
         let time: Duration
+        /// It is over then at the latest.
+        let limit: ContinuousClock.Instant
         var end: ContinuousClock.Instant
     }
     
@@ -49,7 +54,8 @@ final class WitlyLateTaps {
     
     /// From now on. A finger that is already down isn't stopped.
     func stop(at place: CGRect? = nil, for time: Duration, now: ContinuousClock.Instant = .now) {
-        stops.append(.init(place: place, time: time, end: now + time))
+        // Three times as long where a UI test needs a long time.
+        stops.append(.init(place: place, time: time, limit: now + max(WitlyRestTime.most, time * 3), end: now + time))
         listen()
         clean()
     }
@@ -60,10 +66,11 @@ final class WitlyLateTaps {
     }
     
     /// It was one, and not a scroll. So what has stopped it starts again, from when the finger went down: one that was held for long adds nothing.
+    /// It never goes on beyond its limit.
     func tapWasStopped(at point: CGPoint, begunAt start: ContinuousClock.Instant) {
         let ids = idsOfStops(at: point, begunAt: start)
         for index in stops.indices where ids.contains(stops[index].id) {
-            stops[index].end = max(stops[index].end, start + stops[index].time)
+            stops[index].end = min(max(stops[index].end, start + stops[index].time), stops[index].limit)
         }
     }
     
