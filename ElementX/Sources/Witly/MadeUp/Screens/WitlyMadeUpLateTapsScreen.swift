@@ -88,6 +88,8 @@ private struct LateTapsPage: View {
     @State private var offset: CGFloat = 0
     /// Of the rows, in the window.
     @State private var place = CGRect.zero
+    /// When each finger went down, by its own time.
+    @State private var downs: [TimeInterval] = []
     
     private var time: Duration {
         ProcessInfo.witlySetting("WITLY_TIME").flatMap { Int($0) }.map { .milliseconds($0) } ?? WitlyRestTime.question
@@ -99,6 +101,12 @@ private struct LateTapsPage: View {
                 Text("through \(count) pressed \(pressedCount) offset \(Int(offset.rounded()))")
                     .font(.footnote.monospacedDigit())
                     .accessibilityIdentifier("late-state")
+                // In milliseconds after the first one.
+                Text(downs.map { String(Int((($0 - downs[0]) * 1000).rounded())) }.joined(separator: " "))
+                    .font(.caption2.monospacedDigit())
+                    .lineLimit(1)
+                    .frame(height: 14)
+                    .accessibilityIdentifier("late-downs")
                 HStack(spacing: 8) {
                     Button("Stop rows") { WitlyLateTaps.shared.stop(at: place, for: time) }
                         .accessibilityIdentifier("late-rows")
@@ -123,6 +131,14 @@ private struct LateTapsPage: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Bar menu") { Button("Opened") { count += 1 } }
                         .accessibilityIdentifier("late-bar-menu")
+                }
+            }
+        }
+        .background {
+            DownWatch { down in
+                // It can be asked twice about one finger.
+                if downs.last != down {
+                    downs = downs.suffix(7) + [down]
                 }
             }
         }
@@ -211,6 +227,39 @@ private struct LateTapsPage: View {
                         onPressed()
                     }
                 }
+        }
+    }
+    
+    /// Hears of every finger in the window and takes part in nothing: its gesture refuses each of them.
+    private struct DownWatch: UIViewRepresentable {
+        let onDown: (TimeInterval) -> Void
+        
+        func makeUIView(context: Context) -> WatchView {
+            WatchView()
+        }
+        
+        func updateUIView(_ view: WatchView, context: Context) {
+            view.onDown = onDown
+        }
+        
+        final class WatchView: UIView, UIGestureRecognizerDelegate {
+            var onDown: ((TimeInterval) -> Void)?
+            private let recognizer = UITapGestureRecognizer()
+            
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                isUserInteractionEnabled = false
+                recognizer.delegate = self
+                recognizer.view?.removeGestureRecognizer(recognizer)
+                window?.addGestureRecognizer(recognizer)
+            }
+            
+            func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+                let down = touch.timestamp
+                // Not while the window still looks for who gets the finger.
+                Task { onDown?(down) }
+                return false
+            }
         }
     }
     

@@ -70,6 +70,35 @@ struct WitlyLateTapsTests {
         #expect(!taps.stopsTap(at: other, begunAt: moment(700)))
     }
     
+    /// While the app is busy, the end can pass before it hears of the tap.
+    @Test("A tap made in time is stopped also if the app hears of it only after the end, and a later one counts")
+    func heardLate() {
+        taps.stop(for: WitlyRestTime.question, now: now)
+        taps.forgetOld(now: moment(900))
+        #expect(taps.stopsTap(at: point, begunAt: moment(650)))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(700)))
+        // It starts the time again, from when it was made.
+        taps.tapWasStopped(at: point, begunAt: moment(650))
+        #expect(taps.stopsTap(at: point, begunAt: moment(1349)))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(1350)))
+        
+        // However long the app was busy. Then it is forgotten.
+        taps.forgetOld(now: moment(9000))
+        taps.forgetOld(now: moment(9999))
+        #expect(taps.stopsTap(at: point, begunAt: moment(1349)))
+        taps.forgetOld(now: moment(10000))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(1349)))
+    }
+    
+    @Test("The gesture takes only a finger that went down in time. Any other one it doesn't even see, also while it is still on the window")
+    func onlyInTime() {
+        let recognizer = WitlyLateTaps.Recognizer(taps: taps)
+        let start = ProcessInfo.processInfo.systemUptime
+        taps.stop(for: WitlyRestTime.question, now: ContinuousClock.now - .seconds(0.8))
+        #expect(recognizer.gestureRecognizer(recognizer, shouldReceive: Finger(at: point, time: start - 0.5)))
+        #expect(!recognizer.gestureRecognizer(recognizer, shouldReceive: Finger(at: point, time: start)))
+    }
+    
     @Test("A scroll goes on, and nothing else")
     func whatGoesOn() {
         let recognizer = WitlyLateTaps.Recognizer(taps: taps)
@@ -100,6 +129,25 @@ struct WitlyLateTapsTests {
         }
         let last = count()
         #expect(last == 0)
+    }
+    
+    private final class Finger: UITouch {
+        private let point: CGPoint
+        private let time: TimeInterval
+        
+        init(at point: CGPoint, time: TimeInterval) {
+            self.point = point
+            self.time = time
+            super.init()
+        }
+        
+        override var timestamp: TimeInterval {
+            time
+        }
+        
+        override func location(in view: UIView?) -> CGPoint {
+            point
+        }
     }
     
     private func moment(_ time: Int) -> ContinuousClock.Instant {
