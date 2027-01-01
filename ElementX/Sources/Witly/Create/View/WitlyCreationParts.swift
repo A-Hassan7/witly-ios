@@ -43,6 +43,8 @@ final class WitlyCreationHandler {
     private var said: Said?
     /// How often something failed, as the same words can come again.
     private(set) var failures = 0
+    /// What VoiceOver has read "No longer here" about, as both a button and the page can find out.
+    @ObservationIgnored private(set) var toldGoneID: WitlyCreation.ID?
     
     /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
     @ObservationIgnored var isShown = true
@@ -177,6 +179,14 @@ final class WitlyCreationHandler {
         }
     }
     
+    /// Its view says so now, in place of its buttons, and VoiceOver reads it once.
+    func tellGone(_ id: WitlyCreation.ID) {
+        guard isShown, toldGoneID != id else { return }
+        toldGoneID = id
+        let texts = WitlyCreationProblem.expired.newTexts
+        AccessibilityNotification.Announcement([texts.title, texts.message].compactMap(\.self).joined(separator: ". ")).post()
+    }
+    
     /// Until the next action, or until it got ready: then what was said about it before isn't true any more.
     func note(about creation: WitlyCreation) -> Note? {
         guard let said, said.id == creation.id, said.isInProgress == creation.isInProgress else { return nil }
@@ -211,11 +221,7 @@ final class WitlyCreationHandler {
         }
         WitlyLog.warning("create: the file is gone")
         await assistant.creations.forget(id: creation.id)
-        if isShown {
-            // Its view says so now, in place of the button that was tapped.
-            let texts = WitlyCreationProblem.expired.newTexts
-            AccessibilityNotification.Announcement([texts.title, texts.message].compactMap(\.self).joined(separator: ". ")).post()
-        }
+        tellGone(creation.id)
     }
     
     private static func words(about error: Error) -> String {

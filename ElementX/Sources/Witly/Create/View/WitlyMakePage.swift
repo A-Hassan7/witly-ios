@@ -102,13 +102,17 @@ struct WitlyMakePage: View {
             }
         }
         .sheet(item: $sheet) { page(of: $0) }
-        .onChange(of: sheet == nil) { closeIfDeleted() }
+        .onChange(of: sheet == nil) {
+            closeIfDeleted()
+            tellIfGone()
+        }
         .onChange(of: store.creation(id: selectedID)?.isInProgress) { _, isInProgress in
             // There is nothing left to stop.
             if isInProgress != true {
                 creationToStop = nil
             }
             closeIfDeleted()
+            tellIfGone()
         }
         .onChange(of: creationToStop == nil) { _, isAnswered in
             // VoiceOver goes back to the button. Once it is stopped there is none.
@@ -130,6 +134,7 @@ struct WitlyMakePage: View {
         .task {
             guard store.creation(id: selectedID) == nil else { return }
             await store.refresh()
+            tellIfGone()
         }
     }
     
@@ -276,6 +281,13 @@ struct WitlyMakePage: View {
               !(handler.isBusy && stopped?.id == selectedID) else { return }
         isClosing = true
         onClose()
+    }
+    
+    /// For VoiceOver, when it was deleted on another device while the page is open. Not over what is typed in a sheet, so that waits.
+    private func tellIfGone() {
+        guard store.hasLoaded, store.creation(id: selectedID) == nil, !store.deletedIDs.contains(selectedID), sheet == nil,
+              !(handler.isBusy && stopped?.id == selectedID) else { return }
+        handler.tellGone(selectedID)
     }
     
     private func tryAgain(_ creation: WitlyCreation) {
