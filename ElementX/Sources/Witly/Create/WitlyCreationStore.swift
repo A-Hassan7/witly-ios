@@ -37,7 +37,12 @@ final class WitlyCreationStore {
     
     @ObservationIgnored var onAvailabilityChange: ((Bool) -> Void)?
     /// Newest first.
-    private(set) var creations: [WitlyCreation] = []
+    private(set) var creations: [WitlyCreation] = [] {
+        didSet { madeFromPhotos.formUnion(creations.filter { $0.photoIDs?.isEmpty == false }.map(\.id)) }
+    }
+    
+    /// Also those that are gone by now: only for these a photo can be missing.
+    @ObservationIgnored private var madeFromPhotos: Set<WitlyCreation.ID> = []
     private(set) var hasLoaded = false
     /// The last load failed, or is being tried again.
     private(set) var loadState = LoadState.loading
@@ -350,10 +355,15 @@ final class WitlyCreationStore {
     }
     
     /// What to make something else of this from: the finished image for a video, and the original photos for a
-    /// changed image while they last, because faces lose detail with every change. Also what of that couldn't be loaded, which has to be said.
+    /// changed image while they last, because faces lose detail with every change. Also what of that couldn't be loaded, which has to be said:
+    /// only of one that was made from photos, and not because it isn't finished or the list of them can't be loaded.
     /// - Parameter oldKind: what it was, for one that isn't there any more.
     func photos(for kind: WitlyCreationKind, from id: WitlyCreation.ID,
                 madeAs oldKind: WitlyCreationKind? = nil) async -> (photos: [WitlyCreationPhoto], missing: WitlyCreationDraft.MissingPhotos?) {
+        if creation(id: id) == nil {
+            // Or it would be taken for one that is gone.
+            await loadIfNeeded()
+        }
         let last = creation(id: id)
         let isVideo = (last?.kind ?? oldKind)?.medium == .video
         var own = origins[id]?.photos ?? []
@@ -362,14 +372,18 @@ final class WitlyCreationStore {
             if let last {
                 (own, missing) = await ownPhotos(of: last)
             }
-            // A video has no picture of its own to start from. One that was made from words alone misses nothing.
-            if !own.isEmpty || isVideo {
+            // A video has no picture of its own to start from.
+            if !own.isEmpty || isVideo && last != nil {
                 return (own, missing)
             }
         }
         let finished = await finishedPhoto(of: id)
-        guard !finished.isEmpty else { return ([], missing ?? .one) }
-        return (finished, missing.map { WitlyCreationDraft.MissingPhotos.replaced(wereSeveral: $0 == .several) })
+        guard finished.isEmpty else {
+            return (finished, missing.map { WitlyCreationDraft.MissingPhotos.replaced(wereSeveral: $0 == .several) })
+        }
+        // One that is being made or wasn't made has no finished picture yet, and that isn't a photo that is missing.
+        let isOver = last.map { $0.status == .done } ?? hasLoaded
+        return ([], missing ?? (isOver && madeFromPhotos.contains(id) ? .one : nil))
     }
     
     /// Everything this was made with, to change it. The photos are downloaded again after the app was restarted. If some of them can't
@@ -436,6 +450,9 @@ final class WitlyCreationStore {
     
     private func add(_ creation: WitlyCreation, origin: Origin) {
         origins[creation.id] = origin
+        if !origin.photos.isEmpty {
+            madeFromPhotos.insert(creation.id)
+        }
         memory.asked(for: creation.id)
         // A reload can have been faster.
         if self.creation(id: creation.id) == nil {
