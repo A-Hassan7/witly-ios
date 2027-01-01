@@ -40,8 +40,8 @@ struct WitlyPageMotionView: UIViewRepresentable {
     }
 }
 
-/// Whether the keyboard is there, for a sheet that closes by itself. While a sheet with a keyboard closes, iOS counts the keyboard as if the
-/// sheet was down already, all of it behind the keyboard. Then what is in it has no height left, and what stands at the bottom jumps to the top.
+/// Whether the keyboard is there, for a sheet that closes by itself. As the keyboard goes, a low sheet gets another height and what is in it
+/// moves. The sheet closes only after that, so that the two don't run into each other.
 final class WitlyKeyboardWatch {
     private var isThere = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
