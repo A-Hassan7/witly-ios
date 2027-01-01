@@ -32,6 +32,21 @@ struct WitlyLateTapsTests {
         #expect(!taps.stopsTap(at: .init(x: 100, y: 300), begunAt: moment(300)))
     }
     
+    @Test("A place that can move or go is asked for each tap, and has the same limit")
+    func movingPlace() {
+        var place: CGRect? = .init(x: 50, y: 300, width: 200, height: 50)
+        taps.stop(for: WitlyRestTime.question, now: now) { place }
+        #expect(!taps.stopsTap(at: point, begunAt: now))
+        place = .init(x: 50, y: 380, width: 200, height: 50)
+        for time in stride(from: 0, to: 3000, by: 600) {
+            #expect(taps.stopsTap(at: point, begunAt: moment(time)), "\(time)")
+            taps.tapWasStopped(at: point, begunAt: moment(time))
+        }
+        #expect(!taps.stopsTap(at: point, begunAt: moment(3000)))
+        place = nil
+        #expect(!taps.stopsTap(at: point, begunAt: moment(2900)))
+    }
+    
     @Test("Each tap that is stopped starts the time again, from when the finger went down")
     func startsAgain() {
         taps.stop(for: WitlyRestTime.question, now: now)

@@ -233,6 +233,79 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTFail("\(message): this Mac never played the taps in time")
     }
     
+    // MARK: - The microphone in place of Send
+    
+    func testASecondTapOnSendRecordsNothing() throws {
+        try checkSend(hasNewLook: true)
+    }
+    
+    func testASecondTapOnSendInTodaysLook() throws {
+        try checkSend(hasNewLook: false)
+    }
+    
+    /// This too goes by when the fingers went down in the app. A second tap sooner than 0.7 seconds after the first is always within the rest, as
+    /// that begins only once the message has gone.
+    private func checkSend(hasNewLook: Bool) throws {
+        let isOn = hasNewLook ? "1" : "0"
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-send", "WITLY_DOWNS": "1",
+                                 "WITLY_LOOK": isOn, "WITLY_IDEA_CARD": isOn, "WITLY_PLUS": isOn]
+        app.launch()
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        // Until the chat stands.
+        Thread.sleep(forTimeInterval: 1)
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        
+        var sent = 0
+        /// - Returns: how long after the first tap the second one came, in milliseconds.
+        func sendAndTapAgain(after gap: Double) throws -> Int {
+            field.typeText("on my way")
+            let send = app.buttons[A11yIdentifiers.roomScreen.sendButton].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 5))
+            // Until the last letter is there, and with it the place of the button.
+            Thread.sleep(forTimeInterval: 1)
+            let point = middle(of: send)
+            try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+            Thread.sleep(forTimeInterval: 1)
+            sent += 1
+            XCTAssertEqual(state(in: app)["sent"], sent, "The message goes out once, with a second tap \(gap) s later")
+            let fingers = downs(in: app).suffix(2)
+            return try XCTUnwrap(fingers.last) - XCTUnwrap(fingers.first)
+        }
+        
+        for gap in [0.35, 0.5, 0.65] {
+            var isProved = false
+            for _ in 0..<4 where !isProved {
+                let time = try sendAndTapAgain(after: gap)
+                let hasRecorded = state(in: app)["recorded"] != 0
+                if time < 700 {
+                    attach(app, "send-\(hasNewLook ? "new" : "today")-\(time)")
+                    XCTAssertFalse(hasRecorded, "A second tap \(time) ms after Send records")
+                    isProved = true
+                } else {
+                    note("Played after \(time) ms and not \(gap) s, so this try proves nothing")
+                }
+                // The field is gone while it records, so nothing more can be tried.
+                if hasRecorded {
+                    return XCTAssertTrue(isProved, "It records after \(time) ms, before every gap was tried")
+                }
+            }
+            XCTAssertTrue(isProved, "This Mac never played a tap \(gap) s after the first")
+        }
+        
+        // One that is meant. On a busy Mac the message can go so late that the rest isn't over yet.
+        for _ in 0..<4 {
+            let time = try sendAndTapAgain(after: 1)
+            if state(in: app)["recorded"] == 1 {
+                return attach(app, "send-\(hasNewLook ? "new" : "today")-records")
+            }
+            note("A tap after \(time) ms didn't record")
+        }
+        XCTFail("No tap a second after Send has recorded")
+    }
+    
     // MARK: - Our question card
     
     /// The answer counts at once, the page below takes no tap, and it scrolls at once.
@@ -508,7 +581,7 @@ final class WitlyLateTapsUITests: XCTestCase {
         app.staticTexts["That device is no longer signed in."].firstMatch
     }
     
-    /// When each finger went down, in milliseconds after the first one. Only while no sheet lies over the page.
+    /// When each finger went down, in milliseconds after the first one that the page knows of. Only while no sheet lies over the page.
     private func downs(in app: XCUIApplication) -> [Int] {
         let label = element("downs", in: app)
         XCTAssertTrue(label.waitForExistence(timeout: 5))

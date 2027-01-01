@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// Priya's chat with the idea card and the new message field, whatever the switch says. `WITLY_IDEA=<case>` says what they show.
@@ -129,6 +130,66 @@ private extension WitlyMadeUpOpenChat {
             suggestions.generate()
         case .off:
             suggestions.assistant.knows.loader.chatsOff.changed(suggestions.roomID, isOff: true)
+        }
+    }
+}
+
+/// Priya's chat, where Send adds the message and the microphone shows that it records, though nothing listens. It counts both, for a test.
+/// `WITLY_DOWNS=1` also says when each finger went down.
+final class WitlyMadeUpSendScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "chat-send"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSendView())
+    }
+}
+
+private struct WitlyMadeUpSendView: View {
+    @State private var chat = WitlyMadeUpSendChat()
+    
+    var body: some View {
+        chat.chat.screen
+            .witlyMadeUpDowns()
+            .overlay(alignment: .top) {
+                Text(verbatim: "sent \(chat.sent) recorded \(chat.recorded)")
+                    .font(.caption2)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("late-state")
+            }
+    }
+}
+
+@Observable
+private final class WitlyMadeUpSendChat {
+    private(set) var sent = 0
+    private(set) var recorded = 0
+    @ObservationIgnored let chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0])
+    @ObservationIgnored private var watching: AnyCancellable?
+    
+    init() {
+        // As in the app, where the answer comes a moment later.
+        watching = chat.composer.actions
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.answer($0) }
+    }
+    
+    private func answer(_ action: ComposerToolbarViewModelAction) {
+        switch action {
+        case .sendMessage(let text, _, _, _):
+            sent += 1
+            chat.show(TextRoomTimelineItem(id: .event(uniqueID: .init("sent-\(sent)"), eventOrTransactionID: .eventID("$sent-\(sent)")),
+                                           timestamp: .now, isOutgoing: true, isEditable: true, canBeRepliedTo: true,
+                                           sender: .init(id: WitlyMadeUp.me.id, displayName: WitlyMadeUp.me.name), content: .init(body: text)))
+            chat.composer.process(timelineAction: .clear)
+        case .voiceMessage(.startRecording):
+            recorded += 1
+            chat.composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        case .voiceMessage(.deleteRecording):
+            chat.composer.process(timelineAction: .setMode(mode: .default))
+        default:
+            break
         }
     }
 }

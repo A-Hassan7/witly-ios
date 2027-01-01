@@ -8,7 +8,8 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// How long a place takes no tap once something has come there, or has gone from it. All of these times are here.
 enum WitlyRestTime {
-    /// One of our small questions: once it opens, and once it was answered. The answers in a sheet, and one of iOS: again once it stands.
+    /// One of our small questions: once it opens, and once it was answered. The answers in a sheet, and one of iOS: again once it stands. The
+    /// microphone, once it has come to the place of Send.
     nonisolated static let question: Duration = .milliseconds(700)
     /// The red button of a sheet that has come up under the tap that opened the sheet (`WitlyOpeningTap`). It goes by when that finger went down.
     nonisolated static let redAnswer: Duration = .milliseconds(1500)
@@ -65,6 +66,12 @@ final class WitlyLateTaps {
     func stop(at place: CGRect? = nil, for time: Duration, now: ContinuousClock.Instant = .now) {
         // Three times as long where a UI test needs a long time.
         begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place?.contains($0) != false }
+    }
+    
+    /// The same for what can still move or go.
+    /// - Parameter place: where it is in the window, asked for each tap. Nil stops nothing.
+    func stop(for time: Duration, now: ContinuousClock.Instant = .now, at place: @escaping () -> CGRect?) {
+        begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place()?.contains($0) == true }
     }
     
     /// For a sheet of `WitlyQuestionSheet` that begins to open now. At first no tap counts but one on the way out. What lies under the answers rests
@@ -383,6 +390,83 @@ private struct WitlySheetMoves: UIViewControllerRepresentable {
                 }
             }
         }
+    }
+}
+
+// MARK: - Where Send was
+
+/// What stands at the end of the message field, always at the same place.
+enum WitlyEndOfField {
+    case send
+    /// The ring while a voice message is sent.
+    case sending
+    case microphone
+    /// "Stop" while it records, or nothing.
+    case other
+}
+
+extension ComposerToolbarViewState {
+    var witlyEndOfField: WitlyEndOfField {
+        if bindings.composerFormattingEnabled {
+            .other
+        } else if isUploading {
+            .sending
+        } else if showSendButton {
+            .send
+        } else {
+            isVoiceMessageModeActivated ? .other : .microphone
+        }
+    }
+}
+
+extension View {
+    /// Around the message field. The microphone takes the place of Send as soon as the message is sent, so the second of two taps on Send would
+    /// start a voice message. It takes no tap for a moment then (`WitlyRestTime.question`). Nothing else waits, and it stops at once when Send is
+    /// there again. Put `.witlyMicrophonePlace()` on the microphone.
+    func witlyMicrophoneRestsAfterSend(_ shown: WitlyEndOfField) -> some View {
+        modifier(WitlyMicrophoneRest(shown: shown))
+    }
+    
+    func witlyMicrophonePlace() -> some View {
+        modifier(WitlyMicrophonePlaceReader())
+    }
+}
+
+private extension EnvironmentValues {
+    @Entry var witlyMicrophonePlace: WitlyMicrophonePlace?
+}
+
+private final class WitlyMicrophonePlace {
+    /// In the window. Nothing is drawn from it.
+    var frame: CGRect?
+    var isShown = false
+}
+
+private struct WitlyMicrophoneRest: ViewModifier {
+    let shown: WitlyEndOfField
+    
+    @State private var place = WitlyMicrophonePlace()
+    
+    func body(content: Content) -> some View {
+        content
+            .environment(\.witlyMicrophonePlace, place)
+            .onChange(of: shown) { former, shown in
+                place.isShown = shown == .microphone
+                guard place.isShown, former == .send || former == .sending else { return }
+                WitlyLateTaps.shared.stop(for: WitlyRestTime.question) { [place] in
+                    place.isShown ? place.frame : nil
+                }
+            }
+            .onDisappear { place.isShown = false }
+    }
+}
+
+private struct WitlyMicrophonePlaceReader: ViewModifier {
+    @Environment(\.witlyMicrophonePlace) private var place
+    
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place?.frame = $0 }
     }
 }
 
