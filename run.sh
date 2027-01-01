@@ -7,6 +7,7 @@ B="$RUNNER_TEMP/b"; O="$RUNNER_TEMP/out"; mkdir -p "$B" "$O"; say() { echo "== $
 T=UITests; D=iPhone-16; case "$NAME" in late-*) b=late; D=iPhone-SE-3rd-generation;; *) b=build;; esac
 cat build/$b.tar.xz.* | tar -xJf - -C "$B" || exit 1
 case "$NAME" in late-units*) cat build/units.tar.xz.* | tar -xJf - -C "$B" || exit 1; T=UnitTests; D=iPhone-16;; esac
+[ $T = UITests ] || cp "$DEVELOPER_DIR/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestBundleInject.dylib" "$B/Debug-iphonesimulator/ElementX.app/Frameworks/" || exit 1
 # The app without the lines of 361 in WindowManager.swift: only the files that are other ones then.
 case "$NAME" in old-*) cat build/old.tar.xz.* | tar -xJf - -C "$B" || exit 1; say "without 361";; esac
 say "build is there"; sw_vers; xcodebuild -version; df -h / | tail -1; xcrun simctl list runtimes

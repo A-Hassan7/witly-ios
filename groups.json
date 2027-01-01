@@ -12,35 +12,7 @@
     "tests": "WitlyLateTapsUITests/testEverythingCountsWithoutAStop WitlyLateTapsUITests/testNoTapComesThrough WitlyLateTapsUITests/testAMenuThatOpensChoosesNothing WitlyLateTapsUITests/testAScrollGoesThrough WitlyLateTapsUITests/testAPullClosesTheSheet WitlyLateTapsUITests/testAnAnswerCountsIfThePageGoes WitlyLateTapsUITests/testAQuestionThatComesDuringTheFadeIsShown"
   },
   {
-    "name": "undo",
-    "tests": "WitlyBlockUITests/testUndoInAChatBetweenTwo WitlyBlockUITests/testASecondTapOnUndoPressesNothingBelowIt WitlyBlockUITests/testTrialUndoPictures WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testTheMutedNoticeStandsAboveTheBar WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain"
-  },
-  {
-    "name": "look-1",
-    "tests": ""
-  },
-  {
-    "name": "look-2",
-    "tests": ""
-  },
-  {
-    "name": "card",
-    "tests": "WitlyBlockUITests/testASecondQuickTapOnCancelOpensNothingBelowTheQuestion"
-  },
-  {
-    "name": "menu-1",
-    "tests": "WitlyMessageMenuUITests/testASlowScrollFromReplyPressesNothing WitlyMessageMenuUITests/testATapAndALongPressStillPress WitlyMessageMenuUITests/testAScrollFromReplyAfterRestingPressesNothing WitlyMessageMenuUITests/testAScrollBy60AfterRestingPressesNothing WitlyMessageMenuUITests/testASlowPullDownPressesNothing WitlyMessageMenuUITests/testDeleteTakesNoTapBeforeItsWordsShow WitlyMessageMenuUITests/testPullingTodaysMenuFromReplyPressesNothing WitlyMessageMenuUITests/testASlowScrollInTodaysMenuFromRemovePressesNothing WitlyMessageMenuUITests/testCopyKeepsTheQuoteOfAReply"
-  },
-  {
-    "name": "menu-2",
-    "tests": "WitlyMessageMenuUITests/testASlowScrollFromAReactionSendsNothing WitlyMessageMenuUITests/testASlowScrollFromDeletePressesNothing WitlyMessageMenuUITests/testATapOnTheLowerPartOfReplyPresses WitlyMessageMenuUITests/testAScrollFromAReactionAfterRestingSendsNothing WitlyMessageMenuUITests/testAScrollBy150AfterRestingPressesNothing WitlyMessageMenuUITests/testAPullDownAfterRestingPressesNothing WitlyMessageMenuUITests/testATapOnDeleteStillAsks WitlyMessageMenuUITests/testASlowScrollInTodaysMenuFromReplyPressesNothing WitlyMessageMenuUITests/testATapAndALongPressStillPressInTodaysMenu WitlyMessageMenuUITests/testCopyInTodaysMenuKeepsTheQuoteOfAReply"
-  },
-  {
-    "name": "you-1",
-    "tests": "WitlyYouUITests/testTheAccountComesFirst WitlyYouUITests/testWhatNeedsTheUserStandsUnderTheRules WitlyYouUITests/testTheProfileIsTheFirstRowOfAccount WitlyYouUITests/testFindASettingOpensWithTheKeyboard WitlyYouUITests/testLargeText WitlyYouUITests/testTheAddressBreaksOnlyWhenItMust WitlyYouUITests/testWhatUsesCreditsIsNoButton"
-  },
-  {
-    "name": "inbox-1",
-    "tests": "WitlyInboxUITests/testShowAllChatsCanBeReachedInTheWholeApp WitlyInboxUITests/testNoSignalStaysInViewWhileScrolling WitlyInboxUITests/testRequestsIsTheLastPillAndNoFilter WitlyInboxUITests/testAListWithNothingButRequestsLeadsToThem WitlyInboxUITests/testWithLargeTextTheChatsInViewStayWhenTheLineComesAndGoes WitlyInboxUITests/testAtTheEndOfTheListTheChatsStayWithNormalText WitlyInboxUITests/testPicturesOfDrafts WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testTheMutedNoticeStaysWhenThePhoneTurns WitlyInboxUITests/testAStarThatFailsGoesAgain WitlyInboxUITests/testHoldingAChatOpensItsMenu"
+    "name": "late-units",
+    "tests": "WitlyLateTapsXTests WitlySystemQuestionsXTests WitlyTapsAfterNoticeXTests"
   }
 ]
