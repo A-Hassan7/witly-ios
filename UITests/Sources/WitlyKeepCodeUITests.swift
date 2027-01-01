@@ -82,30 +82,33 @@ final class WitlyKeepCodeUITests: XCTestCase {
         attach("you-after")
     }
     
-    /// Only looking isn't enough, and what was written down can be said after the code is hidden again.
-    func testOnlySayingSoOrCopyingEndsIt() {
+    /// Looking and copying aren't enough: the copy is gone after two minutes. What was written down can be said after the code is hidden again.
+    func testOnlySayingSoEndsIt() {
         for look in Look.allCases {
-            for ends in [Self.kept, Self.copy] {
-                let app = launch(look == .today ? "recoveryNotKeptToday" : "recoveryNotKept", look)
-                let title = app.staticTexts[Self.pageTitle].firstMatch
-                // In today's look the title and the text are one element.
-                let isAsked = look == .today ? text(containing: Self.pageTitle, in: app) : title
-                XCTAssertTrue(isAsked.waitForExistence(timeout: 20))
-                app.buttons[Self.show].firstMatch.tap()
-                XCTAssertTrue(app.buttons[Self.copy].firstMatch.waitForExistence(timeout: 5))
-                app.buttons[look == .today ? "Hide recovery code" : "Hide code"].firstMatch.tap()
-                XCTAssertTrue(app.buttons[Self.copy].firstMatch.waitForNonExistence(timeout: 5))
-                XCTAssertTrue(isAsked.exists)
-                XCTAssertTrue(app.buttons[Self.kept].firstMatch.exists)
-                
-                app.buttons[Self.show].firstMatch.tap()
-                let button = app.buttons[ends].firstMatch
-                XCTAssertTrue(button.waitForExistence(timeout: 5))
-                button.tap()
-                XCTAssertTrue(isAsked.waitForNonExistence(timeout: 5))
-                XCTAssertFalse(app.buttons[Self.kept].exists)
-                attach("done-\(look)-\(ends == Self.copy ? "copied" : "said")")
-            }
+            let app = launch(look == .today ? "recoveryNotKeptToday" : "recoveryNotKept", look)
+            // In today's look the title and the text are one element.
+            let title = look == .today ? text(containing: Self.pageTitle, in: app) : app.staticTexts[Self.pageTitle].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 20))
+            app.buttons[Self.show].firstMatch.tap()
+            let copy = app.buttons[Self.copy].firstMatch
+            XCTAssertTrue(copy.waitForExistence(timeout: 5))
+            XCTAssertEqual(copy.label, "Copy")
+            copy.tap()
+            XCTAssertTrue(copy.wait(for: \.label, toEqual: "Copied to clipboard", timeout: 5))
+            // It would be over by now.
+            Thread.sleep(forTimeInterval: 1)
+            let kept = app.buttons[Self.kept].firstMatch
+            XCTAssertTrue(title.exists)
+            XCTAssertTrue(kept.exists)
+            attach("copied-\(look)")
+            
+            app.buttons[look == .today ? "Hide recovery code" : "Hide code"].firstMatch.tap()
+            XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(title.exists)
+            kept.tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+            XCTAssertFalse(kept.exists)
+            attach("done-\(look)")
         }
     }
     

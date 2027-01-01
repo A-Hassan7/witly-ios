@@ -202,13 +202,11 @@ struct WitlyRecoveryCodeRevealRow: View {
         Task { [reminder] in await reminder?.codeWasKept() }
     }
     
+    /// This doesn't count as kept, as the copy is gone after two minutes.
     private func copyCode(_ code: WitlyRecoveryCode) {
         WitlyRecoveryCodeClipboard.copy(code)
         isCopied = true
         AccessibilityNotification.Announcement(L10n.commonCopiedToClipboard).post()
-        guard isKept != true else { return }
-        wasShown = false
-        Task { [reminder] in await reminder?.codeWasKept() }
     }
     
     private func authenticateAndReveal() async {

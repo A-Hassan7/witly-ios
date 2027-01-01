@@ -197,7 +197,7 @@ Witly makes the code by itself, so the user hears of it once, from `WitlyCodeRem
 | The row "Save recovery code" in You, or the badge in today's settings | The same moment | The code is kept |
 | "Keep your code safe" on the page Recovery code, and "Not saved yet" in Privacy and lock. The tile in You says nothing about the code | At once | The code is kept |
 
-**Kept** is a code that was copied there, one for which "I've saved it" was tapped, or one that the user made or entered by hand. Looking at it isn't enough. None of this shows while the backup is switched off, or while the app can't tell.
+**Kept** is a code for which "I've saved it" was tapped, or one that the user made or entered by hand. Looking at it isn't enough, nor is "Copy", as the copy is gone after two minutes. None of this shows while the backup is switched off, or while the app can't tell.
 
 **Where that is remembered: for the account**, in its account data on the user's own homeserver, as `com.witly.recovery_code`:
 
