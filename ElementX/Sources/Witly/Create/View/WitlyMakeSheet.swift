@@ -45,6 +45,7 @@ struct WitlyMakeSheet: View {
     @State private var isTextComing = false
     @State private var hasSaidLooking = false
     @State private var hasSaidMissingPhotos = false
+    @State private var hasShownMissingPhotos = false
     /// The empty note stays as high as the longer hint of a sheet that waits for an idea, until nothing is in use there.
     @State private var keepsHintRoom = false
     @State private var finger = WitlyFinger()
@@ -315,13 +316,14 @@ struct WitlyMakeSheet: View {
         WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
     }
     
-    /// On a small iPhone it can be out of sight under the note too.
+    /// On a small iPhone it can be out of sight under the note too. It comes into sight only the first time: once the iPhone is turned it stands
+    /// elsewhere, and somebody may be reading or typing further down by then.
     @ViewBuilder
     private var missingPhotosLine: some View {
         if let line = form.missingPhotosLine {
             quiet(line)
                 .accessibilityIdentifier("witly-make-missing-photos")
-                .modifier(WitlyMakeComesIntoView(value: line))
+                .modifier(WitlyMakeComesIntoView(value: line, hasCome: $hasShownMissingPhotos))
         }
     }
     

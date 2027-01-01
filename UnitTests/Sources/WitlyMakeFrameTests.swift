@@ -120,7 +120,87 @@ struct WitlyMakeFrameTests {
         #expect(WitlyMakeSheet.startHeight(in: .init(bottomInset: bottomInset)) + bottomInset == 497)
     }
     
+    #if DEBUG
+    @Test("The page scrolls to the line about missing photos as the sheet opens, and doesn't go back to it when the iPhone is turned")
+    func turnedAfterMissingPhotos() async throws {
+        defer { window.isHidden = true }
+        let assistant = WitlyAssistant(askService: WitlyPreviewAskService(),
+                                       creationService: WitlyPreviewCreationService(creations: [], makeKinds: WitlyMadeUp.kinds),
+                                       historyService: WitlyPreviewAskHistoryService(),
+                                       loadCredits: { .init(tokensRemaining: 50000, tokensAllocated: 2_000_000) },
+                                       sources: WitlyPreviewSourceLoader())
+        await assistant.refresh()
+        let draft = WitlyCreationDraft(scope: .inbox, prompt: "A bigger stage", photos: [.preview(.systemTeal)], missingPhotos: .replaced(wereSeveral: true))
+        window.traitOverrides.verticalSizeClass = .regular
+        window.traitOverrides.preferredContentSizeCategory = .extraExtraExtraLarge
+        let host = UIHostingController(rootView: WitlyMakeSheet(assistant: assistant, draft: draft) { _ in })
+        try await place(host)
+        // So low that there is a lot to scroll, whatever iPhone this is.
+        host.view.frame.size.height = 420
+        // Until it has scrolled to the line.
+        try await Task.sleep(for: .seconds(1))
+        let page = try #require(largestScrollView(in: host.view))
+        let end = page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height
+        try #require(end > 150, "Or this proves nothing")
+        page.setContentOffset(.init(x: 0, y: end), animated: false)
+        try await Task.sleep(for: .milliseconds(300))
+        
+        window.traitOverrides.verticalSizeClass = .compact
+        try await Task.sleep(for: .seconds(1))
+        let turned = try #require(largestScrollView(in: host.view))
+        // The line stands right under the title now, at the top.
+        #expect(turned.contentOffset.y > 100, "It went back to the line.")
+    }
+    #endif
+    
+    @Test("What comes into view a single time doesn't do so again as a new view, and all else does", arguments: [true, false])
+    func comesIntoViewOnce(isOnce: Bool) async throws {
+        defer { window.isHidden = true }
+        let scrolls = Made()
+        let host = UIHostingController(rootView: Moved(isFirst: true, isOnce: isOnce, scrolls: scrolls))
+        try await place(host)
+        try await waitUntil { scrolls.count == 1 }
+        host.rootView = Moved(isFirst: false, isOnce: isOnce, scrolls: scrolls)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(scrolls.count == (isOnce ? 1 : 2))
+    }
+    
     // MARK: - Helpers
+    
+    /// A line that stands in one of two places, as the one about missing photos does.
+    private struct Moved: View {
+        let isFirst: Bool
+        let isOnce: Bool
+        let scrolls: Made
+        
+        @State private var hasCome = false
+        
+        var body: some View {
+            VStack(spacing: 0) {
+                if isFirst {
+                    line
+                }
+                Color.red.frame(height: 50)
+                if !isFirst {
+                    line
+                }
+            }
+            .environment(\.witlyScrollTo) { _ in scrolls.count += 1 }
+        }
+        
+        private var line: some View {
+            Text("A line").modifier(WitlyMakeComesIntoView(value: 1, hasCome: isOnce ? $hasCome : nil))
+        }
+    }
+    
+    /// The title and the foot have small ones of their own.
+    private func largestScrollView(in view: UIView) -> UIScrollView? {
+        scrollViews(in: view).filter { !($0 is UITextView) }.max { $0.contentSize.height < $1.contentSize.height }
+    }
+    
+    private func scrollViews(in view: UIView) -> [UIScrollView] {
+        (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews(in: $0) }
+    }
     
     private final class Heights {
         var last: CGFloat = 0

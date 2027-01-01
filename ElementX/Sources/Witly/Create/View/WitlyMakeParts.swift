@@ -187,6 +187,8 @@ private struct WitlyMakeLines: ViewModifier {
 /// Scrolls to something once it is there, and whenever it says something else.
 struct WitlyMakeComesIntoView<Value: Equatable>: ViewModifier {
     let value: Value
+    /// For what does it a single time: whether it has. Kept outside of the page, which can become a new one.
+    var hasCome: Binding<Bool>?
     
     @State private var id = UUID()
     @Environment(\.witlyScrollTo) private var scrollTo
@@ -196,8 +198,9 @@ struct WitlyMakeComesIntoView<Value: Equatable>: ViewModifier {
             .id(id)
             .task(id: value) {
                 // A made-up screen that shows the end stays there.
-                guard !WitlyRedesign.isOn("WITLY_END") else { return }
+                guard !WitlyRedesign.isOn("WITLY_END"), hasCome?.wrappedValue != true else { return }
                 withAnimation(.easeOut(duration: 0.2)) { scrollTo(id) }
+                hasCome?.wrappedValue = true
             }
     }
 }
