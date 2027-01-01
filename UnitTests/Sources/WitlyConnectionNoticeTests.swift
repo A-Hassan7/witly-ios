@@ -194,6 +194,33 @@ struct WitlyConnectionNoticeTests {
         #expect(sign.frame.maxY < place.maxY + 1)
     }
     
+    /// Its place once changed its size, and its size its place, until the app hung.
+    @Test("At every text size, upright and on its side, it finds its place and then nothing is built again",
+          arguments: [UIContentSizeCategory.extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
+                      .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+    func comesToRest(textSize: UIContentSizeCategory) async throws {
+        for title in ["", "Recovery code"] {
+            let (sheet, app) = try await openSheet(title: title)
+            for words in ["Offline", "Server unreachable"] {
+                let sign = try SignWindow(.init(id: offline.id, title: words, persistent: true), over: app, textSize: textSize)
+                let upright = app.bounds.size
+                for isOnItsSide in [false, true, false] {
+                    let size = isOnItsSide ? CGSize(width: upright.height, height: upright.width) : upright
+                    app.traitOverrides.verticalSizeClass = isOnItsSide ? .compact : .regular
+                    app.frame.size = size
+                    sign.turn(to: size)
+                    app.layoutIfNeeded()
+                    try await Task.sleep(for: .milliseconds(400))
+                    let builds = sign.builds
+                    try await Task.sleep(for: .milliseconds(300))
+                    #expect(sign.builds - builds <= 1, "\(words), \(title), on its side: \(isOnItsSide)")
+                    #expect(sign.frame.minY > frame(of: sheet.view, in: app).minY, "It lies over the upper edge of the page")
+                }
+            }
+            app.rootViewController?.dismiss(animated: false)
+        }
+    }
+    
     @Test("Once another message is the active one, taps in the old place are no longer let through")
     func forgotten() async throws {
         let controller = UserIndicatorController()
@@ -206,6 +233,7 @@ struct WitlyConnectionNoticeTests {
         // It is on the screen by then, and has said where it is.
         try await Task.sleep(for: .milliseconds(300))
         WitlyNoticeRoom.shared.sign = CGRect(x: 0, y: 0, width: 80, height: 40)
+        WitlyNoticeRoom.shared.isInOurPlace = true
         #expect(WitlyConnectionNotice.standing != nil)
         controller.submitIndicator(.init(id: "other", title: "Copied", persistent: true), delay: nil)
         try await waitUntil { WitlyConnectionNotice.standing == nil }
@@ -299,6 +327,7 @@ struct WitlyConnectionNoticeTests {
         room.isShown = true
         room.belowBar = 48
         room.sign = CGRect(x: 0, y: 0, width: 80, height: 40)
+        room.isInOurPlace = true
         #expect(room.height == 48)
         room.isShown = false
         // It still looks for its place.
@@ -471,6 +500,12 @@ struct WitlyConnectionNoticeTests {
         private final class Seen {
             var title = ""
             var frame = CGRect.zero
+            var builds = 0
+            
+            func count(_ indicator: UserIndicator) -> UserIndicator {
+                builds += 1
+                return indicator
+            }
         }
         
         private struct Page: View {
@@ -480,7 +515,7 @@ struct WitlyConnectionNoticeTests {
             
             var body: some View {
                 WitlyConnectionNoticeView(indicator: indicator, in: .init(), appWindow: { app }, toast: { shown in
-                    UserIndicatorToastView(indicator: shown)
+                    UserIndicatorToastView(indicator: seen.count(shown))
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { seen.frame = $0 }
                         .onChange(of: shown.title, initial: true) { seen.title = shown.title }
                 })
@@ -498,6 +533,16 @@ struct WitlyConnectionNoticeTests {
         
         var frame: CGRect {
             seen.frame
+        }
+        
+        /// How often the message was built.
+        var builds: Int {
+            seen.builds
+        }
+        
+        func turn(to size: CGSize) {
+            window.frame.size = size
+            window.layoutIfNeeded()
         }
         
         var usualTop: CGFloat {

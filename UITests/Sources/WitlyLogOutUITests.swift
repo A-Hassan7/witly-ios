@@ -119,15 +119,11 @@ final class WitlyLogOutUITests: XCTestCase {
             checkOfflineIsInLineWithTheX(in: app)
             attach(app, "Offline-\(size)-upright")
             
-            XCUIDevice.shared.orientation = .landscapeLeft
-            let isTurned = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
-            wait(for: [isTurned], timeout: 10)
+            turn(app, to: .landscapeLeft)
             checkOfflineIsInLineWithTheX(in: app)
             attach(app, "Offline-\(size)-on-its-side")
             
-            XCUIDevice.shared.orientation = .portrait
-            let isBack = expectation(for: NSPredicate { _, _ in app.frame.width < app.frame.height }, evaluatedWith: nil)
-            wait(for: [isBack], timeout: 10)
+            turn(app, to: .portrait)
             let sign = checkOfflineIsInLineWithTheX(in: app)
             // It takes nothing from the page: pulled down from there, the page closes.
             let start = sign.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -137,7 +133,35 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
+    /// At the largest text the app once hung as soon as the iPhone was turned.
+    func testOfflineFindsItsPlaceWhenTheIPhoneIsTurned() {
+        checkTurning(sizes: ["XS", "S", "M", "L", "XL", "XXL", "XXXL"])
+    }
+    
+    func testOfflineFindsItsPlaceWhenTheIPhoneIsTurnedWithLargeText() {
+        checkTurning(sizes: ["AccessibilityM", "AccessibilityL", "AccessibilityXL", "AccessibilityXXL", "AccessibilityXXXL"])
+    }
+    
+    private func checkTurning(sizes: [String]) {
+        executionTimeAllowance = 600
+        for size in sizes {
+            let app = launch("logOut", settings: ["WITLY_LOG_OUT": "openedOffline"], textSize: size)
+            tapLogOut(in: app)
+            XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForExistence(timeout: 20), size)
+            for orientation in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .portrait] {
+                turn(app, to: orientation)
+                checkOfflineIsInLineWithTheX(in: app)
+            }
+        }
+    }
+    
     // MARK: - Helpers
+    
+    private func turn(_ app: XCUIApplication, to orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
+        let isTurned = expectation(for: NSPredicate { _, _ in (app.frame.width > app.frame.height) == orientation.isLandscape }, evaluatedWith: nil)
+        wait(for: [isTurned], timeout: 10)
+    }
     
     /// The X is inside the page, and the sign isn't higher, so the sign is too.
     @discardableResult
@@ -181,11 +205,24 @@ final class WitlyLogOutUITests: XCTestCase {
         account.tap()
         let logOut = app.buttons["witly-account-logout"].firstMatch
         XCTAssertTrue(logOut.waitForExistence(timeout: 10))
-        for _ in 0..<5 where !logOut.isHittable || logOut.frame.midY > app.frame.height * 0.8 {
-            // At the largest text it is further down.
-            app.swipeUp()
-        }
+        bringIntoTheMiddle(logOut, of: app)
         logOut.tap()
+    }
+    
+    /// At the largest text it is further down, and a whole swipe can take it under the bar at the top.
+    private func bringIntoTheMiddle(_ element: XCUIElement, of app: XCUIApplication) {
+        for _ in 0..<12 {
+            let way = element.frame.midY - app.frame.midY
+            // From a quarter of the screen to three quarters. Both bars are outside of that.
+            guard abs(way) > app.frame.height / 4 else { break }
+            let before = element.frame.midY
+            let step = min(max(way, -app.frame.height / 4), app.frame.height / 4)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: step / 2))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -step)), withVelocity: 200, thenHoldForDuration: 0.2)
+            // At the end of the page.
+            if abs(element.frame.midY - before) < 1 { break }
+        }
+        XCTAssertTrue(element.isHittable)
     }
     
     /// - Parameter element: something on the page Recovery code.
