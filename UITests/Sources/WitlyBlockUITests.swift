@@ -446,20 +446,43 @@ final class WitlyBlockUITests: XCTestCase {
     
     /// Only the answers wait for longer, also after a tap on one of them that came too soon.
     func testCancelWorksWhileTheAnswersStillRest() throws {
+        // It starts the app up to five times.
+        executionTimeAllowance = 600
         var app = launch("requests_invitations")
         standing(invitation("Park run", in: app)).tap()
         let decline = standing(app.buttons["witly-requests-decline"].firstMatch).frame
         let cancel = app.buttons["Cancel"].firstMatch.frame
         
-        app = launch("requests_invitations")
-        let row = standing(invitation("Park run", in: app)).frame
-        // The sheet stands after about 0.6 seconds, and the tap on Decline starts the time of the answers again.
-        try WitlyFingers.play([.tap(.init(x: row.midX, y: row.midY), at: 0), .tap(.init(x: decline.midX, y: decline.midY), at: 0.9),
-                               .tap(.init(x: cancel.midX, y: cancel.midY), at: 1.25)])
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5), "Cancel closes the sheet")
-        Thread.sleep(forTimeInterval: 2)
-        attach(app, "invitation-cancelled-early")
-        XCTAssertTrue(invitation("Park run", in: app).exists, "Nothing was answered")
+        for _ in 0..<4 {
+            app = launch("requests_invitations", ["WITLY_DOWNS": "1"])
+            let row = standing(invitation("Park run", in: app)).frame
+            let count = downs(in: app).count
+            // The sheet stands after about 0.6 seconds, and the tap on Decline starts the time of the answers again.
+            try WitlyFingers.play([.tap(.init(x: row.midX, y: row.midY), at: 0), .tap(.init(x: decline.midX, y: decline.midY), at: 0.9),
+                                   .tap(.init(x: cancel.midX, y: cancel.midY), at: 1.25)])
+            let isClosed = app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5)
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "invitation-cancelled-early")
+            if !isClosed {
+                // It would hide the record.
+                app.buttons["Cancel"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5), "A calm tap on Cancel closes the sheet")
+            }
+            let isThere = invitation("Park run", in: app).exists
+            
+            // All three are long before the calm one.
+            let heard = downs(in: app, after: count, until: 3000)
+            // One that is missing came while the sheet was on its way. Later than that Decline can rightly answer, or has no rest left.
+            guard heard.count == 3, heard[1] < 1200, heard[2] - heard[1] < 700 else {
+                keep("This try proves nothing: Cancel, heard after \(heard) ms")
+                continue
+            }
+            XCTAssertTrue(isClosed, "Cancel closes the sheet: \(heard)")
+            XCTAssertTrue(isThere, "Nothing was answered: \(heard)")
+            keep("Cancel, heard after \(heard) ms")
+            return
+        }
+        XCTFail("No try proved anything. The notes say when each finger went down")
     }
     
     func testASecondQuickTapOnDeclineOpensNoOtherRequestWithTheLargestText() throws {
@@ -650,15 +673,17 @@ final class WitlyBlockUITests: XCTestCase {
                 standing(app.buttons["Cancel"].firstMatch).tap()
             }
             
-            let all = downs(in: app).dropFirst(count)
-            guard let first = all.first else {
+            // Without the calm one.
+            let heard = downs(in: app, after: count, until: 4000)
+            guard !heard.isEmpty else {
                 XCTFail("The app has to say when each finger went down")
                 return
             }
-            // Without the calm one.
-            let heard = all.map { $0 - first }.filter { $0 < 4000 }
             let played = "every \(gap) s, heard after \(heard) ms"
-            let late = zip(heard, heard.dropFirst()).contains { Double($1 - $0) > gap * 2000 + 100 }
+            // After 0.7 seconds without a tap the next one rightly answers. Only once it can be longer, around the tap that is lost while the sheet
+            // comes up, and then the next one has to come less than 0.7 seconds after that.
+            let long = zip(heard, heard.dropFirst()).map { $1 - $0 }.filter { $0 >= 700 }
+            let late = long.count > 1 || long.contains { Double($0) >= gap * 1000 + 700 }
             // While the sheet is open one of them can be lost, but no more.
             if late || (isOpen ? heard.count < times.count : (heard.last ?? 0) >= 3000) {
                 keep("This try proves nothing: \(played)")
@@ -668,7 +693,7 @@ final class WitlyBlockUITests: XCTestCase {
                 return
             }
         }
-        XCTFail("This Mac never played taps \(gap) s apart")
+        XCTFail("No try with taps every \(gap) s proved anything. The notes say when each finger went down")
     }
     
     /// When each finger went down, in milliseconds after the first one. Only while no sheet lies over the page.
@@ -676,6 +701,12 @@ final class WitlyBlockUITests: XCTestCase {
         let record = app.descendants(matching: .any)["late-downs"].firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         return record.label.split(separator: " ").compactMap { Int($0) }
+    }
+    
+    /// Those that came after the first so many, in milliseconds after the first of them.
+    private func downs(in app: XCUIApplication, after count: Int, until end: Int) -> [Int] {
+        let new = downs(in: app).dropFirst(count)
+        return new.map { $0 - (new.first ?? 0) }.filter { $0 < end }
     }
     
     /// What can't be right or wrong, as text in the result.
