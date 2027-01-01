@@ -39,3 +39,46 @@ struct WitlyPageMotionView: UIViewRepresentable {
         motion.view = view
     }
 }
+
+/// Whether the keyboard is there, for a sheet that closes by itself. While a sheet with a keyboard closes, iOS counts the keyboard as if the
+/// sheet was down already, all of it behind the keyboard. Then what is in it has no height left, and what stands at the bottom jumps to the top.
+final class WitlyKeyboardWatch {
+    private var isThere = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    
+    /// - Parameter isLocal: it isn't the one of another app beside this one on an iPad.
+    func comes(isLocal: Bool = true) {
+        if isLocal {
+            isThere = true
+        }
+    }
+    
+    func hasGone() {
+        isThere = false
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+    
+    /// Right away without a keyboard. Else once it has gone, which has to be on its way already.
+    /// - Parameter limit: should iOS never say that it has gone, nothing may wait for good.
+    func gone(within limit: Duration = .seconds(1)) async {
+        guard isThere else { return }
+        let timer = Task {
+            try? await Task.sleep(for: limit)
+            if !Task.isCancelled {
+                hasGone()
+            }
+        }
+        await withCheckedContinuation { waiting.append($0) }
+        timer.cancel()
+    }
+}
+
+extension View {
+    func witlyWatchesKeyboard(_ watch: WitlyKeyboardWatch) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            watch.comes(isLocal: note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool ?? true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in watch.hasGone() }
+    }
+}
