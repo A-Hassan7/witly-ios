@@ -101,7 +101,7 @@ nonisolated enum Way: CaseIterable {
     case leavePage
 }
 
-private nonisolated enum Nothing: CaseIterable {
+nonisolated enum Nothing: CaseIterable {
     case connected
     case ranOut
     case signedOut
