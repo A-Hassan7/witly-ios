@@ -1,0 +1,344 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+import LocalAuthentication
+import MatrixRustSDK
+
+/// Gives the account a new identity, message backup and recovery code, for somebody who can't confirm this phone any more. What the
+/// old backup held can't be opened by anybody afterwards, so it only runs after a new sign-in and Face ID or the passcode.
+/// How it goes, and what is left if it stops: `docs/witly-recovery-code-p1.md`, "Starting fresh".
+@MainActor
+final class WitlyStartFresh {
+    nonisolated enum Reason: Error, Equatable {
+        /// The phone has no passcode, so nobody can be asked.
+        case noPasscode
+        /// Face ID or the passcode wasn't right, or was cancelled.
+        case notConfirmed
+        /// Witly is setting recovery up by itself right now.
+        case busy
+        case connection
+        /// The server didn't confirm that the other device is signed out.
+        case deviceStillSignedIn
+        /// The new sign-in is too old by now.
+        case signInAgain
+        /// It takes a new challenge and a new sign-in.
+        case startOver
+        /// Not possible for this account or with this server.
+        case unavailable
+        /// The phone's keychain didn't answer.
+        case keychain
+        /// Another device gave the account a new identity since. This phone has to be confirmed in the usual way.
+        case overtaken
+    }
+    
+    nonisolated enum Outcome: Equatable {
+        /// Only if that is certain: the account's identity, backup and recovery are as they were. The other device can be signed out
+        /// by then (`signedOutDeviceID`).
+        case nothingChanged(Reason)
+        /// It has begun, or nobody can tell. `state` says how it goes on.
+        case unfinished(Reason)
+        /// The code was checked with the homeserver.
+        case done(WitlyRecoveryCode)
+    }
+    
+    struct Actions {
+        var owner = WitlyOwnerQuestion()
+        var signOut: (_ deviceID: String) async throws -> Void
+        var requestPass: (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, Reason>
+        /// The code on this phone, if the homeserver says that it opens the account's recovery.
+        var workingCode: () async -> WitlyRecoveryCode?
+        var retryDelay = Duration.seconds(3)
+    }
+    
+    private let recovery: WitlyFirstDeviceRecovery
+    private let controller: SecureBackupController
+    private let actions: Actions
+    private let mark: WitlyStartFreshMark
+    private var isRunning = false
+    /// Stays, so that a second try doesn't sign it out again.
+    private(set) var signedOutDeviceID: String?
+    
+    init(recovery: WitlyFirstDeviceRecovery, controller: SecureBackupController, actions: Actions, defaults: UserDefaults = .standard) {
+        self.recovery = recovery
+        self.controller = controller
+        self.actions = actions
+        mark = WitlyStartFreshMark(session: recovery.session, defaults: defaults)
+    }
+    
+    /// Nil when nothing is unfinished. Also known after a restart.
+    var state: WitlyStartFreshMark.State? {
+        mark.state
+    }
+    
+    /// Asked before the new sign-in, too.
+    var hasPasscode: Bool {
+        actions.owner.hasPasscode
+    }
+    
+    /// From the beginning, or again after one that stopped. Going over it twice loses nothing: the phone puts all its keys into the new backup.
+    /// - Parameters:
+    ///   - credential: From a sign-in of the last few minutes. Used for the pass and then dropped.
+    ///   - challenge: From before that sign-in.
+    ///   - otherDeviceID: A device to sign out first. Nothing else happens until the server has confirmed it.
+    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String? = nil) async -> Outcome {
+        guard !isRunning else { return stopped(.busy) }
+        isRunning = true
+        defer { isRunning = false }
+        
+        guard hasPasscode else { return stopped(.noPasscode) }
+        guard await actions.owner.isConfirmed() else { return stopped(.notConfirmed) }
+        
+        if let otherDeviceID, otherDeviceID != signedOutDeviceID {
+            do {
+                try await actions.signOut(otherDeviceID)
+            } catch {
+                return stopped(.deviceStillSignedIn)
+            }
+            signedOutDeviceID = otherDeviceID
+        }
+        return await alone { await self.replace(credential: credential, challenge: challenge) }
+    }
+    
+    /// Goes on without a new sign-in, once the account has the new identity (`state` is `.accepted`).
+    func goOn() async -> Outcome {
+        guard !isRunning, state == .accepted else { return stopped(.busy) }
+        isRunning = true
+        defer { isRunning = false }
+        return await alone { await self.finish() }
+    }
+    
+    // MARK: - Private
+    
+    /// Nothing else sets recovery up meanwhile, neither Witly nor the user.
+    private func alone(_ work: () async -> Outcome) async -> Outcome {
+        var outcome = stopped(.busy)
+        _ = await controller.witlySetUpRecovery(isFirstTry: true) {
+            outcome = await work()
+            return true
+        }
+        WitlyLog.info("Starting fresh: \(outcome)")
+        return outcome
+    }
+    
+    /// Only for what stops before anything was sent that could change the account.
+    private func stopped(_ reason: Reason) -> Outcome {
+        state == nil ? .nothingChanged(reason) : .unfinished(reason)
+    }
+    
+    private func replace(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async -> Outcome {
+        await recovery.encryption.waitForE2eeInitializationTasks()
+        guard let before = await ownKeys.accountIdentity(for: session) else { return stopped(.connection) }
+        let pass: WitlyResetPass
+        switch await actions.requestPass(credential, challenge) {
+        case .success(let given): pass = given
+        case .failure(let reason): return stopped(reason)
+        }
+        
+        let hadBegun = state != nil
+        mark.set(.begun)
+        let result = await upload(with: pass, mayBeTakenWithoutIt: before == .missing)
+        guard let after = await accountIdentity() else { return .unfinished(.connection) }
+        guard after != before else {
+            guard result == .refused, !hadBegun else { return .unfinished(result == .refused ? .startOver : .connection) }
+            mark.set(nil)
+            return .nothingChanged(.startOver)
+        }
+        // The app can have been closed between the homeserver's answer and the SDK's storing of the private keys. Nobody has them then.
+        guard await ask({ await self.isOwn(after) }) == true else { return .unfinished(.startOver) }
+        
+        // The SDK deletes the old backup and the old recovery only after that. It may have been cut off, and then only a new reset does it.
+        switch await ask({ await self.isOldRecoveryGone() }) {
+        case nil: return .unfinished(.connection)
+        case false?: return .unfinished(.startOver)
+        case true?: break
+        }
+        guard forgetOldCodes() else { return .unfinished(.keychain) }
+        mark.set(.accepted)
+        return await finish()
+    }
+    
+    private enum Upload {
+        /// The SDK is done with it. What the homeserver has then still has to be looked at.
+        case sent
+        /// Certain that the homeserver didn't take it.
+        case refused
+        case unclear
+    }
+    
+    /// The same handle and the same pass are repeated while the pass lasts: an identity that the homeserver already took is taken again.
+    private func upload(with pass: WitlyResetPass, mayBeTakenWithoutIt: Bool) async -> Upload {
+        let handle: IdentityResetHandle
+        do {
+            guard let needed = try await recovery.encryption.resetIdentity() else { return .sent }
+            handle = needed
+        } catch {
+            WitlyLog.error("Starting fresh: the reset didn't begin: \(WitlyFirstDeviceRecovery.kind(of: error))")
+            return mayBeTakenWithoutIt ? .unclear : .refused
+        }
+        guard case .uiaa(let info) = handle.authType() else {
+            await handle.cancel()
+            return .refused
+        }
+        
+        let auth = AuthData.password(passwordDetails: .init(identifier: session.userId, password: pass.password, session: info.session))
+        while true {
+            do {
+                try await handle.reset(auth: auth)
+                return .sent
+            } catch {
+                // The SDK gives the code only in the text of some errors. Nothing of it is logged.
+                if "\(error)".contains(WitlyResetPass.refusedCode) {
+                    WitlyLog.warning("Starting fresh: the pass was refused")
+                    await handle.cancel()
+                    return .refused
+                }
+                WitlyLog.warning("Starting fresh: the new identity isn't confirmed yet: \(WitlyFirstDeviceRecovery.kind(of: error))")
+            }
+            guard pass.expiresAt > .now, await (try? Task.sleep(for: actions.retryDelay)) != nil else {
+                await handle.cancel()
+                return .unclear
+            }
+        }
+    }
+    
+    /// Everything after the identity, which can be repeated.
+    private func finish() async -> Outcome {
+        await recovery.encryption.waitForE2eeInitializationTasks()
+        for _ in 0..<Self.tries {
+            guard let identity = await accountIdentity() else { return .unfinished(.connection) }
+            guard await ask({ await self.isOwn(identity) }) != false else {
+                mark.set(nil)
+                return .unfinished(.overtaken)
+            }
+            if recovery.isUnfinished, await ownKeys.switchBackupsOn(for: session) { // The user may have switched them off once.
+                if recovery.encryption.verificationState() == .verified {
+                    _ = await recovery.attempt(isFirstDevice: true)
+                } else {
+                    _ = await recovery.finishSignUp()
+                }
+            }
+            if !recovery.isUnfinished, let code = await actions.workingCode() {
+                mark.set(nil)
+                return .done(code)
+            }
+            guard await (try? Task.sleep(for: actions.retryDelay)) != nil else { break }
+        }
+        return .unfinished(.connection)
+    }
+    
+    /// A few times, as the SDK hears of its own changes a moment later. The last answer counts.
+    private func ask(_ question: () async -> Bool?) async -> Bool? {
+        var answer = await question()
+        for _ in 1..<Self.tries where answer != true {
+            guard await (try? Task.sleep(for: actions.retryDelay)) != nil else { break }
+            answer = await question()
+        }
+        return answer
+    }
+    
+    private func accountIdentity() async -> WitlyOwnKeys.AccountIdentity? {
+        for _ in 0..<Self.tries {
+            if let identity = await ownKeys.accountIdentity(for: session) {
+                return identity
+            }
+            guard await (try? Task.sleep(for: actions.retryDelay)) != nil else { break }
+        }
+        return nil
+    }
+    
+    /// Whether this phone has the private keys of it. Nil when the SDK knows no identity.
+    private func isOwn(_ identity: WitlyOwnKeys.AccountIdentity) async -> Bool? {
+        guard let own = try? await recovery.encryption.userIdentity(userId: session.userId, fallbackToServer: false),
+              let masterKey = own.masterKey() else { return nil }
+        return identity == .masterKey(masterKey) && own.isVerified()
+    }
+    
+    /// Nil when the homeserver doesn't say.
+    private func isOldRecoveryGone() async -> Bool? {
+        switch await recovery.stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken) {
+        case .indeterminate: return nil
+        case .present: return false
+        case .absent: break
+        }
+        switch await ownKeys.backupOrigin(for: session) {
+        case nil: return nil
+        case .noBackup: return true
+        case .elsewhere: return false
+        case .thisDevice:
+            let masterKey = try? await recovery.encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey()
+            return await ownKeys.areCurrent(for: session, masterKey: masterKey)
+        }
+    }
+    
+    /// They open nothing any more, and the set-up never replaces a code. From here on it is the set-up of a first device.
+    private func forgetOldCodes() -> Bool {
+        let (stores, account) = (recovery.stores, recovery.account)
+        do {
+            (stores.codes as? WitlyRecoveryCodeStore)?.removeCode(for: account)
+            guard try stores.codes.loadCode(for: account) == nil else { return false }
+            for deviceID in try stores.passphrases.deviceIDs(for: account) + [recovery.deviceID] {
+                try stores.passphrases.clear(for: account, deviceID: deviceID)
+            }
+            stores.pending.clearStoragePending(for: account.userID, deviceID: recovery.deviceID)
+            stores.letGo.set(nil, for: session)
+            try stores.passphrases.markSetupNeeded(for: account, deviceID: recovery.deviceID)
+            return true
+        } catch {
+            WitlyLog.error("Starting fresh: the keychain didn't forget the old recovery code")
+            return false
+        }
+    }
+    
+    private static let tries = 5
+    
+    private var session: Session {
+        recovery.session
+    }
+    
+    private var ownKeys: WitlyOwnKeys {
+        recovery.stores.ownKeys
+    }
+}
+
+/// Remembers on the phone that `WitlyStartFresh` has begun and isn't finished.
+struct WitlyStartFreshMark {
+    nonisolated enum State: String {
+        /// The homeserver may have the new identity or not, and the old backup may be there or not. It takes a new sign-in to go on.
+        case begun
+        /// It has the new one, and the old backup and recovery are gone. Only the new code is missing.
+        case accepted
+    }
+    
+    let session: Session
+    let defaults: UserDefaults
+    
+    var state: State? {
+        defaults.string(forKey: key).flatMap(State.init)
+    }
+    
+    func set(_ state: State?) {
+        defaults.set(state?.rawValue, forKey: key)
+    }
+    
+    private var key: String {
+        "witly.startFresh.\(session.userId).\(session.deviceId)"
+    }
+}
+
+/// Asks whoever holds the phone for Face ID, Touch ID or the passcode. This is the one place that decides about a phone without a passcode:
+/// it can't ask, so it refuses.
+struct WitlyOwnerQuestion {
+    var makeContext: () -> LAContext = { LAContext() }
+    
+    var hasPasscode: Bool {
+        makeContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    }
+    
+    func isConfirmed() async -> Bool {
+        guard hasPasscode else { return false }
+        return await (try? makeContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: UntranslatedL10n.screenWitlyStartFreshReason)) == true
+    }
+}

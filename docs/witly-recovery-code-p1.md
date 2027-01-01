@@ -121,9 +121,36 @@ Two states stay as they are (`canNeverFinish()`). After a "Try again" that ended
 
 **"Sign out" would lose the only keys of the identity.** So on this page it shows the usual warning, "You're about to lose access to your encrypted chats".
 
-**A phone that was already signed out can't be helped this way.** After that the private keys are gone, and for the app the account looks like that of somebody who lost everything. It still needs the real reset with the one-time pass from Witly's server, which the app doesn't have yet.
+**A phone that was already signed out can't be helped this way.** After that the private keys are gone, and for the app the account looks like that of somebody who lost everything. It needs the real reset, below, which only testers can reach so far.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
+
+## Starting fresh
+
+For somebody with no recovery code and no other device: the account gets a new identity, message backup and recovery code, and keeps everything else. **What only the old backup could open is lost for good**, so nothing of this ever runs by itself. `WitlyStartFresh` does it, `WitlyStartFreshService` asks Witly's server. The pages aren't there yet. Testers reach it in Witly Dev or a debug build launched with `WITLY_START_FRESH=1` in its environment: "Start fresh (test)" on "Confirm your digital identity" (`WitlyStartFreshTest`).
+
+1. A challenge from Witly's server, then a new sign-in. The session from it is never installed or saved.
+2. Face ID, Touch ID or the passcode. A phone without a passcode refuses. `WitlyOwnerQuestion` is the one place that decides that.
+3. If the user wants another device signed out, that comes now, and nothing else before the server confirmed it. A second try doesn't repeat it.
+4. The one-time pass. Only in memory, and never logged.
+5. The mark `begun` is kept on the phone (`WitlyStartFreshMark`), then `resetIdentity()` and `reset(auth:)` with the pass where the password belongs. Without an answer the same handle and pass are repeated until the pass runs out.
+6. The app asks the homeserver what it has. **What the SDK returns doesn't say it:** after a failure behind the upload, its next try reports success without having deleted the old backup.
+7. The old codes on the phone go, the mark becomes `accepted`, and the usual set-up of a first device makes the new code.
+8. The code is checked with the homeserver (`WitlyRecoveryCodeCheck`) before anybody sees it. Then the mark goes.
+
+**The SDK (26.12.17) uploads the new identity first and deletes the old backup and recovery only once the homeserver has taken it.** So until then nothing has changed.
+
+| It stops | Outcome | Then |
+|---|---|---|
+| Before the mark | `nothingChanged`, with the reason. The other device can be signed out by then | From the beginning |
+| The pass is refused and the identity is as before | `nothingChanged` | From the beginning |
+| No clear answer | `unfinished`, `begun` | A new sign-in, and all of it again |
+| The homeserver has the new identity and the app was closed before the SDK stored its private keys | `unfinished`, `begun` | The same. Nobody has those keys |
+| The old backup or recovery is still there | `unfinished`, `begun` | The same. Only a reset deletes them |
+| The new code is missing or not confirmed | `unfinished`, `accepted` | `goOn()`, without a sign-in, and with the same code |
+| Another device started fresh since | `unfinished(.overtaken)`, no mark | This phone is confirmed in the usual way |
+
+Going over it twice loses nothing: the phone puts all its keys into the newest backup.
 
 ## A backup that the user switches off
 
@@ -201,3 +228,4 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?". Once the account is surely locked it also offers "Delete account". With a code or another device to confirm with, "I can’t find my code", "I don’t have either" or "I don’t have another device" opens a page that does.
 - Do the same on a phone whose sign-up was cut off: turn the connection off during "Try again" and on again at once. The page says that Witly can't connect, never that the messages are locked. With a code to enter, and the connection off while the page opens, "I can’t find my code" names the other device too. With a saved code that failed offline the button isn't there.
 - Cut the connection for two seconds when the identity is uploaded at a sign-up, and open the app again: the server has an identity, a new backup and a recovery key afterwards, and nobody was asked anything.
+- Start fresh, only with a throwaway account on dev. Connect an app, save nothing, sign out, sign in on a phone without the code, and launch Witly Dev with `WITLY_START_FRESH=1`. Afterwards, in a chat that was there before: a message from the other app arrives and can be read, one from the phone arrives there, and Ask Witly knows both. Credits, connected apps and What Witly knows are as before. The new code opens the messages on a second phone. Once more with the connection cut right after Face ID, once with the app closed there, and once on a phone without a passcode, which refuses.

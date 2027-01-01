@@ -106,6 +106,7 @@
 "screen_witly_settings_section_app" = "App";
 "screen_witly_settings_section_help" = "Help";
 "screen_witly_signed_out_elsewhere" = "You were signed out from another device.";
+"screen_witly_start_fresh_reason" = "Confirm that you want to start fresh.";
 "screen_witly_platforms_description_checking" = "Checking…";
 /* Localazy: change %1$@ -> %1$s */
 /* Localazy: change %1$@ -> %1$s */

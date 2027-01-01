@@ -18,6 +18,8 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
         var userID = ""
         var isVerified = false
         var masterKey = "mine"
+        /// Of the identity that the phone knows.
+        var phoneKey = "mine"
         var hasIdentity = true
         var isIdentityUnclear = false
         /// The phone has the private keys of the identity it made.
@@ -36,6 +38,11 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
         var isResetWantingPassword = false
         var resetCalls = 0
         var resetCancelCalls = 0
+        /// What `handle.reset()` gets, in this order. After the last one it works.
+        var passAnswers = [PassAnswer]()
+        /// What the SDK doesn't get to do after the homeserver took the new identity.
+        var cutOffAfterNewIdentity: CutOff?
+        var passes = [String]()
         var backupDevice: String? = "FIRST"
         var isBackupSignedByIdentity = true
         /// The homeserver has this device's backup, and the SDK never got its key.
@@ -95,6 +102,26 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
             }
         }
         
+        /// As the SDK does it: first the new identity, and only then the backup and recovery go.
+        mutating func resetIdentity(with pass: String) throws {
+            passes.append(pass)
+            let answer = passAnswers.isEmpty ? nil : passAnswers.removeFirst()
+            guard answer != .refused else { throw ClientError.Generic(msg: "[403 / UK.AGCHAT.RESET_PASS_REFUSED]", details: nil) }
+            guard answer != .unreachable, !isOffline else { throw ClientError.Generic(msg: "lost", details: nil) }
+            (hasIdentity, masterKey, isDeviceSigned) = (true, "new-\(resetCalls)", false)
+            guard answer != .takenButLost else { throw ClientError.Generic(msg: "lost", details: nil) }
+            guard cutOffAfterNewIdentity != .privateKeys else { return }
+            (holdsIdentity, phoneKey) = (true, masterKey)
+            (isDeviceSigned, isVerified) = (cutOffAfterNewIdentity != .signature, cutOffAfterNewIdentity != .signature)
+            guard cutOffAfterNewIdentity != .oldBackup else { return }
+            (backup, areKeysBackedUp, olderBackup, isBackupKept, isBackupLocked) = (.unknown, false, nil, false, false)
+            guard cutOffAfterNewIdentity != .oldRecovery else { return }
+            (remote, recovery) = (.absent, .disabled)
+            if !isSwitchedOff {
+                makeBackup()
+            }
+        }
+        
         /// The SDK deletes the version it uses, counts no key as backed up, and switches backups off for the account.
         mutating func disableRecovery() throws {
             letGoCalls += 1
@@ -110,6 +137,14 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
             (areKeysBackedUp, isSwitchedOff) = (false, true)
             hasIdentity = hasIdentity || stop == .identityByAnotherPhone
         }
+    }
+    
+    enum PassAnswer {
+        case refused, unreachable, takenButLost
+    }
+    
+    enum CutOff {
+        case privateKeys, signature, oldBackup, oldRecovery
     }
     
     let state = Mutex(State())
@@ -193,7 +228,7 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
                 $0.hasIdentity = ($0.hasIdentity || $0.isIdentityThereByNow) && !$0.isIdentityGoneAfterLook
                 return (200, #"{"device_keys":{"\#($0.userID)":{"\#($0.isDeviceListed ? "FIRST" : "SECOND")":\#(device)}},"master_keys":{\#(identity)},"self_signing_keys":{\#(signingKey)}}"#)
             case "version" where $0.isShown:
-                return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
+                return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:\#($0.phoneKey)":"x""# : "")}}}}"#)
             case "m.key_backup" where $0.isSwitchedOff:
                 return (200, #"{"enabled":false}"#)
             default:
@@ -206,7 +241,7 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
     func encryption() -> EncryptionSDKMock {
         let encryption = EncryptionSDKMock(.init())
         let identity = UserIdentitySDKMock()
-        identity.masterKeyReturnValue = "mine"
+        identity.masterKeyClosure = { self.state.withLock { $0.phoneKey } }
         identity.isVerifiedClosure = { self.state.withLock { $0.holdsIdentity } }
         encryption.userIdentityUserIdFallbackToServerReturnValue = identity
         encryption.verificationStateClosure = { self.state.withLock { $0.isVerified ? .verified : .unverified } }
@@ -249,6 +284,11 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
             guard self.state.withLock({ $0.isResetWantingPassword }) else { return nil }
             let handle = IdentityResetHandleSDKMock(.init())
             handle.cancelClosure = { self.state.withLock { $0.resetCancelCalls += 1 } }
+            handle.authTypeReturnValue = .uiaa(info: .init(session: "invented-session"))
+            handle.resetAuthClosure = { auth in
+                guard case .password(let details) = auth else { return }
+                try self.state.withLock { try $0.resetIdentity(with: details.password) }
+            }
             return handle
         }
         encryption.disableRecoveryClosure = { try self.state.withLock { try $0.disableRecovery() } }

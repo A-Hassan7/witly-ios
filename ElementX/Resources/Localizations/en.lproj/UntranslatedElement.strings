@@ -25,7 +25,7 @@
 "screen_encryption_reset_footer" = "Only reset your digital identity if you don't have access to another verified device and you don't have your recovery code.";
 "screen_encryption_reset_no_options_subtitle" = "You don’t have access to any other verified devices or a recovery code, so you’ll need to reset your digital identity to continue using the app.";
 "screen_encryption_reset_subtitle" = "If you don’t have access to any other verified devices and you don’t have your recovery code, then you’ll need to reset your digital identity to continue using the app.";
-"screen_identity_confirmation_use_recovery_key" = "Use recovery code";
+"screen_identity_confirmation_use_recovery_key" = "Enter recovery code";
 "screen_recovery_key_change_description" = "Get a new recovery code if you've lost your existing one. After changing your recovery code, your old one will no longer work.";
 "screen_recovery_key_change_generate_key" = "Generate a new recovery code";
 "screen_recovery_key_change_success" = "Recovery code changed";

@@ -26,8 +26,8 @@ struct WitlyFirstDeviceRecovery {
     let encryption: Encryption
     let account: WitlyCanonicalAccount
     let deviceID: String
-    private let session: Session
-    private let stores: Stores
+    let session: Session
+    let stores: Stores
     
     init(encryption: Encryption, session: Session, stores: Stores = .init()) {
         self.encryption = encryption

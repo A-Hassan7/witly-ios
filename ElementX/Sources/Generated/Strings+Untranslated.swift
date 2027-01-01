@@ -1024,7 +1024,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenEncryptionResetNoOptionsSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_no_options_subtitle") }
     /// If you don’t have access to any other verified devices and you don’t have your recovery code, then you’ll need to reset your digital identity to continue using the app.
     internal static var screenEncryptionResetSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_subtitle") }
-    /// Use recovery code
+    /// Enter recovery code
     internal static var screenIdentityConfirmationUseRecoveryKey: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_identity_confirmation_use_recovery_key") }
     /// Flip photo horizontally
     internal static var screenImageEditionA11yFlipImageHorizontally: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_image_edition_a11y_flip_image_horizontally") }
@@ -3472,6 +3472,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsYou: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_you") }
     /// You were signed out from another device.
     internal static var screenWitlySignedOutElsewhere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_signed_out_elsewhere") }
+    /// Confirm that you want to start fresh.
+    internal static var screenWitlyStartFreshReason: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_reason") }
 }
 // swiftlint:enable explicit_type_interface function_parameter_count identifier_name line_length
 // swiftlint:enable nesting type_body_length type_name vertical_whitespace_opening_braces
