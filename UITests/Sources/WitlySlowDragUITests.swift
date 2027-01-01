@@ -503,8 +503,20 @@ final class WitlySlowDragUITests: XCTestCase {
         checkSlowDrag(pill, from: title)
     }
     
+    /// At the accessibility sizes the buttons of Off are in what scrolls. Nothing real is turned off.
+    func testTurningOffWithLargeText() {
+        checkSlowDrag(Self.turningOff, from: "Turn off and delete")
+        checkSlowDrag(Self.turningOff, from: "Keep Witly on")
+    }
+    
+    func testTurningOffWithLargeTextTap() {
+        checkTap(Self.turningOff, on: "Turn off and delete")
+        checkTap(Self.turningOff, on: "Keep Witly on")
+    }
+    
     // MARK: - Helpers
     
+    private static let turningOff = Sheet(screen: "knowsTurnOff", title: "Turn Witly off in this chat?", size: .accessibility)
     private static let newCode = Sheet(screen: "newRecoveryCode", title: "Save your recovery code somewhere safe", size: .largest)
     private static let today = ["WITLY_REDESIGN": "0"]
     private static let panel = Sheet(screen: "today-panel", title: "Suggestions for", environment: today)
