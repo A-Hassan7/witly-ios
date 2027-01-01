@@ -32,6 +32,7 @@ struct WitlyRecoveryCodeRevealRow: View {
     /// The code was there to be written down, which takes longer than it shows. So "I've saved it" stays after it is hidden.
     @State private var wasShown = false
     @State private var isCopied = false
+    @State private var rowsOnScreen = 0
     @State private var keeping = WitlyCodeReminder.Status()
     
     #if DEBUG
@@ -69,7 +70,11 @@ struct WitlyRecoveryCodeRevealRow: View {
                     hideCode()
                 }
             }
+            // In today's list these count for each of its rows, and with large text the first ones are gone before the last one is in sight.
+            .onAppear { rowsOnScreen += 1 }
             .onDisappear {
+                rowsOnScreen -= 1
+                guard rowsOnScreen <= 0 else { return }
                 request?.cancel()
                 request = nil
                 hideCode()

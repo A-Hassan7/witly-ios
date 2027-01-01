@@ -89,22 +89,27 @@ final class WitlyKeepCodeUITests: XCTestCase {
             // In today's look the title and the text are one element.
             let title = look == .today ? text(containing: Self.pageTitle, in: app) : app.staticTexts[Self.pageTitle].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 20))
-            app.buttons[Self.show].firstMatch.tap()
+            let show = app.buttons[Self.show].firstMatch
+            reach(show, in: app)
+            show.tap()
             let copy = app.buttons[Self.copy].firstMatch
-            XCTAssertTrue(copy.waitForExistence(timeout: 5))
+            reach(copy, in: app)
             XCTAssertEqual(copy.label, "Copy")
             copy.tap()
             XCTAssertTrue(copy.wait(for: \.label, toEqual: "Copied to clipboard", timeout: 5))
             // It would be over by now.
             Thread.sleep(forTimeInterval: 1)
             let kept = app.buttons[Self.kept].firstMatch
-            XCTAssertTrue(title.exists)
-            XCTAssertTrue(kept.exists)
+            reach(title, in: app, .down)
+            reach(kept, in: app)
             attach("copied-\(look)")
             
-            app.buttons[look == .today ? "Hide recovery code" : "Hide code"].firstMatch.tap()
+            let hide = app.buttons[look == .today ? "Hide recovery code" : "Hide code"].firstMatch
+            reach(hide, in: app, look == .today ? .down : .up)
+            hide.tap()
             XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(title.exists)
+            reach(title, in: app, .down)
+            reach(kept, in: app)
             kept.tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 5))
             XCTAssertFalse(kept.exists)
@@ -141,9 +146,11 @@ final class WitlyKeepCodeUITests: XCTestCase {
                     + "manager, so it isn’t only on this phone.", in: app).exists)
             attach("unseen-page-\(look)")
             XCTAssertFalse(app.buttons[Self.kept].exists)
-            app.buttons[Self.show].firstMatch.tap()
+            let show = app.buttons[Self.show].firstMatch
+            reach(show, in: app)
+            show.tap()
             let kept = app.buttons[Self.kept].firstMatch
-            XCTAssertTrue(kept.waitForExistence(timeout: 5))
+            reach(kept, in: app)
             kept.tap()
             XCTAssertTrue(text(containing: "Save your new code", in: app).waitForNonExistence(timeout: 5))
         }
@@ -164,7 +171,6 @@ final class WitlyKeepCodeUITests: XCTestCase {
                 reach(show, in: app)
                 show.tap()
                 let copy = app.buttons[Self.copy].firstMatch
-                XCTAssertTrue(copy.waitForExistence(timeout: 5))
                 reach(copy, in: app)
                 attach("code-\(name)")
                 let kept = app.buttons[Self.kept].firstMatch
@@ -178,9 +184,11 @@ final class WitlyKeepCodeUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private func reach(_ element: XCUIElement, in app: XCUIApplication) {
+    /// A list doesn't have the rows below the screen yet, and no longer has those above it.
+    private func reach(_ element: XCUIElement, in app: XCUIApplication, _ direction: WitlySwipe = .up) {
+        _ = element.waitForExistence(timeout: 2)
         for _ in 0..<20 where !isAllInside(element, app) {
-            app.swipe(.up, velocity: .slow)
+            app.swipe(direction, velocity: .slow)
         }
         XCTAssertTrue(isAllInside(element, app))
     }
