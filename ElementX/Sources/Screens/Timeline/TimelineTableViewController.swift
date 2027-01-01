@@ -526,15 +526,25 @@ class TimelineTableViewController: UIViewController {
             return
         }
         witlyGoesToLine = true
+        // The arrow goes once the line is in sight. VoiceOver's cursor is on it, and would look for another place on the way, so there is no way.
+        let hasVoiceOver = witlyHasVoiceOver()
+        let moves = animated && !hasVoiceOver
         if witlyMayHold() {
             witlyHeldEventID = eventID
             witlyCorrectionsLeft = 30
-        } else if animated {
+        } else if moves {
             witlyUnheldLineEventID = eventID
         }
         witlyHideDateOfJump()
-        guard animated else {
+        guard moves else {
             witlyPlace(older)
+            if hasVoiceOver {
+                let id = dataSource?.itemIdentifier(for: older)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let id, let indexPath = dataSource?.indexPath(for: id) else { return }
+                    witlyMoveCursor(toMessageAt: indexPath)
+                }
+            }
             return
         }
         witlyMove(to: older)
@@ -546,6 +556,17 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (stays there)
     private func witlyEventID(at indexPath: IndexPath) -> String? {
         dataSource?.itemIdentifier(for: indexPath).flatMap { timelineItemsDictionary[$0]?.identifier.eventID }
+    }
+    
+    /// WITLY SEAM (stays there): after a jump to the line that is the first new message. The line is one swipe back from there.
+    private func witlyMoveCursor(toMessageAt indexPath: IndexPath) {
+        var target = indexPath
+        if witlyGoesToLine {
+            let newer = (0..<indexPath.item).reversed().lazy.map { IndexPath(item: $0, section: indexPath.section) }
+            target = newer.first { self.witlyEventID(at: $0) != nil } ?? witlyRowInSight(for: indexPath)
+        }
+        guard let cell = tableView.cellForRow(at: target) else { return }
+        witlyPutCursor(cell)
     }
     
     /// WITLY SEAM (stays there)
@@ -596,9 +617,8 @@ class TimelineTableViewController: UIViewController {
         // Ensure VoiceOver focus happens after the scroll animation (if any)
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) { [weak self] in
             self?.witlyEndMoveWithoutAnimation()
-            // WITLY SEAM (stays there): the message before the line is out of sight, so VoiceOver goes to what comes after it.
-            if let self, let indexPath = dataSource?.indexPath(for: id).map({ self.witlyRowInSight(for: $0) }), let cell = tableView.cellForRow(at: indexPath) {
-                UIAccessibility.post(notification: .layoutChanged, argument: cell)
+            if let self, let indexPath = dataSource?.indexPath(for: id) {
+                witlyMoveCursor(toMessageAt: indexPath) // WITLY SEAM (stays there)
             }
         }
     }
@@ -631,7 +651,9 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
-    /// Asked each time, as they can be switched on later. Only tests replace it.
+    /// Asked each time, as they can be switched on later. Only tests replace these three.
+    var witlyHasVoiceOver: () -> Bool = { UIAccessibility.isVoiceOverRunning }
+    var witlyPutCursor: (UITableViewCell) -> Void = { UIAccessibility.post(notification: .layoutChanged, argument: $0) }
     var witlyMayHold: () -> Bool = { !UIAccessibility.isVoiceOverRunning && !UIAccessibility.isSwitchControlRunning }
     
     /// WITLY SEAM (stays there)
@@ -929,7 +951,9 @@ extension TimelineTableViewController: UITableViewDelegate {
     
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         witlyIsMovingToEvent = false
-        witlyReturnToHeldEvent(animated: true) // WITLY SEAM (stays there): now that the heights on the way are known.
+        // WITLY SEAM (stays there): now that the heights on the way are known. The line can be far up, and with large text each movement would
+        // end at another guess, so there is only one and then it is put in place.
+        witlyReturnToHeldEvent(animated: !witlyGoesToLine)
         witlyPlaceUnheldLine()
         sendLastVisibleItemReadReceipt()
     }
