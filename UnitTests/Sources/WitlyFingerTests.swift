@@ -643,6 +643,21 @@ extension WitlyFingerTests {
         #expect(page.presses == (isPressed ? 2 : 1), "Another button is as always")
     }
     
+    @Test("In a card the fade stops no tap, but a red button still waits for its words")
+    func fadeInACard() throws {
+        let finger = WitlyFinger()
+        let page = try FadedPage(finger: finger)
+        page.place.stopsTaps = false
+        page.tap(y: 695)
+        #expect(page.presses == 1)
+        
+        page.lift(page.touch(y: 655))
+        page.press(title: title(in: page, middle: 690))
+        #expect(page.presses == 1)
+        page.press(title: title(in: page, middle: 620))
+        #expect(page.presses == 2)
+    }
+    
     @Test("At the end of the page a red button always takes a tap, and a keyboard needs no words")
     func redButtonAtTheEnd() throws {
         let page = try FadedPage(finger: finger)

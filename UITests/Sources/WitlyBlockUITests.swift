@@ -148,6 +148,8 @@ final class WitlyBlockUITests: XCTestCase {
             XCTAssertTrue(row.exists, "Unblocked after \(gap) s")
             
             // Now it counts.
+            // To the end, as a red button waits for its words.
+            app.swipeUp()
             scroll(to: card.buttons["Unblock"].firstMatch, in: app).tap()
             XCTAssertTrue(card.waitForNonExistence(timeout: 5))
             XCTAssertTrue(row.waitForNonExistence(timeout: 20), "The answer got lost")
@@ -166,6 +168,7 @@ final class WitlyBlockUITests: XCTestCase {
             XCTAssertTrue(card.exists, "The second tap answered it after \(gap) s")
             XCTAssertFalse(undo(in: app).exists, "Blocked after \(gap) s")
             
+            app.swipeUp()
             scroll(to: card.buttons["Block"].firstMatch, in: app).tap()
             XCTAssertTrue(card.waitForNonExistence(timeout: 5))
             XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20), "The answer got lost")
@@ -220,6 +223,55 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Also blocks them on WhatsApp."), row.label)
         XCTAssertFalse(undo(in: app).exists)
+    }
+    
+    /// The card was cut right below "Cancel" and looked complete. Run it on an iPhone SE, and for the pictures on a larger one too. What the fade
+    /// looks like is only in the pictures; `WitlyQuestionCardTests.fade` checks when it is there.
+    func testTheQuestionFadesAtItsFootAndCancelTakesATapThere() {
+        executionTimeAllowance = 300
+        for (screen, settings) in [("chatInfoApp", [:]), ("person", ["WITLY_CHAT_INFO": "1"])] as [(String, [String: String])] {
+            for look in ["Light", "Dark"] {
+                let app = launch(screen, settings.merging(["WITLY_DARK": look == "Dark" ? "1" : "0"]) { $1 }, textSize: Self.largestText)
+                let row = screen == "person" ? scroll(to: app.buttons["room_member_details-ignore"].firstMatch, in: app) : blockRow(in: app)
+                row.tap()
+                let card = openedQuestion(in: app)
+                attach(app, "fade-\(screen)-\(look)-open")
+                let (cancel, block) = (card.buttons["Cancel"].firstMatch, card.buttons["Block"].firstMatch)
+                // On a large iPhone it can fit.
+                let isCut = block.frame.maxY > card.frame.maxY + 1
+                app.swipeUp()
+                XCTAssertTrue(scroll(to: block, in: app).isHittable)
+                attach(app, "fade-\(screen)-\(look)-end")
+                XCTAssertLessThanOrEqual(block.frame.maxY, card.frame.maxY + 0.5, "The last button has to be in view at the end")
+                
+                if isCut {
+                    bringIntoTheFade(cancel, of: card, in: app)
+                    attach(app, "fade-\(screen)-\(look)-cancel")
+                }
+                // In the lowest points of the card, where the least of it shows.
+                let y = min(cancel.frame.maxY, card.frame.maxY) - 4
+                app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: cancel.frame.midX, dy: y)).tap()
+                XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(screen), \(look): “Cancel” does nothing in the fade")
+                XCTAssertFalse(undo(in: app).exists, "It blocked")
+            }
+        }
+    }
+    
+    /// Scrolls until "Cancel" goes on a little below the foot of the card, or as far up as the card goes.
+    private func bringIntoTheFade(_ cancel: XCUIElement, of card: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<10 {
+            let way = card.frame.maxY + 10 - cancel.frame.maxY
+            guard abs(way) > 6 else { break }
+            let before = cancel.frame.minY
+            // The first points of a drag don't scroll.
+            let step = min(max(way, -120), 120) + (way > 0 ? 10 : -10)
+            let start = card.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).withOffset(.init(dx: 0, dy: -step / 2))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: step)), withVelocity: 100, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.5)
+            if abs(cancel.frame.minY - before) < 1 { break }
+        }
+        XCTAssertGreaterThan(cancel.frame.maxY, card.frame.maxY - 30, "“Cancel” has to be in the fade, or this proves nothing")
+        XCTAssertLessThan(cancel.frame.minY, card.frame.maxY - 8, "“Cancel” has to be in the fade, or this proves nothing")
     }
     
     func testABridgeThatRefuses() {
