@@ -4,23 +4,19 @@
     "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove"
   },
   {
-    "name": "notes-return",
-    "tests": "WitlyOnboardingLookUITests/testSettingUp WitlyOnboardingLookUITests/testWelcome WitlyOnboardingAuthUITests WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests"
+    "name": "new-return",
+    "tests": "WitlyQuestionsUITests WitlyReturnProbeUITests WitlyOnboardingAuthUITests WitlyOnboardingLookUITests/testWelcome"
+  },
+  {
+    "name": "new-units",
+    "tests": "WitlySystemQuestionsXTests WitlyLateTapsXTests WitlyTapsAfterNoticeXTests WitlyQuestionCardXTests"
   },
   {
     "name": "rk-before",
-    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests"
+    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests WitlyOnboardingAuthUITests"
   },
   {
-    "name": "late-3",
-    "tests": "WitlyLateTapsUITests/testEverythingCountsWithoutAStop WitlyLateTapsUITests/testNoTapComesThrough WitlyLateTapsUITests/testAMenuThatOpensChoosesNothing WitlyLateTapsUITests/testAScrollGoesThrough WitlyLateTapsUITests/testAPullClosesTheSheet WitlyLateTapsUITests/testAnAnswerCountsIfThePageGoes WitlyLateTapsUITests/testAQuestionThatComesDuringTheFadeIsShown"
-  },
-  {
-    "name": "late-units",
-    "tests": "WitlyLateTapsXTests WitlySystemQuestionsXTests WitlyTapsAfterNoticeXTests"
-  },
-  {
-    "name": "joint-units",
-    "tests": "WitlyTapsAfterNoticeXTests WitlyQuestionCardXTests"
+    "name": "new-late",
+    "tests": "WitlyLateTapsUITests"
   }
 ]
