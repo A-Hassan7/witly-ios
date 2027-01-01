@@ -173,7 +173,7 @@ English-only by the `Untranslated` convention).
 first for a phone in English, so no call site changes (#105). Other languages keep Element's translation, and
 `Localizable.strings` is never edited. The rules, approved by the owner: "recovery code" for "recovery key", "chat" for "room",
 "chat picture" for "room avatar", "encrypted backup" for "key storage", "group" for a room that is made here, "photo" for
-"image" (what Witly makes is a "picture"), "Block this person", "Unblock this person", "Sent by", "Sent on" and "Show in chat" for what is uploaded to a timeline, and British spelling also on American phones. Call-site swaps to a `screen_witly_` key are for
+"image" (what Witly makes is a "picture"), "Block this person", "Unblock this person" (agreed with the UI/UX Officer), "Sent by", "Sent on" and "Show in chat" for what is uploaded to a timeline, and British spelling also on American phones. Call-site swaps to a `screen_witly_` key are for
 a text that one page needs differently.
 
 **After an update of Element:** if the stencil conflicts, take Element's `tr` and put the tagged lines back: the closure `witly`,

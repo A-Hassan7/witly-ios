@@ -85,7 +85,7 @@ extension WitlyBlockPlace {
         }
     }
     
-    /// A line never ends inside it.
+    /// A line never ends at a space inside it.
     private static func whole(_ date: Date) -> String {
         String(date.formatted(date: .abbreviated, time: .omitted).map { $0.isWhitespace ? "\u{00A0}" : $0 })
     }
