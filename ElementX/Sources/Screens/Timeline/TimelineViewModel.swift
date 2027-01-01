@@ -716,10 +716,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 break
             }
             
-            if state.timelineState.paginationState.forward == .endReached {
-                focusLive()
-            }
-            
+            // WITLY SEAM (stays there): at the end the list itself sends `focusLive`, once it is at its newest message.
             paginateForwardsTask = nil
         }
     }

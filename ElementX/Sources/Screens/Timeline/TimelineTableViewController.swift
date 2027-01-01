@@ -119,10 +119,14 @@ class TimelineTableViewController: UIViewController {
     /// The focussed event if navigating to an event permalink within the room.
     var focussedEvent: TimelineState.FocussedEvent? {
         didSet {
+            witlyHold(focussedEvent) // WITLY SEAM (stays there)
             guard let focussedEvent, focussedEvent.appearance != .hasAppeared else { return }
             scrollToItem(eventID: focussedEvent.eventID, animated: focussedEvent.appearance == .animated)
         }
     }
+    
+    /// WITLY SEAM (stays there): the event that was jumped to, until the user scrolls. Until then nothing moves the list away from it.
+    private var witlyHeldEventID: String?
     
     var hideTimelineMedia = false {
         didSet {
@@ -397,6 +401,8 @@ class TimelineTableViewController: UIViewController {
             nil
         }
         
+        let witlyFollowsNewest = isLive && tableView.contentOffset.y <= 0 // WITLY SEAM (stays there): new messages come into sight as ever.
+        
         dataSource.apply(snapshot, animatingDifferences: animated)
         
         if let focussedEvent, focussedEvent.appearance != .hasAppeared {
@@ -405,6 +411,10 @@ class TimelineTableViewController: UIViewController {
             restoreLayout(layout)
         } else if isSwitchingTimelines {
             scrollToNewestItem(animated: false)
+        }
+        
+        if !witlyFollowsNewest {
+            witlyReturnToHeldEvent() // WITLY SEAM (stays there)
         }
         
         if isSwitchingTimelines {
@@ -422,6 +432,7 @@ class TimelineTableViewController: UIViewController {
     
     /// Scrolls to the newest item in the timeline.
     private func scrollToNewestItem(animated: Bool) {
+        witlyHeldEventID = nil // WITLY SEAM (stays there)
         guard !timelineItemsIDs.isEmpty else {
             return
         }
@@ -431,6 +442,7 @@ class TimelineTableViewController: UIViewController {
     
     /// Scrolls to the oldest item in the timeline.
     private func scrollToOldestItem(animated: Bool) {
+        witlyHeldEventID = nil // WITLY SEAM (stays there)
         // The data source can lag behind timelineItemsIDs, so scroll against the table's actual
         // contents to avoid targeting a section or row that doesn't exist yet.
         guard tableView.numberOfSections > 1,
@@ -445,6 +457,7 @@ class TimelineTableViewController: UIViewController {
     /// the read marker that have no event ID. Positions the item near the middle of the viewport
     /// so the user can see what's above and below the marker.
     private func scrollToItem(uniqueID: TimelineItemIdentifier.UniqueID, animated: Bool) {
+        witlyHeldEventID = nil // WITLY SEAM (stays there)
         DispatchQueue.main.async { [weak self] in
             guard let self, let indexPath = dataSource?.indexPath(for: uniqueID) else { return }
             tableView.scrollToRow(at: indexPath, at: .middle, animated: animated)
@@ -489,11 +502,33 @@ class TimelineTableViewController: UIViewController {
            tableView.contentOffset.y > tableView.contentSize.height - tableView.visibleSize.height * 2.0 {
             coordinator.send(viewAction: .paginateBackwards)
         }
-        if !isLive,
-           paginationState.forward == .idle,
+        guard !isLive, witlyHeldEventID == nil else { return } // WITLY SEAM (stays there)
+        if paginationState.forward == .idle,
            tableView.contentOffset.y < tableView.visibleSize.height {
             coordinator.send(viewAction: .paginateForwards)
+        } else if paginationState.forward == .endReached, !timelineItemsIDs.isEmpty, tableView.contentOffset.y <= 0 {
+            // WITLY SEAM (stays there): the live timeline starts at its newest message, so only from there.
+            coordinator.send(viewAction: .focusLive)
         }
+    }
+    
+    /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
+    private func witlyHold(_ event: TimelineState.FocussedEvent?) {
+        guard let event, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else {
+            witlyHeldEventID = nil
+            return
+        }
+        if event.appearance != .hasAppeared {
+            witlyHeldEventID = event.eventID
+        }
+    }
+    
+    /// WITLY SEAM (stays there): found by its event, as its row may be a new one.
+    private func witlyReturnToHeldEvent() {
+        guard let witlyHeldEventID, focussedEvent?.appearance == .hasAppeared,
+              let id = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == witlyHeldEventID })?.key,
+              let indexPath = dataSource?.indexPath(for: id) else { return }
+        tableView.scrollToRow(at: indexPath, at: .top, animated: false)
     }
     
     /// Updates the `isReadMarkerVisible` binding based on whether the read marker is currently
@@ -580,6 +615,7 @@ extension TimelineTableViewController: UITableViewDelegate {
     }
     
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        witlyHeldEventID = nil // WITLY SEAM (stays there)
         isDraggingScrollView = true
         scrollViewIsScrolling = true
     }
@@ -637,6 +673,7 @@ extension TimelineTableViewController {
     /// Scrolls to the first (oldest) item on the same calendar day as the current floating date.
     private func scrollToFirstItemForCurrentDate() {
         guard let floatingDate else { return }
+        witlyHeldEventID = nil // WITLY SEAM (stays there)
         // timelineItemsDictionary is ordered oldest-first; the first match is the earliest item for that day.
         for uniqueID in timelineItemsDictionary.keys {
             if let timestamp = timelineItemsDictionary[uniqueID]?.timestamp,
