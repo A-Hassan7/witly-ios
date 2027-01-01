@@ -227,7 +227,7 @@ struct WitlyIdeaCardArea: View {
     private func transition(hasRow: Bool) -> AnyTransition {
         reduceMotion ? .identity : .init(WitlyIdeaCardTransition(card: card, isRightToLeft: layoutDirection == .rightToLeft,
                                                                  fieldHeight: hasButtonRow ? card.fieldHeight : nil,
-                                                                 moodsHeight: hasRow ? WitlyDubRow.height + WitlyDubRow.spaceBelow : 0))
+                                                                 moodsHeight: hasRow ? card.dubRowHeight + WitlyDubRow.spaceBelow : 0))
     }
 }
 

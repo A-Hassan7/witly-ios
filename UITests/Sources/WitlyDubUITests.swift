@@ -357,6 +357,31 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 10))
     }
     
+    /// The card and the field for the hint keep their place above the keyboard.
+    func testWhatIsTypedForAHintGrowsWithTheText() {
+        var heights: [CGFloat] = []
+        for textSize in ["UICTContentSizeCategoryXXXL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            let app = open("dubHint", textSize: textSize)
+            let field = app.textFields["witly-dub-hint_field"]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            field.typeText("say yes, but only if he brings the cape back on Friday")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "dubHint-Typed-\(textSize.contains("Accessibility") ? "Largest-Text" : "Large-Text")")
+            // On a small phone the keyboard can leave no room for the card.
+            if app.frame.height > 800 {
+                XCTAssertTrue(card(in: app).exists)
+                XCTAssertLessThanOrEqual(card(in: app).frame.maxY, field.frame.minY + 0.5)
+            }
+            XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 0.5)
+            heights.append(field.frame.height)
+        }
+        // A line of 28 points instead of 23, and still one.
+        XCTAssertGreaterThan(heights[1], heights[0] + 3)
+        XCTAssertLessThan(heights[1], heights[0] * 1.5)
+    }
+    
     /// The arrow has the full colour only while the field is in use. A tap on the background of the chat puts the keyboard away.
     func testTheArrowOfAHintIsSoftWhileTheFieldIsNotInUse() {
         for isDark in [false, true] {

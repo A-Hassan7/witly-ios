@@ -294,6 +294,29 @@ struct WitlyMenusTests {
         #expect(!card.isHintInPlaceOfField, "until the cursor is in the hint again")
     }
     
+    @Test("The field for a hint is higher only at the accessibility text sizes, and where the idea and the message field still fit")
+    func heightOfTheHintInTheRow() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        card.fieldHeight = 60
+        card.leastHeight = 83
+        card.roundStarted(isAsked: true, isForNews: false)
+        card.openWithRoom()
+        card.show(.hint)
+        #expect(card.dubRowHeight == 48)
+        
+        card.hasLargestText = true
+        #expect(card.dubRowHeight == 54)
+        // The message field, the card with 10 above and 8 below it, and the row with 8 below it.
+        card.roomHeight = 60 + 83 + 18 + 62
+        #expect(card.dubRowHeight == 54)
+        card.roomHeight = 60 + 83 + 18 + 61
+        #expect(card.dubRowHeight == 48)
+        
+        card.roomHeight = 600
+        card.show(.moods)
+        #expect(card.dubRowHeight == 48, "the moods stay as they are")
+    }
+    
     @Test("The hint is a new one each time")
     func hintIsForgotten() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
