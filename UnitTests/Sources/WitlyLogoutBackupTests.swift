@@ -93,7 +93,7 @@ struct WitlyLogoutBackupTests {
     @Test("Without a code the only device gets the page, with a connection and without one, also where no backup runs",
           arguments: [(SecureBackupKeyBackupState.enabled, false), (.enabled, true), (.unknown, true)])
     func noCodeOnTheOnlyDevice(backupState: SecureBackupKeyBackupState, isOffline: Bool) async {
-        let flow = Flow(.init(recoveryState: .disabled, keyBackupState: backupState, witlyNewCodeStartsBackup: false, witlyIsBackedUp: false), isOffline: isOffline)
+        let flow = Flow(.init(recoveryState: .disabled, keyBackupState: backupState, witlyIsBackedUp: false, witlyNewCodeStartsBackup: false), isOffline: isOffline)
         await flow.coordinator.runLogoutFlow()
         #expect(flow.showsPage)
         #expect(flow.root.alertInfo == nil)
