@@ -206,8 +206,11 @@ struct WitlyLateTapsTests {
             window.rootViewController = UIHostingController(rootView: WitlyKnowsForgetScreen(model: model, lock: nil))
             window.isHidden = false
             window.layoutIfNeeded()
-            #expect(model.phase == .checking)
-            #expect(place(in: window) == nil)
+            // Without a slow check it can be done by now.
+            if !checks.isEmpty {
+                #expect(model.phase == .checking)
+                #expect(place(in: window) == nil)
+            }
             for _ in 0..<1000 where place(in: window) == nil {
                 try await Task.sleep(for: .milliseconds(10))
             }
