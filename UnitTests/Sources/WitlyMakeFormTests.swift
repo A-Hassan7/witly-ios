@@ -25,6 +25,17 @@ struct WitlyMakeFormTests {
         #expect(await service.orders.count == 1)
     }
     
+    @Test("Locked when the tap returns, so that the page drawn after it has Make grey from the start")
+    func lockedAtOnce() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        let making = form.startMaking()
+        #expect(form.isLocked)
+        #expect(form.startMaking() == nil)
+        #expect(await making?.value != nil)
+        #expect(await service.orders.count == 1)
+    }
+    
     @Test
     func theSheetWaitsUntilTheKeyboardHasGone() async throws {
         let keyboard = WitlyKeyboardWatch()

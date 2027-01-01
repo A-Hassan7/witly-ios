@@ -470,6 +470,11 @@ final class WitlyMakeForm {
     
     /// Starts making it for the price on the screen. Nil if that didn't work, with everything still filled in.
     func make() async -> WitlyCreation? {
+        await startMaking()?.value
+    }
+    
+    /// The form is locked when this returns, so a page that is drawn next has Make grey from its first picture on. Nil if nothing can be made.
+    func startMaking() -> Task<WitlyCreation?, Never>? {
         guard canMake, let kind, let price else { return nil }
         if let priceIsReadAt, priceIsReadAt > .now { return nil }
         lastKinds = offeredKinds
@@ -484,7 +489,7 @@ final class WitlyMakeForm {
             try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits,
                                     orderID: ideaID == nil ? UUID() : nil, ideaID: ideaID, origin: origin)
         }
-        return await start { await self.order(kind.id, isIdea: ideaID != nil, origin: origin) }.value
+        return start { await self.order(kind.id, isIdea: ideaID != nil, origin: origin) }
     }
     
     /// Whether a tap on Make may order. Not while the keyboard cuts the price: that tap only shows it, and the next one orders, but not
@@ -498,8 +503,13 @@ final class WitlyMakeForm {
     
     /// Looks once more for an order without an answer, and sends it again if it isn't there. Its creation, if there is one.
     func findLostOrder() async -> WitlyCreation? {
+        await startFindingLostOrder()?.value
+    }
+    
+    /// Locks the form at once, as `startMaking` does.
+    func startFindingLostOrder() -> Task<WitlyCreation?, Never>? {
         guard lostOrder != nil, !isStarting else { return nil }
-        return await start { await self.settleLostOrder() }.value
+        return start { await self.settleLostOrder() }
     }
     
     /// The user gave up. Nothing more is uploaded or ordered, and what was ordered is stopped, which takes a moment. False if the

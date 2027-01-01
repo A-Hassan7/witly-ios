@@ -370,19 +370,20 @@ struct WitlyMakeSheet: View {
     }
     
     private func make() {
-        close { await form.make() }
+        close(with: form.startMaking())
     }
     
     private func findOut() {
-        close { await form.findLostOrder() }
+        close(with: form.startFindingLostOrder())
     }
     
-    /// Once there is something.
-    private func close(with creation: @escaping () async -> WitlyCreation?) {
+    /// Once there is something. Nil if nothing was started.
+    private func close(with creation: Task<WitlyCreation?, Never>?) {
+        guard let creation else { return }
         let travel = assistant.making.travel
         let pillPlace = travel.expect(from: pillStart, roomID: form.scope.roomID, reduceMotion: reduceMotion)
         Task {
-            guard let creation = await creation() else {
+            guard let creation = await creation.value else {
                 if let pillPlace {
                     travel.giveUp(pillPlace)
                 }

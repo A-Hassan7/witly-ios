@@ -52,7 +52,10 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     @State private var headHeight: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
     @State private var footHeight: CGFloat = 0
+    @State private var turns = WitlyMakeTurns()
     @Environment(\.witlyMakeRoom) private var room
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     
@@ -60,11 +63,10 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
         WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
     }
     
-    /// Not in a low sheet once nobody types any more. It has its height without the keyboard at once then, while SwiftUI takes the room of the
-    /// keyboard away only bit by bit. With both, hardly any height was left at first, and the foot stood over the title. A sheet with all of
-    /// the height doesn't move, so there the foot goes down with the keyboard.
-    private var leavesRoomForKeyboard: Bool {
-        isEditing || room.isShort || scrollsWhole
+    /// Not where the sheet has all of the height: it doesn't move there, and the page stays where one had scrolled to. Nor with VoiceOver or
+    /// Switch Control, which would lose their place on the page.
+    private var isNewAfterTyping: Bool {
+        !room.isShort && !scrollsWhole && !isVoiceOverOn && !isSwitchControlOn
     }
     
     /// The keyboard takes the place of the home indicator, so then iOS adds nothing.
@@ -99,7 +101,11 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
             }
         }
         // What is at the very bottom counts the room of the home indicator itself. Not that of the keyboard.
-        .ignoresSafeArea(leavesRoomForKeyboard ? .container : .all, edges: .bottom)
+        .ignoresSafeArea(.container, edges: .bottom)
+        // All that the user filled in is kept outside of the page.
+        .id(turns.count(isEditing: isEditing, isNewAfterTyping: isNewAfterTyping))
+        // The old one must not fade out over it.
+        .transition(.identity)
         .onChange(of: height, initial: true) { onHeight(height) }
     }
     
@@ -108,6 +114,24 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
             .padding(.horizontal, WitlyTokens.Make.edge)
             .padding(.top, 8)
             .padding(.bottom, isEditing ? 10 : room.isShort ? 12 : 24)
+    }
+}
+
+/// Makes the page a new one each time the typing ends. The sheet gets its lower height at once then, and a page that was there with the keyboard
+/// is laid out in that less all of the keyboard, whose room goes only bit by bit. Hardly any height was left, and the foot stood over the title.
+/// A new page has its right places from the first picture on. Never new when the typing begins, as the field would lose the focus.
+///
+/// Not observed: it is asked while the page is drawn.
+final class WitlyMakeTurns {
+    private var wasEditing = false
+    private var turns = 0
+    
+    func count(isEditing: Bool, isNewAfterTyping: Bool) -> Int {
+        if wasEditing, !isEditing, isNewAfterTyping {
+            turns += 1
+        }
+        wasEditing = isEditing
+        return turns
     }
 }
 
