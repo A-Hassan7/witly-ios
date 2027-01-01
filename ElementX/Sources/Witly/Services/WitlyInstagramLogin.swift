@@ -169,7 +169,12 @@ nonisolated struct WitlyInstagramLogin: Sendable {
         
         for flowID in Self.passwordFlowIDs.filter(advertised.contains) {
             let first = try await api.startBridgeLogin(service: .instagram, flowId: flowID)
-            guard case .input(let prompt) = try Self.progress(from: first), prompt.isCredentials,
+            let progress = try Self.progress(from: first)
+            if progress == .complete {
+                // An earlier login had finished (`WitlyOpenLogins`).
+                return try await finish(progress)
+            }
+            guard case .input(let prompt) = progress, prompt.isCredentials,
                   let usernameField = prompt.fields.first(where: { $0.kind == .username }),
                   let passwordField = prompt.fields.first(where: { $0.kind == .password })
             else {

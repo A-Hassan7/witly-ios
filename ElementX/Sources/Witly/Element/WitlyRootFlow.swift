@@ -24,7 +24,7 @@ final class WitlyRootFlow: WitlyOnboardingFlowCoordinatorDelegate {
         
         becameActive = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { _ in
-                Task { await WitlyLeftLogins.shared.endAll(api: AGChatAPIClient(session: WitlySession()), recentConnections: .shared) }
+                Task { await WitlyLeftLogins.shared.endLeft(api: AGChatAPIClient(session: WitlySession()), recentConnections: .shared) }
             }
     }
     

@@ -21,7 +21,7 @@ final nonisolated class WitlyOpenLogins: Sendable {
     private let state = Mutex(State())
     private let leftLogins: WitlyLeftLogins?
     
-    /// - Parameter leftLogins: keeps the logins for when the app is closed before they end.
+    /// - Parameter leftLogins: keeps the logins for when they can't be ended on leaving.
     init(leftLogins: WitlyLeftLogins? = nil) {
         self.leftLogins = leftLogins
     }
@@ -84,6 +84,9 @@ final nonisolated class WitlyOpenLogins: Sendable {
             // The app is connected after all, which the page is about to show.
             throw CancellationError()
         }
+        if let leftLogins, await leftLogins.endEarlier(service: service, api: api) {
+            return .alreadyFinished
+        }
         
         // A task of its own: if the user leaves meanwhile, the answer still has to arrive, as only that has the ID.
         let login = try state.withLock { state in
@@ -122,10 +125,17 @@ private nonisolated struct WitlyOpenLogin: Sendable {
     /// Returns whether the login had finished just before.
     func end() async -> Bool {
         guard let id = await id else { return false }
+        await leftLogins?.leaving(id)
         let ending = await api.endLogin(id, service: service)
         await leftLogins?.left(id, isOver: ending != .failed)
         return ending == .hadFinished
     }
+}
+
+private nonisolated extension LoginStep {
+    /// For a login that isn't needed any more, as an earlier one had finished while the app was closed.
+    static let alreadyFinished = LoginStep(loginId: nil, stepId: "", type: "complete", instructions: nil,
+                                           displayAndWait: nil, userInput: nil, cookies: nil)
 }
 
 private nonisolated struct WitlyTrackedLoginAPI: WitlyBridgeLoginAPI {
