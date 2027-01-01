@@ -4196,6 +4196,9 @@
                   "kind": "group",
                   "path": "Requests",
                   "children": [
+                    { "path": "WitlyFoundInvitation.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyInvitationAnswer.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyReportInvitationPage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRequests.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRequestsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyWaitingRequests.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5206,6 +5209,7 @@
             { "path": "WitlyInChatTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInstagramLoginTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInstallationSessionResponseTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyInvitationAnswerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyKeptAnswerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyKeyBackupPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyKlipyClientTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

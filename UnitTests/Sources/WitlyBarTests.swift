@@ -1032,6 +1032,7 @@ struct WitlyBarTests {
         search.query = "first ROOM"
         try await waitUntil { search.chats.first?.id == invites[0].id }
         #expect(search.chats.first?.lastMessage == "Charlie invited you")
+        #expect(search.chats.first?.inviter != nil, "A tap asks about it")
         search.query = "charlie"
         #expect(search.chats.first?.id == invites[1].id)
         #expect(search.chats.first?.name == "Charlie")

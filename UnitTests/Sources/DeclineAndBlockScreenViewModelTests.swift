@@ -78,6 +78,28 @@ struct DeclineAndBlockScreenViewModelTests {
         #expect(clientProxy.ignoreUserCalled)
     }
     
+    /// WITLY SEAM (failed report)
+    @Test
+    mutating func aFailedReportIsSaidThoughTheBlockWorks() async throws {
+        let indicators = UserIndicatorControllerMock()
+        viewModel = DeclineAndBlockScreenViewModel(userID: "@alice:matrix.org",
+                                                   roomID: "!room:matrix.org",
+                                                   clientProxy: clientProxy,
+                                                   userIndicatorController: indicators)
+        clientProxy.roomForIdentifierClosure = { .invited(InvitedRoomProxyMock(.init(id: $0))) }
+        clientProxy.reportRoomForIdentifierReasonReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
+        clientProxy.ignoreUserReturnValue = .success(())
+        context.shouldReport = true
+        context.reportReason = "Test reason"
+        
+        let dismissed = deferFulfillment(viewModel.actionsPublisher) { $0 == .dismiss(hasDeclined: true) }
+        context.send(viewAction: .decline)
+        try await dismissed.fulfill()
+        
+        #expect(clientProxy.ignoreUserCallsCount == 1)
+        #expect(indicators.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.errorUnknown)
+    }
+    
     /// WITLY SEAM (decline-words)
     @Test
     mutating func aFailedDeclineCanBeTriedAgain() async throws {

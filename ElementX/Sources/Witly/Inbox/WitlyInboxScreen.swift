@@ -82,6 +82,8 @@ struct WitlyInboxScreen: View {
     /// For pictures: the row of filters is scrolled to its end.
     var showsEndOfFilters = false
     var opened: WitlyInboxOpened?
+    /// Nil while `WITLY_BLOCK` is off. Then an invitation that was found is Element's.
+    var invitationAnswers: WitlyInvitationAnswers?
     var onShowRequests: () -> Void = { }
     /// Opens Connected apps, or one step of it at once.
     var onConnectApp: (WitlyConnectedAppsStep?) -> Void = { _ in }
@@ -122,6 +124,8 @@ struct WitlyInboxScreen: View {
     @State private var chosen: (action: WitlyChatAction, roomID: String)?
     /// Of the chat that the user is asked about.
     @State private var removal: WitlyChatRemoval?
+    /// About an invitation that was found.
+    @State private var question: WitlyRequestsScreen.Question?
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
@@ -134,7 +138,7 @@ struct WitlyInboxScreen: View {
     }
     
     private var isCovered: Bool {
-        isAppsMenuShown || heldChat != nil || WitlyNoSignal.areChatsCovered()
+        isAppsMenuShown || heldChat != nil || question != nil || WitlyNoSignal.areChatsCovered()
     }
     
     private var isSearching: Bool {
@@ -272,6 +276,7 @@ struct WitlyInboxScreen: View {
             // The page Requests shows them while it is open: a screen that isn't on top can't.
             .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .modifier(WitlyInboxRemoveQuestion(context: context, removal: removal))
+            .modifier(WitlyFoundInvitationSheet(question: $question, answers: invitationAnswers))
             .track(screen: .Home)
             .onAppear {
                 isOnScreen = true
@@ -551,6 +556,9 @@ struct WitlyInboxScreen: View {
                     // As drawn, a chat that was found can only be opened.
                     if room.type == .room, !isSearching {
                         WitlySwipeableChatRow(room: room, context: context, swipe: swipe, places: places) { act($0, on: room.id) } onHold: { hold(room) }
+                    } else if invitationAnswers != nil, room.inviter != nil {
+                        WitlyInboxRow(room: WitlyInvitation(room: room).row(hidesAvatar: context.viewState.hideInviteAvatars),
+                                      mediaProvider: context.mediaProvider) { question = .join(room) }
                     } else {
                         WitlyInboxListRow(room: room, context: context)
                     }

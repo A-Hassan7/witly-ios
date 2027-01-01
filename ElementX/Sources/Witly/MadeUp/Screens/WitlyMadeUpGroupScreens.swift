@@ -13,6 +13,9 @@ class WitlyMadeUpPeopleScreen: WitlyMadeUpScreen {
         "people"
     }
     
+    /// Of the running app, so that what is shown above the page is there too.
+    private(set) var userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock()
+    
     var group: WitlyMadeUpGroup {
         .init()
     }
@@ -27,6 +30,7 @@ class WitlyMadeUpPeopleScreen: WitlyMadeUpScreen {
     
     override func start(in context: Context) -> CoordinatorProtocol? {
         WitlyMadeUp.scrollIfAsked()
+        userIndicatorController = context.userIndicatorController
         return super.start(in: context)
     }
 }
@@ -108,7 +112,7 @@ class WitlyMadeUpPersonScreen: WitlyMadeUpPeopleScreen {
     }
     
     override var page: AnyView {
-        AnyView(group.person(userID))
+        AnyView(group.person(userID, userIndicatorController: userIndicatorController))
     }
 }
 
@@ -408,9 +412,9 @@ struct WitlyMadeUpGroup {
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     
-    func person(_ userID: String) -> some View {
+    func person(_ userID: String, userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock()) -> some View {
         let parameters = RoomMemberDetailsScreenCoordinatorParameters(userID: userID, roomProxy: roomProxy, userSession: userSession,
-                                                                      analytics: AnalyticsServiceMock(.init()), userIndicatorController: UserIndicatorControllerMock())
+                                                                      analytics: AnalyticsServiceMock(.init()), userIndicatorController: userIndicatorController)
         let viewModel = RoomMemberDetailsScreenViewModel(userID: userID, roomProxy: roomProxy, userSession: parameters.userSession,
                                                          analytics: parameters.analytics, userIndicatorController: parameters.userIndicatorController)
         let model = WitlyPersonModel(parameters: parameters, links: .init(hasNews: { _ in true }, openInChat: { _ in }, openKnows: { _ in }),
