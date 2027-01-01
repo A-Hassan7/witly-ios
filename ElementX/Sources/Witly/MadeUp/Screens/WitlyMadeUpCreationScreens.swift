@@ -475,6 +475,17 @@ final class WitlyMadeUpMakePageTwoScreen: WitlyMadeUpMakePageScreen {
     }
 }
 
+/// The same without its picture, so that Send fails.
+final class WitlyMadeUpMakePageNotSentScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-sent"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
+    }
+}
+
 /// It was deleted on another phone, which this one finds out with Send.
 final class WitlyMadeUpMakePageGoneScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {

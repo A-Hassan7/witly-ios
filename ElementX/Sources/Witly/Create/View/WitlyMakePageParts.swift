@@ -231,7 +231,8 @@ struct WitlyMakingBackdrop: View {
     }
 }
 
-/// What it is, its description, and how long it takes. As high as the longest of all tabs, in any state.
+/// What it is, its description, and how long it takes. As high as the longest of all tabs, in any state, but at the
+/// accessibility text sizes only as high as it has to be: the page scrolls there anyway, and the buttons are below it.
 struct WitlyMakePageWords: View {
     private enum Stage: CaseIterable {
         case making, ready, failed
@@ -249,12 +250,14 @@ struct WitlyMakePageWords: View {
     
     var body: some View {
         ZStack(alignment: .top) {
-            ForEach(creations) { creation in
-                ForEach(Stage.allCases, id: \.self) { stage in
-                    if creation.id != selected.id || stage != Stage(selected) {
-                        words(creation, stage)
-                            .hidden()
-                            .accessibilityHidden(true)
+            if !dynamicTypeSize.isAccessibilitySize {
+                ForEach(creations) { creation in
+                    ForEach(Stage.allCases, id: \.self) { stage in
+                        if creation.id != selected.id || stage != Stage(selected) {
+                            words(creation, stage)
+                                .hidden()
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
             }
