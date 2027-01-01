@@ -131,6 +131,8 @@
 	<true/>
 	<key>WitlyAppleSignInEnabled</key>
 	<true/>
+	<key>WitlyPushGateway</key>
+	<string>$(WITLY_PUSH_GATEWAY)</string>
 	<key>WitlySlackLoginEnabled</key>
 	<true/>
 	<key>WitlySupabaseKey</key>

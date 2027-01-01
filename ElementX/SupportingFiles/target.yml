@@ -96,6 +96,7 @@ targets:
         WitlySlackLoginEnabled: true
         # Only set by the Witly Dev variant. Empty means production, see WitlyConfig.
         WitlyAPIBase: $(WITLY_API_BASE)
+        WitlyPushGateway: $(WITLY_PUSH_GATEWAY)
         WitlySupabaseURL: $(WITLY_SUPABASE_URL)
         WitlySupabaseKey: $(WITLY_SUPABASE_KEY)
         # No "INStartCallIntent" and no "voip" below, as no call connects. Calls need both: PATCHES.md, seam #117.
@@ -140,8 +141,7 @@ targets:
         # aps-environment, associated-domains, usernotifications.communication removed:
         # push notifications and Element's own applinks/webcredentials domains aren't part of
         # Witly's Stage 1-4 scope, and they require a paid-account provisioning profile even
-        # for Simulator builds. Re-add once Witly has its own domain + push design (see
-        # docs/witly/ios-implementation-plan.md §13).
+        # for Simulator builds. Witly Dev has aps-environment: Components/Variants/WitlyDev/witly-dev.yml.
         com.apple.security.app-sandbox: true
         com.apple.security.application-groups:
         - $(APP_GROUP_IDENTIFIER)

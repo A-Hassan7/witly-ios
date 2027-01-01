@@ -359,9 +359,11 @@ target's `sources` already includes the whole `Sources` folder recursively).
   `com.apple.developer.associated-domains` (Element's own applink/webcredentials domains),
   `com.apple.developer.usernotifications.communication` (Communication Notifications). All three
   require a paid-account provisioning profile even for Simulator builds, and none are in scope for
-  Stage 1-4 (push is explicitly deferred). App Groups
-  + Keychain Sharing are kept (needed for app/extension data sharing, no paid account required). Re-add
-  push once Witly has its own push design; re-add associated domains once Witly has its own domain for
+  Stage 1-4. App Groups
+  + Keychain Sharing are kept (needed for app/extension data sharing, no paid account required). **Witly Dev
+  has `aps-environment` again**, in a file of its own (`Components/Variants/WitlyDev/WitlyDev.entitlements`, which XcodeGen writes
+  from `witly-dev.yml`); the normal app gets it with production's gateway. Without Communication Notifications no picture shows
+  in a notification. Re-add associated domains once Witly has its own domain for
   an OAuth/deep-link callback.
 - `app.yml`: Element Classic migration identifiers (`CLASSIC_APP_GROUP_IDENTIFIER`,
   `CLASSIC_APP_KEYCHAIN_SERVICE_IDENTIFIER`, `CLASSIC_APP_KEYCHAIN_ACCESS_GROUP_IDENTIFIER`,
@@ -386,7 +388,8 @@ target's `sources` already includes the whole `Sources` folder recursively).
   Nightly variant. It alone sets the compile condition `WITLY_DEV`, with which it has the redesign on and testers can switch it off (`Witly/Redesign/WitlyDevSwitches.swift`,
   `ElementX/Sources/Witly/AGENTS.md` §11), and keeps calls and Developer options (#118). They find that in Element's developer options after signing in, through a `userSessionHook`, so no file of Element changes for it. The `developerOptionsScreenHook` beside it is for Element's own sign-in, which only adds another account.
   `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
-  every other build. It has an icon of its own, `Resources/WitlyDevAppIcon.icon`. Xcode Cloud builds it for TestFlight from the `witly-dev` branch, every night and by hand, not after
+  every other build, and `WitlyPushGateway` likewise. It alone may get pushes, and `ci_scripts/check_push.py` stops its build, and an archive in Xcode Cloud, without the
+  permission or the gateway (`python3 ci_scripts/test_check_push.py`). It has an icon of its own, `Resources/WitlyDevAppIcon.icon`. Xcode Cloud builds it for TestFlight from the `witly-dev` branch, every night and by hand, not after
   each merge: `ci_post_clone.sh` picks the variant by `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`. In a test action, `ci_post_clone.sh` and `ci_post_xcodebuild.sh`
   stop early: tests use the committed project and have no archive.
 - `project.yml`: `ORGANIZATIONNAME` is `Witly`, so Xcode shows Witly as the project's organisation. The project, scheme, target
