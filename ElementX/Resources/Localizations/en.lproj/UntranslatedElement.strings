@@ -25,7 +25,7 @@
 "screen_encryption_reset_footer" = "Only reset your digital identity if you don't have access to another verified device and you don't have your recovery code.";
 "screen_encryption_reset_no_options_subtitle" = "You don’t have access to any other verified devices or a recovery code, so you’ll need to reset your digital identity to continue using the app.";
 "screen_encryption_reset_subtitle" = "If you don’t have access to any other verified devices and you don’t have your recovery code, then you’ll need to reset your digital identity to continue using the app.";
-"screen_identity_confirmation_use_recovery_key" = "Use recovery code";
+"screen_identity_confirmation_use_recovery_key" = "Enter recovery code";
 "screen_recovery_key_change_description" = "Get a new recovery code if you've lost your existing one. After changing your recovery code, your old one will no longer work.";
 "screen_recovery_key_change_generate_key" = "Generate a new recovery code";
 "screen_recovery_key_change_success" = "Recovery code changed";
@@ -40,7 +40,7 @@
 "screen_recovery_key_confirm_title" = "Enter your recovery code";
 "screen_recovery_key_copied_to_clipboard" = "Copied recovery code";
 "screen_recovery_key_save_action" = "Save recovery code";
-"screen_recovery_key_save_description" = "Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe.";
+"screen_recovery_key_save_description" = "Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe. It replaces any code you had before.";
 "screen_recovery_key_save_key_description" = "Tap to copy recovery code";
 "screen_recovery_key_save_title" = "Save your recovery code somewhere safe";
 "screen_recovery_key_setup_confirmation_description" = "Keep it somewhere safe. You’ll need it to open your old messages on a new phone.";
@@ -51,6 +51,9 @@
 "screen_session_verification_enter_recovery_key" = "Enter recovery code";
 "screen_signout_key_backup_disabled_subtitle" = "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.";
 "screen_signout_other_verified_device_dialog_content" = "Make sure you always have access to another verified device or your recovery code to avoid losing your encrypted chat history.";
+
+/* For this phone it is always "Log out", as on "Confirm your digital identity" and on the page of the reset. */
+"screen_identity_confirmation_sign_out" = "Log out";
 
 /* The page before a log-out from the only device, in words of our own. No other page shows these. Its button is "Log out". */
 "screen_signout_save_recovery_key_action_check" = "Check my recovery code";

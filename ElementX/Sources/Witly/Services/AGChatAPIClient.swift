@@ -536,7 +536,11 @@ nonisolated struct AGChatAPIClient: Sendable {
     }
     
     func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
-        try await request("/bridges/\(service.rawValue)/status", method: "GET")
+        try await bridgeStatus(service: service, timeout: 30)
+    }
+    
+    func bridgeStatus(service: BridgeService, timeout: TimeInterval) async throws -> BridgeStatusResponse {
+        try await request("/bridges/\(service.rawValue)/status", method: "GET", timeout: timeout)
     }
     
     /// Soft-delete the bridge row and its K8s resources so a fresh `postBridge` can redeploy it.

@@ -231,9 +231,11 @@ struct WitlyYouPagesTests {
     
     @Test
     func privacySaysWhatIsSaved() async {
-        func model(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true, savedCopy: WitlySavedRecoveryCode.Copy = .works) async -> WitlyBoardModel {
-            let parameters = WitlyMadeUp.boardParameters(recoveryState: state, isCodeConfirmed: isCodeConfirmed, savedCopy: savedCopy,
-                                                         clientProxy: WitlyMadeUp.accountProxy(status: nil))
+        func model(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
+                   savedCopy: WitlySavedRecoveryCode.Copy = .works) async -> WitlyBoardModel {
+            let clientProxy = WitlyMadeUp.accountProxy(status: nil)
+            clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: state, keyBackupState: backup))
+            let parameters = WitlyMadeUp.boardParameters(recoveryState: state, isCodeConfirmed: isCodeConfirmed, savedCopy: savedCopy, clientProxy: clientProxy)
             let model = WitlyBoardModel(userSession: parameters.userSession, appLockService: parameters.appLockService,
                                         notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                         credits: parameters.assistant.credits, devicesService: parameters.devicesService,
@@ -251,6 +253,8 @@ struct WitlyYouPagesTests {
         // Nobody could tell, as when offline.
         let unknown = await model(.enabled, savedCopy: .unknown)
         #expect(unknown.recoveryCodeText == nil)
+        // The server has no backup that it opens.
+        #expect(await model(.enabled, backup: .unknown).recoveryCodeText == nil)
         
         #expect(await model(.disabled).recoveryCodeText == "Not saved")
         #expect(await model(.incomplete).recoveryCodeText == "Code needed")

@@ -142,10 +142,8 @@ final class WitlyMatrixSessionPreparer {
     }
 }
 
-/// Why an attempt to set up the account ended. Another one follows by itself, but not for an account that is being deleted.
+/// Why an attempt to set up the account failed. Another one follows by itself, but not for an account that is being deleted.
 nonisolated enum WitlySetupFailure: Equatable {
-    /// The iPhone has no internet connection.
-    case offline
     /// The server said that the account is being deleted.
     case accountDeletion
     case other
@@ -164,12 +162,12 @@ final class WitlyOnboardingSessionGate {
     private let preparer: WitlyMatrixSessionPreparer
     private let retryInterval: Duration
     private let isNewDevice: (WitlyInstallationMatrixCredentials) -> Bool
-    private let isOffline: () -> Bool
-    private let onFailure: () -> Void
+    private let isServerAnswering: () async -> Bool
+    private let onFailure: () async -> Void
     private let onReady: OnReady
     
     private let failureSubject = CurrentValueSubject<WitlySetupFailure?, Never>(nil)
-    /// How the last attempt ended, sent again for each one. Nil before the first has failed.
+    /// Sent again for each attempt that failed. One without an answer of the server doesn't count, as `WitlySetupConnection` tells of that.
     var failurePublisher: CurrentValuePublisher<WitlySetupFailure?, Never> {
         failureSubject.asCurrentValuePublisher()
     }
@@ -195,19 +193,24 @@ final class WitlyOnboardingSessionGate {
         preparer.restoredSession?.clientProxy.deviceID ?? credentials?.deviceID
     }
     
+    /// Known once the homeserver runs. From then on the set-up waits for it alone, until it's ready.
+    var homeserverURL: String? {
+        credentials?.homeserverURL
+    }
+    
     /// - Parameter isNewDevice: whether this phone certainly never had the device. Asked before its session is opened.
     init(provision: @escaping Provision,
          preparer: WitlyMatrixSessionPreparer,
          retryInterval: Duration = .seconds(10),
          isNewDevice: @escaping (WitlyInstallationMatrixCredentials) -> Bool = { _ in false },
-         isOffline: @escaping () -> Bool = { false },
-         onFailure: @escaping () -> Void = { },
+         isServerAnswering: @escaping () async -> Bool = { true },
+         onFailure: @escaping () async -> Void = { },
          onReady: @escaping OnReady = { _, _ in }) {
         self.provision = provision
         self.preparer = preparer
         self.retryInterval = retryInterval
         self.isNewDevice = isNewDevice
-        self.isOffline = isOffline
+        self.isServerAnswering = isServerAnswering
         self.onFailure = onFailure
         self.onReady = onReady
     }
@@ -232,8 +235,8 @@ final class WitlyOnboardingSessionGate {
         task?.cancel()
     }
     
-    /// Cancels, and waits until nothing is under way any more.
-    /// - Returns: The session to log out, if there is one.
+    /// For a set-up that was left. What has begun can't be broken off everywhere, so this waits for it.
+    /// - Returns: The session, if it was restored and so saved.
     func end() async -> UserSessionProtocol? {
         cancel()
         _ = await task?.result
@@ -254,8 +257,9 @@ final class WitlyOnboardingSessionGate {
                     self.credentials = credentials
                     hadNoChats = isNewDevice(credentials)
                 }
+                let preparation = await preparer.prepare(credentials: credentials)
                 try Task.checkCancellation()
-                if case .success(let session) = await preparer.prepare(credentials: credentials) {
+                if case .success(let session) = preparation {
                     await onReady(session, credentials)
                     isReady = true
                     return session
@@ -278,8 +282,13 @@ final class WitlyOnboardingSessionGate {
             }
             // Whatever a log-out cut off didn't fail.
             try Task.checkCancellation()
-            failureSubject.send(isConnectionLost || isOffline() ? .offline : .other)
-            onFailure()
+            // It can end the set-up, and then there is nothing to say.
+            await onFailure()
+            try Task.checkCancellation()
+            if !isConnectionLost, await isServerAnswering() {
+                try Task.checkCancellation()
+                failureSubject.send(.other)
+            }
             try await pause()
         }
     }

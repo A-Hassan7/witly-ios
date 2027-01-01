@@ -87,7 +87,7 @@ struct WitlyOnboardingAuthScreen: View {
     private var formDialog: some View {
         ScrollViewReader { scrollView in
             GeometryReader { geometry in
-                ScrollView {
+                WitlyFormScrollView(dismissesKeyboard: .immediately) {
                     form(spacer: UIConstants.spacerHeight(in: geometry))
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                         // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also
@@ -106,7 +106,6 @@ struct WitlyOnboardingAuthScreen: View {
                 }
                 // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
                 .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
-                .scrollDismissesKeyboard(.immediately)
                 .witlyFollowsDialogField()
             }
         }
@@ -122,20 +121,31 @@ struct WitlyOnboardingAuthScreen: View {
             VStack(spacing: 16) {
                 errorLabel
                 formFields
-                loadingIndicator
+                if context.viewState.mode != .emailPassword {
+                    loadingIndicator
+                }
             }
             .padding(.top, isTight ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent)
-            Spacer(minLength: 16)
-            VStack(spacing: 8) {
-                formButtons
+            if context.viewState.mode == .emailPassword {
+                passwordFieldWithButtons(spacer: spacer)
+                    .padding(.top, 16)
+            } else {
+                Spacer(minLength: 16)
+                lowerButtons(spacer: spacer)
             }
-            .padding(.bottom, (focus == nil ? UIConstants.actionButtonBottomPadding : 16) + spacer)
-            // With the space below them, which is then between them and the keyboard.
-            .witlyScrollingDialogButtons()
         }
         .readableFrame()
         .padding(.horizontal, WitlyWayIn.edge)
         .padding(.top, WitlyWayIn.belowBar(isTight: isTight) + spacer)
+    }
+    
+    private func lowerButtons(spacer: CGFloat) -> some View {
+        VStack(spacing: 8) {
+            formButtons
+        }
+        .padding(.bottom, (focus == nil ? UIConstants.actionButtonBottomPadding : 16) + spacer)
+        // With the space below them, which is then between them and the keyboard.
+        .witlyScrollingDialogButtons()
     }
     
     private var putsKeyboardAway: some View {
@@ -152,9 +162,20 @@ struct WitlyOnboardingAuthScreen: View {
                 .font(WitlyTokens.Fonts.preview)
                 .foregroundStyle(WitlyTokens.danger)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("witlyAuthErrorMessage")
         }
+        if context.viewState.canSignInInstead {
+            signInInsteadButton
+        }
+    }
+    
+    private var signInInsteadButton: some View {
+        WitlyTextButton(title: UntranslatedL10n.screenWitlySignUpSignInInstead) {
+            context.send(viewAction: .signInInstead)
+        }
+        .accessibilityIdentifier("witlySignInInsteadButton")
     }
     
     @ViewBuilder
@@ -212,12 +233,20 @@ struct WitlyOnboardingAuthScreen: View {
     private var formFields: some View {
         switch context.viewState.mode {
         case .emailPassword:
-            emailPasswordFields
+            emailField
         case .mobileNumber:
             mobileNumberField
         case .emailCode, .phoneCode:
             codeField
-        case .chooser, .emailPasswordConfirmationSent, .unsupportedProvider:
+        case .emailPasswordConfirmationSent:
+            // Always, and the same for everybody: for an email that has an account no mail comes, and the page mustn't tell.
+            Text(UntranslatedL10n.screenWitlySignUpNoEmail)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+        case .chooser, .unsupportedProvider:
             EmptyView()
         }
     }
@@ -226,7 +255,9 @@ struct WitlyOnboardingAuthScreen: View {
     private var formButtons: some View {
         switch context.viewState.mode {
         case .emailPassword:
-            emailPasswordButtons
+            WitlyTextButton(title: UntranslatedL10n.screenWitlySignInCodeInstead) {
+                context.send(viewAction: .useEmailCodeInstead)
+            }
         case .mobileNumber:
             WitlyMainButton(title: L10n.actionContinue) {
                 context.send(viewAction: .sendPhoneCode)
@@ -235,7 +266,9 @@ struct WitlyOnboardingAuthScreen: View {
             codeButtons(sendAction: .sendEmailCode, verifyAction: .verifyEmailCode)
         case .phoneCode:
             codeButtons(sendAction: .sendPhoneCode, verifyAction: .verifyPhoneCode)
-        case .chooser, .emailPasswordConfirmationSent, .unsupportedProvider:
+        case .emailPasswordConfirmationSent:
+            signInInsteadButton
+        case .chooser, .unsupportedProvider:
             EmptyView()
         }
     }
@@ -294,8 +327,7 @@ struct WitlyOnboardingAuthScreen: View {
     
     // MARK: - Email + password
     
-    @ViewBuilder
-    private var emailPasswordFields: some View {
+    private var emailField: some View {
         WitlyWayInField(title: UntranslatedL10n.screenWitlySignInEmailField) {
             TextField("you@example.com", text: $context.emailAddress)
                 .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyEmailField"))
@@ -305,24 +337,47 @@ struct WitlyOnboardingAuthScreen: View {
                 .autocorrectionDisabled()
                 .witlyDialogField()
         }
-        
-        WitlyWayInField(title: UntranslatedL10n.screenWitlySignUpPasswordTitle) {
-            SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
-                .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
-                .focused($focus, equals: .password)
-                .witlyDialogField()
-        }
     }
     
-    @ViewBuilder
-    private var emailPasswordButtons: some View {
-        WitlyMainButton(title: emailPasswordSubmitTitle) {
-            context.send(viewAction: .submitEmailPassword)
+    /// Down to the buttons, so that they stay above the keyboard too, with what is wrong with the password between them. It scrolls for the
+    /// password by itself, so that field has no `witlyDialogField()`.
+    private func passwordFieldWithButtons(spacer: CGFloat) -> some View {
+        WitlyFormLastField(text: context.password, isFocused: focus == .password, spacing: 16) {
+            VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    WitlyWayInField(title: UntranslatedL10n.screenWitlySignUpPasswordTitle) {
+                        SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
+                            .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
+                            .focused($focus, equals: .password)
+                    }
+                    if let passwordError = context.viewState.passwordError {
+                        Text(passwordError)
+                            .font(WitlyTokens.Fonts.preview)
+                            .foregroundStyle(WitlyTokens.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 4)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("witlyPasswordErrorMessage")
+                    }
+                }
+                loadingIndicator
+            }
+        } button: {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0) // The buttons are at the lower edge.
+                WitlyMainButton(title: emailPasswordSubmitTitle) {
+                    context.send(viewAction: .submitEmailPassword)
+                }
+                .accessibilityIdentifier("witlySubmitEmailPasswordButton")
+            }
+        } more: {
+            lowerButtons(spacer: spacer)
+                .padding(.top, 8)
         }
-        .accessibilityIdentifier("witlySubmitEmailPasswordButton")
-        
-        WitlyTextButton(title: UntranslatedL10n.screenWitlySignInCodeInstead) {
-            context.send(viewAction: .useEmailCodeInstead)
+        .onChange(of: context.viewState.passwordError) { _, error in
+            // Once the form takes taps again.
+            guard error != nil else { return }
+            Task { focus = .password }
         }
     }
     

@@ -73,10 +73,20 @@ final class WitlySavedRecoveryCode {
             switch await check(code) {
             case .works: return .works(code)
             case .outdated: continue
-            case .unknown: canTell = false
+            case .unknown, .notConnected: canTell = false
             }
         }
         return canTell ? .outdated : .unknown
+    }
+    
+    /// The same for a client, which has no such code on made-up data and in tests.
+    static func copy(for clientProxy: ClientProxyProtocol) async -> Copy {
+        #if DEBUG
+        if WitlyRecoveryCodeRevealRow.madeUpCode != nil {
+            return .works
+        }
+        #endif
+        return await WitlySavedRecoveryCode(clientProxy: clientProxy)?.copy() ?? .unknown
     }
     
     /// What a page may say about the code on this phone.

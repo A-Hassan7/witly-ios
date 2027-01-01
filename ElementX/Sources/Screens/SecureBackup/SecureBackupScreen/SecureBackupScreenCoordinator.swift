@@ -35,7 +35,9 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
         clientProxy = parameters.clientProxy
         viewModel = SecureBackupScreenViewModel(secureBackupController: parameters.clientProxy.secureBackupController,
                                                 userIndicatorController: parameters.userIndicatorController,
-                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL)
+                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL) { [clientProxy] in
+            WitlyRecoverySaveCheck(clientProxy: clientProxy).state != .notConfirmed // WITLY SEAM (new-code)
+        }
     }
     
     func start() {

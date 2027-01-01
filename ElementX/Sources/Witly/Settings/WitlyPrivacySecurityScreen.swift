@@ -33,7 +33,8 @@ struct WitlyPrivacySecurityScreen: View {
         Section {
             if context.viewState.showRecoveryCode {
                 ListRow(label: .default(title: UntranslatedL10n.screenWitlyPrivacySecurityRecoveryCode,
-                                        description: UntranslatedL10n.screenWitlyPrivacySecurityRecoveryCodeSubtitle,
+                                        description: context.viewState.isCodeNotKept ? UntranslatedL10n.screenWitlySettingsCodeNotSavedYet
+                                            : UntranslatedL10n.screenWitlyPrivacySecurityRecoveryCodeSubtitle,
                                         icon: \.key),
                         details: context.viewState.showRecoveryCodeBadge ? .icon(BadgeView(size: 10)) : nil,
                         kind: .navigationLink { context.send(viewAction: .recoveryCode) })

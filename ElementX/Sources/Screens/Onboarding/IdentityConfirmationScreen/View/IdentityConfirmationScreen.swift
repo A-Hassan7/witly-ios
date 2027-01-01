@@ -47,15 +47,37 @@ struct IdentityConfirmationScreen: View {
     
     private var screenHeader: some View {
         VStack(spacing: 0) {
-            TitleAndIcon(title: L10n.screenIdentityConfirmationTitle,
-                         subtitle: L10n.screenIdentityConfirmationSubtitle,
+            TitleAndIcon(title: context.viewState.witlyIsLocked ? UntranslatedL10n.screenWitlyLockedAccountTitle : L10n.screenIdentityConfirmationTitle, // WITLY SEAM (account-deletion)
+                         subtitle: context.viewState.witlyIsLocked ? UntranslatedL10n.screenWitlyLockedAccountMessage : L10n.screenIdentityConfirmationSubtitle,
                          icon: \.lockSolid,
                          iconStyle: .defaultSolid) // WITLY SEAM (no Element links)
                 .padding(.horizontal, 8)
-                .padding(.bottom, 24)
+            
+            // WITLY SEAM (identity-reset): "Try again" found nothing new.
+            if let message = witlyCheckedAgainMessage {
+                Text(message)
+                    .font(.compound.bodyMD)
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(.compound.textPrimary)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 16)
+                    .accessibilityIdentifier(WitlyLockedAccountA11yIdentifiers.checkedAgain)
+                    .onAppear { AccessibilityNotification.Announcement(message).post() }
+            }
             
             AccountInfoCardView(userProfile: context.viewState.userProfile,
                                 mediaProvider: context.mediaProvider)
+                .padding(.top, 24)
+        }
+    }
+    
+    /// WITLY SEAM (identity-reset)
+    private var witlyCheckedAgainMessage: String? {
+        guard context.viewState.witlyOffersCheckAgain else { return nil }
+        return switch context.viewState.witlyCheckedAgain {
+        case .unchanged: UntranslatedL10n.screenWitlyLockedAccountUnchanged
+        case .noAnswer: UntranslatedL10n.screenWitlyLockedAccountNoAnswer
+        case nil: nil
         }
     }
     
@@ -101,6 +123,20 @@ struct IdentityConfirmationScreen: View {
                         context.send(viewAction: .witlyCheckAgain)
                     }
                     .buttonStyle(.compound(.primary))
+                    
+                    if context.viewState.witlyIsLocked { // WITLY SEAM (account-deletion)
+                        Button(L10n.actionDeleteAccount, role: .destructive) {
+                            context.send(viewAction: .witlyDeleteAccount)
+                        }
+                        .buttonStyle(.compound(.tertiary))
+                        .accessibilityIdentifier(WitlyLockedAccountA11yIdentifiers.delete)
+                    }
+                } else if let lost = context.viewState.witlyLostCode { // WITLY SEAM (account-deletion)
+                    Button(lost.question) {
+                        context.send(viewAction: .witlyLostCode)
+                    }
+                    .buttonStyle(.compound(.tertiary))
+                    .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.question)
                 }
             } else {
                 Button { /* Placeholder button, there is no action */ } label: {
@@ -170,6 +206,7 @@ struct IdentityConfirmationScreen_Previews: PreviewProvider, TestablePreview {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = CurrentValuePublisher<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: recoveryState))
         
-        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock())
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
+                                                   witlyCanDeleteAccount: false) // WITLY SEAM (account-deletion)
     }
 }

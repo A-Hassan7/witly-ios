@@ -689,7 +689,6 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         witly.startOnboarding(parameters: .init(navigationRootCoordinator: navigationRootCoordinator,
                                                 presentationAnchor: appMediator.windowManager.mainWindow,
                                                 userSessionManager: userSessionManager,
-                                                networkMonitor: appMediator.networkMonitor,
                                                 appSettings: appSettings,
                                                 appHooks: appHooks,
                                                 userIndicatorController: userIndicatorController)) { [weak self] userSession in

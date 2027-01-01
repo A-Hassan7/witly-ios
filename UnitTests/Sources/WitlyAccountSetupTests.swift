@@ -31,12 +31,11 @@ struct WitlyAccountSetupTests {
         try await finished.fulfill()
     }
     
-    @Test("A failure shows the page for it, with its own text without internet", arguments: [
-        (Failure.server, false, WitlySetupFailure.other), (.noInternet, false, .offline), (.noAnswer, true, .offline), (.noAnswer, false, .other),
-        (.accountDeletion, false, .accountDeletion), (.accountDeletion, true, .accountDeletion), (.otherRefusal, false, .other)
+    @Test("If the server answers and an attempt fails, the page for that shows", arguments: [
+        (Failure.server, WitlySetupFailure.other), (.noAnswer, .other), (.otherRefusal, .other), (.accountDeletion, .accountDeletion)
     ])
-    private func failure(_ failure: Failure, isOffline: Bool, expected: WitlySetupFailure) async throws {
-        let viewModel = makeViewModel(isOffline: isOffline)
+    private func failure(_ failure: Failure, expected: WitlySetupFailure) async throws {
+        let viewModel = makeViewModel()
         #expect(viewModel.context.viewState.phase == .working)
         
         let deferred = deferFulfillment(viewModel.context.observe(\.viewState.phase)) { $0.isFailed }
@@ -48,6 +47,58 @@ struct WitlyAccountSetupTests {
         clock.isOver = true
         let unchanged = deferFailure(viewModel.context.observe(\.viewState.phase), timeout: .milliseconds(200)) { $0 == .takingLong }
         try await unchanged.fulfill()
+    }
+    
+    @Test("Without an answer of the server nothing has failed: the setup is paused, and its next attempt starts with the first answer", arguments: [
+        (Failure.noInternet, true), (.noInternet, false), (.noAnswer, false), (.server, false)
+    ])
+    private func failureWithoutAnAnswer(_ failure: Failure, isAnswering: Bool) async throws {
+        let connection = FakeConnection()
+        let gate = makeGate(isAnswering: isAnswering) // The next attempt by itself is an hour away.
+        let viewModel = makeViewModel(gate: gate, connection: connection.watched)
+        
+        server.answer = .failure(failure.error)
+        try await wait { viewModel.context.viewState.phase == .paused(isTakingLong: false) }
+        #expect(gate.failurePublisher.value == nil)
+        #expect(server.attempts == 1)
+        
+        connection.isThere = true
+        try await wait { server.attempts == 2 }
+        #expect(viewModel.context.viewState.phase == .working)
+    }
+    
+    @Test("The two minutes count on while the setup is paused")
+    func longPause() async throws {
+        let connection = FakeConnection()
+        let viewModel = makeViewModel(gate: makeGate(), connection: connection.watched)
+        try await wait { viewModel.context.viewState.phase == .paused(isTakingLong: false) }
+        
+        clock.isOver = true
+        try await wait { viewModel.context.viewState.phase == .paused(isTakingLong: true) }
+        
+        connection.isThere = true
+        try await wait { viewModel.context.viewState.phase == .takingLong }
+        #expect(clock.asked == [.seconds(120)], "They don't begin anew")
+        
+        let finished = deferFulfillment(viewModel.actionsPublisher) { $0 == .finished }
+        server.answer = .success(())
+        try await finished.fulfill()
+    }
+    
+    @Test("If the server stops answering after a failure the setup is paused, but an account that is being deleted stays so", arguments: [
+        (Failure.server, WitlyAccountSetupPhase.paused(isTakingLong: false)), (.accountDeletion, .failed(.accountDeletion))
+    ])
+    private func pauseAfterFailure(_ failure: Failure, expected: WitlyAccountSetupPhase) async throws {
+        let connection = FakeConnection()
+        connection.isThere = true
+        let watched = connection.watched
+        let viewModel = makeViewModel(gate: makeGate(), connection: watched)
+        server.answer = .failure(failure.error)
+        try await wait { viewModel.context.viewState.phase.isFailed }
+        
+        connection.isThere = false
+        try await wait { watched.isPaused }
+        #expect(viewModel.context.viewState.phase == expected)
     }
     
     @Test("Nobody asks the server again for an account that is being deleted, so its page stays")
@@ -146,48 +197,62 @@ struct WitlyAccountSetupTests {
     
     // MARK: - Helpers
     
-    private func makeViewModel(isOffline: Bool = false) -> WitlyOnboardingAccountSetupViewModel {
-        makeViewModel(gate: makeGate(isOffline: isOffline))
+    private func makeViewModel() -> WitlyOnboardingAccountSetupViewModel {
+        makeViewModel(gate: makeGate())
     }
     
-    private func makeViewModel(gate: WitlyOnboardingSessionGate) -> WitlyOnboardingAccountSetupViewModel {
-        WitlyOnboardingAccountSetupViewModel(sessionGate: gate) { [clock] in try await clock.sleep($0) }
+    private func makeViewModel(gate: WitlyOnboardingSessionGate,
+                               connection: WitlySetupConnection = .init { true }) -> WitlyOnboardingAccountSetupViewModel {
+        WitlyOnboardingAccountSetupViewModel(sessionGate: gate, connection: connection) { [clock] in try await clock.sleep($0) }
     }
     
-    private func makeGate(retryInterval: Duration = .seconds(3600), isOffline: Bool = false) -> WitlyOnboardingSessionGate {
+    private func makeGate(retryInterval: Duration = .seconds(3600), isAnswering: Bool = true) -> WitlyOnboardingSessionGate {
         let session = UserSessionMock(.init())
-        let hasNoConnection = { isOffline }
+        let isServerAnswering = { isAnswering }
         return WitlyOnboardingSessionGate(provision: { [server] in try await server.provision() },
                                           preparer: .init(restore: { _ in .success(session) }, readiness: { _ in .success(()) }),
-                                          retryInterval: retryInterval, isOffline: hasNoConnection)
+                                          retryInterval: retryInterval, isServerAnswering: isServerAnswering)
     }
 }
 
 /// "Log out" on that page, in the whole flow.
-struct WitlyAccountSetupLogOutTests {
+final class WitlyAccountSetupLogOutTests {
     private let server = FakeServer()
     private let navigationRootCoordinator = NavigationRootCoordinator()
     private let userSessionManager = UserSessionManagerMock(.init())
+    private let keychain = KeychainControllerMock()
     private let persistence = FakePersistence()
     private let delegate = FakeDelegate()
     private let indicators = UserIndicatorControllerMock()
+    private let defaultsName = "tests.\(UUID().uuidString)"
+    private let defaults: UserDefaults
+    private let unfinishedSetup: WitlyUnfinishedSetup
     private let flow: WitlyOnboardingFlowCoordinator
     
-    init() {
+    init() throws {
+        defaults = try #require(UserDefaults(suiteName: defaultsName))
+        unfinishedSetup = WitlyUnfinishedSetup(defaults: defaults)
+        userSessionManager.clientSessionDelegate = keychain
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [OfflineURLProtocol.self]
-        let session = WitlySession(authService: .init(urlSession: URLSession(configuration: configuration), baseURL: "https://setup.example", apiKey: "key"),
-                                   persistence: persistence)
+        configuration.protocolClasses = [NoAppsURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        let session = WitlySession(authService: .init(urlSession: urlSession, baseURL: "https://setup.example", apiKey: "key"), persistence: persistence)
         flow = WitlyOnboardingFlowCoordinator(parameters: .init(navigationRootCoordinator: navigationRootCoordinator,
                                                                 presentationAnchor: UIWindow(),
                                                                 userSessionManager: userSessionManager,
-                                                                networkMonitor: NetworkMonitorMock(.init()),
                                                                 appSettings: .volatile(),
                                                                 appHooks: AppHooks(),
-                                                                userIndicatorController: indicators),
-                                              witlySession: session)
+                                                                userIndicatorController: indicators,
+                                                                witlySession: session,
+                                                                urlSession: urlSession,
+                                                                unfinishedSetup: unfinishedSetup))
         flow.delegate = delegate
         flow.start(animated: false)
+        unfinishedSetup.begin(userID: "user")
+    }
+    
+    isolated deinit {
+        defaults.removePersistentDomain(forName: defaultsName)
     }
     
     @Test("Without internet Log out leads to Welcome at once, and nothing of the setup comes after it")
@@ -213,12 +278,26 @@ struct WitlyAccountSetupLogOutTests {
         try expectWelcome()
     }
     
-    @Test("Log out on the page after a failure leads to Welcome too, also for an account that is being deleted", arguments: [Failure.noInternet, .accountDeletion])
+    @Test("Log out on the page after a failure leads to Welcome too, also for an account that is being deleted", arguments: [Failure.server, .accountDeletion])
     private func logOutAfterFailure(_ failure: Failure) async throws {
         let page = try open(makeGate())
         let failed = deferFulfillment(page.context.observe(\.viewState.phase)) { $0.isFailed }
         server.answer = .failure(failure.error)
         try await failed.fulfill()
+        
+        page.context.send(viewAction: .logOut)
+        
+        try expectWelcome()
+        #expect(navigationRootCoordinator.alertInfo == nil)
+        try await wait { persistence.load() == nil }
+    }
+    
+    @Test("Log out after an attempt without internet leads to Welcome too")
+    func logOutAfterAnAttemptWithoutInternet() async throws {
+        let page = try open(makeGate())
+        server.answer = .failure(Failure.noInternet.error)
+        try await wait { server.attempts == 1 && server.answer == nil }
+        #expect(page.context.viewState.phase == .working)
         
         page.context.send(viewAction: .logOut)
         
@@ -265,16 +344,15 @@ struct WitlyAccountSetupLogOutTests {
         #expect(question.secondaryButton?.title == L10n.actionCancel)
         #expect(!userSessionManager.logoutUserIDCalled)
         
-        try await confirm(question)
-        try await wait { (try? stack.stackCoordinators.isEmpty) == true }
+        question.primaryButton.action?()
         try expectWelcome()
-        #expect(delegate.logOuts == 1)
+        try await expectOnlyTheSignInIsGone(of: gate)
     }
     
-    @Test("While the session is being opened Log out asks too, and waits for the session to sign it out", arguments: [true, false])
-    func logOutWhileOpening(isNewDevice: Bool) async throws {
+    @Test("While the session is being opened Log out asks too, and waits for the session to sign it out")
+    func logOutWhileOpening() async throws {
         let opening = FakeServer()
-        let gate = makeGate(isNewDevice: isNewDevice) {
+        let gate = makeGate {
             // The SDK can't be cancelled either.
             await Task { _ = try? await opening.provision() }.value
         }
@@ -299,6 +377,28 @@ struct WitlyAccountSetupLogOutTests {
         #expect(!gate.isReady)
     }
     
+    @Test("If this phone had no chats before, Welcome doesn't wait for the session that is being opened")
+    func logOutWhileOpeningOnANewDevice() async throws {
+        let opening = FakeServer()
+        let gate = makeGate(isNewDevice: true) {
+            await Task { _ = try? await opening.provision() }.value
+        }
+        let page = try open(gate)
+        server.answer = .success(())
+        try await wait { opening.attempts == 1 }
+        
+        page.context.send(viewAction: .logOut)
+        let question = try #require(navigationRootCoordinator.alertInfo)
+        question.primaryButton.action?()
+        try expectWelcome()
+        #expect(!keychain.removeRestorationTokenForUsernameCalled)
+        
+        // It saves the sign-in only now.
+        opening.answer = .success(())
+        try await expectOnlyTheSignInIsGone(of: gate)
+        try expectWelcome()
+    }
+    
     @Test("A log-out that was confirmed goes on when the setup is done just after that", arguments: [true, false])
     func finishAfterTheAnswer(isNewDevice: Bool) async throws {
         let readiness = FakeServer()
@@ -308,16 +408,21 @@ struct WitlyAccountSetupLogOutTests {
         try await wait { gate.restoredSession != nil }
         page.context.send(viewAction: .logOut)
         try await wait { navigationRootCoordinator.alertInfo != nil }
-        let question = navigationRootCoordinator.alertInfo
+        let question = try #require(navigationRootCoordinator.alertInfo)
         readiness.answer = .success(())
         try await wait { (try? stack.stackCoordinators.last is WitlyOnboardingConnectCoordinator) == true }
         
         // As if the answer had been on its way.
-        try await confirm(question)
-        
-        try await wait { (try? stack.stackCoordinators.isEmpty) == true }
-        try expectWelcome()
-        #expect(userSessionManager.logoutUserIDCallsCount == 1)
+        if isNewDevice {
+            question.primaryButton.action?()
+            try expectWelcome()
+            try await expectOnlyTheSignInIsGone(of: gate)
+        } else {
+            try await confirm(question)
+            try await wait { (try? stack.stackCoordinators.isEmpty) == true }
+            try expectWelcome()
+            #expect(userSessionManager.logoutUserIDCallsCount == 1)
+        }
     }
     
     @Test("When the setup is done the page goes on by itself, also below the question", arguments: [true, false])
@@ -362,7 +467,17 @@ struct WitlyAccountSetupLogOutTests {
         }
     }
     
+    /// The device goes on when the same account signs in again, so nothing signs it out.
+    private func expectOnlyTheSignInIsGone(of gate: WitlyOnboardingSessionGate) async throws {
+        try await wait { keychain.removeRestorationTokenForUsernameCalled && persistence.load() == nil }
+        #expect(keychain.removeRestorationTokenForUsernameReceivedUsername == gate.restoredSession?.clientProxy.userID)
+        #expect(!userSessionManager.logoutUserIDCalled)
+        #expect(!userSessionManager.addNewSessionCalled)
+        #expect(delegate.logOuts == 0)
+    }
+    
     private func expectWelcome() throws {
+        #expect(unfinishedSetup.userID == nil, "The next start of the app doesn't go on with it")
         #expect(try stack.stackCoordinators.isEmpty)
         #expect(try stack.rootCoordinator is WitlyOnboardingIntroCoordinator)
     }
@@ -430,6 +545,15 @@ private final class FakeServer {
     }
 }
 
+/// Silent until somebody says otherwise. The page finds out after a moment instead of 15 seconds.
+private final class FakeConnection {
+    var isThere = false
+    
+    var watched: WitlySetupConnection {
+        .init(patience: .milliseconds(300), tick: .milliseconds(20)) { [self] in isThere }
+    }
+}
+
 private final class FakeClock {
     var isOver = false
     private(set) var asked: [Duration] = []
@@ -472,7 +596,8 @@ private final nonisolated class FakePersistence: WitlySessionPersisting {
     }
 }
 
-private final nonisolated class OfflineURLProtocol: URLProtocol {
+/// AGChat answers that no app is connected. Nothing else answers.
+private final nonisolated class NoAppsURLProtocol: URLProtocol {
     override static func canInit(with request: URLRequest) -> Bool {
         true
     }
@@ -482,7 +607,14 @@ private final nonisolated class OfflineURLProtocol: URLProtocol {
     }
     
     override func startLoading() {
-        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        guard let url = request.url, url.host() == URL(string: WitlyConfig.apiBase)?.host(),
+              let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("{}".utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
     
     override func stopLoading() { }

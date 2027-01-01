@@ -10,8 +10,8 @@ import SwiftUI
 // The pages behind the Board that remove, block, lock, sign out and delete. Each stands by itself, on the view model of today's
 // page, and none of them can reach a server or an account.
 
-private extension WitlyMadeUp {
-    static var kept: Any?
+extension WitlyMadeUp {
+    private static var kept: Any?
     
     /// A view holds its view model weakly. With `WITLY_END=1` the page shows its end, for pictures with the largest text.
     static func page(_ view: some View, keeping viewModel: Any) -> AnyView {
@@ -25,7 +25,9 @@ private extension WitlyMadeUp {
             }
         })
     }
-    
+}
+
+private extension WitlyMadeUp {
     static func apps(_ rows: [WitlyPlatformRow], accounts: [String] = []) -> WitlyPlatformsViewModel {
         .init(service: AGChatAPIClient(session: WitlySession()), isSlackLoginEnabled: true, initialState: .init(rows: rows, accounts: accounts))
     }
@@ -46,16 +48,39 @@ private extension WitlyMadeUp {
          "GET /bridges/\(platform.service.rawValue)/login": #"{"logins": [{"name": "Made Up Bakery", "profile": {"username": "madeupbakery"}}]}"#]
     }
     
-    static func recovery(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true,
-                         savedCopy: WitlySavedRecoveryCode.Copy = .works) -> AnyView {
+    static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
+                         savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, codeReminder: WitlyCodeReminder? = nil,
+                         isToday: Bool = false, isCodeUnclear: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
-        controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
+        controller.witlyIsBackupLost = isBackupLost
+        controller.witlyUnclearCode = isCodeUnclear ? .replacesOld : nil
+        controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
                                                     chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+        if isToday {
+            return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
+        }
         return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
-                                        checkSavedCopy: { _ in savedCopy }),
+                                        checkSavedCopy: { _ in savedCopy }, codeReminder: codeReminder),
                     keeping: viewModel)
+    }
+    
+    /// Chats came yesterday, and nobody has kept the code. With `WITLY_CODE=unseen` it is a new one that nobody has seen, and the one from before no
+    /// longer works. Only in memory.
+    static var codeReminder: WitlyCodeReminder {
+        let source = WitlyCodeReminder.Source(isCodeInUse: { true }, hasWorkingCode: { true }, read: { type in
+            type == WitlyRecoveryCodeCheck.defaultKeyType ? .content(Data(#"{"key": "MADEUP"}"#.utf8)) : .missing
+        }, write: { _, _ in true })
+        return .init(source: source, hasChats: Just(true).eraseToAnyPublisher(), userID: me.id, defaults: nil,
+                     memory: .init(key: "MADEUP", firstSeen: .now.addingTimeInterval(-86400), isDue: true, hasAnswer: true,
+                                   endsOldCode: ProcessInfo.witlySetting("WITLY_CODE") == "unseen"))
+    }
+    
+    /// From now on the code can be shown, which is an invented one, and isn't kept yet.
+    static func startKeepingCode() {
+        WitlyCodeReminder.madeUp = codeReminder
+        WitlyRecoveryCodeRevealRow.madeUpCode = .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")
     }
     
     static func blocked(_ people: [UserProfile]) -> AnyView {
@@ -129,6 +154,97 @@ private extension WitlyMadeUp {
         func deletionProgress() async -> WitlyDeletionProgress {
             .notRequested
         }
+    }
+}
+
+/// "Confirm your digital identity" for an account without a recovery code or another device. "Try again" finds the same, or with
+/// `WITLY_IDENTITY=offline` no answer.
+final class WitlyMadeUpLockedAccountScreen: WitlyMadeUpScreen {
+    private let viewModel: IdentityConfirmationScreenViewModel = {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .unverified, recoveryState: .disabled))
+        var looks = 0
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(), witlyLookForWayIn: {
+            looks += 1
+            return looks > 1 && ProcessInfo.witlySetting("WITLY_IDENTITY") == "offline" ? .noAnswer : .nothing
+        }, witlyCanDeleteAccount: true)
+    }()
+    
+    override class var name: String {
+        "lockedAccount"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpLockedAccountView(viewModel: viewModel))
+    }
+}
+
+private struct WitlyMadeUpLockedAccountView: View {
+    let viewModel: IdentityConfirmationScreenViewModel
+    
+    @State private var isDeleting = false
+    
+    var body: some View {
+        ElementNavigationStack {
+            IdentityConfirmationScreen(context: viewModel.context)
+        }
+        // As `UserSessionFlowCoordinator` does.
+        .onReceive(viewModel.actionsPublisher) { action in
+            if action == .witlyDeleteAccount {
+                isDeleting = true
+            }
+        }
+        .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
+    }
+}
+
+/// "Confirm your digital identity" with a recovery code to enter, and the page after "I can’t find my code". With
+/// `WITLY_IDENTITY=both` another device could confirm this one too, and with `device` only that.
+final class WitlyMadeUpLostCodeScreen: WitlyMadeUpScreen {
+    private let viewModel: IdentityConfirmationScreenViewModel = {
+        let offer = ProcessInfo.witlySetting("WITLY_IDENTITY")
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(offer == "both" || offer == "device")
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .unverified,
+                                                                               recoveryState: offer == "device" ? .disabled : .incomplete))
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(), witlyCanDeleteAccount: true)
+    }()
+    
+    override class var name: String {
+        "lostCode"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpLostCodeView(viewModel: viewModel))
+    }
+}
+
+private struct WitlyMadeUpLostCodeView: View {
+    let viewModel: IdentityConfirmationScreenViewModel
+    
+    @State private var lost: WitlyLostCode?
+    @State private var isDeleting = false
+    
+    var body: some View {
+        ElementNavigationStack {
+            IdentityConfirmationScreen(context: viewModel.context)
+                .navigationDestination(item: $lost) { lost in
+                    WitlyLostCodeScreen(lost: lost, userProfile: viewModel.context.viewState.userProfile,
+                                        mediaProvider: viewModel.context.mediaProvider) { action in
+                        isDeleting = action == .deleteAccount
+                    }
+                }
+        }
+        // As `OnboardingFlowCoordinator` and `UserSessionFlowCoordinator` do.
+        .onReceive(viewModel.actionsPublisher) { action in
+            if case .witlyLostCode(let lost) = action {
+                self.lost = lost
+            }
+        }
+        .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
     }
 }
 
@@ -424,6 +540,40 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. Also in
+/// today's look.
+final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "recoveryBackupGone"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.incomplete, backup: .unknown, isBackupLost: true, isToday: !WitlyRedesign.showsBoard)
+    }
+}
+
+/// A tap on the new code asks first. With `WITLY_CODE=unsure` nobody can tell whether there is one that works. Also in today's look.
+final class WitlyMadeUpRecoveryQuestionScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "recoveryQuestion"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, isBackupLost: ProcessInfo.witlySetting("WITLY_CODE") == "unsure" ? nil : false, isToday: !WitlyRedesign.showsBoard)
+    }
+}
+
+/// A new code was sent, and nobody knows yet which one counts. Also in today's look.
+final class WitlyMadeUpRecoveryUnclearScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "recoveryUnclear"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, isToday: !WitlyRedesign.showsBoard, isCodeUnclear: true)
+    }
+}
+
 /// There is a code that this phone doesn't have.
 final class WitlyMadeUpRecoveryEnterScreen: WitlyMadeUpScreen {
     override class var name: String {
@@ -486,11 +636,34 @@ final class WitlyMadeUpRecoveryShownScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         let page = WitlyPage(title: WitlySetting.recovery.title) {
             WitlyBoardGroup {
-                WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { }
+                WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { } onHide: { }
                     .padding(.top, WitlyTokens.Space.insideRowHorizontal)
             }
         }
         return WitlyMadeUp.page(page, keeping: ())
+    }
+}
+
+/// The user hasn't kept the code yet. "Show my code" shows an invented one.
+class WitlyMadeUpRecoveryNotKeptScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryNotKept"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startKeepingCode()
+        return WitlyMadeUp.recovery(.enabled)
+    }
+}
+
+final class WitlyMadeUpRecoveryNotKeptTodayScreen: WitlyMadeUpRecoveryNotKeptScreen {
+    override static var name: String {
+        "recoveryNotKeptToday"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startKeepingCode()
+        return WitlyMadeUp.recovery(.enabled, isToday: true)
     }
 }
 
@@ -573,7 +746,10 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 
 /// The app with You open. Log out on its page Account looks for unsent messages for as long as it ever does, and then asks.
 /// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code. With `noBackup` the backup is off as well. With `openedOffline`
-/// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished.
+/// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished. With `backupOff` this is the only
+/// device, its backup is switched off, and a new code starts one, which takes ten seconds. With `backupGone` it is the only one too, and the phone
+/// takes its backup for a working one, but the server has none. With `codeFails` and `codeRefused` this is the only device, its backup runs, and no
+/// new code comes: there is no connection, or the server refuses it.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -589,10 +765,30 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
-        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline)
         let setting = ProcessInfo.witlySetting("WITLY_LOG_OUT")
+        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline || setting == "backupOff" || setting == "backupGone" || setting == "codeFails" || setting == "codeRefused")
         guard !isOffline else {
             clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .unknown, witlyHasCodeOnPhone: true, witlyIsBackedUp: false))
+            return clientProxy
+        }
+        guard setting != "backupOff", setting != "backupGone" else {
+            let isGone = setting == "backupGone"
+            let secureBackupController = SecureBackupControllerMock(.init(recoveryState: isGone ? .enabled : .disabled, keyBackupState: isGone ? .enabled : .unknown,
+                                                                          witlyIsBackupSwitchedOff: !isGone, witlyIsBackupOnServer: !isGone,
+                                                                          witlyNewCodeStartsBackup: true))
+            secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { await WitlyMadeUp.backUp(reporting: $0) }
+            let isOnServer = secureBackupController.witlyIsBackupOnServerClosure
+            secureBackupController.witlyIsBackupOnServerClosure = { [weak secureBackupController] in
+                secureBackupController?.witlyIsBackupLost = isGone // As `SecureBackupController` knows from this answer on.
+                return await isOnServer?()
+            }
+            clientProxy.secureBackupController = secureBackupController
+            return clientProxy
+        }
+        guard setting != "codeFails", setting != "codeRefused" else {
+            let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+            secureBackupController.activateRecoveryKeyClosure = { .failure(setting == "codeFails" ? .witlyNotConnected : .failedActivatingRecoveryKey) }
+            clientProxy.secureBackupController = secureBackupController
             return clientProxy
         }
         guard setting != "noCode", setting != "noBackup" else {
@@ -609,21 +805,44 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
 }
 
 /// The app without a recovery code. With `WITLY_BACKUP=off` that is so because the user has switched the backup off, and then nothing
-/// offers a code. `WitlyBackupUITests` looks for it in Chats and in You.
+/// offers a code. With `gone` there is a code, but the server has lost the backup. `WitlyBackupUITests` looks for it in Chats and in You.
 final class WitlyMadeUpNoCodeScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "noCode"
     }
     
+    private var isGone: Bool {
+        ProcessInfo.witlySetting("WITLY_BACKUP") == "gone"
+    }
+    
     override var recoveryState: SecureBackupRecoveryState {
-        .disabled
+        isGone ? .incomplete : .disabled
     }
     
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
+        guard !isGone else {
+            clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .incomplete, keyBackupState: .unknown,
+                                                                                  witlyIsBackupOnServer: false, witlyIsBackupLost: true))
+            return clientProxy
+        }
         let isOff = ProcessInfo.witlySetting("WITLY_BACKUP") == "off"
         clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: isOff ? .unknown : .enabled,
                                                                               witlyIsBackupSwitchedOff: isOff))
+        return clientProxy
+    }
+}
+
+/// The app on the second day: there is a recovery code, and the user hasn't kept it yet.
+final class WitlyMadeUpKeepCodeScreen: WitlyMadeUpAppScreen {
+    override static var name: String {
+        "keepCode"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        WitlyMadeUp.startKeepingCode()
+        let clientProxy = super.clientProxy
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .enabled))
         return clientProxy
     }
 }

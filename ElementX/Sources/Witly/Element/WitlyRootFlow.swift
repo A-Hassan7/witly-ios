@@ -13,13 +13,16 @@ final class WitlyRootFlow: WitlyOnboardingFlowCoordinatorDelegate {
     /// Ask Witly and Create for a session. Tests hand in their own.
     let makeAssistant: (UserSessionProtocol, AppLockServiceProtocol) -> WitlyAssistant
     
+    private let unfinishedSetup: WitlyUnfinishedSetup
     private var onboardingFlowCoordinator: WitlyOnboardingFlowCoordinator?
     private var onSignIn: ((UserSessionProtocol) -> Void)?
     private var becameActive: AnyCancellable?
     
     init(signOut: WitlySignOut,
+         unfinishedSetup: WitlyUnfinishedSetup = .init(),
          makeAssistant: @escaping (UserSessionProtocol, AppLockServiceProtocol) -> WitlyAssistant = { .init(userSession: $0, appLockService: $1) }) {
         self.signOut = signOut
+        self.unfinishedSetup = unfinishedSetup
         self.makeAssistant = makeAssistant
         
         becameActive = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
@@ -54,6 +57,7 @@ final class WitlyRootFlow: WitlyOnboardingFlowCoordinatorDelegate {
     func sessionStarted(_ userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol) {
         appLockService.witlyLogoutCheck.clientProxy = userSession.clientProxy
         signOut.sessionStarted()
+        unfinishedSetup.end()
     }
     
     // MARK: - Sign-out

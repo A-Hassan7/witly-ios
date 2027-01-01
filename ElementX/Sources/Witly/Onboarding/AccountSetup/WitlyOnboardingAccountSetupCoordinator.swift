@@ -8,6 +8,8 @@ import SwiftUI
 
 struct WitlyOnboardingAccountSetupCoordinatorParameters {
     let sessionGate: WitlyOnboardingSessionGate
+    let connection: WitlySetupConnection
+    let usualTime: Duration
 }
 
 enum WitlyOnboardingAccountSetupCoordinatorAction {
@@ -15,8 +17,8 @@ enum WitlyOnboardingAccountSetupCoordinatorAction {
     case logOut
 }
 
-/// The "account setup" waiting state (I2-2): shown only when the account isn't ready yet by the
-/// time auth completes, right before "Connect your chats". No Matrix/homeserver terminology, no
+/// The "account setup" waiting state (I2-2): shown from the sign-in until the account is
+/// ready, right before "Connect your chats". No Matrix/homeserver terminology, no
 /// percentage/timers. After two minutes, or when the setup fails, the user can log out.
 final class WitlyOnboardingAccountSetupCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyOnboardingAccountSetupViewModelProtocol
@@ -32,7 +34,7 @@ final class WitlyOnboardingAccountSetupCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: WitlyOnboardingAccountSetupCoordinatorParameters) {
-        viewModel = WitlyOnboardingAccountSetupViewModel(sessionGate: parameters.sessionGate)
+        viewModel = WitlyOnboardingAccountSetupViewModel(sessionGate: parameters.sessionGate, connection: parameters.connection, usualTime: parameters.usualTime)
     }
     
     func start() {
