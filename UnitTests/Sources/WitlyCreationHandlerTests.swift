@@ -107,6 +107,70 @@ struct WitlyCreationHandlerTests {
         #expect(!handler.takesLong)
     }
     
+    @Test("While iOS asks for the photos only Save looks pressed. The half second starts with the answer")
+    func theHalfSecondStartsOnceThePhotosAreAllowed() async throws {
+        let library = PhotoLibraryManagerMock()
+        library.addResourceAtClosure = { _, _ in
+            try? await Task.sleep(for: .seconds(1))
+            return .success(())
+        }
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)], picture: picture), photoLibrary: library)
+        await assistant.creations.refresh()
+        let creation = try #require(assistant.creations.creations.first)
+        let question = PhotosQuestion()
+        let handler = WitlyCreationHandler(assistant: assistant, patience: .milliseconds(300), photosQuestion: question.question)
+        handler.save(creation)
+        #expect(handler.isAskingToSave(creation), "From the tap on")
+        try await waitUntil { question.answer != nil }
+        #expect(!handler.takesLong)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(!handler.takesLong, "However long that takes")
+        #expect(handler.isAskingToSave(creation))
+        #expect(handler.isBusy(with: creation))
+        handler.save(creation)
+        handler.send(creation, to: sam)
+        #expect(!handler.isSending(creation))
+        
+        question.reply(true)
+        #expect(!handler.takesLong)
+        try await waitUntil { handler.takesLong }
+        try await waitUntil { !handler.isBusy }
+        #expect(handler.savedID == creation.id)
+        #expect(!handler.takesLong)
+        #expect(!handler.isAskingToSave(creation))
+        #expect(question.count == 1)
+        #expect(library.addResourceAtCallsCount == 1)
+    }
+    
+    @Test("After a no to the photos everything is there again, with the words about it")
+    func aNoToThePhotosBringsEverythingBack() async throws {
+        let library = PhotoLibraryManagerMock(.init())
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)], picture: picture), photoLibrary: library)
+        await assistant.creations.refresh()
+        let creation = try #require(assistant.creations.creations.first)
+        let question = PhotosQuestion()
+        let handler = WitlyCreationHandler(assistant: assistant, patience: .milliseconds(300), photosQuestion: question.question)
+        handler.save(creation)
+        try await waitUntil { question.answer != nil }
+        question.reply(false)
+        try await waitUntil { !handler.isBusy }
+        #expect(!handler.looksBusy(with: creation))
+        #expect(!handler.isAskingToSave(creation))
+        #expect(handler.savedID == nil)
+        #expect(handler.failedAction(with: creation) == .save)
+        #expect(handler.note(about: creation) == .error(UntranslatedL10n.screenWitlyCreateSaveNotAllowed))
+        #expect(library.addResourceAtCallsCount == 0)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!handler.takesLong)
+        
+        // As when it was allowed in Settings.
+        handler.save(creation)
+        #expect(!handler.isAskingToSave(creation), "iOS asks only once.")
+        try await waitUntil { !handler.isBusy }
+        #expect(handler.savedID == creation.id)
+        #expect(question.count == 1)
+    }
+    
     @Test("Without a chat Send only asks for one, and the button then names it")
     func choosingAChatSendsNothing() async throws {
         let assistant = makeAssistant(MakingServer([creation("1", roomID: nil), creation("2", roomID: sam)], picture: picture))
@@ -326,7 +390,8 @@ struct WitlyCreationHandlerTests {
         await server.deleteElsewhere("1")
         let first = try #require(assistant.creations.creation(id: "1"))
         let sent = sentRooms(of: assistant)
-        let handler = WitlyCreationHandler(assistant: assistant)
+        let question = PhotosQuestion()
+        let handler = WitlyCreationHandler(assistant: assistant, photosQuestion: question.question)
         if action == .send {
             handler.send(first, to: sam)
         } else {
@@ -340,6 +405,8 @@ struct WitlyCreationHandlerTests {
         #expect(handler.failures == 0)
         #expect(handler.toldGoneID == "1", "VoiceOver reads it.")
         #expect(!handler.isBusy(with: first))
+        #expect(!handler.isAskingToSave(first))
+        #expect(question.count == 0, "Nobody is asked for the photos in vain.")
         #expect(sent.rooms.isEmpty)
     }
     
@@ -605,6 +672,24 @@ struct WitlyCreationHandlerTests {
         var cancellable: AnyCancellable?
     }
     
+    /// What iOS asks the first time. The test gives the answer.
+    private final class PhotosQuestion {
+        private(set) var count = 0
+        private(set) var answer: CheckedContinuation<Bool, Never>?
+        
+        var question: WitlyAddPhotosQuestion {
+            .init { self.count == 0 || self.answer != nil } ask: {
+                self.count += 1
+                return await withCheckedContinuation { self.answer = $0 }
+            }
+        }
+        
+        func reply(_ isAllowed: Bool) {
+            answer?.resume(returning: isAllowed)
+            answer = nil
+        }
+    }
+    
     private func sentRooms(of assistant: WitlyAssistant) -> Sent {
         let sent = Sent()
         sent.cancellable = assistant.actions.sink { [weak sent] action in
@@ -617,12 +702,13 @@ struct WitlyCreationHandlerTests {
         return sent
     }
     
-    private func makeAssistant(_ server: MakingServer) -> WitlyAssistant {
+    private func makeAssistant(_ server: MakingServer, photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManagerMock(.init())) -> WitlyAssistant {
         WitlyAssistant(askService: WitlyPreviewAskService(events: []),
                        creationService: server,
                        historyService: WitlyPreviewAskHistoryService(),
                        loadCredits: { throw CancellationError() },
                        sources: NamedChats(names: [sam: "Sam", gym: "Gym"]),
+                       photoLibrary: photoLibrary,
                        creationPollingInterval: { _ in .milliseconds(5) })
     }
     

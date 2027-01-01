@@ -44,7 +44,7 @@ struct WitlyMainButtonLabel: View {
             .accessibilityHidden(isBusy)
             .overlay {
                 if isBusy {
-                    WitlyMainButtonWords(title: title, isBusy: true, isCompact: isCompact)
+                    WitlyMainButtonWords(title: title, icon: icon, isBusy: true, isCompact: isCompact)
                         // Where the wheel leaves the title too little room for as few lines.
                         .minimumScaleFactor(0.5)
                 }
@@ -52,6 +52,8 @@ struct WitlyMainButtonLabel: View {
     }
 }
 
+/// The wheel takes the place of the icon and is as wide, or the title would move.
+///
 /// At the accessibility sizes the title gets smaller until its longest word fits beside the wheel, or "everything" would break within the word.
 struct WitlyMainButtonWords: View {
     let title: String
@@ -63,12 +65,18 @@ struct WitlyMainButtonWords: View {
     
     var body: some View {
         HStack(spacing: 8) {
-            if isBusy {
-                ProgressView()
-            } else if let icon {
+            if let icon {
                 Image(systemName: icon)
                     .font(WitlyTokens.Fonts.bodyStrong)
                     .accessibilityHidden(true)
+                    .opacity(isBusy ? 0 : 1)
+                    .overlay {
+                        if isBusy {
+                            ProgressView().fixedSize()
+                        }
+                    }
+            } else if isBusy {
+                ProgressView()
             }
             if dynamicTypeSize.isAccessibilitySize, !isCompact {
                 WitlyWholeWords(text: title, alignment: .center)

@@ -153,7 +153,8 @@ struct WitlyCreationPage: View {
             if !dynamicTypeSize.isAccessibilitySize {
                 sendButton(creation, goal: goal)
             }
-            quickButton(isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave, icon: isSaved ? "checkmark" : "square.and.arrow.down") {
+            quickButton(isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave, icon: isSaved ? "checkmark" : "square.and.arrow.down",
+                        isHeld: handler.isAskingToSave(creation) && !handler.takesLong) {
                 handler.save(creation)
             }
             .disabled(isSaved)

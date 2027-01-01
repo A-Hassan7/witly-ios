@@ -219,6 +219,20 @@ struct WitlyRedesignShapesTests {
         #expect(heights[1] <= heights[0] + 0.5)
     }
     
+    /// "Send to Priya" moved by more than a point when the wheel came in place of the arrow.
+    @MainActor
+    @Test(arguments: [DynamicTypeSize.xSmall, .large, .xxxLarge, .accessibility1, .accessibility5])
+    func theTitleStandsStillWhenTheWheelTakesThePlaceOfTheIcon(size: DynamicTypeSize) {
+        let sizes = [false, true].map { isBusy in
+            UIHostingController(rootView: WitlyMainButtonWords(title: "Send to Priya", icon: "arrow.up", isBusy: isBusy)
+                .font(WitlyTokens.Fonts.mainButton)
+                .dynamicTypeSize(size))
+                .sizeThatFits(in: .init(width: 350, height: 2000))
+        }
+        #expect(abs(sizes[0].width - sizes[1].width) < 0.1)
+        #expect(abs(sizes[0].height - sizes[1].height) < 0.1)
+    }
+    
     /// The words of a busy "Forget everything" stood too high on an iPhone 17: there was room for larger ones than were drawn.
     @MainActor
     @Test(arguments: [DynamicTypeSize.accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5])
