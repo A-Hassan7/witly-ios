@@ -57,6 +57,8 @@ def stage0(options):
         findings += style.check(change)
     show(findings)
     rules.show_ignored(ignored, os.environ.get("GITHUB_ACTIONS") == "true")
+    for path, reason in sorted(change.unread):
+        print("Not checked: {}: {}".format(path, reason))
     errors = sum(1 for level, _ in findings if level == "error")
     if not errors:
         print("Next: " + kinds.next_step(kind, reasons))

@@ -306,7 +306,7 @@ final class TimelineViewModelTests {
                                                                                        JoinedRoomProxyMock,
                                                                                        TimelineProxyMock,
                                                                                        TimelineControllerMock) {
-        let timelineProxy = TimelineProxyMock()
+        let timelineProxy = TimelineProxyMock(.init())
         timelineProxy.sendReadReceiptForTypeReturnValue = .success(())
         
         let roomProxy = JoinedRoomProxyMock(.init(name: ""))

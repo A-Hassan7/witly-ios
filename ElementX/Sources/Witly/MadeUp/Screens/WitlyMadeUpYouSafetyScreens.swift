@@ -47,19 +47,35 @@ private extension WitlyMadeUp {
     }
     
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
-                         savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, hasElementPage: Bool = false) -> AnyView {
+                         savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, codeReminder: WitlyCodeReminder? = nil,
+                         isToday: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.witlyIsBackupLost = isBackupLost
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
                                                     chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
-        if hasElementPage, !WitlyRedesign.showsBoard {
+        if isToday {
             return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
         }
         return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
-                                        checkSavedCopy: { _ in savedCopy }),
+                                        checkSavedCopy: { _ in savedCopy }, codeReminder: codeReminder),
                     keeping: viewModel)
+    }
+    
+    /// Chats came yesterday, and nobody has kept the code. Only in memory.
+    static var codeReminder: WitlyCodeReminder {
+        let source = WitlyCodeReminder.Source(isCodeInUse: { true }, hasWorkingCode: { true }, read: { type in
+            type == WitlyRecoveryCodeCheck.defaultKeyType ? .content(Data(#"{"key": "MADEUP"}"#.utf8)) : .missing
+        }, write: { _, _ in true })
+        return .init(source: source, hasChats: Just(true).eraseToAnyPublisher(), userID: me.id, defaults: nil,
+                     memory: .init(key: "MADEUP", firstSeen: .now.addingTimeInterval(-86400), isDue: true, hasAnswer: true))
+    }
+    
+    /// From now on the code can be shown, which is an invented one, and isn't kept yet.
+    static func startKeepingCode() {
+        WitlyCodeReminder.madeUp = codeReminder
+        WitlyRecoveryCodeRevealRow.madeUpCode = .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")
     }
     
     static func blocked(_ people: [UserProfile]) -> AnyView {
@@ -436,7 +452,7 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        WitlyMadeUp.recovery(.incomplete, backup: .unknown, isBackupLost: true, hasElementPage: true)
+        WitlyMadeUp.recovery(.incomplete, backup: .unknown, isBackupLost: true, isToday: !WitlyRedesign.showsBoard)
     }
 }
 
@@ -447,7 +463,7 @@ final class WitlyMadeUpRecoveryQuestionScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        WitlyMadeUp.recovery(.enabled, isBackupLost: ProcessInfo.witlySetting("WITLY_CODE") == "unsure" ? nil : false, hasElementPage: true)
+        WitlyMadeUp.recovery(.enabled, isBackupLost: ProcessInfo.witlySetting("WITLY_CODE") == "unsure" ? nil : false, isToday: !WitlyRedesign.showsBoard)
     }
 }
 
@@ -513,11 +529,34 @@ final class WitlyMadeUpRecoveryShownScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         let page = WitlyPage(title: WitlySetting.recovery.title) {
             WitlyBoardGroup {
-                WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { }
+                WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { } onHide: { }
                     .padding(.top, WitlyTokens.Space.insideRowHorizontal)
             }
         }
         return WitlyMadeUp.page(page, keeping: ())
+    }
+}
+
+/// The user hasn't kept the code yet. "Show my code" shows an invented one.
+class WitlyMadeUpRecoveryNotKeptScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryNotKept"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startKeepingCode()
+        return WitlyMadeUp.recovery(.enabled)
+    }
+}
+
+final class WitlyMadeUpRecoveryNotKeptTodayScreen: WitlyMadeUpRecoveryNotKeptScreen {
+    override static var name: String {
+        "recoveryNotKeptToday"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startKeepingCode()
+        return WitlyMadeUp.recovery(.enabled, isToday: true)
     }
 }
 
@@ -680,6 +719,20 @@ final class WitlyMadeUpNoCodeScreen: WitlyMadeUpAppScreen {
     }
 }
 
+/// The app on the second day: there is a recovery code, and the user hasn't kept it yet.
+final class WitlyMadeUpKeepCodeScreen: WitlyMadeUpAppScreen {
+    override static var name: String {
+        "keepCode"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        WitlyMadeUp.startKeepingCode()
+        let clientProxy = super.clientProxy
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .enabled))
+        return clientProxy
+    }
+}
+
 class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
     override class var name: String {
         "devices"
@@ -696,7 +749,7 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         let viewModel = WitlyDevicesViewModel(service: AGChatAPIClient(session: WitlySession()),
                                               initialState: .init(list: list, bindings: .init(pendingSignOut: pendingSignOut)))
-        return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }, keeping: viewModel)
+        return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }.witlyMadeUpDowns(), keeping: viewModel)
     }
 }
 

@@ -43,5 +43,6 @@ struct WitlyAskInsteadBar: View {
             .padding(.horizontal, 14)
         }
         .background(WitlyTokens.paper, ignoresSafeAreaEdges: .bottom)
+        .witlyIsFoot()
     }
 }

@@ -162,6 +162,15 @@ nonisolated struct WitlyOwnKeys: Sendable {
         (try? JSONDecoder().decode(BackupSetting.self, from: setting).enabled).map { !$0 }
     }
     
+    /// What the homeserver has of the user's account data of this type, right now. What the SDK has can be from before.
+    func accountData(_ type: String, for session: Session) async -> WitlyCodeReminder.Answer {
+        switch await answer(session, "user/\(session.userId)/account_data/\(type)") {
+        case .content(let data): .content(data)
+        case .notFound: .missing
+        case nil: .unclear
+        }
+    }
+    
     private enum Answer {
         case content(Data)
         case notFound

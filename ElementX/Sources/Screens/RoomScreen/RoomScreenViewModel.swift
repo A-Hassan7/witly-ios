@@ -124,12 +124,16 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         }
     }
     
-    func stop() {
-        Task {
-            // When navigating away from the room, we need to mark the room as both read
-            // and fully read for Synapse to clear this room from the app's badge count.
-            _ = await roomProxy.markAsRead(receiptType: userSettings.account.sharePresence ? .read : .readPrivate)
-            _ = await roomProxy.markAsRead(receiptType: .fullyRead)
+    func stop(witlyHasUnseen: Bool = false) {
+        // WITLY SEAM (read once seen): this marks everything up to the newest message, and the other app hears of it.
+        // What was in view has its receipt from the list already.
+        if !witlyHasUnseen {
+            Task {
+                // When navigating away from the room, we need to mark the room as both read
+                // and fully read for Synapse to clear this room from the app's badge count.
+                _ = await roomProxy.markAsRead(receiptType: userSettings.account.sharePresence ? .read : .readPrivate)
+                _ = await roomProxy.markAsRead(receiptType: .fullyRead)
+            }
         }
         state.bindings.mediaPreviewViewModel?.dismissImmediately()
         state.bindings.mediaPreviewViewModel = nil

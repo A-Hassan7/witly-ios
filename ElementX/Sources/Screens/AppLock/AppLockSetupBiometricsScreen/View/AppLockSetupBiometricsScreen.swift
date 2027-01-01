@@ -29,6 +29,7 @@ struct AppLockSetupBiometricsScreen: View {
         .interactiveDismissDisabled()
         .safeAreaInset(edge: .bottom) {
             buttons
+                .witlyIsFoot() // WITLY SEAM (real block)
                 .padding(.top, 16)
                 .padding(.horizontal, 16)
                 .background(Color.compound.bgCanvasDefault.ignoresSafeArea())

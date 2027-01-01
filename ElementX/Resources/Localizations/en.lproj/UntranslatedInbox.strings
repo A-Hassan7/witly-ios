@@ -127,3 +127,6 @@
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_unblock_only_witly_message" = "They may still be blocked on %1$@. You can try again in Blocked people.";
 "screen_witly_decline_and_block_message" = "Are you sure you want to decline the invite to join this chat? You won’t see messages or invitations from this person.";
+/* Once, for a code that the user hasn't kept yet. The button is "Show my code". */
+"screen_witly_inbox_keep_code_title" = "Keep your recovery code safe";
+"screen_witly_inbox_keep_code_message" = "If you lose this phone, it opens your old messages on a new one.";

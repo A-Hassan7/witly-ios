@@ -117,7 +117,7 @@ final class WitlyMakeForm {
             }
             if content.photos != oldValue.photos {
                 switch missingPhotos {
-                case .one, .several:
+                case .one, .several, .finished:
                     // Until one is added.
                     if content.photos.contains(where: { !oldValue.photos.contains($0) }) {
                         missingPhotos = nil
@@ -173,6 +173,8 @@ final class WitlyMakeForm {
     private(set) var needsPhoto: Bool
     /// Photos of the creation that is changed couldn't be loaded, and none was added since.
     private var missingPhotos: WitlyCreationDraft.MissingPhotos?
+    /// Something stood in the note when it was opened. Without that there are no words it could start from.
+    private let hadWords: Bool
     /// The idea that the sheet was opened from.
     private let openedIdeaID: WitlyIdea.ID?
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
@@ -217,6 +219,7 @@ final class WitlyMakeForm {
         requestID = draft.requestID
         needsPhoto = draft.needsPhoto
         missingPhotos = draft.missingPhotos
+        hadWords = !draft.trimmedPrompt.isEmpty
         idea = draft.idea
         openedIdeaID = draft.idea?.id
         content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
@@ -384,6 +387,10 @@ final class WitlyMakeForm {
         case .several: UntranslatedL10n.screenWitlyCreateSheetPhotosMissing
         case .replaced(wereSeveral: false): UntranslatedL10n.screenWitlyCreateSheetPhotoReplaced
         case .replaced(wereSeveral: true): UntranslatedL10n.screenWitlyCreateSheetPhotosReplaced
+        case .finished(isMeme: false):
+            hadWords ? UntranslatedL10n.screenWitlyCreateSheetPictureMissing : UntranslatedL10n.screenWitlyCreateSheetPictureMissingNoWords
+        case .finished(isMeme: true):
+            hadWords ? UntranslatedL10n.screenWitlyCreateSheetMemeMissing : UntranslatedL10n.screenWitlyCreateSheetMemeMissingNoWords
         case nil: nil
         }
     }

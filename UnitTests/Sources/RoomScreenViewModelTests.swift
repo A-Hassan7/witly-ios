@@ -308,6 +308,21 @@ final class RoomScreenViewModelTests {
         #expect(receivedReceipts.withLock { $0 } == expectedReceipts)
     }
     
+    /// WITLY SEAM (read once seen)
+    @Test("Stopping the room marks nothing as read while there is a message that hasn't been in view")
+    func roomStaysUnread() async throws {
+        let roomProxyMock = JoinedRoomProxyMock(.init(id: "MyRoomID"))
+        roomProxyMock.markAsReadReceiptTypeReturnValue = .success(())
+        let viewModel = RoomScreenViewModel(userSession: UserSessionMock(.init()),
+                                            roomProxy: roomProxyMock,
+                                            initialSelectedPinnedEventID: nil,
+                                            analyticsService: AnalyticsServiceMock(.init()),
+                                            userIndicatorController: UserIndicatorControllerMock())
+        viewModel.stop(witlyHasUnseen: true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!roomProxyMock.markAsReadReceiptTypeCalled)
+    }
+    
     @Test("Stopping the room closes its open media preview at once")
     func stop() async throws {
         let roomProxyMock = JoinedRoomProxyMock(.init(id: "MyRoomID"))

@@ -15,6 +15,7 @@ enum TimelineControllerCallback {
     case paginationState(TimelinePaginationState)
     case isLive(Bool)
     case messageSentOrEdited
+    case witlySent // WITLY SEAM (stays there): anything but a text, which the view model shows by itself
     case fullyReadEventID(String?)
     case witlyFailedRedacting // WITLY SEAM (message-menu)
     case witlyReactionFailed(words: String, question: TimelineAlertInfoType? = nil) // WITLY SEAM (bridge notices): asks if it can be removed once more

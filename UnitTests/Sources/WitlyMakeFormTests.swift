@@ -1350,6 +1350,33 @@ struct WitlyMakeMissingPhotosTests {
         #expect(await self.form(.init(scope: .inbox, prompt: "Moon")).missingPhotosLine == nil)
     }
     
+    @Test("The line about a picture from words alone names the words only if there are some, and goes once a photo is added",
+          arguments: [(false, "Moon", "Your picture didn’t load. This starts from your words."), (true, "Moon", "Your meme didn’t load. This starts from your words."),
+                      (false, " \n", "Your picture didn’t load."), (true, "", "Your meme didn’t load.")])
+    func theLineAboutAPictureFromWords(isMeme: Bool, prompt: String, line: String) async {
+        for kind in [.image, .video] as [WitlyCreationKind] {
+            let form = await form(.init(scope: .inbox, kind: kind, prompt: prompt, missingPhotos: .finished(isMeme: isMeme)))
+            #expect(form.missingPhotosLine == line)
+            form.content.prompt = "Two moons"
+            #expect(form.missingPhotosLine == line, "It doesn't change while somebody types.")
+            #expect(form.canMake, "It can be made without.")
+            
+            form.content.photos.append(.preview(.red))
+            #expect(form.missingPhotosLine == nil)
+            form.content.photos = []
+            #expect(form.missingPhotosLine == nil, "It doesn't come back.")
+        }
+    }
+    
+    @Test("What is ordered then is the words alone")
+    func onlyTheWordsAreOrdered() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, prompt: "Moon", missingPhotos: .finished(isMeme: false)), service: service)
+        #expect(await form.make() != nil)
+        #expect(await service.orders.map(\.prompt) == ["Moon"])
+        #expect(await service.orders.map(\.photoIDs) == [[]])
+    }
+    
     @Test("The line about the finished picture goes once that is taken out, or another one is added", arguments: [false, true])
     func theLineAboutTheFinishedPicture(isTakenOut: Bool) async {
         let finished = WitlyCreationPhoto.preview(.red)
@@ -1370,8 +1397,8 @@ struct WitlyMakeMissingPhotosTests {
         #expect(several.missingPhotosLine == "Your own photos didn’t load. This starts from the finished picture.")
     }
     
-    private func form(_ draft: WitlyCreationDraft) async -> WitlyMakeForm {
-        let store = WitlyCreationStore(service: FakeMakeService())
+    private func form(_ draft: WitlyCreationDraft, service: FakeMakeService = .init()) async -> WitlyMakeForm {
+        let store = WitlyCreationStore(service: service)
         let credits = WitlyCredits { .init(tokensRemaining: 2_000_000, tokensAllocated: 2_000_000) }
         await store.refresh()
         await credits.refresh()

@@ -127,6 +127,7 @@ struct WitlyTurnOffSheet: View {
                                          isBusy: model.isForgetting)
                 }
                 .buttonStyle(WitlyMainButtonStyle(isDestructive: deletes))
+                .witlyWaitsUnderFirstTap(deletes)
                 .disabled(model.isForgetting)
                 .accessibilityIdentifier("witly-off-confirm")
             case nil:
@@ -136,6 +137,7 @@ struct WitlyTurnOffSheet: View {
                 .disabled(model.isForgetting)
                 .accessibilityIdentifier("witly-off-keep")
         }
+        .witlyIsFoot(!dynamicTypeSize.isAccessibilitySize)
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 8)

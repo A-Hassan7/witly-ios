@@ -25,6 +25,7 @@ struct WitlyReportInvitationPage: View {
                 // Words that large need the room above the keyboard for themselves.
                 if !dynamicTypeSize.isAccessibilitySize {
                     button
+                        .witlyIsFoot()
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.vertical, 12)
                         .witlySteadyButtons()
@@ -38,6 +39,7 @@ struct WitlyReportInvitationPage: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.actionCancel) { dismiss() }
                         .disabled(answer.isWorking)
+                        .witlySheetPart(.wayOut)
                 }
             }
         }

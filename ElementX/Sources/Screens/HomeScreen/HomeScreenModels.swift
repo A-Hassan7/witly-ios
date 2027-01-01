@@ -21,6 +21,7 @@ enum HomeScreenViewModelAction {
     case transferOwnership(roomIdentifier: String)
     case presentRecoveryKeyScreen
     case witlyPresentRecovery // WITLY SEAM (lost-backup)
+    case presentWitlyRecoveryCode // WITLY SEAM (kept-code)
     case presentEncryptionResetScreen
     case presentSettingsScreen
     case switchAccount(userID: String)
@@ -43,6 +44,7 @@ enum HomeScreenViewAction {
     case witlyShowRecovery // WITLY SEAM (lost-backup)
     case resetEncryption
     case skipRecoveryKeyConfirmation
+    case witlyShowCode, witlyCloseCodeReminder // WITLY SEAM (kept-code)
     case dismissNewSoundBanner
     case dismissMultiAccountGestureBanner
     case screenAppeared
@@ -106,6 +108,7 @@ struct HomeScreenViewState: BindableState {
     var availableSessions: [UserSessionDetails] = []
     
     var securityBannerMode = HomeScreenSecurityBannerMode.none
+    var witlyShowsCodeReminder = false // WITLY SEAM (kept-code): waits while another one stands there.
     var shouldShowNewSoundBanner = false
     var shouldShowMultiAccountGestureBanner = false
     
@@ -161,7 +164,7 @@ struct HomeScreenViewState: BindableState {
     }
     
     var shouldShowBanner: Bool {
-        securityBannerMode.isShown || shouldShowNewSoundBanner || shouldShowMultiAccountGestureBanner
+        securityBannerMode.isShown || shouldShowNewSoundBanner || shouldShowMultiAccountGestureBanner || witlyShowsCodeReminder
     }
 }
 

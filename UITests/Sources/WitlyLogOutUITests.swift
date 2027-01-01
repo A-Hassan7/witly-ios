@@ -32,7 +32,7 @@ final class WitlyLogOutUITests: XCTestCase {
         attach(app, "Looking")
         
         let question = app.alerts["Log out of Witly?"].firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 20))
+        XCTAssertTrue(question.waitUntilItTakesAnswers(timeout: 20))
         attach(app, "Question")
         question.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
@@ -208,7 +208,7 @@ final class WitlyLogOutUITests: XCTestCase {
     private func openWarning(in app: XCUIApplication) -> XCUIElement {
         tapLogOut(in: app)
         let warning = app.alerts.firstMatch
-        XCTAssertTrue(warning.waitForExistence(timeout: 20))
+        XCTAssertTrue(warning.waitUntilItTakesAnswers(timeout: 20))
         return warning
     }
     

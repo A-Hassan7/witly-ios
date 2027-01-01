@@ -317,6 +317,15 @@ class ClientProxy: ClientProxyProtocol {
     }
     
     /// WITLY SEAM (kept-code)
+    private(set) lazy var witlyReminder = WitlyCodeReminder(clientProxy: self)
+    
+    /// WITLY SEAM (kept-code)
+    func witlyAccountDataNow(_ type: String) async -> WitlyCodeReminder.Answer {
+        guard let session = try? client.session() else { return .unclear }
+        return await WitlyOwnKeys().accountData(type, for: session)
+    }
+    
+    /// WITLY SEAM (kept-code)
     var witlyRecoveryCodeCheck: WitlyRecoveryCodeCheck? {
         (try? client.session()).map { WitlyRecoveryCodeCheck(session: $0) }
     }

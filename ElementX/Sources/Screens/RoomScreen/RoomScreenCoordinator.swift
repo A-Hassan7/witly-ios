@@ -308,7 +308,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     
     func stop() {
         composerViewModel.stop()
-        roomViewModel.stop()
+        roomViewModel.stop(witlyHasUnseen: timelineViewModel.context.viewState.witlyHasNewBelow) // WITLY SEAM (read once seen)
         witlySuggestionsViewModel.stop()
     }
     

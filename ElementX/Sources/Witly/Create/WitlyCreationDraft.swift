@@ -22,6 +22,8 @@ final class WitlyCreationDraft: Identifiable {
         case one, several
         /// All of them are missing, and the finished picture stands in for them.
         case replaced(wereSeveral: Bool)
+        /// It was made from words alone, and the picture that came of it is what couldn't be loaded.
+        case finished(isMeme: Bool)
     }
     
     let id = UUID()

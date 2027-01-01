@@ -119,6 +119,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.witlyShowCredits() // WITLY SEAM (board)
+    } showRecoveryCode: { [weak self] in
+        self?.witlyVisitRecovery() // WITLY SEAM (kept-code)
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
     }
@@ -677,6 +679,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         witlyCloseAccountDeletion()
         witlyTabs.visitYou { [weak self, weak witlyTabs] in
             self?.settingsFlowCoordinator?.presentWitlyCredits { witlyTabs?.visitEnded() }
+        }
+    }
+    
+    /// WITLY SEAM (kept-code): from the card in Chats. Back goes to Chats again, as it does from the credits.
+    private func witlyVisitRecovery() {
+        guard let witlyTabs else { return handleAppRoute(.chatBackupSettings, animated: true) }
+        guard !witlyStaysOnDeletion else { return }
+        witlyAssistantNavigator.dismissSheet(animated: false)
+        witlyCloseAccountDeletion()
+        witlyTabs.visitYou { [weak self, weak witlyTabs] in
+            self?.settingsFlowCoordinator?.presentWitlyRecovery { witlyTabs?.visitEnded() }
         }
     }
     

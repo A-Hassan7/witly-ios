@@ -643,6 +643,21 @@ extension WitlyFingerTests {
         #expect(page.presses == (isPressed ? 2 : 1), "Another button is as always")
     }
     
+    @Test("In a card the fade stops no tap, but a red button still waits for its words")
+    func fadeInACard() throws {
+        let finger = WitlyFinger()
+        let page = try FadedPage(finger: finger)
+        page.place.stopsTaps = false
+        page.tap(y: 695)
+        #expect(page.presses == 1)
+        
+        page.lift(page.touch(y: 655))
+        page.press(title: title(in: page, middle: 690))
+        #expect(page.presses == 1)
+        page.press(title: title(in: page, middle: 620))
+        #expect(page.presses == 2)
+    }
+    
     @Test("At the end of the page a red button always takes a tap, and a keyboard needs no words")
     func redButtonAtTheEnd() throws {
         let page = try FadedPage(finger: finger)
@@ -963,6 +978,47 @@ extension WitlyFingerTests {
             let middle = view.convert(CGPoint(x: 0, y: CGFloat(row) + 0.5), from: nil).y
             #expect(abs(rows[row] - place.edges.visibility(at: middle, height: height)) < 0.05, "\(y) of \(height)")
         }
+    }
+    
+    @Test("Below a navigation bar a scrolled page fades out, and nothing of it shows behind the bar")
+    func fadeBelowTheBar() async throws {
+        let counter = Counter()
+        let page = NavigationStack {
+            ScrollView {
+                Color.black
+                    .frame(height: 2000)
+                    .background { Probe(counter: counter) }
+            }
+            .witlyDialogFades(true)
+            .background(.white)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+        }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(rootView: page)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        
+        let place = try #require(counter.place)
+        let view = try #require(place.view)
+        #expect(place.edges.top == 0, "Not before it is scrolled")
+        let scrollView = try #require(Self.scrollView(in: window))
+        scrollView.setContentOffset(.init(x: 0, y: 500), animated: false)
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(place.edges.top == 40)
+        let bar = Int(view.convert(CGPoint.zero, to: nil).y)
+        try #require(bar > 40)
+        let rows = try Self.darkness(of: window)
+        for row in (bar - 40)..<(bar - 1) {
+            #expect(rows[row] < 0.05, "\(bar - row) above the lower edge of the bar")
+        }
+        #expect(abs(rows[bar + 20] - 0.5) < 0.1)
+        #expect(rows[bar + 50] > 0.95)
     }
     
     /// Of each row of points, in its middle: 1 for black and 0 for white.

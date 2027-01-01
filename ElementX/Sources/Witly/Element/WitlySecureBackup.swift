@@ -12,6 +12,9 @@ extension SecureBackupController {
     convenience init(witlyClient client: ClientProtocol) {
         self.init(encryption: client.encryption(), witlyKeepCode: {
             await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
+            if let userID = try? client.userId() {
+                await WitlyCodeReminder.codeWasKeptByHand(userID: userID)
+            }
         }, witlyBackupIsCertain: {
             guard let userID = try? client.userId(), let deviceID = try? client.deviceId() else { return }
             WitlyBackupLetGo.shared.backupIsCertain(userID: userID, deviceID: deviceID)

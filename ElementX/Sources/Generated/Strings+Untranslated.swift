@@ -1383,6 +1383,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxFindTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_find_title") }
     /// To start a new chat, send the first message in the other app.
     internal static var screenWitlyInboxFootnote: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_footnote") }
+    /// If you lose this phone, it opens your old messages on a new one.
+    internal static var screenWitlyInboxKeepCodeMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_keep_code_message") }
+    /// Keep your recovery code safe
+    internal static var screenWitlyInboxKeepCodeTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_keep_code_title") }
     /// Muted in Witly
     internal static var screenWitlyInboxMuted: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_muted") }
     /// No chats yet
@@ -2276,6 +2280,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetLookingSpoken: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_looking_spoken") }
     /// Make
     internal static var screenWitlyCreateSheetMake: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_make") }
+    /// Your meme didn’t load. This starts from your words.
+    internal static var screenWitlyCreateSheetMemeMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_meme_missing") }
+    /// Your meme didn’t load.
+    internal static var screenWitlyCreateSheetMemeMissingNoWords: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_meme_missing_no_words") }
     /// Your request may have gone through. Trying again won’t make it twice.
     internal static var screenWitlyCreateSheetNoAnswerMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_answer_message") }
     /// Reply ideas and Ask Witly share the same balance.
@@ -2308,6 +2316,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetPhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_missing") }
     /// Your own photos didn’t load. This starts from the finished picture.
     internal static var screenWitlyCreateSheetPhotosReplaced: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_replaced") }
+    /// Your picture didn’t load. This starts from your words.
+    internal static var screenWitlyCreateSheetPictureMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_picture_missing") }
+    /// Your picture didn’t load.
+    internal static var screenWitlyCreateSheetPictureMissingNoWords: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_picture_missing_no_words") }
     /// Popular memes and GIFs
     internal static var screenWitlyCreateSheetPopular: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular") }
     /// Popular
@@ -3122,6 +3134,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityBackupFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_foot") }
     /// Back up my chats
     internal static var screenWitlySecurityBackupToggle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_toggle") }
+    /// I’ve saved it
+    internal static var screenWitlySecurityCodeKept: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_code_kept") }
     /// Write it down and keep it somewhere safe. Anyone who has it can open your encrypted chats.
     internal static var screenWitlySecurityCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_code_message") }
     /// Code not on this phone
@@ -3142,6 +3156,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityHideCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_hide_code") }
     /// Hides after 30 seconds.
     internal static var screenWitlySecurityHideCodeFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_hide_code_foot") }
+    /// Hide recovery code
+    internal static var screenWitlySecurityHideRecoveryCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_hide_recovery_code") }
+    /// Keep your code safe
+    internal static var screenWitlySecurityKeepCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_keep_code") }
+    /// If you lose this phone, your recovery code opens your old messages on a new one. Write it down or put it in a password manager, so it isn’t only on this phone.
+    internal static var screenWitlySecurityKeepCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_keep_code_message") }
     /// %1$@ (%2$@) shared this message since you were not in the chat when it was sent.
     internal static func screenWitlySecurityKeyForwardedKnownProfile(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_key_forwarded_known_profile", String(describing: p1), String(describing: p2))
@@ -3274,6 +3294,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsCodeNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_not_confirmed") }
     /// Not saved
     internal static var screenWitlySettingsCodeNotSaved: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_not_saved") }
+    /// Not saved yet
+    internal static var screenWitlySettingsCodeNotSavedYet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_not_saved_yet") }
     /// Saved
     internal static var screenWitlySettingsCodeSaved: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_saved") }
     /// %1$d devices

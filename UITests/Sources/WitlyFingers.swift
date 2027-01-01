@@ -18,6 +18,26 @@ struct WitlyTestFinger {
     }
 }
 
+enum WitlySwipe { case up, down }
+
+extension XCUIApplication {
+    /// As `swipeUp()` and `swipeDown()`, also with the phone on its side. With an iPhone 17 on its side, `swipeUp()` goes from (201, 65) to the top edge:
+    /// 201 is the middle of the upright screen. On a page with a navigation bar the finger is on the bar, and nothing scrolls. So there it goes over
+    /// the middle of the window, half as far as that is high.
+    func swipe(_ direction: WitlySwipe, velocity: XCUIGestureVelocity = .default) {
+        let window = windows.firstMatch.frame
+        guard window.width > window.height else {
+            direction == .up ? swipeUp(velocity: velocity) : swipeDown(velocity: velocity)
+            return
+        }
+        let middle = coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: window.midX, dy: window.midY))
+        let low = middle.withOffset(.init(dx: 0, dy: window.height / 4))
+        let high = middle.withOffset(.init(dx: 0, dy: -window.height / 4))
+        let (start, end) = direction == .up ? (low, high) : (high, low)
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
+    }
+}
+
 /// Plays fingers at exact times, also two at once. `tap()` takes as long as it likes. XCTest can do it, but only inside, so a test is skipped where
 /// that has changed, and then it has proved nothing.
 ///
@@ -103,5 +123,17 @@ enum WitlyFingers {
               let empty = (kind as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject,
               let function = method(name, of: empty, as: type) else { return nil }
         return call(function.call, empty, function.selector)?.takeRetainedValue()
+    }
+}
+
+@MainActor
+extension XCUIElement {
+    /// For an alert or a small sheet of iOS. Waits until it is there and takes an answer: at first it takes none, as the second of two taps would
+    /// answer it (`WitlySystemQuestions`). A key doesn't have to wait.
+    func waitUntilItTakesAnswers(timeout: TimeInterval = 5) -> Bool {
+        guard waitForExistence(timeout: timeout) else { return false }
+        // `WitlySystemQuestions.Cover.identifier`, which it has until then.
+        let takesAnswers = XCTNSPredicateExpectation(predicate: .init(format: "identifier != %@", "witly-question-rests"), object: self)
+        return XCTWaiter().wait(for: [takesAnswers], timeout: 5) == .completed
     }
 }

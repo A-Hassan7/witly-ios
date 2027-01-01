@@ -107,6 +107,7 @@ struct WitlyInboxScreen: View {
     @State private var phoneLineHeight: CGFloat = 0
     /// Of the search field at the top, with the space below it.
     @State private var searchFieldHeight: CGFloat = 60
+    @State private var askInsteadHeight: CGFloat = 0
     @State private var isOnScreen = false
     /// Tells this inbox from the one that takes its place when the phone turns.
     @State private var inboxID = UUID()
@@ -233,6 +234,7 @@ struct WitlyInboxScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isSearchOpen {
                     WitlyAskInsteadBar(query: context.witlySearch, onAskWitly: onAskWitly)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { askInsteadHeight = $0 }
                 }
             }
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
@@ -511,6 +513,10 @@ struct WitlyInboxScreen: View {
         }
     }
     
+    private var hasNotices: Bool {
+        emptyInbox.stoppedApps(appsWithChats: platforms) != nil || emptyInbox.report?.appsNotWorking != nil
+    }
+    
     /// Element's own, until the redesign has them.
     @ViewBuilder
     private var banner: some View {
@@ -518,6 +524,8 @@ struct WitlyInboxScreen: View {
             Group {
                 if case let .show(state) = context.viewState.securityBannerMode {
                     HomeScreenRecoveryKeyConfirmationBanner(state: state, context: context)
+                } else if context.viewState.witlyShowsCodeReminder, !hasNotices {
+                    HomeScreenRecoveryKeyConfirmationBanner(state: .witlyKeepCode, context: context)
                 }
             }
             // The banners have no side margins of their own.
@@ -619,7 +627,7 @@ struct WitlyInboxScreen: View {
                         WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxActionFailed)
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, WitlyFoot.room + (isSearchOpen ? askInsteadHeight : 0))
                 .id(notice.id)
                 .transition(.opacity)
             }

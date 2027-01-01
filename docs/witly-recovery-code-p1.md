@@ -187,7 +187,31 @@ When the page opens, `WitlyRecoveryCodeCheck` compares the saved codes with the 
 
 The check only reads. The SDK's `recover` would also sign the device again and restart the key backup, each time the page opens.
 
+"Copy" below the code puts it on the clipboard of this device only, for two minutes (`WitlyRecoveryCodeClipboard`).
+
+## A code that the user hasn't kept yet
+
+Witly makes the code by itself, so the user hears of it once, from `WitlyCodeReminder`. Nothing is said during the sign-up, and there is no notification.
+
+| | When | Until |
+|---|---|---|
+| The card "Keep your recovery code safe" in Chats | An app is connected and its chats are there, this phone can show the code, and the app is opened on another day than the one on which this phone first saw this code. It waits while another notice stands there | "Show my code" or × is tapped, for good |
+| The row "Save recovery code" in You, or the badge in today's settings | The same moment | The code is kept |
+| "Keep your code safe" on the page Recovery code, and "Not saved yet" in Privacy and lock. The tile in You says nothing about the code | At once | The code is kept |
+
+**Kept** is a code for which "I've saved it" was tapped, or one that the user made or entered by hand. Looking at it isn't enough, nor is "Copy", as the copy is gone after two minutes. None of this shows while the backup is switched off, or while the app can't tell.
+
+**Where that is remembered: for the account**, in its account data on the user's own homeserver, as `com.witly.recovery_code`:
+
+```json
+{"kept_key": "<ID of a key>", "card_key": "<ID of a key>"}
+```
+
+Each is the ID of the key that was the default one at the time (`m.secret_storage.default_key`). The homeserver has given out that ID itself, and nothing can be learned from it about the code. **The code, or anything made from it, never goes there.** A later code has another ID, so it starts over. The phone remembers the same in its `UserDefaults`, for the time without a connection: what couldn't be sent is sent with a later look. A log-out removes that part.
+
 ## Checks before shipping
+
+- On a new account: on the first day Chats has no card. On the next day there is one, and after a tap on it none, also on a second phone. "Not saved yet" goes on both phones once one of them says "I've saved it".
 
 - Build the complete app with Xcode and exercise the fresh-account first-device path. Check whether SDK verification/backup states settle in time and whether the banner clears only when storage is confirmed.
 - While the first phone's set-up is unfinished and its app is closed, do on the server what a reset on another phone does first: delete the backup, empty the default key, and make a backup signed by another session. Open the app again: it sets nothing up, and the server still has no default key.

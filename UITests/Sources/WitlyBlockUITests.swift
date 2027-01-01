@@ -166,6 +166,8 @@ final class WitlyBlockUITests: XCTestCase {
             XCTAssertTrue(card.exists, "The second tap answered it after \(gap) s")
             XCTAssertFalse(undo(in: app).exists, "Blocked after \(gap) s")
             
+            // To the end, as a red button waits for its words.
+            app.swipeUp()
             scroll(to: card.buttons["Block"].firstMatch, in: app).tap()
             XCTAssertTrue(card.waitForNonExistence(timeout: 5))
             XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20), "The answer got lost")
@@ -220,6 +222,55 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Also blocks them on WhatsApp."), row.label)
         XCTAssertFalse(undo(in: app).exists)
+    }
+    
+    /// The card was cut right below "Cancel" and looked complete. Run it on an iPhone SE, and for the pictures on a larger one too. What the fade
+    /// looks like is only in the pictures; `WitlyQuestionCardTests.fade` checks when it is there.
+    func testTheQuestionFadesAtItsFootAndCancelTakesATapThere() {
+        executionTimeAllowance = 300
+        for (screen, settings) in [("chatInfoApp", [:]), ("person", ["WITLY_CHAT_INFO": "1"])] as [(String, [String: String])] {
+            for look in ["Light", "Dark"] {
+                let app = launch(screen, settings.merging(["WITLY_DARK": look == "Dark" ? "1" : "0"]) { $1 }, textSize: Self.largestText)
+                let row = screen == "person" ? scroll(to: app.buttons["room_member_details-ignore"].firstMatch, in: app) : blockRow(in: app)
+                row.tap()
+                let card = openedQuestion(in: app)
+                attach(app, "fade-\(screen)-\(look)-open")
+                let (cancel, block) = (card.buttons["Cancel"].firstMatch, card.buttons["Block"].firstMatch)
+                // On a large iPhone it can fit.
+                let isCut = block.frame.maxY > card.frame.maxY + 1
+                app.swipeUp()
+                XCTAssertTrue(scroll(to: block, in: app).isHittable)
+                attach(app, "fade-\(screen)-\(look)-end")
+                XCTAssertLessThanOrEqual(block.frame.maxY, card.frame.maxY + 0.5, "The last button has to be in view at the end")
+                
+                if isCut {
+                    bringIntoTheFade(cancel, of: card, in: app)
+                    attach(app, "fade-\(screen)-\(look)-cancel")
+                }
+                // In the lowest points of the card, where the least of it shows.
+                let y = min(cancel.frame.maxY, card.frame.maxY) - 4
+                app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: cancel.frame.midX, dy: y)).tap()
+                XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(screen), \(look): “Cancel” does nothing in the fade")
+                XCTAssertFalse(undo(in: app).exists, "It blocked")
+            }
+        }
+    }
+    
+    /// Scrolls until "Cancel" goes on a little below the foot of the card, or as far up as the card goes.
+    private func bringIntoTheFade(_ cancel: XCUIElement, of card: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<10 {
+            let way = card.frame.maxY + 10 - cancel.frame.maxY
+            guard abs(way) > 6 else { break }
+            let before = cancel.frame.minY
+            // The first points of a drag don't scroll.
+            let step = min(max(way, -120), 120) + (way > 0 ? 10 : -10)
+            let start = card.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).withOffset(.init(dx: 0, dy: -step / 2))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: step)), withVelocity: 100, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.5)
+            if abs(cancel.frame.minY - before) < 1 { break }
+        }
+        XCTAssertGreaterThan(cancel.frame.maxY, card.frame.maxY - 30, "“Cancel” has to be in the fade, or this proves nothing")
+        XCTAssertLessThan(cancel.frame.minY, card.frame.maxY - 8, "“Cancel” has to be in the fade, or this proves nothing")
     }
     
     func testABridgeThatRefuses() {
@@ -406,8 +457,8 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "Later the same tap opens the row that is there")
     }
     
-    /// The second of two taps on a row comes when the sheet is there. On a fast iPhone the sheet takes no tap in its first 0.7 seconds anyway, and
-    /// its rest is over soon after that, so no gap shows the rest for sure. `WitlyTapsAfterNoticeTests` shows that there is one.
+    /// The second of two taps on a row comes when the sheet is still on its way, and is usually lost there. So this doesn't show the rest for sure:
+    /// the next test does, and `WitlyTapsAfterNoticeTests`.
     func testASecondQuickTapOnARowAnswersNothing() throws {
         var app = launch("requests_invitations")
         standing(invitation("Park run", in: app)).tap()
@@ -427,6 +478,62 @@ final class WitlyBlockUITests: XCTestCase {
             XCTAssertTrue(decline.waitForNonExistence(timeout: 5))
             XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5), "Later the same tap declines")
         }
+    }
+    
+    /// Somebody who keeps tapping must not answer an invitation that they can't have read yet. The app never hears of the tap that comes while the
+    /// sheet is on its way, and the next one answered.
+    func testTapsThatGoOnAnswerNoInvitationForThreeSeconds() throws {
+        // It starts the app at least four times.
+        executionTimeAllowance = 900
+        let app = launch("requests_invitations")
+        standing(invitation("Park run", in: app)).tap()
+        let decline = standing(app.buttons["witly-requests-decline"].firstMatch).frame
+        // All that is wrong, and not only the first.
+        continueAfterFailure = true
+        for gap in [0.35, 0.5, 0.6] {
+            try checkTaps(every: gap, at: .init(x: decline.midX, y: decline.midY))
+        }
+    }
+    
+    /// Only the answers wait for longer, also after a tap on one of them that came too soon.
+    func testCancelWorksWhileTheAnswersStillRest() throws {
+        // It starts the app up to five times.
+        executionTimeAllowance = 600
+        var app = launch("requests_invitations")
+        standing(invitation("Park run", in: app)).tap()
+        let decline = standing(app.buttons["witly-requests-decline"].firstMatch).frame
+        let cancel = app.buttons["Cancel"].firstMatch.frame
+        
+        for _ in 0..<4 {
+            app = launch("requests_invitations", ["WITLY_DOWNS": "1"])
+            let row = standing(invitation("Park run", in: app)).frame
+            let count = downs(in: app).count
+            // The sheet stands after about 0.6 seconds, and the tap on Decline starts the time of the answers again.
+            try WitlyFingers.play([.tap(.init(x: row.midX, y: row.midY), at: 0), .tap(.init(x: decline.midX, y: decline.midY), at: 0.9),
+                                   .tap(.init(x: cancel.midX, y: cancel.midY), at: 1.25)])
+            let isClosed = app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5)
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "invitation-cancelled-early")
+            if !isClosed {
+                // It would hide the record.
+                app.buttons["Cancel"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5), "A calm tap on Cancel closes the sheet")
+            }
+            let isThere = invitation("Park run", in: app).exists
+            
+            // All three are long before the calm one.
+            let heard = downs(in: app, after: count, until: 3000)
+            // One that is missing came while the sheet was on its way. Later than that Decline can rightly answer, or has no rest left.
+            guard heard.count == 3, heard[1] < 1200, heard[2] - heard[1] < 700 else {
+                keep("This try proves nothing: Cancel, heard after \(heard) ms")
+                continue
+            }
+            XCTAssertTrue(isClosed, "Cancel closes the sheet: \(heard)")
+            XCTAssertTrue(isThere, "Nothing was answered: \(heard)")
+            keep("Cancel, heard after \(heard) ms")
+            return
+        }
+        XCTFail("No try proved anything. The notes say when each finger went down")
     }
     
     func testASecondQuickTapOnDeclineOpensNoOtherRequestWithTheLargestText() throws {
@@ -449,7 +556,7 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Report invitation"].exists)
         XCTAssertFalse(send.isEnabled, "Without a reason")
         attach(app, "invitation-report")
-        let reason = app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch
+        let reason = standing(app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch)
         reason.tap()
         app.typeText("Spam")
         
@@ -511,7 +618,7 @@ final class WitlyBlockUITests: XCTestCase {
         let button = app.buttons["witly-requests-decline_and_block"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         attach(app, "found-invitation")
-        button.tap()
+        standing(button).tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(undo(in: app).label, "Undo block")
         XCTAssertTrue(undo(in: app).isHittable)
@@ -587,11 +694,78 @@ final class WitlyBlockUITests: XCTestCase {
         return row
     }
     
-    /// Once it has stopped moving, and the page takes taps.
+    /// Once it has stopped moving, and the page takes taps. The answers in a sheet do 0.7 seconds after it stands.
     private func standing(_ element: XCUIElement) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: 20))
-        Thread.sleep(forTimeInterval: 1)
+        Thread.sleep(forTimeInterval: 1.5)
         return element
+    }
+    
+    /// Opens "Park run" and goes on tapping where its sheet has an answer, for almost three seconds. It goes by when each finger really went down,
+    /// so a try in which a busy Mac played them too late proves nothing, and there is another one.
+    private func checkTaps(every gap: Double, at answer: CGPoint) throws {
+        let times = Array(stride(from: gap, to: 2.9, by: gap))
+        for _ in 0..<4 {
+            let app = launch("requests_invitations", ["WITLY_DOWNS": "1"])
+            let row = standing(invitation("Park run", in: app)).frame
+            let count = downs(in: app).count
+            try WitlyFingers.play([.tap(.init(x: row.midX, y: row.midY), at: 0)] + times.map { .tap(answer, at: $0) })
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "invitation-tapped-every-\(gap)")
+            let decline = app.buttons["witly-requests-decline"].firstMatch
+            let isOpen = decline.exists && app.staticTexts["Join Park run?"].exists
+            if isOpen {
+                // Or the others had nothing to press.
+                app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: answer.x, dy: answer.y)).tap()
+                XCTAssertTrue(decline.waitForNonExistence(timeout: 5), "A calm tap answers")
+                XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5), "A calm tap declines")
+            } else if app.buttons["Cancel"].firstMatch.exists {
+                // The next invitation, which would hide the record.
+                standing(app.buttons["Cancel"].firstMatch).tap()
+            }
+            
+            // Without the calm one.
+            let heard = downs(in: app, after: count, until: 4000)
+            guard !heard.isEmpty else {
+                XCTFail("The app has to say when each finger went down")
+                return
+            }
+            let played = "every \(gap) s, heard after \(heard) ms"
+            // After 0.7 seconds without a tap the next one rightly answers. Only once it can be longer, around the tap that is lost while the sheet
+            // comes up, and then the next one has to come less than 0.7 seconds after that.
+            let long = zip(heard, heard.dropFirst()).map { $1 - $0 }.filter { $0 >= 700 }
+            let late = long.count > 1 || long.contains { Double($0) >= gap * 1000 + 700 }
+            // While the sheet is open one of them can be lost, but no more.
+            if late || (isOpen ? heard.count < times.count : (heard.last ?? 0) >= 3000) {
+                keep("This try proves nothing: \(played)")
+            } else {
+                XCTAssertTrue(isOpen, "One of these taps answered or closed the sheet: \(played)")
+                keep(played)
+                return
+            }
+        }
+        XCTFail("No try with taps every \(gap) s proved anything. The notes say when each finger went down")
+    }
+    
+    /// When each finger went down, in milliseconds after the first one. Only while no sheet lies over the page.
+    private func downs(in app: XCUIApplication) -> [Int] {
+        let record = app.descendants(matching: .any)["late-downs"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        return record.label.split(separator: " ").compactMap { Int($0) }
+    }
+    
+    /// Those that came after the first so many, in milliseconds after the first of them.
+    private func downs(in app: XCUIApplication, after count: Int, until end: Int) -> [Int] {
+        let new = downs(in: app).dropFirst(count)
+        return new.map { $0 - (new.first ?? 0) }.filter { $0 < end }
+    }
+    
+    /// What can't be right or wrong, as text in the result.
+    private func keep(_ text: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "block-note"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
     
     private func tap(at place: CGRect, in app: XCUIApplication) {
@@ -602,8 +776,8 @@ final class WitlyBlockUITests: XCTestCase {
         let button = app.buttons["witly-requests-\(answer)"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20))
         XCTAssertTrue(scroll(to: button, in: app).isHittable)
-        // Until the sheet stands.
-        Thread.sleep(forTimeInterval: 1)
+        // Until the sheet stands and takes taps.
+        Thread.sleep(forTimeInterval: 1.5)
         let first = CGPoint(x: button.frame.midX, y: button.frame.midY)
         let second = CGPoint(x: place.midX, y: place.midY)
         try WitlyFingers.play([.tap(first, at: 0), .tap(second, at: gap)])
@@ -687,7 +861,8 @@ final class WitlyBlockUITests: XCTestCase {
         let frames = rows.map { person($0, in: app) }.filter(\.exists).map(\.frame)
         asked.tap()
         let card = openedQuestion(in: app)
-        // With the largest text it can be outside of the card, until that is scrolled.
+        // With the largest text it can be outside of the card, until that is scrolled. In the fade at the foot of the card it takes a tap too, as
+        // neither "Unblock" nor "Cancel" is red: a red one waits for its words, and a tap there would prove nothing about the rest.
         let place = card.buttons[button].firstMatch.frame.intersection(card.frame)
         scroll(to: card.buttons["Cancel"].firstMatch, in: app).tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5))

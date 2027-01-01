@@ -16,6 +16,7 @@ struct LocationSharingScreenViewModelTests {
     private static let roomID = "!live-location-room:matrix.org"
     
     private var timelineProxy: TimelineProxyMock!
+    private var timelineController: TimelineControllerMock!
     private var userSettings: UserSettings!
     private var viewModel: LocationSharingScreenViewModel!
     
@@ -315,8 +316,11 @@ struct LocationSharingScreenViewModelTests {
         try await durationPicker.fulfill()
         
         let deferred = deferFulfillment(viewModel.actions) { $0 == .close }
+        // The chat goes to its newest messages, also from a message that it opened at.
+        let sent = deferFulfillment(timelineController.callbacks) { if case .witlySent = $0 { true } else { false } }
         context.alertInfo?.verticalButtons?.first?.action?()
         try await deferred.fulfill()
+        try await sent.fulfill()
         
         #expect(liveLocationServiceMock.startLiveLocationRoomIDDurationCalled)
         let arguments = try #require(liveLocationServiceMock.startLiveLocationRoomIDDurationReceivedArguments)
@@ -630,10 +634,11 @@ struct LocationSharingScreenViewModelTests {
                                          members: [RoomMemberProxyMock] = .allMembersAsAdmin) {
         userSettings = UserSettings.mock()
         timelineProxy = TimelineProxyMock(.init())
+        timelineController = TimelineControllerMock(.init(timelineProxy: timelineProxy))
         viewModel = LocationSharingScreenViewModel(interactionMode: .picker(shouldShowLiveLocationOption: true),
                                                    mapURLBuilder: userSettings.account.mapTilerConfiguration.publisher.value,
                                                    roomProxy: JoinedRoomProxyMock(.init(members: members)),
-                                                   timelineController: TimelineControllerMock(.init(timelineProxy: timelineProxy)),
+                                                   timelineController: timelineController,
                                                    userSession: UserSessionMock(.init(userSettings: userSettings, liveLocationService: liveLocationServiceMock)),
                                                    analytics: AnalyticsServiceMock(.init()),
                                                    userIndicatorController: UserIndicatorControllerMock())
