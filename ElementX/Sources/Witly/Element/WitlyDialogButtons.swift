@@ -72,11 +72,12 @@ struct WitlyPINPageSpace: Equatable {
 }
 
 extension View {
-    /// For what scrolls in a `FullscreenDialog`, buttons and all. Only for a page without a text field, or it fades above the keyboard.
+    /// For what scrolls in a `FullscreenDialog`, buttons and all. Only for a page without a text field, or it fades above the keyboard, and at the
+    /// top, where the page can scroll to the field.
     @ViewBuilder
     func witlyDialogFades(_ fades: Bool) -> some View {
         if fades {
-            witlyFadesWhereCut(height: 40, isUnderBar: true)
+            witlyFadesWhereCut(height: 40, alsoAtTop: true)
         } else {
             self
         }

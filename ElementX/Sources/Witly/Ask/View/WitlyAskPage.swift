@@ -512,6 +512,7 @@ struct WitlyAskPage: View {
             fieldAndNotices
         } else if !dynamicTypeSize.isAccessibilitySize {
             ending
+                .witlyIsFoot()
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.vertical, 8)
                 // As the buttons beside the field.
@@ -536,7 +537,7 @@ struct WitlyAskPage: View {
     
     private var fieldAndNotices: some View {
         VStack(spacing: 4) {
-            WitlyAskDraftNotice(conversation: conversation)
+            WitlyAskDraftNotice(conversation: conversation, spacing: 4)
             if let photoProblem {
                 WitlyAskNote(title: photoProblem.title, message: photoProblem.message)
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
@@ -550,6 +551,7 @@ struct WitlyAskPage: View {
                 conversation.send()
             }
         }
+        .witlyIsFoot()
         .padding(.top, 4)
         .padding(.bottom, 8)
         // Also behind the keyboard, where the conversation would show through.

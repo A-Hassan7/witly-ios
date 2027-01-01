@@ -12,10 +12,12 @@ extension View {
     /// - Parameters:
     ///   - height: of the fade. With large text too it gets no higher than `WitlyFadedEdges.maxHeight`.
     ///   - isOff: for a while without a fade, such as above a keyboard. Never change `height` for that.
-    ///   - alsoAtTop: whether it fades in the same way at its start once it is scrolled, below something else that stays.
-    ///   - isUnderBar: for a page with a navigation bar, behind which it goes on. Not together with `alsoAtTop`.
-    func witlyFadesWhereCut(height: CGFloat, isOff: Bool = false, alsoAtTop: Bool = false, isUnderBar: Bool = false) -> some View {
-        modifier(WitlyFadeWhereCut(height: min(height, WitlyFadedEdges.maxHeight), isOff: isOff, alsoAtTop: alsoAtTop, isUnderBar: isUnderBar))
+    ///   - alsoAtTop: whether it fades in the same way at its start once it is scrolled, below something else that stays. Below a navigation
+    ///     bar nothing of it shows behind the bar then, where a round button would cover the words.
+    ///   - isInCard: for a card that ends where the scroll view does, with room around it: the fade never goes on beside the home indicator. Every
+    ///     button takes its taps in all of it, and only a red one waits for its words.
+    func witlyFadesWhereCut(height: CGFloat, isOff: Bool = false, alsoAtTop: Bool = false, isInCard: Bool = false) -> some View {
+        modifier(WitlyFadeWhereCut(height: min(height, WitlyFadedEdges.maxHeight), isOff: isOff, alsoAtTop: alsoAtTop, isInCard: isInCard))
     }
     
     /// For a scroll view that fills a low sheet with a grabber: nothing scrolls under the grabber, and what is scrolled fades out below it.
@@ -74,13 +76,15 @@ final class WitlyFadePlace {
     var edges = WitlyFadedEdges()
     /// How far what shows goes on below the view, beside the home indicator.
     var inset: CGFloat = 0
+    /// False where what is in the fade takes its taps all the same. A red button waits for its words there too.
+    var stopsTaps = true
     /// A keyboard at the lower edge of the screen, in the coordinates of the screen. The inset counts the room that it takes, as if what scrolls
     /// showed there. Nil for any other, such as one that floats or has closed: a button that can be seen must never be dead.
     private(set) var keyboard: CGRect?
     weak var view: UIView?
     
     func hides(_ touch: UITouch) -> Bool {
-        guard let view, view.window != nil else { return false }
+        guard stopsTaps, let view, view.window != nil else { return false }
         // Not for a sheet over it, which has the same surroundings.
         if let touched = touch.view, WitlyHoldArea.AreaView.page(of: touched) !== WitlyHoldArea.AreaView.page(of: view) {
             return false
@@ -220,6 +224,7 @@ private struct WitlyFadePlaceView: UIViewRepresentable {
     let place: WitlyFadePlace
     let edges: WitlyFadedEdges
     var inset: CGFloat = 0
+    var stopsTaps = true
     
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -233,6 +238,7 @@ private struct WitlyFadePlaceView: UIViewRepresentable {
         place.view = view
         place.edges = edges
         place.inset = inset
+        place.stopsTaps = stopsTaps
     }
 }
 
@@ -284,10 +290,7 @@ private struct WitlyFadeWhereCut: ViewModifier {
     let height: CGFloat
     let isOff: Bool
     let alsoAtTop: Bool
-    let isUnderBar: Bool
-    
-    /// More than any bar. Its real height would change while a sheet is pulled, and the layout with it.
-    private static let roomForBar: CGFloat = 200
+    let isInCard: Bool
     
     @State private var hasMoreBelow = false
     @State private var hasMoreAbove = false
@@ -311,7 +314,7 @@ private struct WitlyFadeWhereCut: ViewModifier {
             .onScrollGeometryChange(for: Bool.self) { alsoAtTop && $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, isMoreAbove in
                 withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreAbove = isMoreAbove }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = isInCard ? 0 : $0 }
             // Only the finger is told of it, so nothing is updated. A keyboard that begins to float may tell only the second.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { [place] in place.keyboardChanged($0) }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { [place] in place.keyboardChanged($0) }
@@ -331,12 +334,11 @@ private struct WitlyFadeWhereCut: ViewModifier {
                         .frame(maxHeight: height)
                 }
                 .padding(.bottom, -inset)
-                // Or what scrolls would be cut off at the lower edge of the bar.
-                .padding(.top, isUnderBar ? -Self.roomForBar : 0)
             }
             .modifier(WitlyTellsOfFade(place: place))
             .background {
-                WitlyFadePlaceView(place: place, edges: .init(top: fadesAbove ? height : 0, bottom: fadesBelow ? height : 0), inset: inset)
+                WitlyFadePlaceView(place: place, edges: .init(top: fadesAbove ? height : 0, bottom: fadesBelow ? height : 0), inset: inset,
+                                   stopsTaps: !isInCard)
             }
     }
 }

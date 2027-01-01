@@ -439,7 +439,7 @@ private struct WitlyPopularResults: View {
     private var noticeAtEnd: some View {
         if let notice {
             WitlyUndoNotice(text: notice)
-                .padding(.bottom, 8)
+                .padding(.bottom, WitlyFoot.room)
                 .transition(.opacity)
         }
     }

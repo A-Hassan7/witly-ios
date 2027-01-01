@@ -338,6 +338,7 @@ struct WitlyKnowsForgetScreen: View {
                 .disabled(model.isForgetting)
                 .accessibilityIdentifier(identifier("keep"))
         }
+        .witlyIsFoot(!buttonsScroll)
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
     }

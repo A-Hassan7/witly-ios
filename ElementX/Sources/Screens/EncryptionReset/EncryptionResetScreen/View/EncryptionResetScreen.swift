@@ -17,7 +17,7 @@ struct EncryptionResetScreen: View {
     }
     
     var body: some View {
-        FullscreenDialog(witlyButtons: .scrollOnSmallPhone) { // WITLY SEAM (dialog buttons)
+        FullscreenDialog(witlyButtons: .scrollOnSmallPhone, witlyFades: true) { // WITLY SEAM (dialog buttons)
             mainContent
         } bottomContent: {
             actionButtons

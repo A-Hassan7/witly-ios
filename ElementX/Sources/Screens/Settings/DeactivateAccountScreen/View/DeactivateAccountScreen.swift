@@ -25,6 +25,7 @@ struct DeactivateAccountScreen: View {
             }
             .buttonStyle(.compound(.primary))
             .disabled(context.password.isEmpty)
+            .witlyIsFoot() // WITLY SEAM (real block)
             .padding(16)
             .background(Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea())
         }

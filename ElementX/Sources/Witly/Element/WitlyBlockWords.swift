@@ -154,8 +154,8 @@ struct WitlyBlockState: Equatable {
 
 extension WitlyBlocking {
     /// Shows the notice where no page with "Unblock" is left to answer Undo.
-    func showNotice(_ change: Change, bottomPadding: CGFloat, in userIndicatorController: UserIndicatorControllerProtocol) {
-        userIndicatorController.showWitlyBlockNotice(change, bottomPadding: bottomPadding) {
+    func showNotice(_ change: Change, in userIndicatorController: UserIndicatorControllerProtocol) {
+        userIndicatorController.showWitlyBlockNotice(change) {
             await showAfterClosing(undo(change), isBlocked: false, in: userIndicatorController)
         }
     }
@@ -167,8 +167,7 @@ extension WitlyBlocking {
         case .success(.done):
             break
         case .success(.blocked(let change)):
-            // Above the message field, as a chat may be what is left.
-            showNotice(change, bottomPadding: 84, in: userIndicatorController)
+            showNotice(change, in: userIndicatorController)
         case .success(.onlyInWitly(let appName)):
             userIndicatorController.submitIndicator(.init(title: WitlyBlockWords.onlyInWitly(isBlocked: isBlocked, appName: appName).title))
         case .failure:
@@ -179,8 +178,8 @@ extension WitlyBlocking {
 
 extension UserIndicatorControllerProtocol {
     /// Says where somebody was blocked, with Undo. It lies above every page, as the one that blocked them may close.
-    func showWitlyBlockNotice(_ change: WitlyBlocking.Change, bottomPadding: CGFloat = 24, onUndo: @escaping () async -> Void) {
-        let notice = WitlyUndoIndicator(text: WitlyBlockWords.notice(change), bottomPadding: bottomPadding) {
+    func showWitlyBlockNotice(_ change: WitlyBlocking.Change, onUndo: @escaping () async -> Void) {
+        let notice = WitlyUndoIndicator(text: WitlyBlockWords.notice(change)) {
             self.retractWitlyBlockNotice()
             Task { await onUndo() }
         }

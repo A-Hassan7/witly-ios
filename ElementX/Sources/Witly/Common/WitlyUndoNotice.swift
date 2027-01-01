@@ -73,8 +73,6 @@ struct WitlyUndoIndicator: Equatable {
     let id = UUID()
     let text: String
     var button = UntranslatedL10n.screenWitlySuggestionsUndo
-    /// Above what lies at the bottom of the page.
-    var bottomPadding: CGFloat = 24
     /// Nil for one that only says something.
     var onUndo: (() -> Void)?
     
@@ -90,8 +88,25 @@ struct WitlyUndoIndicator: Equatable {
 
 struct WitlyUndoIndicatorView: View {
     let indicator: WitlyUndoIndicator
+    var foot = WitlyFoot.shared
+    var window: () -> UIWindow? = { WitlyFoot.window }
     /// An indicator stays for a moment after it was taken back, and Undo works once.
     @State private var undoneID: UUID?
+    /// Where notices can be, in the window.
+    @State private var area = CGRect.zero
+    @State private var height: CGFloat = 0
+    /// Where the notice ends, in the window.
+    @State private var end: CGFloat?
+    
+    private var currentEnd: CGFloat? {
+        window().map { foot.endOfNotice(in: $0) }
+    }
+    
+    private var bottomPadding: CGFloat {
+        guard let end else { return WitlyFoot.roomWithoutFoot }
+        // Never out at the top, however high the message field is.
+        return min(area.maxY - end, area.height - height)
+    }
     
     var body: some View {
         ZStack {
@@ -101,8 +116,22 @@ struct WitlyUndoIndicatorView: View {
                     .id(indicator.id)
             }
         }
-        .padding(.bottom, indicator.bottomPadding)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .padding(.bottom, bottomPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { new in
+            area = new
+            end = currentEnd
+        }
+        // Nothing tells when another page opens or closes, or its foot moves.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
+                let new = currentEnd
+                guard !Task.isCancelled, new != end else { continue }
+                withAnimation(.elementDefault) { end = new }
+            }
+        }
         .transition(.opacity)
     }
     

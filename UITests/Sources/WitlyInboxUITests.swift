@@ -528,7 +528,8 @@ final class WitlyInboxUITests: XCTestCase {
         let undo = app.buttons["witly-undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         attach(app, "Swipe-Muted-Bar")
-        XCTAssertLessThanOrEqual(undo.frame.maxY, app.tabBars.firstMatch.frame.minY + 0.5)
+        // The notice has 4 points around "Undo".
+        XCTAssertEqual(app.tabBars.firstMatch.frame.minY - undo.frame.maxY - 4, 12, accuracy: 2)
         XCTAssertTrue(undo.isHittable)
     }
     

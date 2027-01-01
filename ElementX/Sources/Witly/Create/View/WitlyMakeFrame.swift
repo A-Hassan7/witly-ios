@@ -113,6 +113,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     
     private var paddedFoot: some View {
         foot
+            .witlyIsFoot(!scrollsWhole)
             .padding(.horizontal, WitlyTokens.Make.edge)
             .padding(.top, 8)
             .padding(.bottom, isEditing ? 10 : room.isShort ? 12 : 24)

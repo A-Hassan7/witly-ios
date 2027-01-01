@@ -103,15 +103,18 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `ui-test-time` | A UI test that takes longer than the two minutes of the test plan, by a rough count of its starts, waits and gestures | 181, 194, 227, 228, 229 |
 | `frame-slack` | Frames compared without half a point to spare | 173, 189 |
 | `ui-test-appearance` | Dark set through the simulator, which doesn't work on every Mac | 202, 204 |
+| `swipe-on-its-side` | `app.swipeUp()` or `app.swipeDown()` with the phone surely on its side, also in a helper of the same file. There the finger goes down at the top. `app.swipe(.up)` of `WitlyFingers.swift` is right both ways, also with a `velocity`. A function that asks how the phone is held is left out, but not one that only waits for the turn | 386, 395 |
 | `snapshot-toolbar` | A test that collects all labels, with iOS's own "Toolbar" among them | 228 |
 | `cgfloat-expect` | A `Double` compared with a `CGFloat` in `#expect` | 226 |
 | `test-imports` | A test without the import of the mocks, Combine or Foundation | 168, 189, 199, 203 |
-| `test-arguments-actor` | Test arguments that belong to the main actor | 211, 228 |
+| `test-arguments-actor` | Test arguments that belong to the main actor, also those of a type in another test file | 211, 228, 398 |
+| `member-twice` | The same function, `init` or property twice in one type, word for word, in one file. Often from joining two branches. A file whose braces don't add up is left out, and the check says so | 393, 395 |
 | `private-type` | A private type that something outside of it has to see: the parameter of a function or test that isn't private, or an `@Observable` class inside another type | 336, 356 |
 | `name-twice` | A new type with the name of another one in the same target, also one that the base has got meanwhile | 167, 237 |
 | `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()` | 250, 253, 255 |
 | `takes-pulls` | In a sheet, something that stays in place beside what scrolls, without `.witlyTakesPulls()`. **Only warns:** the text doesn't show whether the sheet gets its full height, and on a small iPhone `WitlySheetPull` holds such a pull back too | 255, 275 |
 | `own-tap-rest` | A wait of its own against late taps, in place of `WitlyLateTaps`: a tap that does nothing, a time since something was opened or pressed, or a switch for taps that a `sleep` turns back. It knows only these three ways | 360, 361, 373 |
+| `unmarked-foot` | Something fixed at the foot of a page (`safeAreaInset(edge: .bottom)`) without `.witlyIsFoot()`, so that a notice lies on it. It doesn't see a button that stands below the scroll view in a stack | 393 |
 | `project-file` | A new file that isn't in the project, or a removed one that still is | 197, 236 |
 | `debug-only` | Something from `#if DEBUG` used in a release build | 199, 200 |
 | `straight-apostrophe` | `'` and `"` in Witly's words | 199 |

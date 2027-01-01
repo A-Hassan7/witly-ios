@@ -139,6 +139,7 @@ struct WitlyTurnOffSheet: View {
                 .disabled(model.isForgetting)
                 .accessibilityIdentifier("witly-off-keep")
         }
+        .witlyIsFoot(!dynamicTypeSize.isAccessibilitySize)
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 8)

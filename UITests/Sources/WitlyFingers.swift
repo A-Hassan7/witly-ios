@@ -18,6 +18,26 @@ struct WitlyTestFinger {
     }
 }
 
+enum WitlySwipe { case up, down }
+
+extension XCUIApplication {
+    /// As `swipeUp()` and `swipeDown()`, also with the phone on its side. With an iPhone 17 on its side, `swipeUp()` goes from (201, 65) to the top edge:
+    /// 201 is the middle of the upright screen. On a page with a navigation bar the finger is on the bar, and nothing scrolls. So there it goes over
+    /// the middle of the window, half as far as that is high.
+    func swipe(_ direction: WitlySwipe, velocity: XCUIGestureVelocity = .default) {
+        let window = windows.firstMatch.frame
+        guard window.width > window.height else {
+            direction == .up ? swipeUp(velocity: velocity) : swipeDown(velocity: velocity)
+            return
+        }
+        let middle = coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: window.midX, dy: window.midY))
+        let low = middle.withOffset(.init(dx: 0, dy: window.height / 4))
+        let high = middle.withOffset(.init(dx: 0, dy: -window.height / 4))
+        let (start, end) = direction == .up ? (low, high) : (high, low)
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
+    }
+}
+
 /// Plays fingers at exact times, also two at once. `tap()` takes as long as it likes. XCTest can do it, but only inside, so a test is skipped where
 /// that has changed, and then it has proved nothing.
 ///
