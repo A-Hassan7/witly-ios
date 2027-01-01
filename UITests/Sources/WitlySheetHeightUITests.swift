@@ -41,6 +41,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     private let offline = Sheet(screen: "logOutOffline", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
     private let slowBackup = Sheet(screen: "logOutSlow", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
     private let noBackup = Sheet(screen: "logOutNoBackup", button: "Stay signed in")
+    private let noBackupWithCode = Sheet(screen: "logOutNoBackup", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "hasCode"])
     private let noBackupOffline = Sheet(screen: "logOutNoBackup", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "offline"])
     private let removeDevice = Sheet(screen: "question-remove-device", button: "Cancel")
     private let deleteBackup = Sheet(screen: "deleteBackup", button: "Cancel")
@@ -899,7 +900,9 @@ final class WitlySheetHeightUITests: XCTestCase {
                buttons: ["Stay signed in", "Log out anyway"]),
          .init(sheet: slowBackup, title: "Your backup isn’t finished", text: "Some of your messages aren’t backed up yet. This can",
                buttons: ["Stay signed in", "Log out anyway"]),
-         .init(sheet: noBackup, title: "Your messages aren’t being backed up", text: "If you log out now, you may not be able to open some",
+         .init(sheet: noBackup, title: "You won’t be able to get back in", text: "This is your only device, and you don’t have a recovery code.",
+               buttons: ["Stay signed in", "Get a new code", "Log out anyway"]),
+         .init(sheet: noBackupWithCode, title: "Your messages aren’t being backed up", text: "If you log out now, you may not be able to open some",
                buttons: ["Stay signed in", "Get a new code", "Log out anyway"]),
          .init(sheet: noBackupOffline, title: "Your messages aren’t being backed up", text: "Witly can’t connect right now. If you log out now",
                buttons: ["Stay signed in", "Log out anyway"])]

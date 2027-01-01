@@ -87,6 +87,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     var witlyOffersNewCode = true
     /// WITLY SEAM (log-out question): the page that says that no backup runs also says how a new code helps, which needs the server.
     var witlyIsConnected = true
+    /// WITLY SEAM (log-out question): there is surely no recovery code and no other device, so a log-out costs the whole account.
+    var witlyLosesAccount = false
     /// WITLY SEAM (log-out question): a new code has started the backup. The page only offers to log out once that is finished.
     var witlyWaitsForNewBackup = false
     
@@ -117,7 +119,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .offline, .witlySlowBackup:
             UntranslatedL10n.screenWitlyLogoutOfflineTitle
         case .witlyNoBackup:
-            UntranslatedL10n.screenWitlyLogoutNoBackupTitle
+            witlySaysLostAccount ? UntranslatedL10n.screenWitlyLogoutLostAccountTitle : UntranslatedL10n.screenWitlyLogoutNoBackupTitle
         }
     }
     
@@ -137,7 +139,9 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
         case .witlySlowBackup:
             UntranslatedL10n.screenWitlyLogoutSlowMessage
         case .witlyNoBackup:
-            if !witlyIsConnected {
+            if witlySaysLostAccount {
+                UntranslatedL10n.screenWitlyLogoutLostAccountMessage
+            } else if !witlyIsConnected {
                 UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage
             } else if witlyOffersNewCode {
                 UntranslatedL10n.screenWitlyLogoutNoBackupMessage
@@ -145,6 +149,13 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
                 UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
             }
         }
+    }
+}
+
+private extension SecureBackupLogoutConfirmationScreenViewState {
+    /// WITLY SEAM (log-out question): the text speaks of a new code, so it needs the button.
+    var witlySaysLostAccount: Bool {
+        witlyLosesAccount && witlyIsConnected && witlyOffersNewCode
     }
 }
 

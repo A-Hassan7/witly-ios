@@ -186,6 +186,31 @@ struct WitlyLogOutWarningsTests {
         try await page.keeps { $0.logOuts == 0 }
     }
     
+    @Test("Cancel that is tapped while the page counts the unsent messages again counts too")
+    func cancelWhileItCounts() async throws {
+        let page = Page()
+        page.tap(.logout)
+        await page.clock.waitForScheduledSleep()
+        page.client.witlyUnsentMessageCountReturnValue = 2
+        page.tap(.logout)
+        try await waitUntil { page.context.alertInfo?.id == .witlyUnsentMessages }
+        
+        // The last message is sent meanwhile.
+        let (counted, hasCounted) = AsyncStream<Void>.makeStream()
+        var isCounting = false
+        page.client.witlyUnsentMessageCountClosure = {
+            isCounting = true
+            for await _ in counted { }
+            return 0
+        }
+        page.finish(.success(()))
+        try await waitUntil { isCounting }
+        page.answerAlert(.cancel)
+        hasCounted.finish()
+        try await waitUntil { page.mode == .saveRecoveryKey }
+        try await page.keeps { $0.logOuts == 0 && $0.context.alertInfo == nil }
+    }
+    
     @Test("After two failures the page says it too, with the error once, and it is tried again every five seconds")
     func failures() async throws {
         let page = Page()
@@ -261,6 +286,22 @@ struct WitlyLogOutWarningsTests {
         try await checkItSaysThatThereIsNone(page, offersNewCode: newCodeStartsBackup)
     }
     
+    /// "Log out" looks for them before, but the way through the code doesn't.
+    @Test("The question about a missing backup also names messages that were never sent", arguments: [true, false])
+    func unsentMessagesAfterTheCheck(hasUnsent: Bool) async throws {
+        let page = Page()
+        page.newCodeStartsBackup = false
+        page.client.witlyUnsentMessageCountReturnValue = hasUnsent ? 1 : 0
+        page.tap(.checkRecoveryKey)
+        page.backup.send(.unknown)
+        try page.closeCodePage()
+        try await waitUntil { page.context.alertInfo?.id == .witlyNoBackup }
+        let message = try #require(page.context.alertInfo?.message)
+        #expect(message.hasPrefix(UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage))
+        #expect(message.contains(UntranslatedL10n.screenWitlyLogoutUnsent(1)) == hasUnsent)
+        #expect(page.logOuts == 0)
+    }
+    
     @Test("While no backup runs the page doesn't say that it carries on")
     func neverSlowWithoutABackup() async throws {
         let page = Page()
@@ -289,14 +330,21 @@ struct WitlyLogOutWarningsTests {
           arguments: [(SecureBackupRecoveryState.disabled, true), (.enabled, true), (.incomplete, false), (.unknown, false), (.settingUp, false)])
     func noBackup(recoveryState: SecureBackupRecoveryState, offersNewCode: Bool) async throws {
         let page = Page(.witlyNoBackup, recovery: recoveryState)
-        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
-        let words = offersNewCode ? UntranslatedL10n.screenWitlyLogoutNoBackupMessage : UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
+        let losesAccount = recoveryState == .disabled
+        let title = losesAccount ? UntranslatedL10n.screenWitlyLogoutLostAccountTitle : UntranslatedL10n.screenWitlyLogoutNoBackupTitle
+        #expect(page.state.title == title)
+        let words = if losesAccount {
+            UntranslatedL10n.screenWitlyLogoutLostAccountMessage
+        } else {
+            offersNewCode ? UntranslatedL10n.screenWitlyLogoutNoBackupMessage : UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
+        }
         #expect(page.state.subtitle == words, "It only speaks of a new code where there is the button.")
         #expect(page.state.witlyOffersNewCode == offersNewCode)
         #expect(!page.state.witlyOffersCodeCheck)
         
         page.reachability.send(.unreachable)
         try await waitUntil { page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage }
+        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
         #expect(!page.state.witlyOffersNewCode)
         #expect(page.state.witlyQuestionReturns == 1, "The buttons move, so they rest.")
         #expect(page.mode == .witlyNoBackup)
@@ -304,7 +352,25 @@ struct WitlyLogOutWarningsTests {
         try await waitUntil { page.state.subtitle == words }
         #expect(page.state.witlyOffersNewCode == offersNewCode)
         #expect(page.state.witlyQuestionReturns == 2)
+        #expect(page.state.title == title)
         try await page.keeps { $0.mode == .witlyNoBackup && $0.logOuts == 0 }
+    }
+    
+    @Test("Where there may be another device the page doesn't say that the account is lost")
+    func mayHaveOtherDevice() {
+        let page = Page(.witlyNoBackup, recovery: .disabled, hasOtherDevice: true)
+        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
+        #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupMessage)
+        #expect(page.state.witlyOffersNewCode)
+    }
+    
+    @Test("When it turns out that there is no recovery code the page says that the account is lost, and its buttons rest")
+    func codeIsGone() async throws {
+        let page = Page(.witlyNoBackup, recovery: .enabled)
+        #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupMessage)
+        page.recovery.send(.disabled)
+        try await waitUntil { page.state.subtitle == UntranslatedL10n.screenWitlyLogoutLostAccountMessage }
+        #expect(page.state.witlyQuestionReturns == 1)
     }
     
     @Test("Opened without a connection the page says so from the start, and \"Log out anyway\" logs out")
@@ -323,6 +389,28 @@ struct WitlyLogOutWarningsTests {
         let page = Page(.witlyNoBackup, recovery: .enabled)
         page.recovery.send(.incomplete)
         try await page.keeps { $0.state.witlyOffersNewCode && $0.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupMessage }
+    }
+    
+    @Test("Opened after the SDK has noticed that the backup is lost the page offers a new code too")
+    func openedWithAnIncompleteRecovery() {
+        let page = Page(.witlyNoBackup, recovery: .incomplete, isBackupLost: true)
+        #expect(page.state.witlyOffersNewCode)
+        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
+        #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutNoBackupMessage)
+    }
+    
+    @Test("A new code that the connection ended comes back with the connection")
+    func newCodeWithoutAConnection() async throws {
+        let page = Page(.witlyNoBackup, recovery: .enabled)
+        page.tap(.generateRecoveryKey)
+        page.reachability.send(.unreachable)
+        try await waitUntil { !page.state.witlyOffersNewCode }
+        page.newCodeStartsBackup = false // As without an answer of the server.
+        try page.closeCodePage()
+        try await page.keeps { !$0.state.witlyOffersNewCode }
+        page.newCodeStartsBackup = true
+        page.reachability.send(.reachable)
+        try await waitUntil { page.state.witlyOffersNewCode }
     }
     
     @Test("After a new code that failed the page offers another only where that one would start a backup", arguments: [true, false])
@@ -496,15 +584,18 @@ private final class Page {
         state.mode
     }
     
-    init(_ mode: SecureBackupLogoutConfirmationScreenViewMode = .saveRecoveryKey, recovery recoveryState: SecureBackupRecoveryState = .enabled, isOffline: Bool = false) {
+    init(_ mode: SecureBackupLogoutConfirmationScreenViewMode = .saveRecoveryKey, recovery recoveryState: SecureBackupRecoveryState = .enabled, isOffline: Bool = false,
+         hasOtherDevice: Bool = false, isBackupLost: Bool? = nil) {
         reachability = .init(isOffline ? .unreachable : .reachable)
         backup = .init(mode == .witlyNoBackup ? .unknown : .enabled)
         recovery = .init(recoveryState)
         controller.keyBackupState = backup.asCurrentValuePublisher()
         controller.recoveryState = recovery.asCurrentValuePublisher()
+        controller.witlyIsBackupLost = isBackupLost
         client.secureBackupController = controller
         client.homeserverReachabilityPublisher = reachability.asCurrentValuePublisher()
-        viewModel = .init(userSession: UserSessionMock(.init(clientProxy: client)), mode: mode, witlyFollowsRecovery: true, witlyClock: clock)
+        viewModel = .init(userSession: UserSessionMock(.init(clientProxy: client)), mode: mode, witlyHasOtherDevice: hasOtherDevice,
+                          witlyFollowsRecovery: true, witlyClock: clock)
         
         controller.waitForKeyBackupUploadUploadStateSubjectClosure = { [weak self] uploadState in
             let (results, result) = AsyncStream<Result<Void, SecureBackupControllerError>>.makeStream()

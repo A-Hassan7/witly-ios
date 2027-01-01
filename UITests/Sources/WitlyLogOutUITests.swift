@@ -114,7 +114,7 @@ final class WitlyLogOutUITests: XCTestCase {
             let appearance = isDark ? "dark" : "light"
             let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": "backupOff"])
             tapLogOut(in: app)
-            let title = app.staticTexts["Your messages aren’t being backed up"].firstMatch
+            let title = app.staticTexts["You won’t be able to get back in"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 20))
             XCTAssertFalse(app.alerts.firstMatch.exists)
             attach(app, "No-backup-runs-\(appearance)")

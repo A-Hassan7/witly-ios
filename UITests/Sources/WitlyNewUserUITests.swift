@@ -232,8 +232,10 @@ final class WitlyNewUserUITests: XCTestCase {
     func testLogOutWithoutABackup() {
         for appearance in Appearance.allCases {
             let app = launch("logOutNoBackup", appearance)
-            XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.waitForExistence(timeout: 20))
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "If you log out now, you may not be able to open some")).firstMatch.exists)
+            XCTAssertTrue(app.staticTexts["You won’t be able to get back in"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "This is your only device, and you don’t have a recovery code. "
+                    + "If you log out now, you can’t open this account again, even if you sign back in. Get a new code first. "
+                    + "It also starts your backup, and you can log out once that’s finished.")).firstMatch.exists)
             let buttons = ["Stay signed in", "Get a new code", "Log out anyway"].map { app.buttons[$0].firstMatch }
             XCTAssertTrue(buttons.allSatisfy(\.exists))
             for (upper, lower) in zip(buttons, buttons.dropFirst()) {
@@ -245,6 +247,17 @@ final class WitlyNewUserUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             buttons[2].tap()
             XCTAssertTrue(app.staticTexts["Logged out"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
+    /// Only messages are lost then, not the account.
+    func testLogOutWithoutABackupButWithACode() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutNoBackup", appearance, settings: ["WITLY_LOG_OUT": "hasCode"])
+            XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "If you log out now, you may not be able to open some")).firstMatch.exists)
+            XCTAssertTrue(["Stay signed in", "Get a new code", "Log out anyway"].allSatisfy { app.buttons[$0].firstMatch.exists })
+            attach(app, "logOutNoBackup-hasCode", appearance)
         }
     }
     

@@ -85,6 +85,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         state.witlyOffersCodeCheck = witlyCodeButtons.check
         state.witlyOffersNewCode = witlyCodeButtons.new
         state.witlyIsConnected = witlyReachability == .reachable
+        state.witlyLosesAccount = witlyLosesAccount
         
         userSession.clientProxy.userProfilePublisher
             .receive(on: DispatchQueue.main)
@@ -207,7 +208,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         guard !witlyIsLoggingOut, secureBackupController.keyBackupState.value == .unknown else { return }
         if state.mode == .saveRecoveryKey, !state.witlyIsCheckingBackup {
             await witlyBackupIsMissing(isAfterPage: true)
-        } else if state.mode == .witlyNoBackup {
+        } else if state.mode == .witlyNoBackup, witlyReachability == .reachable { // Or the button wouldn't come back with the connection.
             let canStartBackup = await WitlyLogoutCheck.newCodeStartsBackup(clientProxy)
             guard !Task.isCancelled, witlyHasNoBackup else { return }
             witlyCanStartBackup = canStartBackup
@@ -304,9 +305,15 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         guard witlyReachability == .reachable else { return (false, false) }
         let recoveryState = witlyRecoveryState
         guard !witlyHasNoBackup else {
-            return (false, witlyCanStartBackup && ([.enabled, .disabled].contains(recoveryState) || recoveryState == .incomplete && witlyHadEveryKey))
+            let hasEveryKey = witlyHadEveryKey || secureBackupController.witlyIsBackupLost == true
+            return (false, witlyCanStartBackup && ([.enabled, .disabled].contains(recoveryState) || recoveryState == .incomplete && hasEveryKey))
         }
         return ([.enabled, .unknown].contains(recoveryState), recoveryState == .enabled)
+    }
+    
+    /// WITLY SEAM (log-out question): without a code and another device nothing can confirm a new sign-in. Only when both are sure.
+    private var witlyLosesAccount: Bool {
+        witlyRecoveryState == .disabled && !state.witlyMayHaveOtherDevice
     }
     
     private var witlyRecoveryState: SecureBackupRecoveryState {
@@ -317,8 +324,9 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     private func witlyFollowCodeButtons() {
         let buttons = witlyCodeButtons
         let isConnected = witlyReachability == .reachable
-        let hasOtherWords = state.mode == .witlyNoBackup && isConnected != state.witlyIsConnected
+        let hasOtherWords = state.mode == .witlyNoBackup && (isConnected, witlyLosesAccount) != (state.witlyIsConnected, state.witlyLosesAccount)
         state.witlyIsConnected = isConnected
+        state.witlyLosesAccount = witlyLosesAccount
         guard hasOtherWords || buttons != (state.witlyOffersCodeCheck, state.witlyOffersNewCode) else { return }
         state.witlyOffersCodeCheck = buttons.check
         state.witlyOffersNewCode = buttons.new
@@ -493,7 +501,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         switch isOnServer {
         case true?: break
         case false?: return await witlyBackupIsMissing()
-        case nil: return witlyWarn(.unknownBackup)
+        case nil: return await witlyWarn(.unknownBackup)
         }
         
         guard !witlyAsksOnceFinished else { return witlyAskOnceFinished() }
@@ -506,6 +514,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
             guard let self, !Task.isCancelled else { return }
             guard let unsent else {
+                guard !witlyAsksOnceFinished else { return witlyAskOnceFinished() } // Cancel was tapped meanwhile.
                 state.bindings.alertInfo = nil
                 return witlyLogOut()
             }
@@ -530,7 +539,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             keyUploadWaitingTask = nil
             return
         }
-        guard secureBackupController.keyBackupState.value == .unknown else { return witlyWarn(.unknownBackup) }
+        guard secureBackupController.keyBackupState.value == .unknown else { return await witlyWarn(.unknownBackup) }
         await witlyBackupIsMissing()
     }
     
@@ -541,7 +550,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         witlySlowTask = nil
         let newCodeStartsBackup = await WitlyLogoutCheck.newCodeStartsBackup(clientProxy)
         guard !Task.isCancelled, !witlyIsLoggingOut else { return }
-        guard newCodeStartsBackup else { return witlyWarn(.noBackup, isAfterPage: isAfterPage) }
+        guard newCodeStartsBackup else { return await witlyWarn(.noBackup, isAfterPage: isAfterPage) }
         witlyHasNoBackup = true
         witlyHadEveryKey = witlyRecoveryState == .enabled
         witlyCanStartBackup = true
@@ -551,11 +560,14 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         witlyFollowBackup()
     }
     
-    /// WITLY SEAM (log-out question): over the first question, and only its "Log out anyway" logs out.
-    private func witlyWarn(_ words: WitlyLogoutCheck.Words, isAfterPage: Bool = false) {
+    /// WITLY SEAM (log-out question): over the first question, and only its "Log out anyway" logs out. So it also names messages that were
+    /// never sent, unless the user has said yes to losing them.
+    private func witlyWarn(_ words: WitlyLogoutCheck.Words, isAfterPage: Bool = false) async {
+        let unsent = witlyLosesUnsentMessages ? nil : await WitlyLogoutCheck.unsentMessages(clientProxy)
+        guard !Task.isCancelled, !witlyIsLoggingOut else { return }
         witlyAsk()
         state.witlyQuestionReturns += 1
-        witlyShow(.witlyLogOut(id: .witlyNoBackup, words: words, unsent: nil) { [weak self] in self?.witlyLogOut() }, isAfterPage: isAfterPage)
+        witlyShow(.witlyLogOut(id: .witlyNoBackup, words: words, unsent: unsent) { [weak self] in self?.witlyLogOut() }, isAfterPage: isAfterPage)
     }
     
     /// WITLY SEAM (log-out question): SwiftUI can swallow an alert that comes at once after another one.

@@ -169,7 +169,8 @@ final class WitlyMadeUpLogOutSlowScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
 }
 
 /// The same while no backup runs on this phone. `logOut` with `WITLY_LOG_OUT=backupOff` has the way through a new code. With
-/// `WITLY_LOG_OUT=offline` there is no connection, and with `noCode` a new code wouldn't start a backup.
+/// `WITLY_LOG_OUT=offline` there is no connection, with `noCode` a new code wouldn't start a backup, and with `hasCode` there is a recovery code, so
+/// only messages are lost.
 final class WitlyMadeUpLogOutNoBackupScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     override static var name: String {
         "logOutNoBackup"
@@ -177,8 +178,12 @@ final class WitlyMadeUpLogOutNoBackupScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
-        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: ProcessInfo.witlySetting("WITLY_LOG_OUT") == "noCode" ? .unknown : .disabled,
-                                                                              keyBackupState: .unknown, witlyNewCodeStartsBackup: true))
+        let recoveryState: SecureBackupRecoveryState = switch ProcessInfo.witlySetting("WITLY_LOG_OUT") {
+        case "noCode": .unknown
+        case "hasCode": .enabled
+        default: .disabled
+        }
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recoveryState, keyBackupState: .unknown, witlyNewCodeStartsBackup: true))
         if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "offline" {
             clientProxy.homeserverReachabilityPublisher = .init(.unreachable)
         }

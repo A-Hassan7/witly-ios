@@ -277,7 +277,13 @@ class SecureBackupController: SecureBackupControllerProtocol {
         guard asksServer else { return await witlyBackupChoice.isOffOnPhone() == true }
         guard let isOff = await witlyBackupChoice.isOffOnServer() else { return nil }
         guard isOff || witlyHasEveryKey else { return false }
+        let changes = witlyBackupChanges
         guard let isOnServer = try? await encryption.backupExistsOnServer() else { return nil }
+        guard changes == witlyBackupChanges else { return !isOnServer && keyBackupStateSubject.value == .unknown }
+        // With both answers it is clear whether the backup is lost, and the page before a log-out goes by that too.
+        witlyHasBackupOnServer = isOnServer
+        witlyMissingTask = nil
+        witlySetMissing(!isOnServer && !isOff)
         return !isOnServer && keyBackupStateSubject.value == .unknown
     }
     
