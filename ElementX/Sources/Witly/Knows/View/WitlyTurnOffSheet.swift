@@ -40,6 +40,7 @@ struct WitlyTurnOffSheet: View {
             .witlyFadesWhereCut(height: Self.fadeHeight)
             if !dynamicTypeSize.isAccessibilitySize {
                 steadyButtons(words)
+                    .witlyTakesPulls()
             }
         }
         .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
@@ -105,7 +106,7 @@ struct WitlyTurnOffSheet: View {
             .foregroundStyle(WitlyTokens.ink)
     }
     
-    /// Also where nothing scrolls: the sheet follows the finger, so the button stays under it.
+    /// Also where they stay in place: the button stays under a finger that pulls there.
     private func steadyButtons(_ words: WitlyTurnOffWords) -> some View {
         buttons(words)
             .witlySteadyButtons()

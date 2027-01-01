@@ -115,6 +115,10 @@ struct WitlyKnowsForgetScreen: View {
         .safeAreaInset(edge: .bottom, spacing: buttonsScroll ? 0 : nil) {
             if !buttonsScroll {
                 buttons
+                    .witlySteadyButtons()
+                    .witlyTakesPulls()
+                    // Out here, or it would end above the home indicator and the text would show below the buttons.
+                    .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { buttonsStart = $0 }
                     .overlay(alignment: .top) { fade }
             }
@@ -340,7 +344,6 @@ struct WitlyKnowsForgetScreen: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
-        .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
     }
     
     @ViewBuilder

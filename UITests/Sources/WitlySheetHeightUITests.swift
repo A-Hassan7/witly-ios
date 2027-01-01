@@ -260,6 +260,13 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
+    /// A pull that pressed the red one would close the sheet, and the other one would be gone.
+    func testSlowDragsAtTheButtonsOfTurnOff() {
+        checkSlowDragsAtWhatStays(in: .init(screen: "knowsTurnOff", button: "Keep Witly on"), isAtTheTop: false) {
+            [$0.buttons["witly-off-confirm"].firstMatch, $0.buttons["witly-off-keep"].firstMatch]
+        }
+    }
+    
     func testSlowDragsAtTheButtonOfAReport() {
         checkSlowDragsAtWhatStays(in: .init(screen: "requests_report", button: "Cancel", environment: ["WITLY_BLOCK": "1"]), isAtTheTop: false) {
             [$0.buttons["witly-requests-report_and_decline"].firstMatch, $0.navigationBars["Report invitation"].firstMatch]
