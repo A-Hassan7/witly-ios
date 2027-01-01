@@ -1171,3 +1171,44 @@ final class WitlyMakingUITests: XCTestCase {
         add(attachment)
     }
 }
+
+/// "Try again" on one of two tabs.
+extension WitlyMakingUITests {
+    /// The photo of the first takes 12 seconds. Only its own tab waits for that, and its sheet never comes up over the other one.
+    func testAnotherTabCanBeUsedWhileTryAgainLoads() throws {
+        executionTimeAllowance = 300
+        for comesBack in [true, false] {
+            let app = open("make-page-not-made-slow-photo", switches: ["WITLY_MAKE"])
+            let again = app.buttons["witly-make-page-try-again"]
+            XCTAssertTrue(again.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            let (failed, ready) = (app.buttons.matching(NSPredicate(format: "identifier == 'witly-make-tab' AND label BEGINSWITH 'Picture'")).firstMatch,
+                                   app.buttons["Meme, Ready"])
+            // Before the first tab looks busy.
+            try WitlyFingers.play([.tap(.init(x: again.frame.midX, y: again.frame.midY), at: 0),
+                                   .tap(.init(x: ready.frame.midX, y: ready.frame.midY), at: 0.3)])
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Try-Again-Other-Tab")
+            let send = app.buttons["witly-creation-send"].firstMatch
+            XCTAssertTrue(send.exists)
+            XCTAssertTrue(send.isEnabled, "It has nothing to wait for.")
+            XCTAssertTrue(failed.isEnabled)
+            let order = app.buttons["witly-make-order"].firstMatch
+            
+            if comesBack {
+                failed.tap()
+                XCTAssertTrue(again.waitForExistence(timeout: 5))
+                XCTAssertFalse(again.isEnabled, "It still loads.")
+                attach(app, "Try-Again-Back")
+                XCTAssertTrue(order.waitForExistence(timeout: 20), "The sheet comes up over its own tab.")
+            } else {
+                XCTAssertFalse(order.waitForExistence(timeout: 14), "The sheet came up over the other tab.")
+                XCTAssertTrue(send.isEnabled)
+                failed.tap()
+                XCTAssertTrue(again.waitForExistence(timeout: 5))
+                XCTAssertTrue(again.isEnabled, "It can be tapped again.")
+                XCTAssertFalse(order.exists)
+            }
+        }
+    }
+}
