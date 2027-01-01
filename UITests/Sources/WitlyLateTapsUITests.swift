@@ -210,12 +210,12 @@ final class WitlyLateTapsUITests: XCTestCase {
         for _ in 0..<4 {
             let before = state(in: app)["through"]
             try WitlyFingers.play(points.enumerated().map { .tap($1, at: Double($0) * gap) })
+            // Until it is over, and for a tap that counts late.
+            Thread.sleep(forTimeInterval: 1)
             let after = state(in: app)["through"]
             let downs = element("downs", in: app).label.split(separator: " ").compactMap { Int($0) }.suffix(points.count)
             XCTAssertEqual(downs.count, points.count, "\(message): the app has to say when each finger went down")
             let gaps = zip(downs.dropFirst(), downs).map { $0 - $1 }
-            // Until it is over.
-            Thread.sleep(forTimeInterval: 1)
             guard let longest = gaps.max(), longest >= 700 else {
                 XCTAssertEqual(after, before, "\(message), \(gaps) ms apart")
                 return
