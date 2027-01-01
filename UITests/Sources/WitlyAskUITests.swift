@@ -354,6 +354,8 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 20))
+        // While its page still says "Loading…", iOS takes no tap.
+        _ = app.buttons["Collections"].firstMatch.waitForExistence(timeout: 20)
         attach(app, "Photos")
         cancel.tap()
         XCTAssertTrue(photo.waitForExistence(timeout: 10), "The menu is back")
