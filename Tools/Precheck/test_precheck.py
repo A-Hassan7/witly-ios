@@ -133,6 +133,24 @@ class RuleTests(Case):
         self.assertEqual(found("view.onTapGesture { }\n", "ElementX/Sources/Witly/Common/WitlyLateTaps.swift"), [])
         self.assertEqual(found("view.onTapGesture { } // precheck:ignore own-tap-rest: it closes the keyboard\n"), [])
     
+    def test_function_by_name(self):
+        def found(code, before="", path=APP):
+            text = "final class WitlyThing {\n    static let shared: WitlyThing = {\n        let thing = WitlyThing()\n        " + code + "\n        return thing\n    }()\n    " + before + "func watch(_ window: UIWindow) { }\n}\n"
+            return self.found("function-by-name", {}, {path: text})
+        
+        self.assertEqual(found("windows.forEach(thing.watch)"), [(APP, 4)])
+        self.assertEqual(found("work = { windows.filter(\\.isKey).forEach(watch) }"), [(APP, 4)])
+        self.assertEqual(found("windows.forEach { thing.watch($0) }"), [])
+        self.assertEqual(found("windows.forEach(thing.watch)", before="nonisolated "), [])
+        # Key paths, initialisers, values, and functions that this file doesn't have.
+        for code in ["windows.map(\\.screen)", "windows.map(Thing.init)", "windows.contains(window)", "names.filter(known.contains)"]:
+            self.assertEqual(found(code), [], code)
+        self.assertEqual(found("windows.forEach(thing.watch)", path="ElementX/Sources/Other/Thing.swift"), [])
+        # It compiles in a function, and in a static property that is asked each time.
+        for start in ["func look() {", "static var all: Int {"]:
+            code = "struct WitlyThing {\n    " + start + "\n        windows.forEach(watch)\n    }\n    func watch(_ window: UIWindow) { }\n}\n"
+            self.assertEqual(self.found("function-by-name", {}, {APP: code}), [], start)
+    
     def test_steady_buttons_in_a_frame(self):
         frame = ("struct WitlyFrame<Content: View>: View {{\n    @ViewBuilder let content: Content\n    var body: some View {{\n        ScrollView {{\n"
                  "            VStack {{ content }}{}\n        }}\n    }}\n}}\n")

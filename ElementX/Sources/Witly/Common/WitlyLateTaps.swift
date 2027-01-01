@@ -288,7 +288,7 @@ struct WitlyOpeningTap {
     
     private static let watching: Watching = {
         let watching = Watching { last = $0 }
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).forEach(watching.watch)
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).forEach { watching.watch($0) }
         return watching
     }()
     
