@@ -122,6 +122,9 @@ class ClientProxy: ClientProxyProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
+    /// WITLY SEAM (first-device): stays set when sync stops, as it only tells that this client has had an answer.
+    private(set) var witlyHasSynced = false
+    
     private let loadingStateSubject = CurrentValueSubject<ClientProxyLoadingState, Never>(.notLoading)
     var loadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never> {
         loadingStateSubject.asCurrentValuePublisher()
@@ -179,12 +182,8 @@ class ClientProxy: ClientProxyProtocol {
         
         notificationSettings = await NotificationSettingsProxy(notificationSettings: client.getNotificationSettings())
         
-        secureBackupController = SecureBackupController(encryption: client.encryption(), witlyKeepCode: { [client] in // WITLY SEAM (kept-code)
-            await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
-        }, witlyBackupIsCertain: { [client] in // WITLY SEAM (own-devices)
-            guard let userID = try? client.userId(), let deviceID = try? client.deviceId() else { return }
-            WitlyBackupLetGo.shared.backupIsCertain(userID: userID, deviceID: deviceID)
-        }, witlyBackupChoice: WitlyBackupChoice(client: client)) // WITLY SEAM (backup-off)
+        // WITLY SEAM (kept-code, own-devices, backup-off, new-code)
+        secureBackupController = SecureBackupController(witlyClient: client)
         
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
@@ -318,6 +317,15 @@ class ClientProxy: ClientProxyProtocol {
             MXLog.error("Failed retrieving deviceID with error: \(error)")
             return nil
         }
+    }
+    
+    /// WITLY SEAM (kept-code)
+    private(set) lazy var witlyReminder = WitlyCodeReminder(clientProxy: self)
+    
+    /// WITLY SEAM (kept-code)
+    func witlyAccountDataNow(_ type: String) async -> WitlyCodeReminder.Answer {
+        guard let session = try? client.session() else { return .unclear }
+        return await WitlyOwnKeys().accountData(type, for: session)
     }
     
     /// WITLY SEAM (kept-code)
@@ -1163,6 +1171,17 @@ class ClientProxy: ClientProxyProtocol {
             }
             .store(in: &cancellables)
         
+        // WITLY SEAM (lost-backup, new-code): after a start without a connection nobody has asked the server about the backup, or about a new code.
+        // Another phone can have brought the backup back while this app was away.
+        homeserverReachabilityPublisher
+            .removeDuplicates()
+            .dropFirst()
+            .filter { $0 == .reachable }
+            .map { _ in }
+            .merge(with: SecureBackupController.witlyAppIsActive)
+            .sink { [weak self] _ in (self?.secureBackupController as? SecureBackupController)?.witlyConnectionIsBack() }
+            .store(in: &cancellables)
+        
         if canSubscribeToUserProfile {
             userProfileListenerTaskHandle = try? client.subscribeToOwnProfile(listener: SDKListener.onMainActor { [weak self] profile in
                 self?.userProfileSubject.send(.init(rustUserProfile: profile))
@@ -1432,6 +1451,7 @@ class ClientProxy: ClientProxyProtocol {
             case .initial, .settingUp, .recovering:
                 break // Don't do anything until we're actually running.
             case .running:
+                witlyHasSynced = true // WITLY SEAM (first-device)
                 // Hide the sync spinner as soon as we get any update back
                 actionsSubject.send(.receivedSyncUpdate)
                 

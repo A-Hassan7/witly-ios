@@ -161,6 +161,21 @@ final class WitlySavedRecoveryCodeTests {
         #expect(context.viewState.witlySavedCode == .trying)
     }
     
+    @Test("\"I can’t find my code\" leads to deleting the account, so it only shows once the saved code surely opens nothing",
+          arguments: [(WitlyRecoveryCodeCheck.Result.outdated, true), (.unknown, false), (.works, false)])
+    func lostCodeWithASavedOne(check: WitlyRecoveryCodeCheck.Result, isOffered: Bool) async throws {
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        let (viewModel, security) = makeViewModel(check: check)
+        let context = viewModel.context
+        
+        let failed = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .failed }
+        let shown = deferFulfillment(context.observe(\.viewState.availableActions)) { $0 != nil }
+        security.send(.init(verificationState: .unverified, recoveryState: .incomplete))
+        try await failed.fulfill()
+        try await shown.fulfill()
+        #expect(context.viewState.witlyLostCode == (isOffered ? .code : nil))
+    }
+    
     @Test
     func thePageAsksAsBeforeWithoutACode() async throws {
         let (viewModel, security) = makeViewModel()
@@ -368,14 +383,16 @@ final class WitlySavedRecoveryCodeTests {
         _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
     }
     
-    private func savedCode(codes: WitlyRecoveryCodeStoring? = nil, confirm: ((WitlyRecoveryCode) async -> Bool)? = nil) -> WitlySavedRecoveryCode {
+    private func savedCode(codes: WitlyRecoveryCodeStoring? = nil, check: WitlyRecoveryCodeCheck.Result = .unknown,
+                           confirm: ((WitlyRecoveryCode) async -> Bool)? = nil) -> WitlySavedRecoveryCode {
         WitlySavedRecoveryCode(account: account, recoveryCodes: codes ?? self.codes, stagedPassphrases: staged, confirm: confirm ?? { [unowned self] code in
             tried.append(code.rawValue)
             return code.rawValue == rightCode
-        })
+        }) { _ in check }
     }
     
-    private func makeViewModel(codes: WitlyRecoveryCodeStoring? = nil, timeout: Duration = .seconds(30), confirm: ((WitlyRecoveryCode) async -> Bool)? = nil)
+    private func makeViewModel(codes: WitlyRecoveryCodeStoring? = nil, timeout: Duration = .seconds(30), check: WitlyRecoveryCodeCheck.Result = .unknown,
+                               confirm: ((WitlyRecoveryCode) async -> Bool)? = nil)
         -> (IdentityConfirmationScreenViewModel, CurrentValueSubject<SessionSecurityState, Never>) {
         let security = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .unknown))
         let clientProxy = ClientProxyMock(.init())
@@ -383,8 +400,8 @@ final class WitlySavedRecoveryCodeTests {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = security.asCurrentValuePublisher()
         return (IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
-                                                    witlySavedCode: savedCode(codes: codes, confirm: confirm), witlySavedCodeTimeout: timeout,
-                                                    witlyNotificationCenter: notificationCenter),
+                                                    witlySavedCode: savedCode(codes: codes, check: check, confirm: confirm), witlySavedCodeTimeout: timeout,
+                                                    witlyNotificationCenter: notificationCenter, witlyCanDeleteAccount: true),
                 security)
     }
 }

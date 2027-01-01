@@ -88,6 +88,7 @@ extension ClientProxyMock {
         notificationSettings = configuration.notificationSettings
         roomsToAwait = []
         
+        witlyHasSynced = false // WITLY SEAM (first-device)
         logoutReturnValue = true // WITLY SEAM (sign-out)
         witlyUnsentMessageCountReturnValue = 0 // WITLY SEAM (unsent-messages)
         witlySends = WitlySendsInProgress()

@@ -90,7 +90,10 @@ final class WitlySignOutCleanup {
         WitlyAnsweredMessages.forget(userID: departure.account.userID, defaults: defaults)
         WitlyLowCreditsMemory.forget(userID: departure.account.userID, defaults: defaults)
         WitlySwipeHintMemory.forget(userID: departure.account.userID, defaults: defaults)
+        WitlyCodeReminder.forget(userID: departure.account.userID, defaults: defaults)
         WitlyLeftLogins.forget(defaults: defaults)
+        WitlyUnfinishedSetup(defaults: defaults).end()
+        WitlyUnfinishedSetup(defaults: defaults).forgetLeft(matrixUserID: departure.account.userID)
         WitlySentAgain.forget(userID: departure.account.userID, defaults: defaults)
         WitlyAIDeviceStore(userID: departure.account.userID, defaults: defaults).forget()
         WitlyCreationMemory.remove(userID: departure.account.userID, from: defaults)
@@ -182,6 +185,10 @@ final class WitlySignOutCleanup {
     private func removeDevice(of departure: Departure, userID: String?, isDeleted: Bool, isGone: Bool) {
         guard let deviceID = departure.deviceID else { return }
         defaults.removeObject(forKey: WitlyBackupLetGo.key(departure.account.userID, deviceID))
+        defaults.removeObject(forKey: WitlyBackupChoice.everyKeyMark(departure.account.userID, deviceID))
+        defaults.removeObject(forKey: WitlyBackupChoice.withoutCodeMark(departure.account.userID, deviceID))
+        defaults.removeObject(forKey: WitlyBackupChoice.unclearCodeMark(departure.account.userID, deviceID))
+        defaults.removeObject(forKey: WitlyStartFreshMark.key(departure.account.userID, deviceID))
         if isDeleted {
             cryptoIdentities.remove(deviceID: deviceID)
             if let userID {

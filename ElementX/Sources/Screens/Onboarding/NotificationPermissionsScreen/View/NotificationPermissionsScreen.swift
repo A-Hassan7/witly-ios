@@ -15,13 +15,12 @@ struct NotificationPermissionsScreen: View {
     
     var body: some View {
         // WITLY SEAM (plain sign-up): as Witly's other pages before the chats, without Element's glow and picture.
-        WitlyWayInPage(mark: .icon(\.notifications), title: L10n.screenNotificationOptinTitle, message: L10n.screenNotificationOptinSubtitle, hasBar: false) {
+        WitlyWayInPage(mark: .icon(\.notifications), title: L10n.screenNotificationOptinTitle, message: L10n.screenNotificationOptinSubtitle) {
             EmptyView()
         } buttons: {
             WitlyMainButton(title: L10n.actionOk) { context.send(viewAction: .enable) }
             WitlyTextButton(title: L10n.actionNotNow) { context.send(viewAction: .notNow) }
         }
-        .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .interactiveDismissDisabled()
     }

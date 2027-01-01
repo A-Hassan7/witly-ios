@@ -23,12 +23,13 @@ extension AGChatAPIClient: WitlyBridgeProvisioningAPI { }
 /// Ported from the web fork's `connectController.ts`.
 nonisolated struct WitlyBridgeConnectController: Sendable {
     private let api: any WitlyBridgeProvisioningAPI
-    private let pollInterval: Duration
+    private let pauses: WitlyPollPauses
     private let maxAttempts: Int
     
-    init(api: any WitlyBridgeProvisioningAPI, pollInterval: Duration = .seconds(3), maxAttempts: Int = 40 /* ~2 minutes */ ) {
+    init(api: any WitlyBridgeProvisioningAPI, pollInterval: Duration = .seconds(3), maxAttempts: Int = 43 /* ~2 minutes */,
+         sleep: @escaping WitlyPollPauses.Sleep = { try await Task.sleep(for: $0) }) {
         self.api = api
-        self.pollInterval = pollInterval
+        pauses = WitlyPollPauses(usual: pollInterval, sleep: sleep)
         self.maxAttempts = maxAttempts
     }
     
@@ -44,7 +45,7 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
                 return
             }
             if attempt < maxAttempts - 1 {
-                try await Task.sleep(for: pollInterval)
+                try await pauses.wait(attempt)
                 status = try await api.bridgeStatus(service: service)
             }
         }
@@ -65,14 +66,14 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
             status = try await api.postBridge(service: service)
         }
         
-        for _ in 0..<maxAttempts {
+        for attempt in 0..<maxAttempts {
             if status.deployStatus == "ERROR" {
                 throw WitlyBridgeConnectError.failed("We couldn't connect. Try again later.")
             }
             if status.isReadyForLogin {
                 return status
             }
-            try await Task.sleep(for: pollInterval)
+            try await pauses.wait(attempt)
             status = try await api.bridgeStatus(service: service)
         }
         
@@ -99,7 +100,7 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
                 return
             }
             if attempt < maxAttempts - 1 {
-                try await Task.sleep(for: pollInterval)
+                try await pauses.wait(attempt)
                 status = try await api.bridgeStatus(service: service)
             }
         }
@@ -118,7 +119,7 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
                 return
             }
             if attempt < maxAttempts - 1 {
-                try await Task.sleep(for: pollInterval)
+                try await pauses.wait(attempt)
             }
         }
         throw WitlyBridgeConnectError.timedOut

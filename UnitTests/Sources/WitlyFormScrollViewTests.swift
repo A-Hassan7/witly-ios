@@ -172,6 +172,114 @@ struct WitlyFormNoteTests {
     }
 }
 
+/// The last field of a form with the button that sends it, in a window.
+@MainActor
+struct WitlyFormLastFieldTests {
+    @Test("The button comes into view together with the field that gets the cursor")
+    func theButtonComesToo() async throws {
+        let shown = try await ShownLastField(fieldHeight: 60)
+        defer { shown.close() }
+        #expect(shown.visible.maxY < shown.button.maxY, "it is below what is in sight at first")
+        try #require(shown.field.becomeFirstResponder())
+        try await shown.wait { shown.visible.minY <= shown.fieldPart.minY + 1 && shown.button.maxY <= shown.visible.maxY + 1 }
+    }
+    
+    @Test("Without room for both, the field stays with all that belongs to it")
+    func withoutRoomTheFieldStays() async throws {
+        let shown = try await ShownLastField(fieldHeight: 240)
+        defer { shown.close() }
+        try #require(shown.field.becomeFirstResponder())
+        try await shown.wait { shown.visible.minY <= shown.fieldPart.minY + 1 && shown.fieldPart.maxY <= shown.visible.maxY + 1 }
+    }
+}
+
+@MainActor
+private final class ShownLastField {
+    let field: UITextField
+    let fieldPart: CGRect
+    let button: CGRect
+    private let form: UIScrollView
+    private let window: UIWindow
+    
+    init(fieldHeight: CGFloat) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: LastFieldForm(fieldHeight: fieldHeight))
+        window.makeKeyAndVisible()
+        self.window = window
+        var found: UITextField?
+        try await waitUntil {
+            window.layoutIfNeeded()
+            found = Self.textFields(in: window).first
+            return found != nil
+        }
+        let field = try #require(found)
+        var around = field.superview
+        while let view = around, !(view is UIScrollView) {
+            around = view.superview
+        }
+        self.field = field
+        form = try #require(around as? UIScrollView)
+        // As `LastFieldForm` places them.
+        fieldPart = .init(x: 0, y: LastFieldForm.above, width: 100, height: fieldHeight)
+        button = .init(x: 0, y: fieldPart.maxY + LastFieldForm.spacing, width: 100, height: LastFieldForm.buttonHeight)
+    }
+    
+    var visible: CGRect {
+        form.bounds.inset(by: form.adjustedContentInset)
+    }
+    
+    /// Until it is so and stays so, as iOS scrolls too.
+    func wait(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
+        var inARow = 0
+        for _ in 0..<500 where inARow < 80 {
+            inARow = condition() ? inARow + 1 : 0
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(inARow == 80, "field \(fieldPart), button \(button), visible \(visible), content \(form.contentSize)", sourceLocation: sourceLocation)
+    }
+    
+    func close() {
+        field.resignFirstResponder()
+        window.isHidden = true
+    }
+    
+    private static func textFields(in view: UIView) -> [UITextField] {
+        [view as? UITextField].compactMap(\.self) + view.subviews.flatMap(textFields)
+    }
+}
+
+private struct LastFieldForm: View {
+    static let above: CGFloat = 250
+    static let spacing: CGFloat = 16
+    static let buttonHeight: CGFloat = 50
+    
+    let fieldHeight: CGFloat
+    
+    @State private var text = "Words"
+    @FocusState private var isFocused: Bool
+    
+    var body: some View {
+        WitlyFormScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: Self.above)
+                WitlyFormLastField(text: text, isFocused: isFocused, spacing: Self.spacing) {
+                    TextField("", text: $text)
+                        .focused($isFocused)
+                        .frame(height: fieldHeight)
+                } button: {
+                    Color.red.frame(height: Self.buttonHeight)
+                }
+                Color.clear.frame(height: 400)
+            }
+        }
+        // Room for one of the two fields with the button, and well above any keyboard.
+        .frame(height: 280)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .dynamicTypeSize(.large)
+    }
+}
+
 @MainActor
 private final class ShownNote {
     let field: UITextView

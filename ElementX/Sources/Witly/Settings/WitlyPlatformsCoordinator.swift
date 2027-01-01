@@ -246,7 +246,11 @@ final class WitlyPlatformsFlowCoordinator {
                                                                                      diagnostics: diagnostics,
                                                                                      initialPlatform: platform.connectPlatform))
         connectCoordinator.actionsPublisher
-            .sink { [weak self] action in self?.connectEnded(action) }
+            .sink { [weak self] action in
+                // The app is known here, so there is no picker.
+                if case .chose = action { return }
+                self?.connectEnded(action)
+            }
             .store(in: &cancellables)
         
         isConnectOpen = true

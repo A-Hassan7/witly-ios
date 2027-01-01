@@ -12,6 +12,12 @@ enum WitlyAccountDeletionA11yIdentifiers {
     static let deleteButton = "witly-account-delete-submit"
 }
 
+/// On "Confirm your digital identity" once nothing is left to confirm with.
+enum WitlyLockedAccountA11yIdentifiers {
+    static let checkedAgain = "witly-locked-account-checked-again"
+    static let delete = "witly-locked-account-delete"
+}
+
 struct WitlyAccountDeletionScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme

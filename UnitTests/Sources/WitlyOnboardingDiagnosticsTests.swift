@@ -298,6 +298,41 @@ struct WitlyOnboardingDiagnosticsTests {
         #expect(sender.events.isEmpty)
     }
     
+    // MARK: - Connect view model
+    
+    /// Getting ready can fail before the page of the app has slid in. The choice below it goes out of sight only after that.
+    @Test(arguments: [false, true])
+    func theChoiceLeavesTheReportOfTheAppAlone(isDismissed: Bool) async throws {
+        let sender = RecordingSender()
+        let stack = NavigationStackCoordinator()
+        stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
+        let flow = WitlyFirstAppFlow(navigationStackCoordinator: stack,
+                                     parameters: .init(witlySession: WitlySession(keychainService: "witly.tests.firstApp"),
+                                                       prepareBridge: { throw WitlyBridgeConnectError.failed("synthetic") },
+                                                       diagnostics: WitlyDiagnosticsReporter(sender: sender))) { }
+        flow.start()
+        let choice = try #require(stack.stackCoordinators.last as? WitlyOnboardingConnectCoordinator).context
+        choice.send(viewAction: .choose(.whatsapp))
+        let app = try #require(stack.stackCoordinators.last as? WitlyOnboardingConnectCoordinator).context
+        let offered = deferFulfillment(app.observe(\.viewState.diagnosticsPrompt)) { $0?.phase == .offer }
+        try await offered.fulfill()
+        
+        // As the page does when it goes out of sight.
+        choice.send(viewAction: .dismissDiagnostics)
+        #expect(app.viewState.diagnosticsPrompt?.phase == .offer)
+        if isDismissed {
+            app.send(viewAction: .dismissDiagnostics)
+            app.send(viewAction: .shareDiagnostics)
+            #expect(app.viewState.diagnosticsPrompt == nil)
+            #expect(sender.events.isEmpty)
+        } else {
+            let sent = deferFulfillment(app.observe(\.viewState.diagnosticsPrompt)) { $0?.phase == .sent }
+            app.send(viewAction: .shareDiagnostics)
+            try await sent.fulfill()
+            #expect(sender.events.count == 1)
+        }
+    }
+    
     // MARK: - Helpers
     
     private func makeEvent() -> WitlyDiagnosticsEvent {

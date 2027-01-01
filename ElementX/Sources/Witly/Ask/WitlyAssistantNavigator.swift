@@ -32,6 +32,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private let askTab: WitlyAskTab?
     private let openRoute: (AppRoute) -> Void
     private let showCredits: () -> Void
+    private let showRecoveryCode: () -> Void
     private let forceLogout: () -> Void
     
     private weak var sheetCoordinator: CoordinatorProtocol?
@@ -51,6 +52,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
          askTab: WitlyAskTab? = nil,
          openRoute: @escaping (AppRoute) -> Void,
          showCredits: @escaping () -> Void,
+         showRecoveryCode: @escaping () -> Void = { },
          forceLogout: @escaping () -> Void) {
         self.assistant = assistant
         self.userSession = userSession
@@ -62,6 +64,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         self.askTab = askTab
         self.openRoute = openRoute
         self.showCredits = showCredits
+        self.showRecoveryCode = showRecoveryCode
         self.forceLogout = forceLogout
     }
     
@@ -136,6 +139,8 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             afterDismissingPanel { $0.present(destination) }
         case .showConnectedApps(let step):
             presentConnectedApps(opening: step)
+        case .showRecoveryCode:
+            leaving { $0.showRecoveryCode() }
         }
     }
     

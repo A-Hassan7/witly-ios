@@ -15,6 +15,8 @@ struct WitlyRecoverySaveCheck {
         case settingUp
         /// There is no code because the user has switched the backup off. A new one would switch it on again, so nothing offers it.
         case switchedOff
+        /// The server has lost the backup, so the code that there is opens nothing, and only a new one starts the backup again.
+        case backupLost
         /// Matrix may call recovery set up, but Witly could not make sure that anybody has the code. It lasts until a later try
         /// works, or the user enters or changes the code.
         case notConfirmed
@@ -38,6 +40,10 @@ struct WitlyRecoverySaveCheck {
             return .settingUp
         }
         let controller = clientProxy.secureBackupController
+        // Also when a code is in doubt: that one wouldn't open anything either.
+        if controller.witlyIsBackupLost == true {
+            return .backupLost
+        }
         if controller.witlyIsBackupSwitchedOff == true, controller.recoveryState.value == .disabled {
             return .switchedOff
         }

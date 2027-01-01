@@ -30,6 +30,9 @@ build
 .nova
 .vscode
 
+## Python
+__pycache__/
+
 ## Project specific
 WitlyDev.xcodeproj
 test_output
