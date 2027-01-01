@@ -546,7 +546,7 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there)
-    private func witlyHasHeldEvent(in ids: [TimelineItemIdentifier.UniqueID]) -> Bool {
+    private func witlyHasHeldEvent(in ids: some Collection<TimelineItemIdentifier.UniqueID>) -> Bool {
         witlyHeldItemID.map { ids.contains($0) } ?? false
     }
     
