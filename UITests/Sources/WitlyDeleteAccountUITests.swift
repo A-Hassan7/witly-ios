@@ -92,7 +92,52 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         attach(app, "locked-no-answer", .light)
     }
     
+    /// Nobody who has lost their recovery code ends at "Confirm your digital identity".
+    func testALostCodeLeadsToAWayOn() {
+        for appearance in Appearance.allCases {
+            for size in ["L", "AccessibilityXXXL"] {
+                let app = launch("lostCode", appearance, size: size)
+                openLostCode("I can’t find my code", in: app, size: size, appearance)
+                XCTAssertTrue(text("so look for it first: in your password manager", in: app).exists)
+                XCTAssertTrue(app.buttons["Enter recovery code"].firstMatch.exists)
+                
+                scroll(to: app.buttons["witly-lost-code-delete"].firstMatch, in: app)
+                attach(app, "lost-code-end-\(size)", appearance)
+                app.buttons["witly-lost-code-delete"].firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 10), "It starts at the first step")
+            }
+        }
+    }
+    
+    func testWithoutACodeOrAnotherDeviceThereIsAWayOn() {
+        for (offer, question, message, button) in [("both", "I don’t have either", "so look for them first", "Enter recovery code"),
+                                                   ("device", "I don’t have another device", "so look for an old one first", "Use another device")] {
+            for size in ["L", "AccessibilityXXXL"] {
+                let app = launch("lostCode", .light, size: size, settings: ["WITLY_IDENTITY": offer])
+                openLostCode(question, in: app, size: "\(offer)-\(size)", .light)
+                XCTAssertTrue(text(message, in: app).exists)
+                XCTAssertTrue(app.buttons[button].firstMatch.exists)
+                XCTAssertEqual(app.buttons["witly-lost-code-delete"].firstMatch.label, "Delete account")
+                
+                app.navigationBars.buttons.firstMatch.tap()
+                XCTAssertTrue(app.buttons["witly-lost-code-question"].firstMatch.waitForExistence(timeout: 10), "Back leads to the first page")
+            }
+        }
+    }
+    
+    private func openLostCode(_ question: String, in app: XCUIApplication, size: String, _ appearance: Appearance) {
+        let button = app.buttons["witly-lost-code-question"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        XCTAssertEqual(button.label, question)
+        attach(app, "lost-code-question-\(size)", appearance)
+        scroll(to: button, in: app).tap()
+        XCTAssertTrue(app.buttons["witly-lost-code-delete"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Your messages are locked"].firstMatch.exists)
+        attach(app, "lost-code-\(size)", appearance)
+    }
+    
     /// With the largest text the buttons scroll.
+    @discardableResult
     private func scroll(to button: XCUIElement, in app: XCUIApplication) -> XCUIElement {
         for _ in 0..<8 where !button.isHittable {
             app.swipeUp()

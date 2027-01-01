@@ -49,6 +49,8 @@ nonisolated enum WitlyMissingIdentity {
 nonisolated enum WitlyWayIn {
     /// The homeserver clearly says that there is neither.
     case nothing
+    /// Neither, but this phone made the identity or has a sign-up or repair to finish. That may work at the next try, or never.
+    case onlyThisPhone
     case possible
     case noAnswer
     

@@ -131,6 +131,12 @@ struct IdentityConfirmationScreen: View {
                         .buttonStyle(.compound(.tertiary))
                         .accessibilityIdentifier(WitlyLockedAccountA11yIdentifiers.delete)
                     }
+                } else if let lost = context.viewState.witlyLostCode { // WITLY SEAM (account-deletion)
+                    Button(lost.question) {
+                        context.send(viewAction: .witlyLostCode)
+                    }
+                    .buttonStyle(.compound(.tertiary))
+                    .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.question)
                 }
             } else {
                 Button { /* Placeholder button, there is no action */ } label: {
@@ -200,6 +206,7 @@ struct IdentityConfirmationScreen_Previews: PreviewProvider, TestablePreview {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = CurrentValuePublisher<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: recoveryState))
         
-        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock())
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
+                                                   witlyCanDeleteAccount: false) // WITLY SEAM (account-deletion)
     }
 }

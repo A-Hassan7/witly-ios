@@ -29,6 +29,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     private var witlyWayIn = WitlyWayIn.possible
     private var witlyHasLookedForIdentity = false
     private var witlyIsLookingForIdentity = false
+    private var witlyHasCheckedAgain = false
     
     // WITLY SEAM (log-out question)
     private let witlyLogoutCheck: WitlyLogoutCheck
@@ -58,7 +59,8 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         
         super.init(initialViewState: IdentityConfirmationScreenViewState(isUnverified: userSession.sessionSecurityStatePublisher.value.verificationState == .unverified,
                                                                          learnMoreURL: userSettings.app.deviceVerificationURL,
-                                                                         userProfile: userSession.clientProxy.userProfilePublisher.value),
+                                                                         userProfile: userSession.clientProxy.userProfilePublisher.value,
+                                                                         witlyCanDeleteAccount: witlyCanDeleteAccount), // WITLY SEAM (account-deletion)
                    mediaProvider: userSession.mediaProvider)
         
         Task { [weak self] in
@@ -98,6 +100,9 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .witlyDeleteAccount:
             guard state.witlyIsLocked else { return }
             actionsSubject.send(.witlyDeleteAccount)
+        case .witlyLostCode:
+            guard let lost = state.witlyLostCode else { return }
+            actionsSubject.send(.witlyLostCode(lost))
         case .reset:
             witlyReset()
         case .logout:
@@ -156,7 +161,9 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         if !availableActions.isEmpty || state.witlyOffersReset {
             state.witlyIsLocked = false
         } else if witlyWayIn != .noAnswer {
-            state.witlyIsLocked = witlyWayIn == .nothing && witlyCanDeleteAccount
+            // What only this phone can finish gets a second try first, by the user.
+            let isLocked = witlyWayIn == .nothing || (witlyWayIn == .onlyThisPhone && witlyHasCheckedAgain)
+            state.witlyIsLocked = isLocked && witlyCanDeleteAccount
         }
         
         state.availableActions = availableActions
@@ -201,6 +208,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         state.availableActions = nil
         state.witlyCheckedAgain = nil
         witlyHasLookedForIdentity = false
+        witlyHasCheckedAgain = true
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self else { return }

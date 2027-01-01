@@ -175,6 +175,54 @@ private struct WitlyMadeUpLockedAccountView: View {
     }
 }
 
+/// "Confirm your digital identity" with a recovery code to enter, and the page after "I can’t find my code". With
+/// `WITLY_IDENTITY=both` another device could confirm this one too, and with `device` only that.
+final class WitlyMadeUpLostCodeScreen: WitlyMadeUpScreen {
+    private let viewModel: IdentityConfirmationScreenViewModel = {
+        let offer = ProcessInfo.witlySetting("WITLY_IDENTITY")
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(offer == "both" || offer == "device")
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .unverified,
+                                                                               recoveryState: offer == "device" ? .disabled : .incomplete))
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(), witlyCanDeleteAccount: true)
+    }()
+    
+    override class var name: String {
+        "lostCode"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpLostCodeView(viewModel: viewModel))
+    }
+}
+
+private struct WitlyMadeUpLostCodeView: View {
+    let viewModel: IdentityConfirmationScreenViewModel
+    
+    @State private var lost: WitlyLostCode?
+    @State private var isDeleting = false
+    
+    var body: some View {
+        ElementNavigationStack {
+            IdentityConfirmationScreen(context: viewModel.context)
+                .navigationDestination(item: $lost) { lost in
+                    WitlyLostCodeScreen(lost: lost, userProfile: viewModel.context.viewState.userProfile,
+                                        mediaProvider: viewModel.context.mediaProvider) { action in
+                        isDeleting = action == .deleteAccount
+                    }
+                }
+        }
+        // As `OnboardingFlowCoordinator` and `UserSessionFlowCoordinator` do.
+        .onReceive(viewModel.actionsPublisher) { action in
+            if case .witlyLostCode(let lost) = action {
+                self.lost = lost
+            }
+        }
+        .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
+    }
+}
+
 // MARK: - Connected apps
 
 /// One of each kind.

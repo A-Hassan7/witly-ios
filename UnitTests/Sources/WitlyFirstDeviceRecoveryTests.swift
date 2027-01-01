@@ -484,7 +484,7 @@ final class WitlyFirstDeviceRecoveryTests {
         await signUpWithoutASignature()
         #expect(recovery().isUnfinished)
         #expect(server.state.withLock { !$0.isDeviceSigned })
-        #expect(await recovery().wayIn() == .possible)
+        #expect(await recovery().wayIn() == .onlyThisPhone)
         
         server.state.withLock { $0.isOffline = true }
         #expect(await recovery().wayIn() == .noAnswer)

@@ -24,6 +24,8 @@ enum IdentityConfirmationScreenCoordinatorAction {
     case logoutWithoutConfirmation
     /// WITLY SEAM (account-deletion)
     case witlyDeleteAccount
+    /// WITLY SEAM (account-deletion): they don't have what the page offers.
+    case witlyLostCode(WitlyLostCode)
 }
 
 final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
@@ -63,6 +65,8 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
                 actionsSubject.send(.logoutWithoutConfirmation)
             case .witlyDeleteAccount:
                 actionsSubject.send(.witlyDeleteAccount)
+            case .witlyLostCode(let lost):
+                actionsSubject.send(.witlyLostCode(lost))
             }
         }
         .store(in: &cancellables)

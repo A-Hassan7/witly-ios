@@ -17,6 +17,8 @@ enum IdentityConfirmationScreenViewModelAction: Equatable {
     case logoutWithoutConfirmation
     /// WITLY SEAM (account-deletion)
     case witlyDeleteAccount
+    /// WITLY SEAM (account-deletion): they don't have what the page offers.
+    case witlyLostCode(WitlyLostCode)
 }
 
 struct IdentityConfirmationScreenViewState: BindableState {
@@ -61,6 +63,14 @@ struct IdentityConfirmationScreenViewState: BindableState {
     /// in this app. The page says so, and offers that.
     var witlyIsLocked = false
     
+    /// WITLY SEAM (account-deletion): the quiet button for somebody who doesn't have what the page offers. Not where the next page
+    /// couldn't offer anything else.
+    var witlyCanDeleteAccount = false
+    var witlyLostCode: WitlyLostCode? {
+        guard witlyCanDeleteAccount, !witlyOffersReset else { return nil }
+        return availableActions.flatMap(WitlyLostCode.init)
+    }
+    
     /// WITLY SEAM (log-out question)
     var bindings = IdentityConfirmationScreenBindings()
 }
@@ -82,6 +92,8 @@ enum IdentityConfirmationScreenViewAction {
     case witlyCheckAgain
     /// WITLY SEAM (account-deletion)
     case witlyDeleteAccount
+    /// WITLY SEAM (account-deletion)
+    case witlyLostCode
     /// Only possible in debug builds.
     case skip
     case reset

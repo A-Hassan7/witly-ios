@@ -300,6 +300,28 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 actionsSubject.send(.logoutWithoutConfirmation)
             case .witlyDeleteAccount:
                 actionsSubject.send(.witlyDeleteAccount)
+            case .witlyLostCode(let lost):
+                witlyPresentLostCodeScreen(lost)
+            }
+        }
+        .store(in: &cancellables)
+        
+        presentCoordinator(coordinator)
+    }
+    
+    /// WITLY SEAM (account-deletion)
+    private func witlyPresentLostCodeScreen(_ lost: WitlyLostCode) {
+        let coordinator = WitlyLostCodeScreenCoordinator(lost: lost, userSession: userSession)
+        coordinator.actionsPublisher.sink { [weak self] action in
+            guard let self else { return }
+            
+            switch action {
+            case .recoveryKey:
+                presentRecoveryKeyScreen()
+            case .otherDevice:
+                presentSessionVerificationScreen()
+            case .deleteAccount:
+                actionsSubject.send(.witlyDeleteAccount)
             }
         }
         .store(in: &cancellables)

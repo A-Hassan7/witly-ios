@@ -60,8 +60,10 @@ nonisolated struct WitlyOwnKeys: Sendable {
     
     enum OtherDevices {
         case oneConfirmed, noneConfirmed
-        /// This one is confirmed itself or made the identity, and only has to find out.
+        /// This one is confirmed itself, and only has to find out.
         case notNeeded
+        /// This one made the identity and isn't confirmed, and no other one is.
+        case onlyThisOne
         /// The homeserver doesn't list this device or an identity.
         case unclear
     }
@@ -77,18 +79,23 @@ nonisolated struct WitlyOwnKeys: Sendable {
               let identity = keys.masterKeys?[session.userId],
               let signingKeys = keys.selfSigningKeys?[session.userId]?.keys?.keys, !signingKeys.isEmpty else { return .unclear }
         
-        func canConfirm(_ deviceID: String, _ device: AccountKeys.Key) -> Bool {
+        func isConfirmed(_ device: AccountKeys.Key) -> Bool {
+            signingKeys.contains { device.signatures?[session.userId]?[$0] != nil }
+        }
+        func madeIdentity(_ deviceID: String) -> Bool {
             identity.signatures?[session.userId]?["ed25519:\(deviceID)"] != nil
-                || signingKeys.contains { device.signatures?[session.userId]?[$0] != nil }
         }
         
-        if canConfirm(session.deviceId, ownDevice) {
+        if isConfirmed(ownDevice) {
             return .notNeeded
         }
         let hasAnother = devices.contains { deviceID, device in
-            deviceID != session.deviceId && !WitlyOwnDevices.isWitlyAIDevice(deviceID) && canConfirm(deviceID, device)
+            deviceID != session.deviceId && !WitlyOwnDevices.isWitlyAIDevice(deviceID) && (isConfirmed(device) || madeIdentity(deviceID))
         }
-        return hasAnother ? .oneConfirmed : .noneConfirmed
+        if hasAnother {
+            return .oneConfirmed
+        }
+        return madeIdentity(session.deviceId) ? .onlyThisOne : .noneConfirmed
     }
     
     enum BackupOrigin: Equatable {

@@ -143,9 +143,17 @@ nonisolated struct WitlyOwnKeysTests {
     /// The SDK may say so only later.
     @Test
     func aDeviceThatIsConfirmedItselfNeedsNoOther() async {
-        for answer in [accountKeys(devices: ["FIRST": ["FIRST", "signing"]]), accountKeys(devices: ["FIRST": ["FIRST"]], identitySigners: ["FIRST"])] {
-            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == .notNeeded)
-        }
+        let answer = accountKeys(devices: ["FIRST": ["FIRST", "signing"]], identitySigners: ["FIRST"])
+        #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == .notNeeded)
+    }
+    
+    /// It may still finish, unless it has lost the identity's keys. Another device is better.
+    @Test
+    func aDeviceThatMadeTheIdentityWithoutBeingConfirmedIsTold() async {
+        let alone = accountKeys(devices: ["FIRST": ["FIRST"], "SECOND": ["SECOND"]], identitySigners: ["FIRST"])
+        #expect(await ownKeys(identity: alone, backup: mine).otherDevices(for: session) == .onlyThisOne)
+        let withAnother = accountKeys(devices: ["FIRST": ["FIRST"], "SECOND": ["SECOND", "signing"]], identitySigners: ["FIRST"])
+        #expect(await ownKeys(identity: withAnother, backup: mine).otherDevices(for: session) == .oneConfirmed)
     }
     
     @Test

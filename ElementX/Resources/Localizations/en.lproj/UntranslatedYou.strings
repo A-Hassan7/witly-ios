@@ -78,6 +78,13 @@
 "screen_witly_locked_account_no_answer" = "Witly can’t connect right now. Try again in a moment.";
 "screen_witly_locked_account_title" = "Your messages are locked";
 "screen_witly_locked_account_unchanged" = "We checked again, and nothing has changed.";
+"screen_witly_lost_code_enter" = "Enter recovery code";
+"screen_witly_lost_code_message" = "Your recovery code opens everything again, so look for it first: in your password manager, your photos, your notes or on paper. If it’s really gone, you can delete this account and start again with a new one.";
+"screen_witly_lost_code_message_neither" = "Your recovery code or a device that’s still signed in to Witly opens everything again, so look for them first. The code may be in your password manager, your photos, your notes or on paper. If both are really gone, you can delete this account and start again with a new one.";
+"screen_witly_lost_code_message_no_device" = "A phone or iPad that’s still signed in to Witly can open everything again, so look for an old one first. If there’s really none, you can delete this account and start again with a new one.";
+"screen_witly_lost_code_neither" = "I don’t have either";
+"screen_witly_lost_code_no_code" = "I can’t find my code";
+"screen_witly_lost_code_no_device" = "I don’t have another device";
 "screen_witly_security_encryption_alert_description" = "Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.\nNo one besides the chat members will be able to read messages. This may stop bots and connected apps from working correctly.\nWe do not recommend enabling encryption for chats that anyone can find and join.";
 "screen_witly_security_key_forwarded_known_profile" = "%1$@ (%2$@) shared this message since you were not in the chat when it was sent.";
 "screen_witly_security_key_forwarded_unknown_profile" = "%1$@ shared this message since you were not in the chat when it was sent.";
