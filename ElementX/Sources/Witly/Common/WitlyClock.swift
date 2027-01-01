@@ -50,6 +50,10 @@ final class WitlyNoticeWindowContent<Content: View>: UIHostingController<Content
 extension ProcessInfo {
     /// UI tests have no status bar, except with `WITLY_CLOCK=1`.
     static var witlyHidesClock: Bool {
+        #if DEBUG
         isRunningUITests && witlySetting("WITLY_CLOCK") != "1"
+        #else
+        false
+        #endif
     }
 }
