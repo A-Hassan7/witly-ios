@@ -148,7 +148,8 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .buttonStyle(.compound(.tertiary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
             case .waitingToStart, .backupOngoing, .offline:
-                WitlySteadyButton(L10n.actionSignout, role: .destructive) { // WITLY SEAM (slow scroll)
+                // WITLY SEAM (log-out question)
+                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))

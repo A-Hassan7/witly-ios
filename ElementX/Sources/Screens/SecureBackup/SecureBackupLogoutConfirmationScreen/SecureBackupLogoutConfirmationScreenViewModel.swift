@@ -140,6 +140,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
                 
                 guard case .success = result else {
                     MXLog.error("Aborting logout due to failure waiting for backup upload.")
+                    guard homeserverReachabilityPublisher.value != .unreachable else { return } // WITLY SEAM (log-out question): the page says why.
                     state.bindings.alertInfo = .init(id: .backupUploadFailed)
                     return
                 }
@@ -164,6 +165,10 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             state.mode = .backupOngoing(progress: 1.0)
         case (_, .unreachable), (_, .suspended):
             state.mode = .offline
+            // WITLY SEAM (log-out question): the backup can fail before the app knows that it is offline.
+            if reachability == .unreachable, state.bindings.alertInfo?.id == .backupUploadFailed {
+                state.bindings.alertInfo = nil
+            }
         }
     }
     

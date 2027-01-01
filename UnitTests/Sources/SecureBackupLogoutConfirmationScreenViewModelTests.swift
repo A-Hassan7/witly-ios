@@ -85,6 +85,42 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         try await logout.fulfill()
     }
     
+    /// WITLY SEAM (log-out question)
+    @Test("Offline the page says why it doesn't log out, without an error on top, and a second tap still does")
+    func offlineFromTheStart() async throws {
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        reachabilitySubject.send(.unreachable)
+        
+        let noAlert = deferFailure(context.observe(\.alertInfo), timeout: .seconds(1)) { $0 != nil }
+        let noLogout = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        context.send(viewAction: .logout)
+        try await noAlert.fulfill()
+        try await noLogout.fulfill()
+        #expect(context.viewState.mode == .offline)
+        // It has tried twice, as before.
+        #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 2)
+        
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.send(viewAction: .logout)
+        try await logout.fulfill()
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("The error goes once the app knows that it is offline")
+    func offlineAfterTheError() async throws {
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        let alert = deferFulfillment(context.observe(\.alertInfo)) { $0?.id == .backupUploadFailed }
+        context.send(viewAction: .logout)
+        try await alert.fulfill()
+        
+        let offline = deferFulfillment(context.observe(\.viewState.mode)) { $0 == .offline }
+        let noLogout = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        reachabilitySubject.send(.unreachable)
+        try await offline.fulfill()
+        #expect(context.alertInfo == nil)
+        try await noLogout.fulfill()
+    }
+    
     /// WITLY SEAM (unsent-messages): a message that was never sent exists only on this phone.
     /// Without an answer of the SDK the question has no number.
     @Test(arguments: [SecureBackupLogoutConfirmationScreenViewMode.saveRecoveryKey, .noRecovery], [2, nil] as [Int?])

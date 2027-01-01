@@ -146,6 +146,22 @@ final class WitlyNewUserUITests: XCTestCase {
         }
     }
     
+    /// The keys can't be backed up, and the page says so. Nothing else comes on top of it.
+    func testLogOutOffline() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutOffline", appearance)
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            logOut.tap()
+            XCTAssertTrue(app.staticTexts["Your keys are still being backed up"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 3))
+            XCTAssertTrue(logOut.exists)
+            XCTAssertFalse(app.buttons["Remove this device"].exists)
+            XCTAssertTrue(app.buttons["Close"].firstMatch.exists)
+            attach(app, "logOutOffline", appearance)
+        }
+    }
+    
     func testLogOutWithoutARecoveryCode() {
         for appearance in Appearance.allCases {
             let app = launch("logOutNoCode", appearance)
