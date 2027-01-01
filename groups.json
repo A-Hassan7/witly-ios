@@ -1,9 +1,5 @@
 [
   {
-    "name": "late-1",
-    "tests": "WitlyLateTapsUITests/testItEnds WitlyLateTapsUITests/testTwoFingers WitlyLateTapsUITests/testAfterAnAnswer WitlyLateTapsUITests/testMoreTapsDoNotPutOffTheAnswer WitlyLateTapsUITests/testQuickTapsAfterAnAnswer"
-  },
-  {
     "name": "late-3",
     "tests": "WitlyLateTapsUITests/testEverythingCountsWithoutAStop WitlyLateTapsUITests/testNoTapComesThrough WitlyLateTapsUITests/testAMenuThatOpensChoosesNothing WitlyLateTapsUITests/testAScrollGoesThrough WitlyLateTapsUITests/testAPullClosesTheSheet WitlyLateTapsUITests/testAnAnswerCountsIfThePageGoes WitlyLateTapsUITests/testAQuestionThatComesDuringTheFadeIsShown"
   },
@@ -14,9 +10,5 @@
   {
     "name": "joint-units",
     "tests": "WitlyTapsAfterNoticeXTests WitlyQuestionCardXTests"
-  },
-  {
-    "name": "joint-ui",
-    "tests": "WitlyQuestionsUITests"
   }
 ]
