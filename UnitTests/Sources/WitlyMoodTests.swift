@@ -2610,6 +2610,53 @@ extension WitlyMoodTests {
         viewModel.stop()
     }
     
+    @Test("\"Suggest a reply\" again shows the ideas that are done, and makes new ones only while they show", arguments: [true, false])
+    func suggestReplyWithADoneRound(isTakenAway: Bool) async throws {
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: [message("quoted", at: clock.now)])))
+        viewModel.suggestReply(toEventID: "quoted")
+        try await waitUntil { viewModel.state.phase == .ready }
+        if isTakenAway {
+            viewModel.composerReplyChanged(eventID: nil)
+            #expect(viewModel.idea == nil)
+        } else {
+            viewModel.ideaCard?.putAway()
+        }
+        #expect(!viewModel.isIdeaShowing)
+        
+        viewModel.suggestReply(toEventID: "quoted")
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.ideaCard?.row == .moods)
+        #expect(viewModel.state.cards.count == 3)
+        #expect(viewModel.state.phase == .ready)
+        
+        viewModel.suggestReply(toEventID: "quoted")
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        viewModel.stop()
+    }
+    
+    @Test("A done round is there again with its quote while the message isn't loaded, and not after a Forget", arguments: [false, true])
+    func doneRoundWithoutItsMessage(isForgotten: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        let newest = message("newest", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("quoted", at: clock.now.addingTimeInterval(-60)), newest]))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        viewModel.suggestReply(toEventID: "quoted")
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.composerReplyChanged(eventID: nil)
+        timeline.timelineItems = [newest]
+        if isForgotten {
+            assistant.knows.loader.forgottenRooms.send("!a:b")
+        }
+        
+        viewModel.composerReplyChanged(eventID: "quoted")
+        #expect((viewModel.idea == nil) == isForgotten)
+        #expect(viewModel.state.replyTo?.eventID == (isForgotten ? nil : "quoted"))
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
     // MARK: Ideas put away while another reply was in progress
     
     @Test("Ideas put away for the reply from before show again, with their own quote and without a second round", arguments: [false, true], [false, true])

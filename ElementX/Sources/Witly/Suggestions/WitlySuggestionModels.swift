@@ -91,7 +91,7 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     }
 }
 
-/// Someone else's message that the user is replying to. Its text is never logged.
+/// The message that the user is replying to. Its text is never logged.
 nonisolated struct WitlyReplyTarget: Equatable, Sendable {
     let eventID: String
     let senderID: String

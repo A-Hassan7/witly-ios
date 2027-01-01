@@ -441,18 +441,17 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// What was paid for already for the message that the field replies to.
     private func takeDoneRound() -> WitlyRoomSuggestionsState? {
-        let quoted = replyID.flatMap { quotedRounds.removeValue(forKey: $0) }
-        if let putAway, putAway.eventID == replyID, let round = putAway.round {
-            return round
-        }
-        // Not once its text has changed.
-        return quoted?.replyTo == replyTarget ? quoted : nil
+        guard let replyID else { return nil }
+        // The kept one first, as it can have one more idea since it was put away.
+        let rounds = [quotedRounds.removeValue(forKey: replyID), putAway?.eventID == replyID ? putAway?.round : nil]
+        // Not once the text of the message has changed, which can't be told while it isn't loaded.
+        return rounds.compactMap(\.self).first { replyTarget == nil || $0.replyTo == replyTarget }
     }
     
     /// The field replies to their message again. They wait behind the mascot.
     private func restoreDoneRound() {
         // What was still being made for it comes first, and is read at the next tap.
-        guard let ideaCard, !isOff, latestRound.phase == .idle || latestRound.replyTo != replyTarget,
+        guard let ideaCard, !isOff, latestRound.phase == .idle || latestRound.replyTo?.eventID != replyID,
               !assistant.leftRounds.hasAny(in: roomID, replyTo: replyID), let round = takeDoneRound() else { return }
         if latestRound.phase != .idle {
             // The one about the chat, which is there again after the reply.
@@ -493,7 +492,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard let replyTarget, !replyTarget.isOwn else { return }
         let wasPutAway = putAway?.eventID == eventID
         putAway = nil
-        if wasPutAway, idea != nil, let ideaCard {
+        // Those that are there have been paid for. Only chosen again while they show, it is for new ones.
+        if wasPutAway || !isDubShowing, idea != nil, let ideaCard {
             show(on: ideaCard)
             // Chosen again while they are being made, the same ones are enough.
         } else if !showRunning(), ideaCard == nil || !readRoundAgain(), !readLeftRound(isAsked: true) {
