@@ -140,6 +140,25 @@ struct WitlyFirstDeviceRecovery {
         return await attempt(isCutOffSignUp: true)
     }
     
+    /// Whether `finishSignUp()` fails at every try: a code of something else is saved here, or the account's message backup isn't this
+    /// phone's or has a key that nobody has. Anything unclear counts as no, as the next try may work.
+    func canNeverFinish() async -> Bool {
+        do {
+            if let code = try stores.codes.loadCode(for: account),
+               try stores.passphrases.stagedPassphrase(for: account, deviceID: deviceID) != code.rawValue {
+                return true
+            }
+        } catch {
+            return false
+        }
+        return switch await stores.ownKeys.backupOrigin(for: session) {
+        case .elsewhere: true
+        // During a repair the SDK may only not report it until the next start.
+        case .thisDevice: encryption.backupState() == .unknown && !missingIdentity.isUnfinished
+        case .noBackup, nil: false
+        }
+    }
+    
     /// Anything unclear counts as no.
     private func isSignatureMissing() async -> Bool {
         guard encryption.verificationState() == .unverified, encryption.recoveryState() == .disabled,
@@ -148,6 +167,19 @@ struct WitlyFirstDeviceRecovery {
               let masterKey = identity.masterKey(),
               await stores.ownKeys.isSignatureMissing(for: session, masterKey: masterKey) else { return false }
         return await stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken) == .absent
+    }
+    
+    /// Whether anything is left that could confirm this device, by asking the homeserver. Not only for the first device.
+    func wayIn() async -> WitlyWayIn {
+        async let devices = stores.ownKeys.otherDevices(for: session)
+        async let defaultKey = stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken)
+        return switch await (devices, defaultKey) {
+        case (nil, _), (_, .indeterminate): .noAnswer
+        case (.onlyThisOne, .absent): .onlyThisPhone
+        // An unfinished sign-up or repair may still work at the next try: this phone may have the only keys of the identity.
+        case (.noneConfirmed, .absent): isUnfinished || missingIdentity.isUnfinished ? .onlyThisPhone : .nothing
+        default: .possible
+        }
     }
     
     /// Not only for the first device.

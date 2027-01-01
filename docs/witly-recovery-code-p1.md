@@ -114,7 +114,7 @@ If it stops half way:
 | After that, before the signature | The account has recovery now. The page finds the staged passphrase by itself, as with any saved code, and that signs the device. The set-up then saves the code |
 | After the signature | The device is confirmed, and the set-up goes on as after any restart |
 
-Two states stay as they are, and the page goes on offering only "Try again":
+Two states stay as they are (`canNeverFinish()`). After a "Try again" that ended in one of them the page says that the account is locked, and offers to delete it too. It never does after a try that failed for now:
 
 - **The message backup isn't this phone's, or nobody can open it.** A second phone made it, or this phone made it and was closed before it had the key. An empty one of the second kind is only deleted on a confirmed device.
 - **The phone holds a saved code already.** That is only so if an account with the same name was there before, such as a homeserver that was made again. A saved code is never replaced by the set-up, so nothing is signed. The set-up stays unfinished, and goes on if the code is gone.
@@ -198,5 +198,6 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Switch "Back up my chats" off, close the app and open it again, also in airplane mode and after an update: it stays off, and the server has no backup (`GET /room_keys/version` answers 404). Switch it on: it stays on after a restart. Switch it off, restart, get a new code: the server has a backup again. The same if the connection is lost during the first try and the second one works: after signing in again with that code the older messages can be read. A new account has one without doing anything.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.
 - Confirm subsequent devices cannot generate or replace a code by themselves. Verifying iCloud sync and restoring historical chats on a second device are separate tests.
-- Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?".
+- Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?". Once the account is surely locked it also offers "Delete account". With a code or another device to confirm with, "I can’t find my code", "I don’t have either" or "I don’t have another device" opens a page that does.
+- Do the same on a phone whose sign-up was cut off: turn the connection off during "Try again" and on again at once. The page says that Witly can't connect, never that the messages are locked. With a code to enter, and the connection off while the page opens, "I can’t find my code" names the other device too. With a saved code that failed offline the button isn't there.
 - Cut the connection for two seconds when the identity is uploaded at a sign-up, and open the app again: the server has an identity, a new backup and a recovery key afterwards, and nobody was asked anything.

@@ -786,8 +786,25 @@ Whenever the app becomes active it looks again for a code that couldn't be read 
 **Nothing offers Element's reset of an identity that the account has** (`WitlyIdentityReset.isOffered`, seam #68): it
 can't be finished in Witly, as the homeserver then asks for a password that nobody has. That hides "Can't confirm?" on "Confirm your digital identity" and "Forgot your recovery code?" on the inbox banner
 "Your backup needs your recovery code". Where "Can't confirm?" was the only way on, "Try again" asks once more whether there is
-another device or a recovery to confirm with. A device that is confirmed meanwhile goes on by itself. Decided by the owner on
+another device or a recovery to confirm with, and if the page stays it says under the text that nothing has changed, or that
+Witly can't connect. A device that is confirmed meanwhile goes on by itself. Decided by the owner on
 29 December 2026, until Witly's own reset is there.
+
+**An account that nothing can open any more** has no recovery code and no other confirmed device, so this phone can't be
+confirmed. The page then says "Your messages are locked" and offers "Delete account", which opens the usual pages
+(§12) over it; closing them leads back. It only says so if the homeserver clearly does (`WitlyWayIn`): no default key, an identity,
+and no other device that this identity signed or that made it, the Witly AI device left out. This phone counts too: signed
+already, it isn't locked. If it made the identity or has a sign-up or repair to finish (`.onlyThisPhone`), only it can, or never:
+then the page says so after one "Try again" that was really made and ended in a state that stays (`.cannotFinish`, the two in
+`docs/witly-recovery-code-p1.md`). One that failed for now, or couldn't start as another set-up was running, says that Witly can't
+connect. The SDK can't tell, as it answers from the phone.
+Whatever isn't clear leaves the page as it was, and so does a build that can't delete accounts.
+
+**Whoever doesn't have what the page offers** gets on with the quiet button below it: "I can’t find my code", "I don’t have
+either" or "I don’t have another device" (`WitlyLostCode`). An old phone that is lost still counts as confirmed, so the page can't
+know. It opens a page of its own (`WitlyLostCodeScreen`), which says where to look first, leads there, and offers "Delete account".
+The tap asks for another device once more; without an answer the page names both. Not in a build that can't delete accounts, and
+not while the code saved on this phone failed but may still work: only once the homeserver says that it is outdated.
 
 **An account without an identity gets a new one by itself** (`WitlyMissingIdentityRepair`): that is
 what a connection lost during the sign-up leaves behind, see `docs/witly-recovery-code-p1.md`. The page looks for it once

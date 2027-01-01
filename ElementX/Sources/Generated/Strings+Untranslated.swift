@@ -2934,6 +2934,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesUnconfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unconfirmed") }
     /// Unnamed device
     internal static var screenWitlyDevicesUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unnamed") }
+    /// This account has no recovery code and no other device to confirm this phone with. That’s why Witly can’t open it here. You can delete the account and start again with a new one.
+    internal static var screenWitlyLockedAccountMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_message") }
+    /// Witly can’t connect right now. Try again in a moment.
+    internal static var screenWitlyLockedAccountNoAnswer: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_no_answer") }
+    /// Your messages are locked
+    internal static var screenWitlyLockedAccountTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_title") }
+    /// We checked again, and nothing has changed.
+    internal static var screenWitlyLockedAccountUnchanged: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_unchanged") }
     /// You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.
     internal static var screenWitlyLogOutNoCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_log_out_no_code") }
     /// Log out anyway
@@ -2986,6 +2994,20 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLookSample: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_sample") }
     /// Look
     internal static var screenWitlyLookTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_title") }
+    /// Enter recovery code
+    internal static var screenWitlyLostCodeEnter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_enter") }
+    /// Your recovery code opens everything again, so look for it first: in your password manager, your photos, your notes or on paper. If it’s really gone, you can delete this account and start again with a new one.
+    internal static var screenWitlyLostCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message") }
+    /// Your recovery code or a device that’s still signed in to Witly opens everything again, so look for them first. The code may be in your password manager, your photos, your notes or on paper. If both are really gone, you can delete this account and start again with a new one.
+    internal static var screenWitlyLostCodeMessageNeither: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message_neither") }
+    /// A phone or iPad that’s still signed in to Witly can open everything again, so look for an old one first. If there’s really none, you can delete this account and start again with a new one.
+    internal static var screenWitlyLostCodeMessageNoDevice: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message_no_device") }
+    /// I don’t have either
+    internal static var screenWitlyLostCodeNeither: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_neither") }
+    /// I can’t find my code
+    internal static var screenWitlyLostCodeNoCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_no_code") }
+    /// I don’t have another device
+    internal static var screenWitlyLostCodeNoDevice: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_no_device") }
     /// Check again
     internal static var screenWitlyPlatformsCheckAgain: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_check_again") }
     /// Checked just now

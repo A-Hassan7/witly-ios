@@ -457,6 +457,39 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(server.resetCalls == (outcome == .replaced ? 1 : 0))
     }
     
+    // MARK: An account that nothing can open any more
+    
+    @Test
+    func anAccountIsLockedOnlyIfTheHomeserverSaysSo() async {
+        #expect(await recovery().wayIn() == .possible, "The identity has signed this phone. The SDK only hasn't said so yet.")
+        server.state.withLock { $0.isDeviceSigned = false }
+        #expect(await recovery().wayIn() == .nothing)
+        
+        for remote in [WitlyMatrix4SDefaultKeyRemoteState.present, .indeterminate] {
+            server.state.withLock { $0.remote = remote }
+            #expect(await recovery().wayIn() == (remote == .present ? .possible : .noAnswer))
+        }
+        server.state.withLock {
+            $0.remote = .absent
+            $0.hasIdentity = false
+        }
+        #expect(await recovery().wayIn() == .possible, "It can still get a new identity.")
+        server.state.withLock { $0.isOffline = true }
+        #expect(await recovery().wayIn() == .noAnswer)
+    }
+    
+    /// This phone has the only keys of the identity, and the next try may confirm it.
+    @Test
+    func anUnfinishedSignUpIsNotLocked() async {
+        await signUpWithoutASignature()
+        #expect(recovery().isUnfinished)
+        #expect(server.state.withLock { !$0.isDeviceSigned })
+        #expect(await recovery().wayIn() == .onlyThisPhone)
+        
+        server.state.withLock { $0.isOffline = true }
+        #expect(await recovery().wayIn() == .noAnswer)
+    }
+    
     // MARK: An identity whose signature of this device never reached the homeserver
     
     @Test(arguments: [BackupState.enabled, .unknown])
@@ -598,6 +631,41 @@ final class WitlyFirstDeviceRecoveryTests {
         server.state.withLock { $0.isVerified = true }
         #expect(await recovery().attempt())
         #expect(!recovery().isUnfinished)
+    }
+    
+    nonisolated enum Blocked: CaseIterable {
+        case backupMadeElsewhere, backupWithoutItsKey, codeSavedAlready
+        case cutOff, offline, backupUnclear, anotherSetUpRunning
+    }
+    
+    /// The page offers to delete the account after this.
+    @Test("Only what can never be finished counts as that, not a try that failed for now or was none", arguments: Blocked.allCases)
+    func signUpThatIsNotFinished(why: Blocked) async throws {
+        await signUpWithoutASignature()
+        if why == .codeSavedAlready {
+            try codes.saveCode(.init(rawValue: "invented-code"), for: recovery().account)
+        }
+        server.state.withLock {
+            $0.backupDevice = [.backupMadeElsewhere, .anotherSetUpRunning].contains(why) ? "SECOND" : "FIRST"
+            $0.isBackupLocked = why == .backupWithoutItsKey
+            $0.backup = why == .backupWithoutItsKey ? .unknown : .enabled
+            $0.isCutOff = why == .cutOff
+            $0.isOffline = why == .offline
+            $0.isBackupUnclear = why == .backupUnclear
+        }
+        let controller = SecureBackupController(encryption: server.encryption())
+        var outcome: WitlyMissingIdentity?
+        if why == .anotherSetUpRunning {
+            _ = await controller.witlySetUpRecovery(isFirstTry: false) {
+                outcome = await WitlyMissingIdentity.replace(with: recovery(), controller: controller)
+                return true
+            }
+        } else {
+            outcome = await WitlyMissingIdentity.replace(with: recovery(), controller: controller)
+        }
+        let isForGood = [.backupMadeElsewhere, .backupWithoutItsKey, .codeSavedAlready].contains(why)
+        #expect(outcome == (isForGood ? .cannotFinish : .notMissing))
+        #expect(server.state.withLock { !$0.isDeviceSigned })
     }
     
     /// Also if the homeserver contradicts itself and has no identity a moment later.
