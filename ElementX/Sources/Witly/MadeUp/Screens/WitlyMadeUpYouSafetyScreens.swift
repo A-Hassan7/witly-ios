@@ -50,14 +50,18 @@ private extension WitlyMadeUp {
     
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
                          savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, codeReminder: WitlyCodeReminder? = nil,
-                         isToday: Bool = false, isCodeUnclear: Bool = false) -> AnyView {
+                         isToday: Bool = false, unclearCode: WitlyUnclearCode? = nil, isGoneFromServer: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.witlyIsBackupLost = isBackupLost
-        controller.witlyUnclearCode = isCodeUnclear ? .replacesOld : nil
+        controller.witlyUnclearCode = unclearCode
+        if isGoneFromServer {
+            controller.witlyIsBackupSwitchedOff = false
+            controller.witlyIsBackupOnServerReturnValue = false
+        }
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
-                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL) { isCodeConfirmed }
         if isToday {
             return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
         }
@@ -540,15 +544,17 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. Also in
-/// today's look.
+/// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. With
+/// `WITLY_CODE=unsure` nobody can tell whether there is one that works, and with `none` there never was one. Also in today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryBackupGone"
     }
     
     override var view: AnyView {
-        WitlyMadeUp.recovery(.incomplete, backup: .unknown, isBackupLost: true, isToday: !WitlyRedesign.showsBoard)
+        let code = ProcessInfo.witlySetting("WITLY_CODE")
+        return WitlyMadeUp.recovery(code == "none" ? .disabled : .incomplete, backup: .unknown, isCodeConfirmed: code != "unsure",
+                                    isBackupLost: code != "none", isToday: !WitlyRedesign.showsBoard, isGoneFromServer: true)
     }
 }
 
@@ -563,14 +569,15 @@ final class WitlyMadeUpRecoveryQuestionScreen: WitlyMadeUpScreen {
     }
 }
 
-/// A new code was sent, and nobody knows yet which one counts. Also in today's look.
+/// A new code was sent, and nobody knows yet which one counts. With `WITLY_CODE=first` there was none before. Also in today's look.
 final class WitlyMadeUpRecoveryUnclearScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryUnclear"
     }
     
     override var view: AnyView {
-        WitlyMadeUp.recovery(.enabled, isToday: !WitlyRedesign.showsBoard, isCodeUnclear: true)
+        let isFirst = ProcessInfo.witlySetting("WITLY_CODE") == "first"
+        return WitlyMadeUp.recovery(isFirst ? .disabled : .enabled, isToday: !WitlyRedesign.showsBoard, unclearCode: isFirst ? .first : .replacesOld)
     }
 }
 
@@ -746,13 +753,17 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 
 extension WitlyMadeUp {
     /// With `WITLY_LOG_OUT=codeUnclear` nobody knows whether a new recovery code counts, and with `codeUnseen` it counts and nobody has seen it. With
-    /// `First` at the end of both there was no code before. Nil with any other setting.
+    /// `First` at the end of both there was no code before. With `WITLY_CODE=unseen` as well "Show my code" shows an invented one. Nil with any other
+    /// setting.
     static var newCodeToLogOutWith: SecureBackupControllerMock? {
         guard let setting = ProcessInfo.witlySetting("WITLY_LOG_OUT"), setting.hasPrefix("codeUn") else { return nil }
         let secureBackupController = SecureBackupControllerMock(.init())
         let code: WitlyUnclearCode = setting.hasSuffix("First") ? .first : .replacesOld
         if setting.hasPrefix("codeUnseen") {
             secureBackupController.witlyUnseenCode = code
+            if ProcessInfo.witlySetting("WITLY_CODE") == "unseen" {
+                startKeepingCode()
+            }
         } else {
             secureBackupController.witlyUnclearCode = code
         }

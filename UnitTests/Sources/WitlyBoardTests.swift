@@ -311,21 +311,22 @@ struct WitlyBoardTests {
         }
     }
     
-    @Test("When the server has lost the backup You asks for a new code, whatever the SDK says about the recovery, and counts it as the code",
+    @Test("When the server has lost the backup You says so, whatever the SDK says about the recovery, and asks for a new code only if the one there is in doubt",
           arguments: [SecureBackupRecoveryState.enabled, .incomplete], [true, false])
     func lostBackup(recovery: SecureBackupRecoveryState, isCodeConfirmed: Bool) async {
         let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
         clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: .unknown, witlyIsBackupLost: true))
         let model = makeModel(platforms: .init([.slack: .stopped]), clientProxy: clientProxy, recoveryState: recovery, isCodeConfirmed: isCodeConfirmed)
-        #expect(model.needs == [.newCode])
-        #expect(model.needs.map(\.title) == ["Get a new recovery code"])
+        let need: WitlyBoardModel.Need = isCodeConfirmed ? .startBackup : .newCode
+        #expect(model.needs == [need])
+        #expect(model.needs.map(\.title) == [isCodeConfirmed ? "Start your backup again" : "Get a new recovery code"])
         #expect(model.needs.map(\.note) == ["Your messages aren’t being backed up."])
         #expect(model.needs.map(\.setting) == [.recovery])
         #expect(model.privacyText == "Lock on · Code needed")
-        #expect(model.recoveryCodeText == "New code needed")
+        #expect(model.recoveryCodeText == (isCodeConfirmed ? "Code needed" : "New code needed"))
         
         await model.refresh()
-        #expect(model.needs == [.newCode, .reconnect(.slack)])
+        #expect(model.needs == [need, .reconnect(.slack)])
         #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code and Slack")
     }
     

@@ -3414,8 +3414,14 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Get a new recovery code to start your backup again.
     internal static var screenWitlySecurityLostBackupCard: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_lost_backup_card") }
-    /// The code you saved can’t open your old messages on a new phone any more. Get a new one. That starts your backup again, with every message this phone can still open.
+    /// Use your recovery code to start your backup again.
+    internal static var screenWitlySecurityLostBackupCodeCard: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_lost_backup_code_card") }
+    /// Enter the recovery code you saved to start your backup again. If you can’t find it, get a new one. The old one then stops working.
     internal static var screenWitlySecurityLostBackupMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_lost_backup_message") }
+    /// Get a recovery code to start your backup again.
+    internal static var screenWitlySecurityLostBackupNoCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_lost_backup_no_code_message") }
+    /// Start backup again
+    internal static var screenWitlySecurityLostBackupStart: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_lost_backup_start") }
     /// Use it to open old messages on a new phone. Keep it somewhere safe.
     internal static var screenWitlySecurityMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_message") }
     /// Get a new code
@@ -3644,6 +3650,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Setup didn’t finish.
     internal static var screenWitlySettingsNeedsSetupNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_setup_note") }
+    /// Start your backup again
+    internal static var screenWitlySettingsNeedsStartBackup: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_start_backup") }
     /// Save your new recovery code
     internal static var screenWitlySettingsNeedsUnseenCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_unseen_code") }
     /// Your old one no longer works.

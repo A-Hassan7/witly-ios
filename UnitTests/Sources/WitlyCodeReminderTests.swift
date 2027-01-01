@@ -7,6 +7,7 @@
 import Combine
 @testable import ElementX
 import Foundation
+import LocalAuthentication
 import Testing
 import UIKit
 
@@ -301,11 +302,25 @@ final class WitlyCodeReminderTests {
         
         for keeping in [WitlyCodeReminder.Status.kept, .init(), .init(isKept: false)] {
             for copy in [WitlySavedRecoveryCode.Copy.works, .missing, .unknown] {
-                let unclear = try #require(WitlyRecoverySummary(state: .enabled, saveState: .settled, savedCopy: copy, keeping: keeping, isCodeUnclear: true))
-                #expect(unclear.title == nil && !unclear.canShowCode && !unclear.asksToKeep)
+                let unclear = try #require(WitlyRecoverySummary(state: .enabled, saveState: .settled, savedCopy: copy, keeping: keeping, unclearCode: .replacesOld))
+                #expect(unclear.title == "We’re still checking your new code" && !unclear.canShowCode && !unclear.asksToKeep)
                 #expect(unclear.hasCode, "A new one can still be asked for.")
             }
         }
+    }
+    
+    @Test("A code that was asked for before a log-out shows once by itself, and a cancelled Face ID isn't a code that fails")
+    func showsAtOnce() {
+        let showing = WitlyCodeShowing(isAsked: true) { }
+        #expect(showing.take())
+        #expect(!showing.take() && !showing.isAsked, "Then the button is there as usual.")
+        #expect(!WitlyCodeShowing(isAsked: false) { }.take())
+        
+        for code in [LAError.userCancel, .appCancel, .systemCancel] {
+            #expect(WitlyRecoveryCodeRevealRow.isCancelled(LAError(code)))
+        }
+        #expect(!WitlyRecoveryCodeRevealRow.isCancelled(LAError(.authenticationFailed)))
+        #expect(!WitlyRecoveryCodeRevealRow.isCancelled(CancellationError()))
     }
     
     /// The backup itself doesn't hear of "I've saved it", and goes on saying that nobody has seen the code.

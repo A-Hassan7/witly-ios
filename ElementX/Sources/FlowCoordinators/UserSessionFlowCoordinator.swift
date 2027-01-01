@@ -732,6 +732,26 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    /// WITLY SEAM (new-code): "Show my code" in the question before a log-out. The code shows at once, and after "I've saved it" the user is back
+    /// where they tapped "Log out". Nothing logs out by itself.
+    private func witlyShowNewCode() {
+        guard let witlyTabs else {
+            handleAppRoute(.settings, animated: true)
+            settingsFlowCoordinator?.presentWitlyRecovery(showsCode: true)
+            return
+        }
+        witlyTabs.afterAlert { [weak self, weak witlyTabs] in
+            guard let self, let witlyTabs, !witlyStaysOnDeletion else { return }
+            guard !witlyTabs.isYouInFront else {
+                settingsFlowCoordinator?.presentWitlyRecovery(showsCode: true)
+                return
+            }
+            witlyTabs.visitYou { [weak self, weak witlyTabs] in
+                self?.settingsFlowCoordinator?.presentWitlyRecovery(showsCode: true) { witlyTabs?.visitEnded() }
+            }
+        }
+    }
+    
     /// WITLY SEAM (tabs): You has what Settings has, from the start and not as a sheet.
     private func witlyStartTabs() {
         guard let witlyTabs else { return }
@@ -889,7 +909,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         // WITLY SEAM: customer logout wording instead of "Remove this device".
         let newCode = WitlyLogoutCheck.newCode(userSession.clientProxy) // WITLY SEAM (new-code)
         navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), words: words, newCode: newCode, unsent: unsent, instead: witlyIsInOrder ? nil : settings,
-                                                           showCode: { [weak self] in self?.witlyShowRecovery() },
+                                                           showCode: { [weak self] in self?.witlyShowNewCode() },
                                                            logOut: { [weak self] in self?.witlyLogOut(isWarned: words != nil) })
     }
     
@@ -935,7 +955,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             if self?.witlyTabs == nil { // `WitlyTabs.afterAlert` waits by itself.
                 try? await Task.sleep(for: .milliseconds(500))
             }
-            self?.witlyShowRecovery()
+            self?.witlyShowNewCode()
         }
     }
     

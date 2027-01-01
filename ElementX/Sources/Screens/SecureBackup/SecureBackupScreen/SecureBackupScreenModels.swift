@@ -10,6 +10,7 @@ import Foundation
 
 enum SecureBackupScreenViewModelAction {
     case manageRecoveryKey
+    case witlyEnterRecoveryKey // WITLY SEAM (lost-backup)
     case disableKeyBackup
 }
 
@@ -17,8 +18,14 @@ struct SecureBackupScreenViewState: BindableState {
     let chatBackupDetailsURL: URL
     var recoveryState = SecureBackupRecoveryState.unknown
     var keyBackupState = SecureBackupKeyBackupState.unknown
-    var witlyIsBackupLost = false // WITLY SEAM (log-out question)
-    var witlyIsCodeUnclear = false // WITLY SEAM (new-code): nobody knows which one counts, so none is shown.
+    var witlyLostBackup: WitlyLostBackup? // WITLY SEAM (lost-backup)
+    var witlyUnclearCode: WitlyUnclearCode? // WITLY SEAM (new-code): nobody knows which one counts, so none is shown.
+    
+    /// WITLY SEAM (new-code): with an incomplete recovery only a code that somebody has helps, so that goes first.
+    var witlyIsStillChecking: Bool {
+        witlyUnclearCode != nil && [.enabled, .disabled].contains(recoveryState)
+    }
+    
     var bindings: SecureBackupScreenViewStateBindings
     
     var keyStorageToggleDescription: String? {
@@ -34,4 +41,5 @@ struct SecureBackupScreenViewStateBindings {
 enum SecureBackupScreenViewAction {
     case recoveryKey
     case keyStorageToggled(Bool)
+    case witlyEnterCode // WITLY SEAM (lost-backup)
 }

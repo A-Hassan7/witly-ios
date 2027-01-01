@@ -101,6 +101,25 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
+    /// The code shows without another tap, and nothing logs out by itself.
+    func testShowMyCodeShowsItAtOnceAndLeadsBackToAccount() {
+        let app = launch("logOut", settings: ["WITLY_LOG_OUT": "codeUnseen", "WITLY_CODE": "unseen"])
+        let question = openWarning(in: app)
+        question.buttons["Show my code"].firstMatch.tap()
+        let code = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "MADE UPMA")).firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10), "It waits for no other button")
+        waitUntilStill(app)
+        attach(app, "Code-at-once")
+        
+        app.buttons["I’ve saved it"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["witly-account-logout"].firstMatch.waitForExistence(timeout: 10), "Back where Log out was tapped")
+        XCTAssertTrue(code.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 3)
+        attach(app, "Code-saved")
+        XCTAssertTrue(app.buttons["witly-account-logout"].firstMatch.isHittable, "It never logs out by itself")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+    
     /// A question over the page, with its title, its whole text and both ways on.
     private func checkWords(_ words: String?, in question: XCUIElement) {
         XCTAssertEqual(question.label, "Log out of Witly?")

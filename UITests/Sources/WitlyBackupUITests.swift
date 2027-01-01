@@ -52,7 +52,7 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
-    /// The card and You only lead to the page. The code is made there.
+    /// The card and You only lead to the page. The code from before starts the backup again there.
     func testALostBackupIsSaidInChatsAndInYou() {
         for look in Look.allCases {
             let app = openChats(look, backup: "gone")
@@ -61,12 +61,13 @@ final class WitlyBackupUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             attach(app, "chats-gone-\(look)")
             XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.exists)
-            XCTAssertTrue(app.staticTexts["Get a new recovery code to start your backup again."].firstMatch.exists)
-            XCTAssertEqual(button.label, "Get a new code")
+            XCTAssertTrue(app.staticTexts["Use your recovery code to start your backup again."].firstMatch.exists)
+            XCTAssertEqual(button.label, "Start backup again")
             XCTAssertFalse(app.buttons["Forgot your recovery code?"].exists)
             
             button.tap()
-            XCTAssertTrue(text(containing: "The code you saved can’t open your old messages on a new phone any more.", in: app).waitForExistence(timeout: 10))
+            let message = text(containing: "Enter the recovery code you saved to start your backup again.", in: app)
+            XCTAssertTrue(message.waitForExistence(timeout: 10))
             Thread.sleep(forTimeInterval: 1)
             attach(app, "chats-gone-page-\(look)")
             
@@ -77,6 +78,31 @@ final class WitlyBackupUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             attach(app, "you-gone")
             XCTAssertTrue(app.buttons["witly-board-privacy"].firstMatch.label.contains("Code needed"))
+            XCTAssertTrue(needs.label.contains("Start your backup again") || text(containing: "Start your backup again", in: app).exists)
+        }
+    }
+    
+    func testTheCodeFromBeforeStartsALostBackupAgain() {
+        for look in Look.allCases {
+            let app = openChats(look, backup: "gone")
+            let card = app.buttons[Self.offerButton].firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 10))
+            card.tap()
+            let enter = app.buttons["Enter recovery code"].firstMatch
+            XCTAssertTrue(enter.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1)
+            enter.tap()
+            let field = app.secureTextFields[A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), "It makes no new code")
+            XCTAssertEqual(app.alerts.count, 0)
+            field.tap()
+            field.typeText("made up code")
+            app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.confirm].firstMatch.tap()
+            
+            XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 10), "The backup runs, as its switch says")
+            attach(app, "backup-again-\(look)")
+            XCTAssertFalse(text(containing: "Your messages aren’t being backed up", in: app).exists)
         }
     }
     
@@ -101,22 +127,37 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
-    /// The phone has every key, but the code from before opens nothing any more.
-    func testWithoutABackupTheRecoveryPageOffersOnlyANewCode() {
+    /// The phone has every key. The code from before goes first, as a new one ends it. Run it on an iPhone SE too, where the page is at its tightest.
+    func testWithoutABackupTheRecoveryPageAsksForTheCodeFirst() {
+        let getOne = "Get a recovery code to start your backup again."
         for look in Look.allCases {
-            let app = launch("recoveryBackupGone", look)
-            let newCode = app.buttons["Get a new code"].firstMatch
-            XCTAssertTrue(newCode.waitForExistence(timeout: 20))
-            Thread.sleep(forTimeInterval: 2)
-            attach(app, "recovery-backup-gone-\(look)")
-            XCTAssertTrue(newCode.isHittable)
-            XCTAssertTrue(text(containing: "Your messages aren’t being backed up", in: app).exists)
-            XCTAssertTrue(text(containing: "The code you saved can’t open your old messages on a new phone any more. Get a new one. "
-                    + "That starts your backup again, with every message this phone can still open.", in: app).exists)
-            for other in ["Code saved", "Show my code", "I already have a code", "Enter recovery key"] {
-                XCTAssertFalse(text(containing: other, in: app).exists, other)
+            for (code, message) in [("sure", "Enter the recovery code you saved to start your backup again. If you can’t find it, get a new one. The old one then stops working."),
+                                    ("unsure", getOne), ("none", getOne)] {
+                let app = launch("recoveryBackupGone", look, ["WITLY_CODE": code])
+                let newCode = app.buttons["Get a new code"].firstMatch
+                XCTAssertTrue(newCode.waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "recovery-backup-gone-\(code)-\(look)")
+                XCTAssertTrue(newCode.isHittable)
+                XCTAssertTrue(text(containing: "Your messages aren’t being backed up", in: app).exists)
+                XCTAssertTrue(text(containing: message, in: app).exists)
+                let enter = app.buttons["Enter recovery code"].firstMatch
+                XCTAssertEqual(enter.exists, code != "none")
+                if code != "none" {
+                    XCTAssertTrue(enter.isHittable)
+                    XCTAssertEqual(newCode.frame.minY - enter.frame.minY > 0.5, code == "sure", "What helps first stands on top")
+                }
+                for other in ["Code saved", "Show my code", "I already have a code", "Enter recovery key"] {
+                    XCTAssertFalse(text(containing: other, in: app).exists, other)
+                }
+                XCTAssertEqual(app.switches.count, 0, "Nobody switches off a backup that is lost")
+                
+                guard code == "sure" else { continue }
+                newCode.tap()
+                let question = app.alerts[look == .today ? "Change your recovery code?" : "Get a new code?"].firstMatch
+                XCTAssertTrue(question.waitForExistence(timeout: 5))
+                XCTAssertTrue(question.staticTexts["The recovery code you have now stops working straight away. Save the new one before you carry on."].exists)
             }
-            XCTAssertEqual(app.switches.count, 0, "Nobody switches off a backup that is lost")
         }
     }
     
@@ -147,20 +188,21 @@ final class WitlyBackupUITests: XCTestCase {
     /// Without an answer of the server there is no code to save. The second try has one.
     func testWithoutAConnectionNoNewCodeIsShown() {
         for look in Look.allCases {
-            for (code, message) in [("offline", "Witly can’t connect right now. Nothing has changed, and a code you saved before still works."),
-                                    ("lost", "Witly lost the connection before your new code was ready. Keep the code you have, and try again in a moment.")] {
+            for (code, title, message) in [("offline", "No new code yet", "Witly can’t connect right now. Nothing has changed, and a code you saved before still works."),
+                                           ("lost", "We’re still checking your new code", "Witly can’t connect right now, so we can’t tell yet whether your new code has "
+                                               + "replaced the old one. Keep the one you have, and try again in a moment.")] {
                 let app = launch("newRecoveryCode", look, ["WITLY_CODE": code])
-                XCTAssertTrue(app.staticTexts["No new code yet"].firstMatch.waitForExistence(timeout: 20))
+                XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 20))
                 Thread.sleep(forTimeInterval: 1)
                 attach(app, "no-new-code-\(code)-\(look)")
-                XCTAssertTrue(app.staticTexts[message].firstMatch.exists)
+                XCTAssertTrue(text(containing: message, in: app).exists)
                 let copy = app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.copyRecoveryKey].firstMatch
                 XCTAssertFalse(copy.exists)
                 XCTAssertEqual(app.buttons.matching(identifier: "Cancel").count, 1)
                 
                 app.buttons["Try again"].firstMatch.tap()
                 XCTAssertTrue(copy.waitForExistence(timeout: 5))
-                XCTAssertFalse(app.staticTexts["No new code yet"].exists)
+                XCTAssertFalse(app.staticTexts[title].exists)
                 XCTAssertFalse(app.buttons["Cancel"].exists, "This code counts already, so the page stays until it is saved")
             }
         }
@@ -189,7 +231,7 @@ final class WitlyBackupUITests: XCTestCase {
     func testAnOpenPageFindsOutThatTheNewCodeWorks() {
         for look in Look.allCases {
             let app = launch("newRecoveryCode", look, ["WITLY_CODE": "found"])
-            XCTAssertTrue(app.staticTexts["No new code yet"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["We’re still checking your new code"].firstMatch.waitForExistence(timeout: 20))
             let show = app.buttons["Show my code"].firstMatch
             XCTAssertTrue(show.waitForExistence(timeout: 15))
             Thread.sleep(forTimeInterval: 1)
@@ -219,6 +261,8 @@ final class WitlyBackupUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 20))
             Thread.sleep(forTimeInterval: 2)
             attach(app, "recovery-unclear-\(look)")
+            XCTAssertTrue(text(containing: "We’re still checking your new code", in: app).exists)
+            XCTAssertTrue(text(containing: "Keep the one you have, and try again in a moment.", in: app).exists)
             for other in ["Code saved", "Show my code", "Show Witly recovery code"] {
                 XCTAssertFalse(text(containing: other, in: app).exists, other)
             }
