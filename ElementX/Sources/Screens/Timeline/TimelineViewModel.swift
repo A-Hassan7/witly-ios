@@ -266,8 +266,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayRoom(roomID: predecessorID, via: Array(serverNames)))
         case .joinActiveCall(let isVoiceCall):
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
-        case .witlySawNewest(let eventID): // WITLY SEAM (new below)
-            witlySawNewest(eventID: eventID)
+        case .witlySawNewest(let eventID, let isLive): // WITLY SEAM (new below)
+            witlySawNewest(eventID: eventID, isLive: isLive)
         case .witlyCopied: // WITLY SEAM (copied)
             userIndicatorController.submitIndicator(.witlyCopied)
         }
@@ -800,9 +800,13 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     }
     
     /// WITLY SEAM (new below)
-    private func witlySawNewest(eventID: String?) {
-        guard appMediator.appState == .active, state.timelineState.isLive, !state.timelineState.witlyIsJumping else { return }
-        witlyNewBelow?.sawNewest(eventID: eventID)
+    private func witlySawNewest(eventID: String?, isLive: Bool) {
+        guard appMediator.appState == .active, !state.timelineState.witlyIsJumping else { return }
+        if isLive, state.timelineState.isLive {
+            witlyNewBelow?.sawNewest(eventID: eventID)
+        } else if !isLive, let eventID {
+            witlyNewBelow?.sawEndElsewhere(eventID: eventID)
+        }
     }
     
     private func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {

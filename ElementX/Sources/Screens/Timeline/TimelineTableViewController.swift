@@ -637,9 +637,9 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
-    /// WITLY SEAM (new below): said again with each new message. The end of a timeline that isn't live isn't the newest one.
+    /// WITLY SEAM (new below): said again with each new message. The end of a timeline that isn't live may not be the newest one.
     private func witlySayNewestInView() {
-        guard isLive, !hasPendingItems, tableView.contentOffset.y <= 0, view.window != nil else { return }
+        guard !hasPendingItems, tableView.contentOffset.y <= 0, view.window != nil else { return }
         let newest = timelineItemsDictionary.values.reversed().lazy.compactMap { viewState -> String? in
             if case .group(let group) = viewState.type {
                 group.itemIDs.last { $0.eventID != nil }?.eventID
@@ -647,7 +647,7 @@ class TimelineTableViewController: UIViewController {
                 viewState.identifier.eventID
             }
         }.first
-        coordinator.send(viewAction: .witlySawNewest(eventID: newest))
+        coordinator.send(viewAction: .witlySawNewest(eventID: newest, isLive: isLive))
     }
     
     private func sendLastVisibleItemReadReceipt() {

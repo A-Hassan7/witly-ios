@@ -115,6 +115,38 @@ struct WitlyNewBelowTests {
         #expect(newBelow.isThere, "A list that starts after what was seen")
     }
     
+    @Test("The newest message counts as seen in a timeline of its own too, also if the live one has it only later")
+    func seenElsewhere() {
+        var newBelow = opened(opensAtMessage: true)
+        newBelow.update(unreadCount: 2)
+        newBelow.sawEndElsewhere(eventID: "$10")
+        #expect(newBelow.isThere, "The live timeline doesn't have it yet")
+        newBelow.update(liveItems: items(0..<11))
+        #expect(!newBelow.isThere)
+        newBelow.update(liveItems: items(0..<12))
+        #expect(newBelow.isThere)
+        
+        var hasIt = opened(opensAtMessage: true)
+        hasIt.update(unreadCount: 2)
+        hasIt.sawEndElsewhere(eventID: "$9")
+        #expect(!hasIt.isThere)
+    }
+    
+    @Test("The end of a timeline of its own that isn't the newest message leaves it there, and never brings it")
+    func olderEndElsewhere() {
+        var newBelow = opened(opensAtMessage: true)
+        newBelow.update(unreadCount: 2)
+        newBelow.sawEndElsewhere(eventID: "$5")
+        #expect(newBelow.isThere)
+        newBelow.update(liveItems: items(0..<12))
+        newBelow.sawEndElsewhere(eventID: "$10")
+        #expect(newBelow.isThere, "Message 11 came after it")
+        
+        var isRead = opened(opensAtMessage: true)
+        isRead.sawEndElsewhere(eventID: "$5")
+        #expect(!isRead.isThere)
+    }
+    
     @Test("It goes when the only new message is removed")
     func removed() {
         var newBelow = opened(opensAtMessage: false)
@@ -255,6 +287,26 @@ struct WitlyNewBelowInChatTests {
         chat.comeBack()
         try await seen.fulfill()
     }
+    
+    @Test("An unread chat that opens at its newest message, in a timeline of its own, has none once the phone has loaded that message")
+    func opensAtNewestBeforeItHasLoaded() async throws {
+        let chat = WitlyNewBelowChat(opensAt: 39, unreadCount: 3, liveItems: WitlyNewBelowChat.items(0..<39))
+        let context = chat.viewModel.context
+        chat.viewModel.state.timelineState.isLive = false
+        try await chat.dotIsThere()
+        let early = deferFailure(context.$viewState, timeout: .milliseconds(500)) { !$0.witlyHasNewBelow }
+        try await chat.showList()
+        try await early.fulfill()
+        
+        let seen = deferFulfillment(context.$viewState) { !$0.witlyHasNewBelow }
+        chat.live.send((WitlyNewBelowChat.items(0..<40), WitlyNewBelowChat.atEnd))
+        try await seen.fulfill()
+        #expect(!context.viewState.timelineState.isLive)
+        
+        let isNew = deferFulfillment(context.$viewState) { $0.witlyShowsNewBelow }
+        chat.live.send((WitlyNewBelowChat.items(0..<41), WitlyNewBelowChat.atEnd))
+        try await isNew.fulfill()
+    }
 }
 
 /// A chat with messages 0 to 39 from somebody else. With `showList()` they are in the app's own list, in a window.
@@ -275,13 +327,15 @@ final class WitlyNewBelowChat {
     /// - Parameters:
     ///   - number: The message that it opens at, or nil for its newest one.
     ///   - items: In place of the 40 messages, in the timeline of the chat and in the list.
-    init(opensAt number: Int? = nil, unreadCount: UInt = 0, appState: UIApplication.State = .active, items: [TimelineItemProxy] = WitlyNewBelowChat.items(0..<40)) {
-        live = .init((items, Self.atEnd))
+    ///   - liveItems: What the timeline of the chat has loaded, if the list has others.
+    init(opensAt number: Int? = nil, unreadCount: UInt = 0, appState: UIApplication.State = .active, items: [TimelineItemProxy] = WitlyNewBelowChat.items(0..<40),
+         liveItems: [TimelineItemProxy]? = nil) {
+        live = .init((liveItems ?? items, Self.atEnd))
         let roomProxy = JoinedRoomProxyMock(.init(name: ""))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.unreadMessagesCount = unreadCount
         let provider = TimelineItemProviderMock()
         provider.kind = .live
-        provider.itemProxies = items
+        provider.itemProxies = liveItems ?? items
         provider.paginationState = Self.atEnd
         provider.updatePublisher = live.eraseToAnyPublisher()
         roomProxy.timeline = TimelineProxyMock(.init(timelineItemProvider: provider))
