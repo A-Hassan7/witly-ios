@@ -159,6 +159,9 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             XCTAssertTrue(heading.waitForExistence(timeout: 20))
             XCTAssertEqual(heading.frame.minX, step.frame.minX, accuracy: 1)
             XCTAssertLessThan(step.frame.minY - heading.frame.maxY, 12)
+            XCTAssertTrue(app.staticTexts["WhatsApp is ready"].exists)
+            XCTAssertTrue(app.staticTexts["Here’s what you’ll do next."].exists)
+            XCTAssertFalse(app.staticTexts["Getting WhatsApp ready…"].exists)
             XCTAssertTrue(app.staticTexts["2. Tap the alert from WhatsApp"].exists)
             XCTAssertTrue(app.staticTexts["3. Enter the code we give you"].exists)
             XCTAssertTrue(app.buttons["Continue"].firstMatch.isHittable)
@@ -273,6 +276,7 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             for way in ways {
                 app.buttons[row].firstMatch.tap()
                 XCTAssertTrue(page.waitForExistence(timeout: 5), "\(name), \(way.name)")
+                XCTAssertFalse(app.staticTexts["WhatsApp is ready"].exists)
                 // It slides in.
                 Thread.sleep(forTimeInterval: 1)
                 way.move()

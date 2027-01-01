@@ -2660,6 +2660,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyConnectPickerSlack: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_slack") }
     /// Link with a code
     internal static var screenWitlyConnectPickerWhatsapp: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_whatsapp") }
+    /// Here’s what you’ll do next.
+    internal static var screenWitlyConnectReadyMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_ready_message") }
+    /// %1$@ is ready
+    internal static func screenWitlyConnectReadyTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_ready_title", String(describing: p1))
+    }
     /// Tap the alert from WhatsApp
     internal static var screenWitlyConnectStepAlert: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_step_alert") }
     /// Enter the code we give you

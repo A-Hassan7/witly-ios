@@ -140,7 +140,7 @@ struct WitlyOnboardingConnectScreen: View {
     
     /// I2-3: while WhatsApp is being prepared, use the wait to show how connecting will work.
     /// Stays on this same screen once ready (in case the user hasn't finished reading it yet) —
-    /// the moving line goes and a Continue button comes.
+    /// the moving line goes, a Continue button comes and the words say so.
     @ViewBuilder
     private var preparing: some View {
         if let errorMessage = context.viewState.errorMessage {
@@ -155,25 +155,37 @@ struct WitlyOnboardingConnectScreen: View {
             }
         } else {
             let isWhatsApp = context.viewState.platform == .whatsapp
-            WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyPreparingTitle(context.viewState.platform.name),
-                           message: isWhatsApp ? UntranslatedL10n.screenWitlyConnectStepsMessage : UntranslatedL10n.screenWitlyPreparingMessage) {
+            let isReady = context.viewState.phase == .ready
+            let name = context.viewState.platform.name
+            WitlyWayInPage(mark: mark, title: isReady ? UntranslatedL10n.screenWitlyConnectReadyTitle(name) : UntranslatedL10n.screenWitlyPreparingTitle(name),
+                           message: preparingMessage) {
                 if isWhatsApp {
                     WitlyWayInSteps(title: UntranslatedL10n.screenWitlyConnectStepsTitle,
                                     steps: [UntranslatedL10n.screenWitlyConnectStepNumber,
                                             UntranslatedL10n.screenWitlyConnectStepAlert,
                                             UntranslatedL10n.screenWitlyConnectStepCode])
                 }
-                if !isWhatsApp || context.viewState.phase == .preparing {
+                if !isReady {
                     WitlyIndeterminateBar(color: WitlyAccent.coral.fill, track: WitlyTokens.edge, height: 4)
                         .frame(width: 216)
                 }
             } buttons: {
-                if context.viewState.phase == .ready {
+                if isReady {
                     WitlyMainButton(title: L10n.actionContinue) {
                         context.send(viewAction: .confirmReady)
                     }
                 }
             }
+        }
+    }
+    
+    private var preparingMessage: String {
+        if context.viewState.phase == .ready {
+            UntranslatedL10n.screenWitlyConnectReadyMessage
+        } else if context.viewState.platform == .whatsapp {
+            UntranslatedL10n.screenWitlyConnectStepsMessage
+        } else {
+            UntranslatedL10n.screenWitlyPreparingMessage
         }
     }
     
