@@ -15,7 +15,7 @@ struct NotificationHandlerTests {
     private static let roomID = "!room:example.com"
     private static let ownID = "@me:example.com"
     
-    private let settings = UserSettings.mock(userID: ownID)
+    private let settings = UserSettings.mock(userID: Self.ownID)
     
     // MARK: - Words
     
@@ -117,6 +117,11 @@ struct NotificationHandlerTests {
     ] as [(String, MessageType)])
     func smallLines(sender: String, message: MessageType) async {
         #expect(await alert(for: item(message, sender: sender)) == nil)
+    }
+    
+    @Test("In a muted chat nothing alerts, as the SDK leaves the message out")
+    func mutedChat() async {
+        #expect(await alert(for: nil) == nil)
     }
     
     @Test("An invitation doesn't alert")
