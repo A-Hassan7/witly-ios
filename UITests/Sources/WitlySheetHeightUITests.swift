@@ -471,7 +471,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     func testDeletingTheBackupTakesNoTapBeforeItsWordsShow() {
         let app = open(deleteBackup, size: .largest)
         let button = app.buttons["secure_backup_key_backup-delete_key_storage"].firstMatch
-        let question = app.alerts["Are you sure you want to delete key storage?"].firstMatch
+        let question = app.alerts["Are you sure you want to delete your encrypted backup?"].firstMatch
         let edge = app.windows.firstMatch.frame.maxY
         let height = button.frame.height
         XCTAssertGreaterThan(height, 84, "The finger has to go down above the fade, or this proves nothing")
