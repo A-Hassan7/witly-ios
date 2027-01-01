@@ -1,0 +1,180 @@
+jump starts at 11.978 s; lines from the start of the app to 19.978 s
+0.000 way none, jump now, VoiceOver true
+0.266 offset -1.0 height 0.0
+0.290 offset 0.0 height 0.0
+0.290 offset -1.0 height 0.0
+0.291 offset 0.0 height 0.0
+0.291 offset -1.0 height 0.0
+0.364 offset 0.0 height 0.0
+0.364 offset -1.0 height 0.0
+0.367 offset 0.0 height 0.0
+0.367 offset -1.0 height 0.0
+0.486 CURSOR nothing
+0.689 offset 0.0 height 2620.0
+0.690 offset -1.0 height 2620.0
+0.692 offset 0.0 height 2620.0
+0.692 offset -1.0 height 2620.0
+0.890 NOTIFIED UIAccessibilityBackButtonElement -8507940499040232532 'Back' (16.0, 10.0, 44.0, 44.0)
+0.950 CURSOR UIAccessibilityBackButtonElement -8507940499040232532 'Back' (16.0, 10.0, 44.0, 44.0)
+4.828 NOTIFIED AccessibilityNode -7755335030197761567 'Jump to unread' (323.0, 499.0, 36.0, 36.0)
+4.850 CURSOR AccessibilityNode -7755335030197761567 'Jump to unread' (323.0, 499.0, 36.0, 36.0)
+11.978 offset 1313.0 height 2620.0
+11.997   by 2   ElementX.debug.dylib                0x000000011fcce844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+11.997   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+11.997   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+11.997   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+11.997   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+11.997   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+11.997   by 8   UIKitCore                           0x00000001c4dca11c -[UIScrollView _setContentOffset:animated:animationCurve:animationAdjustsForContentOffsetDelta:animation:animationConfigurator:] + 420
+11.997   by 9   UIKitCore                           0x00000001c4aa5944 -[UITableView _scrollToRowAtIndexPath:atScrollPosition:animated:usingPresentationValues:] + 340
+11.997   by 10  UIKitCore                           0x00000001c4aa573c -[UITableView scrollToRowAtIndexPath:atScrollPosition:animated:] + 124
+11.997   by 11  ElementX.debug.dylib                0x000000011fcc8754 TimelineTableViewController.witlyPlace(_:) + 844
+11.997   by 12  ElementX.debug.dylib                0x000000011fcc1920 TimelineTableViewController.witlyGoToLine(at:animated:) + 2244
+11.997   by 13  ElementX.debug.dylib                0x000000011fcc0e38 closure #1 in TimelineTableViewController.scrollToItem(uniqueID:animated:) + 744
+11.997   by 14  ElementX.debug.dylib                0x000000011c48f194 thunk for @escaping @callee_guaranteed @Sendable () -> () + 48
+11.997   by 15  libdispatch.dylib                   0x00000001e6d126a0 _dispatch_call_block_and_release + 24
+11.997   by 16  libdispatch.dylib                   0x00000001e6d2cfb8 _dispatch_client_callout + 12
+11.997   by 17  libdispatch.dylib                   0x00000001e6d49938 _dispatch_main_queue_drain.cold.8 + 24
+11.997   by 18  libdispatch.dylib                   0x00000001e6d21e44 _dispatch_main_queue_drain + 1172
+11.997   by 19  libdispatch.dylib                   0x00000001e6d219a0 _dispatch_main_queue_callback_4CF + 40
+11.997   by 20  CoreFoundation                      0x00000001c01e478c __CFRUNLOOP_IS_SERVICING_THE_MAIN_DISPATCH_QUEUE__ + 12
+11.997   by 21  CoreFoundation                      0x00000001c01e39a4 __CFRunLoopRun + 1896
+11.998   by 22  CoreFoundation                      0x00000001c01de4e8 _CFRunLoopRunSpecificWithOptions + 496
+11.998   by 23  GraphicsServices                    0x000000021d7a89ac GSEventRunModal + 116
+11.998   by 24  UIKitCore                           0x00000001c55164e0 UIApplicationMain + 124
+11.998   by 25  SwiftUI                             0x00000001ca532fe4 closure #1 in KitRendererCommon(_:) + 164
+11.998   by 26  SwiftUI                             0x00000001ca532e60 runApp<A>(_:) + 204
+11.998   by 27  SwiftUI                             0x00000001c987a2dc static App.main() + 148
+11.998   by 28  ElementX.debug.dylib                0x000000011c5f7888 static Application.$main() + 40
+11.998   by 29  ElementX.debug.dylib                0x000000011c5f78c8 __debug_main_executable_dylib_entry_point + 12
+11.998   by 30  dyld                                0x0000000104a745b4 dyld-internal + 20
+11.998   by 31  ???                                 0x0000000104c3de80 0x0 + 4374912640
+12.019 offset 1068.0 height 2617.0
+12.035   by 2   ElementX.debug.dylib                0x000000011fcce844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+12.035   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+12.035   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+12.035   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+12.035   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+12.035   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+12.035   by 8   ElementX.debug.dylib                0x000000011fcc89ec TimelineTableViewController.witlyPlace(_:) + 1508
+12.035   by 9   ElementX.debug.dylib                0x000000011fcc1920 TimelineTableViewController.witlyGoToLine(at:animated:) + 2244
+12.035   by 10  ElementX.debug.dylib                0x000000011fcc0e38 closure #1 in TimelineTableViewController.scrollToItem(uniqueID:animated:) + 744
+12.035   by 11  ElementX.debug.dylib                0x000000011c48f194 thunk for @escaping @callee_guaranteed @Sendable () -> () + 48
+12.036   by 12  libdispatch.dylib                   0x00000001e6d126a0 _dispatch_call_block_and_release + 24
+12.036   by 13  libdispatch.dylib                   0x00000001e6d2cfb8 _dispatch_client_callout + 12
+12.036   by 14  libdispatch.dylib                   0x00000001e6d49938 _dispatch_main_queue_drain.cold.8 + 24
+12.036   by 15  libdispatch.dylib                   0x00000001e6d21e44 _dispatch_main_queue_drain + 1172
+12.036   by 16  libdispatch.dylib                   0x00000001e6d219a0 _dispatch_main_queue_callback_4CF + 40
+12.036   by 17  CoreFoundation                      0x00000001c01e478c __CFRUNLOOP_IS_SERVICING_THE_MAIN_DISPATCH_QUEUE__ + 12
+12.036   by 18  CoreFoundation                      0x00000001c01e39a4 __CFRunLoopRun + 1896
+12.036   by 19  CoreFoundation                      0x00000001c01de4e8 _CFRunLoopRunSpecificWithOptions + 496
+12.036   by 20  GraphicsServices                    0x000000021d7a89ac GSEventRunModal + 116
+12.036   by 21  UIKitCore                           0x00000001c55164e0 UIApplicationMain + 124
+12.036   by 22  SwiftUI                             0x00000001ca532fe4 closure #1 in KitRendererCommon(_:) + 164
+12.036   by 23  SwiftUI                             0x00000001ca532e60 runApp<A>(_:) + 204
+12.036   by 24  SwiftUI                             0x00000001c987a2dc static App.main() + 148
+12.036   by 25  ElementX.debug.dylib                0x000000011c5f7888 static Application.$main() + 40
+12.036   by 26  ElementX.debug.dylib                0x000000011c5f78c8 __debug_main_executable_dylib_entry_point + 12
+12.036   by 27  dyld                                0x0000000104a745b4 dyld-internal + 20
+12.036   by 28  ???                                 0x0000000104c3de80 0x0 + 4374912640
+12.082 asked for $song-20, cell TimelineItemCell 2598316235021577613 '' (0.0, 113.0, 375.0, 49.0), element AccessibilityNode -8688293016224294651 'Priya, Song 20 for Friday, 9:41' (-25.0, 115.5, 232.5, 44.0)
+12.891 offset 0.0 height 2617.0
+12.904   by 2   ElementX.debug.dylib                0x000000011fcce844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+12.904   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+12.905   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+12.905   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+12.905   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+12.905   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+12.905   by 8   UIKitCore                           0x00000001c4dca11c -[UIScrollView _setContentOffset:animated:animationCurve:animationAdjustsForContentOffsetDelta:animation:animationConfigurator:] + 420
+12.905   by 9   UIKitCore                           0x00000001c4dc9ecc -[UIScrollView _setContentOffset:duration:animationCurve:animationConfigurator:] + 156
+12.905   by 10  UIKit                               0x00000001c8e8d450 __141-[UIScrollViewAccessibility accessibilityApplyScrollContent:sendScrollStatus:animateWithDuration:animationCurve:allowDelegateTargetRedirect:]_block_invoke + 48
+12.905   by 11  AXCoreUtilities                     0x00000001c8940b90 AXPerformSafeBlockWithErrorHandler + 56
+12.905   by 12  UIKit                               0x00000001c8e8d238 -[UIScrollViewAccessibility accessibilityApplyScrollContent:sendScrollStatus:animateWithDuration:animationCurve:allowDelegateTargetRedirect:] + 1092
+12.905   by 13  UIKit                               0x00000001c8e8cd38 -[UIScrollViewAccessibility accessibilityApplyScrollContent:sendScrollStatus:animateWithDuration:animationCurve:] + 84
+12.905   by 14  UIKit                               0x00000001c8e8ccd8 -[UIScrollViewAccessibility accessibilityApplyScrollContent:sendScrollStatus:animated:] + 128
+12.905   by 15  UIAccessibility                     0x00000001f105efc0 -[NSObject(AXPrivCategory) _accessibilityScrollOpaqueElementIntoView:previousScroller:] + 296
+12.905   by 16  UIAccessibility                     0x00000001f105fc44 -[NSObject(AXPrivCategory) _accessibilityOpaqueElementScrollToDirection:] + 156
+12.905   by 17  UIAccessibility                     0x00000001f1060340 -[NSObject(AXPrivCategory) _accessibilitySearchSubtreesAfterChildElement:direction:searchType:allowOutOfBoundsChild:range:shouldScrollToVisible:honorGroups:updatedContainer:] + 720
+12.905   by 18  UIAccessibility                     0x00000001f1060034 -[NSObject(AXPrivCategory) _accessibilityFocusAbsoluteFirstLastOpaqueElement:technology:honorsGroups:shouldAlwaysScroll:] + 128
+12.905   by 19  UIKit                               0x00000001c8e88a20 -[UIScrollViewAccessibility _accessibilityFocusAbsoluteFirstLastOpaqueElement:technology:honorsGroups:shouldAlwaysScroll:] + 148
+12.905   by 20  UIAccessibility                     0x00000001f10501e8 -[NSObject(AXPrivCategory) _accessibilityFirstContainedElementForTechnology:honoringGroups:shouldAlwaysScroll:] + 80
+12.905   by 21  UIAccessibility                     0x00000001f1055d24 -[NSObject(AXPrivCategory) _iosAccessibilityAttributeValue:forParameter:] + 7972
+12.905   by 22  UIAccessibility                     0x00000001f1033378 _copyParameterizedAttributeValueCallback + 336
+12.905   by 23  AXRuntime                           0x00000001d19cab88 ___AXXMIGCopyParameterizedAttributeValue_block_invoke + 60
+12.905   by 24  AXRuntime                           0x00000001d19ca2b8 _handleNonMainThreadCallback + 52
+12.905   by 25  AXRuntime                           0x00000001d19caa48 _AXXMIGCopyParameterizedAttributeValue + 696
+12.905   by 26  AXRuntime                           0x00000001d1a089e8 _XCopyParameterizedAttributeValue + 320
+12.906   by 27  AXRuntime                           0x00000001d19da01c mshMIGPerform + 332
+12.906   by 28  CoreFoundation                      0x00000001c01e5320 __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__ + 56
+12.906   by 29  CoreFoundation                      0x00000001c01e4970 __CFRunLoopDoSource1 + 476
+12.906   by 30  CoreFoundation                      0x00000001c01e3a80 __CFRunLoopRun + 2116
+12.906   by 31  CoreFoundation                      0x00000001c01de4e8 _CFRunLoopRunSpecificWithOptions + 496
+12.906 offset -1.0 height 2617.0
+13.002 offset 0.0 height 2617.0
+13.002 offset -1.0 height 2617.0
+13.040 offset 491.0 height 2617.0
+13.051   by 2   ElementX.debug.dylib                0x000000011fcce844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+13.051   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+13.051   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+13.051   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+13.051   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+13.051   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+13.051   by 8   UIKitCore                           0x00000001c4dca11c -[UIScrollView _setContentOffset:animated:animationCurve:animationAdjustsForContentOffsetDelta:animation:animationConfigurator:] + 420
+13.051   by 9   UIKitCore                           0x00000001c4aa5944 -[UITableView _scrollToRowAtIndexPath:atScrollPosition:animated:usingPresentationValues:] + 340
+13.051   by 10  UIKitCore                           0x00000001c4aa573c -[UITableView scrollToRowAtIndexPath:atScrollPosition:animated:] + 124
+13.051   by 11  UIKit                               0x00000001c8eca14c -[UITableViewCellAccessibility accessibilityScrollToVisible] + 1444
+13.051   by 12  UIAccessibility                     0x00000001f104891c __61-[NSObject(AXPrivCategory) _accessibilityBaseScrollToVisible]_block_invoke + 312
+13.051   by 13  UIAccessibility                     0x00000001f1047454 -[NSObject(AXPrivCategory) _accessibilityIterateScrollParentsUsingBlock:includeSelf:] + 276
+13.051   by 14  UIAccessibility                     0x00000001f104876c -[NSObject(AXPrivCategory) _accessibilityBaseScrollToVisible] + 132
+13.051   by 15  UIAccessibility                     0x00000001f1060040 -[NSObject(AXPrivCategory) _accessibilityFocusAbsoluteFirstLastOpaqueElement:technology:honorsGroups:shouldAlwaysScroll:] + 140
+13.051   by 16  UIKit                               0x00000001c8e88a20 -[UIScrollViewAccessibility _accessibilityFocusAbsoluteFirstLastOpaqueElement:technology:honorsGroups:shouldAlwaysScroll:] + 148
+13.051   by 17  UIAccessibility                     0x00000001f10501e8 -[NSObject(AXPrivCategory) _accessibilityFirstContainedElementForTechnology:honoringGroups:shouldAlwaysScroll:] + 80
+13.051   by 18  UIAccessibility                     0x00000001f1055d24 -[NSObject(AXPrivCategory) _iosAccessibilityAttributeValue:forParameter:] + 7972
+13.051   by 19  UIAccessibility                     0x00000001f1033378 _copyParameterizedAttributeValueCallback + 336
+13.051   by 20  AXRuntime                           0x00000001d19cab88 ___AXXMIGCopyParameterizedAttributeValue_block_invoke + 60
+13.051   by 21  AXRuntime                           0x00000001d19ca2b8 _handleNonMainThreadCallback + 52
+13.051   by 22  AXRuntime                           0x00000001d19caa48 _AXXMIGCopyParameterizedAttributeValue + 696
+13.051   by 23  AXRuntime                           0x00000001d1a089e8 _XCopyParameterizedAttributeValue + 320
+13.051   by 24  AXRuntime                           0x00000001d19da01c mshMIGPerform + 332
+13.051   by 25  CoreFoundation                      0x00000001c01e5320 __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__ + 56
+13.051   by 26  CoreFoundation                      0x00000001c01e4970 __CFRunLoopDoSource1 + 476
+13.051   by 27  CoreFoundation                      0x00000001c01e3a80 __CFRunLoopRun + 2116
+13.052   by 28  CoreFoundation                      0x00000001c01de4e8 _CFRunLoopRunSpecificWithOptions + 496
+13.052   by 29  GraphicsServices                    0x000000021d7a89ac GSEventRunModal + 116
+13.052   by 30  UIKitCore                           0x00000001c55164e0 UIApplicationMain + 124
+13.052   by 31  SwiftUI                             0x00000001ca532fe4 closure #1 in KitRendererCommon(_:) + 164
+13.079 NOTIFIED AccessibilityNode -7315378662496603047 'Priya, Song 39 for Friday, 9:41' (-25.0, 556.5, 233.0, 44.0)
+13.135 CURSOR AccessibilityNode -7315378662496603047 'Priya, Song 39 for Friday, 9:41' (-25.0, 556.5, 233.0, 44.0)
+18.352 offset 246.0 height 2587.0
+18.362   by 2   ElementX.debug.dylib                0x000000011fcce844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+18.362   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+18.362   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+18.363   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+18.363   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+18.363   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+18.363   by 8   UIKitCore                           0x00000001c4dca11c -[UIScrollView _setContentOffset:animated:animationCurve:animationAdjustsForContentOffsetDelta:animation:animationConfigurator:] + 420
+18.363   by 9   UIKitCore                           0x00000001c4aa5944 -[UITableView _scrollToRowAtIndexPath:atScrollPosition:animated:usingPresentationValues:] + 340
+18.363   by 10  UIKitCore                           0x00000001c4aa573c -[UITableView scrollToRowAtIndexPath:atScrollPosition:animated:] + 124
+18.363   by 11  UIKit                               0x00000001c8eca14c -[UITableViewCellAccessibility accessibilityScrollToVisible] + 1444
+18.363   by 12  UIAccessibility                     0x00000001f104891c __61-[NSObject(AXPrivCategory) _accessibilityBaseScrollToVisible]_block_invoke + 312
+18.363   by 13  UIAccessibility                     0x00000001f1047454 -[NSObject(AXPrivCategory) _accessibilityIterateScrollParentsUsingBlock:includeSelf:] + 276
+18.363   by 14  UIAccessibility                     0x00000001f104876c -[NSObject(AXPrivCategory) _accessibilityBaseScrollToVisible] + 132
+18.363   by 15  UIKit                               0x00000001c8ebefe4 -[UITableViewCellAccessibility _accessibilityScrollToVisibleForNextElementRetrieval:] + 400
+18.363   by 16  UIAccessibility                     0x00000001f10602ec -[NSObject(AXPrivCategory) _accessibilitySearchSubtreesAfterChildElement:direction:searchType:allowOutOfBoundsChild:range:shouldScrollToVisible:honorGroups:updatedContainer:] + 636
+18.363   by 17  UIAccessibility                     0x00000001f105ea78 -[NSObject(AXPrivCategory) _accessibilityNextOpaqueElementsForTechnology:startElement:direction:searchType:range:shouldScrollToVisible:honorsGroups:] + 308
+18.363   by 18  UIAccessibility                     0x00000001f105ede4 -[NSObject(AXPrivCategory) _accessibilityMoveFocusToNextOpaqueElementForTechnology:direction:searchType:range:shouldScrollToVisible:honorsGroups:] + 104
+18.363   by 19  UIAccessibility                     0x00000001f1056a68 -[NSObject(AXPrivCategory) _iosAccessibilityAttributeValue:forParameter:] + 11368
+18.363   by 20  UIAccessibility                     0x00000001f1033378 _copyParameterizedAttributeValueCallback + 336
+18.363   by 21  AXRuntime                           0x00000001d19cab88 ___AXXMIGCopyParameterizedAttributeValue_block_invoke + 60
+18.363   by 22  AXRuntime                           0x00000001d19ca2b8 _handleNonMainThreadCallback + 52
+18.363   by 23  AXRuntime                           0x00000001d19caa48 _AXXMIGCopyParameterizedAttributeValue + 696
+18.363   by 24  AXRuntime                           0x00000001d1a089e8 _XCopyParameterizedAttributeValue + 320
+18.363   by 25  AXRuntime                           0x00000001d19da01c mshMIGPerform + 332
+18.363   by 26  CoreFoundation                      0x00000001c01e5320 __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__ + 56
+18.363   by 27  CoreFoundation                      0x00000001c01e4970 __CFRunLoopDoSource1 + 476
+18.363   by 28  CoreFoundation                      0x00000001c01e3a80 __CFRunLoopRun + 2116
+18.363   by 29  CoreFoundation                      0x00000001c01de4e8 _CFRunLoopRunSpecificWithOptions + 496
+18.364   by 30  GraphicsServices                    0x000000021d7a89ac GSEventRunModal + 116
+18.364   by 31  UIKitCore                           0x00000001c55164e0 UIApplicationMain + 124
+18.419 NOTIFIED AccessibilityNode -2890255949327007315 'Priya, Song 38 for Friday, 9:41' (-25.0, 262.5, 233.0, 44.0)
+18.449 CURSOR AccessibilityNode -2890255949327007315 'Priya, Song 38 for Friday, 9:41' (-25.0, 262.5, 233.0, 44.0)
