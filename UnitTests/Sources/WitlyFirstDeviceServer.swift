@@ -228,7 +228,9 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
                 $0.hasIdentity = ($0.hasIdentity || $0.isIdentityThereByNow) && !$0.isIdentityGoneAfterLook
                 return (200, #"{"device_keys":{"\#($0.userID)":{"\#($0.isDeviceListed ? "FIRST" : "SECOND")":\#(device)}},"master_keys":{\#(identity)},"self_signing_keys":{\#(signingKey)}}"#)
             case "version" where $0.isShown:
-                return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:\#($0.phoneKey)":"x""# : "")}}}}"#)
+                let identity = $0.isBackupSignedByIdentity ? #","ed25519:\#($0.phoneKey)":"x""# : ""
+                let signatures = #""ed25519:\#($0.backupDevice ?? "")":"x"\#(identity)"#
+                return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{\#(signatures)}}}}"#)
             case "m.key_backup" where $0.isSwitchedOff:
                 return (200, #"{"enabled":false}"#)
             default:

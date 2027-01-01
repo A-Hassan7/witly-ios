@@ -21,6 +21,7 @@ struct WitlyStartFreshTest: ViewModifier {
                 .safeAreaInset(edge: .bottom) {
                     Button("Start fresh (test)") { isPresented = true }
                         .accessibilityIdentifier("witlyStartFreshTest")
+                        .witlyIsFoot()
                 }
                 .sheet(isPresented: $isPresented) { WitlyStartFreshTestPage(userSession: userSession) }
         } else {

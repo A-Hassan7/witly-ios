@@ -127,7 +127,7 @@ The recovery credential is the staged high-entropy passphrase in both the initia
 
 ## Starting fresh
 
-For somebody with no recovery code and no other device: the account gets a new identity, message backup and recovery code, and keeps everything else. **What only the old backup could open is lost for good**, so nothing of this ever runs by itself. `WitlyStartFresh` does it, `WitlyStartFreshService` asks Witly's server. The pages aren't there yet. Testers reach it in Witly Dev or a debug build launched with `WITLY_START_FRESH=1` in its environment: "Start fresh (test)" on "Confirm your digital identity" (`WitlyStartFreshTest`).
+For somebody with no recovery code and no other device: the account gets a new identity, message backup and recovery code, and keeps everything else. **What only the old backup could open is lost for good**, so nothing of this ever runs by itself. `WitlyStartFresh` does it, `WitlyStartFreshService` asks Witly's server. The pages aren't there yet. Testers reach it in Witly Dev or a debug build launched with `WITLY_START_FRESH=1` in its environment: "Start fresh (test)" on "Confirm your digital identity" (`WitlyStartFreshTest` in `WitlyDevOnlyStartFresh.swift`).
 
 1. A challenge from Witly's server, then a new sign-in. The session from it is never installed or saved.
 2. Face ID, Touch ID or the passcode. A phone without a passcode refuses. `WitlyOwnerQuestion` is the one place that decides that.
