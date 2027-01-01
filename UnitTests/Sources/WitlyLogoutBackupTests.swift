@@ -434,7 +434,8 @@ struct WitlyLogoutBackupTests {
             backup = SecureBackupControllerMock(configuration)
             client.secureBackupController = backup
             prepare(backup)
-            viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: client)), mode: mode)
+            viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: client)), mode: mode,
+                                                                      witlyFollowsRecovery: true)
             cancellable = viewModel.actions.sink { [weak self] in
                 switch $0 {
                 case .logout: self?.isLoggedOut = true
@@ -481,16 +482,33 @@ struct WitlyLogoutBackupTests {
         #expect(!page.isLoggedOut)
     }
     
-    @Test("Without a code from before the page says so too, and \"Log out anyway\" logs out", arguments: [true, false])
+    @Test("Without a code from before, the page goes on saying that nobody gets back in and offers a code. The question over it speaks of the new one",
+          arguments: [true, false])
     func firstNewCodeOnThePage(isUnseen: Bool) async throws {
         let page = OnlyDevicePage(.init(recoveryState: .disabled), mode: .noRecovery) {
             $0.witlyUnseenCode = isUnseen ? .first : nil
             $0.witlyUnclearCode = isUnseen ? nil : .first
         }
-        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
-        #expect(page.state.subtitle == (isUnseen ? UntranslatedL10n.screenWitlyLogoutCodeUnseenFirst : UntranslatedL10n.screenWitlyLogoutCodeUnclearFirst))
+        func saysWhatIsLost() -> Bool {
+            page.state.title == UntranslatedL10n.screenWitlyLogoutLostAccountTitle
+                && page.state.subtitle == UntranslatedL10n.screenWitlyLogoutLostAccountCodeMessage
+                && page.state.witlyOffersNewCode && page.state.witlySaysNewCode == nil
+        }
+        #expect(saysWhatIsLost())
+        
         page.tap(.logout)
+        try await waitUntil { page.viewModel.context.alertInfo != nil }
+        #expect(saysWhatIsLost(), "The stronger warning stays.")
+        #expect(!page.isLoggedOut)
+        let question = try #require(page.viewModel.context.alertInfo)
+        #expect(question.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(question.message == (isUnseen ? UntranslatedL10n.screenWitlyLogoutCodeUnseenFirst : UntranslatedL10n.screenWitlyLogoutCodeUnclearFirst))
+        #expect(question.verticalButtons?.map(\.title) == (isUnseen ? [UntranslatedL10n.screenWitlySecurityShowCode] : nil))
+        
+        page.viewModel.context.alertInfo = nil
+        question.primaryButton.action?()
         try await waitUntil { page.isLoggedOut }
+        #expect(page.viewModel.context.alertInfo == nil, "It doesn't ask twice.")
     }
     
     @Test("A question over the page names the messages that were never sent, and the new code only where the page hasn't said it")

@@ -333,6 +333,27 @@ final class WitlyCodeReminderTests {
         #expect(WitlyLogoutCheck.newCode(client, reminder: reminder) == .unseen(.replacesOld))
     }
     
+    /// After a new start without a connection nobody can say whether the code is in use. "Forgot PIN?" still has to speak of it.
+    @Test(arguments: [true, false])
+    func aLogOutSpeaksOfTheUnseenCodeBeforeTheRecoveryIsKnown(endsOldCode: Bool) async {
+        func client(_ recoveryState: SecureBackupRecoveryState) -> ClientProxyMock {
+            let client = ClientProxyMock(.init(userID: userID, deviceID: "instcode", homeserverReachability: .unreachable))
+            client.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recoveryState, keyBackupState: .unknown))
+            return client
+        }
+        WitlyCodeReminder.codeIsUnseen(userID: userID, endsOldCode: endsOldCode, defaults: defaults)
+        account.isCodeInUse = false
+        account.isOffline = true
+        let reminder = await open()
+        #expect(reminder.status.value == .init(), "The cards say nothing yet.")
+        
+        #expect(WitlyLogoutCheck.newCode(client(.unknown), reminder: reminder) == .unseen(endsOldCode ? .replacesOld : .first))
+        #expect(WitlyLogoutCheck.newCode(client(.disabled), reminder: reminder) == nil, "Without a recovery the code opens nothing.")
+        
+        await reminder.codeWasKept()
+        #expect(WitlyLogoutCheck.newCode(client(.unknown), reminder: reminder) == nil)
+    }
+    
     @Test
     func youAsksOnlyOnceItIsTime() async {
         func board(_ memory: WitlyCodeReminder.Memory, savedCopy: WitlySavedRecoveryCode.Copy = .works) async -> WitlyBoardModel {

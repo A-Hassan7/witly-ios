@@ -282,10 +282,9 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     /// - Returns: whether the tap goes on.
     private func witlyFollowNewCode() -> Bool {
         let newCode = WitlyLogoutCheck.newCode(clientProxy)
-        let hadWords = state.witlySaysNewCode != nil
         state.witlyNewCode = newCode
-        let isAnswered = hadWords && newCode == nil && state.mode == .saveRecoveryKey // The usual question says less.
-        guard state.mode.witlyAsksFirst, newCode != witlyReadNewCode, !isAnswered, hadWords || newCode != nil else { return true }
+        // Without a new code the usual question says less, and the other pages have a question over them, see `witlyUnreadNewCode`.
+        guard state.mode.witlySpeaksOfNewCode, newCode != nil, newCode != witlyReadNewCode else { return true }
         state.witlyQuestionReturns += 1
         return false
     }

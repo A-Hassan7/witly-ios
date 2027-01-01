@@ -46,9 +46,10 @@ nonisolated enum SecureBackupLogoutConfirmationScreenViewMode: Equatable {
         }
     }
     
-    /// WITLY SEAM (new-code): the two questions that can speak of a new recovery key.
-    var witlyAsksFirst: Bool {
-        [.saveRecoveryKey, .noRecovery].contains(self)
+    /// WITLY SEAM (new-code): only the usual question can speak of a new recovery key. Where the page says what is lost, that is the stronger
+    /// warning, and it stays.
+    var witlySpeaksOfNewCode: Bool {
+        self == .saveRecoveryKey
     }
     
     /// WITLY SEAM (log-out question): whether the page waits for the backup.
@@ -98,12 +99,12 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     var witlyLosesAccount = false
     /// WITLY SEAM (log-out question): a new code has started the backup. The page only offers to log out once that is finished.
     var witlyWaitsForNewBackup = false
-    /// WITLY SEAM (new-code): a new recovery key that the user hasn't seen. Only the first question says so, see `witlySaysNewCode`.
+    /// WITLY SEAM (new-code): a new recovery key that the user hasn't seen. Only the usual question says so, see `witlySaysNewCode`.
     var witlyNewCode: WitlyLogoutCheck.NewCode?
     
-    /// WITLY SEAM (new-code): what the page says in place of its usual text. The others say what is wrong with the backup.
+    /// WITLY SEAM (new-code): what the page says in place of its usual text. The others keep their own.
     var witlySaysNewCode: WitlyLogoutCheck.NewCode? {
-        mode.witlyAsksFirst ? witlyNewCode : nil
+        mode.witlySpeaksOfNewCode ? witlyNewCode : nil
     }
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()

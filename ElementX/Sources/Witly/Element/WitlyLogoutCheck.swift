@@ -169,8 +169,9 @@ final class WitlyLogoutCheck {
         if let unseen = clientProxy.secureBackupController.witlyUnseenCode, reminder?.isCodeKept != true {
             return .unseen(unseen)
         }
-        guard let status = reminder?.status.value, status.isUnseen else { return nil } // From before the last start.
-        return .unseen(status.endsOldCode ? .replacesOld : .first)
+        // From before the last start. The phone remembers it also while nobody can say whether the code is in use, as without a connection.
+        guard clientProxy.secureBackupController.recoveryState.value != .disabled else { return nil }
+        return reminder?.unseenCode.map { .unseen($0) }
     }
     
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.

@@ -156,6 +156,12 @@ final class WitlyCodeReminder {
         memory?.isKept == true
     }
     
+    /// A new code that counts and that nobody has seen, as the answer about it got lost. Known at once too.
+    var unseenCode: WitlyUnclearCode? {
+        guard let memory, !memory.isKept else { return nil }
+        return memory.endsOldCode.map { $0 ? .replacesOld : .first }
+    }
+    
     // MARK: - What the person does
     
     /// "I've saved it".
