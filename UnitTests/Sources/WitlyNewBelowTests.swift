@@ -312,7 +312,7 @@ struct WitlyNewBelowInChatTests {
 /// A chat with messages 0 to 39 from somebody else. With `showList()` they are in the app's own list, in a window.
 @MainActor
 final class WitlyNewBelowChat {
-    static let source = 20
+    nonisolated static let source = 20
     static let atEnd = TimelinePaginationState(backward: .endReached, forward: .endReached)
     
     let live: CurrentValueSubject<([TimelineItemProxy], TimelinePaginationState), Never>
