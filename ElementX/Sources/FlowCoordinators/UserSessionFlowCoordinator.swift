@@ -833,8 +833,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     // MARK: - Logout
     
     /// WITLY SEAM (logout-confirm): Witly asks with its own alerts and only uses Element's logout screen for the last device.
-    /// - Parameter witlyKnowsOfCode: WITLY SEAM (new-code): whether the user has just read that nobody has seen the new code.
-    func runLogoutFlow(witlyKnowsOfCode: Bool = false) async { // WITLY SEAM (own-devices): not private, for the tests
+    func runLogoutFlow() async { // WITLY SEAM (own-devices): not private, for the tests
         let secureBackupController = userSession.clientProxy.secureBackupController
         
         guard case let .success(isLastDevice) = await userSession.clientProxy.isOnlyDeviceLeft() else {
@@ -842,20 +841,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
-        // WITLY SEAM (new-code): one that nobody has seen can be saved first. The page of the only device can't show it, so the question comes before.
-        await WitlyLogoutCheck.settleNewCode(userSession.clientProxy)
-        let newCode = WitlyLogoutCheck.newCode(userSession.clientProxy)
-        let showCode: AlertInfoButton? = if case .unseen? = newCode {
-            .init(title: UntranslatedL10n.screenWitlySecurityShowCode) { [weak self] in self?.witlyShowRecovery() }
-        } else {
-            nil
-        }
-        if isLastDevice, !witlyKnowsOfCode, let showCode {
-            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), unsent: newCode?.sentence, instead: showCode) { [weak self] in
-                self?.witlyLogoutRun.start { [weak self] in try await self?.witlyAskAgain(knowsOfCode: true) }
-            }
-            return
-        }
+        await WitlyLogoutCheck.settleNewCode(userSession.clientProxy) // WITLY SEAM (new-code): what follows depends on the code that counts.
         
         // WITLY SEAM (log-out question): the page of the only device says so when no backup runs and a new code starts one. The server is asked
         // first, as the SDK also reports a backup that is gone.
@@ -866,8 +852,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: true, witlyHasNoCode: hasNoCode)
         }
         
-        // WITLY SEAM (unsent-messages, new-code): every question names them. The page of the only device looks by itself.
-        let unsent = await WitlyLogoutCheck.whatElseIsLost(userSession.clientProxy)
+        // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
+        let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         // WITLY SEAM (log-out question): none of these questions waits for the backup, so they only come once it has everything, which is known
         // at once. In every other case the page asks. It comes at the end anyway when this is the only device and all is in order.
         if !isLastDevice || !witlyIsInOrder, await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy) {
@@ -901,10 +887,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             self?.witlyShowRecovery()
         }
         // WITLY SEAM: customer logout wording instead of "Remove this device".
-        let instead = showCode ?? (witlyIsInOrder ? nil : settings) // WITLY SEAM (new-code)
-        navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), words: words, unsent: unsent, instead: instead) { [weak self] in
-            self?.witlyLogOut(isWarned: words != nil)
-        }
+        let newCode = WitlyLogoutCheck.newCode(userSession.clientProxy) // WITLY SEAM (new-code)
+        navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), words: words, newCode: newCode, unsent: unsent, instead: witlyIsInOrder ? nil : settings,
+                                                           showCode: { [weak self] in self?.witlyShowRecovery() },
+                                                           logOut: { [weak self] in self?.witlyLogOut(isWarned: words != nil) })
     }
     
     /// WITLY SEAM (log-out question)
@@ -931,19 +917,25 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 actionsSubject.send(.logout)
                 return
             }
-            try await witlyAskAgain()
+            guard let witlyTabs else {
+                // Otherwise SwiftUI dismisses what comes now together with the alert.
+                try await Task.sleep(for: .milliseconds(500))
+                return await runLogoutFlow()
+            }
+            witlyTabs.afterAlert { [weak self] in
+                self?.witlyLogoutRun.start { await self?.runLogoutFlow() }
+            }
         }
     }
     
-    /// WITLY SEAM (log-out question): after a tap in a question.
-    private func witlyAskAgain(knowsOfCode: Bool = false) async throws {
-        guard let witlyTabs else {
-            // Otherwise SwiftUI dismisses what comes now together with the alert.
-            try await Task.sleep(for: .milliseconds(500))
-            return await runLogoutFlow(witlyKnowsOfCode: knowsOfCode)
-        }
-        witlyTabs.afterAlert { [weak self] in
-            self?.witlyLogoutRun.start { await self?.runLogoutFlow(witlyKnowsOfCode: knowsOfCode) }
+    /// WITLY SEAM (new-code): the page of the only device closes first, as the page with the code can't open while another one is over the app.
+    private func witlyShowCodeAfterPage() {
+        navigationTabCoordinator.setSheetCoordinator(nil)
+        Task { [weak self] in
+            if self?.witlyTabs == nil { // `WitlyTabs.afterAlert` waits by itself.
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            self?.witlyShowRecovery()
         }
     }
     
@@ -970,6 +962,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 switch action {
                 case .cancel:
                     navigationTabCoordinator.setSheetCoordinator(nil)
+                case .witlyShowCode: // WITLY SEAM (new-code)
+                    witlyShowCodeAfterPage()
                 case .logout:
                     actionsSubject.send(.logout)
                 }

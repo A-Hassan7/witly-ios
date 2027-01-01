@@ -80,6 +80,8 @@ struct WitlyLogOutQuestionOnItsSide: View {
     @ViewBuilder
     private var buttons: some View {
         switch mode {
+        case _ where context.viewState.witlySaysNewCode != nil:
+            WitlyNewCodeButtons(context: context, isInRow: !dynamicTypeSize.isAccessibilitySize)
         case .confirmationOnly:
             arranged(remove, cancel)
         case .saveRecoveryKey:
@@ -280,7 +282,7 @@ struct WitlyLogOutQuestionRest: ViewModifier {
     
     /// Nothing else asks there.
     private static func logsOutAtOnce(_ context: SecureBackupLogoutConfirmationScreenViewModel.Context) -> Bool {
-        [.noRecovery, .witlyNoBackup].contains(context.viewState.mode)
+        [.noRecovery, .witlyNoBackup].contains(context.viewState.mode) || context.viewState.witlySaysNewCode != nil
     }
 }
 
@@ -326,6 +328,48 @@ struct WitlyNoBackupButtons: View {
         WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { context.send(viewAction: .logout) }
             .buttonStyle(.compound(.tertiary))
             .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+    }
+}
+
+/// The buttons of the page that says that the user hasn't seen the new recovery code. The code itself only where it surely counts.
+struct WitlyNewCodeButtons: View {
+    let context: SecureBackupLogoutConfirmationScreenViewModel.Context
+    /// As on an iPhone on its side, with the main one last.
+    var isInRow = false
+    
+    var body: some View {
+        if isInRow {
+            HStack(spacing: 12) {
+                cancel
+                logOutAnyway
+                showCode
+            }
+        } else {
+            VStack(spacing: 16) {
+                showCode
+                logOutAnyway
+                cancel
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var showCode: some View {
+        if context.viewState.witlySaysNewCode?.isUnseen == true {
+            WitlySteadyButton(UntranslatedL10n.screenWitlySecurityShowCode) { context.send(viewAction: .witlyShowCode) }
+                .buttonStyle(.compound(.primary))
+        }
+    }
+    
+    private var logOutAnyway: some View {
+        WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { context.send(viewAction: .logout) }
+            .buttonStyle(.compound(.secondary))
+            .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+    }
+    
+    private var cancel: some View {
+        WitlySteadyButton(L10n.actionCancel) { context.send(viewAction: .cancel) }
+            .buttonStyle(.compound(.tertiary))
     }
 }
 

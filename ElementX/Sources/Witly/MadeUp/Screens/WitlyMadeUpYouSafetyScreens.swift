@@ -744,13 +744,28 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
     }
 }
 
+extension WitlyMadeUp {
+    /// With `WITLY_LOG_OUT=codeUnclear` nobody knows whether a new recovery code counts, and with `codeUnseen` it counts and nobody has seen it. With
+    /// `First` at the end of both there was no code before. Nil with any other setting.
+    static var newCodeToLogOutWith: SecureBackupControllerMock? {
+        guard let setting = ProcessInfo.witlySetting("WITLY_LOG_OUT"), setting.hasPrefix("codeUn") else { return nil }
+        let secureBackupController = SecureBackupControllerMock(.init())
+        let code: WitlyUnclearCode = setting.hasSuffix("First") ? .first : .replacesOld
+        if setting.hasPrefix("codeUnseen") {
+            secureBackupController.witlyUnseenCode = code
+        } else {
+            secureBackupController.witlyUnclearCode = code
+        }
+        return secureBackupController
+    }
+}
+
 /// The app with You open. Log out on its page Account looks for unsent messages for as long as it ever does, and then asks.
 /// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code. With `noBackup` the backup is off as well. With `openedOffline`
 /// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished. With `backupOff` this is the only
 /// device, its backup is switched off, and a new code starts one, which takes ten seconds. With `backupGone` it is the only one too, and the phone
 /// takes its backup for a working one, but the server has none. With `codeFails` and `codeRefused` this is the only device, its backup runs, and no
-/// new code comes: there is no connection, or the server refuses it. With `codeUnclear` nobody knows whether a new code counts, and with `codeUnseen`
-/// it counts and nobody has seen it. With `First` at the end of both there was no code before.
+/// new code comes: there is no connection, or the server refuses it. For `codeUnclear` and `codeUnseen` see `WitlyMadeUp.newCodeToLogOutWith`.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -796,14 +811,7 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
             clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: setting == "noCode" ? .enabled : .unknown))
             return clientProxy
         }
-        guard setting?.hasPrefix("codeUn") != true else {
-            let secureBackupController = SecureBackupControllerMock(.init())
-            let code: WitlyUnclearCode = setting?.hasSuffix("First") == true ? .first : .replacesOld
-            if setting?.hasPrefix("codeUnseen") == true {
-                secureBackupController.witlyUnseenCode = code
-            } else {
-                secureBackupController.witlyUnclearCode = code
-            }
+        if let secureBackupController = WitlyMadeUp.newCodeToLogOutWith {
             clientProxy.secureBackupController = secureBackupController
             return clientProxy
         }

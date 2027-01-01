@@ -11,6 +11,8 @@ import SwiftState
 enum SecureBackupLogoutFlowCoordinatorAction {
     /// The user changed their mind about removing the device.
     case cancel
+    /// WITLY SEAM (new-code): the user wants to see the new recovery key first.
+    case witlyShowCode
     /// The device can now be removed.
     case logout
 }
@@ -156,6 +158,8 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                 case .witlyStartBackup(let continuation): // WITLY SEAM (log-out question)
                     witlyStartsBackup = true
                     stateMachine.tryEvent(.generateRecoveryKey, userInfo: continuation)
+                case .witlyShowCode: // WITLY SEAM (new-code)
+                    actionsSubject.send(.witlyShowCode)
                 case .logout:
                     actionsSubject.send(.logout)
                 }
@@ -180,7 +184,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                                                                             },
                                                                             // WITLY SEAM (unsent-messages)
                                                                             witlyUnsentMessages: { [clientProxy = userSession.clientProxy] in
-                                                                                await WitlyLogoutCheck.whatElseIsLost(clientProxy)
+                                                                                await WitlyLogoutCheck.unsentMessages(clientProxy)
                                                                             })
         let coordinator: SecureBackupRecoveryKeyCoordinatorProtocol = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters,
                                                                                                                                   isCheckingKey: isCheckingKey)

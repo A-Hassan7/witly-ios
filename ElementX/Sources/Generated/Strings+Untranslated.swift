@@ -3000,7 +3000,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountSignInTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_sign_in_title") }
     /// Account
     internal static var screenWitlyAccountTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_title") }
-    /// Your code is right, but it doesn’t open your message backup. Enter it on another phone where you’re signed in to Witly.
+    /// Your code is right, but it doesn’t open your message backup. If you’re signed in to Witly on another phone, try entering it there.
     internal static var screenWitlyCodeBackupClosed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_backup_closed") }
     /// Witly can’t connect right now, so we couldn’t check your code. Try again in a moment.
     internal static var screenWitlyCodeNotChecked: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_not_checked") }
@@ -3116,13 +3116,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogoutCodeReadyMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_ready_message") }
     /// Your recovery code is ready
     internal static var screenWitlyLogoutCodeReadyTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_ready_title") }
-    /// We can’t tell yet whether your new recovery code has replaced the old one. If it has, the code that works is only on this phone.
+    /// We can’t tell yet which recovery code works: your old one, or a new one you haven’t seen. If it’s the new one, you may not be able to open your old messages on another phone.
     internal static var screenWitlyLogoutCodeUnclear: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_unclear") }
-    /// We can’t tell yet whether your new recovery code is ready. If it is, it’s only on this phone.
+    /// We can’t tell yet if your new recovery code is ready, and you haven’t seen it. Without it, you may not be able to open your old messages on another phone.
     internal static var screenWitlyLogoutCodeUnclearFirst: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_unclear_first") }
-    /// Your new recovery code is only on this phone, and the old one no longer works. Save it before you log out.
+    /// Your old recovery code no longer works, and you haven’t seen the new one yet. Without it, you may not be able to open your old messages on another phone.
     internal static var screenWitlyLogoutCodeUnseen: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_unseen") }
-    /// Your new recovery code is only on this phone. Save it before you log out.
+    /// You haven’t seen your new recovery code yet. Without it, you may not be able to open your old messages on another phone.
     internal static var screenWitlyLogoutCodeUnseenFirst: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_code_unseen_first") }
     /// You’ll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.
     internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_message") }
@@ -3152,6 +3152,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogoutOfflineStay: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_stay") }
     /// Your backup isn’t finished
     internal static var screenWitlyLogoutOfflineTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_title") }
+    /// If you log out, sign in again on this phone first.
+    internal static var screenWitlyLogoutSignInHere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_sign_in_here") }
     /// Some of your messages aren’t backed up yet. This can take a moment. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.
     internal static var screenWitlyLogoutSlowMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_slow_message") }
     /// We couldn’t confirm the sign-out with Witly’s servers.

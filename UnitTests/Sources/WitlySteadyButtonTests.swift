@@ -283,7 +283,7 @@ struct WitlySteadyButtonTests {
             switch action {
             case .cancel: stays += 1
             case .logout: logOuts += 1
-            case .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup: break
+            case .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup, .witlyShowCode: break
             }
         }
         defer { cancellable.cancel() }

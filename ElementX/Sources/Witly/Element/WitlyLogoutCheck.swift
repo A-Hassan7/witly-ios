@@ -129,10 +129,15 @@ final class WitlyLogoutCheck {
         return count > 0 ? UntranslatedL10n.screenWitlyLogoutUnsent(count) : nil
     }
     
-    /// A new recovery code that nobody has seen, or of which nobody knows whether it counts. After the log-out it is only on this phone.
+    /// A new recovery code that the user hasn't seen, or of which nobody knows whether it counts.
     enum NewCode: Equatable {
         case unclear(WitlyUnclearCode)
         case unseen(WitlyUnclearCode)
+        
+        /// Only then there is a code to show.
+        var isUnseen: Bool {
+            if case .unseen = self { true } else { false }
+        }
         
         var sentence: String {
             switch self {
@@ -153,25 +158,19 @@ final class WitlyLogoutCheck {
         _ = try? await ask.run(timeout: timeout)
     }
     
-    /// What is known after `settleNewCode`. Nil when there is nothing to say.
-    static func newCode(_ clientProxy: ClientProxyProtocol?) -> NewCode? {
+    /// What is known after `settleNewCode`. Nil when there is nothing to say, as once the user has saved the code.
+    /// - Parameter reminder: Only for tests. Otherwise the client's own.
+    static func newCode(_ clientProxy: ClientProxyProtocol?, reminder: WitlyCodeReminder? = nil) -> NewCode? {
         guard let clientProxy else { return nil }
+        let reminder = reminder ?? clientProxy.witlyCodeReminder
         if let unclear = clientProxy.secureBackupController.witlyUnclearCode {
             return .unclear(unclear)
         }
-        if let unseen = clientProxy.secureBackupController.witlyUnseenCode {
+        if let unseen = clientProxy.secureBackupController.witlyUnseenCode, reminder?.isCodeKept != true {
             return .unseen(unseen)
         }
-        guard let status = clientProxy.witlyCodeReminder?.status.value, status.isUnseen else { return nil } // From before the last start.
+        guard let status = reminder?.status.value, status.isUnseen else { return nil } // From before the last start.
         return .unseen(status.endsOldCode ? .replacesOld : .first)
-    }
-    
-    /// What every question before a log-out also says, whatever it warns of: a new code that is only on this phone, and messages that were never
-    /// sent. Nil when there is neither.
-    static func whatElseIsLost(_ clientProxy: ClientProxyProtocol?) async -> String? {
-        let unsent = await unsentMessages(clientProxy)
-        let sentences = [newCode(clientProxy)?.sentence, unsent].compactMap(\.self)
-        return sentences.isEmpty ? nil : sentences.joined(separator: "\n\n")
     }
     
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.
@@ -187,11 +186,13 @@ final class WitlyLogoutCheck {
     }
     
     private func ask<ID: Hashable>(id: ID, about risk: Risk, isAfterAlert: Bool, show: @escaping (AlertInfo<ID>) -> Void, logOut: @escaping () -> Void) async {
+        let newCode = Self.newCode(clientProxy)
         let logOutUnlessChanged: () -> Void = {
             Task {
                 // Shorter, as nothing shows that it looks.
                 let newRisk = await self.risk(timeout: min(self.backupTimeout, .seconds(1)))
-                guard newRisk != .none, newRisk != risk else { return logOut() }
+                let isNewCode = Self.newCode(self.clientProxy).map { $0 != newCode } ?? false
+                guard isNewCode || newRisk != .none && newRisk != risk else { return logOut() }
                 await self.ask(id: id, about: newRisk, isAfterAlert: true, show: show, logOut: logOut)
             }
         }
@@ -254,13 +255,14 @@ final class WitlyLogoutCheck {
     
     /// - Parameter isLogOut: Whether the user has tapped "Log out", and not "Forgot PIN?".
     private func warning<ID: Hashable>(id: ID, about risk: Risk, isAfterAlert: Bool, isLogOut: Bool = false, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
-        let unsent = await Self.whatElseIsLost(clientProxy)
+        let unsent = await Self.unsentMessages(clientProxy)
         let words = await words(about: risk, isLogOut: isLogOut)
-        guard words != nil || unsent != nil else { return nil }
+        let newCode = Self.newCode(clientProxy)
+        guard words != nil || newCode != nil || unsent != nil else { return nil }
         if isAfterAlert { // Otherwise SwiftUI dismisses it together with the alert that asked.
             try? await Task.sleep(for: .milliseconds(500))
         }
-        return .witlyLogOut(id: id, words: words, unsent: unsent, logOut: logOut)
+        return .witlyLogOut(id: id, words: words, newCode: newCode, signsInHere: true, unsent: unsent, logOut: logOut)
     }
     
     private func words(about risk: Risk, isLogOut: Bool) async -> Words? {
@@ -376,24 +378,39 @@ final class WitlyLogoutRun {
 }
 
 extension AlertInfo {
-    /// The question before a logout. Messages that were never sent stand below the warning, or in place of the usual words.
+    /// The question before a logout. What is said of a new code, and messages that were never sent, stand below the warning, or in place of the
+    /// usual words.
     /// - Parameter words: The warning. Without it the title is "Log out of Witly?".
-    /// - Parameter unsent: From `WitlyLogoutCheck.whatElseIsLost(_:)`. The button says "Log out anyway" then.
+    /// - Parameter newCode: From `WitlyLogoutCheck.newCode(_:)`. The title is always "Log out of Witly?" then, and the one of the warning is text.
+    /// - Parameter signsInHere: Where the code can't be shown. It stays on this phone, and the next sign-in here tries it (`WitlySignOutCleanup`).
+    /// - Parameter unsent: From `WitlyLogoutCheck.unsentMessages(_:)`. The button says "Log out anyway" then.
     /// - Parameter instead: A button above "Log out" for what helps instead. Cancel is always there.
+    /// - Parameter showCode: Opens the new code, if there is one to see. Its button comes in place of `instead`.
     static func witlyLogOut(id: T,
                             words: WitlyLogoutCheck.Words? = nil,
+                            newCode: WitlyLogoutCheck.NewCode? = nil,
+                            signsInHere: Bool = false,
                             unsent: String?,
                             instead: AlertButton? = nil,
+                            showCode: (() -> Void)? = nil,
                             cancel: (() -> Void)? = nil,
                             logOut: @escaping () -> Void) -> Self {
-        let sentences = [words?.message, unsent].compactMap(\.self)
-        let isAnyway = unsent != nil || words?.isAnyway == true
+        let usualTitle = UntranslatedL10n.screenWitlyLogoutConfirmTitle
+        let warning = words.map { newCode == nil || $0.title == usualTitle ? $0.message : "\($0.title)\n\($0.message)" }
+        let codeSentence = newCode.map { signsInHere ? "\($0.sentence) \(UntranslatedL10n.screenWitlyLogoutSignInHere)" : $0.sentence }
+        let sentences = [warning, codeSentence, unsent].compactMap(\.self)
+        let isAnyway = unsent != nil || newCode != nil || words?.isAnyway == true
+        let showButton: AlertButton? = if newCode?.isUnseen == true, let showCode {
+            .init(title: UntranslatedL10n.screenWitlySecurityShowCode, witlyIsMain: true, action: showCode)
+        } else {
+            nil
+        }
         return .init(id: id,
-                     title: words?.title ?? UntranslatedL10n.screenWitlyLogoutConfirmTitle,
+                     title: newCode == nil ? words?.title ?? usualTitle : usualTitle,
                      message: sentences.isEmpty ? UntranslatedL10n.screenWitlyLogoutConfirmMessage : sentences.joined(separator: "\n\n"),
                      primaryButton: .init(title: isAnyway ? UntranslatedL10n.screenWitlyLogoutAnyway : UntranslatedL10n.screenWitlyAccountLogoutTitle,
                                           role: .destructive, action: logOut),
                      secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: cancel),
-                     verticalButtons: instead.map { [$0] })
+                     verticalButtons: (showButton ?? instead).map { [$0] })
     }
 }

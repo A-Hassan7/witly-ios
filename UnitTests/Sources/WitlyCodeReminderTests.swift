@@ -308,6 +308,31 @@ final class WitlyCodeReminderTests {
         }
     }
     
+    /// The backup itself doesn't hear of "I've saved it", and goes on saying that nobody has seen the code.
+    @Test
+    func onceTheNewCodeIsSavedALogOutAsksTheUsualQuestion() async {
+        let backup = SecureBackupControllerMock(.init())
+        backup.witlyUnseenCode = .replacesOld
+        let client = ClientProxyMock(.init(userID: userID, deviceID: "instcode"))
+        client.secureBackupController = backup
+        
+        WitlyCodeReminder.codeIsUnseen(userID: userID, endsOldCode: true, defaults: defaults)
+        let reminder = await open()
+        #expect(WitlyLogoutCheck.newCode(client, reminder: reminder) == .unseen(.replacesOld))
+        backup.witlyUnseenCode = nil
+        #expect(WitlyLogoutCheck.newCode(client, reminder: reminder) == .unseen(.replacesOld), "As after a new start of the app.")
+        backup.witlyUnseenCode = .replacesOld
+        
+        // Without a connection it counts at once too.
+        account.isOffline = true
+        await reminder.codeWasKept()
+        #expect(WitlyLogoutCheck.newCode(client, reminder: reminder) == nil)
+        
+        // The next one is another code.
+        WitlyCodeReminder.codeIsUnseen(userID: userID, endsOldCode: true, defaults: defaults)
+        #expect(WitlyLogoutCheck.newCode(client, reminder: reminder) == .unseen(.replacesOld))
+    }
+    
     @Test
     func youAsksOnlyOnceItIsTime() async {
         func board(_ memory: WitlyCodeReminder.Memory, savedCopy: WitlySavedRecoveryCode.Copy = .works) async -> WitlyBoardModel {

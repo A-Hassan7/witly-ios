@@ -315,7 +315,7 @@ final class WitlyNewCodeTests {
           arguments: [(SecureBackupControllerError.failedConfirmingRecoveryKey, "Incorrect recovery code"),
                       (.witlyNotConnected, "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment."),
                       (.witlyCodeUnclear, "That didn’t work, but your code may be right. Try again in a moment."),
-                      (.witlyBackupStaysClosed, "Your code is right, but it doesn’t open your message backup. Enter it on another phone where you’re signed in to Witly.")],
+                      (.witlyBackupStaysClosed, "Your code is right, but it doesn’t open your message backup. If you’re signed in to Witly on another phone, try entering it there.")],
           [true, false])
     func typedCode(answer: (error: SecureBackupControllerError, sentence: String), isCheckingKey: Bool) async throws {
         let controller = SecureBackupControllerMock(.init(recoveryState: .incomplete))
@@ -327,11 +327,13 @@ final class WitlyNewCodeTests {
         page.context.send(viewAction: isCheckingKey ? .submitCheckedKey : .confirmKey)
         try await waitUntil { page.context.viewState.witlyKeyProblem == answer.sentence }
         #expect((page.context.viewState.keyValidity == .invalid) == (answer.error == .failedConfirmingRecoveryKey))
+        #expect(page.context.viewState.witlyIsKeyProblemRed == [.failedConfirmingRecoveryKey, .witlyBackupStaysClosed].contains(answer.error))
         #expect(page.context.confirmationRecoveryKey == "typed-code")
         #expect(page.context.alertInfo == nil)
         
         page.context.send(viewAction: .checkedKeyChanged)
         #expect(page.context.viewState.witlyKeyProblem == nil)
+        #expect(!page.context.viewState.witlyIsKeyProblemRed)
     }
     
     // MARK: - Before a log-out

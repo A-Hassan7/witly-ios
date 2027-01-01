@@ -76,17 +76,74 @@ final class WitlyLogOutUITests: XCTestCase {
         checkNewCode(["codeUnseen", "codeUnseenFirst"], offersCode: true)
     }
     
+    private static let newCodeWords = [
+        "codeUnclear": "We can’t tell yet which recovery code works: your old one, or a new one you haven’t seen. "
+            + "If it’s the new one, you may not be able to open your old messages on another phone.",
+        "codeUnclearFirst": "We can’t tell yet if your new recovery code is ready, and you haven’t seen it. "
+            + "Without it, you may not be able to open your old messages on another phone.",
+        "codeUnseen": "Your old recovery code no longer works, and you haven’t seen the new one yet. "
+            + "Without it, you may not be able to open your old messages on another phone.",
+        "codeUnseenFirst": "You haven’t seen your new recovery code yet. Without it, you may not be able to open your old messages on another phone."
+    ]
+    /// Where the code can't be shown.
+    private static let signInHere = " If you log out, sign in again on this phone first."
+    private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    
     private func checkNewCode(_ settings: [String], offersCode: Bool) {
         for setting in settings {
             for isDark in [false, true] {
                 let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": setting])
                 let question = openWarning(in: app)
                 attach(app, "Question-\(setting)-\(isDark ? "dark" : "light")")
-                XCTAssertTrue(question.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "only on this phone")).firstMatch.exists, setting)
-                XCTAssertTrue(question.buttons["Log out anyway"].exists)
-                XCTAssertTrue(question.buttons["Cancel"].exists)
+                checkWords(Self.newCodeWords[setting], in: question)
                 XCTAssertEqual(question.buttons["Show my code"].exists, offersCode, setting)
             }
+        }
+    }
+    
+    /// A question over the page, with its title, its whole text and both ways on.
+    private func checkWords(_ words: String?, in question: XCUIElement) {
+        XCTAssertEqual(question.label, "Log out of Witly?")
+        // By a predicate, as a query by the words themselves takes no more than 128 characters.
+        XCTAssertTrue(question.staticTexts.matching(NSPredicate(format: "label == %@", words ?? "?")).firstMatch.exists, words ?? "No words")
+        XCTAssertTrue(question.buttons["Log out anyway"].exists)
+        XCTAssertTrue(question.buttons["Cancel"].exists)
+    }
+    
+    /// The page of the only device says it in place of its usual text.
+    func testThePageOfTheOnlyDeviceSpeaksOfTheNewCode() {
+        for (setting, offersCode) in [("codeUnclear", false), ("codeUnseen", true)] {
+            for isDark in [false, true] {
+                let app = launch("logOutOnlyDevice", isDark: isDark, settings: ["WITLY_LOG_OUT": setting])
+                let words = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.newCodeWords[setting] ?? "?")).firstMatch
+                XCTAssertTrue(words.waitForExistence(timeout: 20), setting)
+                waitUntilStill(app)
+                attach(app, "Only-device-\(setting)-\(isDark ? "dark" : "light")")
+                XCTAssertTrue(app.staticTexts["Log out of Witly?"].firstMatch.exists)
+                XCTAssertEqual(app.buttons["Show my code"].firstMatch.exists, offersCode, setting)
+                XCTAssertTrue(app.buttons["Log out anyway"].firstMatch.isHittable)
+                XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
+                XCTAssertFalse(app.buttons["Get a new code"].firstMatch.exists)
+            }
+        }
+    }
+    
+    /// The code must not show on a locked app.
+    func testForgotPINSpeaksOfTheNewCode() {
+        for isDark in [false, true] {
+            let app = launch("enterPIN", isDark: isDark, settings: ["WITLY_LOG_OUT": "codeUnseen"])
+            let forgotPIN = app.buttons["Forgot PIN?"].firstMatch
+            XCTAssertTrue(forgotPIN.waitForExistence(timeout: 20))
+            waitUntilStill(app)
+            forgotPIN.tap()
+            let first = app.alerts["This device is being removed"].firstMatch
+            XCTAssertTrue(first.waitUntilItTakesAnswers(timeout: 10))
+            first.buttons["OK"].firstMatch.tap()
+            let question = app.alerts["Log out of Witly?"].firstMatch
+            XCTAssertTrue(question.waitUntilItTakesAnswers(timeout: 20))
+            attach(app, "Forgot-PIN-codeUnseen-\(isDark ? "dark" : "light")")
+            checkWords(Self.newCodeWords["codeUnseen"].map { $0 + Self.signInHere }, in: question)
+            XCTAssertFalse(question.buttons["Show my code"].exists)
         }
     }
     
@@ -229,7 +286,7 @@ final class WitlyLogOutUITests: XCTestCase {
     
     /// Run it on an iPhone SE, which has the least room.
     func testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText() {
-        let app = launch("confirmIdentity", size: "UICTContentSizeCategoryAccessibilityXXXL")
+        let app = launch("confirmIdentity", size: Self.largestText)
         let signOut = app.buttons["Log out"].firstMatch
         XCTAssertTrue(signOut.waitForExistence(timeout: 20))
         signOut.tap()
@@ -240,16 +297,49 @@ final class WitlyLogOutUITests: XCTestCase {
         XCTAssertTrue(question.buttons["Log out anyway"].exists)
         XCTAssertTrue(question.buttons["Cancel"].exists)
         
+        checkItCanBeReadToItsEnd(text, in: question, of: app, name: "Confirm-identity-largest")
+    }
+    
+    /// The longest of the four, with the sentence behind it. Run it on an iPhone SE, which has the least room.
+    func testTheQuestionAboutAnUnclearCodeCanBeReadWithTheLargestText() {
+        let app = launch("confirmIdentity", size: Self.largestText, settings: ["WITLY_LOG_OUT": "codeUnclear"])
+        let signOut = app.buttons["Log out"].firstMatch
+        XCTAssertTrue(signOut.waitForExistence(timeout: 20))
+        signOut.tap()
+        let question = app.alerts["Log out of Witly?"].firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 20))
+        let words = (Self.newCodeWords["codeUnclear"] ?? "?") + Self.signInHere
+        checkWords(words, in: question)
+        checkItCanBeReadToItsEnd(question.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch, in: question, of: app,
+                                 name: "Code-unclear-largest")
+    }
+    
+    /// The same on the page of the only device, which scrolls. Run it on an iPhone SE too.
+    func testThePageAboutAnUnclearCodeCanBeUsedWithTheLargestText() {
+        let app = launch("logOutOnlyDevice", size: Self.largestText, settings: ["WITLY_LOG_OUT": "codeUnclear"])
+        let words = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.newCodeWords["codeUnclear"] ?? "?")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 20))
+        waitUntilStill(app)
+        attach(app, "Only-device-code-unclear-largest")
+        let cancel = app.buttons["Cancel"].firstMatch
+        for _ in 0..<8 where !cancel.isHittable {
+            app.swipeUp(velocity: .slow)
+        }
+        attach(app, "Only-device-code-unclear-largest-end")
+        XCTAssertTrue(cancel.isHittable)
+    }
+    
+    private func checkItCanBeReadToItsEnd(_ text: XCUIElement, in question: XCUIElement, of app: XCUIApplication, name: String) {
         // iOS scrolls what doesn't fit, with the buttons below it or in it. So the end of the text has to come into view.
         let box = question.scrollViews.firstMatch
         func bottom() -> CGFloat {
             min(box.exists ? box.frame.maxY : .infinity, question.frame.maxY, app.windows.firstMatch.frame.maxY)
         }
-        attach(app, "Confirm-identity-largest")
+        attach(app, name)
         for _ in 0..<8 where text.frame.maxY > bottom() + 0.5 {
             (box.exists ? box : question).swipeUp(velocity: .slow)
         }
-        attach(app, "Confirm-identity-largest-end")
+        attach(app, "\(name)-end")
         XCTAssertLessThanOrEqual(text.frame.maxY, bottom() + 0.5, "The text has to be readable to its end")
     }
     

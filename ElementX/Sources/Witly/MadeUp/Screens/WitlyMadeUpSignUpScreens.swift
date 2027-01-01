@@ -32,7 +32,8 @@ final class WitlyMadeUpNotificationsQuestionScreen: WitlyMadeUpScreen {
     }
 }
 
-/// Log out on the only device, with a recovery code.
+/// Log out on the only device, with a recovery code. With `WITLY_LOG_OUT=codeUnclear` or `codeUnseen` the page speaks of a new one
+/// (`WitlyMadeUp.newCodeToLogOutWith`).
 class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     fileprivate lazy var viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode,
                                                                                    witlyHasOtherDevice: hasOtherDevice, witlyFollowsRecovery: followsRecovery,
@@ -44,7 +45,7 @@ class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     
     var clientProxy: ClientProxyMock {
         let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.secureBackupController = SecureBackupControllerMock(.init())
+        clientProxy.secureBackupController = WitlyMadeUp.newCodeToLogOutWith ?? SecureBackupControllerMock(.init())
         return clientProxy
     }
     
@@ -128,7 +129,7 @@ private struct WitlyMadeUpLogOutView: View {
                 case .logout:
                     isLoggedOut = true
                     isPresented = false
-                case .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup:
+                case .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup, .witlyShowCode:
                     break
                 }
             }
@@ -242,7 +243,7 @@ final class WitlyMadeUpLogOutNoCodeScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
 final class WitlyMadeUpConfirmIdentityScreen: WitlyMadeUpScreen {
     private let viewModel: IdentityConfirmationScreenViewModel = {
         let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.secureBackupController = SecureBackupControllerMock(.init(keyBackupState: .unknown))
+        clientProxy.secureBackupController = WitlyMadeUp.newCodeToLogOutWith ?? SecureBackupControllerMock(.init(keyBackupState: .unknown))
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = .init(.init(verificationState: .unverified, recoveryState: .enabled))

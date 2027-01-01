@@ -712,7 +712,7 @@ private final class Page {
             switch action {
             case .logout: self?.logOuts += 1
             case .generateRecoveryKey(let continuation), .witlyStartBackup(let continuation), .checkRecoveryKey(let continuation): self?.savedCode = continuation
-            case .cancel: break
+            case .cancel, .witlyShowCode: break
             }
         }
     }

@@ -86,6 +86,11 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     var bindings: SecureBackupRecoveryKeyScreenViewBindings
     
+    /// WITLY SEAM (new-code): the field and the text under it.
+    var witlyIsKeyProblemRed: Bool {
+        [.invalid, .witlyBackupClosed].contains(keyValidity)
+    }
+    
     /// WITLY SEAM (new-code): under the field, in place of what stands there. The typed key stays.
     var witlyKeyProblem: String? {
         switch keyValidity {

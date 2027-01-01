@@ -679,6 +679,12 @@ struct WitlyMessageMenuTests {
         #expect(logOut.witlyShortcut(for: settings) == nil)
         #expect(try logOut.witlyShortcut(for: #require(logOut.secondaryButton)) == .defaultAction)
         
+        // What helps instead stands out, and then Return takes that.
+        let newCode = AlertInfo.witlyLogOut(id: "newCode", newCode: .unseen(.replacesOld), unsent: nil, showCode: { }, logOut: { })
+        #expect(try newCode.witlyShortcut(for: #require(newCode.verticalButtons?.first)) == .defaultAction)
+        #expect(newCode.witlyShortcut(for: newCode.primaryButton) == nil)
+        #expect(try newCode.witlyShortcut(for: #require(newCode.secondaryButton)) == nil)
+        
         // The red one among the buttons above.
         let above = AlertInfo(id: "above", title: "", primaryButton: .init(title: "Cancel", role: .cancel, action: nil),
                               verticalButtons: [.init(title: "Delete", role: .destructive, action: nil)])

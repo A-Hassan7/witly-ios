@@ -151,6 +151,11 @@ final class WitlyCodeReminder {
             .store(in: &cancellables)
     }
     
+    /// Known at once, also while nobody can say whether the code is in use.
+    var isCodeKept: Bool {
+        memory?.isKept == true
+    }
+    
     // MARK: - What the person does
     
     /// "I've saved it".

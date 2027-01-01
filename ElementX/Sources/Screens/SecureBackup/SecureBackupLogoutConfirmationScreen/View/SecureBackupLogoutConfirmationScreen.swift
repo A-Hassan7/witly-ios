@@ -117,6 +117,8 @@ struct SecureBackupLogoutConfirmationScreen: View {
     private var buttons: some View {
         VStack(spacing: 16) {
             switch mode {
+            case _ where context.viewState.witlySaysNewCode != nil: // WITLY SEAM (new-code)
+                WitlyNewCodeButtons(context: context)
             case .confirmationOnly:
                 WitlySteadyButton(L10n.actionRemove, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)

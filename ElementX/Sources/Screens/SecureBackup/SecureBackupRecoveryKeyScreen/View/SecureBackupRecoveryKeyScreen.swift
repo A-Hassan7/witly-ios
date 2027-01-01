@@ -239,7 +239,7 @@ struct SecureBackupRecoveryKeyScreen: View {
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.screenRecoveryKeyCheckKeyTitle,
                                       footerText: context.viewState.witlyKeyProblem, // WITLY SEAM (new-code)
-                                      state: context.viewState.keyValidity == .invalid ? .error : .default,
+                                      state: context.viewState.witlyIsKeyProblemRed ? .error : .default,
                                       accessibilityIdentifier: A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField))
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -259,7 +259,7 @@ struct SecureBackupRecoveryKeyScreen: View {
                                       labelText: L10n.commonRecoveryKey,
                                       // WITLY SEAM (new-code): the same as when a key is checked. Element shows an alert.
                                       footerText: context.viewState.witlyKeyProblem ?? context.viewState.recoveryKeySubtitle,
-                                      state: context.viewState.keyValidity == .invalid ? .error : .default,
+                                      state: context.viewState.witlyIsKeyProblemRed ? .error : .default,
                                       accessibilityIdentifier: A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField))
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

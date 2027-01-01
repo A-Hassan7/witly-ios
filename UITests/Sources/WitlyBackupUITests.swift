@@ -238,7 +238,7 @@ final class WitlyBackupUITests: XCTestCase {
         let notChecked = "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment."
         let unclear = "That didn’t work, but your code may be right. Try again in a moment."
         let wrong = "Incorrect recovery code"
-        let closed = "Your code is right, but it doesn’t open your message backup."
+        let closed = "Your code is right, but it doesn’t open your message backup. If you’re signed in to Witly on another phone, try entering it there."
         for look in Look.allCases {
             for screen in ["checkRecoveryCode", "enterRecoveryCode"] {
                 for (code, sentence) in [("offline", notChecked), ("unclear", unclear), ("wrong", wrong), ("closed", closed)] where codes.contains(code) {

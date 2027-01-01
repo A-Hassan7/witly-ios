@@ -58,6 +58,8 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     private let witlyHasNoCodeOnPhone: Bool
     /// Cancel under a question doesn't end the wait for the backup. But then the page only asks once that is over.
     private var witlyAsksOnceFinished = false
+    /// WITLY SEAM (new-code): what the user has read about the new recovery key before the last tap on "Log out".
+    private var witlyReadNewCode: WitlyLogoutCheck.NewCode?
     
     private var actionsSubject: PassthroughSubject<SecureBackupLogoutConfirmationScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupLogoutConfirmationScreenViewModelAction, Never> {
@@ -95,6 +97,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         state.witlyOffersNewCode = witlyCodeButtons.new
         state.witlyIsConnected = witlyIsConnected
         state.witlyLosesAccount = witlyLosesAccount
+        state.witlyNewCode = WitlyLogoutCheck.newCode(clientProxy) // WITLY SEAM (new-code)
         
         userSession.clientProxy.userProfilePublisher
             .receive(on: DispatchQueue.main)
@@ -147,23 +150,42 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         
         switch viewAction {
         case .cancel:
-            keyUploadWaitingTask = nil
-            // WITLY SEAM (log-out question)
-            witlyOfflineTapTask = nil
-            witlySlowTask = nil
-            witlyUnsentMessagesTask = nil
+            witlyStopWaiting() // WITLY SEAM (log-out question)
             actionsSubject.send(.cancel)
+        case .witlyShowCode: // WITLY SEAM (new-code)
+            witlyShowCode()
         case .checkRecoveryKey:
             requestRecoveryKey { .checkRecoveryKey($0) }
         case .generateRecoveryKey:
             witlyAskBeforeNewCode() // WITLY SEAM (new-code)
         case .logout:
             witlyAsksOnceFinished = false // WITLY SEAM (log-out question)
+            witlyReadNewCode = state.witlySaysNewCode ?? witlyReadNewCode // WITLY SEAM (new-code)
             witlyAskAboutUnsentMessages()
         }
     }
     
     // MARK: - Private
+    
+    /// WITLY SEAM (log-out question): the page closes, and nothing may log out behind it.
+    private func witlyStopWaiting() {
+        keyUploadWaitingTask = nil
+        witlyOfflineTapTask = nil
+        witlySlowTask = nil
+        witlyUnsentMessagesTask = nil
+    }
+    
+    /// WITLY SEAM (new-code)
+    private func witlyShowCode() {
+        witlyStopWaiting()
+        actionsSubject.send(.witlyShowCode)
+    }
+    
+    /// WITLY SEAM (new-code): what a question over this page still has to say, as the page hasn't said it.
+    private var witlyUnreadNewCode: WitlyLogoutCheck.NewCode? {
+        let newCode = WitlyLogoutCheck.newCode(clientProxy)
+        return newCode == witlyReadNewCode ? nil : newCode
+    }
     
     /// WITLY SEAM (log-out question)
     private func witlyFollowBackupAndRecovery() {
@@ -219,6 +241,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
                 self?.witlyHasNoCode = false // WITLY SEAM (log-out question)
                 // The keys now have to be backed up before the device can go.
                 self?.state.mode = .saveRecoveryKey
+                self?.state.witlyNewCode = nil // WITLY SEAM (new-code)
                 self?.attemptLogout()
             }
             guard !Task.isCancelled else { return }
@@ -247,15 +270,29 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         
         witlyUnsentMessagesTask = Task { [weak self, clientProxy] in
             await WitlyLogoutCheck.settleNewCode(clientProxy) // WITLY SEAM (new-code): the connection can be back since the page opened.
-            let unsent = await WitlyLogoutCheck.whatElseIsLost(clientProxy)
+            guard self?.witlyFollowNewCode() == true, !Task.isCancelled else { return }
+            let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
             guard let self, !Task.isCancelled else { return }
-            guard let unsent else { return attemptLogout() }
+            guard unsent != nil || witlyUnreadNewCode != nil else { return attemptLogout() }
             state.bindings.alertInfo = witlyUnsentQuestion(unsent)
         }
     }
     
-    private func witlyUnsentQuestion(_ unsent: String) -> AlertInfo<SecureBackupLogoutConfirmationScreenAlertType> {
-        .witlyLogOut(id: .witlyUnsentMessages, unsent: unsent,
+    /// WITLY SEAM (new-code): the server can have answered since the page opened. Then the page says what is so now, and only the next tap counts.
+    /// - Returns: whether the tap goes on.
+    private func witlyFollowNewCode() -> Bool {
+        let newCode = WitlyLogoutCheck.newCode(clientProxy)
+        let hadWords = state.witlySaysNewCode != nil
+        state.witlyNewCode = newCode
+        let isAnswered = hadWords && newCode == nil && state.mode == .saveRecoveryKey // The usual question says less.
+        guard state.mode.witlyAsksFirst, newCode != witlyReadNewCode, !isAnswered, hadWords || newCode != nil else { return true }
+        state.witlyQuestionReturns += 1
+        return false
+    }
+    
+    private func witlyUnsentQuestion(_ unsent: String?) -> AlertInfo<SecureBackupLogoutConfirmationScreenAlertType> {
+        .witlyLogOut(id: .witlyUnsentMessages, newCode: witlyUnreadNewCode, unsent: unsent,
+                     showCode: { [weak self] in self?.witlyShowCode() }, // WITLY SEAM (new-code)
                      cancel: { [weak self] in self?.witlyAsksOnceFinished = true }, // WITLY SEAM (log-out question)
                      logOut: { [weak self] in self?.witlyLogOutAnyway() })
     }
@@ -304,6 +341,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         } else {
             witlyHasNoCode ? .noRecovery : .saveRecoveryKey
         }
+        state.witlyNewCode = WitlyLogoutCheck.newCode(clientProxy) // WITLY SEAM (new-code)
         if state.mode != .saveRecoveryKey { // Or an answer to it would log out from this page at once.
             state.bindings.alertInfo = nil
         }
@@ -564,9 +602,9 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         state.mode = .backupOngoing(progress: 1)
         guard !witlyLosesUnsentMessages else { return witlyLogOut() }
         witlyUnsentMessagesTask = Task { [weak self, clientProxy] in
-            let unsent = await WitlyLogoutCheck.whatElseIsLost(clientProxy)
+            let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
             guard let self, !Task.isCancelled else { return }
-            guard let unsent else {
+            guard unsent != nil || witlyUnreadNewCode != nil else {
                 guard !witlyAsksOnceFinished else { return witlyAskOnceFinished() } // Cancel was tapped meanwhile.
                 state.bindings.alertInfo = nil
                 return witlyLogOut()
@@ -574,6 +612,10 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             // Over the first question, so that Cancel leaves no page that waits for something.
             witlyAsk()
             state.witlyQuestionReturns += 1
+            guard let unsent else { // WITLY SEAM (new-code): the page says it by itself.
+                state.bindings.alertInfo = nil
+                return
+            }
             witlyShow(witlyUnsentQuestion(unsent))
         }
     }
@@ -617,11 +659,13 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     /// WITLY SEAM (log-out question): over the first question, and only its "Log out anyway" logs out. So it also names messages that were
     /// never sent, unless the user has said yes to losing them.
     private func witlyWarn(_ words: WitlyLogoutCheck.Words, isAfterPage: Bool = false) async {
-        let unsent = witlyLosesUnsentMessages ? nil : await WitlyLogoutCheck.whatElseIsLost(clientProxy)
+        let unsent = witlyLosesUnsentMessages ? nil : await WitlyLogoutCheck.unsentMessages(clientProxy)
         guard !Task.isCancelled, !witlyIsLoggingOut else { return }
         witlyAsk()
         state.witlyQuestionReturns += 1
-        witlyShow(.witlyLogOut(id: .witlyNoBackup, words: words, unsent: unsent) { [weak self] in self?.witlyLogOut() }, isAfterPage: isAfterPage)
+        witlyShow(.witlyLogOut(id: .witlyNoBackup, words: words, newCode: witlyUnreadNewCode, unsent: unsent,
+                               showCode: { [weak self] in self?.witlyShowCode() },
+                               logOut: { [weak self] in self?.witlyLogOut() }), isAfterPage: isAfterPage)
     }
     
     /// WITLY SEAM (log-out question): SwiftUI can swallow an alert that comes at once after another one.

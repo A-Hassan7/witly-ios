@@ -178,9 +178,21 @@ final class WitlyMadeUpEncryptionResetPasswordScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The page that asks for the PIN, a full page as in the app.
+/// The page that asks for the PIN, a full page as in the app. With `WITLY_LOG_OUT=codeUnclear` or `codeUnseen` "Forgot PIN?" speaks of a new
+/// recovery code (`WitlyMadeUp.newCodeToLogOutWith`).
 class WitlyMadeUpEnterPINScreen: WitlyMadeUpScreen {
-    private lazy var viewModel = AppLockScreenViewModel(appLockService: AppLockServiceMock.mock(), mode: mode)
+    private lazy var viewModel: AppLockScreenViewModel = {
+        let appLockService = AppLockServiceMock.mock()
+        appLockService.witlyLogoutCheck.clientProxy = clientProxy
+        return AppLockScreenViewModel(appLockService: appLockService, mode: mode)
+    }()
+    
+    /// The check doesn't hold it.
+    private let clientProxy: ClientProxyMock? = WitlyMadeUp.newCodeToLogOutWith.map {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.secureBackupController = $0
+        return clientProxy
+    }
     
     var mode: AppLockScreenMode {
         .appUnlock

@@ -355,83 +355,227 @@ struct WitlyLogoutBackupTests {
         #expect(alert.message == Self.sentence(answer) ?? UntranslatedL10n.screenWitlyLogoutConfirmMessage)
         #expect(alert.primaryButton.title == (answer == .notTaken ? UntranslatedL10n.screenWitlyAccountLogoutTitle : UntranslatedL10n.screenWitlyLogoutAnyway))
         #expect(alert.verticalButtons?.map(\.title) == (answer == .taken ? [UntranslatedL10n.screenWitlySecurityShowCode] : nil))
+        #expect(alert.verticalButtons?.map(\.witlyIsMain) == (answer == .taken ? [true] : nil))
+        #expect(alert.secondaryButton?.title == L10n.actionCancel)
         
         let loggedOut = deferFulfillment(flow.coordinator.actionsPublisher) { $0.isLogout }
         alert.primaryButton.action?()
         try await loggedOut.fulfill()
     }
     
-    @Test("On the only device the question about a code that nobody has seen comes before the page, and its \"Log out anyway\" opens the page",
-          arguments: Answer.allCases)
+    @Test("The words for a new code, as UX has approved them",
+          arguments: [(false, WitlyUnclearCode.replacesOld, "We can’t tell yet which recovery code works: your old one, or a new one you haven’t seen. "
+                          + "If it’s the new one, you may not be able to open your old messages on another phone."),
+          (false, .first, "We can’t tell yet if your new recovery code is ready, and you haven’t seen it. "
+              + "Without it, you may not be able to open your old messages on another phone."),
+          (true, .replacesOld, "Your old recovery code no longer works, and you haven’t seen the new one yet. "
+              + "Without it, you may not be able to open your old messages on another phone."),
+          (true, .first, "You haven’t seen your new recovery code yet. Without it, you may not be able to open your old messages on another phone.")])
+    func newCodeWords(isUnseen: Bool, code: WitlyUnclearCode, sentence: String) {
+        let newCode = isUnseen ? WitlyLogoutCheck.NewCode.unseen(code) : .unclear(code)
+        #expect(newCode.sentence == sentence)
+        
+        let question = AlertInfo.witlyLogOut(id: 0, newCode: newCode, unsent: nil, showCode: { }, logOut: { })
+        #expect(question.title == "Log out of Witly?")
+        #expect(question.message == sentence)
+        #expect(question.verticalButtons?.map(\.title) == (newCode.isUnseen ? ["Show my code"] : nil))
+        #expect(question.primaryButton.title == "Log out anyway")
+        #expect(question.primaryButton.role == .destructive)
+        #expect(question.secondaryButton?.title == "Cancel")
+        
+        let elsewhere = AlertInfo.witlyLogOut(id: 0, newCode: newCode, signsInHere: true, unsent: nil) { }
+        #expect(elsewhere.message == sentence + " If you log out, sign in again on this phone first.")
+        #expect(elsewhere.verticalButtons == nil)
+    }
+    
+    @Test("On the only device the page opens at once and says it by itself, and nothing logs out", arguments: Answer.allCases)
     private func newCodeOnTheOnlyDevice(answer: Answer) async throws {
         let flow = Flow(.init())
         Self.loseTheAnswer(in: flow.backup, then: answer)
         let noLogout = deferFailure(flow.coordinator.actionsPublisher, timeout: .seconds(2)) { $0.isLogout }
         await flow.coordinator.runLogoutFlow()
-        #expect(flow.showsPage == (answer != .taken))
-        if answer == .taken {
-            let alert = try #require(flow.root.alertInfo)
-            #expect(alert.message == UntranslatedL10n.screenWitlyLogoutCodeUnseen)
-            #expect(alert.verticalButtons?.map(\.title) == [UntranslatedL10n.screenWitlySecurityShowCode])
-            flow.root.alertInfo = nil
-            alert.primaryButton.action?()
-            try await waitUntil { flow.showsPage }
-        }
+        #expect(flow.backup.witlyCompareNewCodeCallsCount == 1, "The page says what the server has just answered.")
+        #expect(flow.showsPage)
+        #expect(flow.root.alertInfo == nil)
         try await noLogout.fulfill()
     }
     
-    @Test("\"Log out\" on the page of the only device says it too before anything happens", arguments: Answer.allCases)
-    private func newCodeOnThePage(answer: Answer) async throws {
-        let client = Self.clientProxy(.init())
-        let backup = SecureBackupControllerMock(.init())
-        Self.loseTheAnswer(in: backup, then: answer)
-        client.secureBackupController = backup
-        let page = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: client)), mode: .saveRecoveryKey)
-        var isLoggedOut = false
-        let cancellable = page.actions.sink { if case .logout = $0 { isLoggedOut = true } }
-        defer { cancellable.cancel() }
-        page.context.send(viewAction: .logout)
-        if let sentence = Self.sentence(answer) {
-            try await waitUntil { page.context.alertInfo?.message == sentence }
-            #expect(!isLoggedOut)
-            page.context.alertInfo?.primaryButton.action?()
-        }
-        try await waitUntil { isLoggedOut }
+    @Test("\"Show my code\" on the page of the only device closes it and opens the page Recovery code, without a log-out")
+    func showCodeFromThePage() async throws {
+        let flow = Flow(.init())
+        flow.backup.witlyUnseenCode = .replacesOld
+        await flow.coordinator.runLogoutFlow()
+        let page = try #require(flow.sheet?.rootCoordinator as? SecureBackupLogoutConfirmationScreenCoordinator)
+        let noLogout = deferFailure(flow.coordinator.actionsPublisher, timeout: .seconds(2)) { $0.isLogout }
+        // What the button does, which unit tests can't press.
+        let actions = Mirror(reflecting: page).descendant("actionsSubject") as? PassthroughSubject<SecureBackupLogoutConfirmationScreenCoordinatorAction, Never>
+        try #require(actions).send(.witlyShowCode)
+        try await waitUntil { flow.sheet?.stackCoordinators.last is SecureBackupScreenCoordinator }
+        #expect(!flow.showsPage)
+        try await noLogout.fulfill()
     }
     
-    @Test("\"Forgot PIN?\" and \"Log out\" on both pages say it too", arguments: Answer.allCases, [WitlyUnclearCode.replacesOld, .first])
+    /// The page of the only device, with what it sends.
+    private final class OnlyDevicePage {
+        let client: ClientProxyMock
+        let backup: SecureBackupControllerMock
+        let viewModel: SecureBackupLogoutConfirmationScreenViewModel
+        private(set) var isLoggedOut = false
+        private(set) var showsCode = false
+        private var cancellable: AnyCancellable?
+        
+        var state: SecureBackupLogoutConfirmationScreenViewState {
+            viewModel.context.viewState
+        }
+        
+        init(_ configuration: SecureBackupControllerMock.Configuration = .init(), mode: SecureBackupLogoutConfirmationScreenViewMode = .saveRecoveryKey,
+             prepare: (SecureBackupControllerMock) -> Void) {
+            client = WitlyLogoutBackupTests.clientProxy(configuration)
+            backup = SecureBackupControllerMock(configuration)
+            client.secureBackupController = backup
+            prepare(backup)
+            viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: client)), mode: mode)
+            cancellable = viewModel.actions.sink { [weak self] in
+                switch $0 {
+                case .logout: self?.isLoggedOut = true
+                case .witlyShowCode: self?.showsCode = true
+                case .cancel, .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup: break
+                }
+            }
+        }
+        
+        func tap(_ action: SecureBackupLogoutConfirmationScreenViewAction) {
+            viewModel.context.send(viewAction: action)
+        }
+    }
+    
+    @Test("The page of the only device says it in place of its text. When the answer comes with the tap it says that first, and only the next tap logs out",
+          arguments: Answer.allCases)
+    private func newCodeOnThePage(answer: Answer) async throws {
+        let page = OnlyDevicePage { Self.loseTheAnswer(in: $0, then: answer) }
+        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutCodeUnclear)
+        #expect(page.state.witlySaysNewCode?.isUnseen == false, "There is no code to show.")
+        
+        page.tap(.logout)
+        if answer == .taken {
+            try await waitUntil { page.state.subtitle == UntranslatedL10n.screenWitlyLogoutCodeUnseen }
+            #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+            #expect(page.state.witlySaysNewCode?.isUnseen == true)
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(!page.isLoggedOut)
+            page.tap(.logout)
+        }
+        try await waitUntil { page.isLoggedOut }
+        #expect(page.viewModel.context.alertInfo == nil, "It doesn't ask twice.")
+        #expect(!page.showsCode)
+    }
+    
+    @Test("\"Show my code\" on that page logs nobody out")
+    func showCodeOnThePage() async throws {
+        let page = OnlyDevicePage { $0.witlyUnseenCode = .replacesOld }
+        #expect(page.state.subtitle == UntranslatedL10n.screenWitlyLogoutCodeUnseen)
+        page.tap(.witlyShowCode)
+        #expect(page.showsCode)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!page.isLoggedOut)
+    }
+    
+    @Test("Without a code from before the page says so too, and \"Log out anyway\" logs out", arguments: [true, false])
+    func firstNewCodeOnThePage(isUnseen: Bool) async throws {
+        let page = OnlyDevicePage(.init(recoveryState: .disabled), mode: .noRecovery) {
+            $0.witlyUnseenCode = isUnseen ? .first : nil
+            $0.witlyUnclearCode = isUnseen ? nil : .first
+        }
+        #expect(page.state.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(page.state.subtitle == (isUnseen ? UntranslatedL10n.screenWitlyLogoutCodeUnseenFirst : UntranslatedL10n.screenWitlyLogoutCodeUnclearFirst))
+        page.tap(.logout)
+        try await waitUntil { page.isLoggedOut }
+    }
+    
+    @Test("A question over the page names the messages that were never sent, and the new code only where the page hasn't said it")
+    func newCodeInAQuestionOverThePage() async throws {
+        let said = OnlyDevicePage { $0.witlyUnseenCode = .replacesOld }
+        said.client.witlyUnsentMessageCountReturnValue = 1
+        said.tap(.logout)
+        try await waitUntil { said.viewModel.context.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutUnsent(1) }
+        #expect(!said.isLoggedOut)
+        
+        let unsaid = OnlyDevicePage(.init(keyBackupState: .unknown), mode: .witlyNoBackup) { $0.witlyUnseenCode = .replacesOld }
+        #expect(unsaid.state.witlySaysNewCode == nil, "That page says that there is no backup.")
+        unsaid.tap(.logout)
+        try await waitUntil { unsaid.viewModel.context.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutCodeUnseen }
+        #expect(!unsaid.isLoggedOut)
+        let question = try #require(unsaid.viewModel.context.alertInfo)
+        #expect(question.verticalButtons?.map(\.title) == [UntranslatedL10n.screenWitlySecurityShowCode])
+        question.verticalButtons?.first?.action?()
+        #expect(unsaid.showsCode)
+    }
+    
+    @Test("\"Forgot PIN?\" and \"Log out\" on both pages say it too, and where to sign in again, as they can't show the code",
+          arguments: Answer.allCases, [WitlyUnclearCode.replacesOld, .first])
     private func newCodeElsewhere(answer: Answer, code: WitlyUnclearCode) async throws {
-        let sentence: String? = switch (answer, code) {
+        let words: String? = switch (answer, code) {
         case (.notTaken, _): nil
         case (_, .replacesOld): Self.sentence(answer)
         case (.taken, .first): UntranslatedL10n.screenWitlyLogoutCodeUnseenFirst
         case (.none, .first): UntranslatedL10n.screenWitlyLogoutCodeUnclearFirst
         }
+        let sentence = words.map { "\($0) \(UntranslatedL10n.screenWitlyLogoutSignInHere)" }
         let client = Self.clientProxy(.init())
         let backup = SecureBackupControllerMock(.init())
         client.secureBackupController = backup
         Self.loseTheAnswer(in: backup, code, then: answer)
-        #expect(await WitlyLogoutCheck(clientProxy: client).warning(id: 0, isAfterAlert: false) { }?.message == sentence)
+        let warning = await WitlyLogoutCheck(clientProxy: client).warning(id: 0, isAfterAlert: false) { }
+        #expect(warning?.message == sentence)
+        if sentence != nil {
+            #expect(warning?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+            #expect(warning?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+            #expect(warning?.secondaryButton?.title == L10n.actionCancel)
+            #expect(warning?.verticalButtons == nil)
+        }
         
         for page in Page.allCases {
             let backup = SecureBackupControllerMock(.init())
             Self.loseTheAnswer(in: backup, code, then: answer)
             let signOut = SignOut(page, backup: backup)
             try await waitUntil { signOut.message == sentence ?? UntranslatedL10n.screenWitlyLogoutConfirmMessage }
+            #expect(signOut.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+            #expect(signOut.buttons == [sentence == nil ? UntranslatedL10n.screenWitlyAccountLogoutTitle : UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel])
             #expect(!signOut.isSignedOut)
         }
     }
     
-    @Test("It stands between a warning about the backup and the messages that were never sent")
+    @Test("When the new code turns out to count while the question stood on one of both pages, its \"Log out anyway\" says so first, and the next one logs out",
+          arguments: Page.allCases)
+    private func newCodeChangedUnderTheQuestion(page: Page) async throws {
+        let backup = SecureBackupControllerMock(.init())
+        backup.witlyUnclearCode = .replacesOld
+        let signOut = SignOut(page, backup: backup)
+        func says(_ sentence: String) -> Bool {
+            signOut.message == "\(sentence) \(UntranslatedL10n.screenWitlyLogoutSignInHere)"
+        }
+        try await waitUntil { says(UntranslatedL10n.screenWitlyLogoutCodeUnclear) }
+        (backup.witlyUnclearCode, backup.witlyUnseenCode) = (nil, .replacesOld)
+        signOut.tapLogOut()
+        try await waitUntil { says(UntranslatedL10n.screenWitlyLogoutCodeUnseen) }
+        #expect(!signOut.isSignedOut)
+        signOut.tapLogOut()
+        try await waitUntil { signOut.isSignedOut }
+    }
+    
+    @Test("It stands between a warning about the backup, whose title is text then, and the messages that were never sent")
     func newCodeWithOtherWarnings() async {
         let client = Self.clientProxy(.init(witlyIsBackupOnServer: false))
         client.witlyUnsentMessageCountReturnValue = 1
         if let backup = client.secureBackupController as? SecureBackupControllerMock {
             Self.loseTheAnswer(in: backup, then: .none)
         }
-        let message = await WitlyLogoutCheck(clientProxy: client).warning(id: 0, isAfterAlert: false) { }?.message
-        #expect(message == [UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage, UntranslatedL10n.screenWitlyLogoutCodeUnclear,
-                            UntranslatedL10n.screenWitlyLogoutUnsent(1)].joined(separator: "\n\n"))
+        let warning = await WitlyLogoutCheck(clientProxy: client).warning(id: 0, isAfterAlert: false) { }
+        #expect(warning?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(warning?.message == ["\(UntranslatedL10n.screenWitlyLogoutNoBackupTitle)\n\(UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage)",
+                                     "\(UntranslatedL10n.screenWitlyLogoutCodeUnclear) \(UntranslatedL10n.screenWitlyLogoutSignInHere)",
+                                     UntranslatedL10n.screenWitlyLogoutUnsent(1)].joined(separator: "\n\n"))
     }
     
     // MARK: "Forgot PIN?" and "Log out" on "Confirm your digital identity"
@@ -729,8 +873,12 @@ struct WitlyLogoutBackupTests {
         
         /// "Do you have your recovery code?", which waits for the backup or says that it isn't finished.
         var showsPage: Bool {
+            sheet?.rootCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
+        }
+        
+        var sheet: NavigationStackCoordinator? {
             let tabs = root.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
-            return (tabs?.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
+            return tabs?.sheetCoordinator as? NavigationStackCoordinator
         }
         
         init(_ configuration: SecureBackupControllerMock.Configuration, isOnlyDevice: Bool = true, isOffline: Bool = false) {

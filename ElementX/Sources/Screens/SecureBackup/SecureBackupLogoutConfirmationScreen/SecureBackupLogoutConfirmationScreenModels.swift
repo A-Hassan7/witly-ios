@@ -18,6 +18,8 @@ enum SecureBackupLogoutConfirmationScreenViewModelAction {
     case generateRecoveryKey(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
     /// WITLY SEAM (log-out question): a new recovery key that starts the backup. The screen of the key ends once it is saved.
     case witlyStartBackup(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
+    /// WITLY SEAM (new-code): the page with the new recovery key comes in place of this one.
+    case witlyShowCode
     case logout
 }
 
@@ -42,6 +44,11 @@ nonisolated enum SecureBackupLogoutConfirmationScreenViewMode: Equatable {
         case .confirmationOnly, .saveRecoveryKey, .noRecovery, .witlyNoBackup: true
         default: false
         }
+    }
+    
+    /// WITLY SEAM (new-code): the two questions that can speak of a new recovery key.
+    var witlyAsksFirst: Bool {
+        [.saveRecoveryKey, .noRecovery].contains(self)
     }
     
     /// WITLY SEAM (log-out question): whether the page waits for the backup.
@@ -91,6 +98,13 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     var witlyLosesAccount = false
     /// WITLY SEAM (log-out question): a new code has started the backup. The page only offers to log out once that is finished.
     var witlyWaitsForNewBackup = false
+    /// WITLY SEAM (new-code): a new recovery key that the user hasn't seen. Only the first question says so, see `witlySaysNewCode`.
+    var witlyNewCode: WitlyLogoutCheck.NewCode?
+    
+    /// WITLY SEAM (new-code): what the page says in place of its usual text. The others say what is wrong with the backup.
+    var witlySaysNewCode: WitlyLogoutCheck.NewCode? {
+        mode.witlyAsksFirst ? witlyNewCode : nil
+    }
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()
     
@@ -107,6 +121,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     
     var title: String {
         switch mode {
+        case _ where witlySaysNewCode != nil: // WITLY SEAM (new-code)
+            UntranslatedL10n.screenWitlyLogoutConfirmTitle
         case _ where witlySaysLostAccount: // WITLY SEAM (log-out question)
             UntranslatedL10n.screenWitlyLogoutLostAccountTitle
         case .confirmationOnly:
@@ -127,6 +143,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     
     var subtitle: String {
         switch mode {
+        case _ where witlySaysNewCode != nil: // WITLY SEAM (new-code)
+            witlySaysNewCode?.sentence ?? ""
         case _ where witlySaysLostAccount: // WITLY SEAM (log-out question)
             witlyLostAccountMessage
         case .confirmationOnly:
@@ -190,5 +208,6 @@ enum SecureBackupLogoutConfirmationScreenViewAction {
     case cancel
     case checkRecoveryKey
     case generateRecoveryKey
+    case witlyShowCode // WITLY SEAM (new-code)
     case logout
 }
