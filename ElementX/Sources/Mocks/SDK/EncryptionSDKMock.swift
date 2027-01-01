@@ -12,12 +12,14 @@ import MatrixRustSDKMocks
 nonisolated extension EncryptionSDKMock {
     struct Configuration {
         var verificationState: VerificationState = .unknown
+        var witlyRecoveryState: RecoveryState = .unknown // WITLY SEAM (log-out question)
     }
     
     convenience init(_ configuration: Configuration) {
         self.init()
         
         verificationStateReturnValue = configuration.verificationState
+        recoveryStateReturnValue = configuration.witlyRecoveryState // WITLY SEAM (log-out question)
         backupStateListenerListenerReturnValue = TaskHandleSDKMock()
         recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
         verificationStateListenerListenerReturnValue = TaskHandleSDKMock()

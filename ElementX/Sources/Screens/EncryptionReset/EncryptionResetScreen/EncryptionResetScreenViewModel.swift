@@ -54,10 +54,12 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
             actionsSubject.send(.cancel)
         case .signOut:
             // WITLY SEAM (log-out question): Element signs out at once.
-            witlyLogoutTask = Task { [weak self, clientProxy] in
-                let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
-                guard let self, !Task.isCancelled else { return }
-                state.bindings.alertInfo = .witlyLogOut(id: UUID(), unsent: unsent) { [weak self] in
+            userIndicatorController.submitIndicator(Self.loadingIndicator, delay: .milliseconds(300))
+            witlyLogoutTask = Task { [weak self, clientProxy, userIndicatorController] in
+                defer { userIndicatorController.retractIndicatorWithId(Self.loadingIndicatorIdentifier) }
+                await WitlyLogoutCheck(clientProxy: clientProxy).ask(id: UUID()) {
+                    self?.state.bindings.alertInfo = $0
+                } logOut: {
                     self?.actionsSubject.send(.logoutWithoutConfirmation)
                 }
             }
@@ -162,11 +164,12 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
     
     private static let loadingIndicatorIdentifier = "\(EncryptionResetScreenViewModel.self)-Loading"
     
+    private static var loadingIndicator: UserIndicator {
+        UserIndicator(id: loadingIndicatorIdentifier, type: .modal, title: L10n.commonLoading, persistent: true)
+    }
+    
     private func showLoadingIndicator() {
-        userIndicatorController.submitIndicator(UserIndicator(id: Self.loadingIndicatorIdentifier,
-                                                              type: .modal,
-                                                              title: L10n.commonLoading,
-                                                              persistent: true))
+        userIndicatorController.submitIndicator(Self.loadingIndicator)
     }
     
     private func hideLoadingIndicator() {

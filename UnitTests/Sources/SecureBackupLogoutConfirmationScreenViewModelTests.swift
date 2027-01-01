@@ -434,19 +434,35 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         #expect(viewModel.context.viewState.witlyQuestionReturns == 0, "Nothing has moved yet.")
     }
     
-    /// WITLY SEAM (log-out question): without one it would call the right code incorrect.
-    @Test("While nobody knows about the recovery the check of the code comes with the connection and goes with it")
-    func codeCheckNeedsAConnection() async throws {
+    /// WITLY SEAM (log-out question): without one the check would call the right code incorrect, and a new code would end in an error.
+    @Test("The buttons about the code come with the connection and go with it, \"Get a new code\" only with a recovery in order",
+          arguments: [SecureBackupRecoveryState.unknown, .enabled])
+    func codeButtonsNeedAConnection(state: SecureBackupRecoveryState) async throws {
         reachabilitySubject.send(.unreachable)
-        let viewModel = makeViewModel(following: .init(.unknown))
+        let viewModel = makeViewModel(following: .init(state))
         #expect(!viewModel.context.viewState.witlyOffersCodeCheck)
+        #expect(!viewModel.context.viewState.witlyOffersNewCode)
         reachabilitySubject.send(.reachable)
         try await waitUntil { viewModel.context.viewState.witlyOffersCodeCheck }
+        #expect(viewModel.context.viewState.witlyOffersNewCode == (state == .enabled))
         #expect(viewModel.context.viewState.witlyQuestionReturns == 1)
         reachabilitySubject.send(.unreachable)
         try await waitUntil { !viewModel.context.viewState.witlyOffersCodeCheck }
         #expect(viewModel.context.viewState.witlyQuestionReturns == 2)
         #expect(!viewModel.context.viewState.witlyOffersNewCode)
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("After a new code that failed half-way the page says again what it said before", arguments: [SecureBackupRecoveryState.disabled, .enabled])
+    func aNewCodeFailsHalfWay(before: SecureBackupRecoveryState) async throws {
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(before)
+        let mode: SecureBackupLogoutConfirmationScreenViewMode = before == .disabled ? .noRecovery : .saveRecoveryKey
+        let viewModel = makeViewModel(following: recoveryState, mode: mode)
+        recoveryState.send(.settingUp)
+        try await waitUntil { !viewModel.context.viewState.witlyOffersNewCode && viewModel.context.viewState.mode == .saveRecoveryKey }
+        recoveryState.send(before)
+        try await waitUntil { viewModel.context.viewState.mode == mode && viewModel.context.viewState.witlyOffersNewCode == (before == .enabled) }
+        #expect(viewModel.context.viewState.witlyOffersCodeCheck == (before == .enabled))
     }
     
     /// WITLY SEAM (log-out question)
@@ -655,9 +671,10 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     }
     
     /// WITLY SEAM (log-out question): as the app opens it.
-    private func makeViewModel(following recoveryState: CurrentValueSubject<SecureBackupRecoveryState, Never>) -> SecureBackupLogoutConfirmationScreenViewModel {
+    private func makeViewModel(following recoveryState: CurrentValueSubject<SecureBackupRecoveryState, Never>,
+                               mode: SecureBackupLogoutConfirmationScreenViewMode = .saveRecoveryKey) -> SecureBackupLogoutConfirmationScreenViewModel {
         secureBackupController.recoveryState = recoveryState.asCurrentValuePublisher()
-        return .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey, witlyFollowsRecovery: true)
+        return .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode, witlyFollowsRecovery: true)
     }
     
     /// WITLY SEAM (log-out question)

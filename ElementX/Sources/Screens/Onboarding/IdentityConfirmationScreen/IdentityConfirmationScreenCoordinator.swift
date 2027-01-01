@@ -12,6 +12,7 @@ import SwiftUI
 struct IdentityConfirmationScreenCoordinatorParameters {
     let userSession: UserSessionProtocol
     let userSettings: UserSettings
+    let witlyIndicators: UserIndicatorControllerProtocol // WITLY SEAM (log-out question)
 }
 
 enum IdentityConfirmationScreenCoordinatorAction {
@@ -37,7 +38,8 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
         viewModel = IdentityConfirmationScreenViewModel(userSession: parameters.userSession,
                                                         userSettings: parameters.userSettings,
                                                         witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy), // WITLY SEAM (saved-code)
-                                                        witlyReplaceMissingIdentity: { await WitlyMissingIdentity.replace(for: parameters.userSession.clientProxy) }) // WITLY SEAM (identity-reset)
+                                                        witlyReplaceMissingIdentity: { await WitlyMissingIdentity.replace(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
+                                                        witlyIndicators: parameters.witlyIndicators) // WITLY SEAM (log-out question)
     }
     
     func start() {

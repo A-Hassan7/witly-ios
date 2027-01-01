@@ -326,6 +326,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     private func enableRecovery(with key: SecretStorageKey) async -> Result<String, SecureBackupControllerError> {
         guard !witlyIsSettingUp else { return .failure(.failedGeneratingRecoveryKey) } // WITLY SEAM (first-device)
+        let witlyHasFailed = Mutex(false) // WITLY SEAM (log-out question)
         
         do {
             if recoveryState.value == .disabled {
@@ -351,6 +352,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
                 
                 switch state {
                 case .starting, .creatingBackup, .creatingRecoveryKey, .backingUp:
+                    guard !witlyHasFailed.withLock(\.self) else { return } // WITLY SEAM (log-out question): this can arrive after the error.
                     recoveryStateSubject.send(.settingUp)
                 case .done:
                     recoveryStateSubject.send(.enabled)
@@ -367,6 +369,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
             return keyUploadErrored.withLock { $0 } ? .failure(.failedGeneratingRecoveryKey) : .success(recoveryKey)
         } catch {
             MXLog.error("Failed enabling recovery with error: \(error)")
+            // WITLY SEAM (log-out question): back to what it really is, or it is being set up for good.
+            witlyHasFailed.withLock { $0 = true }
+            recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
             
             return .failure(.failedGeneratingRecoveryKey)
         }
