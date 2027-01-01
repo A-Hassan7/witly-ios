@@ -370,9 +370,9 @@ final class WitlyMakeUITests: XCTestCase {
             XCTAssertTrue(line.waitForExistence(timeout: 10), size)
             Thread.sleep(forTimeInterval: 1)
             attach(app, "Make-Missing-Photos-Side-\(size)")
-            let edges = try self.edges(in: line.frame, of: app)
-            XCTAssertFalse(edges.isEmpty, size)
-            for edge in edges {
+            let sides = try edges(in: line.frame, of: app)
+            XCTAssertFalse(sides.isEmpty, size)
+            for edge in sides {
                 if size == usual {
                     XCTAssertEqual(edge.left, edge.right, accuracy: 6, "In the middle")
                 } else {
@@ -647,18 +647,18 @@ final class WitlyMakeUITests: XCTestCase {
     /// What is written in a part of the screen that has one colour behind it: how many lines there are, and the widest gap from left to right
     /// that no line has anything in.
     private func text(in frame: CGRect, of app: XCUIApplication) throws -> (lines: Int, widestGap: CGFloat) {
-        let writing = try self.writing(in: frame, of: app)
-        let columns = (0..<writing.width).filter { x in (0..<writing.height).contains { writing.has(x, $0) } }
+        let ink = try writing(in: frame, of: app)
+        let columns = (0..<ink.width).filter { x in (0..<ink.height).contains { ink.has(x, $0) } }
         let gaps = zip(columns, columns.dropFirst()).map { $1 - $0 }
-        return (writing.lines.count, CGFloat(gaps.max() ?? 0) / writing.scale)
+        return (ink.lines.count, CGFloat(gaps.max() ?? 0) / ink.scale)
     }
     
     /// How far each line of a text is from the left and from the right of its part of the screen.
     private func edges(in frame: CGRect, of app: XCUIApplication) throws -> [(left: CGFloat, right: CGFloat)] {
-        let writing = try self.writing(in: frame, of: app)
-        return writing.lines.map { rows in
-            let columns = (0..<writing.width).filter { x in rows.contains { writing.has(x, $0) } }
-            return (CGFloat(columns.first ?? 0) / writing.scale, CGFloat(writing.width - 1 - (columns.last ?? 0)) / writing.scale)
+        let ink = try writing(in: frame, of: app)
+        return ink.lines.map { rows in
+            let columns = (0..<ink.width).filter { x in rows.contains { ink.has(x, $0) } }
+            return (CGFloat(columns.first ?? 0) / ink.scale, CGFloat(ink.width - 1 - (columns.last ?? 0)) / ink.scale)
         }
     }
     
