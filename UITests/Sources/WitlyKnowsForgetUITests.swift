@@ -112,7 +112,8 @@ final class WitlyKnowsForgetUITests: XCTestCase {
             app.swipe(.up)
             app.swipe(.up)
             Thread.sleep(forTimeInterval: 1)
-            XCTAssertLessThan(title.frame.minY, top - 100, "It has to scroll, or this proves nothing")
+            // On an iPhone 17 there are only 87 points to scroll.
+            XCTAssertLessThan(title.frame.minY, top - 60, "It has to scroll, or this proves nothing")
             
             XCUIDevice.shared.orientation = .landscapeLeft
             Thread.sleep(forTimeInterval: 2)
