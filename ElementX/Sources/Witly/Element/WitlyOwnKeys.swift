@@ -138,6 +138,31 @@ nonisolated struct WitlyOwnKeys: Sendable {
         }
     }
     
+    enum BackupOwner {
+        case thisIdentity, another, noBackup
+    }
+    
+    /// Whether the identity with this master key signed the account's newest message backup, whichever of its devices made it. Nil when the
+    /// homeserver doesn't say.
+    func backupOwner(for session: Session, masterKey: String) async -> BackupOwner? {
+        switch await answer(session, "room_keys/version") {
+        case .content(let data):
+            guard let backup = try? JSONDecoder().decode(Backup.self, from: data) else { return nil }
+            return backup.authData.signatures[session.userId]?["ed25519:\(masterKey)"] != nil ? .thisIdentity : .another
+        case .notFound: return .noBackup
+        case nil: return nil
+        }
+    }
+    
+    /// Which key opens the account's recovery. Empty if there is none, also if it was emptied. Nil when the homeserver doesn't say.
+    func defaultKeyID(for session: Session) async -> String? {
+        switch await answer(session, "user/\(session.userId)/account_data/\(WitlyRecoveryCodeCheck.defaultKeyType)") {
+        case .content(let data): WitlyRecoveryCodeCheck.defaultKeyID(in: data) ?? ""
+        case .notFound: ""
+        case nil: nil
+        }
+    }
+    
     /// Whether the homeserver confirms it. An older version, if there is one, is the account's backup from then on.
     func deleteBackup(_ version: String, for session: Session) async -> Bool {
         if case .content = await answer(session, "room_keys/version/\(version)", method: "DELETE") {

@@ -36,6 +36,8 @@ final class WitlyStartFresh {
         case keychain
         /// Another device gave the account a new identity since. This phone has to be confirmed in the usual way.
         case overtaken
+        /// The account has its new identity and a new recovery too, whose code isn't on this phone. Nothing is left to do here.
+        case recoveredElsewhere
     }
     
     nonisolated enum Outcome: Equatable {
@@ -91,7 +93,8 @@ final class WitlyStartFresh {
     
     /// Compares `state` with the homeserver. The app can have been closed anywhere, and another phone can have confirmed this one or started
     /// fresh itself since.
-    /// - Returns: `.overtaken` if another device did, `.connection`, `.busy` or `.keychain` if it has to be asked again. Otherwise nil, and `state` is right.
+    /// - Returns: `.overtaken` if another device did, `.recoveredElsewhere` if recovery was set up since (here or on another phone), and
+    ///   `.connection`, `.busy` or `.keychain` if it has to be asked again. Otherwise nil, and `state` is right.
     @discardableResult
     func lookAgain() async -> Reason? {
         guard state != nil else { return nil }
@@ -153,8 +156,11 @@ final class WitlyStartFresh {
     }
     
     private func begin(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String?) async -> Outcome {
-        let hadBegun = state == .begun
         if let reason = await compare() {
+            // It may have been set up on this phone.
+            if reason == .recoveredElsewhere, let code = await actions.workingCode() {
+                return .done(code)
+            }
             return .unfinished(reason)
         }
         if let otherDeviceID, otherDeviceID != signedOutDeviceID {
@@ -165,7 +171,7 @@ final class WitlyStartFresh {
             }
             signedOutDeviceID = otherDeviceID
         }
-        if hadBegun, state == .accepted { // Only the code is missing, so nothing is replaced again.
+        if state == .accepted { // Only the code is missing, so nothing is replaced again.
             return await finish()
         }
         return await replace(credential: credential, challenge: challenge)
@@ -187,10 +193,14 @@ final class WitlyStartFresh {
             return .overtaken
         }
         guard state == .begun, await isOwn(identity) == true else { return nil }
-        switch await isOldRecoveryGone() {
+        switch await accountRecovery() {
         case nil: return .connection
-        case false?: return nil
-        case true?: break
+        case .old: return nil
+        case .new:
+            WitlyLog.info("Starting fresh: recovery was set up meanwhile")
+            mark.clear()
+            return .recoveredElsewhere
+        case .missing: break
         }
         guard forgetOldCodes() else { return .keychain }
         mark.accept()
@@ -199,7 +209,8 @@ final class WitlyStartFresh {
     
     private func replace(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async -> Outcome {
         await recovery.encryption.waitForE2eeInitializationTasks()
-        guard let before = await ownKeys.accountIdentity(for: session) else { return stopped(.connection) }
+        guard let before = await ownKeys.accountIdentity(for: session),
+              let recoveryKeyID = await ownKeys.defaultKeyID(for: session) else { return stopped(.connection) }
         let pass: WitlyResetPass
         switch await actions.requestPass(credential, challenge) {
         case .success(let given): pass = given
@@ -207,13 +218,10 @@ final class WitlyStartFresh {
         }
         
         let hadBegun = state != nil
-        mark.begin(before: before)
+        mark.begin(before: before, recoveryKeyID: recoveryKeyID)
         let result = await upload(with: pass, mayBeTakenWithoutIt: before == .missing)
-        if case .signedOut(let isUnchanged) = result { // Nothing more can be asked.
-            guard isUnchanged, !hadBegun else { return .unfinished(.signedOut) }
-            mark.clear()
-            return .nothingChanged(.signedOut)
-        }
+        // The homeserver can have taken the identity before, and nothing more can be asked.
+        guard result != .signedOut else { return .unfinished(.signedOut) }
         guard let after = await accountIdentity() else { return .unfinished(.connection) }
         guard after != before else {
             guard result == .refused, !hadBegun else { return .unfinished(result == .refused ? .startOver : .connection) }
@@ -224,7 +232,7 @@ final class WitlyStartFresh {
         guard await ask({ await self.isOwn(after) }) == true else { return .unfinished(.startOver) }
         
         // The SDK deletes the old backup and the old recovery only after that. It may have been cut off, and then only a new reset does it.
-        switch await ask({ await self.isOldRecoveryGone() }) {
+        switch await ask({ await self.accountRecovery().map { $0 != .old } }) {
         case nil: return .unfinished(.connection)
         case false?: return .unfinished(.startOver)
         case true?: break
@@ -234,13 +242,13 @@ final class WitlyStartFresh {
         return await finish()
     }
     
-    private enum Upload: Equatable {
+    private enum Upload {
         /// The SDK is done with it. What the homeserver has then still has to be looked at.
         case sent
         /// Certain that the homeserver didn't take it.
         case refused
-        /// Certain to have changed nothing if no answer was lost before.
-        case signedOut(isUnchanged: Bool)
+        /// Also the SDK's requests after the identity can get that answer.
+        case signedOut
         case unclear
     }
     
@@ -260,7 +268,6 @@ final class WitlyStartFresh {
         }
         
         let auth = AuthData.password(passwordDetails: .init(identifier: session.userId, password: pass.password, session: info.session))
-        var wasAnswerLost = false
         while true {
             do {
                 try await handle.reset(auth: auth)
@@ -275,9 +282,8 @@ final class WitlyStartFresh {
                 if "\(error)".contains("M_UNKNOWN_TOKEN") {
                     WitlyLog.warning("Starting fresh: this phone was signed out")
                     await handle.cancel()
-                    return .signedOut(isUnchanged: !wasAnswerLost)
+                    return .signedOut
                 }
-                wasAnswerLost = true
                 WitlyLog.warning("Starting fresh: the new identity isn't confirmed yet: \(WitlyFirstDeviceRecovery.kind(of: error))")
             }
             guard pass.expiresAt > .now, await (try? Task.sleep(for: actions.retryDelay)) != nil else {
@@ -309,6 +315,11 @@ final class WitlyStartFresh {
             }
             guard await (try? Task.sleep(for: actions.retryDelay)) != nil else { break }
         }
+        // The set-up leaves a recovery alone that is there.
+        if !recovery.isUnfinished, await ownKeys.defaultKeyID(for: session)?.isEmpty == false {
+            mark.clear()
+            return .unfinished(.recoveredElsewhere)
+        }
         return .unfinished(.connection)
     }
     
@@ -339,20 +350,24 @@ final class WitlyStartFresh {
         return identity == .masterKey(masterKey) && own.isVerified()
     }
     
-    /// Nil when the homeserver doesn't say.
-    private func isOldRecoveryGone() async -> Bool? {
-        switch await recovery.stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken) {
-        case .indeterminate: return nil
-        case .present: return false
-        case .absent: break
-        }
-        switch await ownKeys.backupOrigin(for: session) {
-        case nil: return nil
-        case .noBackup: return true
-        case .elsewhere: return false
-        case .thisDevice:
-            let masterKey = try? await recovery.encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey()
-            return await ownKeys.areCurrent(for: session, masterKey: masterKey)
+    private enum AccountRecovery {
+        /// The recovery or the backup is from before.
+        case old
+        /// Somebody set it up for the new identity. Where a backup is that the SDK can't open, it refuses that, so the old one is gone too.
+        case new
+        /// None, and no backup but one of the new identity.
+        case missing
+    }
+    
+    /// Once the account has the new identity. Nil when the homeserver doesn't say.
+    private func accountRecovery() async -> AccountRecovery? {
+        guard let keyID = await ownKeys.defaultKeyID(for: session) else { return nil }
+        guard keyID.isEmpty else { return mark.recoveryKeyID == nil || keyID == mark.recoveryKeyID ? .old : .new }
+        guard let masterKey = try? await recovery.encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey() else { return nil }
+        return switch await ownKeys.backupOwner(for: session, masterKey: masterKey) {
+        case .noBackup, .thisIdentity: .missing
+        case .another: .old
+        case nil: nil
         }
     }
     
@@ -411,13 +426,18 @@ struct WitlyStartFreshMark {
         saved?["before"].map { $0.isEmpty ? .missing : .masterKey($0) }
     }
     
-    /// - Parameter before: Counts only the first time. Later it is the identity of an earlier try.
-    func begin(before: WitlyOwnKeys.AccountIdentity) {
+    /// The key of the recovery that the account had, empty if it had none.
+    var recoveryKeyID: String? {
+        saved?["recoveryKeyID"]
+    }
+    
+    /// What the account had counts only the first time. Later it can be of an earlier try.
+    func begin(before: WitlyOwnKeys.AccountIdentity, recoveryKeyID: String) {
         let masterKey = switch self.before ?? before {
         case .masterKey(let key): key // The public part.
         case .missing: ""
         }
-        defaults.set(["state": State.begun.rawValue, "before": masterKey], forKey: key)
+        defaults.set(["state": State.begun.rawValue, "before": masterKey, "recoveryKeyID": self.recoveryKeyID ?? recoveryKeyID], forKey: key)
     }
     
     func accept() {

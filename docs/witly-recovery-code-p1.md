@@ -146,7 +146,7 @@ From 2 on iOS is asked for time in the background, about half a minute, so that 
 |---|---|---|
 | Before the mark | `nothingChanged`, with the reason. The other device can be signed out by then | From the beginning |
 | The pass is refused and the identity is as before | `nothingChanged` | From the beginning |
-| This phone was signed out, and no answer was lost before | `nothingChanged(.signedOut)` | A new sign-in to Witly. After a lost answer it is `unfinished`, `begun` |
+| This phone was signed out | `unfinished(.signedOut)`, `begun` | A new sign-in to Witly. The homeserver can have taken the identity before |
 | The server isn't ready (`homeserver_not_ready`) | `nothingChanged(.later)` | From the beginning, later |
 | No clear answer | `unfinished`, `begun` | A new sign-in, and all of it again |
 | The homeserver has the new identity and the app was closed before the SDK stored its private keys | `unfinished`, `begun` | The same. Nobody has those keys |
@@ -155,13 +155,14 @@ From 2 on iOS is asked for time in the background, about half a minute, so that 
 | The new code is missing or not confirmed | `unfinished`, `accepted` | `goOn()`, without a sign-in, and with the same code |
 | Another device started fresh since, whatever the mark was | `unfinished(.overtaken)`, no mark | This phone is confirmed in the usual way |
 
-**The mark is only what the phone remembers.** `lookAgain()` compares it with the homeserver, and `run()` does so by itself before it signs anybody out or asks for a pass. The mark holds the public key of the identity from before:
+**The mark is only what the phone remembers.** `lookAgain()` compares it with the homeserver, and `run()` does so by itself before it signs anybody out or asks for a pass. The mark holds the public key of the identity from before, and the ID of the recovery key from before:
 
 | The account's identity now | The mark |
 |---|---|
 | The one from before | Goes. Nothing had changed, and the phone may be confirmed with the old code by now |
 | Made by another device | Goes, `overtaken` |
-| This phone's, with its private keys, and the old backup and recovery are gone | `accepted`: only the code is missing |
+| This phone's, with its private keys, no recovery, and no backup but one that this identity signed | `accepted`: only the code is missing |
+| The same, with a recovery that has another key than before | Goes, `recoveredElsewhere`. Somebody set it up since, here or on another phone, and it stays. `run()` is `done` if the code is on this phone |
 | This phone's otherwise | Stays `begun` |
 | No answer | Stays as it is |
 
@@ -257,3 +258,4 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Start fresh, only with a throwaway account on dev. Connect an app, save nothing, sign out, sign in on a phone without the code, and launch Witly Dev with `WITLY_START_FRESH=1`. Afterwards, in a chat that was there before: a message from the other app arrives and can be read, one from the phone arrives there, and Ask Witly knows both. Credits, connected apps and What Witly knows are as before. The new code opens the messages on a second phone. Once more on a phone without a passcode, which refuses.
 - Start fresh, cut off: once with the connection cut right after Face ID, once with the app closed there, and once with the phone locked there, which it should survive. **Don't sign out afterwards**, as the phone may hold the only keys. Launch again with `WITLY_START_FRESH=1`. If "Confirm your digital identity" shows, "Start fresh (test)" is there. If the phone is confirmed already, tap the version seven times (You, Help), open Developer options and tap it there. Without it there, nothing is unfinished. "Go on without signing in" shows when only the code is missing, otherwise sign in again on that page. In the end the new code opens the messages on a second phone.
 - Start fresh, overtaken: cut it off on one phone as above, then start fresh on another one and let it finish. The first one says `overtaken` and changes nothing, and the code of the second one still works.
+- Start fresh, what only dev can show: **the homeserver has to give back this device's signature on the master key.** All of the comparison rests on it, and without it every own fresh start is called `overtaken`. After a fresh start, and before anything else, ask `POST /_matrix/client/v3/keys/query` with `{"device_keys": {"<user ID>": []}}`: `master_keys.<user ID>.signatures.<user ID>` must have `ed25519:<device ID>` of the phone that started fresh. Without that request: cut it off on one phone right after Face ID and finish it on the same one. It must never say `overtaken` there.

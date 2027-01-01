@@ -37,7 +37,11 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     
     /// Whether this content of `defaultKeyType` names a key. It is emptied when the recovery is switched off.
     static func isDefaultKey(_ content: Data) -> Bool {
-        (try? JSONDecoder().decode(DefaultKey.self, from: content)) != nil
+        defaultKeyID(in: content) != nil
+    }
+    
+    static func defaultKeyID(in content: Data) -> String? {
+        try? JSONDecoder().decode(DefaultKey.self, from: content).key
     }
     
     private struct DefaultKey: Decodable {

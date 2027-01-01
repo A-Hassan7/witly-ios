@@ -145,8 +145,8 @@ final class WitlyStartFreshTests {
     func signedOut(isAnswerLostBefore: Bool) async {
         server.state.withLock { $0.passAnswers = isAnswerLostBefore ? [.unreachable, .signedOut] : [.signedOut] }
         let startFresh = makeStartFresh()
-        #expect(await run(startFresh) == (isAnswerLostBefore ? .unfinished(.signedOut) : .nothingChanged(.signedOut)))
-        #expect(startFresh.state == (isAnswerLostBefore ? .begun : nil))
+        #expect(await run(startFresh) == .unfinished(.signedOut), "The homeserver can have taken the identity before")
+        #expect(startFresh.state == .begun)
         #expect(server.state.withLock { $0.passes.count } == (isAnswerLostBefore ? 2 : 1))
         #expect(server.resetCancelCalls == 1)
     }
@@ -183,7 +183,7 @@ final class WitlyStartFreshTests {
     
     @Test("If nothing had changed after all, as the homeserver says later, nothing is left to finish")
     func nothingHadChanged() async throws {
-        mark.begin(before: .masterKey("old"))
+        mark.begin(before: .masterKey("old"), recoveryKeyID: "old-key")
         let startFresh = makeStartFresh()
         server.state.withLock { $0.isOffline = true }
         #expect(await startFresh.lookAgain() == .connection)
@@ -193,7 +193,7 @@ final class WitlyStartFreshTests {
         #expect(await run(startFresh) == .nothingChanged(.startOver))
         #expect(startFresh.state == nil)
         
-        mark.begin(before: .masterKey("old"))
+        mark.begin(before: .masterKey("old"), recoveryKeyID: "old-key")
         #expect(await startFresh.lookAgain() == nil)
         #expect(startFresh.state == nil)
         try expectOldAccount()
@@ -201,7 +201,7 @@ final class WitlyStartFreshTests {
     
     @Test("If the app was closed when only the code was missing, nothing is replaced a second time", arguments: [false, true])
     func onlyTheCodeWasMissing(signsInAgain: Bool) async throws {
-        mark.begin(before: .masterKey("old"))
+        mark.begin(before: .masterKey("old"), recoveryKeyID: "old-key")
         try server.state.withLock { try $0.resetIdentity(with: "witly-reset-invented") }
         let startFresh = makeStartFresh()
         let outcome: WitlyStartFresh.Outcome
@@ -216,6 +216,55 @@ final class WitlyStartFreshTests {
         #expect(try codes.loadCode(for: account) == newCode)
         #expect(server.resetCalls == 0)
         #expect(calls.isEmpty)
+    }
+    
+    nonisolated enum SetUpSince: CaseIterable {
+        case onAnotherPhone, onThisPhone
+    }
+    
+    @Test("If a recovery was set up since, nothing of it is replaced, and nothing is left to finish", arguments: SetUpSince.allCases)
+    func recoverySetUpSince(since: SetUpSince) async throws {
+        mark.begin(before: .masterKey("old"), recoveryKeyID: "old-key")
+        try server.state.withLock {
+            try $0.resetIdentity(with: "witly-reset-invented")
+            ($0.remote, $0.recoveryKeyID, $0.recovery) = (.present, "newer-key", .enabled)
+            $0.passphrase = since == .onThisPhone ? "newer-code" : nil
+        }
+        if since == .onThisPhone {
+            codes.removeCode(for: account)
+            try codes.saveCode(.init(rawValue: "newer-code"), for: account)
+        }
+        
+        let startFresh = makeStartFresh()
+        #expect(await run(startFresh) == (since == .onThisPhone ? .done(.init(rawValue: "newer-code")) : .unfinished(.recoveredElsewhere)))
+        #expect(startFresh.state == nil)
+        #expect(calls.isEmpty)
+        #expect(server.resetCalls == 0)
+        #expect(server.state.withLock { $0.recoveryKeyID } == "newer-key")
+    }
+    
+    @Test("A backup that another device made since for the new identity isn't the old one")
+    func backupMadeSince() async throws {
+        mark.begin(before: .masterKey("old"), recoveryKeyID: "old-key")
+        try server.state.withLock {
+            try $0.resetIdentity(with: "witly-reset-invented")
+            $0.backupDevice = "SECOND"
+        }
+        let startFresh = makeStartFresh()
+        #expect(await startFresh.lookAgain() == nil)
+        #expect(startFresh.state == .accepted)
+    }
+    
+    @Test("A new recovery of another phone also ends one that only waited for its code")
+    func codeMadeElsewhere() async throws {
+        mark.accept()
+        try server.state.withLock {
+            try $0.resetIdentity(with: "witly-reset-invented")
+            ($0.remote, $0.recoveryKeyID, $0.recovery) = (.present, "newer-key", .enabled)
+        }
+        let startFresh = makeStartFresh()
+        #expect(await startFresh.goOn() == .unfinished(.recoveredElsewhere))
+        #expect(startFresh.state == nil)
     }
     
     @Test("A lost answer is asked for again with the same pass")
@@ -260,8 +309,8 @@ final class WitlyStartFreshTests {
         #expect(startFresh.state == nil)
     }
     
-    @Test("When only the new code is missing it goes on without another sign-in, and with the same code")
-    func codeMissing() async throws {
+    @Test("When only the new code is missing it goes on with the same code, whether somebody signs in again or not", arguments: [false, true])
+    func codeMissing(signsInAgain: Bool) async throws {
         server.state.withLock { $0.isBackupSlow = true }
         #expect(await run(makeStartFresh()) == .unfinished(.connection))
         let code = try #require(newCode)
@@ -269,7 +318,7 @@ final class WitlyStartFreshTests {
         let startFresh = makeStartFresh()
         #expect(startFresh.state == .accepted)
         server.state.withLock { $0.isBackupSlow = false }
-        #expect(await startFresh.goOn() == .done(code))
+        #expect(await (signsInAgain ? run(startFresh) : startFresh.goOn()) == .done(code))
         #expect(startFresh.state == nil)
         #expect(calls == ["pass"])
         #expect(server.resetCalls == 1)

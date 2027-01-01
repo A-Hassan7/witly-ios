@@ -14,6 +14,8 @@ import Testing
 final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, Sendable {
     struct State {
         var remote = WitlyMatrix4SDefaultKeyRemoteState.absent
+        /// The ID of the key that opens the recovery, while `remote` is `.present`.
+        var recoveryKeyID = "old-key"
         var recovery = RecoveryState.disabled
         var userID = ""
         var isVerified = false
@@ -116,11 +118,13 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
             guard answer != .takenButLost else { throw ClientError.Generic(msg: "lost", details: nil) }
             guard cutOffAfterNewIdentity != .privateKeys else { return }
             (holdsIdentity, phoneKey) = (true, masterKey)
+            isBackupSignedByIdentity = false
             (isDeviceSigned, isVerified) = (cutOffAfterNewIdentity != .signature, cutOffAfterNewIdentity != .signature)
             guard cutOffAfterNewIdentity != .oldBackup else { return }
             (backup, areKeysBackedUp, olderBackup, isBackupKept, isBackupLocked) = (.unknown, false, nil, false, false)
             guard cutOffAfterNewIdentity != .oldRecovery else { return }
             (remote, recovery) = (.absent, .disabled)
+            isBackupSignedByIdentity = true
             if !isSwitchedOff {
                 makeBackup()
             }
@@ -236,6 +240,8 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
                 let identity = $0.isBackupSignedByIdentity ? #","ed25519:\#($0.phoneKey)":"x""# : ""
                 let signatures = #""ed25519:\#($0.backupDevice ?? "")":"x"\#(identity)"#
                 return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{\#(signatures)}}}}"#)
+            case "m.secret_storage.default_key" where $0.remote == .present:
+                return (200, #"{"key":"\#($0.recoveryKeyID)"}"#)
             case "m.key_backup" where $0.isSwitchedOff:
                 return (200, #"{"enabled":false}"#)
             default:
@@ -268,6 +274,7 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
                 guard !$0.isCutOff else { throw RecoveryError.Client(source: .Generic(msg: "cut off", details: nil)) }
                 $0.passphrase = passphrase
                 $0.remote = .present
+                $0.recoveryKeyID = "new-key-\($0.enableCalls)"
                 $0.recovery = .enabled
                 if $0.isIdentityReplacedMeanwhile {
                     ($0.masterKey, $0.holdsIdentity) = ("made-elsewhere", false)

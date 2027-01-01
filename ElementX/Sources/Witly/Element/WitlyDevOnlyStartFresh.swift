@@ -26,7 +26,7 @@ struct WitlyStartFreshTest: ViewModifier {
                         .accessibilityIdentifier("witlyStartFreshTest")
                         .witlyIsFoot()
                 }
-                .sheet(isPresented: $isPresented) { WitlyStartFreshTestPage(clientProxy: clientProxy) }
+                .sheet(isPresented: $isPresented) { WitlyStartFreshTestPage(clientProxy: clientProxy, isOnlyToFinish: isOnlyToFinish) }
         } else {
             content
         }
@@ -43,6 +43,7 @@ struct WitlyStartFreshTest: ViewModifier {
 
 private struct WitlyStartFreshTestPage: View {
     let clientProxy: ClientProxyProtocol
+    let isOnlyToFinish: Bool
     
     @State private var startFresh: WitlyStartFresh?
     @State private var service: WitlyStartFreshService?
@@ -62,12 +63,16 @@ private struct WitlyStartFreshTestPage: View {
                 Text("Unfinished: \(startFresh?.state?.rawValue ?? "no"). Passcode: \(startFresh?.hasPasscode == true ? "yes" : "no")")
                 Text(status).accessibilityIdentifier("witlyStartFreshTestStatus")
             }
-            Section("1. Ask the server, then sign in again") {
-                ForEach(methods, id: \.self) { method in
-                    Button(name(of: method)) { perform { await ask(method) } }
+            // Or a start from Developer options could replace the newer one of another phone.
+            let isOffered = WitlyStartFreshTest.isOffered(isOnlyToFinish: isOnlyToFinish, state: startFresh?.state)
+            if isOffered {
+                Section("1. Ask the server, then sign in again") {
+                    ForEach(methods, id: \.self) { method in
+                        Button(name(of: method)) { perform { await ask(method) } }
+                    }
                 }
             }
-            if let challenge, let method {
+            if isOffered, let challenge, let method {
                 Section("2. Start") {
                     SecureField("Password or code", text: $secret)
                     Picker("Sign out first", selection: $otherDeviceID) {
