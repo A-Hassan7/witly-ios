@@ -210,6 +210,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         do {
             switch try await authService.signUpWithPassword(email: email, password: password) {
             case .session(let session):
+                WitlyLog.info("Account created after \(String(format: "%.1f", Date().timeIntervalSince(startedAt))) s")
                 await witlySession.establish(from: session)
                 actionsSubject.send(.authenticated)
             case .confirmationRequired:
