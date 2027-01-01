@@ -126,7 +126,7 @@ struct WitlyRecoveryCodeRevealRow: View {
                 // Each in a row of its own, as a row with several buttons does all of them at once.
                 Button(isCopied ? L10n.commonCopiedToClipboard : L10n.actionCopy) { copyCode(revealedCode) }
                     .accessibilityIdentifier("witlyCopyRecoveryCode")
-                Button("Hide recovery code") { hideCode() }
+                Button(UntranslatedL10n.screenWitlySecurityHideRecoveryCode) { hideCode() }
             }
             
             if wasShown, isKept == false {

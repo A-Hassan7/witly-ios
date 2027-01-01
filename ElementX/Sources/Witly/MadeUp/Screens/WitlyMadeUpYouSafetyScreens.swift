@@ -526,7 +526,7 @@ class WitlyMadeUpRecoveryNotKeptScreen: WitlyMadeUpScreen {
 }
 
 final class WitlyMadeUpRecoveryNotKeptTodayScreen: WitlyMadeUpRecoveryNotKeptScreen {
-    override class var name: String {
+    override static var name: String {
         "recoveryNotKeptToday"
     }
     
@@ -672,7 +672,7 @@ final class WitlyMadeUpNoCodeScreen: WitlyMadeUpAppScreen {
 
 /// The app on the second day: there is a recovery code, and the user hasn't kept it yet.
 final class WitlyMadeUpKeepCodeScreen: WitlyMadeUpAppScreen {
-    override class var name: String {
+    override static var name: String {
         "keepCode"
     }
     

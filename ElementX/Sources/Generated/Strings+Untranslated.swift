@@ -3114,6 +3114,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityHideCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_hide_code") }
     /// Hides after 30 seconds.
     internal static var screenWitlySecurityHideCodeFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_hide_code_foot") }
+    /// Hide recovery code
+    internal static var screenWitlySecurityHideRecoveryCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_hide_recovery_code") }
     /// Keep your code safe
     internal static var screenWitlySecurityKeepCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_keep_code") }
     /// If you lose this phone, your recovery code opens your old messages on a new one. Write it down or put it in a password manager, so it isn’t only on this phone.
