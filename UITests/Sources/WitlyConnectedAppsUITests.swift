@@ -55,7 +55,7 @@ class WitlyConnectedAppsUITests: XCTestCase {
                     let remove = app.buttons["witlyPlatformRemove.Slack"].firstMatch
                     let footText = app.staticTexts.matching(NSPredicate(format: "label == %@", foot)).firstMatch
                     XCTAssertTrue(app.staticTexts["Slack"].firstMatch.waitForExistence(timeout: 20), name)
-                    for _ in 0..<10 where !(remove.exists && remove.isHittable && footText.exists) {
+                    for _ in 0..<10 where !(app.shows(allOf: remove) && footText.exists) {
                         app.swipeUp(velocity: .slow)
                     }
                     XCTAssertTrue(footText.exists, name)
@@ -72,10 +72,10 @@ class WitlyConnectedAppsUITests: XCTestCase {
                         attach(app, "\(name)-Question-\(orientation.isLandscape ? "Side" : "Upright")")
                         for title in ["Remove Slack", "Cancel"] {
                             let button = question.buttons[title].firstMatch
-                            for _ in 0..<10 where !button.isHittable {
+                            for _ in 0..<10 where !app.shows(allOf: button) {
                                 question.swipeUp(velocity: .slow)
                             }
-                            XCTAssertTrue(button.isHittable, "\(name): \(title)")
+                            XCTAssertTrue(app.shows(allOf: button), "\(name): \(title)")
                         }
                     }
                     question.buttons["Cancel"].firstMatch.tap()
