@@ -278,6 +278,8 @@ nonisolated enum WitlyTokens {
         static let sheet = Animation.easeOut(duration: 0.19)
         static let sheetOffset: CGFloat = 20
         static let toggle = Animation.easeInOut(duration: 0.18)
+        /// The dot on the arrow of a chat comes or goes.
+        static let dot = Animation.easeInOut(duration: 0.15)
         /// A menu unfolds from what was tapped or held.
         static let menu = Animation.easeOut(duration: 0.2)
         /// One loop of the "z" of the dozing mascot.

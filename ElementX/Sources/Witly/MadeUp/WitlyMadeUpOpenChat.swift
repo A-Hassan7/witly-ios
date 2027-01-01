@@ -18,6 +18,7 @@ final class WitlyMadeUpOpenChat {
     
     /// - Parameters:
     ///   - chat: Who it is with.
+    ///   - ownRoomProxy: In place of a new one of the chat, where `ownTimelineController` needs the same.
     ///   - items: In place of the chat's own messages.
     ///   - showsIdeaCard: The card and the new message field, whatever the switch says.
     ///   - hasMapKey: Without one, whatever this build has.
@@ -25,12 +26,13 @@ final class WitlyMadeUpOpenChat {
     ///   - hasCall: Whether a call is running in it, which the user hasn't joined.
     ///   - suggestions: In place of the chat's own ideas, with the card for `composer` if it has one.
     ///   - ownTimelineController: The app's own list of messages, in place of the mock with `items`. `show(_:)` doesn't reach it.
-    init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
+    ///   - focussedEventID: The message that it opens at.
+    init(_ chat: WitlyMadeUp.Chat, roomProxy ownRoomProxy: JoinedRoomProxyMock? = nil, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
          hasMapKey: Bool = true, hasCall: Bool = false, typing: [String] = [],
          composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil,
-         ownTimelineController: TimelineControllerProtocol? = nil) {
+         ownTimelineController: TimelineControllerProtocol? = nil, focussedEventID: String? = nil) {
         self.composer = composer
-        let roomProxy = chat.roomProxy
+        let roomProxy = ownRoomProxy ?? chat.roomProxy
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.hasRoomCall = hasCall
         roomProxy.typingMembersPublisher = CurrentValueSubject(typing).asCurrentValuePublisher()
         let clientProxy = WitlyMadeUp.clientProxy
@@ -47,6 +49,7 @@ final class WitlyMadeUpOpenChat {
         mediaProvider = userSession.mediaProvider as? MediaProviderMock
         room = RoomScreenViewModel.mock(roomProxyMock: roomProxy, userSession: userSession)
         timeline = TimelineViewModel(roomProxy: roomProxy,
+                                     focussedEventID: focussedEventID,
                                      timelineController: ownTimelineController ?? timelineController,
                                      userSession: userSession,
                                      mediaPlayerProvider: MediaPlayerProviderMock(),
