@@ -270,6 +270,23 @@ struct WitlyConnectionNoticeTests {
         #expect(sign.title == "Offline")
     }
     
+    @Test("With very large text on an iPhone on its side it is lower and nearer to the bar, so that a line of text fits above the keyboard",
+          arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func belowATitleOnItsSide(textSize: UIContentSizeCategory) async throws {
+        let (sheet, app) = try await openSheet(title: "In your words")
+        // As an iPhone SE.
+        app.traitOverrides.verticalSizeClass = .compact
+        app.frame.size = CGSize(width: 667, height: 375)
+        app.layoutIfNeeded()
+        let sign = try SignWindow(offline, over: app, textSize: textSize)
+        sign.turn(to: app.bounds.size)
+        let isLow = textSize != .large
+        let gap: CGFloat = isLow ? 4 : 8
+        try await waitUntil { sign.frame.height > 20 && abs(sign.frame.minY - frame(of: sheet.navigationBar, in: app).maxY - gap) < 1 }
+        try await waitUntil { abs(WitlyNoticeRoom.shared.height - sign.frame.height - gap) < 1 }
+        #expect((sign.frame.height < 32) == isLow)
+    }
+    
     @Test("An empty name in the bar is no title, also if the page has one for Back")
     func emptyName() async throws {
         let (sheet, app) = try await openSheet(title: "What Witly knows")
@@ -358,6 +375,25 @@ struct WitlyConnectionNoticeTests {
         try await waitUntil { frame(of: field, in: app).maxY <= bottom + 1 }
         #expect(frame(of: field, in: app).minY >= page + 60 - 1, "It is behind the message")
         #expect(field.isFirstResponder)
+    }
+    
+    @Test("Typing brings back the line with the cursor after somebody has scrolled away from it")
+    func typedLineComesBack() async throws {
+        let (sheet, app) = try await openSheet(title: "In your words")
+        sheet.viewControllers = [UIHostingController(rootView: LowPage(room: WitlyNoticeRoom()))]
+        try await waitUntil { textView(in: sheet.view)?.window != nil }
+        let field = try #require(textView(in: sheet.view))
+        app.makeKey()
+        #expect(field.becomeFirstResponder())
+        // The first looks are over by then.
+        try await Task.sleep(for: .seconds(1))
+        let form = try #require(sequence(first: field as UIView, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first)
+        form.setContentOffset(CGPoint(x: 0, y: form.contentSize.height - LowPage.height), animated: false)
+        let top = frame(of: sheet.navigationBar, in: app).maxY
+        try await waitUntil { frame(of: field, in: app).maxY < top }
+        
+        field.insertText("!")
+        try await waitUntil { frame(of: field, in: app).minY >= top - 1 && frame(of: field, in: app).maxY <= top + LowPage.height + 1 }
     }
     
     @Test("Someone who has scrolled to the buttons stays there when the page moves, and when it moves back")

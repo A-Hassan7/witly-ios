@@ -53,11 +53,15 @@ enum WitlyConnectionNotice {
         var usualTop: CGFloat?
         /// How high it is where Element has it.
         var usualHeight: CGFloat = 40
+        /// Whether the user has one of the accessibility text sizes.
+        var isTextVeryLarge = false
     }
     
     /// Where it stands, from where Element has it: below the safe area, in the middle of the window.
     struct Spot: Equatable {
         static let gap: CGFloat = 8
+        /// Below the bar of an iPhone on its side, with very large text.
+        private static let lowGap: CGFloat = 4
         /// For a page without any bar, and for a photo that hides its bar.
         static let usualBarHeight: CGFloat = 54
         
@@ -65,10 +69,15 @@ enum WitlyConnectionNotice {
         let sideways: CGFloat
         let isOverChat: Bool
         /// In a bar that is too low for it as it is, such as on an iPhone on its side before iOS 26 (32 high). It has less room around its
-        /// words there. Below the bar it would lie on the title of the page.
+        /// words there. Below the bar it would lie on the title of the page. Also below the bar where the page is low (`isPageLow`).
         var isLow = false
         /// Not in line with the X: what comes first on the page is there.
         var isBelowBar = true
+        
+        /// How much a message this high takes below the bar.
+        func room(for height: CGFloat) -> CGFloat {
+            isBelowBar ? (isLow ? Self.lowGap : Self.gap) + height : 0
+        }
         
         /// Nil if nothing lies over an open chat, no page that opened from below is where Element has it, and none makes room for it.
         init?(in chats: WitlyInboxesOnScreen = WitlyNoSignal.chats, sign: Sign = .init(), appWindow: UIWindow? = WitlyConnectionNotice.appWindow) {
@@ -115,8 +124,15 @@ enum WitlyConnectionNotice {
                 return .init(down: line.middle - line.size.height / 2 - usualTop, sideways: sideways, isOverChat: false,
                              isLow: line.isLow, isBelowBar: false)
             }
-            let top = (lowest?.frame.maxY ?? page.minY + Self.usualBarHeight) + Self.gap
-            return .init(down: top - usualTop, sideways: sideways, isOverChat: false)
+            let isLow = isPageLow(in: window, sign)
+            let top = (lowest?.frame.maxY ?? page.minY + Self.usualBarHeight) + (isLow ? lowGap : gap)
+            return .init(down: top - usualTop, sideways: sideways, isOverChat: false, isLow: isLow)
+        }
+        
+        /// On an iPhone on its side less than one line of very large text was left between the message and the keyboard, and the tops of its letters
+        /// were cut. So the message takes as little as it can there.
+        private static func isPageLow(in window: UIWindow, _ sign: Sign) -> Bool {
+            sign.isTextVeryLarge && window.bounds.width > window.bounds.height && window.bounds.height < 500
         }
         
         /// A page from the right has its name in the bar, where Element has the message.
@@ -368,6 +384,8 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
     @State private var height: CGFloat = 0
     /// A line of the message, which has 10 above and below it.
     @ScaledMetric(relativeTo: .subheadline) private var line = 20
+    /// The user's own, as what is smaller in its place is only set inside.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     init(indicator: UserIndicator,
          in chats: WitlyInboxesOnScreen = WitlyNoSignal.chats,
@@ -385,8 +403,7 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
     }
     
     private func room(in place: WitlyConnectionNotice.Spot?) -> CGFloat {
-        guard let place, place.isBelowBar else { return 0 }
-        return WitlyConnectionNotice.Spot.gap + height
+        place?.room(for: height) ?? 0
     }
     
     private static func largestText(in place: WitlyConnectionNotice.Spot?) -> DynamicTypeSize {
@@ -399,7 +416,8 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
     }
     
     private var sign: WitlyConnectionNotice.Sign {
-        var sign = WitlyConnectionNotice.Sign(usualTop: WitlyNoticeRoom.shared.usualTop, usualHeight: line + 20)
+        var sign = WitlyConnectionNotice.Sign(usualTop: WitlyNoticeRoom.shared.usualTop, usualHeight: line + 20,
+                                              isTextVeryLarge: dynamicTypeSize.isAccessibilitySize)
         sign.size = size ?? sign.size
         sign.lowSize = lowSize ?? sign.lowSize
         return sign

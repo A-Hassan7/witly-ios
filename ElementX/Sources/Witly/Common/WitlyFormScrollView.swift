@@ -68,7 +68,7 @@ extension View {
     }
     
     /// For a page whose field iOS scrolls to by itself. It doesn't when the page moves down for the message about the connection, or the iPhone is
-    /// turned, and then the line with the cursor can be behind the keyboard.
+    /// turned, and then the line with the cursor can be behind the keyboard. Nor does it always when somebody types in a line that is out of sight.
     /// - Parameter text: what the field has in it now.
     func witlyKeepsCursorInSight(text: @escaping () -> String) -> some View {
         modifier(WitlyKeepsCursorInSightModifier(text: text))
@@ -289,6 +289,7 @@ private struct WitlyKeepsCursorInSightModifier: ViewModifier {
     let text: () -> String
     
     @State private var moves = 0
+    @State private var changes = 0
     @Environment(\.witlyNoticeRoomHeight) private var noticeRoom
     
     func body(content: Content) -> some View {
@@ -303,11 +304,23 @@ private struct WitlyKeepsCursorInSightModifier: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in moves += 1 }
             .task(id: moves) { await showCursor() }
+            .onChange(of: text()) { changes += 1 }
+            .task(id: changes) { await showTypedLine() }
             .overlay(alignment: .topLeading) {
                 if ProcessInfo.isRunningUITests {
                     WitlyCursorForTests(text: text)
                 }
             }
+    }
+    
+    private func showTypedLine() async {
+        guard changes > 0 else { return }
+        // Until the field has its new height.
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled, let field = UITextView.witlyFocused(with: text()), let form = field.witlyForm,
+              // Someone reads elsewhere.
+              !form.isDragging, !form.isDecelerating else { return }
+        field.witlyScrollToCursor(gap: WitlyKeepsAboveKeyboardModifier.gap)
     }
     
     private func showCursor() async {

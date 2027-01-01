@@ -37,6 +37,15 @@ extension XCUIApplication {
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
     }
     
+    /// A simulator can hide its own keyboard. The element exists then too, below the edge of the screen, and nothing can close it.
+    func waitForKeyboardOnScreen(timeout: TimeInterval = 10) -> Bool {
+        let keyboard = keyboards.firstMatch
+        let isOnScreen = NSPredicate { [self] _, _ in
+            keyboard.exists && keyboard.frame.minY < windows.firstMatch.frame.maxY - 100
+        }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: isOnScreen, object: nil)], timeout: timeout) == .completed
+    }
+    
     /// Swipes up slowly until all of it is inside the window, and says whether it is.
     func scroll(toAllOf element: XCUIElement, atMost count: Int = 20) -> Bool {
         for _ in 0..<count {
@@ -62,7 +71,9 @@ extension XCUIApplication {
 /// Plays fingers at exact times, also two at once. `tap()` takes as long as it likes. XCTest can do it, but only inside, so a test is skipped where
 /// that has changed, and then it has proved nothing.
 ///
-/// A finger that follows another one has to come at least 0.3 seconds after that one went down: sooner XCTest doesn't play it at all.
+/// A finger that follows another one has to come at least 0.3 seconds after that one went down: sooner XCTest doesn't play it at all. It plays
+/// one call at a time and refuses the next one until it has answered, which takes a little longer on a busy Mac. So the next one waits for the
+/// answer, and the test fails if it comes too late by that.
 ///
 /// If they weren't played it throws, so the test fails and says nothing about the app. The error has what XCTest answered and when. The report
 /// of every test has these times too, as "Fingers: …", to compare with.
@@ -79,7 +90,8 @@ enum WitlyFingers {
     /// How long XCTest gets to answer after the last finger was handed to it.
     private static let limit: TimeInterval = 20
     
-    static func play(_ fingers: [WitlyTestFinger]) throws {
+    /// - Parameter waitsForAnswers: false only to see what XCTest says to a finger that comes too soon.
+    static func play(_ fingers: [WitlyTestFinger], waitsForAnswers: Bool = true) throws {
         // Those that are on the screen together are played together. Any other one needs a call of its own, or it doesn't wait for its time.
         var groups: [[WitlyTestFinger]] = []
         for finger in fingers.sorted(by: { $0.down < $1.down }) {
@@ -93,6 +105,11 @@ enum WitlyFingers {
         let start = ProcessInfo.processInfo.systemUptime
         for group in groups {
             let first = group[0].down
+            if waitsForAnswers, let last = calls.last {
+                waitForAnswer(of: [last])
+                // No answer or a no. What comes next would say nothing either, and the report below tells it.
+                guard last.isPlayed else { break }
+            }
             let late = ProcessInfo.processInfo.systemUptime - start - first
             if late < 0 {
                 Thread.sleep(forTimeInterval: -late)
@@ -106,10 +123,7 @@ enum WitlyFingers {
         if XCTWaiter().wait(for: answers, timeout: limit) != .completed {
             isInTime = false
             // It has failed by now. This only tells an answer that is late from one that never comes. Nobody may wait for an expectation twice.
-            let end = ProcessInfo.processInfo.systemUptime + limit
-            while !calls.allSatisfy(\.hasAnswer), ProcessInfo.processInfo.systemUptime < end {
-                RunLoop.current.run(until: .now + 0.1)
-            }
+            waitForAnswer(of: calls)
         }
         let report = calls.map { $0.report(since: start) }.joined(separator: "; ")
         XCTContext.runActivity(named: "Fingers: \(report)") { _ in }
@@ -119,6 +133,14 @@ enum WitlyFingers {
     }
     
     // MARK: - Private
+    
+    /// Not with their expectations, as `play` waits for those at the end.
+    private static func waitForAnswer(of calls: [Call]) {
+        let end = ProcessInfo.processInfo.systemUptime + limit
+        while !calls.allSatisfy(\.hasAnswer), ProcessInfo.processInfo.systemUptime < end {
+            RunLoop.current.run(until: .now + 0.002)
+        }
+    }
     
     private typealias NewRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<NSObject>?
     private typealias NewPath = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Unmanaged<NSObject>?

@@ -49,7 +49,7 @@ final class WitlyLateTapsUITests: XCTestCase {
         let fingers: [WitlyTestFinger] = [.tap(middle(of: element("button-0-left", in: app)), at: 0),
                                           .tap(middle(of: element("button-0-right", in: app)), at: 0.1)]
         do {
-            try WitlyFingers.play(fingers)
+            try WitlyFingers.play(fingers, waitsForAnswers: false)
             XCTAssertEqual(state(in: app)["through"], 2, "They count as played, so both have to come through")
         } catch let error as WitlyFingers.NotPlayed {
             note(error.description)
