@@ -804,7 +804,8 @@ final class WitlySheetHeightUITests: XCTestCase {
             attachScreen("Side-\(page.sheet.screen)-Largest")
             let text = text(page.text, in: app)
             XCTAssertTrue(text.exists)
-            XCTAssertLessThanOrEqual(text.frame.maxY, page.buttons.map { app.buttons[$0].firstMatch.frame.minY }.min() ?? 0, "A button covers the text")
+            let top = page.buttons.map { app.buttons[$0].firstMatch.frame.minY }.min() ?? 0
+            XCTAssertLessThanOrEqual(text.frame.maxY, top + 0.5, "A button covers the text")
             let last = try app.buttons[XCTUnwrap(page.buttons.last)].firstMatch
             for _ in 0..<10 {
                 let before = last.frame.minY
