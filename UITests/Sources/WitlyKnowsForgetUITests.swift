@@ -18,12 +18,11 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     
     /// With the largest text a person can stop right before the buttons, with only the edge of the red one on the screen, under the fade.
     func testAHiddenButtonOfTurnOffTakesNoTap() {
-        // This fade is lower. Further up more than a fifth of the red shows.
-        checkThatAHiddenButtonTakesNoTap(screen: "knowsTurnOff", button: "witly-off-confirm", last: "You can turn it on again", at: [(29, 4), (12, 4)])
+        checkThatAHiddenButtonTakesNoTap(screen: "knowsTurnOff", button: "witly-off-confirm", last: "You can turn it on again")
     }
     
-    /// In the same place as above, but where enough of it shows.
-    func testAPaleButtonOfTurnOffTakesATap() {
+    /// Its upper edge alone takes no tap, also where that is drawn in full.
+    func testTheRedButtonOfTurnOffTakesATapOnceItsWordsShow() {
         continueAfterFailure = false
         let app = open("knowsTurnOff", size: "UICTContentSizeCategoryAccessibilityXXXL")
         let confirm = app.buttons["witly-off-confirm"]
@@ -31,10 +30,23 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
         let edge = app.frame.maxY
-        bring(confirm, to: edge - 29, in: app)
-        XCTAssertEqual(confirm.frame.minY, edge - 29, accuracy: 4, "The button has to stand there, or this proves nothing")
-        attach(app, "knowsTurnOff-Pale")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: edge - 12)).tap()
+        func tap(at y: CGFloat) {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: y)).tap()
+        }
+        
+        // The fade is 30 high, so the middle of the title is a third drawn here, and below three quarters.
+        let half = confirm.frame.height / 2
+        bring(confirm, to: edge - 10 - half, in: app)
+        XCTAssertEqual(confirm.frame.midY, edge - 10, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "knowsTurnOff-Without-Words")
+        tap(at: confirm.frame.minY + 6)
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(confirm.exists && confirm.isEnabled, "It was pressed before its words could be read.")
+        
+        bring(confirm, to: edge - 22 - half, in: app)
+        XCTAssertEqual(confirm.frame.midY, edge - 22, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "knowsTurnOff-With-Words")
+        tap(at: confirm.frame.midY)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
     }
     
@@ -158,7 +170,7 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     }
     
     /// - Parameter places: How far the button and the tap are above the lower edge of the screen.
-    private func checkThatAHiddenButtonTakesNoTap(screen: String, button: String, last: String, at places: [(CGFloat, CGFloat)] = [(29, 12), (12, 6)]) {
+    private func checkThatAHiddenButtonTakesNoTap(screen: String, button: String, last: String, at places: [(CGFloat, CGFloat)] = [(29, 12), (24, 18), (12, 6)]) {
         continueAfterFailure = false
         let app = open(screen, size: "UICTContentSizeCategoryAccessibilityXXXL")
         let confirm = app.buttons[button]
@@ -176,7 +188,7 @@ final class WitlyKnowsForgetUITests: XCTestCase {
             attach(app, "\(screen)-Hidden-\(Int(top))")
             app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: edge - tap)).tap()
             Thread.sleep(forTimeInterval: 2)
-            XCTAssertTrue(confirm.exists, "A tap on a button that can't be seen pressed it.")
+            XCTAssertTrue(confirm.exists, "A tap on a button whose words can't be read pressed it.")
             XCTAssertTrue(confirm.isEnabled)
             XCTAssertEqual(ending.frame.minY, place.minY, accuracy: 1, "The page has to be as it was.")
         }

@@ -28,10 +28,12 @@ extension View {
 extension EnvironmentValues {
     /// The fades over the edges of what scrolls, for the finger on what is in it.
     @Entry var witlyFades: [WitlyFadePlace] = []
+    /// Of the red button around it, from `WitlySteadyButton`.
+    @Entry var witlyButtonTitle: WitlyButtonTitle?
 }
 
 /// How much of a scroll view is faded at its edges, and how clearly something in it shows at each height. What can hardly be seen can't be
-/// pressed, and a button whose words can be read always can, however high the fade is.
+/// pressed, and a button whose words can be read always can, however high the fade is. A red one only then (`WitlyButtonTitle`).
 nonisolated struct WitlyFadedEdges: Equatable {
     var top: CGFloat = 0
     /// Nil where nothing is cut off at the lower edge. 0 where it is, but without a fade.
@@ -81,6 +83,76 @@ final class WitlyFadePlace {
         }
         let point = touch.location(in: view)
         return point.x >= 0 && point.x <= view.bounds.width && edges.hides(point.y, height: view.bounds.height + inset)
+    }
+    
+    /// How clearly the middle of something in the scroll view shows. Not at all once it is scrolled out at the top.
+    func visibility(ofMiddleOf other: UIView) -> CGFloat {
+        guard let view, view.window != nil, WitlyHoldArea.AreaView.page(of: other) === WitlyHoldArea.AreaView.page(of: view) else { return 1 }
+        let y = other.convert(CGPoint(x: other.bounds.midX, y: other.bounds.midY), to: view).y
+        return y < 0 ? 0 : edges.visibility(at: y, height: view.bounds.height + inset)
+    }
+}
+
+/// Where the title of a red button is. Such a button deletes something or turns it off, so no part of it takes a tap before its words can be
+/// read: its upper edge can show in a fade while they are still below it.
+final class WitlyButtonTitle {
+    /// How much of the middle of the title has to be drawn.
+    static let leastVisibility: CGFloat = 0.5
+    
+    var fades: [WitlyFadePlace] = []
+    /// All that is on the button. Its middle is that of the title, unless `words` says where that is.
+    weak var label: UIView?
+    weak var words: UIView?
+    
+    var canBeRead: Bool {
+        guard let view = words ?? label, view.window != nil else { return true }
+        return fades.allSatisfy { $0.visibility(ofMiddleOf: view) >= Self.leastVisibility }
+    }
+}
+
+extension View {
+    /// For the title in a button that can be red, where something else is above or below it, such as an icon or a note.
+    func witlyTitleOfButton() -> some View {
+        background { WitlyButtonTitlePlace(isWords: true) }
+    }
+}
+
+/// As large as the title of a button, or as all of its label. Nothing is drawn, and nothing is there for a button that isn't red.
+struct WitlyButtonTitlePlace: View {
+    @Environment(\.witlyButtonTitle) private var title
+    @Environment(\.witlyFades) private var fades
+    
+    var isWords = false
+    
+    var body: some View {
+        if let title {
+            Place(title: title, fades: fades, isWords: isWords)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+    
+    private struct Place: UIViewRepresentable {
+        let title: WitlyButtonTitle
+        let fades: [WitlyFadePlace]
+        let isWords: Bool
+        
+        func makeUIView(context: Context) -> UIView {
+            let view = UIView()
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = false
+            view.accessibilityElementsHidden = true
+            return view
+        }
+        
+        func updateUIView(_ view: UIView, context: Context) {
+            title.fades = fades
+            if isWords {
+                title.words = view
+            } else {
+                title.label = view
+            }
+        }
     }
 }
 

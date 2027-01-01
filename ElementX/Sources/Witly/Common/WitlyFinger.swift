@@ -84,10 +84,14 @@ final class WitlyFinger {
     }
     
     /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`, if a fade hides the
-    /// button there, or if the button has only just taken the place of another one.
-    func pressing(after rest: WitlyTapRest? = nil, _ action: @escaping () -> Void) -> () -> Void {
+    /// button there, if it is a red one whose words can't be read yet, or if the button has only just taken the place of another one.
+    /// - Parameter title: of a red button.
+    func pressing(after rest: WitlyTapRest? = nil, title: WitlyButtonTitle? = nil, _ action: @escaping () -> Void) -> () -> Void {
         {
-            guard !self.isScrolling(), !self.isHolding(), !self.isPressingWhatIsHidden(), rest?.takesPress(of: self) != false else { return }
+            guard !self.isScrolling(), !self.isHolding(), !self.isPressingWhatIsHidden(),
+                  // A keyboard presses it anyway.
+                  title?.canBeRead != false || !self.isDownOrJustLifted(),
+                  rest?.takesPress(of: self) != false else { return }
             action()
         }
     }

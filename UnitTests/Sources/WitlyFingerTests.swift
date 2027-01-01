@@ -576,6 +576,110 @@ extension WitlyFingerTests {
         #expect(!rest.takesPress(of: finger))
     }
     
+    @Test("A red button takes no tap anywhere until the middle of its title is half drawn",
+          arguments: [(690, false), (655, false), (645, true), (400, true), (105, true), (95, false)] as [(CGFloat, Bool)])
+    func redButton(middle: CGFloat, isPressed: Bool) throws {
+        let page = try FadedPage(finger: finger)
+        let title = title(in: page, middle: middle)
+        #expect(title.canBeRead == isPressed)
+        // Where all is drawn, such as on the upper edge of the button.
+        page.lift(page.touch(y: 590))
+        page.press(title: title)
+        #expect(page.presses == (isPressed ? 1 : 0))
+        page.press()
+        #expect(page.presses == (isPressed ? 2 : 1), "Another button is as always")
+    }
+    
+    @Test("At the end of the page a red button always takes a tap, and a keyboard needs no words")
+    func redButtonAtTheEnd() throws {
+        let page = try FadedPage(finger: finger)
+        let title = title(in: page, middle: 690)
+        page.press(title: title)
+        #expect(page.presses == 1, "No finger was there")
+        page.lift(page.touch(y: 590))
+        page.press(title: title)
+        #expect(page.presses == 1)
+        page.place.edges = .init(bottom: 0)
+        page.press(title: title)
+        #expect(page.presses == 2)
+    }
+    
+    @Test("The words count and not the whole label, and a sheet over the page has no fade")
+    func wordsOfARedButton() throws {
+        let page = try FadedPage(finger: finger)
+        let title = title(in: page, middle: 640)
+        let words = UIView(frame: .init(x: 0, y: 660, width: 300, height: 20))
+        page.page.addSubview(words)
+        #expect(title.canBeRead)
+        title.words = words
+        #expect(!title.canBeRead)
+        page.sheetAbove.addSubview(words)
+        #expect(title.canBeRead)
+    }
+    
+    private func title(in page: FadedPage, middle: CGFloat) -> WitlyButtonTitle {
+        let label = UIView(frame: .init(x: 0, y: middle - 50, width: 300, height: 100))
+        page.page.addSubview(label)
+        let title = WitlyButtonTitle()
+        title.label = label
+        title.fades = [page.place]
+        return title
+    }
+    
+    @Test("A red steady button knows its title and the fade around it, and one that isn't red has no title")
+    func titleOfASteadyButton() async throws {
+        let (red, other) = (TitleProbe.Found(), TitleProbe.Found())
+        let list = ScrollView {
+            VStack(spacing: 0) {
+                WitlySteadyButton { } label: { Text("Keep").background { TitleProbe(found: other) } }
+                    .frame(height: 380)
+                WitlySteadyButton(role: .destructive) { } label: { Text("Delete").background { TitleProbe(found: red) } }
+                    .frame(height: 40)
+                Color.clear.frame(height: 200)
+            }
+            .witlySteadyButtons()
+        }
+        .witlyFadesWhereCut(height: 72)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 300, height: 400)
+        let controller = UIHostingController(rootView: list)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // The red one starts right at the end of what shows.
+        window.frame.size.height = 400 + controller.view.safeAreaInsets.top
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(other.title == nil)
+        let title = try #require(red.title)
+        #expect(title.label?.window === window)
+        #expect(!title.canBeRead)
+        
+        let scrollView = try #require(Self.scrollView(in: window))
+        scrollView.contentOffset.y += 150
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(title.canBeRead)
+    }
+    
+    /// What the label of a button knows of its title.
+    private struct TitleProbe: UIViewRepresentable {
+        final class Found {
+            var title: WitlyButtonTitle?
+        }
+        
+        let found: Found
+        
+        func makeUIView(context: Context) -> UIView {
+            UIView()
+        }
+        
+        func updateUIView(_ view: UIView, context: Context) {
+            found.title = context.environment.witlyButtonTitle
+        }
+    }
+    
     /// What scrolls is from 100 to 700, and its last 100 are a fade.
     private final class FadedPage {
         let sheetAbove = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
@@ -584,8 +688,8 @@ extension WitlyFingerTests {
         
         private let finger: WitlyFinger
         private let window: UIWindow
-        private let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
-        private let place = WitlyFadePlace()
+        let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
+        let place = WitlyFadePlace()
         
         init(finger: WitlyFinger) throws {
             self.finger = finger
@@ -612,8 +716,9 @@ extension WitlyFingerTests {
             recognizer.touchesEnded([touch], with: .init())
         }
         
-        func press() {
-            finger.pressing { self.presses += 1 }()
+        /// - Parameter title: of a red button.
+        func press(title: WitlyButtonTitle? = nil) {
+            finger.pressing(title: title) { self.presses += 1 }()
         }
         
         func tap(y: CGFloat, on view: UIView? = nil) {

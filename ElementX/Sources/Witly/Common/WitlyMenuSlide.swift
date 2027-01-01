@@ -78,10 +78,10 @@ final class WitlyMenuPlaces {
         view(of: id).map { $0.convert($0.bounds, to: nil) }
     }
     
-    /// Not one that is scrolled out of sight.
+    /// Not one that is scrolled out of sight, or a red one whose words can't be read.
     func row(at point: CGPoint) -> AnyHashable? {
         views.allObjects.first { view in
-            guard view.window != nil, view.convert(view.bounds, to: nil).contains(point) else { return false }
+            guard view.window != nil, view.convert(view.bounds, to: nil).contains(point), view.title?.canBeRead != false else { return false }
             guard let list = sequence(first: view as UIView, next: \.superview).first(where: { $0 is UIScrollView }) else { return true }
             return list.convert(list.bounds, to: nil).contains(point)
         }?.id
@@ -121,10 +121,13 @@ struct WitlyMenuPlace: UIViewRepresentable {
     
     func updateUIView(_ view: PlaceView, context: Context) {
         view.id = id
+        view.title = context.environment.witlyButtonTitle
         places.add(view)
     }
     
     final class PlaceView: UIView {
         var id: AnyHashable?
+        /// Only of a red row.
+        var title: WitlyButtonTitle?
     }
 }
