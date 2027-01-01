@@ -383,13 +383,14 @@ class TimelineTableViewController: UIViewController {
                     return cell
                 }
                 
-                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia] in
+                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia, witlyVoiceOverCursor] in
                     RoomTimelineItemView(viewState: viewState)
                         .id(id)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .environmentObject(coordinator.context) // Attempted fix at a crash in TimelineItemContextMenu
                         .environment(\.timelineContext, coordinator.context)
                         .environment(\.shouldAutomaticallyLoadImages, !hideTimelineMedia)
+                        .environment(\.witlyVoiceOverCursor, witlyVoiceOverCursor) // WITLY SEAM (stays there)
                 }
                 .margins(.all, 0) // Margins are handled in the stylers
                 .minSize(height: 1)
@@ -542,7 +543,7 @@ class TimelineTableViewController: UIViewController {
                 let id = dataSource?.itemIdentifier(for: older)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, let id, let indexPath = dataSource?.indexPath(for: id) else { return }
-                    witlyMoveCursor(toMessageAt: indexPath)
+                    witlyMoveCursor(to: indexPath)
                 }
             }
             return
@@ -559,14 +560,19 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there): after a jump to the line that is the first new message. The line is one swipe back from there.
-    private func witlyMoveCursor(toMessageAt indexPath: IndexPath) {
+    /// VoiceOver doesn't take a notification with the cell, so the row takes the cursor itself. Without VoiceOver it is as Element does it.
+    private func witlyMoveCursor(to indexPath: IndexPath) {
         var target = indexPath
         if witlyGoesToLine {
             let newer = (0..<indexPath.item).reversed().lazy.map { IndexPath(item: $0, section: indexPath.section) }
             target = newer.first { self.witlyEventID(at: $0) != nil } ?? witlyRowInSight(for: indexPath)
         }
         guard let cell = tableView.cellForRow(at: target) else { return }
-        witlyPutCursor(cell)
+        if witlyHasVoiceOver(), let eventID = witlyEventID(at: target) {
+            witlyVoiceOverCursor.move(to: eventID)
+        } else {
+            UIAccessibility.post(notification: .layoutChanged, argument: cell)
+        }
     }
     
     /// WITLY SEAM (stays there)
@@ -618,7 +624,7 @@ class TimelineTableViewController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) { [weak self] in
             self?.witlyEndMoveWithoutAnimation()
             if let self, let indexPath = dataSource?.indexPath(for: id) {
-                witlyMoveCursor(toMessageAt: indexPath) // WITLY SEAM (stays there)
+                witlyMoveCursor(to: indexPath) // WITLY SEAM (stays there)
             }
         }
     }
@@ -650,10 +656,13 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
-    /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
-    /// Asked each time, as they can be switched on later. Only tests replace these three.
+    /// WITLY SEAM (stays there)
+    let witlyVoiceOverCursor = WitlyVoiceOverCursor()
+    /// WITLY SEAM (stays there): asked each time, as it can be switched on later. Only tests replace it.
     var witlyHasVoiceOver: () -> Bool = { UIAccessibility.isVoiceOverRunning }
-    var witlyPutCursor: (UITableViewCell) -> Void = { UIAccessibility.post(notification: .layoutChanged, argument: $0) }
+    
+    /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
+    /// Asked each time, as they can be switched on later. Only tests replace it.
     var witlyMayHold: () -> Bool = { !UIAccessibility.isVoiceOverRunning && !UIAccessibility.isSwitchControlRunning }
     
     /// WITLY SEAM (stays there)

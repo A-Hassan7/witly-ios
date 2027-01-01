@@ -305,14 +305,14 @@ struct WitlySourceStaysTests {
         try checkStartsWithLine(firstNew: firstNew)
     }
     
-    /// What VoiceOver makes of it takes a look by hand.
+    /// That VoiceOver then goes there takes a look by hand.
     @Test("With VoiceOver the line is there at once, and the cursor goes to the first new message, not to the day or the line before it",
           arguments: [false, true], [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
     func cursorAfterLine(isLoaded: Bool, textSize: UIContentSizeCategory) async throws {
-        var cursor = [String?]()
+        var taken = [String]()
         list.witlyMayHold = { false }
         list.witlyHasVoiceOver = { true }
-        list.witlyPutCursor = { cursor.append(($0 as? TimelineItemCell)?.item?.identifier.eventID) }
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
         list.traitOverrides.preferredContentSizeCategory = textSize
         list.isLive = isLoaded
         if isLoaded {
@@ -326,7 +326,7 @@ struct WitlySourceStaysTests {
         }
         try await Task.sleep(for: .milliseconds(300))
         
-        #expect(cursor.last == "$20")
+        #expect(taken == ["$20"])
         #expect(try abs(frameOfRow("new").maxY - table.contentOffset.y - table.bounds.height) < 2)
         #expect(try frameOfSource(20).minY >= table.contentOffset.y)
         
@@ -394,6 +394,64 @@ struct WitlySourceStaysTests {
         list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .immediate)
         try await Task.sleep(for: .milliseconds(200))
         try checkIsInTheMiddle()
+    }
+    
+    /// That VoiceOver then goes there takes a look by hand, as a test can't switch it on.
+    @Test("With VoiceOver the row of the message takes the cursor, and only once", arguments: Jump.allCases)
+    func cursorAfterJump(jump: Jump) async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        list.witlyHasVoiceOver = { true }
+        let updates = viewModel.context.$viewState
+            .receive(on: DispatchQueue.main)
+            .sink { [coordinator, list] _ in coordinator.update(tableViewController: list) }
+        defer { updates.cancel() }
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(taken == ["$\(Self.source)"])
+        
+        if jump != .opening {
+            taken = []
+            try await go(jump)
+            try await Task.sleep(for: .milliseconds(1000))
+            #expect(taken == [jump == .messageThatIsNotLoaded ? "$75" : "$15"])
+        }
+        #expect(list.witlyVoiceOverCursor.request == nil)
+    }
+    
+    @Test("Without VoiceOver no row is asked to take the cursor")
+    func noCursorWithoutVoiceOver() async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        list.witlyHasVoiceOver = { false }
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(taken.isEmpty)
+        #expect(list.witlyVoiceOverCursor.request == nil)
+    }
+    
+    @Test("A row that isn't a bubble takes the cursor too, also a second time", arguments: [0, 1, 2, 3])
+    func cursorOnOtherRows(kind: Int) async throws {
+        let id = TimelineItemIdentifier.event(uniqueID: .init("row"), eventOrTransactionID: .eventID("$row"))
+        let sender = TimelineItemSender(id: "@priya:example.com")
+        let state = StateRoomTimelineItem(id: id, body: "Priya joined", timestamp: .mock, isOutgoing: false, isEditable: false, canBeRepliedTo: false, sender: sender)
+        let item: RoomTimelineItemProtocol = switch kind {
+        case 0: state
+        case 1: CollapsibleTimelineItem(items: [state])
+        case 2: CallInviteRoomTimelineItem(id: id, timestamp: .mock, isEditable: false, canBeRepliedTo: false, sender: sender)
+        default: CallNotificationRoomTimelineItem(id: id, timestamp: .mock, sender: sender, isDM: true, isVoiceCall: true,
+                                                  callState: .tombstoned(isDeclinedByMe: false, isDeclined: false))
+        }
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        list.timelineItemsDictionary = [id.uniqueID: .init(item: item, groupStyle: .single)]
+        table.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        
+        for count in 1...2 {
+            list.witlyVoiceOverCursor.move(to: "$row")
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(taken.count == count)
+        }
     }
     
     @Test("With the keyboard open the message is still above the arrow")

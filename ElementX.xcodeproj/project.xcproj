@@ -3666,6 +3666,7 @@
                     { "path": "WitlyCoveredPage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNewBelow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTextFocus.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyVoiceOverCursor.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
