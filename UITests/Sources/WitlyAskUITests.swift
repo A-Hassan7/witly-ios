@@ -762,7 +762,7 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertEqual(inAsk.bill, inAChat.bill, accuracy: 1.5)
         XCTAssertEqual(inAsk.back, inAChat.back, accuracy: 1.5)
         // A short phone gives every page all of its height.
-        if chat.windows.firstMatch.frame.height >= 716 {
+        if ask.windows.firstMatch.frame.height >= 716 {
             XCTAssertGreaterThan(abs(inAsk.bill - inAsk.back), 10, "The two pages are as high as each other, so this proves nothing")
         }
     }
