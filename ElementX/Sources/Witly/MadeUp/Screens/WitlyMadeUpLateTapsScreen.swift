@@ -88,8 +88,6 @@ private struct LateTapsPage: View {
     @State private var offset: CGFloat = 0
     /// Of the rows, in the window.
     @State private var place = CGRect.zero
-    /// When each finger went down, by its own time.
-    @State private var downs: [TimeInterval] = []
     
     private var time: Duration {
         ProcessInfo.witlySetting("WITLY_TIME").flatMap { Int($0) }.map { .milliseconds($0) } ?? WitlyRestTime.question
@@ -101,7 +99,8 @@ private struct LateTapsPage: View {
                 Text("through \(count) pressed \(pressedCount) offset \(Int(offset.rounded()))")
                     .font(.footnote.monospacedDigit())
                     .accessibilityIdentifier("late-state")
-                DownTimes(downs: downs)
+                DownWatch(limit: 8)
+                    .frame(height: 14)
                 HStack(spacing: 8) {
                     Button("Stop rows") { WitlyLateTaps.shared.stop(at: place, for: time) }
                         .accessibilityIdentifier("late-rows")
@@ -126,14 +125,6 @@ private struct LateTapsPage: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Bar menu") { Button("Opened") { count += 1 } }
                         .accessibilityIdentifier("late-bar-menu")
-                }
-            }
-        }
-        .background {
-            DownWatch { down in
-                // It can be asked twice about one finger.
-                if downs.last != down {
-                    downs = downs.suffix(7) + [down]
                 }
             }
         }
@@ -242,76 +233,67 @@ private struct LateTapsPage: View {
 }
 
 extension View {
-    /// Says at the top of the page when each finger went down, as `lateTaps` does. Only with `WITLY_DOWNS=1`.
-    @ViewBuilder
+    /// For a test that asks when each finger went down, as on `lateTaps`. Nobody sees it. Only with `WITLY_DOWNS=1`.
     func witlyMadeUpDowns() -> some View {
-        if ProcessInfo.witlySetting("WITLY_DOWNS") == "1" {
-            modifier(Downs())
-        } else {
-            self
+        overlay(alignment: .top) {
+            if ProcessInfo.witlySetting("WITLY_DOWNS") == "1" {
+                DownWatch()
+                    .frame(height: 14)
+            }
         }
     }
 }
 
-private struct Downs: ViewModifier {
-    @State private var downs: [TimeInterval] = []
-    
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .top) { DownTimes(downs: downs).allowsHitTesting(false) }
-            .background {
-                DownWatch { down in
-                    // It can be asked twice about one finger.
-                    if downs.last != down {
-                        downs.append(down)
-                    }
-                }
-            }
-    }
-}
-
-/// In milliseconds after the first one.
-private struct DownTimes: View {
-    let downs: [TimeInterval]
-    
-    var body: some View {
-        // Words also before the first finger, or there is nothing to find.
-        Text(downs.isEmpty ? "none" : downs.map { String(Int((($0 - downs[0]) * 1000).rounded())) }.joined(separator: " "))
-            .font(.caption2.monospacedDigit())
-            .lineLimit(1)
-            .frame(height: 14)
-            .accessibilityIdentifier("late-downs")
-    }
-}
-
-/// Hears of every finger in the window and takes part in nothing: its gesture refuses each of them.
+/// Hears of every finger in the window and takes part in nothing: its gesture refuses each of them. A test reads from it when each one went down,
+/// in milliseconds after the first. The page doesn't know of it: as a state of the page each finger made the page anew, and with it a menu that
+/// was open below that finger, so what the finger chose there didn't count.
 private struct DownWatch: UIViewRepresentable {
-    let onDown: (TimeInterval) -> Void
+    /// Only so many of the last ones.
+    var limit = Int.max
     
     func makeUIView(context: Context) -> WatchView {
-        WatchView()
+        WatchView(limit: limit)
     }
     
-    func updateUIView(_ view: WatchView, context: Context) {
-        view.onDown = onDown
-    }
+    func updateUIView(_ view: WatchView, context: Context) { }
     
     final class WatchView: UIView, UIGestureRecognizerDelegate {
-        var onDown: ((TimeInterval) -> Void)?
+        private let limit: Int
+        private var downs: [TimeInterval] = []
         private let recognizer = UITapGestureRecognizer()
+        
+        init(limit: Int) {
+            self.limit = limit
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            isAccessibilityElement = true
+            accessibilityTraits = .staticText
+            accessibilityIdentifier = "late-downs"
+            recognizer.delegate = self
+        }
+        
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("Not from a storyboard")
+        }
+        
+        /// Made only when somebody asks.
+        override var accessibilityLabel: String? {
+            get { downs.map { String(Int((($0 - downs[0]) * 1000).rounded())) }.joined(separator: " ") }
+            set { }
+        }
         
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            isUserInteractionEnabled = false
-            recognizer.delegate = self
             recognizer.view?.removeGestureRecognizer(recognizer)
             window?.addGestureRecognizer(recognizer)
         }
         
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            let down = touch.timestamp
-            // Not while the window still looks for who gets the finger.
-            Task { onDown?(down) }
+            // It can be asked twice about one finger.
+            if downs.last != touch.timestamp {
+                downs = Array((downs + [touch.timestamp]).suffix(limit))
+            }
             return false
         }
     }
