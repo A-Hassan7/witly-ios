@@ -20,18 +20,38 @@ struct WitlyMainButton: View {
     
     var body: some View {
         WitlySteadyButton(action: action) {
-            HStack(spacing: 8) {
-                if isBusy {
-                    ProgressView()
-                } else if let icon {
-                    Image(systemName: icon)
-                        .font(WitlyTokens.Fonts.bodyStrong)
-                        .accessibilityHidden(true)
-                }
+            WitlyMainButtonLabel(title: title, icon: icon, isBusy: isBusy, isCompact: isCompact)
+        }
+        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
+    }
+}
+
+/// What stands on a main button, also on one that deletes: the title, and a wheel before it while it is busy. At the accessibility sizes
+/// the title gets smaller until its longest word fits beside the wheel, or "everything" would break within the word.
+struct WitlyMainButtonLabel: View {
+    let title: String
+    var icon: String?
+    var isBusy = false
+    /// Such a button is as wide as its title, so that has to stay a plain text.
+    var isCompact = false
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            if isBusy {
+                ProgressView()
+            } else if let icon {
+                Image(systemName: icon)
+                    .font(WitlyTokens.Fonts.bodyStrong)
+                    .accessibilityHidden(true)
+            }
+            if dynamicTypeSize.isAccessibilitySize, !isCompact {
+                WitlyWholeWords(text: title, alignment: .center)
+            } else {
                 Text(title)
             }
         }
-        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact, isIncomplete: isIncomplete))
     }
 }
 

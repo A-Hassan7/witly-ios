@@ -134,13 +134,14 @@ struct WitlyWholeWords: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let text: String
+    var alignment = TextAlignment.leading
     
     var body: some View {
         ViewThatFits(in: .horizontal) {
             ForEach(Self.sizes(from: dynamicTypeSize), id: \.self) { size in
                 WitlyWidestWordLayout {
                     Text(text)
-                        .multilineTextAlignment(.leading)
+                        .multilineTextAlignment(alignment)
                     VStack(spacing: 0) {
                         ForEach(Array(Self.words(in: text).enumerated()), id: \.offset) { word in
                             Text(word.element)

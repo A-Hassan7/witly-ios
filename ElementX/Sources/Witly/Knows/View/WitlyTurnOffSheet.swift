@@ -123,12 +123,8 @@ struct WitlyTurnOffSheet: View {
                 WitlySteadyButton(role: deletes ? .destructive : nil) {
                     Task { await model.forget() }
                 } label: {
-                    HStack(spacing: 8) {
-                        if model.isForgetting {
-                            ProgressView()
-                        }
-                        Text(deletes ? UntranslatedL10n.screenWitlyOffConfirm : UntranslatedL10n.screenWitlyOffConfirmNothing)
-                    }
+                    WitlyMainButtonLabel(title: deletes ? UntranslatedL10n.screenWitlyOffConfirm : UntranslatedL10n.screenWitlyOffConfirmNothing,
+                                         isBusy: model.isForgetting)
                 }
                 .buttonStyle(WitlyMainButtonStyle(isDestructive: deletes))
                 .disabled(model.isForgetting)

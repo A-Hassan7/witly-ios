@@ -326,12 +326,7 @@ struct WitlyKnowsForgetScreen: View {
                 WitlySteadyButton(role: deletesNothing ? nil : .destructive) {
                     Task { await model.forget() }
                 } label: {
-                    HStack(spacing: 8) {
-                        if model.isForgetting {
-                            ProgressView()
-                        }
-                        Text(confirmTitle)
-                    }
+                    WitlyMainButtonLabel(title: confirmTitle, isBusy: model.isForgetting)
                 }
                 .modifier(ConfirmStyle(deletes: !deletesNothing))
                 .disabled(model.phase == .checking || model.isForgetting)
