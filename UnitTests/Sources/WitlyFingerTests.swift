@@ -444,7 +444,7 @@ struct WitlyFingerTests {
         }
     }
     
-    private final class Touch: UITouch {
+    fileprivate final class Touch: UITouch {
         var x: CGFloat
         var y: CGFloat
         /// As `systemUptime`.
@@ -497,40 +497,113 @@ extension WitlyFingerTests {
     
     @Test("A finger that goes down on what a fade hides presses and holds nothing, and the next one does")
     func touchingAFade() throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
-        let sheetAbove = UIView(frame: page.frame)
-        let scrollView = UIView(frame: .init(x: 0, y: 100, width: 300, height: 600))
-        page.addSubview(scrollView)
-        window.addSubview(page)
-        window.addSubview(sheetAbove)
-        let place = WitlyFadePlace()
-        place.view = scrollView
-        place.edges = .init(bottom: 40)
-        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
-        recognizer.finger = finger
-        recognizer.fades = [place]
+        let page = try FadedPage(finger: finger)
+        page.tap(y: 690)
+        page.tap(y: 730)
+        #expect(page.presses == 0)
+        page.tap(y: 670)
+        #expect(page.presses == 1)
+        page.tap(y: 690, on: page.sheetAbove)
+        #expect(page.presses == 2, "A sheet over the page has no fade")
         
-        var presses = 0
-        let press = finger.pressing { presses += 1 }
-        func tap(y: CGFloat, on view: UIView) {
-            let touch = Touch(x: 50, y: y, view: view)
+        let resting = page.touch(y: 690)
+        #expect(!finger.holds())
+        page.lift(resting)
+    }
+    
+    @Test("While one finger rests on the text, another one presses nothing that a fade hides, but what can be seen")
+    func touchingAFadeWithASecondFinger() throws {
+        let page = try FadedPage(finger: finger)
+        let resting = page.touch(y: 300)
+        page.tap(y: 690)
+        #expect(page.presses == 0)
+        page.tap(y: 670)
+        #expect(page.presses == 1)
+        page.lift(resting)
+        
+        let onTheFade = page.touch(y: 690)
+        page.tap(y: 300)
+        #expect(page.presses == 2, "The one on the fade keeps no other from pressing")
+        page.lift(onTheFade)
+        page.press()
+        #expect(page.presses == 2)
+    }
+    
+    @Test("The second finger still counts by its own place once the first one has lifted")
+    func liftingAfterTheFirstFinger() async throws {
+        let page = try FadedPage(finger: finger)
+        let first = page.touch(y: 300)
+        let second = page.touch(y: 690)
+        page.lift(first)
+        #expect(page.recognizer.state == .possible, "Or it wouldn't hear of the second one any more")
+        // Until the first one doesn't count any more.
+        try await Task.sleep(for: WitlyFinger.time + .milliseconds(50))
+        page.lift(second)
+        page.press()
+        #expect(page.presses == 0)
+        // A keyboard needs no finger.
+        try await Task.sleep(for: WitlyFinger.time + .milliseconds(50))
+        page.press()
+        #expect(page.presses == 1)
+    }
+    
+    @Test("A finger that was down before the button came presses nothing either, also when another one has lifted long before it")
+    func restAfterTheFirstFinger() async throws {
+        let page = try FadedPage(finger: finger)
+        let rest = WitlyTapRest()
+        let first = page.touch(y: 300)
+        let second = page.touch(y: 400)
+        rest.began()
+        rest.shown(for: .zero)
+        page.lift(first)
+        try await Task.sleep(for: WitlyFinger.time + .milliseconds(50))
+        page.lift(second)
+        #expect(!rest.takesPress(of: finger))
+    }
+    
+    /// What scrolls is from 100 to 700, and its last 40 are a fade.
+    private final class FadedPage {
+        let sheetAbove = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        private(set) var presses = 0
+        
+        private let finger: WitlyFinger
+        private let window: UIWindow
+        private let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
+        private let place = WitlyFadePlace()
+        
+        init(finger: WitlyFinger) throws {
+            self.finger = finger
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            window = UIWindow(windowScene: scene)
+            let scrollView = UIView(frame: .init(x: 0, y: 100, width: 300, height: 600))
+            page.addSubview(scrollView)
+            window.addSubview(page)
+            window.addSubview(sheetAbove)
+            place.view = scrollView
+            place.edges = .init(bottom: 40)
+            recognizer.finger = finger
+            recognizer.fades = [place]
+        }
+        
+        func touch(y: CGFloat, on view: UIView? = nil) -> Touch {
+            let touch = Touch(x: 50, y: y, view: view ?? page)
+            touch.startedAt = ProcessInfo.processInfo.systemUptime
             recognizer.touchesBegan([touch], with: .init())
+            return touch
+        }
+        
+        func lift(_ touch: Touch) {
             recognizer.touchesEnded([touch], with: .init())
+        }
+        
+        func press() {
+            finger.pressing { self.presses += 1 }()
+        }
+        
+        func tap(y: CGFloat, on view: UIView? = nil) {
+            lift(touch(y: y, on: view))
             press()
         }
-        tap(y: 690, on: page)
-        tap(y: 730, on: page)
-        #expect(presses == 0)
-        tap(y: 670, on: page)
-        #expect(presses == 1)
-        tap(y: 690, on: sheetAbove)
-        #expect(presses == 2, "A sheet over the page has no fade")
-        
-        let resting = Touch(x: 50, y: 690, view: page)
-        recognizer.touchesBegan([resting], with: .init())
-        #expect(!finger.holds())
-        recognizer.touchesEnded([resting], with: .init())
     }
 }

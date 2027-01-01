@@ -28,6 +28,10 @@ final class WitlyFinger {
     /// When the finger went down that a press would come from now: the last one that lifted or went down. Another one can rest on the screen
     /// all the while.
     fileprivate(set) var touchedAt: ContinuousClock.Instant?
+    /// Whether that same finger went down where a fade hides what is there (`WitlyFadePlace`).
+    private var isOnHidden = false
+    /// When that same finger lifted. Nil while it is down.
+    private var pressLiftedAt: ContinuousClock.Instant?
     private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
     private var touchedArea: WitlyHoldArea.AreaView?
     /// The menu that opened under the finger.
@@ -45,7 +49,7 @@ final class WitlyFinger {
     
     /// Whether what happens now can come from a finger, also from one that has just lifted.
     func isDownOrJustLifted(at now: ContinuousClock.Instant = .now) -> Bool {
-        isDown || liftedAt.map { now - $0 < Self.time } ?? false
+        isDown || [liftedAt, pressLiftedAt].contains { $0.map { now - $0 < Self.time } ?? false }
     }
     
     /// In any direction, also if it came back. Sideways too, or a finger that is drawn across a button would press it.
@@ -61,15 +65,15 @@ final class WitlyFinger {
     /// Asked once a button was pressed for long enough.
     /// - Returns: whether the finger holds it. Not if it moved, and only once until it lifts.
     func holds() -> Bool {
-        guard start != nil, !hasMoved, !hasHeld else { return false }
+        guard start != nil, !hasMoved, !hasHeld, !isOnHidden else { return false }
         hasHeld = true
         return true
     }
     
-    /// It went down where a fade hides what is there (`WitlyFadePlace`). It can scroll from there, and like one that scrolls it presses and
-    /// holds nothing.
-    func touchedWhatIsHidden() {
-        hasMoved = true
+    /// Whether the finger that a press would come from now went down where a fade hides what is there. It can scroll from there, but presses
+    /// and holds nothing. Another finger counts by its own place.
+    func isPressingWhatIsHidden(at now: ContinuousClock.Instant = .now) -> Bool {
+        isOnHidden && (pressLiftedAt.map { now - $0 < Self.time } ?? isDownOrJustLifted(at: now))
     }
     
     /// For a menu that opened because of this finger: until it lifts, it can slide to a row and choose it.
@@ -79,11 +83,11 @@ final class WitlyFinger {
         slide.began(at: place)
     }
     
-    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`, or if the button
-    /// has only just taken the place of another one.
+    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`, if a fade hides the
+    /// button there, or if the button has only just taken the place of another one.
     func pressing(after rest: WitlyTapRest? = nil, _ action: @escaping () -> Void) -> () -> Void {
         {
-            guard !self.isScrolling(), !self.isHolding(), rest?.takesPress(of: self) != false else { return }
+            guard !self.isScrolling(), !self.isHolding(), !self.isPressingWhatIsHidden(), rest?.takesPress(of: self) != false else { return }
             action()
         }
     }
@@ -132,10 +136,24 @@ final class WitlyFinger {
         areas.add(area)
     }
     
-    fileprivate func touched(_ touch: UITouch, isBeside: Bool) {
+    /// Where and when one of the fingers went down.
+    fileprivate struct Press {
+        let time: ContinuousClock.Instant
+        let isOnHidden: Bool
+    }
+    
+    /// A press would come from this finger now: it has just gone down, or lifted.
+    fileprivate func presses(with press: Press, liftedAt: ContinuousClock.Instant? = nil) {
+        touchedAt = press.time
+        isOnHidden = press.isOnHidden
+        pressLiftedAt = liftedAt
+    }
+    
+    fileprivate func touched(_ touch: UITouch, press: Press, isBeside: Bool) {
         onTouch?()
         let point = touch.location(in: nil)
-        touched(at: point.y, x: point.x, isBeside: isBeside, time: Self.start(of: touch))
+        touched(at: point.y, x: point.x, isBeside: isBeside, time: press.time)
+        guard !press.isOnHidden else { return }
         touchedArea = areas.allObjects.first { $0.contains(touch) }
         touchedArea?.touched(by: self)
     }
@@ -242,23 +260,20 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         /// Those around the page.
         var fades: [WitlyFadePlace] = []
         
-        /// The first one. Others don't count while it is down.
+        /// The first one. Only this one scrolls and holds.
         private var touch: UITouch?
-        /// When each one that is down went down, for `WitlyFinger.touchedAt`.
-        private var starts: [ObjectIdentifier: ContinuousClock.Instant] = [:]
+        /// Each one that is down. They all can press, each by its own place and time.
+        private var presses: [ObjectIdentifier: WitlyFinger.Press] = [:]
         
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             for touch in touches {
-                let start = WitlyFinger.start(of: touch)
-                starts[ObjectIdentifier(touch)] = start
-                finger?.touchedAt = start
+                let press = WitlyFinger.Press(time: WitlyFinger.start(of: touch), isOnHidden: fades.contains { $0.hides(touch) })
+                presses[ObjectIdentifier(touch)] = press
+                finger?.presses(with: press)
             }
-            guard touch == nil, let first = touches.first else { return }
+            guard touch == nil, let first = touches.first, let press = presses[ObjectIdentifier(first)] else { return }
             touch = first
-            finger?.touched(first, isBeside: page.map { !$0.bounds.contains(first.location(in: $0)) } ?? false)
-            if fades.contains(where: { $0.hides(first) }) {
-                finger?.touchedWhatIsHidden()
-            }
+            finger?.touched(first, press: press, isBeside: page.map { !$0.bounds.contains(first.location(in: $0)) } ?? false)
         }
         
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -277,7 +292,7 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         
         override func reset() {
             super.reset()
-            starts = [:]
+            presses = [:]
             lift(isCancelled: true)
         }
         
@@ -292,14 +307,17 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         
         private func end(_ touches: Set<UITouch>, isCancelled: Bool) {
             for touch in touches {
-                if let start = starts.removeValue(forKey: ObjectIdentifier(touch)) {
-                    finger?.touchedAt = start
+                if let press = presses.removeValue(forKey: ObjectIdentifier(touch)) {
+                    finger?.presses(with: press, liftedAt: .now)
                 }
             }
-            guard let touch, touches.contains(touch) else { return }
-            lift(isCancelled: isCancelled)
-            // It never recognizes anything.
-            state = .failed
+            if let touch, touches.contains(touch) {
+                lift(isCancelled: isCancelled)
+            }
+            // It never recognizes anything. Not before the last one has lifted, or it would hear no more of the others.
+            if presses.isEmpty {
+                state = .failed
+            }
         }
         
         private func lift(isCancelled: Bool) {
