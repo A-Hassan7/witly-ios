@@ -137,8 +137,8 @@ enum WitlyFingers {
         }
         
         func report(since start: TimeInterval) -> String {
-            let sent = String(format: "sent at %.3f s", sent - start)
-            guard let answer = lock.withLock({ answer }) else { return "\(sent), no answer" }
+            let sent = String(format: "sent at %.3f s", self.sent - start)
+            guard let answer = lock.withLock({ self.answer }) else { return "\(sent), no answer" }
             let result = answer.isPlayed ? "played" : "not played"
             return sent + String(format: ", answer at %.3f s: ", answer.time - start) + result + (answer.error.map { " (\($0))" } ?? "")
         }
