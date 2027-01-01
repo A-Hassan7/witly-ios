@@ -212,7 +212,8 @@ struct WitlyBarTests {
         #expect(app.root.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
         #expect(!isLoggedOut)
         app.root.alertInfo?.primaryButton.action?()
-        #expect(isLoggedOut)
+        // It looks at the backup once more first.
+        try await waitUntil { isLoggedOut }
     }
     
     @Test
