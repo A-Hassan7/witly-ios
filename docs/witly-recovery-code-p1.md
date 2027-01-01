@@ -151,6 +151,8 @@ What stays: until its first upload was refused, the SDK itself goes on believing
 
 `SecureBackupController` hands a recovery key to `WitlyRecoveryCodeKeeper` once the SDK has accepted it: after "Change recovery key" made a new one, and after a typed key opened the recovery (in Settings, from the banner in the inbox, or on "Confirm your digital identity"). It takes the place of the saved code of this account, so the next sign-in uses it by itself, and iCloud Keychain carries it to the user's other devices, where the old one is outdated too. A key that was refused changes nothing. This is the only way a saved code is ever replaced. It also clears the storage-pending warning, as a working code is saved now.
 
+Copying a new code puts it on the clipboard of this device only, for two minutes.
+
 ## The next sign-in
 
 Every sign-in gets a new device ID, and an unconfirmed device can't read older encrypted messages. When the page "Confirm your digital identity" opens and the account has recovery set up, `WitlySavedRecoveryCode` tries what this phone holds for exactly this user ID and homeserver, in this order:

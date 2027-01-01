@@ -8,6 +8,7 @@
 
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 typealias SecureBackupRecoveryKeyScreenViewModelType = StateStoreViewModelV2<SecureBackupRecoveryKeyScreenViewState, SecureBackupRecoveryKeyScreenViewAction>
 
@@ -59,7 +60,9 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
         
         switch viewAction {
         case .copyKey:
-            UIPasteboard.general.string = state.recoveryKey
+            // WITLY SEAM (element-words): only on this device and for two minutes, as whoever has the code can read the old messages.
+            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: state.recoveryKey ?? ""]],
+                                          options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
             userIndicatorController.submitIndicator(.init(title: L10n.screenRecoveryKeyCopiedToClipboard)) // WITLY SEAM (element-words)
             state.doneButtonEnabled = true
         case .keySaved:
