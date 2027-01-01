@@ -112,6 +112,9 @@ final class WitlyMatrixSessionPreparer {
                 case .success(let restored):
                     restoredSession = restored
                     session = restored
+                    if Task.isCancelled {
+                        return .failure(lastError)
+                    }
                 case .failure(let error):
                     WitlyLog.error("Matrix session restore attempt \(attempt) failed")
                     lastError = .restore(error)
@@ -155,6 +158,11 @@ final class WitlyOnboardingSessionGate {
         preparer.restoredSession?.clientProxy.deviceID ?? credentials?.deviceID
     }
     
+    /// Known once the homeserver runs. From then on the set-up waits for it alone, until it's ready.
+    var homeserverURL: String? {
+        credentials?.homeserverURL
+    }
+    
     init(provision: @escaping Provision,
          preparer: WitlyMatrixSessionPreparer,
          retryInterval: Duration = .seconds(10),
@@ -178,8 +186,12 @@ final class WitlyOnboardingSessionGate {
         return try await task.value
     }
     
-    func cancel() {
+    /// For a set-up that was left. What has begun can't be broken off everywhere, so this waits for it.
+    /// - Returns: The session, if it was restored and so saved.
+    func end() async -> UserSessionProtocol? {
         task?.cancel()
+        _ = await task?.result
+        return preparer.restoredSession
     }
     
     private func run() async throws -> UserSessionProtocol {
@@ -194,7 +206,9 @@ final class WitlyOnboardingSessionGate {
                     credentials = try await provision()
                     self.credentials = credentials
                 }
-                if case .success(let session) = await preparer.prepare(credentials: credentials) {
+                let preparation = await preparer.prepare(credentials: credentials)
+                try Task.checkCancellation()
+                if case .success(let session) = preparation {
                     await onReady(session, credentials)
                     isReady = true
                     return session
@@ -204,6 +218,8 @@ final class WitlyOnboardingSessionGate {
             } catch {
                 WitlyLog.error("Provisioning failed: \(error)")
             }
+            // A request that was cancelled fails too, and then there is nothing to say.
+            try Task.checkCancellation()
             onFailure()
             try await Task.sleep(for: retryInterval)
         }

@@ -22,14 +22,21 @@ struct WitlyOnboardingFlowCoordinatorParameters {
     var witlySession = WitlySession()
     var urlSession: URLSession = .witly
     var unfinishedSetup = WitlyUnfinishedSetup()
+    /// In the place of the servers and the Matrix SDK, for tests.
+    var setupSteps: WitlyOnboardingSetupSteps?
+}
+
+struct WitlyOnboardingSetupSteps {
+    let provision: WitlyOnboardingSessionGate.Provision
+    let restore: WitlyMatrixSessionPreparer.Restore
+    let readiness: WitlyMatrixSessionPreparer.Readiness
 }
 
 /// Drives Witly's onboarding — intro → auth → connect — replacing Element's own
 /// `AuthenticationFlowCoordinator` at the seam in `RootFlowCoordinator.startAuthenticationFlow(isAddingAccount:)`.
 ///
-/// Per product decision there's no Wit-selection step and no unconditional "loading" screen:
-/// provisioning is kicked off in the background as soon as auth succeeds, and the I2-2 account-setup
-/// screen is only shown (right before "Connect your chats") if it hasn't finished yet.
+/// Per product decision there's no Wit-selection step. Provisioning is kicked off as soon as auth succeeds, and the I2-2
+/// account-setup screen shows until it has finished, right before "Connect your chats".
 final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     weak var delegate: WitlyOnboardingFlowCoordinatorDelegate?
     
@@ -48,6 +55,10 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// Provisioning, session restore and encryption setup, started as soon as auth succeeds. Connect
     /// is only shown once it's ready, so the bridge can share its history keys with this device.
     private var sessionGate: WitlyOnboardingSessionGate?
+    /// The page of that wait while it shows. Taken away before this flow itself closes it, so that anything else is Back.
+    private var setupPage: WitlyOnboardingAccountSetupCoordinator?
+    /// Cleans up after a set-up that was left. The next one waits for it.
+    private var endingTask: Task<Void, Never>?
     
     /// Bounded window for `markIfGenuinelyVerifiedFirstInstall` to observe the restored first-install
     /// session's own cross-signing bootstrap (`ClientFactory`'s `autoEnableCrossSigning(true)`)
@@ -73,8 +84,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             // Before the page shows, so that the start page doesn't flash.
             if await witlySession.userID == userID {
                 WitlyLog.info("Going on with a set-up that the app was closed in")
-                beginProvisioning()
-                presentAccountSetup(isResumed: true)
+                presentAccountSetup(for: beginProvisioning(), isResumed: true)
             }
             parameters.navigationRootCoordinator.setRootCoordinator(navigationStackCoordinator, animated: animated)
         }
@@ -107,7 +117,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         WitlyDiagnosticsReporter.live(dsn: parameters.appSettings.bugReportSentryURL?.absoluteString)
     }
     
-    private func presentAuth(intent: WitlyOnboardingAuthIntent) {
+    func presentAuth(intent: WitlyOnboardingAuthIntent) {
         let authParameters = WitlyOnboardingAuthCoordinatorParameters(witlySession: witlySession,
                                                                       presentationAnchor: parameters.presentationAnchor,
                                                                       intent: intent,
@@ -124,64 +134,95 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.push(coordinator)
     }
     
-    /// I2-2: gate on account readiness right here, before "Connect your chats" — not with an
-    /// unconditional loading screen, only if provisioning genuinely isn't ready yet.
-    private func handleAuthenticated() {
-        beginProvisioning()
+    /// I2-2: waits for the account right here, before "Connect your chats". Always on the page for that, as it's the one
+    /// that says when nothing answers.
+    func handleAuthenticated() {
+        let gate = beginProvisioning()
         
         Task {
             if let userID = await witlySession.userID {
                 parameters.unfinishedSetup.begin(userID: userID)
             }
             
-            // Re-login (e.g. after signing out) re-provisions the *same* homeserver and leaves any
-            // previously connected bridge in place server-side — the user already did platform
-            // setup, so don't make them repeat it. Checked here rather than inside
-            // WitlyOnboardingConnectCoordinator's own flow since skipping must bypass presenting it
-            // at all, not just skip a step within it.
-            if await hasConnectedBridge() {
-                WitlyLog.info("Existing connected bridge found — skipping the platform connect step")
-                finishOnboarding()
-                return
-            }
-            
-            if await isSessionLikelyReady() {
-                presentConnect()
-            } else {
-                presentAccountSetup()
-            }
+            presentAccountSetup(for: gate)
         }
     }
     
-    /// True only when the bridge has actually completed a login before (`login_status == CONNECTED`).
-    /// Any other state — no bridge yet, still deploying, mid-login, logged out, or the status call
-    /// itself failing (network error, 404 for a first-time user, etc.) — falls back to showing the
-    /// connect step as normal, so this can only ever skip a genuinely redundant setup, never hide a
-    /// real failure.
-    private func hasConnectedBridge() async -> Bool {
+    /// Re-login (e.g. after signing out) re-provisions the *same* homeserver and leaves any previously connected bridge in place
+    /// server-side — the user already did platform setup, so they don't have to repeat it. Checked here rather than inside
+    /// WitlyOnboardingConnectCoordinator's own flow since skipping must bypass presenting it at all, not just skip a step within it.
+    ///
+    /// Only once the session is ready, and for as long as it takes: without an answer nobody is sent to "Connect", as they
+    /// might connect an app a second time.
+    private func finishSetup(of gate: WitlyOnboardingSessionGate) async {
+        var isConnected = await hasConnectedBridge()
+        while isConnected == nil, sessionGate === gate {
+            guard await witlySession.isAuthenticated else {
+                leaveSetupIfSignedOut()
+                return
+            }
+            try? await Task.sleep(for: .seconds(3))
+            isConnected = await hasConnectedBridge()
+        }
+        // Left meanwhile. Another page is there now, perhaps with something typed.
+        guard sessionGate === gate, let isConnected else { return }
+        
+        if isConnected {
+            WitlyLog.info("Existing connected bridge found — skipping the platform connect step")
+            finishOnboarding()
+        } else {
+            setupPage = nil
+            navigationStackCoordinator.pop()
+            presentConnect()
+        }
+    }
+    
+    /// True only when the bridge has actually completed a login before (`login_status == CONNECTED`), and `nil` without an
+    /// answer from AGChat. Any other answer (no bridge yet, still deploying, mid-login, logged out, a failure of AGChat
+    /// itself) leads to the connect step as normal, so this can only ever skip a genuinely redundant setup.
+    private func hasConnectedBridge() async -> Bool? {
         for service in WitlyConfig.isSlackLoginEnabled ? [BridgeService.whatsapp, .instagram, .slack] : [.whatsapp, .instagram] {
-            if let status = try? await apiClient.bridgeStatus(service: service), status.loginStatus == "CONNECTED" {
-                return true
+            do {
+                if try await apiClient.bridgeStatus(service: service, timeout: 15).loginStatus == "CONNECTED" {
+                    return true
+                }
+            } catch let error as AGChatAPIError where error.status > 0 && !WitlySetupConnection.isAway(status: error.status) {
+                continue
+            } catch is DecodingError {
+                continue
+            } catch {
+                return nil
             }
         }
         return false
     }
     
-    /// - Parameter isResumed: whether the app was closed in an earlier set-up, so that nobody has looked for a connected app yet.
-    private func presentAccountSetup(isResumed: Bool = false) {
-        let coordinator = WitlyOnboardingAccountSetupCoordinator()
-        navigationStackCoordinator.push(coordinator, animated: !isResumed)
+    private func presentAccountSetup(for gate: WitlyOnboardingSessionGate, isResumed: Bool = false) {
+        guard sessionGate === gate else { return }
+        let connection = WitlySetupConnection { [weak self] in await self?.isServerAnswering() ?? true }
+        let coordinator = WitlyOnboardingAccountSetupCoordinator(connection: connection)
+        setupPage = coordinator
+        navigationStackCoordinator.push(coordinator, animated: !isResumed) { [weak self, weak coordinator] in
+            guard let self, let coordinator, setupPage === coordinator else { return }
+            WitlyLog.info("The set-up was left with Back")
+            setupPage = nil
+            parameters.unfinishedSetup.end()
+            endSetup()
+        }
         
         Task {
             // Waits through retries; the gate shows a failure indicator on each failed attempt.
-            guard await (try? sessionGate?.readySession()) != nil else { return }
-            if isResumed, await hasConnectedBridge() {
-                finishOnboarding()
-                return
-            }
-            navigationStackCoordinator.pop()
-            presentConnect()
+            guard await (try? gate.readySession()) != nil else { return }
+            await finishSetup(of: gate)
         }
+    }
+    
+    /// Whether the server answers that the set-up waits for: the homeserver once it runs, and AGChat before that and at the
+    /// end, for the connected apps.
+    func isServerAnswering() async -> Bool {
+        let homeserverURL = sessionGate?.isReady == true ? nil : sessionGate?.homeserverURL
+        guard let url = URL(string: homeserverURL.map { "\($0)/_matrix/client/versions" } ?? WitlyConfig.apiBase) else { return true }
+        return await WitlySetupConnection.answers(at: url, urlSession: parameters.urlSession)
     }
     
     private func presentConnect() {
@@ -203,20 +244,29 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     /// Fires as soon as auth succeeds: provision, restore the session once, start sync and wait for
     /// the device's encryption keys. Usually done by the time the user reaches "Connect".
-    private func beginProvisioning() {
-        sessionGate?.cancel()
-        let preparer = WitlyMatrixSessionPreparer(restore: { [sessionRestorer] credentials in
+    private func beginProvisioning() -> WitlyOnboardingSessionGate {
+        endSetup()
+        let steps = parameters.setupSteps
+        let preparer = WitlyMatrixSessionPreparer(restore: steps?.restore ?? { [sessionRestorer] credentials in
             await sessionRestorer.restore(credentials: credentials)
-        }, readiness: { clientProxy in
+        }, readiness: steps?.readiness ?? { clientProxy in
             await WitlyEncryptionReadiness().prepare(clientProxy: clientProxy)
         })
-        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning] in
+        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning, endingTask] in
+            await endingTask?.value
+            if let steps {
+                return try await steps.provision()
+            }
             guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
             try await provisioning.waitForHomeserverReady()
             return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
         }, preparer: preparer, onFailure: { [weak self] in
-            self?.showFailureIndicator()
             self?.leaveSetupIfSignedOut()
+            Task { [weak self] in
+                // Without an answer the page says so itself, and there is nothing to try again.
+                guard let self, await isServerAnswering() else { return }
+                showFailureIndicator()
+            }
         }, onReady: { [weak self] userSession, credentials in
             if credentials.isFirstInstall {
                 await self?.markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
@@ -224,31 +274,51 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         })
         sessionGate = gate
         gate.start()
+        return gate
+    }
+    
+    /// Ends a set-up that was left, by Back or by signing in again, and removes the Matrix sign-in that it saved. Otherwise the
+    /// app would open that account beside the next one.
+    ///
+    /// Only the sign-in goes. The device's keys stay for when the same account signs in again, see `WitlyCryptoIdentityStore`.
+    private func endSetup() {
+        guard let gate = sessionGate else { return }
+        sessionGate = nil
+        endingTask = Task { [endingTask, userSessionManager = parameters.userSessionManager] in
+            await endingTask?.value
+            guard let userSession = await gate.end() else { return }
+            await userSession.clientProxy.pauseServices()
+            guard let keychain = userSessionManager.clientSessionDelegate as? KeychainControllerProtocol else {
+                WitlyLog.error("Couldn't remove the sign-in of a set-up that was left")
+                return
+            }
+            keychain.removeRestorationTokenForUsername(userSession.clientProxy.userID)
+            WitlyLog.info("Removed the sign-in of a set-up that was left")
+        }
     }
     
     /// Without a sign-in no further attempt can work, so the person has to get back to the start page to sign in.
     private func leaveSetupIfSignedOut() {
+        guard let gate = sessionGate else { return }
         Task {
-            guard await !witlySession.isAuthenticated else { return }
+            guard await !witlySession.isAuthenticated, sessionGate === gate else { return }
             WitlyLog.warning("The sign-in is gone; leaving the set-up")
-            sessionGate?.cancel()
+            setupPage = nil
             parameters.unfinishedSetup.end()
+            endSetup()
             navigationStackCoordinator.popToRoot()
         }
     }
     
-    /// Waits out a short grace period so an already-ready session never flashes the account-setup screen.
-    private func isSessionLikelyReady() async -> Bool {
-        try? await Task.sleep(for: .milliseconds(300))
-        return sessionGate?.isReady ?? false
-    }
-    
     private func finishOnboarding() {
+        let gate = sessionGate
         Task {
             do {
-                guard let userSession = try await sessionGate?.readySession() else {
+                guard let userSession = try await gate?.readySession() else {
                     throw WitlyInstallationSessionError.requestFailed
                 }
+                guard sessionGate === gate else { return }
+                setupPage = nil // The chats take its place, which isn't Back.
                 delegate?.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
             } catch {
                 WitlyLog.error("Onboarding session not ready: \(error)")

@@ -2592,6 +2592,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPreparingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_title", String(describing: p1))
     }
+    /// Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can.
+    internal static var screenWitlySetupPausedMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_paused_message") }
+    /// Setup is paused
+    internal static var screenWitlySetupPausedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_paused_title") }
     /// We couldn’t create an account with this email. If you’ve used Witly before, sign in instead.
     internal static var screenWitlySignUpEmailRefused: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_email_refused") }
     /// No email? Check your spam folder. If you’ve used Witly before, sign in instead.

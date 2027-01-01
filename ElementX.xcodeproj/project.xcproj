@@ -4085,6 +4085,7 @@
                       "path": "AccountSetup",
                       "children": [
                         { "path": "WitlyOnboardingAccountSetupCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlySetupConnection.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         {
                           "kind": "group",
                           "path": "View",
@@ -5291,6 +5292,7 @@
             { "path": "WitlyServiceRoomTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySettingSearchTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySettingsQuickTapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlySetupConnectionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySheetHeightTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySheetPullTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySourceStaysTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

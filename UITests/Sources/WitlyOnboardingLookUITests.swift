@@ -112,6 +112,22 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Get started"].firstMatch.waitForExistence(timeout: 5), "Back leads to the start page")
     }
     
+    /// Who left the set-up isn't pulled back into it, and can sign in to another account.
+    func testBackEndsAPausedSetup() {
+        let app = open("setupGoesOn", ["WITLY_SERVER": "away"])
+        XCTAssertTrue(app.staticTexts["Setup is paused"].firstMatch.waitForExistence(timeout: 40))
+        app.navigationBars.buttons.firstMatch.tap()
+        
+        let signIn = app.buttons["Already have an account? Sign in"].firstMatch
+        XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+        signIn.tap()
+        let row = app.buttons["witlyEmailPasswordRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 15) // Longer than until the set-up would try again.
+        XCTAssertTrue(row.isHittable)
+        XCTAssertFalse(app.staticTexts["Something went wrong. Please try again."].exists)
+    }
+    
     private func signUpAgain(textSize: String, picture: String) {
         let app = signUp(textSize: textSize)
         let email = app.textFields["witlyEmailField"].firstMatch
@@ -162,6 +178,44 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(element.isHittable)
+    }
+    
+    /// Nobody waits in front of a page that can't finish without being told.
+    func testTheSetupSaysThatTheServerDoesNotAnswerAndGoesOn() {
+        let app = open("setup", ["WITLY_SERVER": "comesBack"])
+        let settingUp = app.staticTexts["Setting up your Witly…"].firstMatch
+        let paused = app.staticTexts["Setup is paused"].firstMatch
+        XCTAssertTrue(settingUp.waitForExistence(timeout: 20))
+        XCTAssertFalse(paused.exists)
+        
+        XCTAssertTrue(paused.waitForExistence(timeout: 20))
+        XCTAssertFalse(settingUp.exists)
+        XCTAssertTrue(app.staticTexts["Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can."].exists)
+        
+        XCTAssertTrue(settingUp.waitForExistence(timeout: 20), "It goes on by itself")
+        XCTAssertFalse(paused.exists)
+    }
+    
+    func testTheSetupIsPaused() {
+        inBothAppearances { appearance in
+            let app = open("setup", ["WITLY_SERVER": "away"])
+            XCTAssertTrue(app.staticTexts["Setup is paused"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "Setup-Paused-\(appearance)")
+        }
+    }
+    
+    func testTheSetupIsPausedAtTheLargestTextSize() {
+        let app = open("setup", ["WITLY_SERVER": "away"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let title = app.staticTexts["Setup is paused"].firstMatch
+        let message = app.staticTexts["Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can."].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        attach(app, "Setup-Paused-Largest-Text")
+        let bottom = app.windows.firstMatch.frame.maxY
+        for _ in 0..<5 where message.frame.maxY > bottom + 0.5 {
+            app.swipeUp()
+        }
+        XCTAssertLessThanOrEqual(message.frame.maxY, bottom + 0.5)
+        attach(app, "Setup-Paused-Largest-Text-End")
     }
     
     func testWhatsAppReady() {

@@ -16,12 +16,15 @@ final class WitlyUnfinishedSetupTests {
     private let unfinishedSetup: WitlyUnfinishedSetup
     private let persistence = WitlyMemorySessionPersistence(identifier: "witly.tests.\(UUID().uuidString)", initial: WitlyMadeUp.account)
     private let navigationRootCoordinator = NavigationRootCoordinator()
+    private let keychain = KeychainControllerMock()
     private var flow: WitlyOnboardingFlowCoordinator?
     
     init() throws {
         defaults = try #require(UserDefaults(suiteName: defaultsName))
         unfinishedSetup = WitlyUnfinishedSetup(defaults: defaults)
         SetupURLProtocol.isSignedOut.withLock { $0 = false }
+        SetupURLProtocol.isSilent.withLock { $0 = false }
+        SetupURLProtocol.isAGChatAway.withLock { $0 = false }
     }
     
     isolated deinit {
@@ -69,6 +72,98 @@ final class WitlyUnfinishedSetupTests {
         #expect(unfinishedSetup.userID == nil)
     }
     
+    // MARK: - The last question
+    
+    @Test("While AGChat doesn't say whether an app is connected, the page stays, and then the chats come")
+    func noAnswerAboutTheApps() async throws {
+        let steps = Steps(keychain: keychain)
+        try await startUntilTheLastQuestion(steps: steps)
+        
+        #expect(stack?.stackCoordinators.last is WitlyOnboardingAccountSetupCoordinator, "Nobody is asked to connect an app again")
+        #expect(await flow?.isServerAnswering() == false, "The homeserver answers, but the set-up waits for AGChat")
+        SetupURLProtocol.isAGChatAway.withLock { $0 = false }
+        
+        try await wait { steps.signedIn == ["@a:example.com"] }
+        #expect(stack?.stackCoordinators.last is WitlyOnboardingAccountSetupCoordinator)
+    }
+    
+    @Test("After Back during the last question no other page comes")
+    func backDuringTheLastQuestion() async throws {
+        let steps = Steps(keychain: keychain)
+        try await startUntilTheLastQuestion(steps: steps)
+        
+        stack?.pop()
+        flow?.presentAuth(intent: .signIn)
+        SetupURLProtocol.isAGChatAway.withLock { $0 = false }
+        
+        // It asks every three seconds.
+        try await Task.sleep(for: .seconds(4))
+        #expect(stack?.stackCoordinators.last is WitlyOnboardingAuthCoordinator)
+        #expect(stack?.stackCoordinators.count == 1)
+        #expect(steps.signedIn.isEmpty)
+        #expect(steps.saved.isEmpty)
+    }
+    
+    // MARK: - Leaving it
+    
+    @Test("After Back the set-up ends, and what somebody does then stays")
+    func backDuringSetup() async throws {
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        let steps = Steps(keychain: keychain)
+        try await start(steps: steps)
+        try await wait { steps.restoring == ["@a:example.com"] }
+        
+        stack?.pop()
+        #expect(unfinishedSetup.userID == nil)
+        flow?.presentAuth(intent: .signIn)
+        // The restore can't be broken off, so it still saves the sign-in.
+        steps.finishRestoring()
+        
+        try await wait { steps.saved.isEmpty && keychain.removeRestorationTokenForUsernameCallsCount == 1 }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(stack?.stackCoordinators.last is WitlyOnboardingAuthCoordinator)
+        #expect(stack?.stackCoordinators.count == 1)
+        #expect(steps.readinessChecks == 0, "It doesn't start to sync")
+    }
+    
+    @Test("Signing in to another account after Back leaves only that one on the phone")
+    func anotherAccountAfterBack() async throws {
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        let steps = Steps(keychain: keychain)
+        try await start(steps: steps)
+        try await wait { steps.restoring == ["@a:example.com"] }
+        stack?.pop()
+        
+        steps.userID = "@b:example.com"
+        flow?.handleAuthenticated()
+        try await wait { stack?.stackCoordinators.last is WitlyOnboardingAccountSetupCoordinator }
+        #expect(steps.restoring == ["@a:example.com"], "The first one has to be gone before")
+        steps.finishRestoring()
+        
+        try await wait { steps.restoring == ["@a:example.com", "@b:example.com"] }
+        #expect(steps.saved.isEmpty)
+        steps.finishRestoring()
+        try await wait { !steps.signedIn.isEmpty }
+        #expect(steps.signedIn == ["@b:example.com"])
+        
+        // The chats take the place of the page, which isn't Back.
+        navigationRootCoordinator.setRootCoordinator(nil)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(steps.saved == ["@b:example.com"])
+    }
+    
+    @Test("The page shows as soon as somebody has signed in, also if nothing answers")
+    func signedInWithoutAnAnswer() async throws {
+        SetupURLProtocol.isSilent.withLock { $0 = true }
+        try await start()
+        #expect(stack?.stackCoordinators.isEmpty == true)
+        
+        flow?.handleAuthenticated()
+        
+        try await wait { stack?.stackCoordinators.last is WitlyOnboardingAccountSetupCoordinator }
+        #expect(unfinishedSetup.userID == WitlyMadeUp.account.userId)
+    }
+    
     @Test("Once the chats are there, the set-up counts as finished")
     func sessionStarted() {
         unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
@@ -86,23 +181,76 @@ final class WitlyUnfinishedSetupTests {
         navigationRootCoordinator.rootCoordinator as? NavigationStackCoordinator
     }
     
-    private func start() async throws {
+    /// A set-up whose restore waits until the test lets it go on, and saves the sign-in as the real one does.
+    private final class Steps: WitlyOnboardingFlowCoordinatorDelegate {
+        var userID = "@a:example.com"
+        private(set) var restoring: [String] = []
+        private(set) var saved: Set<String> = []
+        private(set) var readinessChecks = 0
+        private(set) var signedIn: [String] = []
+        private var continuation: CheckedContinuation<Void, Never>?
+        
+        init(keychain: KeychainControllerMock) {
+            keychain.removeRestorationTokenForUsernameClosure = { [weak self] userID in
+                self?.saved.remove(userID)
+            }
+        }
+        
+        func witlyOnboardingFlowCoordinator(didLoginWithSession userSession: UserSessionProtocol) {
+            signedIn.append(userSession.clientProxy.userID)
+        }
+        
+        func finishRestoring() {
+            continuation.take()?.resume()
+        }
+        
+        var setupSteps: WitlyOnboardingSetupSteps {
+            .init(provision: { [self] in
+                .init(userID: userID, accessToken: "example", homeserverURL: "https://hs.example.com", deviceID: "EXAMPLE", isFirstInstall: false)
+            }, restore: { [self] credentials in
+                restoring.append(credentials.userID)
+                await withCheckedContinuation { continuation = $0 }
+                saved.insert(credentials.userID)
+                return .success(UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: credentials.userID)))))
+            }, readiness: { [self] _ in
+                readinessChecks += 1
+                return .success(())
+            })
+        }
+    }
+    
+    private func start(steps: Steps? = nil) async throws {
+        let userSessionManager = UserSessionManagerMock(.init())
+        userSessionManager.clientSessionDelegate = keychain
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [SetupURLProtocol.self]
         let urlSession = URLSession(configuration: configuration)
         let session = WitlySession(authService: SupabaseAuthService(urlSession: urlSession), persistence: persistence)
         let flow = WitlyOnboardingFlowCoordinator(parameters: .init(navigationRootCoordinator: navigationRootCoordinator,
                                                                     presentationAnchor: UIWindow(),
-                                                                    userSessionManager: UserSessionManagerMock(),
+                                                                    userSessionManager: userSessionManager,
                                                                     appSettings: .volatile(),
                                                                     appHooks: AppHooks(),
                                                                     userIndicatorController: UserIndicatorControllerMock(),
                                                                     witlySession: session,
                                                                     urlSession: urlSession,
-                                                                    unfinishedSetup: unfinishedSetup))
+                                                                    unfinishedSetup: unfinishedSetup,
+                                                                    setupSteps: steps?.setupSteps))
+        flow.delegate = steps
         self.flow = flow
         flow.start(animated: false)
         try await wait { stack != nil }
+    }
+    
+    /// Everything is ready, but AGChat is away.
+    private func startUntilTheLastQuestion(steps: Steps) async throws {
+        SetupURLProtocol.isAGChatAway.withLock { $0 = true }
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        try await start(steps: steps)
+        try await wait { !steps.restoring.isEmpty }
+        steps.finishRestoring()
+        try await wait { steps.readinessChecks == 1 }
+        try await Task.sleep(for: .milliseconds(300))
     }
     
     private func wait(until condition: () -> Bool) async throws {
@@ -114,9 +262,11 @@ final class WitlyUnfinishedSetupTests {
     }
 }
 
-/// A homeserver that is never ready, so that the set-up stays where it is.
+/// A homeserver that is never ready, so that the set-up stays where it is. The apps are connected.
 private final nonisolated class SetupURLProtocol: URLProtocol {
     static let isSignedOut = OSAllocatedUnfairLock(initialState: false)
+    static let isSilent = OSAllocatedUnfairLock(initialState: false)
+    static let isAGChatAway = OSAllocatedUnfairLock(initialState: false)
     
     override static func canInit(with request: URLRequest) -> Bool {
         true
@@ -127,13 +277,19 @@ private final nonisolated class SetupURLProtocol: URLProtocol {
     }
     
     override func startLoading() {
-        guard let url = request.url else { return }
+        guard let url = request.url, !Self.isSilent.withLock({ $0 }) else { return }
         let isSignedOut = Self.isSignedOut.withLock { $0 }
         let isRefresh = url.path().hasPrefix("/auth/v1/token")
-        let status = isSignedOut ? (isRefresh ? 400 : 401) : 200
+        let isAway = Self.isAGChatAway.withLock { $0 } && url.host() == URL(string: WitlyConfig.apiBase)?.host()
+        let status = isAway ? 503 : isSignedOut ? (isRefresh ? 400 : 401) : 200
         guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(#"{"homeserver_id": "example", "status": "PROVISIONING", "doublepuppet_registered": false}"#.utf8))
+        let answer = if url.path().contains("/bridges/") {
+            #"{"bridge_id": "example", "service": "whatsapp", "deploy_status": "READY", "registration_status": "REGISTERED", "login_status": "CONNECTED", "remote_state": "CONNECTED"}"#
+        } else {
+            #"{"homeserver_id": "example", "status": "PROVISIONING", "doublepuppet_registered": false}"#
+        }
+        client?.urlProtocol(self, didLoad: Data(answer.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
     

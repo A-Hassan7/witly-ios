@@ -44,7 +44,8 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The app after it was closed in the middle of the set-up, which never gets ready here.
+/// The app after it was closed in the middle of the set-up, which never gets ready here. With `WITLY_SERVER=away`
+/// nothing answers.
 final class WitlyMadeUpSetupGoesOnScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingFlowCoordinator?
     
@@ -54,6 +55,12 @@ final class WitlyMadeUpSetupGoesOnScreen: WitlyMadeUpScreen {
     
     override var answers: [String: WitlyMadeUpAnswer] {
         let isSettingUp: WitlyMadeUpAnswer = #"{"homeserver_id": "made-up", "status": "PROVISIONING", "doublepuppet_registered": false}"#
+        guard ProcessInfo.witlySetting("WITLY_SERVER") != "away" else {
+            var nothing = WitlyMadeUpAnswer("")
+            nothing.isOffline = true
+            // The path of AGChat's own address is empty.
+            return super.answers.merging(["POST /provision": nothing, "GET ": nothing, "GET /": nothing]) { $1 }
+        }
         return super.answers.merging(["POST /provision": isSettingUp, "GET /provision/status": isSettingUp]) { $1 }
     }
     
@@ -70,6 +77,24 @@ final class WitlyMadeUpSetupGoesOnScreen: WitlyMadeUpScreen {
         Self.kept = flow
         flow.start(animated: false)
         return nil
+    }
+}
+
+/// The wait while Witly is being set up. `WITLY_SERVER` is `comesBack` for one that answers only after 25 seconds, and `away` for one that
+/// never does, which the page says after a second here.
+final class WitlyMadeUpSetupScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "setup"
+    }
+    
+    override var view: AnyView {
+        let start = Date.now
+        let connection: WitlySetupConnection = switch ProcessInfo.witlySetting("WITLY_SERVER") {
+        case "comesBack": .init { Date.now.timeIntervalSince(start) > 25 }
+        case "away": .init(patience: .seconds(1)) { false }
+        default: .init { true }
+        }
+        return AnyView(ElementNavigationStack { WitlyOnboardingAccountSetupScreen(connection: connection) })
     }
 }
 
