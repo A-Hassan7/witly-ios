@@ -205,7 +205,7 @@ struct WitlyConnectionNoticeTests {
         controller.submitIndicator(offline, delay: nil)
         // It is on the screen by then, and has said where it is.
         try await Task.sleep(for: .milliseconds(300))
-        WitlyConnectionRoom.shared.sign = CGRect(x: 0, y: 0, width: 80, height: 40)
+        WitlyNoticeRoom.shared.sign = CGRect(x: 0, y: 0, width: 80, height: 40)
         #expect(WitlyConnectionNotice.standing != nil)
         controller.submitIndicator(.init(id: "other", title: "Copied", persistent: true), delay: nil)
         try await waitUntil { WitlyConnectionNotice.standing == nil }
@@ -221,7 +221,7 @@ struct WitlyConnectionNoticeTests {
         let sign = try SignWindow(offline, over: app, textSize: .large)
         let bar = frame(of: sheet.navigationBar, in: app)
         try await waitUntil { sign.frame.height > 20 && abs(sign.frame.minY - bar.maxY - 8) < 1 }
-        try await waitUntil { abs(WitlyConnectionRoom.shared.height - sign.frame.height - 8) < 1 }
+        try await waitUntil { abs(WitlyNoticeRoom.shared.height - sign.frame.height - 8) < 1 }
         #expect(sign.frame.minY > frame(of: sheet.view, in: app).minY)
         #expect(sign.title == "Offline")
     }
@@ -237,7 +237,7 @@ struct WitlyConnectionNoticeTests {
     @Test("A page with a field first moves down for it and back, and the field keeps its text, its cursor and the keyboard")
     func roomForAField() async throws {
         let (sheet, app) = try await openSheet(title: "In your words")
-        let room = WitlyConnectionRoom()
+        let room = WitlyNoticeRoom()
         room.isShown = true
         sheet.viewControllers = [UIHostingController(rootView: FieldPage(room: room))]
         try await waitUntil { textView(in: sheet.view)?.window != nil }
@@ -265,7 +265,7 @@ struct WitlyConnectionNoticeTests {
     @Test("As the page moves it takes no tap for a moment, but its bar does, and so does a question over it", arguments: [false, true])
     func noTapWhileItMoves(isPaused: Bool) async throws {
         let (sheet, app) = try await openSheet(title: "In your words")
-        let room = WitlyConnectionRoom()
+        let room = WitlyNoticeRoom()
         let taps = WitlyLateTaps { [] }
         room.isShown = true
         // The room that is there from the start moves nothing.
@@ -295,7 +295,7 @@ struct WitlyConnectionNoticeTests {
     
     @Test("A message that only fades can't move the page or hold taps any more, and one that is back can")
     func fading() {
-        let room = WitlyConnectionRoom.shared
+        let room = WitlyNoticeRoom.shared
         room.isShown = true
         room.belowBar = 48
         room.sign = CGRect(x: 0, y: 0, width: 80, height: 40)
@@ -514,7 +514,7 @@ struct WitlyConnectionNoticeTests {
     }
     
     private struct FieldPage: View {
-        let room: WitlyConnectionRoom
+        let room: WitlyNoticeRoom
         var isPaused = false
         var taps = WitlyLateTaps { [] }
         @State private var text = "Likes tea"
