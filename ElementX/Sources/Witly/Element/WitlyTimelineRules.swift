@@ -82,7 +82,11 @@ nonisolated struct WitlyTimelineRules {
         case .redacted:
             isOwnBridgeBot(senderID)
         case .message(let content):
-            if case .other(let type, _) = content.msgType { WitlyNotice.hasNoRow(type: type) } else { false }
+            switch content.msgType {
+            case .other(let type, _): WitlyNotice.hasNoRow(type: type)
+            case .notice: WitlyNotice(content.msgType, from: senderID, ownUserID: ownUserID, roomPlatform: .unknown)?.kind == .album
+            default: false
+            }
         default:
             false
         }

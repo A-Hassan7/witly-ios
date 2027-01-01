@@ -22,6 +22,7 @@ nonisolated struct EventTimelineItemSDKMockConfiguration {
     var canBeRepliedTo = false
     var localSendState: EventSendState?
     var latestJSON: String?
+    var originalJSON: String?
     var timestamp = Date.mock
     var content: TimelineItemContent = .msgLike(content: .init(kind: .redacted,
                                                                inReplyTo: nil,
@@ -35,7 +36,7 @@ nonisolated extension EventTimelineItem {
         lazyProvider.containsOnlyEmojisReturnValue = false
         lazyProvider.getShieldsStrictReturnValue = ShieldState.none
         lazyProvider.latestJsonReturnValue = configuration.latestJSON
-        lazyProvider.debugInfoReturnValue = .init(model: "", originalJson: nil, latestEditJson: nil)
+        lazyProvider.debugInfoReturnValue = .init(model: "", originalJson: configuration.originalJSON, latestEditJson: nil)
         self.init(isRemote: true,
                   eventOrTransactionId: .eventId(eventId: configuration.eventID),
                   sender: configuration.sender,
