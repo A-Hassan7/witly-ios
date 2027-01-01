@@ -649,6 +649,7 @@ struct WitlyAskPage: View {
 /// The + with its menu, the text and the button that sends it.
 private struct WitlyAskField: View {
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     @Binding var text: String
     let placeholder: String
@@ -716,6 +717,8 @@ private struct WitlyAskField: View {
                             }
                             .accessibilityLabel(placeholder)
                     }
+                    // A new field for a new text size: the old one stayed as high as it was with larger text.
+                    .id(dynamicTypeSize)
                     .contentShape(Rectangle())
                     // Also on the second line of the placeholder.
                     .onTapGesture { isFocused.wrappedValue = true }
@@ -727,6 +730,12 @@ private struct WitlyAskField: View {
             .padding(.leading, 15)
             .padding(.trailing, 13)
             .frame(minHeight: WitlyTokens.tapSize)
+            .onChange(of: dynamicTypeSize) {
+                // The keyboard goes with the old field. Off first, as setting it to what it still is may change nothing.
+                guard isFocused.wrappedValue else { return }
+                isFocused.wrappedValue = false
+                Task { isFocused.wrappedValue = true }
+            }
             .background(WitlyTokens.field, in: field)
             .witlyFieldMark(isInUse: isFocused.wrappedValue, in: field)
             // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,

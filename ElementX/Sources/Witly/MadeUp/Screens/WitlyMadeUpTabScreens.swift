@@ -63,6 +63,21 @@ final class WitlyMadeUpAskTabHelpLimitScreen: WitlyMadeUpAskTabNoCreditsScreen {
     }
 }
 
+/// That one after a new start of the app: the balance says it, before anything is asked.
+final class WitlyMadeUpAskTabHelpLimitKnownScreen: WitlyMadeUpAskTabNoCreditsScreen {
+    override class var name: String {
+        "askTabHelpLimitKnown"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let limit = WitlyMadeUp.helpLimit
+        let balance: [String: Any] = ["tokens_allocated": 2_000_000, "tokens_used": 2_000_000, "tokens_remaining": 0, "reset_period": "month",
+                                      "last_reset_at": "2026-12-01T00:00:00Z", "help_answers": true,
+                                      "daily_limit": ["questions": limit.questions, "resets_at": limit.resetsAt.formatted(.iso8601)] as [String: Any]]
+        return super.answers.merging(["GET /ai/credits": .init(WitlyMadeUp.json(balance))]) { $1 }
+    }
+}
+
 /// Find a chat. Only where the bar floats, from iOS 26. Before that this is Chats.
 final class WitlyMadeUpSearchTabScreen: WitlyMadeUpAppScreen {
     override class var name: String {

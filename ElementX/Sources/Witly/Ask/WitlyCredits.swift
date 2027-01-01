@@ -21,7 +21,7 @@ final class WitlyCredits {
     private(set) var isRefused = false
     /// Questions about Witly itself are answered for free, also when nothing is left.
     private(set) var isHelpFree = false
-    /// Today's free questions about Witly are used up. Only asking one more tells, so nothing is known after a new start of the app.
+    /// Today's free questions about Witly are used up. The balance says so, and so does a refusal.
     private(set) var helpLimit: WitlyHelpLimit?
     /// What the pages about the balance say.
     private(set) var state = WitlyCreditsState.loading
@@ -150,6 +150,10 @@ final class WitlyCredits {
         resetDate = response.lastResetAt.flatMap { Self.nextReset(after: $0, period: response.resetPeriod) }
         self.isRefused = isRefused
         isHelpFree = response.helpAnswers ?? false
+        // Without one it stays as it is, as an older server only says it with a refusal. It ends by itself.
+        if let helpLimit = response.helpLimit {
+            self.helpLimit = helpLimit
+        }
         if let remaining, remaining >= Self.tokensPerQuestion {
             lowMemory.startAgain()
         }
@@ -157,7 +161,7 @@ final class WitlyCredits {
 }
 
 /// How many free questions about Witly somebody without credits had today, and when there are new ones. Both come from the server.
-nonisolated struct WitlyHelpLimit: Equatable, Sendable, Decodable {
+nonisolated struct WitlyHelpLimit: Equatable, Sendable, Codable {
     let questions: Int
     /// Midnight UTC, which is another time of the day on most phones.
     let resetsAt: Date
