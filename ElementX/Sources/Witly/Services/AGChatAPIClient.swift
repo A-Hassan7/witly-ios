@@ -551,7 +551,11 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     /// Every bridge the account has, from `GET /bridges`, decoded row by row (see `WitlyBridgeList`).
     func bridgeList() async throws -> WitlyBridgeList {
-        try await request("/bridges", method: "GET")
+        try await bridgeList(timeout: 30)
+    }
+    
+    func bridgeList(timeout: TimeInterval) async throws -> WitlyBridgeList {
+        try await request("/bridges", method: "GET", timeout: timeout)
     }
     
     /// Who is logged in, from the bridge's live `whoami`.

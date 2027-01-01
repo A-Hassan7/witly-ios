@@ -199,20 +199,20 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// answer from AGChat. Any other answer (no bridge yet, still deploying, mid-login, logged out, a failure of AGChat
     /// itself) leads to the connect step as normal, so this can only ever skip a genuinely redundant setup.
     private func hasConnectedBridge() async -> Bool? {
-        for service in WitlyConfig.isSlackLoginEnabled ? [BridgeService.whatsapp, .instagram, .slack] : [.whatsapp, .instagram] {
-            do {
-                if try await apiClient.bridgeStatus(service: service, timeout: 15).loginStatus == "CONNECTED" {
-                    return true
-                }
-            } catch let error as AGChatAPIError where error.status > 0 && !WitlySetupConnection.isAway(status: error.status) {
-                continue
-            } catch is DecodingError {
-                continue
-            } catch {
-                return nil
+        let services: [BridgeService] = WitlyConfig.isSlackLoginEnabled ? [.whatsapp, .instagram, .slack] : [.whatsapp, .instagram]
+        do {
+            // One question for all apps, as everybody who signs in waits for the answer.
+            return try await apiClient.bridgeList(timeout: 15).entries.contains { entry in
+                guard case .platform(let platform, let row?) = entry else { return false }
+                return services.contains(platform.service) && row.login == .connected
             }
+        } catch let error as AGChatAPIError where error.status > 0 && !WitlySetupConnection.isAway(status: error.status) {
+            return false
+        } catch is DecodingError {
+            return false
+        } catch {
+            return nil
         }
-        return false
     }
     
     /// Not private, for the tests.

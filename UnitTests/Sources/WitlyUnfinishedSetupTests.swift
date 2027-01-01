@@ -25,6 +25,8 @@ final class WitlyUnfinishedSetupTests {
         SetupURLProtocol.isSignedOut.withLock { $0 = false }
         SetupURLProtocol.isSilent.withLock { $0 = false }
         SetupURLProtocol.isAGChatAway.withLock { $0 = false }
+        SetupURLProtocol.connectedApp.withLock { $0 = "whatsapp" }
+        SetupURLProtocol.appQuestions.withLock { $0 = [] }
     }
     
     isolated deinit {
@@ -85,6 +87,24 @@ final class WitlyUnfinishedSetupTests {
         
         try await wait { steps.signedIn == ["@a:example.com"] }
         #expect(stack?.stackCoordinators.last is WitlyOnboardingAccountSetupCoordinator)
+    }
+    
+    @Test("One question is enough to know whether any app is connected", arguments: ["whatsapp", "instagram", nil])
+    func oneQuestionAboutTheApps(connectedApp: String?) async throws {
+        SetupURLProtocol.connectedApp.withLock { $0 = connectedApp }
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        let steps = Steps(keychain: keychain)
+        try await start(steps: steps)
+        try await wait { !steps.restoring.isEmpty }
+        steps.finishRestoring()
+        
+        if connectedApp == nil {
+            try await wait { stack?.stackCoordinators.last is WitlyOnboardingConnectCoordinator }
+            #expect(steps.signedIn.isEmpty)
+        } else {
+            try await wait { steps.signedIn == ["@a:example.com"] }
+        }
+        #expect(SetupURLProtocol.appQuestions.withLock { $0 } == ["/bridges"])
     }
     
     @Test("After Back during the last question no other page comes")
@@ -302,11 +322,14 @@ final class WitlyUnfinishedSetupTests {
     }
 }
 
-/// A homeserver that is never ready, so that the set-up stays where it is. The apps are connected.
+/// A homeserver that is never ready, so that the set-up stays where it is. WhatsApp is connected unless a test says otherwise.
 private final nonisolated class SetupURLProtocol: URLProtocol {
     static let isSignedOut = OSAllocatedUnfairLock(initialState: false)
     static let isSilent = OSAllocatedUnfairLock(initialState: false)
     static let isAGChatAway = OSAllocatedUnfairLock(initialState: false)
+    static let connectedApp = OSAllocatedUnfairLock<String?>(initialState: "whatsapp")
+    /// The paths that were asked for about the apps.
+    static let appQuestions = OSAllocatedUnfairLock<[String]>(initialState: [])
     
     override static func canInit(with request: URLRequest) -> Bool {
         true
@@ -324,8 +347,15 @@ private final nonisolated class SetupURLProtocol: URLProtocol {
         let status = isAway ? 503 : isSignedOut ? (isRefresh ? 400 : 401) : 200
         guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        let answer = if url.path().contains("/bridges/") {
-            #"{"bridge_id": "example", "service": "whatsapp", "deploy_status": "READY", "registration_status": "REGISTERED", "login_status": "CONNECTED", "remote_state": "CONNECTED"}"#
+        let isAboutApps = url.path().hasPrefix("/bridges")
+        if isAboutApps {
+            Self.appQuestions.withLock { $0.append(url.path()) }
+        }
+        let connectedApp = Self.connectedApp.withLock { $0 }
+        let answer = if isAboutApps {
+            "[" + ["whatsapp", "instagram"].map {
+                #"{"bridge_id": "example", "service": "\#($0)", "deploy_status": "READY", "registration_status": "REGISTERED", "login_status": "\#($0 == connectedApp ? "CONNECTED" : "LOGGED_OUT")", "remote_state": "NOT_PROVISIONED"}"#
+            }.joined(separator: ", ") + "]"
         } else {
             #"{"homeserver_id": "example", "status": "PROVISIONING", "doublepuppet_registered": false}"#
         }
