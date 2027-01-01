@@ -67,7 +67,7 @@ struct WitlyMakeTabs: View {
             }
             .contentShape(.rect(cornerRadius: 18))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WitlyRestingButtonStyle())
         .accessibilityLabel("\(name), \(state)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("witly-make-tab")

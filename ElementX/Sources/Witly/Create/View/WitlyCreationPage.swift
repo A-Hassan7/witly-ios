@@ -46,7 +46,8 @@ struct WitlyCreationPage: View {
         ScrollViewReader { scroll in
             ScrollView {
                 content(scroll: scroll)
-                    .disabled(store.creation(id: id).map(handler.isBusy(with:)) ?? handler.isBusy)
+                    .witlyPauses(store.creation(id: id).map(handler.isBusy(with:)) ?? handler.isBusy,
+                                 isShown: store.creation(id: id).map(handler.looksBusy(with:)) ?? handler.takesLong)
                     .witlyChoosesChat(for: handler, assistant: assistant)
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
                     .padding(.vertical, 12)
@@ -152,7 +153,8 @@ struct WitlyCreationPage: View {
             if !dynamicTypeSize.isAccessibilitySize {
                 sendButton(creation, goal: goal)
             }
-            quickButton(isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave, icon: isSaved ? "checkmark" : "square.and.arrow.down") {
+            quickButton(isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave, icon: isSaved ? "checkmark" : "square.and.arrow.down",
+                        isHeld: handler.isAskingToSave(creation) && !handler.takesLong) {
                 handler.save(creation)
             }
             .disabled(isSaved)
@@ -172,16 +174,25 @@ struct WitlyCreationPage: View {
     }
     
     private func sendButton(_ creation: WitlyCreation, goal: WitlyAssistant.Destination) -> some View {
-        quickButton(goal.sendTitle, icon: "arrow.up") { handler.send(creation, to: goal) }
-            .accessibilityIdentifier("witly-creation-send")
+        let isSending = handler.isSending(creation)
+        return quickButton(goal.sendTitle, icon: "arrow.up", isHeld: isSending && !handler.takesLong, isBusy: isSending && handler.takesLong) {
+            handler.send(creation, to: goal)
+        }
+        .accessibilityIdentifier("witly-creation-send")
     }
     
-    private func quickButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func quickButton(_ title: String, icon: String, isHeld: Bool = false, isBusy: Bool = false, action: @escaping () -> Void) -> some View {
         WitlySteadyButton(action: action) {
             VStack(spacing: 7) {
                 Image(systemName: icon)
                     .font(.system(size: quickIconSize))
                     .foregroundStyle(accent.text)
+                    .opacity(isBusy ? 0 : 1)
+                    .overlay {
+                        if isBusy {
+                            ProgressView().tint(accent.text)
+                        }
+                    }
                     .frame(height: quickIconSize * 24 / 21)
                     .accessibilityHidden(true)
                 Text(title)
@@ -196,7 +207,7 @@ struct WitlyCreationPage: View {
             .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WitlyRestingButtonStyle(isHeld: isHeld))
     }
     
     private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination,
@@ -240,6 +251,6 @@ struct WitlyCreationPage: View {
                     .accessibilityHidden(true)
             } end: { }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WitlyRestingButtonStyle())
     }
 }

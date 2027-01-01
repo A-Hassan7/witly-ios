@@ -34,6 +34,20 @@ nonisolated enum WitlyPhotoAccess {
     }
 }
 
+/// What iOS asks before Witly adds the first picture to the user's photos. It is another question than the one about looking at them.
+struct WitlyAddPhotosQuestion {
+    /// iOS hasn't asked it yet.
+    let isAhead: () -> Bool
+    /// Returns whether the user said yes.
+    let ask: () async -> Bool
+    
+    static let device = Self {
+        WitlyPhotoAccess(PHPhotoLibrary.authorizationStatus(for: .addOnly)) == .notAsked
+    } ask: {
+        await WitlyPhotoAccess(PHPhotoLibrary.requestAuthorization(for: .addOnly)).isAllowed
+    }
+}
+
 nonisolated struct WitlyRecentPhoto: Identifiable, Equatable {
     let id: String
     let date: Date?
