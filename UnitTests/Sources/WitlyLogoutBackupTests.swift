@@ -70,10 +70,75 @@ struct WitlyLogoutBackupTests {
                       (.enabled, .disabling), (.incomplete, .unknown), (.disabled, .enabled)])
     func noBackupToWaitFor(recoveryState: SecureBackupRecoveryState, backupState: SecureBackupKeyBackupState) async {
         let flow = Flow(.init(recoveryState: recoveryState, keyBackupState: backupState, witlyIsBackedUp: false))
-        await flow.coordinator.runLogoutFlow()
+        let logOut = Task { await flow.coordinator.runLogoutFlow() }
+        if [.enabling, .disabling].contains(backupState) {
+            // It looks again once that is over, or after five seconds.
+            #expect(await flow.clock.waitForScheduledSleep() == .seconds(5))
+            #expect(flow.root.alertInfo == nil && !flow.showsPage)
+            flow.clock.advance(by: .seconds(5))
+        }
+        await logOut.value
         #expect(!flow.showsPage)
         #expect(flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
         #expect(!flow.backup.waitForKeyBackupUploadUploadStateSubjectCalled)
+    }
+    
+    @Test("Log out waits while the backup is being switched on, and then asks about what there is",
+          arguments: [(SecureBackupKeyBackupState.enabling, SecureBackupKeyBackupState.enabled), (.disabling, .enabled), (.enabling, .unknown), (.disabling, .unknown)])
+    func backupThatChanges(before: SecureBackupKeyBackupState, after: SecureBackupKeyBackupState) async {
+        let flow = Flow(.init(recoveryState: .enabled, witlyIsBackedUp: false))
+        let backupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(before)
+        flow.backup.keyBackupState = backupState.asCurrentValuePublisher()
+        let logOut = Task { await flow.coordinator.runLogoutFlow() }
+        await flow.clock.waitForScheduledSleep()
+        #expect(flow.root.alertInfo == nil && !flow.showsPage)
+        backupState.send(after)
+        await logOut.value
+        #expect(!flow.clock.hasPendingSleep)
+        #expect(flow.showsPage == (after == .enabled))
+        #expect(flow.root.alertInfo?.title == (after == .enabled ? nil : L10n.screenSignoutRecoveryDisabledTitle))
+    }
+    
+    // MARK: No backup runs on this phone
+    
+    @Test("On the only device the page opens that offers a new code, where one starts the backup, with or without a code",
+          arguments: [SecureBackupRecoveryState.disabled, .enabled, .incomplete, .unknown])
+    func noBackupRuns(recoveryState: SecureBackupRecoveryState) async {
+        let flow = Flow(.init(recoveryState: recoveryState, keyBackupState: .unknown, witlyNewCodeStartsBackup: true))
+        await flow.coordinator.runLogoutFlow()
+        #expect(flow.showsPage)
+        #expect(flow.root.alertInfo == nil)
+        #expect(flow.backup.witlyNewCodeStartsBackupAsksServerReceivedAsksServer == true)
+    }
+    
+    /// Element's question stays there: with another device the messages are on that one, and while a backup runs there is nothing to start.
+    @Test("With another device, or while the backup runs, that page doesn't open", arguments: [true, false])
+    func noPageAboutANewCode(hasOtherDevice: Bool) async {
+        let flow = Flow(.init(recoveryState: .disabled, keyBackupState: hasOtherDevice ? .unknown : .enabled, witlyNewCodeStartsBackup: true),
+                        isOnlyDevice: !hasOtherDevice)
+        await flow.coordinator.runLogoutFlow()
+        #expect(!flow.showsPage)
+        #expect(flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
+        #expect(!flow.backup.witlyNewCodeStartsBackupAsksServerCalled)
+    }
+    
+    @Test("Without an answer of the server what the phone knows counts", arguments: [true, false])
+    func newCodeWithoutAnAnswer(isOffline: Bool) async {
+        let client = Self.clientProxy(.init(recoveryState: .disabled, keyBackupState: .unknown))
+        let backup = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown))
+        var asked = [Bool]()
+        backup.witlyNewCodeStartsBackupAsksServerClosure = { asksServer in
+            asked.append(asksServer)
+            if asksServer {
+                try? await Task.sleep(for: .seconds(20))
+                return false
+            }
+            return true
+        }
+        client.secureBackupController = backup
+        client.homeserverReachabilityPublisher = .init(isOffline ? .unreachable : .reachable)
+        #expect(await WitlyLogoutCheck.newCodeStartsBackup(client))
+        #expect(asked == (isOffline ? [false] : [true, false]))
     }
     
     @Test("When something came in while the question stood there, its Log out opens the page instead")
@@ -127,7 +192,7 @@ struct WitlyLogoutBackupTests {
         try await loggedOut.fulfill()
     }
     
-    // MARK: "Forgot PIN?" and "Sign out" on "Confirm your digital identity"
+    // MARK: "Forgot PIN?" and "Log out" on "Confirm your digital identity"
     
     @Test("The warning there says that the backup isn't finished, also when nobody knows about the recovery",
           arguments: [SecureBackupRecoveryState.unknown, .incomplete, .enabled])
@@ -153,7 +218,7 @@ struct WitlyLogoutBackupTests {
         case confirm, reset
     }
     
-    /// What "Sign out" on both pages asks, and whether it signed out.
+    /// What "Log out" on both pages asks, and whether it signed out.
     private final class SignOut {
         let client: ClientProxyMock
         let indicators = UserIndicatorControllerMock()
@@ -196,6 +261,11 @@ struct WitlyLogoutBackupTests {
             confirm?.context.alertInfo?.message ?? reset?.context.alertInfo?.message
         }
         
+        var buttons: [String?] {
+            [confirm?.context.alertInfo?.primaryButton.title ?? reset?.context.alertInfo?.primaryButton.title,
+             confirm?.context.alertInfo?.secondaryButton?.title ?? reset?.context.alertInfo?.secondaryButton?.title]
+        }
+        
         /// As SwiftUI does it: the question goes, and its action runs.
         func tapLogOut() {
             let action = confirm?.context.alertInfo?.primaryButton.action ?? reset?.context.alertInfo?.primaryButton.action
@@ -205,17 +275,19 @@ struct WitlyLogoutBackupTests {
         }
     }
     
-    @Test("\"Sign out\" on both pages says that the backup isn't finished, and its Log out logs out", arguments: Page.allCases)
+    @Test("\"Log out\" on both pages says that the backup isn't finished, and its \"Log out anyway\" logs out", arguments: Page.allCases)
     private func signOutWithAnUnfinishedBackup(page: Page) async throws {
         let signOut = SignOut(page, .init(witlyIsBackedUp: false))
-        try await waitUntil { signOut.message == L10n.screenSignoutKeyBackupOngoingSubtitle }
+        try await waitUntil { signOut.message == UntranslatedL10n.screenWitlyLogoutUnfinishedMessage }
+        #expect(signOut.title == UntranslatedL10n.screenWitlyLogoutOfflineTitle)
+        #expect(signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel])
         #expect(!signOut.isSignedOut)
         signOut.tapLogOut()
         try await waitUntil { signOut.isSignedOut }
         #expect(signOut.title == nil, "It doesn't ask twice.")
     }
     
-    @Test("While \"Sign out\" on both pages looks at the backup, \"Loading…\" shows after a moment, and it goes when the question comes",
+    @Test("While \"Log out\" on both pages looks at the backup, \"Loading…\" shows after a moment, and it goes when the question comes",
           arguments: Page.allCases)
     private func signOutShowsThatItLooks(page: Page) async throws {
         let (look, lookIsOver) = AsyncStream<Void>.makeStream()
@@ -241,7 +313,38 @@ struct WitlyLogoutBackupTests {
         #expect(signOut.indicators.submitIndicatorDelayCallsCount == 1)
     }
     
-    @Test("\"Sign out\" on both pages warns without a code, and its Log out logs out", arguments: Page.allCases)
+    @Test("Once the device is confirmed during that look \"Loading…\" goes at once, and no question comes over the next page")
+    func confirmedWhileItLooks() async throws {
+        let (look, lookIsOver) = AsyncStream<Void>.makeStream()
+        defer { lookIsOver.finish() }
+        let client = Self.clientProxy(.init())
+        let backup = SecureBackupControllerMock(.init())
+        backup.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in look { }
+            return .success(())
+        }
+        client.secureBackupController = backup
+        let security = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .unknown))
+        let session = UserSessionMock(.init(clientProxy: client))
+        session.sessionSecurityStatePublisher = security.asCurrentValuePublisher()
+        let indicators = UserIndicatorControllerMock()
+        let viewModel = IdentityConfirmationScreenViewModel(userSession: session, userSettings: .mock(), witlyIndicators: indicators)
+        viewModel.context.send(viewAction: .logout)
+        try await waitUntil { backup.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1 }
+        #expect(!indicators.retractIndicatorWithIdCalled)
+        
+        security.send(.init(verificationState: .verified, recoveryState: .unknown))
+        try await waitUntil { indicators.retractIndicatorWithIdCalled }
+        #expect(indicators.retractIndicatorWithIdReceivedId == indicators.submitIndicatorDelayReceivedArguments?.indicator.id)
+        
+        lookIsOver.finish()
+        for _ in 0..<50 where viewModel.context.alertInfo == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(viewModel.context.alertInfo == nil)
+    }
+    
+    @Test("\"Log out\" on both pages warns without a code, and its Log out logs out", arguments: Page.allCases)
     private func signOutWithoutACode(page: Page) async throws {
         let signOut = SignOut(page, .init(recoveryState: .disabled))
         try await waitUntil { signOut.message == UntranslatedL10n.screenWitlyLogOutNoCode }
@@ -256,7 +359,7 @@ struct WitlyLogoutBackupTests {
         try await waitUntil { signOut.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle }
         signOut.client.secureBackupController = SecureBackupControllerMock(.init(witlyIsBackedUp: false))
         signOut.tapLogOut()
-        try await waitUntil { signOut.message == L10n.screenSignoutKeyBackupOngoingSubtitle }
+        try await waitUntil { signOut.message == UntranslatedL10n.screenWitlyLogoutUnfinishedMessage }
         #expect(!signOut.isSignedOut)
         signOut.tapLogOut()
         try await waitUntil { signOut.isSignedOut }
@@ -299,6 +402,8 @@ struct WitlyLogoutBackupTests {
     /// The Log out of a signed-in app.
     private struct Flow {
         let root = NavigationRootCoordinator()
+        /// That of the five seconds for a backup that is being switched on or off.
+        let clock = ManualClock()
         let coordinator: UserSessionFlowCoordinator
         let backup: SecureBackupControllerMock
         
@@ -326,6 +431,7 @@ struct WitlyLogoutBackupTests {
                                                                            analytics: AnalyticsServiceMock(.init()),
                                                                            userIndicatorController: UserIndicatorControllerMock(),
                                                                            stateMachineFactory: StateMachineFactory()))
+            coordinator.witlyClock = clock
             coordinator.start()
         }
     }

@@ -573,7 +573,8 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 
 /// The app with You open. Log out on its page Account looks for unsent messages for as long as it ever does, and then asks.
 /// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code. With `noBackup` the backup is off as well. With `openedOffline`
-/// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished.
+/// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished. With `backupOff` this is the only
+/// device, its backup is switched off, and a new code starts one, which takes ten seconds.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -589,10 +590,17 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
-        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline)
         let setting = ProcessInfo.witlySetting("WITLY_LOG_OUT")
+        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline || setting == "backupOff")
         guard !isOffline else {
             clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .unknown, witlyHasCodeOnPhone: true, witlyIsBackedUp: false))
+            return clientProxy
+        }
+        guard setting != "backupOff" else {
+            let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyIsBackupSwitchedOff: true,
+                                                                          witlyNewCodeStartsBackup: true))
+            secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { await WitlyMadeUp.backUp(reporting: $0) }
+            clientProxy.secureBackupController = secureBackupController
             return clientProxy
         }
         guard setting != "noCode", setting != "noBackup" else {

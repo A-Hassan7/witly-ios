@@ -7,17 +7,19 @@ import Combine
 import Foundation
 
 /// The check of `UserSessionFlowCoordinator.runLogoutFlow()` for the places that log out without it: "Forgot PIN?" on a locked
-/// app, and "Sign out" on "Confirm your digital identity" and on the page of the reset.
+/// app, and "Log out" on "Confirm your digital identity" and on the page of the reset.
 ///
 /// The app lock is there before any session is, so it carries this and the session is added later.
 @MainActor
 final class WitlyLogoutCheck {
     weak var clientProxy: ClientProxyProtocol?
     private let backupTimeout: Duration
+    private let clock: any Clock<Duration>
     
-    init(clientProxy: ClientProxyProtocol? = nil, backupTimeout: Duration = .seconds(10)) {
+    init(clientProxy: ClientProxyProtocol? = nil, backupTimeout: Duration = .seconds(10), clock: any Clock<Duration> = ContinuousClock()) {
         self.clientProxy = clientProxy
         self.backupTimeout = backupTimeout
+        self.clock = clock
     }
     
     /// Whether the user can't get their messages back after a logout. Also `true` while that isn't known. Other devices don't
@@ -40,6 +42,37 @@ final class WitlyLogoutCheck {
         guard backup.recoveryState.value == .unknown, await backup.witlyHasCodeOnPhone() == false else { return backup.recoveryState.value }
         // It can have become known meanwhile.
         return backup.recoveryState.value == .unknown ? .disabled : backup.recoveryState.value
+    }
+    
+    /// While the backup is being switched on or off nobody can say what a log-out loses, so this waits until that is over, but not for long.
+    static func waitWhileBackupChanges(_ clientProxy: ClientProxyProtocol?, timeout: Duration = .seconds(5), clock: any Clock<Duration> = ContinuousClock()) async {
+        let changing: [SecureBackupKeyBackupState] = [.enabling, .disabling]
+        guard let state = clientProxy?.secureBackupController.keyBackupState, changing.contains(state.value) else { return }
+        
+        let (wait, waitIsOver) = AsyncStream<Void>.makeStream()
+        let cancellable = state.filter { !changing.contains($0) }.sink { _ in waitIsOver.finish() }
+        let timer = Task {
+            try? await clock.sleep(for: timeout)
+            waitIsOver.finish()
+        }
+        for await _ in wait { }
+        cancellable.cancel()
+        timer.cancel()
+    }
+    
+    /// Whether no backup runs on this phone, but a new recovery code starts one. Only then the page before a log-out says so and offers a code.
+    /// Without an answer of the homeserver what the phone knows counts.
+    static func newCodeStartsBackup(_ clientProxy: ClientProxyProtocol?) async -> Bool {
+        guard let clientProxy, clientProxy.secureBackupController.keyBackupState.value == .unknown else { return false }
+        if clientProxy.homeserverReachabilityPublisher.value == .reachable {
+            let ask = ExpiringTaskRunner { @MainActor [weak clientProxy] in
+                await clientProxy?.secureBackupController.witlyNewCodeStartsBackup(asksServer: true)
+            }
+            if let answer = try? await ask.run(timeout: .seconds(3)) {
+                return answer
+            }
+        }
+        return await clientProxy.secureBackupController.witlyNewCodeStartsBackup(asksServer: false)
     }
     
     /// Whether the backup runs but hasn't got everything yet, also when that isn't clear in time. Only the page of the only device logs out then,
@@ -110,7 +143,7 @@ final class WitlyLogoutCheck {
                 await self.ask(id: id, about: newRisk, isAfterAlert: true, show: show, logOut: logOut)
             }
         }
-        let warning = await warning(id: id, about: risk, isAfterAlert: isAfterAlert, logOut: logOutUnlessChanged)
+        let warning = await warning(id: id, about: risk, isAfterAlert: isAfterAlert, isLogOut: true, logOut: logOutUnlessChanged)
         guard !Task.isCancelled else { return }
         show(warning ?? .witlyLogOut(id: id, unsent: nil, logOut: logOutUnlessChanged))
     }
@@ -120,6 +153,11 @@ final class WitlyLogoutCheck {
     }
     
     private func risk(timeout: Duration) async -> Risk {
+        await Self.waitWhileBackupChanges(clientProxy, timeout: min(timeout, .seconds(5)), clock: clock)
+        return await settledRisk(timeout: timeout)
+    }
+    
+    private func settledRisk(timeout: Duration) async -> Risk {
         if await Self.isBackupUnfinished(clientProxy, timeout: timeout) {
             .unfinishedBackup
         } else {
@@ -127,13 +165,23 @@ final class WitlyLogoutCheck {
         }
     }
     
-    private func warning<ID: Hashable>(id: ID, about risk: Risk, isAfterAlert: Bool, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
+    /// - Parameter isLogOut: Whether the user has tapped "Log out", and not "Forgot PIN?".
+    private func warning<ID: Hashable>(id: ID, about risk: Risk, isAfterAlert: Bool, isLogOut: Bool = false, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
         let unsent = await Self.unsentMessages(clientProxy)
         let title, message: String
+        var isAnyway = false
         if risk == .unfinishedBackup { // Also while nobody knows about the recovery, as the other warning says that a code brings the chats back.
-            let isOffline = clientProxy?.homeserverReachabilityPublisher.value != .reachable
-            title = isOffline ? L10n.screenSignoutKeyBackupOfflineTitle : L10n.screenSignoutKeyBackupOngoingTitle
-            message = isOffline ? L10n.screenSignoutKeyBackupOfflineSubtitle : L10n.screenSignoutKeyBackupOngoingSubtitle
+            if clientProxy?.homeserverReachabilityPublisher.value != .reachable {
+                title = L10n.screenSignoutKeyBackupOfflineTitle
+                message = L10n.screenSignoutKeyBackupOfflineSubtitle
+            } else if isLogOut {
+                title = UntranslatedL10n.screenWitlyLogoutOfflineTitle
+                message = UntranslatedL10n.screenWitlyLogoutUnfinishedMessage
+                isAnyway = true
+            } else {
+                title = L10n.screenSignoutKeyBackupOngoingTitle
+                message = L10n.screenSignoutKeyBackupOngoingSubtitle
+            }
         } else if risk == .lostMessages {
             title = L10n.screenSignoutRecoveryDisabledTitle
             let recoveryState = await Self.recoveryState(clientProxy)
@@ -150,7 +198,7 @@ final class WitlyLogoutCheck {
         if isAfterAlert { // Otherwise SwiftUI dismisses it together with the alert that asked.
             try? await Task.sleep(for: .milliseconds(500))
         }
-        return .witlyLogOut(id: id, title: title, warning: message, unsent: unsent, logOut: logOut)
+        return .witlyLogOut(id: id, title: title, warning: message, unsent: unsent, isAnyway: isAnyway, logOut: logOut)
     }
 }
 
@@ -246,18 +294,20 @@ final class WitlyLogoutRun {
 extension AlertInfo {
     /// The question before a logout. Messages that were never sent stand below the warning, or in place of the usual words.
     /// - Parameter unsent: From `WitlyLogoutCheck.unsentMessages(_:)`.
+    /// - Parameter isAnyway: Whether the button says "Log out anyway" also without unsent messages.
     /// - Parameter instead: A button above "Log out" for what helps instead. Cancel is always there.
     static func witlyLogOut(id: T,
                             title: String = UntranslatedL10n.screenWitlyLogoutConfirmTitle,
                             warning: String = "",
                             unsent: String?,
+                            isAnyway: Bool = false,
                             instead: AlertButton? = nil,
                             logOut: @escaping () -> Void) -> Self {
         let sentences = [warning, unsent ?? ""].filter { !$0.isEmpty }
         return .init(id: id,
                      title: title,
                      message: sentences.isEmpty ? UntranslatedL10n.screenWitlyLogoutConfirmMessage : sentences.joined(separator: "\n\n"),
-                     primaryButton: .init(title: unsent == nil ? UntranslatedL10n.screenWitlyAccountLogoutTitle : UntranslatedL10n.screenWitlyLogoutAnyway,
+                     primaryButton: .init(title: unsent == nil && !isAnyway ? UntranslatedL10n.screenWitlyAccountLogoutTitle : UntranslatedL10n.screenWitlyLogoutAnyway,
                                           role: .destructive, action: logOut),
                      secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil),
                      verticalButtons: instead.map { [$0] })

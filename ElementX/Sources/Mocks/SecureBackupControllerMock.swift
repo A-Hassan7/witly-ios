@@ -17,6 +17,7 @@ extension SecureBackupControllerMock {
         // WITLY SEAM (log-out question)
         var witlyHasCodeOnPhone: Bool?
         var witlyIsBackedUp = true
+        var witlyNewCodeStartsBackup = false
     }
     
     convenience init(_ configuration: Configuration) {
@@ -30,6 +31,7 @@ extension SecureBackupControllerMock {
         // WITLY SEAM (own-devices, log-out question)
         waitForKeyBackupUploadUploadStateSubjectReturnValue = configuration.witlyIsBackedUp ? .success(()) : .failure(.failedUploadingForBackup)
         witlyHasCodeOnPhoneReturnValue = configuration.witlyHasCodeOnPhone
+        witlyNewCodeStartsBackupAsksServerReturnValue = configuration.witlyNewCodeStartsBackup
         witlyIsBackupSwitchedOff = configuration.witlyIsBackupSwitchedOff // WITLY SEAM (backup-off)
         
         disableClosure = { [weak self] in
@@ -54,6 +56,7 @@ extension SecureBackupControllerMock {
         generateRecoveryKeyReturnValue = "a1B2 C3d4 E5F6 g7H8 i9J0 K1l2 M3n4 O5p6 Q7R8 s9T0 U1v2 W3X4"
         
         activateRecoveryKeyClosure = {
+            keyBackupStateSubject.send(.enabled) // WITLY SEAM (log-out question): as `SecureBackupController` does.
             recoveryStateSubject.send(.enabled)
             return .success(())
         }

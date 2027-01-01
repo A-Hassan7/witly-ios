@@ -262,6 +262,36 @@ struct WitlyBackupStaysOffTests {
         #expect(app.witlyIsBackupSwitchedOff == false)
     }
     
+    // MARK: Whether a new code starts a backup
+    
+    /// The page before a log-out promises it. Nobody can where a backup is there that this phone can't open, or where a repair isn't finished.
+    @Test("A new code starts a backup only when it is switched off for the account and the server has none")
+    func newCodeStartsABackup() async throws {
+        var app = try await openApp(ending: [.enabling, .enabled])
+        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "One runs.")
+        try await switchOff(app)
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true))
+        
+        phone.state.withLock { $0.isSwitchedOffAtLastSync = true }
+        app = try await openApp(ending: [.enabled, .unknown])
+        try await settle()
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: true))
+        #expect(await app.witlyNewCodeStartsBackup(asksServer: false))
+        
+        phone.state.withLock { $0.isRepairUnfinished = true }
+        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true))
+        #expect(await !app.witlyNewCodeStartsBackup(asksServer: false))
+        
+        phone.state.withLock { ($0.isRepairUnfinished, $0.backup) = (false, 3) }
+        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "That is another device's.")
+        
+        phone.state.withLock { ($0.backup, $0.isOffline) = (nil, true) }
+        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "Without an answer the phone is asked next.")
+        phone.state.withLock { ($0.isOffline, $0.isSwitchedOff, $0.isSwitchedOffAtLastSync) = (false, false, false) }
+        #expect(await !app.witlyNewCodeStartsBackup(asksServer: true), "It is missing, but nobody has switched it off.")
+        #expect(await !app.witlyNewCodeStartsBackup(asksServer: false))
+    }
+    
     // MARK: What the account says
     
     @Test(arguments: [(#"{"enabled":false}"#, true), (#"{"enabled":true}"#, false), ("{}", nil), ("", nil)] as [(String, Bool?)])

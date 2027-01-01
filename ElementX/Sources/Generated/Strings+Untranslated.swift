@@ -1024,6 +1024,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenEncryptionResetNoOptionsSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_no_options_subtitle") }
     /// If you don’t have access to any other verified devices and you don’t have your recovery code, then you’ll need to reset your digital identity to continue using the app.
     internal static var screenEncryptionResetSubtitle: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_encryption_reset_subtitle") }
+    /// Log out
+    internal static var screenIdentityConfirmationSignOut: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_identity_confirmation_sign_out") }
     /// Use recovery code
     internal static var screenIdentityConfirmationUseRecoveryKey: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_identity_confirmation_use_recovery_key") }
     /// Flip photo horizontally
@@ -2918,16 +2920,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_title") }
     /// You may have unsent messages. If you log out now, they’ll be lost.
     internal static var screenWitlyLogoutMaybeUnsent: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_maybe_unsent") }
+    /// If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. Get a new code first. It also starts your backup, and you can log out once that’s finished.
+    internal static var screenWitlyLogoutNoBackupMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_no_backup_message") }
+    /// Your messages aren’t being backed up
+    internal static var screenWitlyLogoutNoBackupTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_no_backup_title") }
     /// Witly can’t connect right now, and some of your messages aren’t backed up yet. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.
     internal static var screenWitlyLogoutOfflineMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_message") }
     /// Stay signed in
     internal static var screenWitlyLogoutOfflineStay: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_stay") }
     /// Your backup isn’t finished
     internal static var screenWitlyLogoutOfflineTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_title") }
+    /// Some of your messages aren’t backed up yet. This can take a moment. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.
+    internal static var screenWitlyLogoutSlowMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_slow_message") }
     /// We couldn’t confirm the sign-out with Witly’s servers.
     internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unconfirmed_message") }
     /// Signed out on this device
     internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unconfirmed_title") }
+    /// Some of your messages aren’t backed up yet. This can take a moment. If you log out now, you may not be able to open them again, even with your recovery code.
+    internal static var screenWitlyLogoutUnfinishedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unfinished_message") }
     /// Plural format key: "%#@COUNT@"
     internal static func screenWitlyLogoutUnsent(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unsent", p1)

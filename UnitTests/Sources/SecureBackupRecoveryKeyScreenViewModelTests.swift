@@ -40,6 +40,30 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         #expect(viewModel.context.viewState.title == L10n.screenRecoveryKeySuccessTitle)
     }
     
+    /// WITLY SEAM (log-out question)
+    @Test("Opened by the page that says that no backup runs, it ends once the new key is active, without a page that offers to log out",
+          arguments: [true, false])
+    func endsOnceSaved(isActivated: Bool) async throws {
+        let (viewModel, secureBackupController) = makeViewModel(recoveryState: .disabled, presentationContext: .deviceRemoval, unsentMessages: "2", endsOnceSaved: true)
+        if !isActivated {
+            secureBackupController.activateRecoveryKeyClosure = { .failure(.failedActivatingRecoveryKey) }
+        }
+        var hasEnded = false
+        let cancellable = viewModel.actions.sink { _ in hasEnded = true }
+        defer { cancellable.cancel() }
+        viewModel.context.send(viewAction: .keySaved)
+        viewModel.context.send(viewAction: .confirmKeySaved)
+        let save = try #require(viewModel.context.alertInfo?.primaryButton.action)
+        viewModel.context.alertInfo = nil
+        save()
+        for _ in 0..<300 where !hasEnded && viewModel.context.alertInfo == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(hasEnded == isActivated)
+        #expect((viewModel.context.alertInfo == nil) == isActivated)
+        #expect(!viewModel.context.viewState.isCompleted)
+    }
+    
     @Test
     func failingToActivateTheKeyKeepsTheUserOnTheScreen() async throws {
         let (viewModel, secureBackupController) = makeViewModel()
@@ -254,6 +278,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
                                isCheckingKey: Bool = false,
                                presentationContext: SecureBackupRecoveryKeyScreenPresentationContext = .standard,
                                unsentMessages: String? = nil,
+                               endsOnceSaved: Bool = false,
                                checkResult: Result<Void, SecureBackupControllerError> = .success(())) -> (SecureBackupRecoveryKeyScreenViewModel, SecureBackupControllerMock) {
         let secureBackupController = SecureBackupControllerMock()
         secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
@@ -265,7 +290,8 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
                                                                userIndicatorController: UserIndicatorControllerMock(),
                                                                isModallyPresented: false,
                                                                isCheckingKey: isCheckingKey,
-                                                               presentationContext: presentationContext) { unsentMessages }
+                                                               presentationContext: presentationContext,
+                                                               witlyEndsOnceSaved: endsOnceSaved) { unsentMessages }
         
         return (viewModel, secureBackupController)
     }

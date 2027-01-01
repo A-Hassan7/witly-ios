@@ -103,6 +103,45 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
+    /// The way from the warning through a new code to the log-out. The new backup takes ten seconds.
+    func testWithoutABackupANewCodeStartsOneBeforeTheLogOut() {
+        for isDark in [false, true] {
+            let appearance = isDark ? "dark" : "light"
+            let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": "backupOff"])
+            tapLogOut(in: app)
+            let title = app.staticTexts["Your messages aren’t being backed up"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 20))
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+            attach(app, "No-backup-runs-\(appearance)")
+            
+            app.buttons["Get a new code"].firstMatch.tap()
+            let copy = app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.copyRecoveryKey].firstMatch
+            XCTAssertTrue(copy.waitForExistence(timeout: 10), "It has to make the code at once")
+            attach(app, "No-backup-new-code-\(appearance)")
+            copy.tap()
+            app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.done].firstMatch.tap()
+            let question = app.alerts["Have you saved your recovery code?"].firstMatch
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            question.buttons["Continue"].firstMatch.tap()
+            
+            let progress = app.progressIndicators.firstMatch
+            XCTAssertTrue(progress.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(progress.exists)
+            XCTAssertFalse(logOut.exists, "Not before the backup is finished")
+            XCTAssertFalse(app.buttons["Log out anyway"].exists)
+            attach(app, "No-backup-progress-\(appearance)")
+            
+            // Then it asks, and stays.
+            XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(logOut.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 3)
+            XCTAssertTrue(logOut.exists, "It never logs out by itself")
+            attach(app, "No-backup-finished-\(appearance)")
+        }
+    }
+    
     // MARK: - Helpers
     
     /// The question of Log out on the page Account, with something to do before it.

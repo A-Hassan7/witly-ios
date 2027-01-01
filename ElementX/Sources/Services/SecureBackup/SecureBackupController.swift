@@ -185,6 +185,15 @@ class SecureBackupController: SecureBackupControllerProtocol {
         await witlyBackupChoice?.hasCodeOnPhone()
     }
     
+    /// WITLY SEAM (log-out question): `false` in two cases, as nobody can promise it there. The homeserver has a backup that this phone can't open:
+    /// the SDK makes no second one. Or it has none although nobody switched it off: the SDK couldn't make one, or a repair hasn't got to it.
+    func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool {
+        guard let witlyBackupChoice, keyBackupStateSubject.value == .unknown, !witlyIsSettingUp, !witlyBackupChoice.isRepairUnfinished() else { return false }
+        guard asksServer else { return await witlyBackupChoice.isOffOnPhone() == true }
+        guard await witlyBackupChoice.isOffOnServer() == true, let isOnServer = try? await encryption.backupExistsOnServer() else { return false }
+        return !isOnServer && keyBackupStateSubject.value == .unknown
+    }
+    
     /// WITLY SEAM (first-device): while Witly sets recovery up by itself, a key the user makes would compete with it.
     private var witlyIsSettingUp = false
     /// Meanwhile `WitlyRecoverySaveCheck` doesn't say yet that the code isn't confirmed.

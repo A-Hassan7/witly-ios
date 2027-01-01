@@ -24,6 +24,7 @@ struct SecureBackupLogoutFlowCoordinatorParameters {
     // WITLY SEAM (log-out question)
     let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
     var witlyHasOtherDevice = false
+    var witlyHasNoBackup = false
 }
 
 /// Confirms the user wants to log out, warning them about anything they could lose and letting them check or create a recovery key first.
@@ -35,6 +36,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     // WITLY SEAM (log-out question)
     private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
     private let witlyHasOtherDevice: Bool
+    private let witlyHasNoBackup: Bool
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -72,6 +74,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
         hasOtherVerifiedDevice = parameters.hasOtherVerifiedDevice
         witlyNetwork = parameters.witlyNetwork
         witlyHasOtherDevice = parameters.witlyHasOtherDevice
+        witlyHasNoBackup = parameters.witlyHasNoBackup
         
         stateMachine = .init(state: .initial)
         configureStateMachine()
@@ -124,8 +127,8 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     private func presentConfirmationScreen() {
         let recoveryState = userSession.clientProxy.secureBackupController.recoveryState.value
         // WITLY SEAM (log-out question): while it isn't known, or not in order, the page doesn't say that there is no code.
-        let mode = SecureBackupLogoutConfirmationScreenViewMode(hasOtherVerifiedDevice: hasOtherVerifiedDevice,
-                                                                recoveryState: recoveryState == .disabled ? .disabled : .enabled)
+        let mode = witlyHasNoBackup ? .witlyNoBackup : SecureBackupLogoutConfirmationScreenViewMode(hasOtherVerifiedDevice: hasOtherVerifiedDevice,
+                                                                                                    recoveryState: recoveryState == .disabled ? .disabled : .enabled)
         
         let parameters = SecureBackupLogoutConfirmationScreenCoordinatorParameters(userSession: userSession, mode: mode, witlyNetwork: witlyNetwork,
                                                                                    witlyHasOtherDevice: witlyHasOtherDevice,
@@ -158,7 +161,9 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                                                                             userIndicatorController: userIndicatorController,
                                                                             isModallyPresented: false,
                                                                             isCheckingKey: isCheckingKey,
-                                                                            presentationContext: .deviceRemoval) { [clientProxy = userSession.clientProxy] in
+                                                                            presentationContext: .deviceRemoval,
+                                                                            // WITLY SEAM (log-out question): there the new backup is waited for first.
+                                                                            witlyEndsOnceSaved: witlyHasNoBackup) { [clientProxy = userSession.clientProxy] in
             await WitlyLogoutCheck.unsentMessages(clientProxy) // WITLY SEAM (unsent-messages)
         }
         let coordinator: SecureBackupRecoveryKeyCoordinatorProtocol = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters,

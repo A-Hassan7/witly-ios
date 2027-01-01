@@ -29,11 +29,23 @@ nonisolated enum SecureBackupLogoutConfirmationScreenViewMode: Equatable {
     case waitingToStart(hasStalled: Bool)
     case backupOngoing(progress: Double)
     case offline
+    /// WITLY SEAM (log-out question): connected, but nothing of the backup gets through.
+    case witlySlowBackup
+    /// WITLY SEAM (log-out question): no backup runs on this device, and a new recovery key starts one.
+    case witlyNoBackup
     
     /// Whether the user is still being asked about removing the device, as opposed to the removal being underway.
     var isInitial: Bool {
         switch self {
-        case .confirmationOnly, .saveRecoveryKey, .noRecovery: true
+        case .confirmationOnly, .saveRecoveryKey, .noRecovery, .witlyNoBackup: true
+        default: false
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): whether the page waits for the backup.
+    var witlyIsWaiting: Bool {
+        switch self {
+        case .waitingToStart, .backupOngoing: true
         default: false
         }
     }
@@ -71,6 +83,8 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     /// WITLY SEAM (log-out question): "Check my recovery code" and "Get a new code" only show while they can work.
     var witlyOffersCodeCheck = true
     var witlyOffersNewCode = true
+    /// WITLY SEAM (log-out question): a new code has started the backup. The page only offers to log out once that is finished.
+    var witlyWaitsForNewBackup = false
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()
     
@@ -80,7 +94,7 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
             (\.info, .defaultSolid)
         case .noRecovery:
             (\.errorSolid, .alertSolid)
-        case .waitingToStart, .backupOngoing, .offline:
+        case .waitingToStart, .backupOngoing, .offline, .witlySlowBackup, .witlyNoBackup:
             (\.keyOffSolid, .defaultSolid)
         }
     }
@@ -95,8 +109,11 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
             L10n.screenSignoutRecoveryDisabledTitle
         case .waitingToStart, .backupOngoing:
             L10n.screenSignoutKeyBackupOngoingTitle
-        case .offline:
-            UntranslatedL10n.screenWitlyLogoutOfflineTitle // WITLY SEAM (log-out question)
+        // WITLY SEAM (log-out question)
+        case .offline, .witlySlowBackup:
+            UntranslatedL10n.screenWitlyLogoutOfflineTitle
+        case .witlyNoBackup:
+            UntranslatedL10n.screenWitlyLogoutNoBackupTitle
         }
     }
     
@@ -110,8 +127,13 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
             UntranslatedL10n.screenWitlyLogOutNoCode // WITLY SEAM (own-devices)
         case .waitingToStart, .backupOngoing:
             L10n.screenSignoutKeyBackupOngoingSubtitle
+        // WITLY SEAM (log-out question)
         case .offline:
-            UntranslatedL10n.screenWitlyLogoutOfflineMessage // WITLY SEAM (log-out question)
+            UntranslatedL10n.screenWitlyLogoutOfflineMessage
+        case .witlySlowBackup:
+            UntranslatedL10n.screenWitlyLogoutSlowMessage
+        case .witlyNoBackup:
+            UntranslatedL10n.screenWitlyLogoutNoBackupMessage
         }
     }
 }

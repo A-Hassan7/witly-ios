@@ -60,6 +60,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
     private var witlyYouSubscription: AnyCancellable? // WITLY SEAM (tabs)
     private let witlyLogoutRun = WitlyLogoutRun() // WITLY SEAM (logout-run)
+    var witlyClock: any Clock<Duration> = ContinuousClock() // WITLY SEAM (log-out question): for the tests
     private let witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> // WITLY SEAM (chat-signal)
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
@@ -799,6 +800,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
+        // WITLY SEAM (log-out question): the page of the only device says so when no backup runs and a new code starts one.
+        await WitlyLogoutCheck.waitWhileBackupChanges(userSession.clientProxy, clock: witlyClock)
+        if isLastDevice, await WitlyLogoutCheck.newCodeStartsBackup(userSession.clientProxy) {
+            return startSecureBackupLogoutFlow(hasOtherVerifiedDevice: false, witlyHasNoBackup: true)
+        }
+        
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         // WITLY SEAM (log-out question): none of these questions waits for the backup, so they only come once it has everything, which is known
@@ -851,6 +858,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func witlyLogOut(isWarned: Bool) {
         witlyLogoutRun.start { [weak self] in
             guard let self else { return }
+            await WitlyLogoutCheck.waitWhileBackupChanges(userSession.clientProxy, clock: witlyClock)
             let isUnfinished = await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy)
             let isInOrder = userSession.clientProxy.secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
             guard isUnfinished || !isWarned && !isInOrder else {
@@ -869,7 +877,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     /// - Parameter witlyHasOtherDevice: WITLY SEAM (log-out question): then the page doesn't say that this is the only one.
-    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool, witlyHasOtherDevice: Bool = false) {
+    /// - Parameter witlyHasNoBackup: WITLY SEAM (log-out question): then the page says that no backup runs.
+    private func startSecureBackupLogoutFlow(hasOtherVerifiedDevice: Bool, witlyHasOtherDevice: Bool = false, witlyHasNoBackup: Bool = false) {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = SecureBackupLogoutFlowCoordinator(parameters: .init(userSession: userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
@@ -877,7 +886,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                               hasOtherVerifiedDevice: hasOtherVerifiedDevice,
                                                                               // WITLY SEAM (log-out question)
                                                                               witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher,
-                                                                              witlyHasOtherDevice: witlyHasOtherDevice))
+                                                                              witlyHasOtherDevice: witlyHasOtherDevice,
+                                                                              witlyHasNoBackup: witlyHasNoBackup))
         
         coordinator.actionsPublisher
             .sink { [weak self] action in

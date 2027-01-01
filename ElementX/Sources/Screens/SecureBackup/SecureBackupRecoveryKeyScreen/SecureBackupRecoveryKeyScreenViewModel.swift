@@ -19,6 +19,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
     private var keyCheckTask: Task<Void, Never>?
     
     private let witlyUnsentMessages: () async -> String? // WITLY SEAM (unsent-messages)
+    private let witlyEndsOnceSaved: Bool // WITLY SEAM (log-out question)
     @CancellableTask
     private var witlyLogoutTask: Task<Void, Never>?
     
@@ -32,10 +33,12 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
          isModallyPresented: Bool,
          isCheckingKey: Bool = false,
          presentationContext: SecureBackupRecoveryKeyScreenPresentationContext = .standard,
+         witlyEndsOnceSaved: Bool = false,
          witlyUnsentMessages: @escaping () async -> String? = { nil }) {
         self.secureBackupController = secureBackupController
         self.userIndicatorController = userIndicatorController
         self.witlyUnsentMessages = witlyUnsentMessages
+        self.witlyEndsOnceSaved = witlyEndsOnceSaved
         
         super.init(initialViewState: .init(isModallyPresented: isModallyPresented,
                                            mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode,
@@ -139,6 +142,9 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             showLoadingIndicator()
             
             switch await secureBackupController.activateRecoveryKey() {
+            case .success where witlyEndsOnceSaved:
+                // WITLY SEAM (log-out question): the page before goes on, and its "Log out" comes once the backup is finished.
+                actionsSubject.send(.complete)
             case .success:
                 state.isCompleted = true
             case .failure(let error):

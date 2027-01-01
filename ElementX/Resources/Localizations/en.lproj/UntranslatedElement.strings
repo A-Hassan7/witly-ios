@@ -52,6 +52,9 @@
 "screen_signout_key_backup_disabled_subtitle" = "This is your only device. If you remove it you’ll need a recovery code in order to confirm your digital identity and restore your encrypted chats the next time you sign in.";
 "screen_signout_other_verified_device_dialog_content" = "Make sure you always have access to another verified device or your recovery code to avoid losing your encrypted chat history.";
 
+/* For this phone it is always "Log out", as on "Confirm your digital identity" and on the page of the reset. */
+"screen_identity_confirmation_sign_out" = "Log out";
+
 /* The page before a log-out from the only device, in words of our own. No other page shows these. Its button is "Log out". */
 "screen_signout_save_recovery_key_action_check" = "Check my recovery code";
 "screen_signout_save_recovery_key_action_generate" = "Get a new code";

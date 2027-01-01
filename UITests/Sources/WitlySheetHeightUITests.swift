@@ -39,6 +39,8 @@ final class WitlySheetHeightUITests: XCTestCase {
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
     private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
     private let offline = Sheet(screen: "logOutOffline", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
+    private let slowBackup = Sheet(screen: "logOutSlow", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
+    private let noBackup = Sheet(screen: "logOutNoBackup", button: "Stay signed in")
     private let removeDevice = Sheet(screen: "question-remove-device", button: "Cancel")
     private let deleteBackup = Sheet(screen: "deleteBackup", button: "Cancel")
     
@@ -441,6 +443,14 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     func testSlowDragsOnTheLogOutWithoutAConnection() {
         checkItAnswersAfterSlowDrags([offline], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    func testSlowDragsOnTheLogOutWithASlowBackup() {
+        checkItAnswersAfterSlowDrags([slowBackup], sizes: [.usual, .extraExtraExtraLarge, .largest])
+    }
+    
+    func testSlowDragsOnTheLogOutWithoutABackup() {
+        checkItAnswersAfterSlowDrags([noBackup], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
     func testSlowDragsWhereTheBackupIsDeleted() {
@@ -885,7 +895,11 @@ final class WitlySheetHeightUITests: XCTestCase {
          .init(sheet: noCode, title: "You’re about to lose access", text: "You don’t have a recovery code yet",
                buttons: ["Get a recovery code", "Log out anyway"]),
          .init(sheet: offline, title: "Your backup isn’t finished", text: "Witly can’t connect right now, and",
-               buttons: ["Stay signed in", "Log out anyway"])]
+               buttons: ["Stay signed in", "Log out anyway"]),
+         .init(sheet: slowBackup, title: "Your backup isn’t finished", text: "Some of your messages aren’t backed up yet. This can",
+               buttons: ["Stay signed in", "Log out anyway"]),
+         .init(sheet: noBackup, title: "Your messages aren’t being backed up", text: "If you log out now, you may not be able to open some",
+               buttons: ["Stay signed in", "Get a new code", "Log out anyway"])]
     }
     
     private func openOnItsSide(_ page: PageBeforeALogOut, size: Size, isDark: Bool) -> XCUIApplication {

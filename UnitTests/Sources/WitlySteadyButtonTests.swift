@@ -398,6 +398,78 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("After a new code the page shows no \"Log out\" until the new backup is finished, upright and on its side",
+          arguments: [UserInterfaceSizeClass.regular, .compact])
+    func noLogOutBeforeTheNewBackup(height: UserInterfaceSizeClass) async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        defer { backupIsDone.finish() }
+        let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown))
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .success(())
+        }
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .witlyNoBackup,
+                                                                      witlyFollowsRecovery: true, witlySlowTime: .seconds(600))
+        let cancellable = viewModel.actions.sink { action in
+            if case .generateRecoveryKey(let continuation) = action {
+                continuation.yield()
+            }
+        }
+        defer { cancellable.cancel() }
+        let logOuts = [UntranslatedL10n.screenWitlyAccountLogoutTitle, UntranslatedL10n.screenWitlyLogoutAnyway]
+        let buttons = [UntranslatedL10n.screenWitlyLogoutOfflineStay, L10n.screenSignoutSaveRecoveryKeyActionGenerate, UntranslatedL10n.screenWitlyLogoutAnyway]
+        try await withWindow(showing: SecureBackupLogoutConfirmationScreen(context: viewModel.context).environment(\.verticalSizeClass, height)) { window in
+            try await waitUntil { buttons.allSatisfy { window.accessibleButton($0) != nil } }
+            viewModel.context.send(viewAction: .generateRecoveryKey)
+            try await waitUntil { viewModel.context.viewState.mode.witlyIsWaiting && logOuts.allSatisfy { window.accessibleButton($0) == nil } }
+            backupIsDone.finish()
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle) != nil }
+            #expect(viewModel.context.viewState.mode == .saveRecoveryKey)
+        }
+    }
+    
+    @Test("When the backup moves again \"Log out\" rests on the progress page, as \"Log out anyway\" stood there", arguments: [true, false])
+    func progressRests(isResting: Bool) async throws {
+        let clock = ManualClock()
+        var uploadState: CurrentValueSubject<SecureBackupSteadyState, Never>?
+        let secureBackupController = SecureBackupControllerMock(.init())
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = {
+            uploadState = $0
+            try? await Task.sleep(for: .seconds(600))
+            return .success(())
+        }
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey,
+                                                                      witlyClock: clock)
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            viewModel.context.send(viewAction: .logout)
+            await clock.waitForScheduledSleep()
+            clock.advance(by: .seconds(5))
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            // A tap that counts looks for unsent messages first.
+            let looks = clientProxy.witlyUnsentMessageCountCallsCount
+            uploadState?.send(.uploading(uploadedKeyCount: 1, totalKeyCount: 2))
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle) != nil }
+            let logOut = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle))
+            if isResting {
+                _ = logOut.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(200))
+                #expect(clientProxy.witlyUnsentMessageCountCallsCount == looks)
+            } else {
+                try await waitUntil {
+                    _ = logOut.accessibilityActivate()
+                    return clientProxy.witlyUnsentMessageCountCallsCount > looks
+                }
+            }
+        }
+    }
+    
     @Test("When the recovery is no longer in order only \"Log out\" stays on the page, upright and on its side", arguments: [UserInterfaceSizeClass.regular, .compact])
     func onlyLogOutWithoutARecoveryInOrder(height: UserInterfaceSizeClass) async throws {
         let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled)

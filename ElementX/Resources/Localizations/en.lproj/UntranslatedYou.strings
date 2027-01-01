@@ -67,11 +67,15 @@
 "screen_witly_logout_code_ready_title" = "Your recovery code is ready";
 "screen_witly_logout_code_ready_message" = "You’ll need it to open your old messages when you sign in again.";
 "screen_witly_logout_maybe_unsent" = "You may have unsent messages. If you log out now, they’ll be lost.";
+"screen_witly_logout_no_backup_message" = "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. Get a new code first. It also starts your backup, and you can log out once that’s finished.";
+"screen_witly_logout_no_backup_title" = "Your messages aren’t being backed up";
 "screen_witly_logout_offline_message" = "Witly can’t connect right now, and some of your messages aren’t backed up yet. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.";
 "screen_witly_logout_offline_stay" = "Stay signed in";
 "screen_witly_logout_offline_title" = "Your backup isn’t finished";
+"screen_witly_logout_slow_message" = "Some of your messages aren’t backed up yet. This can take a moment. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.";
 "screen_witly_logout_unconfirmed_message" = "We couldn’t confirm the sign-out with Witly’s servers.";
 "screen_witly_logout_unconfirmed_title" = "Signed out on this device";
+"screen_witly_logout_unfinished_message" = "Some of your messages aren’t backed up yet. This can take a moment. If you log out now, you may not be able to open them again, even with your recovery code.";
 "screen_witly_saved_code_failed" = "The recovery code saved on this phone didn’t work. Check your connection and try again, or choose another way.";
 "screen_witly_saved_code_retry" = "Try the saved code again";
 "screen_witly_security_encryption_alert_description" = "Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.\nNo one besides the chat members will be able to read messages. This may stop bots and connected apps from working correctly.\nWe do not recommend enabling encryption for chats that anyone can find and join.";

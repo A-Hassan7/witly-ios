@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// The two pages after a sign-up, which are Element's.
@@ -33,7 +34,8 @@ final class WitlyMadeUpNotificationsQuestionScreen: WitlyMadeUpScreen {
 
 /// Log out on the only device, with a recovery code.
 class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
-    fileprivate lazy var viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode)
+    fileprivate lazy var viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode,
+                                                                                   witlySlowTime: slowTime)
     
     override class var name: String {
         "logOutOnlyDevice"
@@ -47,6 +49,11 @@ class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
     
     var mode: SecureBackupLogoutConfirmationScreenViewMode {
         .saveRecoveryKey
+    }
+    
+    /// How long nothing of the backup gets through before the page says so.
+    var slowTime: Duration {
+        .seconds(5)
     }
     
     override var view: AnyView {
@@ -84,11 +91,11 @@ final class WitlyMadeUpLogOutOfflineScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
         if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "tapped" {
             viewModel.context.send(viewAction: .logout)
         }
-        return AnyView(WitlyMadeUpLogOutOfflineView(viewModel: viewModel))
+        return AnyView(WitlyMadeUpLogOutView(viewModel: viewModel))
     }
 }
 
-private struct WitlyMadeUpLogOutOfflineView: View {
+private struct WitlyMadeUpLogOutView: View {
     let viewModel: SecureBackupLogoutConfirmationScreenViewModel
     
     @State private var isPresented = true
@@ -122,6 +129,61 @@ private struct WitlyMadeUpLogOutOfflineView: View {
     }
 }
 
+/// The same with a connection, but nothing of the backup gets through. With `WITLY_LOG_OUT=tapped` "Log out" was tapped already, and the page says
+/// so at once. With `moves` the backup gets on some seconds later, and everything is backed up after some more.
+final class WitlyMadeUpLogOutSlowScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
+    override static var name: String {
+        "logOutSlow"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let secureBackupController = SecureBackupControllerMock(.init())
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { uploadState in
+            guard ProcessInfo.witlySetting("WITLY_LOG_OUT") == "moves" else {
+                try? await Task.sleep(for: .seconds(600))
+                return .failure(.failedUploadingForBackup)
+            }
+            try? await Task.sleep(for: .seconds(12))
+            return await WitlyMadeUp.backUp(reporting: uploadState)
+        }
+        let clientProxy = super.clientProxy
+        clientProxy.secureBackupController = secureBackupController
+        return clientProxy
+    }
+    
+    override var slowTime: Duration {
+        ProcessInfo.witlySetting("WITLY_LOG_OUT") == "tapped" ? .zero : super.slowTime
+    }
+    
+    override var view: AnyView {
+        if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "tapped" {
+            viewModel.context.send(viewAction: .logout)
+        }
+        return AnyView(WitlyMadeUpLogOutView(viewModel: viewModel))
+    }
+}
+
+/// The same while no backup runs on this phone. `logOut` with `WITLY_LOG_OUT=backupOff` has the way through a new code.
+final class WitlyMadeUpLogOutNoBackupScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
+    override static var name: String {
+        "logOutNoBackup"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyNewCodeStartsBackup: true))
+        return clientProxy
+    }
+    
+    override var mode: SecureBackupLogoutConfirmationScreenViewMode {
+        .witlyNoBackup
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpLogOutView(viewModel: viewModel))
+    }
+}
+
 /// The same without a recovery code.
 final class WitlyMadeUpLogOutNoCodeScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     override class var name: String {
@@ -130,6 +192,18 @@ final class WitlyMadeUpLogOutNoCodeScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
     
     override var mode: SecureBackupLogoutConfirmationScreenViewMode {
         .noRecovery
+    }
+}
+
+extension WitlyMadeUp {
+    /// A backup that gets on every two seconds, and has everything after ten.
+    static func backUp(reporting uploadState: CurrentValueSubject<SecureBackupSteadyState, Never>) async -> Result<Void, SecureBackupControllerError> {
+        for count in [20, 40, 60, 80, 100] {
+            uploadState.send(.uploading(uploadedKeyCount: count, totalKeyCount: 100))
+            try? await Task.sleep(for: .seconds(2))
+        }
+        uploadState.send(.done)
+        return .success(())
     }
 }
 

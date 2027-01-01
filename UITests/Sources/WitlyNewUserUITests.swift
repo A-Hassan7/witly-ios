@@ -189,6 +189,63 @@ final class WitlyNewUserUITests: XCTestCase {
         }
     }
     
+    /// Witly is connected, but nothing of the backup gets through for five seconds. The backup gets on after twelve.
+    func testLogOutWithASlowBackup() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutSlow", appearance, settings: ["WITLY_LOG_OUT": "moves"])
+            let logOut = app.buttons["Log out"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 20))
+            logOut.tap()
+            let title = app.staticTexts["Your backup isn’t finished"].firstMatch
+            XCTAssertFalse(title.waitForExistence(timeout: 2), "It gets five seconds")
+            XCTAssertEqual(logOut.value as? String, "Loading…", "VoiceOver says that it is busy")
+            attach(app, "logOutSlow-waits", appearance)
+            
+            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Some of your messages aren’t backed up yet. This can")).firstMatch.exists)
+            let (stay, logOutAnyway) = (app.buttons["Stay signed in"].firstMatch, app.buttons["Log out anyway"].firstMatch)
+            XCTAssertGreaterThanOrEqual(logOutAnyway.frame.minY, stay.frame.maxY - 0.5, "The order stays")
+            XCTAssertFalse(logOut.exists)
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+            attach(app, "logOutSlow", appearance)
+            
+            XCTAssertTrue(title.waitForNonExistence(timeout: 20), "The page returns to its progress once the backup moves")
+            XCTAssertTrue(app.progressIndicators.firstMatch.exists)
+            XCTAssertFalse(app.staticTexts["Logged out"].exists)
+            attach(app, "logOutSlow-moves", appearance)
+            XCTAssertTrue(app.staticTexts["Logged out"].firstMatch.waitForExistence(timeout: 20), "With everything backed up it logs out")
+        }
+    }
+    
+    func testWithASlowBackupOnlyLogOutAnywayLogsOut() {
+        for (button, result) in [("Stay signed in", "Still signed in"), ("Close", "Still signed in"), ("Log out anyway", "Logged out")] {
+            let app = launch("logOutSlow", .light, settings: ["WITLY_LOG_OUT": "tapped"])
+            XCTAssertTrue(app.buttons["Stay signed in"].firstMatch.waitForExistence(timeout: 20))
+            // "Log out anyway" takes no tap for a second.
+            Thread.sleep(forTimeInterval: 2)
+            app.buttons[button].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts[result].firstMatch.waitForExistence(timeout: 5), button)
+        }
+    }
+    
+    /// `WitlyLogOutUITests` has the way through the new code.
+    func testLogOutWithoutABackup() {
+        for appearance in Appearance.allCases {
+            let app = launch("logOutNoBackup", appearance)
+            XCTAssertTrue(app.staticTexts["Your messages aren’t being backed up"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "If you log out now, you may not be able to open some")).firstMatch.exists)
+            let buttons = ["Stay signed in", "Get a new code", "Log out anyway"].map { app.buttons[$0].firstMatch }
+            XCTAssertTrue(buttons.allSatisfy(\.exists))
+            for (upper, lower) in zip(buttons, buttons.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(lower.frame.minY, upper.frame.maxY - 0.5, "The order stays")
+            }
+            XCTAssertFalse(app.buttons["Check my recovery code"].exists)
+            attach(app, "logOutNoBackup", appearance)
+            buttons[2].tap()
+            XCTAssertTrue(app.staticTexts["Logged out"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
     func testLogOutWithoutARecoveryCode() {
         for appearance in Appearance.allCases {
             let app = launch("logOutNoCode", appearance)
@@ -259,10 +316,10 @@ final class WitlyNewUserUITests: XCTestCase {
         return last
     }
     
-    private func launch(_ screen: String, _ appearance: Appearance, isRedesign: Bool = true) -> XCUIApplication {
+    private func launch(_ screen: String, _ appearance: Appearance, isRedesign: Bool = true, settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_DARK": appearance == .dark ? "1" : "0"]
+                                 "WITLY_DARK": appearance == .dark ? "1" : "0"].merging(settings) { $1 }
         if isRedesign {
             for name in ["LOOK", "INBOX", "BOARD"] {
                 app.launchEnvironment["WITLY_\(name)"] = "1"
