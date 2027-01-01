@@ -181,6 +181,9 @@ class ClientProxy: ClientProxyProtocol {
         
         secureBackupController = SecureBackupController(encryption: client.encryption(), witlyKeepCode: { [client] in // WITLY SEAM (kept-code)
             await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
+            if let userID = try? client.userId() { // WITLY SEAM (kept-code)
+                await WitlyCodeReminder.codeWasKeptByHand(userID: userID)
+            }
         }, witlyBackupIsCertain: { [client] in // WITLY SEAM (own-devices)
             guard let userID = try? client.userId(), let deviceID = try? client.deviceId() else { return }
             WitlyBackupLetGo.shared.backupIsCertain(userID: userID, deviceID: deviceID)
@@ -404,6 +407,15 @@ class ClientProxy: ClientProxyProtocol {
     
     /// WITLY SEAM (own-devices)
     var witlyOwnDevices = WitlyOwnDevices()
+    
+    /// WITLY SEAM (kept-code)
+    private(set) lazy var witlyReminder = WitlyCodeReminder(clientProxy: self)
+    
+    /// WITLY SEAM (kept-code)
+    func witlyAccountDataNow(_ type: String) async -> WitlyCodeReminder.Answer {
+        guard let session = try? client.session() else { return .unclear }
+        return await WitlyOwnKeys().accountData(type, for: session)
+    }
     
     /// WITLY SEAM (requests)
     func witlyBridgeNotes(of roomIDs: [String], timeLimit: TimeInterval = 10) async -> [String: WitlyBridgeNote] {

@@ -33,6 +33,7 @@ enum HomeScreenCoordinatorAction {
     case switchAccount(userID: String)
     case presentFeedbackScreen
     case presentRecoveryKeyScreen
+    case presentWitlyRecoveryCode // WITLY SEAM (kept-code)
     case presentEncryptionResetScreen
     case presentStartChatScreen
     // WITLY SEAM (assistant)
@@ -115,6 +116,8 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.switchAccount(userID: userID))
                 case .presentRecoveryKeyScreen:
                     actionsSubject.send(.presentRecoveryKeyScreen)
+                case .presentWitlyRecoveryCode: // WITLY SEAM (kept-code)
+                    actionsSubject.send(.presentWitlyRecoveryCode)
                 case .presentEncryptionResetScreen:
                     actionsSubject.send(.presentEncryptionResetScreen)
                 case .presentStartChatScreen:

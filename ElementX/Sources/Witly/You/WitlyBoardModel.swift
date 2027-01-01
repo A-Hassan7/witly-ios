@@ -12,7 +12,7 @@ final class WitlyBoardModel {
     enum Need: Hashable, Identifiable {
         case reconnect(WitlyPlatform)
         case finishSetup(WitlyPlatform)
-        /// There is no recovery code yet.
+        /// There is no recovery code yet, or the user hasn't kept it yet.
         case saveCode
         /// There is one, but this phone doesn't have it.
         case enterCode
@@ -58,6 +58,8 @@ final class WitlyBoardModel {
     private var recoveryCode = RecoveryCode.unknown
     /// Matrix also calls recovery set up where this phone has no code that works, and then nothing may say that it is saved.
     private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
+    /// Whether the user has the code somewhere else too.
+    private var codeReminder = WitlyCodeReminder.Status.kept
     private(set) var deviceCount: Int?
     
     @ObservationIgnored let mediaProvider: MediaProviderProtocol?
@@ -79,6 +81,7 @@ final class WitlyBoardModel {
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
          credits: WitlyCredits, devicesService: WitlyDevicesService, appsInterval: Duration = .seconds(10),
          recentConnections: WitlyRecentConnections = .shared, recoverySaveCheck: WitlyRecoverySaveCheck,
+         codeReminder: WitlyCodeReminder? = nil,
          checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
@@ -104,6 +107,10 @@ final class WitlyBoardModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateRecoveryCode($0) }
             .store(in: &cancellables)
+        codeReminder.statuses
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.codeReminder = $0 }
+            .store(in: &cancellables)
         clientProxy.witlyAppsWithChats
             .sink { [weak self] in self?.appsWithChats = $0 }
             .store(in: &cancellables)
@@ -125,7 +132,9 @@ final class WitlyBoardModel {
         // key without meaning to. The Board may: the page is in the settings anyway, Witly's own try is over, and entering or
         // changing the key there is all that the user can do about it. That key is then saved, which ends the doubt.
         case .notConfirmed: [.checkCode]
-        case .saved, .unknown: []
+        // Not for a code that this phone can't show.
+        case .saved: codeReminder.showsRow && savedCopy != .missing ? [.saveCode] : []
+        case .unknown: []
         }
         return code + platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
     }
@@ -187,7 +196,7 @@ final class WitlyBoardModel {
     /// Whether there is a lock, and what is certain about the recovery code. A code in doubt takes the place of both.
     var privacyText: String {
         let code: String? = switch recoveryCode {
-        case .saved: savedCopy == .works ? UntranslatedL10n.screenWitlySecurityCodeSaved : nil
+        case .saved: savedCopy == .works && codeReminder.isKept == true ? UntranslatedL10n.screenWitlySecurityCodeSaved : nil
         case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .unknown, .notConfirmed: nil
         }
@@ -243,9 +252,13 @@ final class WitlyBoardModel {
         switch recoveryCode {
         case .saved:
             switch savedCopy {
-            case .works: UntranslatedL10n.screenWitlySettingsCodeSaved
             case .missing: UntranslatedL10n.screenWitlySettingsRecoveryNotHere
-            case .unknown: nil
+            case .works, .unknown:
+                switch codeReminder.isKept {
+                case true: savedCopy == .works ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
+                case false: UntranslatedL10n.screenWitlySettingsCodeNotSavedYet
+                default: nil
+                }
             }
         case .missing: UntranslatedL10n.screenWitlySettingsCodeNotSaved
         case .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded

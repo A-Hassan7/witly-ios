@@ -47,15 +47,34 @@ private extension WitlyMadeUp {
     }
     
     static func recovery(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true,
-                         savedCopy: WitlySavedRecoveryCode.Copy = .works) -> AnyView {
+                         savedCopy: WitlySavedRecoveryCode.Copy = .works, codeReminder: WitlyCodeReminder? = nil,
+                         isToday: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
                                                     chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+        if isToday {
+            return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
+        }
         return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
-                                        checkSavedCopy: { _ in savedCopy }),
+                                        checkSavedCopy: { _ in savedCopy }, codeReminder: codeReminder),
                     keeping: viewModel)
+    }
+    
+    /// Chats came yesterday, and nobody has kept the code. Only in memory.
+    static var codeReminder: WitlyCodeReminder {
+        let source = WitlyCodeReminder.Source(isCodeInUse: { true }, hasWorkingCode: { true }, read: { type in
+            type == WitlyRecoveryCodeCheck.defaultKeyType ? .content(Data(#"{"key": "MADEUP"}"#.utf8)) : .missing
+        }, write: { _, _ in true })
+        return .init(source: source, hasChats: Just(true).eraseToAnyPublisher(), userID: me.id, defaults: nil,
+                     memory: .init(key: "MADEUP", firstSeen: .now.addingTimeInterval(-86400), isDue: true, hasAnswer: true))
+    }
+    
+    /// From now on the code can be shown, which is an invented one, and isn't kept yet.
+    static func startKeepingCode() {
+        WitlyCodeReminder.madeUp = codeReminder
+        WitlyRecoveryCodeRevealRow.madeUpCode = .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")
     }
     
     static func blocked(_ people: [UserProfile]) -> AnyView {
@@ -486,11 +505,34 @@ final class WitlyMadeUpRecoveryShownScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         let page = WitlyPage(title: WitlySetting.recovery.title) {
             WitlyBoardGroup {
-                WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { }
+                WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { } onHide: { }
                     .padding(.top, WitlyTokens.Space.insideRowHorizontal)
             }
         }
         return WitlyMadeUp.page(page, keeping: ())
+    }
+}
+
+/// The user hasn't kept the code yet. "Show my code" shows an invented one.
+class WitlyMadeUpRecoveryNotKeptScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryNotKept"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startKeepingCode()
+        return WitlyMadeUp.recovery(.enabled)
+    }
+}
+
+final class WitlyMadeUpRecoveryNotKeptTodayScreen: WitlyMadeUpRecoveryNotKeptScreen {
+    override class var name: String {
+        "recoveryNotKeptToday"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startKeepingCode()
+        return WitlyMadeUp.recovery(.enabled, isToday: true)
     }
 }
 
@@ -624,6 +666,20 @@ final class WitlyMadeUpNoCodeScreen: WitlyMadeUpAppScreen {
         let isOff = ProcessInfo.witlySetting("WITLY_BACKUP") == "off"
         clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: isOff ? .unknown : .enabled,
                                                                               witlyIsBackupSwitchedOff: isOff))
+        return clientProxy
+    }
+}
+
+/// The app on the second day: there is a recovery code, and the user hasn't kept it yet.
+final class WitlyMadeUpKeepCodeScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "keepCode"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        WitlyMadeUp.startKeepingCode()
+        let clientProxy = super.clientProxy
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .enabled))
         return clientProxy
     }
 }

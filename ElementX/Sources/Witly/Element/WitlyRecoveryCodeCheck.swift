@@ -40,6 +40,11 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
         (try? JSONDecoder().decode(DefaultKey.self, from: content)) != nil
     }
     
+    /// The ID of the key that it names.
+    static func defaultKeyID(_ content: Data) -> String? {
+        (try? JSONDecoder().decode(DefaultKey.self, from: content).key).flatMap { $0.isEmpty ? nil : $0 }
+    }
+    
     private struct DefaultKey: Decodable {
         let key: String
     }

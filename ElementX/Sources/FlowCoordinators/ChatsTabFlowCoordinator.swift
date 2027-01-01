@@ -423,6 +423,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     stateMachine.processEvent(.feedbackScreen)
                 case .presentRecoveryKeyScreen:
                     stateMachine.processEvent(.showRecoveryKeyScreen)
+                case .presentWitlyRecoveryCode: // WITLY SEAM (kept-code)
+                    flowParameters.witlyAssistant.actions.send(.showRecoveryCode)
                 case .presentEncryptionResetScreen:
                     stateMachine.processEvent(.startEncryptionResetFlow)
                 case .presentStartChatScreen:

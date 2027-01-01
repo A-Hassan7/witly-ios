@@ -254,6 +254,8 @@
 "screen_witly_credits_in_ask" = "In Ask Witly";
 "screen_witly_settings_none" = "None";
 "screen_witly_settings_code_not_saved" = "Not saved";
+/* There is a code, but the user hasn't said that they have it somewhere else too. */
+"screen_witly_settings_code_not_saved_yet" = "Not saved yet";
 "screen_witly_settings_recovery_not_confirmed" = "Not confirmed";
 /* The recovery works, but this phone has no code for it, or an old one. */
 "screen_witly_settings_recovery_not_here" = "Not on this phone";
@@ -347,6 +349,10 @@
 "screen_witly_security_get_code" = "Get my code";
 "screen_witly_security_have_code" = "I already have a code";
 "screen_witly_security_show_code" = "Show my code";
+/* Until the user has the code somewhere else too. */
+"screen_witly_security_keep_code" = "Keep your code safe";
+"screen_witly_security_keep_code_message" = "If you lose this phone, your recovery code opens your old messages on a new one. Write it down or put it in a password manager, so it isn’t only on this phone.";
+"screen_witly_security_code_kept" = "I’ve saved it";
 "screen_witly_security_new_code" = "Get a new code";
 "screen_witly_security_new_code_foot" = "A new code replaces the old one.";
 /* Once a new code is saved. The names are those of the tab, the page and its row. */

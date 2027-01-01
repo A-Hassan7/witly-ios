@@ -22,6 +22,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     private let roomSummaryProvider: RoomSummaryProviderProtocol?
+    private let witlyCodeReminder: WitlyCodeReminder? // WITLY SEAM (kept-code)
     
     private var actionsSubject: PassthroughSubject<HomeScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<HomeScreenViewModelAction, Never> {
@@ -35,8 +36,10 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
          analyticsService: AnalyticsServiceProtocol,
          bugReportService: BugReportServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
-         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil) { // WITLY SEAM (first-device)
+         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil, // WITLY SEAM (first-device)
+         witlyCodeReminder: WitlyCodeReminder? = nil) { // WITLY SEAM (kept-code)
         self.userSession = userSession
+        self.witlyCodeReminder = witlyCodeReminder ?? userSession.clientProxy.witlyCodeReminder // WITLY SEAM (kept-code)
         self.availableSessionsPublisher = availableSessionsPublisher
         self.analyticsService = analyticsService
         userSettings = userSession.userSettings
@@ -100,6 +103,14 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                     state.securityBannerMode = .none
                 }
             }
+            .store(in: &cancellables)
+        
+        // WITLY SEAM (kept-code)
+        self.witlyCodeReminder.statuses
+            .receive(on: DispatchQueue.main)
+            .map(\.showsCard)
+            .removeDuplicates()
+            .weakAssign(to: \.state.witlyShowsCodeReminder, on: self)
             .store(in: &cancellables)
         
         userSession.sessionSecurityStatePublisher
@@ -259,9 +270,17 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         case .setupRecovery, .confirmRecoveryKey:
             actionsSubject.send(.presentRecoveryKeyScreen)
         case .resetEncryption:
-            if WitlyIdentityReset.isOffered { actionsSubject.send(.presentEncryptionResetScreen) } // WITLY SEAM (identity-reset)
+            if WitlyIdentityReset.isOffered {
+                actionsSubject.send(.presentEncryptionResetScreen)
+            } // WITLY SEAM (identity-reset)
         case .skipRecoveryKeyConfirmation:
             state.securityBannerMode = .dismissed
+        case .witlyShowCode, .witlyCloseCodeReminder: // WITLY SEAM (kept-code)
+            state.witlyShowsCodeReminder = false
+            Task { [witlyCodeReminder] in await witlyCodeReminder?.cardWasTapped() }
+            if case .witlyShowCode = viewAction {
+                actionsSubject.send(.presentWitlyRecoveryCode)
+            }
         case .dismissNewSoundBanner:
             userSettings.app.hasSeenNewSoundBanner = true
         case .dismissMultiAccountGestureBanner:

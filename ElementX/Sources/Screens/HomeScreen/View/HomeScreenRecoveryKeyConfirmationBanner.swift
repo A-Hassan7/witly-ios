@@ -10,7 +10,7 @@ import Combine
 import SwiftUI
 
 struct HomeScreenRecoveryKeyConfirmationBanner: View {
-    enum State { case setUpRecovery, recoveryOutOfSync, witlyStoragePending }
+    enum State { case setUpRecovery, recoveryOutOfSync, witlyStoragePending, witlyKeepCode }
     let state: State
     var context: HomeScreenViewModel.Context
     
@@ -19,6 +19,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: L10n.bannerSetUpRecoveryTitle
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerTitle
         case .witlyStoragePending: "Recovery setup isn’t finished"
+        case .witlyKeepCode: UntranslatedL10n.screenWitlyInboxKeepCodeTitle // WITLY SEAM (kept-code), also below
         }
     }
     
@@ -27,6 +28,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: L10n.bannerSetUpRecoveryContent
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerMessage
         case .witlyStoragePending: "Witly hasn’t confirmed that your recovery code is saved. Don’t rely on this device to recover chats yet."
+        case .witlyKeepCode: UntranslatedL10n.screenWitlyInboxKeepCodeMessage
         }
     }
     
@@ -35,6 +37,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: L10n.bannerSetUpRecoverySubmit
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerPrimaryButtonTitle
         case .witlyStoragePending: nil
+        case .witlyKeepCode: UntranslatedL10n.screenWitlySecurityShowCode
         }
     }
     
@@ -43,6 +46,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: .setupRecovery
         case .recoveryOutOfSync: .confirmRecoveryKey
         case .witlyStoragePending: nil
+        case .witlyKeepCode: .witlyShowCode
         }
     }
     
@@ -60,8 +64,11 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
     }
     
     var dismissAction: (() -> Void)? {
-        guard state == .setUpRecovery else { return nil }
-        return { context.send(viewAction: .skipRecoveryKeyConfirmation) }
+        switch state {
+        case .setUpRecovery: { context.send(viewAction: .skipRecoveryKeyConfirmation) }
+        case .witlyKeepCode: { context.send(viewAction: .witlyCloseCodeReminder) }
+        case .recoveryOutOfSync, .witlyStoragePending: nil
+        }
     }
     
     var body: some View {

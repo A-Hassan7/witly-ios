@@ -63,8 +63,9 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             .store(in: &cancellables)
         
         userSession.sessionSecurityStatePublisher
+            .combineLatest(userSession.clientProxy.witlyCodeReminder.statuses) // WITLY SEAM (kept-code)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] securityState in
+            .sink { [weak self] securityState, codeReminder in
                 guard let self else { return }
                 
                 switch (securityState.verificationState, securityState.recoveryState) {
@@ -78,7 +79,7 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
                     state.showSecuritySectionBadge = false
                     state.securitySectionMode = .none
                 default:
-                    state.showSecuritySectionBadge = false
+                    state.showSecuritySectionBadge = securityState.recoveryState == .enabled && codeReminder.showsRow // WITLY SEAM (kept-code)
                     state.securitySectionMode = .secureBackup
                 }
             }
