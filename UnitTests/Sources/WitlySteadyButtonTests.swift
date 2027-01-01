@@ -313,6 +313,49 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("With VoiceOver too somebody who presses again and again gets to send in the end")
+    func voiceOverHasTheLimitToo() async throws {
+        let rest = WitlyTapRest()
+        rest.began()
+        let view = WitlyMainButton(title: "Send") { presses.count += 1 }
+            .environment(\.witlyTapRest, rest)
+            .witlySteadyButtons()
+        try await withWindow(showing: view) { window in
+            let button = try await pulled("Send", in: window)
+            let start = ContinuousClock.now
+            rest.shown(at: start)
+            while presses.count == 0, ContinuousClock.now - start < .seconds(8) {
+                _ = button.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            #expect(presses.count == 1)
+            #expect(ContinuousClock.now - start >= .seconds(3))
+        }
+    }
+    
+    @Test("A press that isn't taken doesn't make the button fainter", arguments: [true, false])
+    func pressThatIsNotTaken(isResting: Bool) throws {
+        let (finger, rest) = (WitlyFinger(), WitlyTapRest())
+        if isResting {
+            rest.began()
+        }
+        finger.touched(at: 400)
+        let pressed = Color.black.frame(width: 4, height: 4)
+            .witlyPressed(true, opacity: 0.5)
+            .environment(\.witlyFinger, finger)
+            .environment(\.witlyTapRest, rest)
+        #expect(try abs(alpha(of: pressed) - (isResting ? 1 : 0.5)) < 0.05)
+    }
+    
+    @Test("Good and Not funny are fainter while the page can't be used, such as while it sends")
+    func ratingWhileBusy() throws {
+        let creation = WitlyCreation(id: "made-up", kind: .image, status: .done, createdAt: .now)
+        let rating = WitlyCreationRatingView(creation: creation, store: .init(service: WitlyPreviewCreationService())).frame(width: 320, height: 50)
+        let usual = try alpha(of: rating)
+        #expect(usual > 0.2)
+        #expect(try alpha(of: rating.disabled(true)) < usual * 0.7)
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")
@@ -325,6 +368,18 @@ struct WitlySteadyButtonTests {
     }
     
     // MARK: - Helpers
+    
+    /// Of all of the view, on average.
+    private func alpha(of view: some View) throws -> Double {
+        let image = try #require(ImageRenderer(content: view).cgImage)
+        let (width, height) = (image.width, image.height)
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: .init(x: 0, y: 0, width: width, height: height))
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let sum = (0..<width * height).reduce(0) { $0 + Int(bytes[$1 * 4 + 3]) }
+        return Double(sum) / Double(width * height * 255)
+    }
     
     private func width(_ title: String) -> CGFloat {
         (title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]).width

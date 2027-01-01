@@ -260,6 +260,27 @@ final class WitlyMakingUITests: XCTestCase {
         checkOnlyALaterTapSends(send, in: app, "Make")
     }
     
+    /// Somebody who taps again and again without a long pause still gets to send: here after 36 seconds, and after three in the app.
+    func testSomebodyWhoKeepsTappingGetsToSend() {
+        let app = open("make-page-finishes")
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 60))
+        let start = Date()
+        var lastTap = start
+        // A pause of twelve seconds would open it as well, so the time between two taps is watched.
+        while send.exists, Date().timeIntervalSince(start) < 70 {
+            send.tap()
+            let pause = Date().timeIntervalSince(lastTap)
+            XCTAssertLessThan(pause, 11, "This Mac is too slow for the test.")
+            lastTap = Date()
+            if send.waitForNonExistence(timeout: 4) {
+                break
+            }
+        }
+        XCTAssertFalse(send.exists, "It never sends.")
+        XCTAssertGreaterThan(Date().timeIntervalSince(start), 30, "It was sent too early.")
+    }
+    
     /// The card in Ask Witly has Send as soon as it is ready, where something else was.
     func testSendInAskWitlyTakesNoTapAtOnce() {
         let app = open("creation-ask-finishes")

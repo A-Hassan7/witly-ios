@@ -76,7 +76,7 @@ struct WitlyMakeNotice: View {
                 WitlySteadyButton(action: onCreations) {
                     texts.frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading).contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(WitlyRestingButtonStyle())
             } else {
                 texts
             }
@@ -88,7 +88,7 @@ struct WitlyMakeNotice: View {
                         .frame(minHeight: WitlyTokens.tapSize)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(WitlyRestingButtonStyle())
             }
         }
         .fixedSize(horizontal: false, vertical: true)
