@@ -559,6 +559,7 @@ struct WitlyAskPage: View {
                 .onTapGesture { isFocused = false }
                 .accessibilityHidden(true)
         }
+        .witlyTakesTapsAfterNotice(conversation.replacedDraft)
     }
     
     // MARK: - The +

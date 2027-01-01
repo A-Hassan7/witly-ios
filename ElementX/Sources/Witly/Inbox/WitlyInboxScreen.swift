@@ -623,6 +623,13 @@ struct WitlyInboxScreen: View {
             }
         }
         .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.notice)
+        .witlyTakesTapsAfterNotice(undoID)
+    }
+    
+    /// Of the notice with "Undo".
+    private var undoID: UUID? {
+        guard isOnScreen, case .muted(let muted) = chatActions.notice else { return nil }
+        return muted.id
     }
     
     // MARK: - One chat

@@ -1,0 +1,132 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import SwiftUI
+import Testing
+
+/// The second of two taps on "Undo" must not press what lies below the notice.
+struct WitlyTapsAfterNoticeTests {
+    private let window: UIWindow
+    
+    init() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window = UIWindow(windowScene: scene)
+    }
+    
+    @Test("On a page, a tap where the notice stood does nothing for a moment, and one beside it still counts")
+    func page() async throws {
+        defer { window.isHidden = true }
+        let notice = Notice()
+        window.rootViewController = UIHostingController(rootView: Page(notice: notice))
+        window.isHidden = false
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { notice.place?.frame?.contains(center) == true }
+        #expect(!isStopped(at: center), "Undo itself can be tapped")
+        
+        let start = ContinuousClock.now
+        notice.id = nil
+        try await waitUntil { isStopped(at: center) }
+        #expect(!isStopped(at: .init(x: center.x, y: center.y + 150)))
+        try await waitUntil { !isStopped(at: center) }
+        #expect(start.duration(to: .now) >= WitlyNoticePlace.stay)
+    }
+    
+    @Test("A tap on the button counts at once, before its notice has gone")
+    func tapped() async throws {
+        defer { window.isHidden = true }
+        let notice = Notice()
+        window.rootViewController = UIHostingController(rootView: Page(notice: notice))
+        window.isHidden = false
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { notice.place?.frame?.contains(center) == true }
+        notice.place?.takeTaps()
+        try await waitUntil { isStopped(at: center) }
+    }
+    
+    /// Its window lets every tap through to the page where nothing is drawn.
+    @Test("Above every page, the window of the notice keeps the taps for a moment")
+    func abovePages() async throws {
+        defer { window.isHidden = true }
+        let controller = UserIndicatorController()
+        controller.window = window
+        window.isHidden = false
+        try await waitUntil { window.safeAreaInsets.top > 0 }
+        // In the notice, which stands 24 above the bottom.
+        let point = CGPoint(x: window.bounds.midX, y: window.bounds.maxY - window.safeAreaInsets.bottom - 24 - 20)
+        try await waitUntil { !keepsTap(at: point) }
+        
+        controller.showWitlyNotice(.init(text: "Blocked in Witly", button: "Undo block") { })
+        try await waitUntil { keepsTap(at: point) }
+        // Until it goes at once.
+        try await Task.sleep(for: .seconds(controller.minimumDisplayDuration + 0.2))
+        
+        let start = ContinuousClock.now
+        controller.activeIndicator?.witlyUndo?.onUndo?()
+        #expect(controller.activeIndicator == nil)
+        try await waitUntil { !keepsTap(at: point) }
+        #expect(start.duration(to: .now) >= WitlyNoticePlace.stay)
+    }
+    
+    // MARK: - Helpers
+    
+    @Observable
+    fileprivate final class Notice {
+        var id: UUID? = .init()
+        @ObservationIgnored var place: WitlyNoticePlace?
+    }
+    
+    private struct Page: View {
+        let notice: Notice
+        
+        var body: some View {
+            Color.white
+                .overlay {
+                    ZStack {
+                        if notice.id != nil {
+                            WitlyUndoNotice(text: "Muted in Witly") { }
+                                .background { PlaceReader(notice: notice) }
+                                .transition(.identity)
+                        }
+                    }
+                    .witlyTakesTapsAfterNotice(notice.id)
+                }
+                .ignoresSafeArea()
+        }
+    }
+    
+    private struct PlaceReader: View {
+        @Environment(\.witlyNoticePlace) private var place
+        
+        let notice: Notice
+        
+        var body: some View {
+            Color.clear.onAppear { notice.place = place }
+        }
+    }
+    
+    private func isStopped(at point: CGPoint) -> Bool {
+        window.hitTest(point, with: nil) is WitlyTapStopView
+    }
+    
+    /// As `PassthroughWindow` decides it.
+    private func keepsTap(at point: CGPoint) -> Bool {
+        guard let root = window.rootViewController?.view else { return false }
+        if #available(iOS 26, *) {
+            guard let name = root.layer.hitTest(point)?.name else { return true }
+            return name.starts(with: "@")
+        } else {
+            let hit = window.hitTest(point, with: nil)
+            return hit != nil && hit != window && hit != root
+        }
+    }
+    
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+}
