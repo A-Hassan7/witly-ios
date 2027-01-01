@@ -8,6 +8,11 @@ import XCTest
 /// The checks before Forget and Off in the new look, with the largest text. The answers are made up, and nothing real is deleted.
 @MainActor
 final class WitlyKnowsForgetUITests: XCTestCase {
+    /// A failure that ends a test skips its `defer`, and the next tests would run on a phone on its side.
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     func testEverythingThatIsForgottenCanBeRead() {
         checkThatAllIsReadBeforeTheButtons(screen: "knowsForgetChat", name: "forget", count: "2 lines about you", last: "Some older Ask Witly answers")
     }
@@ -100,7 +105,6 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     /// The buttons go into the text when the phone is turned, and out of it again. The page stays where it was, and doesn't go back to its top.
     func testThePageKeepsItsPlaceWhenThePhoneIsTurned() {
         continueAfterFailure = false
-        defer { XCUIDevice.shared.orientation = .portrait }
         for isNewLook in [true, false] {
             XCUIDevice.shared.orientation = .portrait
             let app = open("knowsForgetChat", size: "UICTContentSizeCategoryXXXL", isNewLook: isNewLook)

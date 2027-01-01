@@ -126,6 +126,7 @@ struct WitlyKnowsForgetScreen: View {
         // Always there, and only off while `fade` is above buttons that stay: as another view the page would go back to its top whenever the buttons
         // change their place, such as when the iPhone is turned.
         .witlyFadesWhereCut(height: usedRoom.isOnItsSide ? WitlyFadedEdges.maxHeight : fadeHeight, isOff: !buttonsScroll)
+        .modifier(KeepsPlace(room: usedRoom))
         .safeAreaInset(edge: .top, spacing: 0) {
             if look.isNew {
                 // Text that is scrolled away ends below the bar.
@@ -293,6 +294,45 @@ struct WitlyKnowsForgetScreen: View {
                 .padding(16)
                 .background(look.isNew ? WitlyTokens.soft : .compound.bgSubtleSecondary,
                             in: RoundedRectangle(cornerRadius: look.isNew ? WitlyTokens.Radius.group : 14))
+        }
+    }
+    
+    /// Brings the page back to where the finger left it, if it is nearer to its top once the iPhone was turned. While it turns, the page can have
+    /// its new width and not yet its new height, and iOS moves a page that is too short for its place.
+    private struct KeepsPlace: ViewModifier {
+        let room: WitlySheetRoom
+        
+        @State private var position = ScrollPosition(edge: .top)
+        @State private var place = Place()
+        
+        func body(content: Content) -> some View {
+            content
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [place] in place.now = $1 }
+                .onScrollPhaseChange { [place] former, phase, context in
+                    place.isMoving = phase != .idle
+                    // Not what iOS moves by itself.
+                    if phase == .idle, former != .animating {
+                        place.left = context.geometry.contentOffset.y + context.geometry.contentInsets.top
+                    }
+                }
+                .task(id: room) {
+                    // Once the buttons have their new place, and once the iPhone stands.
+                    for pause in [50, 600] {
+                        try? await Task.sleep(for: .milliseconds(pause))
+                        guard !Task.isCancelled else { return }
+                        if !place.isMoving, place.now < place.left - 1 {
+                            position.scrollTo(y: place.left)
+                        }
+                    }
+                }
+        }
+        
+        /// From the top of the page. Not observed, as nothing is drawn from it.
+        private final class Place {
+            var now: CGFloat = 0
+            var left: CGFloat = 0
+            var isMoving = false
         }
     }
     
