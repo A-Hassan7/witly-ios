@@ -14,6 +14,7 @@ struct WitlyReportInvitationPage: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     @State var answer: WitlyInvitationAnswer
+    @FocusState private var isReasonFocused: Bool
     
     var body: some View {
         ElementNavigationStack {
@@ -67,6 +68,7 @@ struct WitlyReportInvitationPage: View {
             ListRow(label: .plain(title: L10n.screenDeclineAndBlockReportUserReasonPlaceholder),
                     kind: .textField(text: $answer.reason, axis: .vertical))
                 .lineLimit(4, reservesSpace: true)
+                .focused($isReasonFocused)
                 .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.reason)
         } footer: {
             Text(UntranslatedL10n.screenWitlyChatReportFootNoApp)
@@ -91,6 +93,8 @@ struct WitlyReportInvitationPage: View {
                 WitlyInvitationFailure()
             }
             WitlyMainButton(title: UntranslatedL10n.screenWitlyRequestsReportAndDecline) {
+                // Without the keyboard there is room for what failed and the button.
+                isReasonFocused = false
                 Task { await answer.reportAndDecline() }
             }
             .disabled(answer.reason.isEmpty)
@@ -98,7 +102,7 @@ struct WitlyReportInvitationPage: View {
         }
     }
     
-    /// Where the button scrolls, what failed stands above it and pushes it behind the keyboard.
+    /// Where the button scrolls, what failed stands above it and pushes it down.
     private func showButton(with scroll: ScrollViewProxy) async {
         guard answer.hasFailed, dynamicTypeSize.isAccessibilitySize else { return }
         // Only then does it have its new place.

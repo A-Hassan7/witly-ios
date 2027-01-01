@@ -37,8 +37,29 @@ struct WitlyBlockedPeopleScreen: View {
                 }
             }
         }
-        .alert(item: $context.alertInfo)
+        .alert(item: problem)
+        .witlyQuestion(unblockQuestion)
         .disabled(context.viewState.processingUserID != nil)
+    }
+    
+    /// Our card, whose words can all be read.
+    private var unblockQuestion: Binding<WitlyQuestion?> {
+        Binding(get: { context.alertInfo.flatMap { $0.id == .unblock ? .unblocking($0) : nil } },
+                set: { question in
+                    if question == nil, context.alertInfo?.id == .unblock {
+                        context.alertInfo = nil
+                    }
+                })
+    }
+    
+    /// What went wrong after it.
+    private var problem: Binding<AlertInfo<BlockedUsersScreenViewStateAlertType>?> {
+        Binding(get: { context.alertInfo?.id == .unblock ? nil : context.alertInfo },
+                set: { alert in
+                    if alert == nil, context.alertInfo?.id != .unblock {
+                        context.alertInfo = nil
+                    }
+                })
     }
     
     /// Nil until the bridges have answered.

@@ -73,6 +73,68 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(row.exists, "Another page opened")
     }
     
+    func testASecondQuickTapOnBlockOpensNothingBelowTheQuestion() {
+        let app = launch("chatInfoApp")
+        let row = blockRow(in: app)
+        // Where the button will be.
+        row.tap()
+        let question = question(in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        attach(app, "question")
+        let frame = question.buttons["Block"].firstMatch.frame
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        question.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        
+        func isRowBelow() -> Bool {
+            app.buttons.allElementsBoundByIndex.contains { $0.isEnabled && $0.frame.contains(point) }
+        }
+        for _ in 0..<6 where !isRowBelow() {
+            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 40)))
+        }
+        XCTAssertTrue(isRowBelow(), "There has to be a row below Block, or this proves nothing")
+        attach(app, "below-the-question")
+        
+        row.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        question.buttons["Block"].firstMatch.doubleTap()
+        XCTAssertTrue(app.staticTexts["Blocked in Witly and WhatsApp"].firstMatch.waitForExistence(timeout: 20))
+        attach(app, "block-tapped-twice", waits: false)
+        XCTAssertTrue(row.exists, "Another page opened")
+        XCTAssertFalse(question.exists)
+    }
+    
+    /// The alert of iOS stopped in the middle of a sentence. Run it on an iPhone SE.
+    func testTheWholeQuestionCanBeReadWithTheLargestTextAndCancelChangesNothing() {
+        let app = launch("chatInfoApp", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let row = blockRow(in: app)
+        row.tap()
+        let question = question(in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        attach(app, "question-largest")
+        let text = question.staticTexts["You won’t see their messages in Witly. Also blocks them on WhatsApp."].firstMatch
+        let (cancel, block) = (question.buttons["Cancel"].firstMatch, question.buttons["Block"].firstMatch)
+        XCTAssertTrue(text.exists)
+        XCTAssertGreaterThanOrEqual(min(cancel.frame.minY, block.frame.minY), text.frame.maxY - 0.5, "The buttons come after the last sentence")
+        XCTAssertTrue(cancel.frame.maxY <= block.frame.minY + 0.5 || block.frame.maxY <= cancel.frame.minY + 0.5, "Under each other")
+        XCTAssertTrue(scroll(to: block, in: app).isHittable)
+        XCTAssertTrue(scroll(to: cancel, in: app).isHittable)
+        attach(app, "question-largest-end")
+        cancel.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Also blocks them on WhatsApp."), row.label)
+        XCTAssertFalse(undo(in: app).exists)
+        
+        // Beside the card.
+        row.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        app.coordinate(withNormalizedOffset: .init(dx: 0.01, dy: 0.5)).tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Also blocks them on WhatsApp."), row.label)
+        XCTAssertFalse(undo(in: app).exists)
+    }
+    
     func testABridgeThatRefuses() {
         let app = launch("chatInfoApp", ["WITLY_BRIDGE": "refuses"])
         let row = blockRow(in: app)
@@ -99,7 +161,9 @@ final class WitlyBlockUITests: XCTestCase {
         attach(app, "group")
         
         block.tap()
-        app.alerts.firstMatch.buttons["Block"].firstMatch.tap()
+        XCTAssertTrue(question(in: app).buttons["Block"].firstMatch.waitForExistence(timeout: 10))
+        attach(app, "group-question")
+        question(in: app).buttons["Block"].firstMatch.tap()
         XCTAssertTrue(undo(in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Blocked only in Witly"].firstMatch.exists)
         undo(in: app).tap()
@@ -230,12 +294,11 @@ final class WitlyBlockUITests: XCTestCase {
         send.tap()
         let failure = app.staticTexts["witly-requests-failure"].firstMatch
         XCTAssertTrue(failure.waitForExistence(timeout: 10))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "The tap closes it")
         attach(app, "invitation-report-failed")
         XCTAssertLessThanOrEqual(failure.frame.maxY, send.frame.minY + 0.5)
+        XCTAssertTrue(failure.isHittable)
         XCTAssertTrue(send.isHittable)
-        if keyboard.exists {
-            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 0.5)
-        }
         XCTAssertTrue(send.isEnabled, "What was typed stays")
         send.tap()
         XCTAssertTrue(app.staticTexts["Reported and declined"].firstMatch.waitForExistence(timeout: 10))
@@ -244,7 +307,7 @@ final class WitlyBlockUITests: XCTestCase {
     }
     
     /// What failed stands above the button, which scrolls at this size.
-    func testAFailedReportLeavesTheButtonAboveTheKeyboardWithTheLargestText() {
+    func testAFailedReportShowsWhatFailedAndTheButtonWithTheLargestText() {
         let app = launch("requests_report", ["WITLY_INVITATION": "report"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let reason = app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch
         XCTAssertTrue(reason.waitForExistence(timeout: 20))
@@ -264,10 +327,14 @@ final class WitlyBlockUITests: XCTestCase {
         }
         XCTAssertTrue(isAboveKeyboard())
         send.tap()
-        XCTAssertTrue(app.staticTexts["witly-requests-failure"].firstMatch.waitForExistence(timeout: 10))
+        let failure = app.staticTexts["witly-requests-failure"].firstMatch
+        XCTAssertTrue(failure.waitForExistence(timeout: 10))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "The tap closes it")
         attach(app, "invitation-report-failed-largest")
-        XCTAssertTrue(keyboard.exists, "Without the keyboard this proves nothing")
-        XCTAssertTrue(isAboveKeyboard(), "\(send.frame), the keyboard is at \(keyboard.frame.minY)")
+        XCTAssertGreaterThanOrEqual(failure.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5)
+        XCTAssertLessThanOrEqual(send.frame.maxY, app.frame.maxY + 0.5)
+        XCTAssertTrue(send.isHittable)
+        XCTAssertTrue(send.isEnabled, "What was typed stays")
     }
     
     func testAnInvitationFoundInTheSearchIsDeclinedAndBlocked() throws {
@@ -344,10 +411,17 @@ final class WitlyBlockUITests: XCTestCase {
     }
     
     private func answer(in app: XCUIApplication, _ question: String, with button: String) {
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 10))
-        XCTAssertTrue(alert.staticTexts[question].exists, alert.debugDescription)
-        alert.buttons[button].firstMatch.tap()
+        let card = self.question(in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.alerts.firstMatch.exists, "It is a card of ours")
+        XCTAssertTrue(card.staticTexts[question].exists, card.debugDescription)
+        card.buttons[button].firstMatch.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+    }
+    
+    /// Our card, not an alert.
+    private func question(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["witly-question"].firstMatch
     }
     
     /// The bridge has up to ten seconds.

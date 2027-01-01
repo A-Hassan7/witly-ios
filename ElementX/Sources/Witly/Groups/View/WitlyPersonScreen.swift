@@ -240,21 +240,28 @@ struct WitlyPersonScreen: View {
     }
 }
 
-/// What Element asks on its page, word for word as in `RoomMemberDetailsScreen`.
+/// What Element asks on its page, word for word as in `RoomMemberDetailsScreen`. The question before blocking is our card.
 private struct WitlyPersonQuestions: ViewModifier {
     @ObservedObject var context: RoomMemberDetailsScreenViewModel.Context
     /// The newest one, which Element's page may not have yet.
     let name: String?
     
+    private var blockQuestion: Binding<WitlyQuestion?> {
+        Binding(get: {
+            context.ignoreUserAlert.map { item in
+                .blocking(title: item.title, message: item.description, confirm: item.confirmationTitle, cancel: item.cancelTitle,
+                          isBlock: item.action == .ignore) { context.send(viewAction: item.viewAction) }
+            }
+        }, set: { question in
+            if question == nil {
+                context.ignoreUserAlert = nil
+            }
+        })
+    }
+    
     func body(content: Content) -> some View {
         content
-            .alert(item: $context.ignoreUserAlert) { item in
-                Button(item.cancelTitle, role: .cancel) { }
-                    .keyboardShortcut(item.action == .ignore ? .defaultAction : nil)
-                Button(item.confirmationTitle, role: item.action == .ignore ? .destructive : nil) { context.send(viewAction: item.viewAction) }
-            } message: { item in
-                Text(item.description)
-            }
+            .witlyQuestion(blockQuestion)
             .alert(item: $context.alertInfo)
             .sheet(item: $context.inviteConfirmationUser) { user in
                 SendInviteConfirmationView(userToInvite: user, mediaProvider: context.mediaProvider,

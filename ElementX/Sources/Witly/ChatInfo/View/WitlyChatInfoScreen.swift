@@ -506,7 +506,7 @@ private struct WitlyChatActionRow: View {
 }
 
 /// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`. Only a chat that goes
-/// from Chats has words of its own (`WitlyChatRemoval`).
+/// from Chats has words of its own (`WitlyChatRemoval`). The question before blocking is our card, whose words can all be read.
 private struct WitlyChatInfoQuestions: ViewModifier {
     @Bindable var context: RoomDetailsScreenViewModel.Context
     let removal: WitlyChatRemoval?
@@ -520,6 +520,19 @@ private struct WitlyChatInfoQuestions: ViewModifier {
                 })
     }
     
+    private var blockQuestion: Binding<WitlyQuestion?> {
+        Binding(get: {
+            context.ignoreUserRoomAlertItem.map { item in
+                .blocking(title: item.title, message: item.description, confirm: item.confirmationTitle, cancel: item.cancelTitle,
+                          isBlock: item.action == .ignore) { context.send(viewAction: item.viewAction) }
+            }
+        }, set: { question in
+            if question == nil {
+                context.ignoreUserRoomAlertItem = nil
+            }
+        })
+    }
+    
     func body(content: Content) -> some View {
         content
             .alert(item: $context.alertInfo)
@@ -530,12 +543,6 @@ private struct WitlyChatInfoQuestions: ViewModifier {
             } message: { question in
                 Text(question.message)
             }
-            .alert(item: $context.ignoreUserRoomAlertItem) { item in
-                Button(item.cancelTitle, role: .cancel) { }
-                    .keyboardShortcut(item.action == .ignore ? .defaultAction : nil)
-                Button(item.confirmationTitle, role: item.action == .ignore ? .destructive : nil) { context.send(viewAction: item.viewAction) }
-            } message: { item in
-                Text(item.description)
-            }
+            .witlyQuestion(blockQuestion)
     }
 }
