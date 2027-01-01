@@ -102,7 +102,7 @@ struct WitlyKnowsForgetScreen: View {
             }
             .witlySteadyButtons()
         }
-        .modifier(FadeWhereCut(height: buttonsScroll && look.isNew ? min(fadeHeight, 72) : nil))
+        .modifier(FadeWhereCut(height: buttonsScroll && look.isNew ? fadeHeight : nil))
         .safeAreaInset(edge: .top, spacing: 0) {
             if look.isNew {
                 // Text that is scrolled away ends below the bar.
@@ -138,7 +138,7 @@ struct WitlyKnowsForgetScreen: View {
     @ViewBuilder
     private var fade: some View {
         if look.isNew, textEnd > buttonsStart + 1 {
-            let height = min(fadeHeight, 72)
+            let height = min(fadeHeight, WitlyFadedEdges.maxHeight)
             LinearGradient(colors: [WitlyTokens.paper.opacity(0), WitlyTokens.paper], startPoint: .top, endPoint: .bottom)
                 .frame(height: height)
                 .offset(y: -height)

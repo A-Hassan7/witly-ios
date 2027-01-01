@@ -608,8 +608,10 @@ extension WitlyFingerTests {
         }
     }
     
-    /// Above the home indicator, and once in a scroll view that is too low for all of the fade.
-    @Test("What the finger is told of a fade is what is drawn", arguments: [(30, 400), (72, 400), (127, 400), (127, 200)] as [(CGFloat, CGFloat)])
+    /// Above the home indicator, and once in a scroll view that is too low for all of the fade. 127 is what the menu of a message asks for with
+    /// the largest text.
+    @Test("A fade is at most 72 high, and what the finger is told of it is what is drawn",
+          arguments: [(30, 400), (72, 400), (127, 400), (127, 130)] as [(CGFloat, CGFloat)])
     func fadeAsDrawn(fade: CGFloat, windowHeight: CGFloat) async throws {
         let counter = Counter()
         let list = ScrollView {
@@ -634,7 +636,7 @@ extension WitlyFingerTests {
         
         let place = try #require(counter.place)
         let view = try #require(place.view)
-        try #require(place.edges.bottom == fade)
+        try #require(place.edges.bottom == min(fade, 72))
         let height = view.bounds.height + place.inset
         #expect(abs(view.convert(CGPoint(x: 0, y: height), to: nil).y - windowHeight) < 1, "It goes down to the edge")
         let rows = try Self.darkness(of: window)

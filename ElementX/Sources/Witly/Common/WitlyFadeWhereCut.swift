@@ -9,9 +9,11 @@ extension View {
     /// For a scroll view above something that stays, such as "Cancel", or in a sheet that can be lower than what is in it: it fades at its end while there is more below.
     /// Where the scroll view goes down to the edge of the screen, the fade does too, and a button that comes up there shows at once.
     /// What it hides takes no tap, as long as the buttons ask the finger (`witlySteadyButtons()`).
-    /// - Parameter alsoAtTop: whether it fades in the same way at its start once it is scrolled, below something else that stays.
+    /// - Parameters:
+    ///   - height: of the fade. With large text too it gets no higher than `WitlyFadedEdges.maxHeight`.
+    ///   - alsoAtTop: whether it fades in the same way at its start once it is scrolled, below something else that stays.
     func witlyFadesWhereCut(height: CGFloat, alsoAtTop: Bool = false) -> some View {
-        modifier(WitlyFadeWhereCut(height: height, alsoAtTop: alsoAtTop))
+        modifier(WitlyFadeWhereCut(height: min(height, WitlyFadedEdges.maxHeight), alsoAtTop: alsoAtTop))
     }
     
     /// For a scroll view that fills a low sheet with a grabber: nothing scrolls under the grabber, and what is scrolled fades out below it.
@@ -34,6 +36,8 @@ nonisolated struct WitlyFadedEdges: Equatable {
     /// Nil where nothing is cut off at the lower edge. 0 where it is, but without a fade.
     var bottom: CGFloat?
     
+    /// Under a higher one large words are pale for too long.
+    static let maxHeight: CGFloat = 72
     /// What shows less than this takes no tap.
     static let leastVisibility: CGFloat = 0.2
     

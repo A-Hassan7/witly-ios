@@ -29,7 +29,7 @@ struct WitlyMessageMenu: View {
     /// That of the icons in the buttons, which grow with their words.
     @ScaledMetric(relativeTo: .footnote) private var iconSize: CGFloat = CompoundIcon.Size.medium.value
     
-    /// About one and a half of the buttons, as wherever a list is cut. So the fade always lies over one, and not only over the gap between two.
+    /// More than the gap between two buttons, so that the fade always lies over one. It grows with them up to `WitlyFadedEdges.maxHeight`.
     @ScaledMetric(relativeTo: .footnote) private var fadeHeight: CGFloat = WitlyTokens.tapSize
     
     private var isLargeText: Bool {
