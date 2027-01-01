@@ -70,7 +70,7 @@ Intro (single screen, Dub on coral)
 - **In them:** `WitlyWayInField` with `WitlyWayInFieldStyle`, `WitlyWayInSteps`, `WitlyWayInImportCard`. `WitlyIndeterminateBar` stands still with Reduce Motion.
 - Their words are in `UntranslatedOnboarding.strings`. UX approved them.
 
-**The keyboard on the forms for signing in** (`WitlyOnboardingAuthScreen`): a tap beside the fields or the start of any drag puts it away, and what is typed stays. The keyboards for a number and a code have no key for that. While a field has the keyboard the form bounces also when it fits, as with `.basedOnSize` it takes no drag then. The tap is behind the form and not around it, so that it can't take the keyboard from a field that was just tapped. So a new text on a form needs `.allowsHitTesting(false)`, or a tap on it does nothing, and a new field needs a case in `Field`. `WitlyOnboardingAuthUITests` checks both forms.
+**The keyboard on the forms for signing in** (`WitlyOnboardingAuthScreen`): a tap beside the fields or the start of any drag puts it away, and what is typed stays. The keyboards for a number and a code have no key for that. While a field has the keyboard the form bounces also when it fits, as with `.basedOnSize` it takes no drag then. The tap is behind the form and not around it, so that it can't take the keyboard from a field that was just tapped. The edges of the form have one in front as well, for iOS 18, where a tap level with a field did nothing. So a new text on a form needs `.allowsHitTesting(false)`, or a tap on it does nothing, and a new field needs a case in `Field`. `WitlyOnboardingAuthUITests` checks both forms.
 
 ### 4.1 Instagram login (`Connect/` + `Services/WitlyInstagramLogin.swift`, `WitlyInstagramWebChallenge.swift`)
 
