@@ -7,6 +7,7 @@ import Combine
 @testable import ElementX
 import Foundation
 import os
+import SwiftUI
 import Testing
 
 /// Ask Witly as a chat.
@@ -201,6 +202,42 @@ struct WitlyAskPageTests {
         conversation.tryAgain(conversation.entries[1].id)
         try await waitUntil { !conversation.isAnswering }
         #expect(page(assistant).isNoticeAnimated)
+    }
+    
+    // MARK: - The field
+    
+    @Test("When the text gets smaller again, the field is as high as if it had always been so", arguments: ["", "Who else is coming on Friday?"])
+    func theFieldFollowsTheTextSize(text: String) async throws {
+        let usual = try await fieldHeights([.large], text: text)
+        let changed = try await fieldHeights([.large, .accessibilityExtraExtraExtraLarge, .large], text: text)
+        #expect(abs(changed[0] - usual[0]) < 1)
+        #expect(changed[1] > usual[0] * 1.5)
+        #expect(abs(changed[2] - usual[0]) < 1)
+    }
+    
+    /// How high the field of an open page is at one text size after the other.
+    private func fieldHeights(_ sizes: [UIContentSizeCategory], text: String) async throws -> [CGFloat] {
+        let assistant = makeAssistant(SwitchableAskService())
+        assistant.conversation(for: .inbox).text = text
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.rootViewController = UIHostingController(rootView: NavigationStack { page(assistant) })
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        var heights = [CGFloat]()
+        for size in sizes {
+            window.traitOverrides.preferredContentSizeCategory = size
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(500))
+            try heights.append(#require(textView(in: window)).bounds.height)
+        }
+        return heights
+    }
+    
+    /// SwiftUI's field is one of these when it can have more than one line.
+    private func textView(in view: UIView) -> UITextView? {
+        view as? UITextView ?? view.subviews.lazy.compactMap { textView(in: $0) }.first
     }
     
     // MARK: - Make
