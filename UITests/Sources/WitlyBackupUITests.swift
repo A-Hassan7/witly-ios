@@ -129,7 +129,7 @@ final class WitlyBackupUITests: XCTestCase {
                 let button = look == .today ? app.buttons[A11yIdentifiers.secureBackupScreen.recoveryKey].firstMatch : app.buttons["Get a new code"].firstMatch
                 XCTAssertTrue(button.waitForExistence(timeout: 20))
                 Thread.sleep(forTimeInterval: 1)
-                XCTAssertFalse(text(containing: in: app).exists)
+                XCTAssertFalse(text(containing: "A new code replaces the old one", in: app).exists)
                 button.tap()
                 let question = app.alerts[look == .today ? "Change your recovery code?" : "Get a new code?"].firstMatch
                 let isThere = question.waitForExistence(timeout: 5)
