@@ -264,6 +264,9 @@ struct WitlyMakeSheet: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 0) {
+                if saysMissingPhotosFirst {
+                    missingPhotosLine
+                }
                 if let quote {
                     WitlyMakeOrigin(text: quote, author: author)
                         .padding(.top, room.isShort ? 6 : 16)
@@ -278,9 +281,8 @@ struct WitlyMakeSheet: View {
                 WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, keepsHintRoom: keepsHintRoom, focus: $focus,
                               onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
                     .padding(.top, focus == nil || quote != nil ? 16 : 10)
-                if let line = form.missingPhotosLine {
-                    quiet(line)
-                        .accessibilityIdentifier("witly-make-missing-photos")
+                if !saysMissingPhotosFirst {
+                    missingPhotosLine
                 }
                 if !form.usedPhotos.isEmpty {
                     WitlyMakePhotoTick(form: form)
@@ -305,6 +307,21 @@ struct WitlyMakeSheet: View {
             if isKindMenuOpen {
                 WitlyMakeKindMenu(kinds: form.offeredKinds, selection: kind.id, onChoose: choose) { isKindMenuOpen = false }
             }
+        }
+    }
+    
+    /// Where all of the page scrolls, the note is far below the edge as the sheet comes up. So the line stands right under the title there.
+    private var saysMissingPhotosFirst: Bool {
+        WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
+    }
+    
+    /// On a small iPhone it can be out of sight under the note too.
+    @ViewBuilder
+    private var missingPhotosLine: some View {
+        if let line = form.missingPhotosLine {
+            quiet(line)
+                .accessibilityIdentifier("witly-make-missing-photos")
+                .modifier(WitlyMakeComesIntoView(value: line))
         }
     }
     
