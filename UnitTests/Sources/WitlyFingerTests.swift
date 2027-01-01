@@ -72,6 +72,57 @@ struct WitlyFingerTests {
         #expect(rest.takesTap(begunAt: now + .seconds(70)))
     }
     
+    @Test("Every tap that isn't taken starts the second again, and a pause of a second always ends it")
+    func tappingAcrossTheRest() {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        for start in stride(from: 100, through: 4900, by: 400) {
+            #expect(!tap(rest, at: start), "\(start)")
+        }
+        #expect(!tap(rest, at: 5899))
+        #expect(tap(rest, at: 6899))
+        // It is over then, however quick the next ones are.
+        #expect(tap(rest, at: 7000))
+    }
+    
+    @Test("A finger that was held for long doesn't start it again")
+    func holdingAcrossTheRest() {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        #expect(!tap(rest, at: 500, for: 5000))
+        #expect(tap(rest, at: 5600))
+    }
+    
+    @Test("A finger that rests elsewhere since before doesn't keep the button from a tap of another one")
+    func anotherFingerRests() {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now - .seconds(5))
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        let (resting, tapping) = (Touch(y: 100), Touch(y: 400))
+        resting.startedAt = ProcessInfo.processInfo.systemUptime - 10
+        tapping.startedAt = ProcessInfo.processInfo.systemUptime
+        recognizer.touchesBegan([resting], with: .init())
+        #expect(!rest.takesPress(of: finger))
+        recognizer.touchesBegan([tapping], with: .init())
+        #expect(rest.takesPress(of: finger))
+        recognizer.touchesEnded([tapping], with: .init())
+        #expect(rest.takesPress(of: finger))
+        recognizer.touchesEnded([resting], with: .init())
+        #expect(!rest.takesPress(of: finger), "It went down on what was there before.")
+    }
+    
+    /// In milliseconds since the button came up.
+    private func tap(_ rest: WitlyTapRest, at start: Int, for length: Int = 80) -> Bool {
+        let end = now + .milliseconds(start + length)
+        finger.touched(at: 400, time: now + .milliseconds(start))
+        finger.lifted(at: end)
+        return rest.takesPress(of: finger, at: end)
+    }
+    
     @Test("A resting button isn't pressed by a finger, but by a keyboard, which needs none")
     func restingButton() {
         let rest = WitlyTapRest()
@@ -396,6 +447,8 @@ struct WitlyFingerTests {
     private final class Touch: UITouch {
         var x: CGFloat
         var y: CGFloat
+        /// As `systemUptime`.
+        var startedAt: TimeInterval = 0
         private let touchedView: UIView?
         
         init(x: CGFloat = 0, y: CGFloat, view: UIView? = nil) {
@@ -407,6 +460,10 @@ struct WitlyFingerTests {
         
         override var view: UIView? {
             touchedView
+        }
+        
+        override var timestamp: TimeInterval {
+            startedAt
         }
         
         override func location(in view: UIView?) -> CGPoint {
