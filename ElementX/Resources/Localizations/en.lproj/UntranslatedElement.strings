@@ -155,12 +155,15 @@
 "screen_recovery_key_setup_description" = "Your encrypted backup is protected by a recovery code. If you need a new recovery code after setup, you can recreate it by selecting ‘Change recovery code’.";
 
 /* Blocking somebody. The question before it is Witly's own, as it names the app: `WitlyBlockWords`. */
+"screen_blocked_users_unblock_alert_title" = "Unblock this person";
 "screen_decline_and_block_block_user_option_description" = "You won’t see messages or invitations from this person.";
 "screen_decline_and_block_block_user_option_title" = "Block this person";
 "screen_dm_details_block_user" = "Block this person";
+"screen_dm_details_unblock_user" = "Unblock this person";
 "screen_report_content_block_user" = "Block this person";
 "screen_report_content_block_user_hint" = "Hides all their messages, old and new.";
 "screen_room_member_details_block_user" = "Block this person";
+"screen_room_member_details_unblock_user" = "Unblock this person";
 
 /* "group" for a room that is made here, and what else a word alone doesn't change. */
 "action_create_room" = "Create group";

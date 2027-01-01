@@ -152,7 +152,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .instagram: "messages account connected app username stopped connect reconnect disconnect add link remove setup"
         case .look: "dark light mode same system colour color theme appearance violet blue coral mint midnight mascot bloom kit dub mochi"
         case .privacy: "security analytics general area location share sharing data usage ask"
-        case .blocked: "copy users contacts unblock block"
+        case .blocked: "copy users person contacts unblock block"
         case .lock: "choose confirm remove forgot screen face touch id pin passcode security code"
         case .recovery: "security key encryption encrypted backup back up key storage restore old chats save show get enter"
         case .credits: "balance renewal left remaining used tokens reply ideas ask"

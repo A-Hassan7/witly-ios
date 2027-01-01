@@ -50,10 +50,8 @@ struct WitlyBlockedPeopleScreen: View {
     /// Also says if somebody may be missing.
     private var foot: String? {
         let people = context.viewState.witly
-        var lines = people.hasInstagram ? [UntranslatedL10n.screenWitlySettingsBlockedInstagram] : []
-        if let unchecked = WitlyBlockWords.unchecked(people.uncheckedApps) {
-            lines += [unchecked, UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote]
-        }
+        let lines = [people.hasInstagram ? UntranslatedL10n.screenWitlySettingsBlockedInstagram : nil,
+                     WitlyBlockWords.uncheckedFoot(people.uncheckedApps)].compactMap(\.self)
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
     
