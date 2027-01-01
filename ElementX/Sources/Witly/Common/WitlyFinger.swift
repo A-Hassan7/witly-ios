@@ -65,6 +65,12 @@ final class WitlyFinger {
         return true
     }
     
+    /// It went down where a fade hides what is there (`WitlyFadePlace`). It can scroll from there, and like one that scrolls it presses and
+    /// holds nothing.
+    func touchedWhatIsHidden() {
+        hasMoved = true
+    }
+    
     /// For a menu that opened because of this finger: until it lifts, it can slide to a row and choose it.
     func follow(_ slide: WitlyMenuSlide) {
         guard start != nil, hasHeld else { return }
@@ -183,6 +189,7 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
     
     func updateUIView(_ view: WindowView, context: Context) {
         view.recognizer.finger = finger
+        view.recognizer.fades = context.environment.witlyFades
     }
     
     /// On the window, which stays where it is while the finger pulls at the sheet. There it also has no part in what SwiftUI does with
@@ -216,6 +223,8 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         var finger: WitlyFinger?
         /// As large as the page that it is in the background of.
         weak var page: UIView?
+        /// Those around the page.
+        var fades: [WitlyFadePlace] = []
         
         /// The first one. Others don't count while it is down.
         private var touch: UITouch?
@@ -224,6 +233,9 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
             guard touch == nil, let first = touches.first else { return }
             touch = first
             finger?.touched(first, isBeside: page.map { !$0.bounds.contains(first.location(in: $0)) } ?? false)
+            if fades.contains(where: { $0.hides(first) }) {
+                finger?.touchedWhatIsHidden()
+            }
         }
         
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -321,7 +333,7 @@ struct WitlyHoldArea: UIViewRepresentable {
         }
         
         /// What the window has the view in. A sheet has one of its own.
-        private static func page(of view: UIView) -> UIView? {
+        static func page(of view: UIView) -> UIView? {
             sequence(first: view, next: \.superview).first { $0.superview is UIWindow }
         }
         

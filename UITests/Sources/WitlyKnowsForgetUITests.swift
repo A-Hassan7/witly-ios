@@ -16,6 +16,19 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         checkThatAllIsReadBeforeTheButtons(screen: "knowsTurnOff", name: "off", count: "The 12 things", last: "You can turn it on again")
     }
     
+    /// With the largest text a person can stop right before the buttons, with only the edge of the red one on the screen, under the fade.
+    func testAHiddenButtonOfTurnOffTakesNoTap() {
+        checkThatAHiddenButtonTakesNoTap(screen: "knowsTurnOff", button: "witly-off-confirm", last: "You can turn it on again")
+    }
+    
+    func testAHiddenButtonOfForgetEverythingTakesNoTap() {
+        checkThatAHiddenButtonTakesNoTap(screen: "knowsForgetChat", button: "witly-forget-confirm", last: "Some older Ask Witly answers")
+    }
+    
+    func testAHiddenButtonOfForgetTakesNoTap() {
+        checkThatAHiddenButtonTakesNoTap(screen: "knowsForget", button: "witly-forget-confirm", last: "Some older Ask Witly answers")
+    }
+    
     /// Only at the accessibility sizes do they scroll.
     func testTheButtonsStayInViewWithLargeText() {
         for (screen, name) in [("knowsForgetChat", "forget"), ("knowsTurnOff", "off")] {
@@ -112,6 +125,54 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         XCTAssertLessThanOrEqual(text(last).frame.maxY, confirm.frame.minY + 0.5, "The buttons come after the last sentence.")
         XCTAssertTrue(confirm.isHittable)
         XCTAssertTrue(keep.isHittable)
+    }
+    
+    private func checkThatAHiddenButtonTakesNoTap(screen: String, button: String, last: String) {
+        continueAfterFailure = false
+        let app = open(screen, size: "UICTContentSizeCategoryAccessibilityXXXL")
+        let confirm = app.buttons[button]
+        let ending = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", last)).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertTrue(ending.waitForExistence(timeout: 10))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        let edge = app.frame.maxY
+        
+        // How far the button and the tap are above the lower edge of the screen.
+        for (top, tap) in [(29.0, 12.0), (12.0, 6.0)] {
+            bring(confirm, to: edge - top, in: app)
+            XCTAssertEqual(confirm.frame.minY, edge - top, accuracy: 4, "The button has to stand there, or this proves nothing")
+            let place = ending.frame
+            attach(app, "\(screen)-Hidden-\(Int(top))")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: edge - tap)).tap()
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertTrue(confirm.exists, "A tap on a button that can't be seen pressed it.")
+            XCTAssertTrue(confirm.isEnabled)
+            XCTAssertEqual(ending.frame.minY, place.minY, accuracy: 1, "The page has to be as it was.")
+        }
+        
+        // From the strip, but above where iOS takes a finger for the way to the Home Screen.
+        let hasHomeIndicator = app.frame.height > app.frame.width * 2
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: confirm.frame.midX, dy: edge - (hasHomeIndicator ? 30 : 12)))
+        let before = confirm.frame.minY
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -200)))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "\(screen)-Hidden-Pulled")
+        XCTAssertTrue(confirm.exists)
+        XCTAssertLessThan(confirm.frame.minY, before - 50, "A pull from the strip has to scroll.")
+    }
+    
+    /// Scrolls until the upper edge of the button is there. Slowly, and the finger rests at the end, so that nothing goes on by itself.
+    private func bring(_ button: XCUIElement, to y: CGFloat, in app: XCUIApplication) {
+        for _ in 0..<40 {
+            let way = button.frame.minY - y
+            guard abs(way) > 3 else { return }
+            // The first points of a drag don't scroll.
+            let step = min(max(way, -250), 250) + (way > 0 ? 10 : -10)
+            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).withOffset(.init(dx: 0, dy: step / 2))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -step)), withVelocity: abs(way) < 50 ? 60 : 300, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
     }
     
     private func open(_ screen: String, size: String) -> XCUIApplication {
