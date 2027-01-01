@@ -95,9 +95,9 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         }
     }
     
-    /// Setting up or changing the key goes straight to generating it, so the introduction is never seen.
+    /// WITLY SEAM (new-code): while the server hasn't taken the key yet, the introduction shows. Nobody can save one that isn't there.
     private var hasKey: Bool {
-        recoveryKey != nil || witlyNoNewCode == nil // WITLY SEAM (new-code): the page stays as it is when the key comes.
+        recoveryKey != nil
     }
     
     /// The title of the button that closes the screen once the new recovery key is active.

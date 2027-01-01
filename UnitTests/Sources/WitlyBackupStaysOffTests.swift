@@ -309,9 +309,14 @@ struct WitlyBackupStaysOffTests {
         #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == true)
         #expect(await app.generateRecoveryKey(withPassphrase: nil).isSuccess)
         #expect(phone.state.withLock { $0.madeBackups == 2 && $0.hasBackup && $0.backupOfCode == $0.backup })
-        // The SDK reports it a moment after the code. Until then the app can't tell.
-        try await waitUntil { app.keyBackupState.value == .enabled }
-        #expect(await app.witlyIsBackupOnServer() == true)
+        // While the SDK's reports about the new backup still come in, the app can't tell. It never says that there is none.
+        var isOnServer = await app.witlyIsBackupOnServer()
+        for _ in 0..<300 where isOnServer == nil {
+            try await Task.sleep(for: .milliseconds(10))
+            isOnServer = await app.witlyIsBackupOnServer()
+        }
+        #expect(isOnServer == true)
+        #expect(app.keyBackupState.value == .enabled)
     }
     
     @Test("It counts as lost after a refused upload, where the SDK calls the recovery incomplete, and after a restart, until a new code starts one",
