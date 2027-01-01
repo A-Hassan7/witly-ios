@@ -60,6 +60,13 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
         WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
     }
     
+    /// Not in a low sheet once nobody types any more. It has its height without the keyboard at once then, while SwiftUI takes the room of the
+    /// keyboard away only bit by bit. With both, hardly any height was left at first, and the foot stood over the title. A sheet with all of
+    /// the height doesn't move, so there the foot goes down with the keyboard.
+    private var leavesRoomForKeyboard: Bool {
+        isEditing || room.isShort || scrollsWhole
+    }
+    
     /// The keyboard takes the place of the home indicator, so then iOS adds nothing.
     private var height: CGFloat {
         guard !room.isShort, !scrollsWhole else { return .infinity }
@@ -92,7 +99,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
             }
         }
         // What is at the very bottom counts the room of the home indicator itself. Not that of the keyboard.
-        .ignoresSafeArea(.container, edges: .bottom)
+        .ignoresSafeArea(leavesRoomForKeyboard ? .container : .all, edges: .bottom)
         .onChange(of: height, initial: true) { onHeight(height) }
     }
     
