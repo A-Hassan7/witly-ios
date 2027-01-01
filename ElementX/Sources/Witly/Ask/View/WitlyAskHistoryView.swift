@@ -120,7 +120,7 @@ struct WitlyAskHistoryView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .witlyRestsWhenRowsGo(list.conversations.map(\.id))
+        .witlyRestsWhenRowsGo(list.conversations.map(\.id), isPaused: isDeleteAllPresented)
     }
     
     /// Nothing asks first, and the row goes at once, before the server has answered. So the second of two taps would open the next question.

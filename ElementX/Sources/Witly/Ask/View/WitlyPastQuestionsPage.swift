@@ -45,7 +45,7 @@ struct WitlyPastQuestionsPage: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         // The next row moves up under the finger, and the second of two taps would open that question.
-        .witlyRestsWhenRowsGo(list.conversations.map(\.id))
+        .witlyRestsWhenRowsGo(list.conversations.map(\.id), isPaused: isDeletionPresented)
         .witlyRestsOnceClosed(isDeletionPresented)
         .background(WitlyTokens.paper.ignoresSafeArea())
         .navigationTitle(UntranslatedL10n.screenWitlyAskPastTitle)
