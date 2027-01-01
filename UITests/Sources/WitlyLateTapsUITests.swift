@@ -241,6 +241,24 @@ final class WitlyLateTapsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertEqual(state(in: app)["through"], 1)
         XCTAssertFalse(question(in: app).exists)
+        // A card that stayed without being seen would take this tap.
+        element("beside", in: app).tap()
+        XCTAssertEqual(state(in: app)["through"], 2, "A tap on the page that is left has to count")
+    }
+    
+    /// It is shown once the first card has closed, and both answers count.
+    func testAQuestionThatComesDuringTheFadeIsShown() {
+        let app = launch(place: "asking")
+        app.coordinate(at: ask("Count", in: app)).tap()
+        XCTAssertTrue(question(in: app).staticTexts["Count ten more?"].waitForExistence(timeout: 5), "The second question is shown")
+        // Until it takes an answer.
+        Thread.sleep(forTimeInterval: 1)
+        question(in: app).buttons["Count ten"].firstMatch.tap()
+        XCTAssertTrue(question(in: app).waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(state(in: app)["through"], 11, "Each answer counts once")
+        element("beside", in: app).tap()
+        XCTAssertEqual(state(in: app)["through"], 12, "Nothing is left over the page")
     }
     
     /// As quickly as a test can tap. Nothing says how quickly that is, often about 0.4 seconds.

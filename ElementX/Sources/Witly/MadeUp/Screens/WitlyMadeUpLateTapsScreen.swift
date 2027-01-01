@@ -7,7 +7,7 @@
 import SwiftUI
 
 /// Everything that can be tapped, and what came through while `WitlyLateTaps` stops taps. For `WitlyLateTapsUITests`. `WITLY_PLACE` is `page`,
-/// `sheet`, `cover` or `leaving`, and `WITLY_TIME` is for how many milliseconds.
+/// `sheet`, `cover`, `leaving` or `asking`, and `WITLY_TIME` is for how many milliseconds.
 final class WitlyMadeUpLateTapsScreen: WitlyMadeUpScreen {
     override class var name: String {
         "lateTaps"
@@ -40,8 +40,12 @@ private struct Leaving: View {
         if isHere {
             Page { count += 1 } onLeave: { isHere = false }
         } else {
-            Text("through \(count)")
-                .accessibilityIdentifier("late-state")
+            VStack(spacing: 24) {
+                Text("through \(count)")
+                    .accessibilityIdentifier("late-state")
+                Button("Beside") { count += 1 }
+                    .accessibilityIdentifier("late-beside")
+            }
         }
     }
     
@@ -80,6 +84,7 @@ private struct LateTapsPage: View {
     @State private var pressedCount = 0
     @State private var isOn = false
     @State private var question: WitlyQuestion?
+    @State private var hasAskedAgain = false
     @State private var offset: CGFloat = 0
     /// Of the rows, in the window.
     @State private var place = CGRect.zero
@@ -119,6 +124,16 @@ private struct LateTapsPage: View {
                     Menu("Bar menu") { Button("Opened") { count += 1 } }
                         .accessibilityIdentifier("late-bar-menu")
                 }
+            }
+        }
+        .onChange(of: question == nil) { _, isAnswered in
+            guard isAnswered, !hasAskedAgain, ProcessInfo.witlySetting("WITLY_PLACE") == "asking" else { return }
+            hasAskedAgain = true
+            Task {
+                // While the first card fades.
+                try? await Task.sleep(for: WitlyQuestionFade.time / 3)
+                question = .init(id: "late", title: "Count ten more?", message: "It came while the first card faded.",
+                                 answers: [.init(title: "Count ten") { count += 10 }], wayOut: .init(title: "Cancel"))
             }
         }
         .witlyQuestion($question)
