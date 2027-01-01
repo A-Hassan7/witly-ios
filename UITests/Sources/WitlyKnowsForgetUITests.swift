@@ -29,6 +29,19 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         checkThatAHiddenButtonTakesNoTap(screen: "knowsForget", button: "witly-forget-confirm", last: "Some older Ask Witly answers")
     }
     
+    /// The fade goes when the page comes to its end, and must not change where that is.
+    func testTurnOffEndsInOnePlace() {
+        checkThatItEndsInOnePlace(screen: "knowsTurnOff", button: "witly-off-confirm")
+    }
+    
+    func testForgetEverythingEndsInOnePlace() {
+        checkThatItEndsInOnePlace(screen: "knowsForgetChat", button: "witly-forget-confirm")
+    }
+    
+    func testForgetEndsInOnePlace() {
+        checkThatItEndsInOnePlace(screen: "knowsForget", button: "witly-forget-confirm")
+    }
+    
     /// Only at the accessibility sizes do they scroll.
     func testTheButtonsStayInViewWithLargeText() {
         for (screen, name) in [("knowsForgetChat", "forget"), ("knowsTurnOff", "off")] {
@@ -160,6 +173,51 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         attach(app, "\(screen)-Hidden-Pulled")
         XCTAssertTrue(confirm.exists)
         XCTAssertLessThan(confirm.frame.minY, before - 50, "A pull from the strip has to scroll.")
+    }
+    
+    /// However the finger brings it there, and it stays there.
+    private func checkThatItEndsInOnePlace(screen: String, button: String) {
+        let app = open(screen, size: "UICTContentSizeCategoryAccessibilityXXXL")
+        let confirm = app.buttons[button]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        
+        /// Where it stands, and a while later.
+        func places(_ name: String) -> [CGFloat] {
+            Thread.sleep(forTimeInterval: 1.5)
+            let first = confirm.frame.minY
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "\(screen)-End-\(name)")
+            return [first, confirm.frame.minY]
+        }
+        /// The finger rests at the end, so nothing goes on by itself.
+        func pull(by distance: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).withOffset(.init(dx: 0, dy: -distance / 2))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: 300, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        
+        // To its end and on, whatever the length of the page.
+        for _ in 0..<8 {
+            let before = confirm.frame.minY
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1.5)
+            if abs(confirm.frame.minY - before) < 1 { break }
+        }
+        let swiped = places("Swiped")
+        let end = swiped[1]
+        // Back to where the fade is, and to the end again.
+        pull(by: 200)
+        XCTAssertGreaterThan(confirm.frame.minY, end + 50, "The page has to be away from its end, or this proves nothing")
+        app.swipeUp(velocity: .fast)
+        let flung = places("Flung")
+        pull(by: 200)
+        pull(by: -300)
+        let pulled = places("Pulled")
+        for place in swiped + flung + pulled {
+            XCTAssertEqual(place, end, accuracy: 1, "\(screen): swiped \(swiped), flung \(flung), pulled \(pulled)")
+        }
     }
     
     /// Scrolls until the upper edge of the button is there. Slowly, and the finger rests at the end, so that nothing goes on by itself.
