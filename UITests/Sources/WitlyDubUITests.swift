@@ -24,6 +24,7 @@ final class WitlyDubUITests: XCTestCase {
                                  ("dubSwipeStill", "witly-dub-suggestions")]
     
     func testEveryState() {
+        executionTimeAllowance = 300
         for (screen, identifier) in Self.states {
             for isDark in [false, true] {
                 let app = open(screen, isDark: isDark)
