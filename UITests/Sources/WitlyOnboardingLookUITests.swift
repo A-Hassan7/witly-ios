@@ -20,8 +20,9 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["All your chats in one place. Lines when you’re stuck."].exists)
             XCTAssertTrue(start.isHittable)
             XCTAssertTrue(app.buttons["Already have an account? Sign in"].firstMatch.isHittable)
-            // Dub says nothing to VoiceOver. He is above the title, and 120 high at the least.
-            XCTAssertGreaterThan(title.frame.minY, 120)
+            // Dub says nothing to VoiceOver. He and the words stand in the middle together, so without him the title would be above it.
+            let middle = (app.navigationBars.firstMatch.frame.maxY + start.frame.minY) / 2
+            XCTAssertGreaterThan(title.frame.midY, middle)
             attach(app, "Welcome-\(appearance)", isCoral: true)
         }
     }
@@ -68,22 +69,50 @@ final class WitlyOnboardingLookUITests: XCTestCase {
                      (page: "code", title: "Enter your code", button: "Continue", second: "Resend code"),
                      (page: "confirm", title: "Check your email", button: nil, second: nil),
                      (page: "apple", title: "Apple isn’t available yet", button: nil, second: nil)]
-        for page in pages {
-            let app = open("signIn", ["WITLY_SIGN_IN": page.page])
-            XCTAssertTrue(app.staticTexts[page.title].firstMatch.waitForExistence(timeout: 20), page.page)
-            XCTAssertTrue(app.buttons["witlyAuthBackButton"].firstMatch.isHittable, page.page)
-            for button in [page.button, page.second].compactMap(\.self) {
-                XCTAssertTrue(app.buttons[button].firstMatch.isHittable, "\(page.page): \(button)")
+        inBothAppearances { appearance in
+            for page in pages {
+                let app = open("signIn", ["WITLY_SIGN_IN": page.page])
+                XCTAssertTrue(app.staticTexts[page.title].firstMatch.waitForExistence(timeout: 20), page.page)
+                XCTAssertTrue(app.buttons["witlyAuthBackButton"].firstMatch.isHittable, page.page)
+                for button in [page.button, page.second].compactMap(\.self) {
+                    XCTAssertTrue(app.buttons[button].firstMatch.isHittable, "\(page.page): \(button)")
+                }
+                attach(app, "Sign-In-\(page.page)-\(appearance)")
             }
-            attach(app, "Sign-In-\(page.page)")
         }
     }
     
-    func testSettingUp() {
+    func testSomebodyWithAnAccount() {
         inBothAppearances { appearance in
+            let app = open("signIn", ["WITLY_SIGN_IN": "back"])
+            XCTAssertTrue(app.staticTexts["Welcome back"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertFalse(app.staticTexts["Create your account"].exists)
+            attach(app, "Sign-In-back-\(appearance)")
+            
+            app.buttons["witlyEmailPasswordRow"].firstMatch.tap()
+            let signIn = app.buttons["witlySubmitEmailPasswordButton"].firstMatch
+            XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+            XCTAssertEqual(signIn.label, "Sign in")
+        }
+    }
+    
+    /// The clock and the arrow back are dark on coral, also in dark.
+    func testSettingUp() throws {
+        try inBothAppearances { appearance in
             let app = open("settingUp")
             XCTAssertTrue(app.staticTexts["Setting up your Witly…"].firstMatch.waitForExistence(timeout: 20))
+            let bar = app.navigationBars.firstMatch
+            let arrow = bar.buttons.firstMatch
+            XCTAssertTrue(arrow.waitForExistence(timeout: 5))
+            // It slides in.
+            Thread.sleep(forTimeInterval: 1)
             attach(app, "Setting-Up-\(appearance)", isCoral: true)
+            
+            let screenshot = app.screenshot()
+            let width = app.frame.width
+            let clock = CGRect(x: 0, y: 0, width: width / 2, height: bar.frame.minY)
+            XCTAssertLessThan(try darkest(in: clock, of: screenshot, width: width), 55, "The clock in \(appearance)")
+            XCTAssertLessThan(try darkest(in: arrow.frame, of: screenshot, width: width), 55, "The arrow in \(appearance)")
         }
     }
     
@@ -238,10 +267,10 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     
     // MARK: - Private
     
-    private func inBothAppearances(_ check: (String) -> Void) {
+    private func inBothAppearances(_ check: (String) throws -> Void) rethrows {
         for name in ["Light", "Dark"] {
             isDark = name == "Dark"
-            check(name)
+            try check(name)
         }
         isDark = false
     }
@@ -254,6 +283,19 @@ final class WitlyOnboardingLookUITests: XCTestCase {
                                       bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
         context.draw(edge, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return context.data.map { $0.load(as: UInt8.self) < 128 }
+    }
+    
+    /// The darkest grey in a part of the screen, from 0 to 255.
+    /// - Parameter width: of the screen, in points.
+    private func darkest(in frame: CGRect, of screenshot: XCUIScreenshot, width: CGFloat) throws -> UInt8 {
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let scale = CGFloat(image.width) / width
+        let part = try XCTUnwrap(image.cropping(to: frame.applying(.init(scaleX: scale, y: scale))))
+        let context = try XCTUnwrap(CGContext(data: nil, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+        let greys = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return try XCTUnwrap(UnsafeBufferPointer(start: greys, count: part.width * part.height).min())
     }
     
     private func open(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
