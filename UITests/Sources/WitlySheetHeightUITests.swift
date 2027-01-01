@@ -477,7 +477,7 @@ final class WitlySheetHeightUITests: XCTestCase {
                                    asking: "Are you sure you want to reset your digital identity?")
     }
     
-    /// Nothing that is scrolled shows beside the X or under it, in the middle of the page and at its end.
+    /// Nothing that is scrolled shows beside the X or "Cancel" or under it, in the middle of the page and at its end.
     func testTheWordsFadeOutBelowTheCloseButton() throws {
         for (screen, button) in [("logOutOnlyDevice", "Check my recovery code"), ("newRecoveryCode", "Continue"), ("encryptionReset", "Continue"), ("deleteBackup", "Cancel")] {
             for isDark in [false, true] {
@@ -501,20 +501,21 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Log out anyway"].firstMatch.waitForExistence(timeout: 10), "\"Log out\" can be read and does nothing")
     }
     
-    /// The bar has to look as it did before the page was scrolled, and the X has to be inside it.
+    /// The bar has to look as it did before the page was scrolled, and its button has to be inside it: the X before a log-out, "Cancel" on the others.
     private func checkNothingShowsInTheBar(_ app: XCUIApplication, _ name: String, orientation: UIDeviceOrientation = .portrait) throws {
-        let close = app.buttons["Close"].firstMatch.frame
-        XCTAssertGreaterThanOrEqual(app.navigationBars.firstMatch.frame.maxY, close.maxY - 0.5, "\(name): the X is lower than the bar")
+        let bar = app.navigationBars.firstMatch
+        let close = bar.buttons.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(bar.frame.maxY, close.maxY - 0.5, "\(name): the button is lower than the bar")
         let screen = app.windows.firstMatch.frame
-        // Not the X itself, as its glass takes on a little of what is around it.
-        let (left, right) = close.midX < screen.midX ? (close.maxX + 12, screen.maxX - 20) : (20, close.minX - 12)
+        // Not the button itself, as its glass takes on a little of what is around it, and is wider than "Cancel".
+        let (left, right) = close.midX < screen.midX ? (close.maxX + 24, screen.maxX - 20) : (20, close.minX - 24)
         let besideClose = CGRect(x: left, y: close.minY, width: right - left, height: close.height)
         let before = try WitlyScreenPicture.now(orientation)
         for (part, swipes) in [("Middle", 1), ("End", 4)] {
             (0..<swipes).forEach { _ in app.swipeUp(velocity: .slow) }
             Thread.sleep(forTimeInterval: 1)
             attachScreen("Below-The-Bar-\(name)-\(part)")
-            XCTAssertLessThan(try WitlyScreenPicture.now(orientation).difference(to: before, in: besideClose), 0.01, "\(name), \(part): something shows beside the X")
+            XCTAssertLessThan(try WitlyScreenPicture.now(orientation).difference(to: before, in: besideClose), 0.01, "\(name), \(part): something shows beside the button")
         }
     }
     

@@ -51,7 +51,7 @@ struct WitlyScreenPicture {
         return Dictionary(grouping: rows.map { pixels[$0 * width + x] }) { $0 }.max { $0.value.count < $1.value.count }?.key
     }
     
-    static func now(_ orientation: UIDeviceOrientation) throws -> Self {
+    @MainActor static func now(_ orientation: UIDeviceOrientation) throws -> Self {
         try XCTUnwrap(Self(XCUIScreen.main.screenshot().image, orientation: orientation))
     }
     
