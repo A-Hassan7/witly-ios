@@ -18,6 +18,11 @@ struct WitlyAskEndedTests {
     
     // MARK: - On the page
     
+    @Test("It doesn't say that the conversation used the chat, as the server can't always know")
+    func theLineInPlaceOfTheField() {
+        #expect(UntranslatedL10n.screenWitlyAskEnded == "This conversation ends here, because you turned Witly off in a chat.")
+    }
+    
     @Test
     func aPastConversationThatHasEndedCanOnlyBeRead() async throws {
         history.endedIDs = ["1", "2"]

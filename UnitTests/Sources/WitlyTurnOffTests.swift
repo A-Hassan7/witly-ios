@@ -19,7 +19,7 @@ struct WitlyTurnOffTests {
         #expect(words.learned == "The 23 things Witly learned here are deleted, with everything made from them.")
         #expect(words.goes.isEmpty)
         #expect(words.answers == "1 saved Ask Witly answer based on this chat is deleted too.")
-        #expect(words.after == ["Ask Witly conversations that used this chat end for good.",
+        #expect(words.after == ["Ask Witly conversations that used this chat, or may have, end for good.",
                                 "Some older Ask Witly answers may still mention it.",
                                 "What you wrote in “In your words” stays, but isn’t used.",
                                 "You can turn it on again. Witly then reads this chat afresh, except what you told it to forget."])
@@ -50,7 +50,7 @@ struct WitlyTurnOffTests {
         #expect(words.goes.isEmpty, "Without anything else there is no list")
         #expect(words.button == .turnOff(deletes: answers.count > 0 || things > 0))
         // A conversation can end though no saved answer goes.
-        #expect(words.after.first == "Ask Witly conversations that used this chat end for good.")
+        #expect(words.after.first == "Ask Witly conversations that used this chat, or may have, end for good.")
     }
     
     @Test

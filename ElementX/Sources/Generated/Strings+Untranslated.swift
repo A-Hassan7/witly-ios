@@ -58,7 +58,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskDraftReplaced: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_draft_replaced") }
     /// Edit idea
     internal static var screenWitlyAskEditIdea: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_edit_idea") }
-    /// This conversation ends here, because you turned Witly off in a chat it used.
+    /// This conversation ends here, because you turned Witly off in a chat.
     internal static var screenWitlyAskEnded: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_ended") }
     /// What could I get %1$@ for their birthday?
     internal static func screenWitlyAskExampleBirthday(_ p1: Any) -> String {
@@ -1951,7 +1951,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyOffConfirm: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_confirm") }
     /// Turn off
     internal static var screenWitlyOffConfirmNothing: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_confirm_nothing") }
-    /// Ask Witly conversations that used this chat end for good.
+    /// Ask Witly conversations that used this chat, or may have, end for good.
     internal static var screenWitlyOffConversations: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_conversations") }
     /// Couldn’t turn Witly off
     internal static var screenWitlyOffFailed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_failed") }

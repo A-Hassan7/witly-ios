@@ -58,7 +58,7 @@ final class WitlyInChatUITests: XCTestCase {
                                               ("knowsTurnOff", true, three), ("knowsTurnOff", false, three)] {
             let app = launch(screen, isNewLook: isNewLook)
             let name = "\(screen), new look: \(isNewLook)"
-            XCTAssertTrue(element("Ask Witly conversations that used this chat end for good.", in: app).waitForExistence(timeout: 20), name)
+            XCTAssertTrue(element("Ask Witly conversations that used this chat, or may have, end for good.", in: app).waitForExistence(timeout: 20), name)
             let answers = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'saved Ask Witly answer'"))
             XCTAssertEqual(answers.count, sentence == nil ? 0 : 1, name)
             if let sentence {

@@ -180,7 +180,7 @@
 /* One saved answer. */
 "screen_witly_off_answers_one" = "1 saved Ask Witly answer based on this chat is deleted too.";
 "screen_witly_off_answers" = "%1$d saved Ask Witly answers based on this chat are deleted too.";
-"screen_witly_off_conversations" = "Ask Witly conversations that used this chat end for good.";
+"screen_witly_off_conversations" = "Ask Witly conversations that used this chat, or may have, end for good.";
 "screen_witly_off_words_stay" = "What you wrote in “In your words” stays, but isn’t used.";
 "screen_witly_off_again" = "You can turn it on again. Witly then reads this chat afresh, except what you told it to forget.";
 "screen_witly_off_confirm" = "Turn off and delete";
