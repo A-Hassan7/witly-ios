@@ -11,9 +11,10 @@ extension View {
     /// What it hides takes no tap, as long as the buttons ask the finger (`witlySteadyButtons()`).
     /// - Parameters:
     ///   - height: of the fade. With large text too it gets no higher than `WitlyFadedEdges.maxHeight`.
+    ///   - isOff: for a while without a fade, such as above a keyboard. Never change `height` for that.
     ///   - alsoAtTop: whether it fades in the same way at its start once it is scrolled, below something else that stays.
-    func witlyFadesWhereCut(height: CGFloat, alsoAtTop: Bool = false) -> some View {
-        modifier(WitlyFadeWhereCut(height: min(height, WitlyFadedEdges.maxHeight), alsoAtTop: alsoAtTop))
+    func witlyFadesWhereCut(height: CGFloat, isOff: Bool = false, alsoAtTop: Bool = false) -> some View {
+        modifier(WitlyFadeWhereCut(height: min(height, WitlyFadedEdges.maxHeight), isOff: isOff, alsoAtTop: alsoAtTop))
     }
     
     /// For a scroll view that fills a low sheet with a grabber: nothing scrolls under the grabber, and what is scrolled fades out below it.
@@ -83,8 +84,8 @@ final class WitlyFadePlace {
     }
 }
 
-/// Tells what is in the scroll view of its fade. It has nothing that changes when the fade comes or goes, so SwiftUI doesn't update what
-/// scrolls then: that is right when the page comes to its end, and it must end in the same place as without a fade.
+/// Tells what is in the scroll view of its fade. It has nothing that changes when the fade comes or goes, so SwiftUI doesn't update every
+/// button of the page then, in the middle of a scroll.
 private struct WitlyTellsOfFade: ViewModifier {
     let place: WitlyFadePlace
     
@@ -160,6 +161,7 @@ private struct WitlyFadeWhereCut: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     let height: CGFloat
+    let isOff: Bool
     let alsoAtTop: Bool
     
     @State private var hasMoreBelow = false
@@ -167,6 +169,14 @@ private struct WitlyFadeWhereCut: ViewModifier {
     /// The room for the home indicator, if the scroll view is beside it: what scrolls goes on there.
     @State private var inset: CGFloat = 0
     @State private var place = WitlyFadePlace()
+    
+    private var fadesBelow: Bool {
+        hasMoreBelow && !isOff
+    }
+    
+    private var fadesAbove: Bool {
+        hasMoreAbove && !isOff
+    }
     
     func body(content: Content) -> some View {
         content
@@ -178,20 +188,25 @@ private struct WitlyFadeWhereCut: ViewModifier {
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
             .mask {
+                // Nothing in here may change its height when a fade comes or goes. The gradients shrank to 0 once, and with the negative padding
+                // below, the scroll view then counted the room for the home indicator twice: its bottom inset went from 34 to 68, and the
+                // page ended in two places (measured on an iPhone 17 with iOS 27.0). So a plain layer covers a gradient that isn't wanted.
                 VStack(spacing: 0) {
                     if alsoAtTop {
                         LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                            .frame(maxHeight: hasMoreAbove ? height : 0)
+                            .overlay { Rectangle().opacity(fadesAbove ? 0 : 1) }
+                            .frame(maxHeight: height)
                     }
                     Rectangle()
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(maxHeight: hasMoreBelow ? height : 0)
+                        .overlay { Rectangle().opacity(fadesBelow ? 0 : 1) }
+                        .frame(maxHeight: height)
                 }
                 .padding(.bottom, -inset)
             }
             .modifier(WitlyTellsOfFade(place: place))
             .background {
-                WitlyFadePlaceView(place: place, edges: .init(top: hasMoreAbove ? height : 0, bottom: hasMoreBelow ? height : 0), inset: inset)
+                WitlyFadePlaceView(place: place, edges: .init(top: fadesAbove ? height : 0, bottom: fadesBelow ? height : 0), inset: inset)
             }
     }
 }
