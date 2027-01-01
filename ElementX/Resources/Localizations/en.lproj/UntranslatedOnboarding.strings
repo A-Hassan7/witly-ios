@@ -1,6 +1,20 @@
+/* Small, under the code of WhatsApp. The names are WhatsApp’s own. */
+"screen_witly_connect_code_no_alert" = "No alert? In WhatsApp, go to Linked devices, Link device, then “Link with phone number instead”.";
+/* The steps on the page with the code of WhatsApp. */
+"screen_witly_connect_code_step_alert" = "Tap the alert";
+"screen_witly_connect_code_step_enter" = "Enter this code";
+"screen_witly_connect_copied" = "Copied";
+"screen_witly_connect_copy_code" = "Copy code";
+"screen_witly_connect_country_code" = "Country code";
 /* When no answer arrived while an app was being connected, because the internet or our server is away. */
 "screen_witly_connect_error_unfinished" = "Witly couldn’t finish the login. Check your internet connection and try again in a moment.";
 "screen_witly_connect_failed_title" = "That didn’t work";
+"screen_witly_connect_phone_number" = "Phone number";
+/* The steps while WhatsApp is being prepared. */
+"screen_witly_connect_step_alert" = "Tap the alert from WhatsApp";
+"screen_witly_connect_step_code" = "Enter the code we give you";
+"screen_witly_connect_step_number" = "Type in your WhatsApp number";
+"screen_witly_connect_steps_title" = "How connecting WhatsApp works";
 "screen_witly_connect_whatsapp_code_message" = "Open WhatsApp → Linked devices → Link a device, then enter this code.";
 "screen_witly_diagnostics_not_sent_message" = "Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.";
 "screen_witly_diagnostics_not_sent_title" = "Diagnostics not sent";
@@ -15,6 +29,27 @@
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
 "screen_witly_preparing_title" = "Getting %1$@ ready…";
 "screen_witly_preparing_message" = "This only takes a moment.";
+"screen_witly_setup_title" = "Setting up your Witly…";
+"screen_witly_sign_in_code_hint" = "Enter code";
+"screen_witly_sign_in_code_instead" = "Use a code instead";
+/* %1$@ is a phone number or an email. Localazy: change %1$@ -> %1$s */
+"screen_witly_sign_in_code_message" = "We sent a code to %1$@";
+/* Under it: We sent a code to a number or an email. */
+"screen_witly_sign_in_code_title" = "Enter your code";
+"screen_witly_sign_in_email_field" = "Email";
+"screen_witly_sign_in_email_title" = "Email & password";
+"screen_witly_sign_in_phone_choice" = "Mobile number";
+"screen_witly_sign_in_phone_field" = "Phone";
+"screen_witly_sign_in_phone_hint" = "+1 555 555 5555";
+"screen_witly_sign_in_phone_title" = "Your phone number";
+"screen_witly_sign_in_resend_code" = "Resend code";
+/* A way to sign in, such as Apple, which is %1$@. Localazy: change %1$@ -> %1$s */
+"screen_witly_sign_in_unavailable_title" = "%1$@ isn’t available yet";
+/* %1$@ is the email. Localazy: change %1$@ -> %1$s */
+"screen_witly_sign_up_email_sent_message" = "We sent a confirmation link to %1$@. Follow it to finish creating your account, then come back here and sign in.";
+"screen_witly_sign_up_email_sent_title" = "Check your email";
+"screen_witly_sign_up_password_hint" = "At least 8 characters";
+"screen_witly_sign_up_password_title" = "Password";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
 "screen_witly_slack_captcha_button" = "Start Slack check";
@@ -58,3 +93,8 @@
 "screen_witly_slack_unavailable_title" = "Slack sign-in isn't available";
 "screen_witly_slack_workspace_message" = "Pick the Slack workspace to connect.";
 "screen_witly_slack_workspace_title" = "Choose a workspace";
+"screen_witly_welcome_bar_title" = "Witly";
+"screen_witly_welcome_get_started" = "Get started";
+"screen_witly_welcome_message" = "All your chats in one place. Lines when you’re stuck.";
+"screen_witly_welcome_sign_in" = "Already have an account? Sign in";
+"screen_witly_welcome_title" = "Say it with a wink.";

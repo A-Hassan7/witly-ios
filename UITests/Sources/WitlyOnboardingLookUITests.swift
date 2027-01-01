@@ -14,24 +14,24 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     func testWelcome() {
         inBothAppearances { appearance in
             let app = open("welcome")
-            let words = app.staticTexts["Replies like you — just quicker, sharper and funnier."].firstMatch
+            let title = app.staticTexts["Say it with a wink."].firstMatch
             let start = app.buttons["Get started"].firstMatch
-            XCTAssertTrue(words.waitForExistence(timeout: 20))
+            XCTAssertTrue(title.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["All your chats in one place. Lines when you’re stuck."].exists)
             XCTAssertTrue(start.isHittable)
             XCTAssertTrue(app.buttons["Already have an account? Sign in"].firstMatch.isHittable)
-            // Dub and the logos say nothing to VoiceOver. They need 150 at the least.
-            XCTAssertGreaterThan(start.frame.minY - words.frame.maxY, 150)
-            XCTAssertFalse(app.staticTexts["Product preview"].exists)
-            attach(app, "Welcome-\(appearance)")
+            // Dub says nothing to VoiceOver. He is above the title, and 120 high at the least.
+            XCTAssertGreaterThan(title.frame.minY, 120)
+            attach(app, "Welcome-\(appearance)", isCoral: true)
         }
     }
     
-    /// Dub is gone then, and the page scrolls to its buttons.
+    /// The page scrolls to its buttons then.
     func testWelcomeAtTheLargestTextSize() {
         let app = open("welcome", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let signIn = app.buttons["Already have an account? Sign in"].firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 20))
-        attach(app, "Welcome-Largest-Text")
+        attach(app, "Welcome-Largest-Text", isCoral: true)
         // XCTest also calls a button hittable of which only the top edge shows.
         let bottom = app.windows.firstMatch.frame.maxY
         for _ in 0..<8 where signIn.frame.maxY > bottom {
@@ -39,7 +39,7 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(signIn.frame.maxY, bottom)
         XCTAssertTrue(signIn.isHittable)
-        attach(app, "Welcome-Largest-Text-End")
+        attach(app, "Welcome-Largest-Text-End", isCoral: true)
     }
     
     func testSignIn() {
@@ -47,6 +47,7 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             let app = open("signIn")
             let google = app.buttons["witlyGoogleProviderRow"].firstMatch
             XCTAssertTrue(google.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Create your account"].exists)
             var last = google.frame.minY - 1
             for row in ["witlyGoogleProviderRow", "witlyAppleProviderRow", "witlyEmailPasswordRow", "witlyMobileNumberRow"] {
                 let row = app.buttons[row].firstMatch
@@ -57,6 +58,32 @@ final class WitlyOnboardingLookUITests: XCTestCase {
             XCTAssertFalse(app.buttons["Continue with Microsoft"].exists)
             XCTAssertFalse(app.buttons["Passkey"].exists)
             attach(app, "Sign-In-\(appearance)")
+        }
+    }
+    
+    /// Each form has its own title, and what it had before.
+    func testTheFormsForSigningIn() {
+        let pages = [(page: "email", title: "Email & password", button: "Create account", second: "Use a code instead"),
+                     (page: "phone", title: "Your phone number", button: "Continue", second: nil),
+                     (page: "code", title: "Enter your code", button: "Continue", second: "Resend code"),
+                     (page: "confirm", title: "Check your email", button: nil, second: nil),
+                     (page: "apple", title: "Apple isn’t available yet", button: nil, second: nil)]
+        for page in pages {
+            let app = open("signIn", ["WITLY_SIGN_IN": page.page])
+            XCTAssertTrue(app.staticTexts[page.title].firstMatch.waitForExistence(timeout: 20), page.page)
+            XCTAssertTrue(app.buttons["witlyAuthBackButton"].firstMatch.isHittable, page.page)
+            for button in [page.button, page.second].compactMap(\.self) {
+                XCTAssertTrue(app.buttons[button].firstMatch.isHittable, "\(page.page): \(button)")
+            }
+            attach(app, "Sign-In-\(page.page)")
+        }
+    }
+    
+    func testSettingUp() {
+        inBothAppearances { appearance in
+            let app = open("settingUp")
+            XCTAssertTrue(app.staticTexts["Setting up your Witly…"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "Setting-Up-\(appearance)", isCoral: true)
         }
     }
     
@@ -144,13 +171,14 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         return app
     }
     
-    /// A picture in the wrong appearance fails the test.
-    private func attach(_ app: XCUIApplication, _ name: String) {
+    /// A picture in the wrong appearance fails the test. The coral pages are the same in both, and not dark.
+    private func attach(_ app: XCUIApplication, _ name: String, isCoral: Bool = false) {
         let screenshot = app.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        XCTAssertEqual(isDarkAtTheEdge(of: screenshot), isDark, "\(name) isn't \(isDark ? "dark" : "light")")
+        let shouldBeDark = isDark && !isCoral
+        XCTAssertEqual(isDarkAtTheEdge(of: screenshot), shouldBeDark, "\(name) isn't \(shouldBeDark ? "dark" : "light")")
     }
 }

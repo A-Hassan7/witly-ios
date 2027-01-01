@@ -3,86 +3,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Compound
 import SwiftUI
 
-/// Value-prop intro screen shown first in onboarding: brand mark, headline, Dub with the apps around
-/// it, and two CTAs ("Get started" for new users, "Sign in" for returning ones — both lead to the
-/// same Supabase auth step on iOS).
+/// The first page of the app: Dub, what Witly is for, and the two ways on.
 struct WitlyOnboardingIntroScreen: View {
     let onGetStarted: () -> Void
     let onSignIn: () -> Void
     
     var body: some View {
-        // Dub gives way first. Only then does the page scroll, so that no word or button is ever cut.
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    brand
-                        .padding(.top, 24)
-                        .padding(.bottom, 20)
-                    
-                    headline
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 20)
-                    
-                    WitlyWelcomeMascot()
-                        .frame(maxHeight: .infinity)
-                    
-                    actions
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 16)
-                        .padding(.bottom, 16)
-                }
-                .padding(.horizontal, 20)
-                .frame(minHeight: geometry.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize) // swiftlint:disable:this witly_sheet_bounce
+        WitlyWayInCoralPage(mascot: .idea, title: UntranslatedL10n.screenWitlyWelcomeTitle, message: UntranslatedL10n.screenWitlyWelcomeMessage,
+                            isWelcome: true) {
+            EmptyView()
+        } buttons: {
+            WitlyWayInCoralButton(title: UntranslatedL10n.screenWitlyWelcomeGetStarted, action: onGetStarted)
+            WitlyWayInCoralLink(title: UntranslatedL10n.screenWitlyWelcomeSignIn, action: onSignIn)
         }
-        .background()
-        .backgroundStyle(.compound.bgCanvasDefault)
-    }
-    
-    private var brand: some View {
-        WitlyOnboardingBrandLabel()
-    }
-    
-    private var headline: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Be effortlessly witty.")
-                .font(.compound.headingLGBold)
-                .foregroundColor(.compound.textPrimary)
-            Text("Replies like you — just quicker, sharper and funnier.")
-                .font(.compound.bodyMD)
-                .foregroundColor(.compound.textSecondary)
-        }
-    }
-    
-    private var actions: some View {
-        VStack(spacing: 12) {
-            Button(action: onGetStarted) {
-                Text("Get started")
-                    .frame(maxWidth: .infinity)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // Not the title of the page, which would stand on the back button of the next one.
+            ToolbarItem(placement: .principal) {
+                Text(UntranslatedL10n.screenWitlyWelcomeBarTitle)
+                    .font(WitlyTokens.Fonts.barTitle)
+                    .foregroundStyle(WitlyAccent.coral.onFill)
             }
-            .buttonStyle(.compound(.primary))
-            
-            Button(action: onSignIn) {
-                Text("Already have an account? Sign in")
-            }
-            .buttonStyle(.compound(.tertiary, size: .small))
-        }
-    }
-}
-
-/// The compact "✨ Witly" wordmark shared by the intro and auth chooser.
-struct WitlyOnboardingBrandLabel: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("✨")
-                .font(.title2)
-            Text("Witly")
-                .font(.compound.headingMDBold)
-                .foregroundColor(.compound.textPrimary)
         }
     }
 }

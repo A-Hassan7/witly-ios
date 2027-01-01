@@ -14,54 +14,16 @@ struct NotificationPermissionsScreen: View {
     @ObservedObject var context: NotificationPermissionsScreenViewModel.Context
     
     var body: some View {
-        // WITLY SEAM (plain sign-up): without Element's glow, on the page's own colour.
-        FullscreenDialog(topPadding: UIConstants.startScreenBreakerScreenTopPadding) {
-            mainContent
-        } bottomContent: {
-            buttons
+        // WITLY SEAM (plain sign-up): as Witly's other pages before the chats, without Element's glow and picture.
+        WitlyWayInPage(mark: .icon(\.notifications), title: L10n.screenNotificationOptinTitle, message: L10n.screenNotificationOptinSubtitle, hasBar: false) {
+            EmptyView()
+        } buttons: {
+            WitlyMainButton(title: L10n.actionOk) { context.send(viewAction: .enable) }
+            WitlyTextButton(title: L10n.actionNotNow) { context.send(viewAction: .notNow) }
         }
-        .background()
-        .backgroundStyle(.compound.bgCanvasDefault)
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .interactiveDismissDisabled()
-    }
-    
-    /// The main content of the screen that is shown inside the scroll view.
-    private var mainContent: some View {
-        VStack(spacing: 8) {
-            BigIcon(icon: \.notificationsSolid)
-                .padding(.bottom, 8)
-            
-            Text(L10n.screenNotificationOptinTitle)
-                .font(.compound.headingMDBold)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.compound.textPrimary)
-            
-            Text(L10n.screenNotificationOptinSubtitle)
-                .font(.compound.bodyMD)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.compound.textSecondary)
-            
-            Asset.Images.notificationsPromptGraphic
-                .swiftUIImage
-                .resizable()
-                .scaledToFit()
-                .accessibilityHidden(true)
-        }
-    }
-    
-    private var buttons: some View {
-        VStack(spacing: 16) {
-            Button(L10n.actionOk) { context.send(viewAction: .enable) }
-                .buttonStyle(.compound(.primary))
-            
-            Button { context.send(viewAction: .notNow) } label: {
-                Text(L10n.actionNotNow)
-                    .font(.compound.bodyLGSemibold)
-                    .padding(14)
-            }
-        }
     }
 }
 
