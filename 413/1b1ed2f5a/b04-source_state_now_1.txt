@@ -1,0 +1,142 @@
+jump starts at 1.319 s; lines from the start of the app to 9.319 s
+0.000 way state, jump now, VoiceOver true
+0.218 offset -1.0 height 0.0
+0.238 offset 0.0 height 0.0
+0.239 offset -1.0 height 0.0
+0.239 offset 0.0 height 0.0
+0.239 offset -1.0 height 0.0
+0.749 offset 0.0 height 0.0
+0.749 offset -1.0 height 0.0
+0.754 offset 0.0 height 0.0
+0.754 offset -1.0 height 0.0
+0.823 CURSOR nothing
+0.879 offset -120.0 height 0.0
+0.940   by 2   ElementX.debug.dylib                0x000000011e112844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+0.940   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+0.940   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+0.940   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+0.940   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+0.940   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+0.940   by 8   UIKitCore                           0x00000001c4dcea04 -[UIScrollView _adjustContentOffsetIfNecessary] + 68
+0.940   by 9   UIKitCore                           0x00000001c4db0ae8 -[UIScrollView _updateForChangedScrollRelatedInsets] + 40
+0.940   by 10  UIKitCore                           0x00000001c4db079c -[UIScrollView setContentInset:] + 84
+0.941   by 11  UIKitCore                           0x00000001c4ab08b4 -[UITableView setContentInset:] + 112
+0.941   by 12  ElementX.debug.dylib                0x000000011e10e9e8 TimelineTableViewController.witlyKeepEndClearOfArrow() + 288
+0.941   by 13  ElementX.debug.dylib                0x000000011e0f6cc8 TimelineTableViewController.isLive.didset + 52
+0.941   by 14  ElementX.debug.dylib                0x000000011e0f6e4c TimelineTableViewController.isLive.setter + 104
+0.941   by 15  ElementX.debug.dylib                0x000000011e18db78 TimelineViewRepresentable.Coordinator.update(tableViewController:) + 1508
+0.941   by 16  ElementX.debug.dylib                0x000000011e18d3e4 TimelineViewRepresentable.updateUIViewController(_:context:) + 128
+0.941   by 17  ElementX.debug.dylib                0x000000011e18e454 protocol witness for UIViewControllerRepresentable.updateUIViewController(_:context:) in conformance TimelineViewRepresentable + 20
+0.941   by 18  SwiftUI                             0x00000001c9fe6d70 PlatformViewControllerRepresentableAdaptor.updateViewProvider(_:context:) + 248
+0.941   by 19  SwiftUICore                         0x00000001c734c294 closure #1 in closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 548
+0.941   by 20  SwiftUICore                         0x00000001c7aeca6c ViewRendererHost.performExternalUpdate(_:) + 204
+0.941   by 21  SwiftUICore                         0x00000001c734c00c closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 416
+0.941   by 22  SwiftUICore                         0x00000001c734ad48 closure #1 in PlatformViewChild.updateValue() + 3860
+0.941   by 23  SwiftUICore                         0x00000001c7797704 partial apply for implicit closure #1 in closure #1 in closure #1 in Attribute.init<A>(_:) + 28
+0.941   by 24  AttributeGraph                      0x00000001c96c8134 _ZN2AG5Graph11UpdateStack6updateEv + 512
+0.941   by 25  AttributeGraph                      0x00000001c96d7158 _ZN2AG8Subgraph6updateEj + 924
+0.941   by 26  SwiftUICore                         0x00000001c758d2f8 GraphHost.flushTransactions() + 776
+0.941   by 27  SwiftUICore                         0x00000001c7aeeb64 closure #1 in ViewGraphRootValueUpdater.render(interval:updateDisplayList:targetTimestamp:) + 256
+0.941   by 28  SwiftUICore                         0x00000001c7aebb84 ViewGraphRootValueUpdater.render(interval:updateDisplayList:targetTimestamp:) + 488
+0.941   by 29  UIKitCore                           0x00000001c503611c __swift_closure_destructor.55 + 4024
+0.941   by 30  SwiftUI                             0x00000001ca502c2c _UIHostingView.layoutSubviews() + 88
+0.941   by 31  SwiftUI                             0x00000001ca501fd8 @objc _UIHostingView.layoutSubviews() + 52
+1.198 offset 262.0 height 2396.0
+1.227   by 2   ElementX.debug.dylib                0x000000011e112844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+1.227   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+1.227   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+1.227   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+1.227   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+1.227   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+1.227   by 8   UIKitCore                           0x00000001c4dca11c -[UIScrollView _setContentOffset:animated:animationCurve:animationAdjustsForContentOffsetDelta:animation:animationConfigurator:] + 420
+1.227   by 9   UIKitCore                           0x00000001c4aa5944 -[UITableView _scrollToRowAtIndexPath:atScrollPosition:animated:usingPresentationValues:] + 340
+1.227   by 10  UIKitCore                           0x00000001c4aa573c -[UITableView scrollToRowAtIndexPath:atScrollPosition:animated:] + 124
+1.227   by 11  ElementX.debug.dylib                0x000000011e10c754 TimelineTableViewController.witlyPlace(_:) + 844
+1.227   by 12  ElementX.debug.dylib                0x000000011e10cf60 TimelineTableViewController.witlyPlaceAtOnce(eventID:) + 1288
+1.228   by 13  ElementX.debug.dylib                0x000000011e107390 TimelineTableViewController.scrollToItem(eventID:animated:) + 284
+1.228   by 14  ElementX.debug.dylib                0x000000011e103480 TimelineTableViewController.applySnapshot() + 3776
+1.228   by 15  ElementX.debug.dylib                0x000000011e0f60e8 TimelineTableViewController.timelineItemsDictionary.didset + 68
+1.228   by 16  ElementX.debug.dylib                0x000000011e0f627c TimelineTableViewController.timelineItemsDictionary.setter + 196
+1.228   by 17  ElementX.debug.dylib                0x000000011e18d948 TimelineViewRepresentable.Coordinator.update(tableViewController:) + 948
+1.228   by 18  ElementX.debug.dylib                0x000000011e18d3e4 TimelineViewRepresentable.updateUIViewController(_:context:) + 128
+1.228   by 19  ElementX.debug.dylib                0x000000011e18e454 protocol witness for UIViewControllerRepresentable.updateUIViewController(_:context:) in conformance TimelineViewRepresentable + 20
+1.228   by 20  SwiftUI                             0x00000001c9fe6d70 PlatformViewControllerRepresentableAdaptor.updateViewProvider(_:context:) + 248
+1.228   by 21  SwiftUICore                         0x00000001c734c294 closure #1 in closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 548
+1.228   by 22  SwiftUICore                         0x00000001c7aeca6c ViewRendererHost.performExternalUpdate(_:) + 204
+1.228   by 23  SwiftUICore                         0x00000001c734c00c closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 416
+1.228   by 24  SwiftUICore                         0x00000001c734ad48 closure #1 in PlatformViewChild.updateValue() + 3860
+1.228   by 25  SwiftUICore                         0x00000001c7797704 partial apply for implicit closure #1 in closure #1 in closure #1 in Attribute.init<A>(_:) + 28
+1.228   by 26  AttributeGraph                      0x00000001c96c8134 _ZN2AG5Graph11UpdateStack6updateEv + 512
+1.228   by 27  AttributeGraph                      0x00000001c96d7158 _ZN2AG8Subgraph6updateEj + 924
+1.228   by 28  SwiftUICore                         0x00000001c758d2f8 GraphHost.flushTransactions() + 776
+1.228   by 29  SwiftUI                             0x00000001ca506564 closure #1 in closure #1 in closure #1 in _UIHostingView.beginTransaction() + 20
+1.228   by 30  SwiftUICore                         0x00000001c7646950 partial apply for closure #1 in ViewGraphRootValueUpdater.updateGraph<A>(body:) + 20
+1.228   by 31  SwiftUICore                         0x00000001c7aef894 ViewGraphRootValueUpdater._updateViewGraph<A>(body:) + 212
+1.232 offset 322.0 height 2354.0
+1.319 asked for $song-34, cell TimelineItemCell 666643382894027336 '' (0.0, 309.0, 375.0, 49.0), element AccessibilityNode -6135954637170141976 'Priya, Song 34 for Friday, 9:41' (-25.0, 311.5, 233.0, 44.0)
+1.425 NOTIFIED UIAccessibilityBackButtonElement 509166581647142387 'Back' (16.0, 10.0, 44.0, 44.0)
+1.452 CURSOR UIAccessibilityBackButtonElement 509166581647142387 'Back' (16.0, 10.0, 44.0, 44.0)
+1.497 NOTIFIED AccessibilityNode -6135954637170141976 'Priya, Song 34 for Friday, 9:41' (-25.0, 311.5, 233.0, 44.0)
+1.544 CURSOR AccessibilityNode -6135954637170141976 'Priya, Song 34 for Friday, 9:41' (-25.0, 311.5, 233.0, 44.0)
+2.399 offset 399.0 height 2502.0
+2.425   by 2   ElementX.debug.dylib                0x000000011e112844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+2.425   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+2.425   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+2.426   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+2.426   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+2.426   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+2.426   by 8   UIKitCore                           0x00000001c4dca11c -[UIScrollView _setContentOffset:animated:animationCurve:animationAdjustsForContentOffsetDelta:animation:animationConfigurator:] + 420
+2.426   by 9   UIKitCore                           0x00000001c4aa5944 -[UITableView _scrollToRowAtIndexPath:atScrollPosition:animated:usingPresentationValues:] + 340
+2.426   by 10  UIKitCore                           0x00000001c4aa573c -[UITableView scrollToRowAtIndexPath:atScrollPosition:animated:] + 124
+2.426   by 11  ElementX.debug.dylib                0x000000011e103f90 TimelineTableViewController.restoreLayout(_:) + 576
+2.426   by 12  ElementX.debug.dylib                0x000000011e103518 TimelineTableViewController.applySnapshot() + 3928
+2.426   by 13  ElementX.debug.dylib                0x000000011e0f60e8 TimelineTableViewController.timelineItemsDictionary.didset + 68
+2.426   by 14  ElementX.debug.dylib                0x000000011e0f627c TimelineTableViewController.timelineItemsDictionary.setter + 196
+2.426   by 15  ElementX.debug.dylib                0x000000011e18d948 TimelineViewRepresentable.Coordinator.update(tableViewController:) + 948
+2.426   by 16  ElementX.debug.dylib                0x000000011e18d3e4 TimelineViewRepresentable.updateUIViewController(_:context:) + 128
+2.426   by 17  ElementX.debug.dylib                0x000000011e18e454 protocol witness for UIViewControllerRepresentable.updateUIViewController(_:context:) in conformance TimelineViewRepresentable + 20
+2.426   by 18  SwiftUI                             0x00000001c9fe6d70 PlatformViewControllerRepresentableAdaptor.updateViewProvider(_:context:) + 248
+2.426   by 19  SwiftUICore                         0x00000001c734c294 closure #1 in closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 548
+2.426   by 20  SwiftUICore                         0x00000001c7aeca6c ViewRendererHost.performExternalUpdate(_:) + 204
+2.426   by 21  SwiftUICore                         0x00000001c734c00c closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 416
+2.426   by 22  SwiftUICore                         0x00000001c734ad48 closure #1 in PlatformViewChild.updateValue() + 3860
+2.426   by 23  SwiftUICore                         0x00000001c7797704 partial apply for implicit closure #1 in closure #1 in closure #1 in Attribute.init<A>(_:) + 28
+2.426   by 24  AttributeGraph                      0x00000001c96c8134 _ZN2AG5Graph11UpdateStack6updateEv + 512
+2.426   by 25  AttributeGraph                      0x00000001c96d7158 _ZN2AG8Subgraph6updateEj + 924
+2.426   by 26  SwiftUICore                         0x00000001c758d2f8 GraphHost.flushTransactions() + 776
+2.426   by 27  SwiftUI                             0x00000001ca506564 closure #1 in closure #1 in closure #1 in _UIHostingView.beginTransaction() + 20
+2.427   by 28  SwiftUICore                         0x00000001c7646950 partial apply for closure #1 in ViewGraphRootValueUpdater.updateGraph<A>(body:) + 20
+2.427   by 29  SwiftUICore                         0x00000001c7aef894 ViewGraphRootValueUpdater._updateViewGraph<A>(body:) + 212
+2.427   by 30  SwiftUICore                         0x00000001c7aec20c ViewGraphRootValueUpdater.updateGraph<A>(body:) + 136
+2.427   by 31  SwiftUI                             0x00000001ca6cc288 closure #1 in closure #1 in _UIHostingView.beginTransaction() + 140
+2.435 offset 519.0 height 2507.0
+2.459   by 2   ElementX.debug.dylib                0x000000011e112844 @objc TimelineTableViewController.scrollViewDidScroll(_:) + 156
+2.459   by 3   UIKitCore                           0x00000001c4dc7770 -[UIScrollView _notifyDidScroll] + 88
+2.459   by 4   UIKit                               0x00000001c8e8aaf4 -[UIScrollViewAccessibility _notifyDidScroll] + 68
+2.459   by 5   UIKitCore                           0x00000001c4a94dd0 -[UITableView _notifyDidScroll] + 60
+2.459   by 6   UIKitCore                           0x00000001c4db0644 -[UIScrollView setContentOffset:] + 992
+2.459   by 7   UIKitCore                           0x00000001c4ab0650 -[UITableView setContentOffset:] + 212
+2.459   by 8   ElementX.debug.dylib                0x000000011e104128 TimelineTableViewController.restoreLayout(_:) + 984
+2.459   by 9   ElementX.debug.dylib                0x000000011e103518 TimelineTableViewController.applySnapshot() + 3928
+2.459   by 10  ElementX.debug.dylib                0x000000011e0f60e8 TimelineTableViewController.timelineItemsDictionary.didset + 68
+2.459   by 11  ElementX.debug.dylib                0x000000011e0f627c TimelineTableViewController.timelineItemsDictionary.setter + 196
+2.460   by 12  ElementX.debug.dylib                0x000000011e18d948 TimelineViewRepresentable.Coordinator.update(tableViewController:) + 948
+2.460   by 13  ElementX.debug.dylib                0x000000011e18d3e4 TimelineViewRepresentable.updateUIViewController(_:context:) + 128
+2.460   by 14  ElementX.debug.dylib                0x000000011e18e454 protocol witness for UIViewControllerRepresentable.updateUIViewController(_:context:) in conformance TimelineViewRepresentable + 20
+2.460   by 15  SwiftUI                             0x00000001c9fe6d70 PlatformViewControllerRepresentableAdaptor.updateViewProvider(_:context:) + 248
+2.460   by 16  SwiftUICore                         0x00000001c734c294 closure #1 in closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 548
+2.460   by 17  SwiftUICore                         0x00000001c7aeca6c ViewRendererHost.performExternalUpdate(_:) + 204
+2.460   by 18  SwiftUICore                         0x00000001c734c00c closure #1 in closure #7 in closure #1 in PlatformViewChild.updateValue() + 416
+2.460   by 19  SwiftUICore                         0x00000001c734ad48 closure #1 in PlatformViewChild.updateValue() + 3860
+2.460   by 20  SwiftUICore                         0x00000001c7797704 partial apply for implicit closure #1 in closure #1 in closure #1 in Attribute.init<A>(_:) + 28
+2.460   by 21  AttributeGraph                      0x00000001c96c8134 _ZN2AG5Graph11UpdateStack6updateEv + 512
+2.460   by 22  AttributeGraph                      0x00000001c96d7158 _ZN2AG8Subgraph6updateEj + 924
+2.460   by 23  SwiftUICore                         0x00000001c758d2f8 GraphHost.flushTransactions() + 776
+2.460   by 24  SwiftUI                             0x00000001ca506564 closure #1 in closure #1 in closure #1 in _UIHostingView.beginTransaction() + 20
+2.460   by 25  SwiftUICore                         0x00000001c7646950 partial apply for closure #1 in ViewGraphRootValueUpdater.updateGraph<A>(body:) + 20
+2.460   by 26  SwiftUICore                         0x00000001c7aef894 ViewGraphRootValueUpdater._updateViewGraph<A>(body:) + 212
+2.460   by 27  SwiftUICore                         0x00000001c7aec20c ViewGraphRootValueUpdater.updateGraph<A>(body:) + 136
+2.460   by 28  SwiftUI                             0x00000001ca6cc288 closure #1 in closure #1 in _UIHostingView.beginTransaction() + 140
+2.460   by 29  UIKitCore                           0x00000001c4fa6928 __swift_closure_destructor.95 + 476
+2.460   by 30  UIKitCore                           0x00000001c50598c8 __swift_closure_destructor.5 + 76
+2.460   by 31  UIKitCore                           0x00000001c4f34ca4 __swift_closure_destructor + 36
