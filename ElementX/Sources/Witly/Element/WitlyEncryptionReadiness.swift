@@ -155,6 +155,11 @@ final class WitlyOnboardingSessionGate {
         preparer.restoredSession?.clientProxy.deviceID ?? credentials?.deviceID
     }
     
+    /// Known once the homeserver runs. From then on the set-up waits for it alone.
+    var homeserverURL: String? {
+        credentials?.homeserverURL
+    }
+    
     init(provision: @escaping Provision,
          preparer: WitlyMatrixSessionPreparer,
          retryInterval: Duration = .seconds(10),

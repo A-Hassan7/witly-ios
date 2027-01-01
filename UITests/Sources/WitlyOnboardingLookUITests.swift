@@ -60,6 +60,44 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    /// Nobody waits in front of a page that can't finish without being told.
+    func testTheSetupSaysThatTheServerDoesNotAnswerAndGoesOn() {
+        let app = open("setup", ["WITLY_SERVER": "comesBack"])
+        let settingUp = app.staticTexts["Setting up your Witly…"].firstMatch
+        let paused = app.staticTexts["Setup is paused"].firstMatch
+        XCTAssertTrue(settingUp.waitForExistence(timeout: 20))
+        XCTAssertFalse(paused.exists)
+        
+        XCTAssertTrue(paused.waitForExistence(timeout: 20))
+        XCTAssertFalse(settingUp.exists)
+        XCTAssertTrue(app.staticTexts["Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can."].exists)
+        
+        XCTAssertTrue(settingUp.waitForExistence(timeout: 20), "It goes on by itself")
+        XCTAssertFalse(paused.exists)
+    }
+    
+    func testTheSetupIsPaused() {
+        inBothAppearances { appearance in
+            let app = open("setup", ["WITLY_SERVER": "away"])
+            XCTAssertTrue(app.staticTexts["Setup is paused"].firstMatch.waitForExistence(timeout: 20))
+            attach(app, "Setup-Paused-\(appearance)")
+        }
+    }
+    
+    func testTheSetupIsPausedAtTheLargestTextSize() {
+        let app = open("setup", ["WITLY_SERVER": "away"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let title = app.staticTexts["Setup is paused"].firstMatch
+        let message = app.staticTexts["Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can."].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        attach(app, "Setup-Paused-Largest-Text")
+        let bottom = app.windows.firstMatch.frame.maxY
+        for _ in 0..<5 where message.frame.maxY > bottom + 0.5 {
+            app.swipeUp()
+        }
+        XCTAssertLessThanOrEqual(message.frame.maxY, bottom + 0.5)
+        attach(app, "Setup-Paused-Largest-Text-End")
+    }
+    
     func testWhatsAppReady() {
         inBothAppearances { appearance in
             let app = open("connect")

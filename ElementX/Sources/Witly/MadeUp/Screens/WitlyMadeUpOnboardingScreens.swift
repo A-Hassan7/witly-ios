@@ -33,6 +33,24 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The wait while Witly is being set up. `WITLY_SERVER` is `comesBack` for one that answers only after 25 seconds, and `away` for one that
+/// never does, which the page says after a second here.
+final class WitlyMadeUpSetupScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "setup"
+    }
+    
+    override var view: AnyView {
+        let start = Date.now
+        let connection: WitlySetupConnection = switch ProcessInfo.witlySetting("WITLY_SERVER") {
+        case "comesBack": .init { Date.now.timeIntervalSince(start) > 25 }
+        case "away": .init(patience: .seconds(1)) { false }
+        default: .init { true }
+        }
+        return AnyView(ElementNavigationStack { WitlyOnboardingAccountSetupScreen(connection: connection) })
+    }
+}
+
 /// Connecting an app, at the page that `WITLY_CONNECT` says: `whatsAppReady` (without it as well), or what the user is told
 /// before Instagram's check, `instagramSignIn`, `instagramCaptcha` or `instagramOther`. `instagramRefused` and `instagramServerAway`
 /// go through a login whose approval ends like that, and `whatsAppCode` and `whatsAppServerAway` through one with a code.

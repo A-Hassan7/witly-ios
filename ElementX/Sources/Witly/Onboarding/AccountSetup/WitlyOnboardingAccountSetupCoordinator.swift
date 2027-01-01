@@ -11,7 +11,13 @@ import SwiftUI
 /// coordinator drives the transition onward once provisioning finishes. No Matrix/homeserver
 /// terminology, no percentage/timers, no CTA.
 final class WitlyOnboardingAccountSetupCoordinator: CoordinatorProtocol {
+    private let connection: WitlySetupConnection
+    
+    init(connection: WitlySetupConnection) {
+        self.connection = connection
+    }
+    
     func toPresentable() -> AnyView {
-        AnyView(WitlyOnboardingAccountSetupScreen())
+        AnyView(WitlyOnboardingAccountSetupScreen(connection: connection))
     }
 }

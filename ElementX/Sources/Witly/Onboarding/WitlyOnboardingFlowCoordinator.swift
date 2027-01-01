@@ -114,22 +114,28 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         beginProvisioning()
         
         Task {
-            // Re-login (e.g. after signing out) re-provisions the *same* homeserver and leaves any
-            // previously connected bridge in place server-side — the user already did platform
-            // setup, so don't make them repeat it. Checked here rather than inside
-            // WitlyOnboardingConnectCoordinator's own flow since skipping must bypass presenting it
-            // at all, not just skip a step within it.
-            if await hasConnectedBridge() {
-                WitlyLog.info("Existing connected bridge found — skipping the platform connect step")
-                finishOnboarding()
-                return
-            }
-            
             if await isSessionLikelyReady() {
-                presentConnect()
+                await leaveSetup()
             } else {
                 presentAccountSetup()
             }
+        }
+    }
+    
+    /// Re-login (e.g. after signing out) re-provisions the *same* homeserver and leaves any previously connected bridge in place
+    /// server-side — the user already did platform setup, so they don't have to repeat it. Checked here rather than inside
+    /// WitlyOnboardingConnectCoordinator's own flow since skipping must bypass presenting it at all, not just skip a step within it.
+    ///
+    /// Only once the session is ready: before that the answers can take long, and the page for signing in would stand still.
+    private func leaveSetup() async {
+        if await hasConnectedBridge() {
+            WitlyLog.info("Existing connected bridge found — skipping the platform connect step")
+            finishOnboarding()
+        } else {
+            if navigationStackCoordinator.stackCoordinators.last is WitlyOnboardingAccountSetupCoordinator {
+                navigationStackCoordinator.pop()
+            }
+            presentConnect()
         }
     }
     
@@ -148,15 +154,21 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentAccountSetup() {
-        let coordinator = WitlyOnboardingAccountSetupCoordinator()
+        let connection = WitlySetupConnection { [weak self] in await self?.isServerAnswering() ?? true }
+        let coordinator = WitlyOnboardingAccountSetupCoordinator(connection: connection)
         navigationStackCoordinator.push(coordinator)
         
         Task {
             // Waits through retries; the gate shows a failure indicator on each failed attempt.
             guard await (try? sessionGate?.readySession()) != nil else { return }
-            navigationStackCoordinator.pop()
-            presentConnect()
+            await leaveSetup()
         }
+    }
+    
+    /// AGChat until the homeserver runs, and then the homeserver.
+    private func isServerAnswering() async -> Bool {
+        guard let url = URL(string: sessionGate?.homeserverURL.map { "\($0)/_matrix/client/versions" } ?? WitlyConfig.apiBase) else { return true }
+        return await WitlySetupConnection.answers(at: url)
     }
     
     private func presentConnect() {
@@ -190,7 +202,11 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             try await provisioning.waitForHomeserverReady()
             return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
         }, preparer: preparer, onFailure: { [weak self] in
-            self?.showFailureIndicator()
+            Task { [weak self] in
+                // Without an answer the page says so itself, and there is nothing to try again.
+                guard let self, await isServerAnswering() else { return }
+                showFailureIndicator()
+            }
         }, onReady: { [weak self] userSession, credentials in
             if credentials.isFirstInstall {
                 await self?.markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
