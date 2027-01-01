@@ -31,6 +31,7 @@ struct WitlyBridgeSentenceTests {
         ("Failed to bridge file attachment, please view it on the WhatsApp app", "media_failed.file", "failed"),
         ("Old photo. Media will be requested from your phone automatically soon.", "media_failed.photo", "waiting_for_phone"),
         ("Old voice message. Media will be requested from your phone automatically overnight.", "media_failed.voice", "waiting_for_phone"),
+        ("Old photo. Media will be requested from your phone automatically, one after the other.", "media_failed.photo", "waiting_for_phone"),
         ("Old video attachment. Requesting old media is not enabled on this bridge.", "media_failed.video", "failed"),
         ("Failed to bridge media after re-requesting it from your phone: media no longer available on phone", "media_failed.file", "not_on_phone"),
         ("Failed to bridge media after re-requesting it from your phone: phone sent error response: NOT_FOUND", "media_failed.file", "not_on_phone"),
@@ -138,6 +139,48 @@ struct WitlyBridgeSentenceTests {
         }
         let location = "Started sharing live location: on my way\n\nUse the WhatsApp app to see the location."
         #expect(row(WitlyMadeUp.sentence(location, id: "$1", from: priya))?.body == "on my way")
+    }
+    
+    @Test("So does what a person wrote with a file in Slack, which comes in the same message", arguments: [
+        ("Too large file (300 MB)", "File didn’t load"),
+        ("Failed to transfer file", "File didn’t load"),
+        ("Failed to download file from Slack", "File didn’t load"),
+        ("Failed to fetch Slack Connect file", "File didn’t load"),
+        ("File URL not found", "File didn’t load"),
+        ("Failed to rename temp file", "File didn’t load"),
+        ("Failed to bridge image", "Photo didn’t load"),
+        ("Failed to convert voice message", "Voice message didn’t load"),
+        ("Failed to convert voice message: unsupported mime type", "Voice message didn’t load")
+    ])
+    func slackCaption(text: String, title: String) throws {
+        let row = try #require(row(WitlyMadeUp.sentence(text + "\n\nhere is the contract\n\nplease sign", id: "$1", from: leila)))
+        #expect(row.body == "here is the contract\n\nplease sign")
+        #expect(row.content.witlyNotice?.caption == "here is the contract\n\nplease sign")
+        #expect(row.content.witlyNotice?.title == title)
+        #expect(row.isCopyable)
+    }
+    
+    @Test("And with a file from elsewhere")
+    func slackExternalCaption() throws {
+        let row = try #require(row(WitlyMadeUp.sentence("Unsupported external file\n\nhere is the contract", id: "$1", from: leila)))
+        #expect(row.body == "here is the contract")
+        #expect(row.content.witlyNotice?.kind == .unsupported)
+    }
+    
+    @Test("What was forwarded in WhatsApp has a mark before the sentence, which doesn't show", arguments: ["↷ Forwarded\n", "↷ Forwarded\n\n"])
+    func forwarded(mark: String) throws {
+        let photo = try #require(row(WitlyMadeUp.sentence(mark + Self.photo, id: "$1", from: priya)))
+        #expect(photo.body.isEmpty)
+        #expect(photo.content.witlyNotice?.kind == .mediaFailed(.photo))
+        let captioned = try #require(row(WitlyMadeUp.sentence(mark + Self.photo + "\n\nour dog", id: "$1", from: priya)))
+        #expect(captioned.body == "our dog")
+        #expect(captioned.content.witlyNotice?.kind == .mediaFailed(.photo))
+        #expect(WitlyMadeUp.rows(of: [WitlyMadeUp.sentence(mark + "Sent an album with 2 images:", id: "$1", from: priya)]).isEmpty)
+        
+        let typed = try #require(row(WitlyMadeUp.sentence(mark + "Your table is booked", id: "$1", from: priya)))
+        #expect(typed.content.witlyNotice == nil, "Only before a sentence of the bridge's")
+        let slack = try #require(row(WitlyMadeUp.sentence(mark + "Failed to transfer file", id: "$1", from: leila)))
+        #expect(slack.content.witlyNotice == nil)
     }
     
     @Test("When the phone didn't have it either, the first message still says what it was")

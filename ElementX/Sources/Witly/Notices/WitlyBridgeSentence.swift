@@ -66,8 +66,10 @@ nonisolated struct WitlyBridgeSentence: Hashable {
             self.platform = platform
             self.kind = kind
             self.reason = reason
+            // WhatsApp's bridge puts this before the text of everything that was forwarded, its own sentences too.
+            let start = platform == .whatsapp ? #"(?:↷ Forwarded\n{1,2})?"# : ""
             do {
-                pattern = try NSRegularExpression(pattern: #"\A(?:\#(text))\z"#, options: .dotMatchesLineSeparators)
+                pattern = try NSRegularExpression(pattern: #"\A\#(start)(?:\#(text))\z"#, options: .dotMatchesLineSeparators)
             } catch {
                 fatalError("Not a pattern: \(text)")
             }
@@ -87,7 +89,7 @@ nonisolated struct WitlyBridgeSentence: Hashable {
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", #"Failed to bridge media after re-requesting it from your phone: [^\n]*\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", #"Failed to bridge (?<media>[a-z ]+), please view it on the WhatsApp app\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "waiting_for_phone",
-              #"Old (?<media>[a-z ]+)\. Media will be requested from your phone automatically (?:soon|overnight)\.\#(withCaption)"#),
+              #"Old (?<media>[a-z ]+)\. Media will be requested from your phone automatically(?: soon| overnight|, one after the other)\.\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", #"Old (?<media>[a-z ]+)\. Requesting old media is not enabled on this bridge\.\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", "Failed to reupload vcard"),
         .init(.whatsapp, .waiting, #"Decrypting message from WhatsApp failed, waiting for sender to re-send\.\.\.[^\n]*"#),
@@ -109,12 +111,13 @@ nonisolated struct WitlyBridgeSentence: Hashable {
         // There are no words for this one yet.
         .init(.whatsapp, .other, #"Your security code with [^\n]+ changed\."#),
         
-        .init(.slack, .mediaFailed(.file), reason: "too_large", #"Too large (?<media>file) \(\d+ MB\)"#),
-        .init(.slack, .mediaFailed(.file), reason: "failed", "Failed to bridge (?<media>image)"),
-        .init(.slack, .mediaFailed(.file), reason: "failed", #"Failed to convert (?<media>voice message)(?:: [^\n]*)?"#),
+        .init(.slack, .mediaFailed(.file), reason: "too_large", #"Too large (?<media>file) \(\d+ MB\)\#(withCaption)"#),
+        .init(.slack, .mediaFailed(.file), reason: "failed", #"Failed to bridge (?<media>image)\#(withCaption)"#),
+        .init(.slack, .mediaFailed(.file), reason: "failed", #"Failed to convert (?<media>voice message)(?:: [^\n]*)?\#(withCaption)"#),
         .init(.slack, .mediaFailed(.file), reason: "failed",
-              "Failed to transfer file|Failed to download file from Slack|Failed to fetch Slack Connect file|File URL not found|Failed to rename temp file"),
-        .init(.slack, .unsupported, "Unsupported external file|Failed to convert Slack message blocks"),
+              #"(?:Failed to transfer file|Failed to download file from Slack|Failed to fetch Slack Connect file|File URL not found|Failed to rename temp file)\#(withCaption)"#),
+        .init(.slack, .unsupported, #"Unsupported external file\#(withCaption)"#),
+        .init(.slack, .unsupported, "Failed to convert Slack message blocks"),
         .init(.slack, .huddleEnded, "Huddle ended"),
         .init(.slack, .huddle, #".*\n\nJoin via the Slack app: https://app\.slack\.com/client/\w+/\w+"#),
         
