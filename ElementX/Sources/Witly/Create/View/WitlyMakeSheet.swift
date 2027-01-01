@@ -142,6 +142,8 @@ struct WitlyMakeSheet: View {
             // Prices and limits can have changed since the last time.
             .task { await assistant.refresh() }
             .onAppear {
+                // The second of two taps on what opened it would close it again, or press something in it.
+                WitlyLateTaps.shared.stop(for: WitlyRestTime.makeSheet)
                 countShownIdeas()
                 form.sheetCameUp()
                 if ideas.isLooking, !hasSaidLooking {

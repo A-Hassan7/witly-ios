@@ -328,12 +328,51 @@ final class WitlyMakingUITests: XCTestCase {
         another.tap()
         XCTAssertTrue(app.buttons["witly-make-order"].waitForExistence(timeout: 10))
         attach(app, "Make-Another")
+        waitForRest()
         // By its identifier, as the page below has a cross with the same name.
         let close = app.buttons["witly-make-close"]
         XCTAssertEqual(close.label, "Close")
         close.tap()
         XCTAssertTrue(app.buttons["witly-make-order"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(another.isHittable)
+    }
+    
+    /// The second tap hit what is above the sheet while that was still coming up, and closed it again.
+    func testTwoQuickTapsLeaveTheMakeSheetOpen() throws {
+        executionTimeAllowance = 600
+        for (screen, button) in [("make-page", "witly-make-another"), ("make-page-not-made", "witly-make-page-try-again"),
+                                 ("creation-not-made", "witly-making-try-again")] {
+            // Nil is a double tap, which is quicker. Its time isn't known.
+            for gap in [nil, 0.3, 0.45, 0.6] as [Double?] {
+                let name = "\(button), \(gap.map { "\($0) s apart" } ?? "a double tap")"
+                let app = open(screen, switches: ["WITLY_MAKE"])
+                // All that is wrong, and not only the first.
+                continueAfterFailure = true
+                let opener = app.buttons[button].firstMatch
+                XCTAssertTrue(opener.waitForExistence(timeout: 20), name)
+                // Until the page stands.
+                Thread.sleep(forTimeInterval: 1)
+                if let gap {
+                    let point = CGPoint(x: opener.frame.midX, y: opener.frame.midY)
+                    try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
+                } else {
+                    opener.doubleTap()
+                }
+                let make = app.buttons["witly-make-order"].firstMatch
+                XCTAssertTrue(make.waitForExistence(timeout: 10), name)
+                // Longer than it takes to close.
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "Two-Taps-\(name)")
+                guard make.exists else {
+                    XCTFail("The second tap closed it: \(name)")
+                    continue
+                }
+                XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "The second tap ordered: \(name)")
+                // Now a tap counts.
+                app.buttons["witly-make-close"].firstMatch.tap()
+                XCTAssertTrue(make.waitForNonExistence(timeout: 5), name)
+            }
+        }
     }
     
     /// With very large text Send is right under the picture and in sight, and no empty space stands above the other buttons.
@@ -1021,7 +1060,8 @@ final class WitlyMakingUITests: XCTestCase {
         return found
     }
     
-    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyRestTime.question`).
+    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyRestTime.question`). Nor does the Make sheet
+    /// once it opens (`makeSheet`).
     private func waitForRest() {
         Thread.sleep(forTimeInterval: 0.8)
     }
