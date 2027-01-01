@@ -133,6 +133,9 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (stays there): for each jump, so that rows whose heights never settle can't keep the list moving.
     private var witlyCorrectionsLeft = 0
     private var witlyWillLookAgain = false // WITLY SEAM (stays there)
+    /// WITLY SEAM (stays there): the last jump went to the line for new messages. The message it goes by is then the one before the line, which
+    /// stands right above the page, so the page starts with the line.
+    private var witlyGoesToLine = false
     /// WITLY SEAM (stays there): a finger is on the list, also one that hasn't moved. Only tests replace it.
     lazy var witlyIsTouched: () -> Bool = { [tableView] in tableView.isTracking }
     
@@ -504,8 +507,44 @@ class TimelineTableViewController: UIViewController {
         witlyHeldEventID = nil // WITLY SEAM (stays there)
         DispatchQueue.main.async { [weak self] in
             guard let self, let indexPath = dataSource?.indexPath(for: uniqueID) else { return }
-            tableView.scrollToRow(at: indexPath, at: .middle, animated: animated)
+            witlyGoToLine(at: indexPath, animated: animated) // WITLY SEAM (stays there): Element puts the line in the middle.
         }
+    }
+    
+    /// WITLY SEAM (stays there): the line at the top of the page, so that there is as much room as can be for the first new message.
+    private func witlyGoToLine(at line: IndexPath, animated: Bool) {
+        let older = (line.item + 1..<max(tableView.numberOfRows(inSection: line.section), line.item + 1)).lazy
+            .map { IndexPath(item: $0, section: line.section) }
+            .first { self.witlyEventID(at: $0) != nil }
+        guard let older, let eventID = witlyEventID(at: older) else {
+            tableView.scrollToRow(at: line, at: .bottom, animated: animated)
+            return
+        }
+        witlyGoesToLine = true
+        if witlyMayHold {
+            witlyHeldEventID = eventID
+            witlyCorrectionsLeft = 30
+        }
+        witlyHideDateOfJump()
+        guard animated else {
+            witlyPlace(older)
+            return
+        }
+        witlyMove(to: older)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.witlyEndMoveWithoutAnimation()
+        }
+    }
+    
+    /// WITLY SEAM (stays there)
+    private func witlyEventID(at indexPath: IndexPath) -> String? {
+        dataSource?.itemIdentifier(for: indexPath).flatMap { timelineItemsDictionary[$0]?.identifier.eventID }
+    }
+    
+    /// WITLY SEAM (stays there)
+    private func witlyMove(to indexPath: IndexPath) {
+        witlyIsMovingToEvent = true
+        tableView.setContentOffset(CGPoint(x: 0, y: witlyOffset(for: indexPath)), animated: true)
     }
     
     /// Scrolls to the item with the corresponding event ID if loaded in the timeline.
@@ -519,7 +558,10 @@ class TimelineTableViewController: UIViewController {
             if let kvPair = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID }),
                let indexPath = dataSource?.indexPath(for: kvPair.key) {
                 // WITLY SEAM (stays there): Element scrolls to `.top`, the lower edge, where the arrow covers it.
-                if animated {
+                if animated, witlyGoesToLine {
+                    witlyMove(to: indexPath)
+                    witlyArrived(at: kvPair.key, animated: true)
+                } else if animated {
                     let fits = tableView.rectForRow(at: indexPath).height <= tableView.bounds.height - witlyArrowSpace
                     witlyIsMovingToEvent = true
                     tableView.scrollToRow(at: indexPath, at: fits ? .middle : .bottom, animated: true)
@@ -547,7 +589,8 @@ class TimelineTableViewController: UIViewController {
         // Ensure VoiceOver focus happens after the scroll animation (if any)
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) { [weak self] in
             self?.witlyEndMoveWithoutAnimation()
-            if let self, let indexPath = dataSource?.indexPath(for: id), let cell = tableView.cellForRow(at: indexPath) {
+            // WITLY SEAM (stays there): the message before the line is out of sight, so VoiceOver goes to what comes after it.
+            if let self, let indexPath = dataSource?.indexPath(for: id).map({ self.witlyRowInSight(for: $0) }), let cell = tableView.cellForRow(at: indexPath) {
                 UIAccessibility.post(notification: .layoutChanged, argument: cell)
             }
         }
@@ -588,6 +631,9 @@ class TimelineTableViewController: UIViewController {
     
     /// WITLY SEAM (stays there)
     private func witlyHold(_ event: TimelineState.FocussedEvent?) {
+        if let event, event.appearance != .hasAppeared {
+            witlyGoesToLine = event.witlyGoesToLine
+        }
         guard let event, witlyMayHold else {
             witlyHeldEventID = nil
             return
@@ -629,8 +675,9 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there): found by its event, as its row may be a new one. Nil before the list has gone to it.
+    /// The jump to a line that is loaded has no focussed event, or still the one of an earlier jump.
     private var witlyHeldItemID: TimelineItemIdentifier.UniqueID? {
-        guard let witlyHeldEventID, focussedEvent?.appearance == .hasAppeared else { return nil }
+        guard let witlyHeldEventID, focussedEvent?.appearance == .hasAppeared || focussedEvent?.eventID != witlyHeldEventID else { return nil }
         return timelineItemsDictionary.first { $0.value.identifier.eventID == witlyHeldEventID }?.key
     }
     
@@ -660,8 +707,9 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (stays there)
     private func witlyPlace(_ indexPath: IndexPath) {
         witlyIsMovingToEvent = false
-        if tableView.indexPathsForVisibleRows?.contains(indexPath) != true {
-            tableView.scrollToRow(at: indexPath, at: .middle, animated: false)
+        let rowInSight = witlyRowInSight(for: indexPath)
+        if tableView.indexPathsForVisibleRows?.contains(rowInSight) != true {
+            tableView.scrollToRow(at: rowInSight, at: .middle, animated: false)
         }
         // The height of a row is a guess until it has been in sight, and so is where the message is. With large text the guess is far off,
         // so each step brings new rows into sight. It ends once a step changes nothing.
@@ -699,10 +747,23 @@ class TimelineTableViewController: UIViewController {
     /// WITLY SEAM (stays there): in the middle if the message fits above the arrow, else with its top at the top. The list is upside down.
     private func witlyOffset(for indexPath: IndexPath) -> CGFloat {
         let message = tableView.rectForRow(at: indexPath)
+        if witlyGoesToLine {
+            return witlyWithinList(message.minY + witlyBannerSpace - tableView.bounds.height)
+        }
         let room = tableView.bounds.height - witlyBannerSpace - message.height
         let below = min(max(room / 2, witlyArrowSpace), room)
+        return witlyWithinList(message.minY - below)
+    }
+    
+    /// WITLY SEAM (stays there): as far as the list goes.
+    private func witlyWithinList(_ offset: CGFloat) -> CGFloat {
         let highest = tableView.contentSize.height - tableView.bounds.height
-        return max(min(message.minY - below, highest), -max(tableView.contentInset.top, 1))
+        return max(min(offset, highest), -max(tableView.contentInset.top, 1))
+    }
+    
+    /// WITLY SEAM (stays there): the one after the message, if the page starts there. The list is upside down.
+    private func witlyRowInSight(for indexPath: IndexPath) -> IndexPath {
+        witlyGoesToLine && indexPath.item > 0 ? IndexPath(item: indexPath.item - 1, section: indexPath.section) : indexPath
     }
     
     /// WITLY SEAM (stays there): what the arrow of `RoomScreen` takes at the lower edge, with the one to the unread messages above it.

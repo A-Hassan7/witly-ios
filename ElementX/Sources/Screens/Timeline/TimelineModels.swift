@@ -350,6 +350,8 @@ struct TimelineState {
         var appearance: Appearance
         /// WITLY SEAM (chat look): false a moment after it has appeared.
         var witlyIsMarked = true
+        /// WITLY SEAM (stays there): the event was read last, and the page should start with the line for new messages after it.
+        var witlyGoesToLine = false
     }
     
     /// A focussed event that was navigated to via a permalink.

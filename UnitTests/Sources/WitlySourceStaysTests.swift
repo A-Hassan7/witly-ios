@@ -6,6 +6,7 @@
 import Combine
 @testable import ElementX
 import MatrixRustSDK
+import OrderedCollections
 import SwiftUI
 import Testing
 
@@ -35,6 +36,7 @@ struct WitlySourceStaysTests {
     private let window: UIWindow
     private let asked = PassthroughSubject<Void, Never>()
     private let wentLive = PassthroughSubject<Void, Never>()
+    private let toLine = PassthroughSubject<TimelineItemIdentifier.UniqueID, Never>()
     private let shownDate = ShownDate()
     
     init() throws {
@@ -64,7 +66,7 @@ struct WitlySourceStaysTests {
                                            floatingDate: .init(get: { [shownDate] in shownDate.date }, set: { [shownDate] in shownDate.date = $0 }),
                                            scrollToBottomPublisher: .init(),
                                            scrollToFirstItemForDatePublisher: .init(),
-                                           scrollToReadMarkerPublisher: .init(),
+                                           scrollToReadMarkerPublisher: toLine,
                                            witlyPageLoadedPublisher: .init())
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         window = UIWindow(windowScene: scene)
@@ -257,6 +259,49 @@ struct WitlySourceStaysTests {
         #expect(shownDate.date != nil)
     }
     
+    @Test("The arrow up puts the line for new messages at the top, with the first of them below, and keeps it there when heights change",
+          arguments: [20, 11, 10], [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func lineForNewMessages(firstNew: Int, textSize: UIContentSizeCategory) async throws {
+        list.traitOverrides.preferredContentSizeCategory = textSize
+        list.timelineItemsDictionary = Self.rows(newFrom: firstNew)
+        list.isLive = true
+        table.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(table.contentOffset.y <= 0)
+        
+        toLine.send(.init("new"))
+        try await Task.sleep(for: .milliseconds(1500))
+        try checkStartsWithLine(firstNew: firstNew)
+        
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+        try await Task.sleep(for: .milliseconds(500))
+        try checkStartsWithLine(firstNew: firstNew)
+    }
+    
+    @Test("So it does when the line isn't loaded yet", arguments: [20, 10], [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func lineThatIsNotLoaded(firstNew: Int, textSize: UIContentSizeCategory) async throws {
+        list.traitOverrides.preferredContentSizeCategory = textSize
+        list.isLive = false
+        list.focussedEvent = .init(eventID: "$\(firstNew - 1)", appearance: .immediate, witlyGoesToLine: true)
+        list.timelineItemsDictionary = Self.rows(newFrom: firstNew)
+        try await Task.sleep(for: .milliseconds(200))
+        list.focussedEvent = .init(eventID: "$\(firstNew - 1)", appearance: .hasAppeared, witlyGoesToLine: true)
+        try await Task.sleep(for: .milliseconds(300))
+        try checkStartsWithLine(firstNew: firstNew)
+    }
+    
+    @Test("A later jump to the message before the line puts it in the middle, as any other")
+    func jumpAfterLine() async throws {
+        list.timelineItemsDictionary = Self.rows(newFrom: Self.source + 1)
+        list.isLive = true
+        table.layoutIfNeeded()
+        toLine.send(.init("new"))
+        try await Task.sleep(for: .milliseconds(1000))
+        list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .immediate)
+        try await Task.sleep(for: .milliseconds(200))
+        try checkIsInTheMiddle()
+    }
+    
     @Test("With the keyboard open the message is still above the arrow")
     func lessRoom() async throws {
         try await openAtSource(forward: .idle)
@@ -295,6 +340,21 @@ struct WitlySourceStaysTests {
                                  isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
                                  content: .init(body: number == longOne ? Array(repeating: "Song", count: 100).joined(separator: "\n") : "Song \(number)"))
         }
+    }
+    
+    private static func rows(newFrom firstNew: Int) -> OrderedDictionary<TimelineItemIdentifier.UniqueID, RoomTimelineItemViewState> {
+        var items: [RoomTimelineItemProtocol] = songs(0..<40)
+        items.insert(ReadMarkerRoomTimelineItem(id: .virtual(uniqueID: .init("new"))), at: firstNew)
+        return .init(uniqueKeysWithValues: items.map { ($0.id.uniqueID, RoomTimelineItemViewState(item: $0, groupStyle: .single)) })
+    }
+    
+    /// The first new message is right below the line, and all of it is in sight if it fits.
+    private func checkStartsWithLine(firstNew: Int) throws {
+        let (line, message) = try (frameOfRow("new"), frameOfSource(firstNew))
+        let top = table.contentOffset.y + table.bounds.height
+        #expect(abs(line.maxY - top) < 2, "The page doesn't start with the line")
+        #expect(abs(message.maxY - line.minY) < 1)
+        #expect(message.minY >= table.contentOffset.y || message.height + line.height > table.bounds.height)
     }
     
     private func go(_ jump: Jump) async throws {
@@ -351,8 +411,12 @@ struct WitlySourceStaysTests {
     }
     
     private func frameOfSource(_ number: Int) throws -> CGRect {
+        try frameOfRow("\(number)")
+    }
+    
+    private func frameOfRow(_ id: String) throws -> CGRect {
         let rows = try #require(table.dataSource as? UITableViewDiffableDataSource<TimelineTableViewController.TimelineSection, TimelineItemIdentifier.UniqueID>)
-        return try table.rectForRow(at: #require(rows.indexPath(for: .init("\(number)"))))
+        return try table.rectForRow(at: #require(rows.indexPath(for: .init(id))))
     }
 }
 
