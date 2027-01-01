@@ -342,10 +342,9 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         let app = open("firstApp")
         let choice = app.staticTexts["Connect your first app"].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 20))
-        // Slack stops at once without an account, which is a page of it too.
         let apps = [(row: "witlyConnectWhatsAppRow", name: "WhatsApp", page: app.staticTexts["Getting WhatsApp ready…"].firstMatch),
                     (row: "witlyConnectInstagramRow", name: "Instagram", page: app.staticTexts["Getting Instagram ready…"].firstMatch),
-                    (row: "witlyConnectSlackRow", name: "Slack", page: app.staticTexts["witlySlackUnavailable"].firstMatch)]
+                    (row: "witlyConnectSlackRow", name: "Slack", page: app.staticTexts["Getting Slack ready…"].firstMatch)]
         for (row, name, page) in apps {
             let ways: [(name: String, move: () -> Void)] = [("arrow", { app.navigationBars.buttons.firstMatch.tap() }),
                                                             ("swipe", { self.swipeBack(in: app) })]

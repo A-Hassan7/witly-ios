@@ -52,7 +52,8 @@ extension View {
     }
     
     /// From iOS 26 a navigation bar with nothing in it, as on a page without the arrow back, takes no room. What is below it would then be higher
-    /// than on the next page.
+    /// than on the next page. With something in it the first page of a stack, or one on top of a page with a large title, also gets the row for a
+    /// large title, 52 points of nothing. So the title is inline.
     func witlyKeepsBar(_ isNeeded: Bool = true) -> some View {
         toolbar {
             if isNeeded {
@@ -63,6 +64,7 @@ extension View {
                 }
             }
         }
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
