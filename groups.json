@@ -1,5 +1,9 @@
 [
   {
+    "name": "base-return",
+    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove"
+  },
+  {
     "name": "late-3",
     "tests": "WitlyLateTapsUITests/testEverythingCountsWithoutAStop WitlyLateTapsUITests/testNoTapComesThrough WitlyLateTapsUITests/testAMenuThatOpensChoosesNothing WitlyLateTapsUITests/testAScrollGoesThrough WitlyLateTapsUITests/testAPullClosesTheSheet WitlyLateTapsUITests/testAnAnswerCountsIfThePageGoes WitlyLateTapsUITests/testAQuestionThatComesDuringTheFadeIsShown"
   },

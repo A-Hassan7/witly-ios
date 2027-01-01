@@ -4,7 +4,8 @@ set -uo pipefail
 export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
 B="$RUNNER_TEMP/b"; O="$RUNNER_TEMP/out"; mkdir -p "$B" "$O"; say() { echo "== $(date -u +%T) $*"; }
 # late-*: pull request 399, the units lie over its UI tests. Everything else: the seventh group.
-T=UITests; D=iPhone-16; case "$NAME" in late-*) b=late; D=iPhone-SE-3rd-generation;; joint-*) b=joint;; *) b=build;; esac
+T=UITests; D=iPhone-16; case "$NAME" in late-*) b=late; D=iPhone-SE-3rd-generation;; joint-*) b=joint;; base-*) b=base;; *) b=build;; esac
+# base-*: witly-dev 1725ceda5, without the ninth group.
 # joint-*: the joint head of the ninth group (batch/g8 e2659edc).
 cat build/$b.tar.xz.* | tar -xJf - -C "$B" || exit 1
 case "$NAME" in late-units*) cat build/units.tar.xz.* | tar -xJf - -C "$B" || exit 1; T=UnitTests; D=iPhone-16;; joint-units*) cat build/jointunits.tar.xz.* | tar -xJf - -C "$B" || exit 1; T=UnitTests; D=iPhone-16;; esac
