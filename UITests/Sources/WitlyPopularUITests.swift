@@ -238,7 +238,7 @@ final class WitlyPopularUITests: XCTestCase {
         assertBecomesTrue { handle.label == "Expand" && abs(item.frame.minY - low) < 2 }
     }
     
-    /// The field has a row of its own then, for the whole of "Search KLIPY".
+    /// The field has a row of its own then, for the whole of "Search KLIPY", and "Memes" and "GIFs" are equally large.
     func testTheLargestText() {
         let app = open("popular", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let item = app.buttons["Preview Just one song"].firstMatch
@@ -246,6 +246,10 @@ final class WitlyPopularUITests: XCTestCase {
         attach(app, "Popular-Largest-Text")
         XCTAssertFalse(app.buttons["witly-popular-handle"].exists, "It is at its full height at once")
         XCTAssertLessThanOrEqual(app.textFields["witly-popular-field"].frame.maxY, app.buttons["Memes"].frame.minY + 0.5)
+        // Each is as high as its letters, so the same height is the same size.
+        XCTAssertEqual(app.buttons["Memes"].frame.height, app.buttons["GIFs"].frame.height, accuracy: 0.5)
+        XCTAssertEqual(app.buttons["Memes"].frame.width, app.buttons["GIFs"].frame.width, accuracy: 0.5)
+        XCTAssertGreaterThan(app.buttons["GIFs"].frame.height, 44.5, "They still grow with the text")
         XCTAssertTrue(app.buttons["Close"].firstMatch.isHittable)
         assertBecomesTrue { item.isHittable }
         item.tap()

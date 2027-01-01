@@ -410,6 +410,8 @@ screens and tests give it a search.
 - **What goes wrong while more is loading** stands below the results, which stay.
 - **KLIPY's only mark is "Search KLIPY" in the field**, which its rules ask for, so the whole words have to fit. With the accessibility sizes the
   field has a row of its own, without the magnifier, and doesn't grow beyond the second of them.
+- **"Memes" and "GIFs" have the same letter size and the same height** (`WitlyPopularTabs`): both take the largest text size at which the wider word
+  fits into half of the row. Don't give one a `minimumScaleFactor`, as it would get smaller by itself.
 - **Three beside each other** (`WitlyPopularLayout`): each is 30% of the phone's width high, from 94 to 116. **A meme is whole in its place**, on
   `WitlyTokens.soft`, as its words are the joke. A GIF fills its place, so its sides or its top and bottom can be cut off. The page after a tap shows
   it whole. With the iPhone on its side there are as many as fit with 104 or more each (`columns(inWidth:isOnItsSide:)`), and not three wide ones.
