@@ -731,8 +731,9 @@ private struct WitlyAskField: View {
             .padding(.trailing, 13)
             .frame(minHeight: WitlyTokens.tapSize)
             .onChange(of: dynamicTypeSize) {
-                // The keyboard goes with the old field.
+                // The keyboard goes with the old field. Off first, as setting it to what it still is may change nothing.
                 guard isFocused.wrappedValue else { return }
+                isFocused.wrappedValue = false
                 Task { isFocused.wrappedValue = true }
             }
             .background(WitlyTokens.field, in: field)
