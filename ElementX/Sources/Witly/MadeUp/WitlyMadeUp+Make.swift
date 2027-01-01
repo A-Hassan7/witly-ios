@@ -34,7 +34,7 @@ nonisolated extension WitlyMadeUp {
       {"kind": "meme", "name": "Meme", "icon": "face.smiling", "credits": 1000, "credits_per_second": null,
        "boxes": [{"field": "prompt", "max_chars": 200}, {"field": "lettering", "max_chars": 70}],
        "aspect_ratios": ["1:1", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9"], "default_aspect_ratio": "1:1",
-       "shape_from_photo": false, "max_photos": 0, "seconds": null},
+       "shape_from_photo": false, "max_photos": 1, "seconds": null},
       {"kind": "image", "name": "Picture", "icon": "photo", "credits": 1000, "credits_per_second": null,
        "boxes": [{"field": "prompt", "max_chars": 2000}],
        "aspect_ratios": ["1:1", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9"], "default_aspect_ratio": "1:1",

@@ -342,7 +342,35 @@ final class WitlyMakeUITests: XCTestCase {
             let meme = app.buttons["Meme"].firstMatch
             XCTAssertTrue(meme.waitForExistence(timeout: 5))
             meme.tap()
-            XCTAssertTrue(line.waitForNonExistence(timeout: 5), "A meme takes no photo.")
+            XCTAssertTrue(app.textFields["witly-make-lettering"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertEqual(line.label, words, "A meme takes a photo too.")
+        }
+    }
+    
+    /// Without a scene the photo itself becomes the meme, and with one the page is the same.
+    func testAMemeFromAPhoto() {
+        for (screen, scene) in [("make-meme-photo", nil), ("make-meme-photo-scene", "On stage at karaoke, in a huge red cape")] as [(String, String?)] {
+            for size in [usual, "UICTContentSizeCategoryAccessibilityXXXL"] {
+                let app = open(screen, textSize: size)
+                let field = app.textFields["witly-make-prompt"].firstMatch
+                XCTAssertTrue(field.waitForExistence(timeout: 10), screen)
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "\(screen)-\(size)")
+                if let scene {
+                    XCTAssertEqual(field.value as? String, scene)
+                } else {
+                    XCTAssertTrue([field.placeholderValue, field.value as? String].contains("Add a scene, or keep the photo as it is…"), "\(field.value ?? "")")
+                }
+                guard size == usual else { continue }
+                let photo = app.buttons["witly-make-photo"].firstMatch
+                XCTAssertGreaterThanOrEqual(photo.frame.minY, app.textFields["witly-make-lettering"].firstMatch.frame.maxY - 0.5)
+                // Only the people are missing.
+                waitForRest()
+                app.buttons["witly-make-order"].firstMatch.tap()
+                let line = app.staticTexts["witly-make-line"].firstMatch
+                XCTAssertTrue(line.waitForExistence(timeout: 5), screen)
+                XCTAssertEqual(line.label, "Confirm that everyone in the photo agrees.")
+            }
         }
     }
     

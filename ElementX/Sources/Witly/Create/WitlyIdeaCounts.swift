@@ -26,12 +26,21 @@ nonisolated enum WitlyIdeaEvent: String, Codable, CaseIterable, Sendable {
 /// Counts what happens with ideas and creations, to tell whether they are any good. Only numbers: a call has a kind and an
 /// event, and never an id, a chat or a word. "Count what happens with an idea" in AGChat's `docs/mobile-integration.md`.
 final class WitlyIdeaCounts {
+    /// What it counts as. The raw values are the server's.
+    nonisolated enum Kind: String, Sendable {
+        case meme, image, video
+        case popularMeme = "popular_meme"
+        case popularGIF = "popular_gif"
+        /// A meme that the user put a photo in. Only what was made is one, never an idea.
+        case memeWithPerson = "meme_with_person"
+    }
+    
     /// The events that ideas had. An idea is gone with its round, so this needs no longer memory.
     private var counted: Set<String> = []
-    private let send: (WitlyIdea.Format, WitlyIdeaEvent) async throws -> Void
+    private let send: (Kind, WitlyIdeaEvent) async throws -> Void
     
     /// - Parameter send: does nothing while counting is off.
-    init(send: @escaping (WitlyIdea.Format, WitlyIdeaEvent) async throws -> Void = { _, _ in }) {
+    init(send: @escaping (Kind, WitlyIdeaEvent) async throws -> Void = { _, _ in }) {
         self.send = send
     }
     
@@ -44,7 +53,7 @@ final class WitlyIdeaCounts {
     /// Adds one. Nothing waits for it, and it is never sent again: the server can't tell a repeat from another one, and a
     /// missing number does less harm than one too many.
     @discardableResult
-    func count(_ event: WitlyIdeaEvent, of kind: WitlyIdea.Format) -> Task<Void, Never> {
+    func count(_ event: WitlyIdeaEvent, of kind: Kind) -> Task<Void, Never> {
         Task { [send] in try? await send(kind, event) }
     }
     
@@ -64,11 +73,21 @@ final class WitlyIdeaCounts {
     
     private func countOnce(_ event: WitlyIdeaEvent, of idea: WitlyIdea) {
         guard counted.insert("\(event.rawValue) \(idea.id)").inserted else { return }
-        count(event, of: idea.format)
+        count(event, of: idea.format.countedKind)
     }
 }
 
 extension WitlyIdea.Format {
+    var countedKind: WitlyIdeaCounts.Kind {
+        switch self {
+        case .meme: .meme
+        case .image: .image
+        case .video: .video
+        case .popularMeme: .popularMeme
+        case .popularGIF: .popularGIF
+        }
+    }
+    
     /// What Make is asked for. Nil for one that people know, which is found and not made.
     var kind: WitlyCreationKind? {
         switch self {
@@ -89,11 +108,10 @@ extension WitlyIdea.Format {
     }
 }
 
-extension WitlyCreationKind {
-    /// What it counts as.
-    var format: WitlyIdea.Format {
-        switch self {
-        case .meme: .meme
+extension WitlyCreation {
+    var countedKind: WitlyIdeaCounts.Kind {
+        switch kind {
+        case .meme: photoIDs?.isEmpty == false ? .memeWithPerson : .meme
         case .image: .image
         case .video: .video
         }

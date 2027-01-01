@@ -160,6 +160,8 @@
 "screen_witly_create_sheet_lettering" = "Words on the meme";
 "screen_witly_create_sheet_scene_and_lettering_missing" = "Add a scene and the words for the meme.";
 "screen_witly_create_sheet_scene_missing" = "Describe the scene for the meme.";
+/* In place of "Describe the meme…" once a photo is in: without a scene the photo itself becomes the meme */
+"screen_witly_create_sheet_scene_or_keep_photo" = "Add a scene, or keep the photo as it is…";
 "screen_witly_create_sheet_lettering_missing" = "Add the words for the meme.";
 /* A kind in small letters, such as "Describe the picture." Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_description_missing" = "Describe the %1$@.";
