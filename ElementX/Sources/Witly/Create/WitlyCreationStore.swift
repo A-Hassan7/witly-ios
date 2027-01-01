@@ -232,6 +232,11 @@ final class WitlyCreationStore {
         error is URLError || ((error as? AGChatAPIError)?.status ?? 0) < 0
     }
     
+    /// The server doesn't have it any more: it was deleted, also on another device, or its 7 days have passed.
+    nonisolated static func isGone(_ error: Error) -> Bool {
+        (error as? AGChatAPIError)?.status == 404 || error as? WitlyCreationProblem == .expired
+    }
+    
     /// Stops something that is being made, which then costs nothing, and removes it. One that was done by then stays and is
     /// returned. Throws if it isn't known.
     func stop(_ creation: WitlyCreation) async throws -> WitlyCreation? {
@@ -246,7 +251,7 @@ final class WitlyCreationStore {
                 }
                 return latest
             }
-        } catch let error as AGChatAPIError where error.status == 404 {
+        } catch where Self.isGone(error) {
             // Already gone.
         }
         // It was stopped, so it does no harm if it stays.
@@ -254,16 +259,31 @@ final class WitlyCreationStore {
         return nil
     }
     
-    /// Deletes something, or cancels it while it is being made.
+    /// For those who don't say why it didn't work.
     func delete(id: WitlyCreation.ID) async -> Bool {
         do {
+            try await remove(id: id)
+            return true
+        } catch {
+            return false
+        }
+    }
+    
+    /// Deletes something, or cancels it while it is being made. Throws what the service does, but not if it is already gone.
+    func remove(id: WitlyCreation.ID) async throws {
+        do {
             try await service.delete(id: id)
-        } catch where (error as? AGChatAPIError)?.status == 404 {
+        } catch where Self.isGone(error) {
             // Already gone.
         } catch {
             WitlyLog.warning("create: couldn't delete: \(type(of: error))")
-            return false
+            throw error
         }
+        await forget(id: id)
+    }
+    
+    /// Takes away everything that this device has of one that the server doesn't have any more.
+    func forget(id: WitlyCreation.ID) async {
         pollingTasks.removeValue(forKey: id)?.cancel()
         if let file = try? await downloads.removeValue(forKey: id)?.value {
             try? FileManager.default.removeItem(at: file)
@@ -272,7 +292,6 @@ final class WitlyCreationStore {
         origins[id] = nil
         memory.forget(id)
         creations.removeAll { $0.id == id }
-        return true
     }
     
     // MARK: - Files

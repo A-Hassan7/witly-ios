@@ -434,6 +434,8 @@ actor MakingServer: WitlyCreationServiceProtocol {
     private var made: [WitlyCreation]
     private var holdsLists = false
     private var isOffline = false
+    private var isBroken = false
+    private var goneFiles: Set<String> = []
     private let picture: Data
     private(set) var isAskedForList = false
     private(set) var listCount = 0
@@ -457,6 +459,19 @@ actor MakingServer: WitlyCreationServiceProtocol {
     
     func goOffline(_ isOffline: Bool = true) {
         self.isOffline = isOffline
+    }
+    
+    /// Files and deleting get an error.
+    func breakDown() {
+        isBroken = true
+    }
+    
+    /// This device isn't told.
+    func deleteElsewhere(_ id: WitlyCreation.ID) {
+        if let fileID = made.first(where: { $0.id == id })?.result?.fileID {
+            goneFiles.insert(fileID)
+        }
+        made.removeAll { $0.id == id }
     }
     
     func fail(_ id: WitlyCreation.ID) {
@@ -518,13 +533,21 @@ actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func delete(id: String) async throws {
-        guard !isOffline else { throw URLError(.notConnectedToInternet) }
+        try checkWorks()
         stopCount += 1
+        guard made.contains(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
         made.removeAll { $0.id == id }
     }
     
     func file(id: String) async throws -> Data {
-        picture
+        try checkWorks()
+        guard !goneFiles.contains(id) else { throw AGChatAPIError(status: 404, detail: "") }
+        return picture
+    }
+    
+    private func checkWorks() throws {
+        guard !isOffline else { throw URLError(.notConnectedToInternet) }
+        guard !isBroken else { throw AGChatAPIError(status: 500, detail: "") }
     }
 }
 

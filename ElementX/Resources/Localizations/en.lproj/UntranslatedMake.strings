@@ -38,6 +38,8 @@
 "screen_witly_create_send_to_another_chat" = "Send to another chat";
 "screen_witly_create_saved" = "Saved";
 "screen_witly_create_save_not_allowed" = "Witly can't add to your photos. You can allow it in Settings.";
+/* Under Send, Save or Delete, when it couldn't be done without a connection. */
+"screen_witly_create_no_signal" = "No signal. Try again.";
 "screen_witly_create_ready_image" = "Your picture is ready";
 "screen_witly_create_ready_video" = "Your video is ready";
 "screen_witly_create_ready_action" = "Tap to see it";

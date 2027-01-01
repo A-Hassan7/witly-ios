@@ -479,6 +479,74 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
+    /// It was deleted on another phone: the page says so, and nothing offers to try again. Delete closes it as if it had deleted it.
+    func testOneThatIsGoneIsNotTriedAgain() {
+        for button in ["Send", "Delete"] {
+            let app = open("creation-page-gone", switches: ["WITLY_MAKE"])
+            let send = app.buttons["witly-creation-send"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 20), button)
+            Thread.sleep(forTimeInterval: 1)
+            if button == "Send" {
+                send.tap()
+                XCTAssertTrue(app.staticTexts[gone].firstMatch.waitForExistence(timeout: 10))
+                XCTAssertTrue(app.navigationBars["Your creation"].exists)
+                XCTAssertFalse(app.buttons["Try again"].exists)
+                XCTAssertFalse(app.buttons["Delete"].exists)
+            } else {
+                confirmDelete(app.buttons["Delete"].firstMatch, in: app)
+                XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
+                XCTAssertFalse(app.staticTexts[gone].exists)
+            }
+            XCTAssertTrue(send.waitForNonExistence(timeout: 5), button)
+            attach(app, "Gone-\(button)")
+            XCTAssertFalse(app.staticTexts[didNotWork].exists, button)
+        }
+    }
+    
+    /// The page Make closes once something is sent, so it must not close here.
+    func testThePageMakeStaysForOneThatIsGone() {
+        let app = open("make-page-gone", switches: ["WITLY_MAKE"])
+        let send = app.buttons["witly-creation-send"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        send.tap()
+        XCTAssertTrue(app.staticTexts[gone].firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Gone-Make")
+        XCTAssertTrue(app.staticTexts[gone].firstMatch.exists)
+        XCTAssertTrue(app.navigationBars["Make"].exists)
+        XCTAssertFalse(send.exists)
+        XCTAssertFalse(app.staticTexts[didNotWork].exists)
+    }
+    
+    /// In the same places as everything else that can go wrong.
+    func testWithoutAConnectionItSaysSo() {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            let app = open("creation-page-offline", switches: ["WITLY_MAKE"], textSize: size)
+            let note = app.staticTexts[noSignal].firstMatch
+            let (save, change, delete) = (app.buttons["Save"].firstMatch, app.buttons["Change"].firstMatch, app.buttons["Delete"].firstMatch)
+            XCTAssertTrue(save.waitForExistence(timeout: 20), size)
+            Thread.sleep(forTimeInterval: 1)
+            save.tap()
+            XCTAssertTrue(note.waitForExistence(timeout: 10), size)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "No-Signal-Save-\(size)")
+            let above = size == "UICTContentSizeCategoryL" ? change : save
+            XCTAssertEqual(note.frame.minY - above.frame.maxY, 12, accuracy: 1, size)
+            checkIsInSight(note, in: app, size)
+            
+            for _ in 0..<(size == "UICTContentSizeCategoryL" ? 1 : 4) {
+                app.swipeUp()
+            }
+            fail(delete, in: app, says: noSignal)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "No-Signal-Delete-\(size)")
+            checkIsInSight(note, in: app, size)
+            XCTAssertEqual(app.staticTexts.matching(identifier: noSignal).count, 1, size)
+            XCTAssertFalse(app.staticTexts[didNotWork].exists, size)
+        }
+    }
+    
     /// At the other sizes it is below the three buttons, whichever failed.
     func testOtherwiseAFailedSendIsSaidBelowTheButtons() {
         checkIsSaidBelowTheButtons("Send")
@@ -696,15 +764,21 @@ final class WitlyMakingUITests: XCTestCase {
     
     /// What Send, Save and Delete say when they fail.
     private let didNotWork = "That didn’t work. Try again."
+    private let noSignal = "No signal. Try again."
+    private let gone = "No longer here"
     
     /// Taps Delete and says yes, which the made-up server doesn't do.
-    private func fail(_ delete: XCUIElement, in app: XCUIApplication) {
+    private func fail(_ delete: XCUIElement, in app: XCUIApplication, says words: String? = nil) {
+        confirmDelete(delete, in: app)
+        XCTAssertTrue(app.staticTexts[words ?? didNotWork].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    private func confirmDelete(_ delete: XCUIElement, in app: XCUIApplication) {
         delete.tap()
         let confirm = app.alerts.buttons["Delete"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts[didNotWork].firstMatch.waitForExistence(timeout: 10))
     }
     
     private func checkIsSaidBelowTheButtons(_ button: String) {

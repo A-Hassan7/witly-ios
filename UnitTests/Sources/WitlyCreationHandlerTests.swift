@@ -246,13 +246,17 @@ struct WitlyCreationHandlerTests {
         #expect(handler.note(about: second) == nil)
     }
     
-    @Test("The words stand near the button that failed, so it is known which one that was")
-    func whatFailedIsKnown() async throws {
-        // Without a picture there is nothing to send or save.
+    @Test("The words stand near the button that failed, so it is known which one that was", arguments: [true, false])
+    func whatFailedIsKnown(isOffline: Bool) async throws {
         let server = MakingServer([creation("1", roomID: sam), creation("2", roomID: sam)])
         let assistant = makeAssistant(server)
         await assistant.creations.refresh()
-        await server.goOffline()
+        if isOffline {
+            await server.goOffline()
+        } else {
+            await server.breakDown()
+        }
+        let words = isOffline ? "No signal. Try again." : UntranslatedL10n.screenWitlyInboxActionFailed
         let first = try #require(assistant.creations.creation(id: "1"))
         let second = try #require(assistant.creations.creation(id: "2"))
         let handler = WitlyCreationHandler(assistant: assistant)
@@ -268,9 +272,51 @@ struct WitlyCreationHandlerTests {
             try await waitUntil { !handler.isBusy }
             #expect(handler.failedAction(with: first) == action)
             #expect(handler.failedAction(with: second) == nil)
-            #expect(handler.note(about: first) == .error(UntranslatedL10n.screenWitlyInboxActionFailed))
+            #expect(handler.note(about: first) == .error(words))
             #expect(handler.failures == count + 1)
         }
+    }
+    
+    @Test("Send and Save find out that it was deleted on another device", arguments: [WitlyCreationHandler.Action.send, .save])
+    func whatIsGoneLeaves(action: WitlyCreationHandler.Action) async throws {
+        let server = MakingServer([creation("1", roomID: sam), creation("2", roomID: sam)])
+        let assistant = makeAssistant(server)
+        await assistant.creations.refresh()
+        await server.deleteElsewhere("1")
+        let first = try #require(assistant.creations.creation(id: "1"))
+        let sent = sentRooms(of: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        if action == .send {
+            handler.send(first, to: sam)
+        } else {
+            handler.save(first)
+        }
+        try await waitUntil { !handler.isBusy }
+        
+        #expect(assistant.creations.creations.map(\.id) == ["2"], "Its page then says that it is gone.")
+        #expect(handler.goneID == "1", "The page Make stays open to say so.")
+        #expect(handler.note(about: first) == nil, "Nothing asks to try again.")
+        #expect(handler.failures == 0)
+        #expect(!handler.isBusy(with: first))
+        #expect(sent.rooms.isEmpty)
+    }
+    
+    @Test
+    func deletingWhatIsGoneIsNoError() async throws {
+        let server = MakingServer([creation("1", roomID: sam)])
+        let assistant = makeAssistant(server)
+        await assistant.creations.refresh()
+        await server.deleteElsewhere("1")
+        let first = try #require(assistant.creations.creation(id: "1"))
+        let handler = WitlyCreationHandler(assistant: assistant)
+        var isDeleted = false
+        handler.delete(first) { isDeleted = true }
+        try await waitUntil { !handler.isBusy }
+        
+        #expect(isDeleted)
+        #expect(assistant.creations.creations.isEmpty)
+        #expect(handler.note(about: first) == nil)
+        #expect(handler.failures == 0)
     }
     
     // MARK: - Behind Dub

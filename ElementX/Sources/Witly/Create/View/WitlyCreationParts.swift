@@ -42,6 +42,8 @@ final class WitlyCreationHandler {
     private var said: Said?
     /// How often something failed, as the same words can come again.
     private(set) var failures = 0
+    /// Send or Save found out that the server doesn't have this one any more.
+    private(set) var goneID: WitlyCreation.ID?
     
     /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
     @ObservationIgnored var isShown = true
@@ -150,16 +152,17 @@ final class WitlyCreationHandler {
         }
     }
     
-    /// Deletes it for good.
+    /// Deletes it for good. One that is already gone counts as deleted.
     /// - Parameter onDeleted: not called once the page was closed, as for `cancel`.
     func delete(_ creation: WitlyCreation, onDeleted: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
-            if await assistant.creations.delete(id: creation.id) {
+            do {
+                try await assistant.creations.remove(id: creation.id)
                 if self?.isShown == true {
                     onDeleted()
                 }
-            } else {
-                self?.say(.error(UntranslatedL10n.screenWitlyInboxActionFailed), about: creation, failed: .delete)
+            } catch {
+                self?.say(.error(Self.words(about: error)), about: creation, failed: .delete)
             }
         }
     }
@@ -184,11 +187,24 @@ final class WitlyCreationHandler {
             do {
                 let file = try await assistant.creations.file(for: creation)
                 try await action(WitlyCreationMedia.markedCopy(of: file, kind: creation.kind, label: UntranslatedL10n.screenWitlyCreateMadeWithAi))
+            } catch where WitlyCreationStore.isGone(error) {
+                WitlyLog.warning("create: the file is gone")
+                self?.goneID = creation.id
+                await assistant.creations.forget(id: creation.id)
+                if self?.isShown == true {
+                    // Its view says so now, in place of the button that was tapped.
+                    let texts = WitlyCreationProblem.expired.newTexts
+                    AccessibilityNotification.Announcement([texts.title, texts.message].compactMap(\.self).joined(separator: ". ")).post()
+                }
             } catch {
                 WitlyLog.warning("create: couldn't prepare the file: \(type(of: error))")
-                self?.say(.error(UntranslatedL10n.screenWitlyInboxActionFailed), about: creation, failed: purpose)
+                self?.say(.error(Self.words(about: error)), about: creation, failed: purpose)
             }
         }
+    }
+    
+    private static func words(about error: Error) -> String {
+        WitlyCreationStore.hasNoConnection(error) ? UntranslatedL10n.screenWitlyCreateNoSignal : UntranslatedL10n.screenWitlyInboxActionFailed
     }
     
     private func fillIn(_ open: @escaping (WitlyCreationDraft) -> Void, with makeDraft: @escaping () async -> WitlyCreationDraft) {

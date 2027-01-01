@@ -161,6 +161,15 @@ struct WitlyMakePage: View {
                         .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                 }
             }
+        } else if handler.goneID == selectedID {
+            VStack(spacing: 0) {
+                // The others can still be reached.
+                if !creations.isEmpty {
+                    WitlyMakeTabs(creations: creations, assistant: assistant, selectedID: $selectedID)
+                }
+                WitlyCreationFailedView(problem: .expired)
+                    .padding(.top, 48)
+            }
         } else {
             ProgressView()
                 .accessibilityLabel(L10n.commonLoading)
@@ -260,9 +269,9 @@ struct WitlyMakePage: View {
     
     /// Closes the page if its creation was stopped or deleted on another device. It doesn't go to another tab: that one would open by itself, and
     /// leave the pill without being seen. What is typed in a sheet over the page isn't lost, so the page waits for that. Stopping it here closes
-    /// the page by itself.
+    /// the page by itself. If Send found out, the page stays and says so, as it would close after sending too.
     private func closeIfGone() {
-        guard store.creation(id: selectedID) == nil, handler.isShown, !isClosing, sheet == nil,
+        guard store.creation(id: selectedID) == nil, handler.goneID != selectedID, handler.isShown, !isClosing, sheet == nil,
               !(handler.isBusy && stopped?.id == selectedID) else { return }
         isClosing = true
         onClose()

@@ -2085,6 +2085,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateMakingVideoHint: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_making_video_hint") }
     /// This one couldn't be made. A different photo or description may work.
     internal static var screenWitlyCreateModelErrorMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_model_error_message") }
+    /// No signal. Try again.
+    internal static var screenWitlyCreateNoSignal: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_no_signal") }
     /// This costs more credits than you have left. A picture or a shorter video costs less.
     internal static var screenWitlyCreateOutOfCreditsMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_out_of_credits_message") }
     /// This costs more credits than you have left.
