@@ -203,9 +203,8 @@ class WitlyMadeUpEnterPINScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(ElementNavigationStack { [viewModel] in
-            AppLockScreen(context: viewModel.context)
-        })
+        // Without them a tap on "Forgot PIN?" does nothing. In the app the coordinator and the session keep them.
+        WitlyMadeUp.page(AppLockScreen(context: viewModel.context), keeping: (viewModel, clientProxy))
     }
 }
 
