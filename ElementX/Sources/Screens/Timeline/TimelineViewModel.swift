@@ -54,6 +54,16 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     
     @CancellableTask private var witlyUnmarkTask: Task<Void, Never>? // WITLY SEAM (chat look)
     
+    /// WITLY SEAM (new below): nil for a thread, a page of media and the like.
+    private var witlyNewBelow: WitlyNewBelow? {
+        didSet {
+            let isThere = witlyNewBelow?.isThere == true
+            if state.witlyHasNewBelow != isThere {
+                state.witlyHasNewBelow = isThere
+            }
+        }
+    }
+    
     private let reactionEffectsStartDate = Date()
     private var playedReactionEffects: Set<ReactionSender> = []
     @CancellableTask private var pendingReactionEffectTask: Task<Void, Never>?
@@ -126,6 +136,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
         
         setupSubscriptions()
+        witlyWatchNewBelow(opensAtMessage: focussedEventID != nil) // WITLY SEAM (new below)
         setupDirectRoomSubscriptionsIfNeeded()
         
         state.audioPlayerStateProvider = { [weak self] itemID -> AudioPlayerState? in
@@ -195,6 +206,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             Task { await scrollToReadMarker() }
         case .markAllAsRead:
             state.bindings.hasNewMessagesAtBottom = false
+            witlyNewBelow?.markAsRead() // WITLY SEAM (new below)
             Task {
                 _ = await roomProxy.markAsRead(receiptType: .fullyRead)
                 // Clear locally so the jump-to-unread button hides without waiting
@@ -254,6 +266,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayRoom(roomID: predecessorID, via: Array(serverNames)))
         case .joinActiveCall(let isVoiceCall):
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
+        case .witlySawNewest(let eventID): // WITLY SEAM (new below)
+            witlySawNewest(eventID: eventID)
         case .witlyCopied: // WITLY SEAM (copied)
             userIndicatorController.submitIndicator(.witlyCopied)
         }
@@ -761,6 +775,34 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.timelineState.focussedEvent = .init(eventID: eventID, appearance: .immediate)
         }
         state.timelineState.fullyReadEventID = eventID
+    }
+    
+    /// WITLY SEAM (new below)
+    private func witlyWatchNewBelow(opensAtMessage: Bool) {
+        guard [.live, .detached].contains(state.timelineKind) else { return }
+        witlyNewBelow = .init(ownUserID: roomProxy.ownUserID, opensAtMessage: opensAtMessage)
+        
+        // Not that of `timelineController`, which changes with a jump.
+        roomProxy.timeline.timelineItemProvider.updatePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] items, _ in
+                self?.witlyNewBelow?.update(liveItems: items)
+            }
+            .store(in: &cancellables)
+        
+        guard opensAtMessage else { return }
+        roomProxy.infoPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] roomInfo in
+                self?.witlyNewBelow?.update(unreadCount: roomInfo.unreadMessagesCount)
+            }
+            .store(in: &cancellables)
+    }
+    
+    /// WITLY SEAM (new below)
+    private func witlySawNewest(eventID: String?) {
+        guard appMediator.appState == .active, state.timelineState.isLive, !state.timelineState.witlyIsJumping else { return }
+        witlyNewBelow?.sawNewest(eventID: eventID)
     }
     
     private func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {

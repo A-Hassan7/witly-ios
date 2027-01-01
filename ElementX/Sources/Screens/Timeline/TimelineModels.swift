@@ -104,6 +104,8 @@ enum TimelineViewAction {
     
     case displayPredecessorRoom
     case joinActiveCall(isVoiceCall: Bool)
+    /// WITLY SEAM (new below): the live timeline is at its newest entry, in view. Nil if none has an event ID.
+    case witlySawNewest(eventID: String?)
     case witlyCopied // WITLY SEAM (copied): a block of code, which its view copies itself.
 }
 
@@ -148,6 +150,9 @@ struct TimelineViewState: BindableState {
     var areThreadsEnabled: Bool
     var linkPreviewsMode = LinkPreviewMode.off
     var jumpToReadMarkerEnabled: Bool
+    
+    /// WITLY SEAM (new below): a message below hasn't been in view. The arrow has a dot then.
+    var witlyHasNewBelow = false
     
     var messageSelection = TimelineMessageSelectionState()
     
@@ -353,6 +358,13 @@ struct TimelineState {
     /// WITLY SEAM (chat look): the event with a line around it.
     var witlyMarkedEventID: String? {
         focussedEvent.flatMap { $0.witlyIsMarked ? $0.eventID : nil }
+    }
+    
+    /// WITLY SEAM (new below): the list stands at its end for a moment before it goes to the message that it opens at.
+    /// A message that isn't among those that have loaded may never come, as after a jump that failed, so nothing waits for it.
+    var witlyIsJumping: Bool {
+        guard let focussedEvent, focussedEvent.appearance != .hasAppeared else { return false }
+        return hasLoadedItem(with: focussedEvent.eventID) || !itemViewStates.contains { $0.identifier.eventID != nil }
     }
     
     /// These can be removed when we have full swiftUI and moved as @State values in the view

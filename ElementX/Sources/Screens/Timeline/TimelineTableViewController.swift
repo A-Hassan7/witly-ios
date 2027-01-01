@@ -273,6 +273,7 @@ class TimelineTableViewController: UIViewController {
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in
                 self?.sendLastVisibleItemReadReceipt()
+                self?.witlySayNewestInView() // WITLY SEAM (new below)
             }
             .store(in: &cancellables)
         
@@ -294,6 +295,12 @@ class TimelineTableViewController: UIViewController {
         tableView.contentOffset.y = -1
         hasAppearedOnce = true
         paginatePublisher.send()
+    }
+    
+    /// WITLY SEAM (new below): back from another tab or page, with what came in meanwhile.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        witlySayNewestInView()
     }
     
     override func viewWillLayoutSubviews() {
@@ -431,6 +438,7 @@ class TimelineTableViewController: UIViewController {
         // Re-evaluate after the snapshot has been applied so the new layout is reflected.
         DispatchQueue.main.async { [weak self] in
             self?.updateReadMarkerVisibility()
+            self?.witlySayNewestInView() // WITLY SEAM (new below)
             
             // Make sure we paginate with the final timeline geometry
             self?.paginatePublisher.send(())
@@ -485,6 +493,7 @@ class TimelineTableViewController: UIViewController {
                     witlyPlace(indexPath)
                 }
                 coordinator.send(viewAction: .scrolledToFocussedItem)
+                witlySayNewestInView() // WITLY SEAM (new below): one of the newest messages leaves the list at its end.
                 // Ensure VoiceOver focus happens after the scroll animation (if any)
                 DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) {
                     if let cell = self.tableView.cellForRow(at: indexPath) {
@@ -628,6 +637,19 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
+    /// WITLY SEAM (new below): said again with each new message. The end of a timeline that isn't live isn't the newest one.
+    private func witlySayNewestInView() {
+        guard isLive, !hasPendingItems, tableView.contentOffset.y <= 0, view.window != nil else { return }
+        let newest = timelineItemsDictionary.values.reversed().lazy.compactMap { viewState -> String? in
+            if case .group(let group) = viewState.type {
+                group.itemIDs.last { $0.eventID != nil }?.eventID
+            } else {
+                viewState.identifier.eventID
+            }
+        }.first
+        coordinator.send(viewAction: .witlySawNewest(eventID: newest))
+    }
+    
     private func sendLastVisibleItemReadReceipt() {
         // Find the last visible timeline item and send a read receipt for it
         guard let visibleIndexPaths = tableView.indexPathsForVisibleRows else {
@@ -670,6 +692,7 @@ extension TimelineTableViewController: UITableViewDelegate {
             }
             
             updateReadMarkerVisibility()
+            witlySayNewestInView() // WITLY SEAM (new below)
         }
         
         // We never want the table view to be fully at the bottom to allow the status bar tap to work properly

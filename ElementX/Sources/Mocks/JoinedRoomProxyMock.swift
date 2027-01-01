@@ -161,6 +161,7 @@ extension RoomInfoProxyMock {
         isSpace = configuration.isSpace
         successor = configuration.successor
         isFavourite = false
+        unreadMessagesCount = 0 // WITLY SEAM (new below)
         canonicalAlias = configuration.canonicalAlias
         alternativeAliases = configuration.alternativeAliases
         membership = configuration.membership

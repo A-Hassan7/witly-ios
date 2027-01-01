@@ -3664,6 +3664,7 @@
                     { "path": "WitlyChatTitle.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyConnectionNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyCoveredPage.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyNewBelow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTextFocus.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
@@ -5242,6 +5243,7 @@
             { "path": "WitlyMenusTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMessageMenuTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyMoodTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyNewBelowTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNoElementLinksTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNoticeTapsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNoticeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5468,6 +5470,7 @@
             { "path": "WitlyMenusUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyMessageMenuUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyMoodUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyNewBelowUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyNewUserUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyOnboardingAuthUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyOnboardingDiagnosticsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

@@ -19,12 +19,25 @@ final class WitlyMadeUpSourceScreen: WitlyMadeUpScreen {
     }
 }
 
+/// The same chat with more songs, in which Priya writes song 80 after ten seconds. Until then there is nothing below that hasn't been seen.
+final class WitlyMadeUpSourceNewScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-source-new"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSourceView(songs: 80, newMessageAfter: .seconds(10)))
+    }
+}
+
 private struct WitlyMadeUpSourceView: View {
     @State private var chat: WitlyMadeUpOpenChat
     
-    init() {
+    init(songs count: Int = 50, newMessageAfter delay: Duration? = nil) {
         let chat = WitlyMadeUp.chats[0]
-        _chat = State(initialValue: WitlyMadeUpOpenChat(chat, ownTimelineController: WitlyMadeUp.sourceController(roomProxy: chat.roomProxy),
+        let roomProxy = chat.roomProxy
+        _chat = State(initialValue: WitlyMadeUpOpenChat(chat, roomProxy: roomProxy,
+                                                        ownTimelineController: WitlyMadeUp.sourceController(roomProxy: roomProxy, songs: count, newMessageAfter: delay),
                                                         focussedEventID: WitlyMadeUp.songID(34)))
     }
     
@@ -38,13 +51,21 @@ private extension WitlyMadeUp {
         "$song-\(number)"
     }
     
-    /// The app's own controller. The phone has songs 42 to 49, and the page around song 34 ends at song 45.
-    static func sourceController(roomProxy: JoinedRoomProxyMock) -> TimelineController {
-        let (live, _) = timeline(kind: .live, songs: 42..<50, forward: .endReached)
+    /// The app's own controller. The phone has the songs from 42 on, and the page around song 34 ends at song 45.
+    static func sourceController(roomProxy: JoinedRoomProxyMock, songs count: Int, newMessageAfter delay: Duration?) -> TimelineController {
+        let (live, liveUpdates) = timeline(kind: .live, songs: 42..<count, forward: .endReached)
+        // The chat looks there for what is new, whatever it shows.
+        roomProxy.timeline = live
+        if let delay {
+            Task {
+                try? await Task.sleep(for: delay)
+                liveUpdates.send((songs(42..<count + 1), .init(backward: .endReached, forward: .endReached)))
+            }
+        }
         let (around, updates) = timeline(kind: .detached, songs: 0..<46, forward: .idle)
         around.paginateForwardsRequestSizeClosure = { @MainActor _ in
             try? await Task.sleep(for: .seconds(1))
-            updates.send((songs(0..<50), .init(backward: .endReached, forward: .endReached)))
+            updates.send((songs(0..<count), .init(backward: .endReached, forward: .endReached)))
             // So that the chat knows that this was the end when the answer is there.
             try? await Task.sleep(for: .milliseconds(300))
             return .success(())
