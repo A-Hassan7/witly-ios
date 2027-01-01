@@ -27,20 +27,36 @@ extension EnvironmentValues {
     @Entry var witlyFades: [WitlyFadePlace] = []
 }
 
-/// How much of a scroll view is faded at its edges. The outer half of a fade shows too little of a button to press it.
+/// How much of a scroll view is faded at its edges, and how clearly something in it shows at each height. What can hardly be seen can't be
+/// pressed, and a button whose words can be read always can, however high the fade is.
 nonisolated struct WitlyFadedEdges: Equatable {
     var top: CGFloat = 0
     /// Nil where nothing is cut off at the lower edge. 0 where it is, but without a fade.
     var bottom: CGFloat?
     
+    /// What shows less than this takes no tap.
+    static let leastVisibility: CGFloat = 0.2
+    
+    /// From 0 for nothing to 1 for all, as the fades are drawn: evenly from one end to the other. `WitlyFingerTests` compares them.
     /// - Parameters:
     ///   - y: from the top of the scroll view.
     ///   - height: from there to where it is cut off.
-    func hides(_ y: CGFloat, height: CGFloat) -> Bool {
-        if y >= 0, y < top / 2 {
-            return true
+    func visibility(at y: CGFloat, height: CGFloat) -> CGFloat {
+        // In a low scroll view a fade gets no more than its share of the stack in the mask.
+        let share = height / (top > 0 && (bottom ?? 0) > 0 ? 3 : 2)
+        var visibility: CGFloat = 1
+        if y >= 0, y < top {
+            visibility = y / min(top, share)
         }
-        return bottom.map { y > height - $0 / 2 } ?? false
+        if let bottom {
+            let left = height - y
+            visibility = min(visibility, left <= 0 ? 0 : bottom > 0 ? left / min(bottom, share) : 1)
+        }
+        return min(1, visibility)
+    }
+    
+    func hides(_ y: CGFloat, height: CGFloat) -> Bool {
+        visibility(at: y, height: height) < Self.leastVisibility
     }
 }
 
@@ -48,6 +64,8 @@ nonisolated struct WitlyFadedEdges: Equatable {
 /// that starts there, and a mask lets every tap through.
 final class WitlyFadePlace {
     var edges = WitlyFadedEdges()
+    /// How far what shows goes on below the view, beside the home indicator.
+    var inset: CGFloat = 0
     weak var view: UIView?
     
     func hides(_ touch: UITouch) -> Bool {
@@ -57,50 +75,38 @@ final class WitlyFadePlace {
             return false
         }
         let point = touch.location(in: view)
-        return point.x >= 0 && point.x <= view.bounds.width && edges.hides(point.y, height: view.bounds.height)
+        return point.x >= 0 && point.x <= view.bounds.width && edges.hides(point.y, height: view.bounds.height + inset)
     }
 }
 
-private extension View {
-    /// On a scroll view with a fade.
-    /// - Parameter inset: how far what shows goes on below it, beside the home indicator.
-    func witlyHidesFromFinger(_ edges: WitlyFadedEdges, below inset: CGFloat = 0) -> some View {
-        modifier(WitlyHidesFromFinger(edges: edges, inset: inset))
-    }
-}
-
-private struct WitlyHidesFromFinger: ViewModifier {
-    let edges: WitlyFadedEdges
-    let inset: CGFloat
-    
-    @State private var place = WitlyFadePlace()
+/// Tells what is in the scroll view of its fade. It has nothing that changes when the fade comes or goes, so SwiftUI doesn't update what
+/// scrolls then: that is right when the page comes to its end, and it must end in the same place as without a fade.
+private struct WitlyTellsOfFade: ViewModifier {
+    let place: WitlyFadePlace
     
     func body(content: Content) -> some View {
-        content
-            .transformEnvironment(\.witlyFades) { [place] in $0.append(place) }
-            .background {
-                WitlyFadePlaceView(place: place, edges: edges)
-                    .padding(.bottom, -inset)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+        content.transformEnvironment(\.witlyFades) { [place] in $0.append(place) }
     }
 }
 
-/// As large as what shows of the scroll view. Nothing is drawn.
+/// As large as the scroll view, in its background. Nothing is drawn.
 private struct WitlyFadePlaceView: UIViewRepresentable {
     let place: WitlyFadePlace
     let edges: WitlyFadedEdges
+    var inset: CGFloat = 0
     
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.accessibilityElementsHidden = true
         return view
     }
     
     func updateUIView(_ view: UIView, context: Context) {
         place.view = view
         place.edges = edges
+        place.inset = inset
     }
 }
 
@@ -115,6 +121,7 @@ struct WitlyGrabberStrip: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
     
     @State private var isScrolled = false
+    @State private var place = WitlyFadePlace()
     
     private var isFaded: Bool {
         isScrolled && !reduceTransparency && contrast != .increased
@@ -123,7 +130,8 @@ struct WitlyGrabberStrip: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
-            .witlyHidesFromFinger(.init(top: isFaded ? Self.fadeHeight : 0))
+            .modifier(WitlyTellsOfFade(place: place))
+            .background { WitlyFadePlaceView(place: place, edges: .init(top: isFaded ? Self.fadeHeight : 0)) }
             .overlay(alignment: .top) {
                 if isFaded {
                     LinearGradient(colors: [background, background.opacity(0)], startPoint: .top, endPoint: .bottom)
@@ -154,6 +162,7 @@ private struct WitlyFadeWhereCut: ViewModifier {
     @State private var hasMoreAbove = false
     /// The room for the home indicator, if the scroll view is beside it: what scrolls goes on there.
     @State private var inset: CGFloat = 0
+    @State private var place = WitlyFadePlace()
     
     func body(content: Content) -> some View {
         content
@@ -176,6 +185,9 @@ private struct WitlyFadeWhereCut: ViewModifier {
                 }
                 .padding(.bottom, -inset)
             }
-            .witlyHidesFromFinger(.init(top: hasMoreAbove ? height : 0, bottom: hasMoreBelow ? height : 0), below: inset)
+            .modifier(WitlyTellsOfFade(place: place))
+            .background {
+                WitlyFadePlaceView(place: place, edges: .init(top: hasMoreAbove ? height : 0, bottom: hasMoreBelow ? height : 0), inset: inset)
+            }
     }
 }
