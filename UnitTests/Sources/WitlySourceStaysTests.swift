@@ -146,6 +146,36 @@ struct WitlySourceStaysTests {
         #expect(abs(below + height - table.bounds.height) < 2)
     }
     
+    @Test("At the largest text the message is in its place too")
+    func largestText() async throws {
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try heightOfSource() > 60, "The text isn't large")
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("When the rows get taller after the chat has opened, the message stays in its place")
+    func tallerRows() async throws {
+        try await openAtSource(forward: .idle)
+        let height = try heightOfSource()
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try heightOfSource() > height)
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("But not once the user has scrolled")
+    func tallerRowsAfterScrolling() async throws {
+        try await openAtSource(forward: .idle)
+        list.scrollViewWillBeginDragging(table)
+        table.contentOffset.y = -1
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(table.contentOffset.y <= 0)
+    }
+    
     @Test("With the keyboard open the message is still above the arrow")
     func lessRoom() async throws {
         try await openAtSource(forward: .idle)
@@ -177,6 +207,12 @@ struct WitlySourceStaysTests {
     }
     
     // MARK: - Helpers
+    
+    private func checkIsInTheMiddle() throws {
+        let (below, height) = try (distanceToSource(), heightOfSource())
+        #expect(abs(below - max((table.bounds.height - height) / 2, list.witlyArrowSpace)) < 2)
+        #expect(below + height <= table.bounds.height)
+    }
     
     /// As `TimelineViewRepresentable.Coordinator` does it, in its order.
     private func openAtSource(_ number: Int = source, isLive: Bool = false, forward: PaginationState) async throws {

@@ -128,6 +128,10 @@ class TimelineTableViewController: UIViewController {
     
     /// WITLY SEAM (stays there): the event that was jumped to, until the user scrolls. Until then nothing moves the list away from it.
     private var witlyHeldEventID: String?
+    /// WITLY SEAM (stays there): the list moves to that event with an animation, which nothing may cut short.
+    private var witlyIsMovingToEvent = false
+    /// WITLY SEAM (stays there): for each jump, so that rows whose heights never settle can't keep the list moving.
+    private var witlyCorrectionsLeft = 0
     
     var hideTimelineMedia = false {
         didSet {
@@ -274,6 +278,13 @@ class TimelineTableViewController: UIViewController {
             .sink { [weak self] _ in
                 self?.sendLastVisibleItemReadReceipt()
             }
+            .store(in: &cancellables)
+        
+        // WITLY SEAM (stays there): a row has its real height only once it has been in sight, which can be after the list went to the message.
+        tableView.publisher(for: \.contentSize)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.witlyKeepHeldEventInPlace() }
             .store(in: &cancellables)
         
         configureDataSource()
@@ -480,17 +491,31 @@ class TimelineTableViewController: UIViewController {
                 // WITLY SEAM (stays there): Element scrolls to `.top`, the lower edge, where the arrow covers it.
                 if animated {
                     let fits = tableView.rectForRow(at: indexPath).height <= tableView.bounds.height - witlyArrowSpace
+                    witlyIsMovingToEvent = true
                     tableView.scrollToRow(at: indexPath, at: fits ? .middle : .bottom, animated: true)
+                    witlyArrived(at: kvPair.key, animated: true)
                 } else {
                     witlyPlace(indexPath)
-                }
-                coordinator.send(viewAction: .scrolledToFocussedItem)
-                // Ensure VoiceOver focus happens after the scroll animation (if any)
-                DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) {
-                    if let cell = self.tableView.cellForRow(at: indexPath) {
-                        UIAccessibility.post(notification: .layoutChanged, argument: cell)
+                    // Once more when the rows around it have been laid out, before the chat counts as being there. Also with VoiceOver.
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, focussedEvent?.eventID == eventID else { return }
+                        if !tableView.isDragging, witlyHeldEventID == eventID || !witlyMayHold, let indexPath = dataSource?.indexPath(for: kvPair.key) {
+                            witlyPlace(indexPath)
+                        }
+                        witlyArrived(at: kvPair.key, animated: false)
                     }
                 }
+            }
+        }
+    }
+    
+    /// WITLY SEAM (stays there): Element's own lines, in a function of their own.
+    private func witlyArrived(at id: TimelineItemIdentifier.UniqueID, animated: Bool) {
+        coordinator.send(viewAction: .scrolledToFocussedItem)
+        // Ensure VoiceOver focus happens after the scroll animation (if any)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) { [weak self] in
+            if let self, let indexPath = dataSource?.indexPath(for: id), let cell = tableView.cellForRow(at: indexPath) {
+                UIAccessibility.post(notification: .layoutChanged, argument: cell)
             }
         }
     }
@@ -536,6 +561,20 @@ class TimelineTableViewController: UIViewController {
         }
         if event.appearance != .hasAppeared {
             witlyHeldEventID = event.eventID
+            witlyCorrectionsLeft = 30
+        } else {
+            // Heights that changed before the list heard that it is there.
+            DispatchQueue.main.async { [weak self] in self?.witlyKeepHeldEventInPlace() }
+        }
+    }
+    
+    /// WITLY SEAM (stays there): the user's finger ends the hold, so this never moves the list against it.
+    private func witlyKeepHeldEventInPlace() {
+        guard witlyHeldEventID != nil, !witlyIsMovingToEvent, witlyCorrectionsLeft > 0 else { return }
+        let offset = tableView.contentOffset.y
+        witlyReturnToHeldEvent()
+        if abs(tableView.contentOffset.y - offset) > 1 {
+            witlyCorrectionsLeft -= 1
         }
     }
     
@@ -556,6 +595,7 @@ class TimelineTableViewController: UIViewController {
         if animated {
             let offset = witlyOffset(for: indexPath)
             if abs(offset - tableView.contentOffset.y) > 1 {
+                witlyIsMovingToEvent = true
                 tableView.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
             }
         } else {
@@ -565,11 +605,13 @@ class TimelineTableViewController: UIViewController {
     
     /// WITLY SEAM (stays there)
     private func witlyPlace(_ indexPath: IndexPath) {
+        witlyIsMovingToEvent = false
         if tableView.indexPathsForVisibleRows?.contains(indexPath) != true {
             tableView.scrollToRow(at: indexPath, at: .middle, animated: false)
         }
-        // The height of a row is a guess until it has been in sight, and so is where the message is.
-        for _ in 0..<3 {
+        // The height of a row is a guess until it has been in sight, and so is where the message is. With large text the guess is far off,
+        // so each step brings new rows into sight. It ends once a step changes nothing.
+        for _ in 0..<10 {
             tableView.layoutIfNeeded()
             let offset = witlyOffset(for: indexPath)
             guard abs(offset - tableView.contentOffset.y) > 1 else { return }
@@ -692,6 +734,7 @@ extension TimelineTableViewController: UITableViewDelegate {
     
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         witlyHeldEventID = nil // WITLY SEAM (stays there)
+        witlyIsMovingToEvent = false
         isDraggingScrollView = true
         scrollViewIsScrolling = true
     }
@@ -711,6 +754,7 @@ extension TimelineTableViewController: UITableViewDelegate {
     }
     
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        witlyIsMovingToEvent = false
         witlyReturnToHeldEvent(animated: true) // WITLY SEAM (stays there): now that the heights on the way are known.
         sendLastVisibleItemReadReceipt()
     }
