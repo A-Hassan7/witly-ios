@@ -207,6 +207,11 @@ private class PassthroughWindow: UIWindow {
             
             return nil
         } else {
+            // WITLY SEAM (notice taps): a tap in a notice of ours stays with it.
+            if let notice = WitlyNoticeTaps.target(at: point, in: self, hit: super.hitTest(point, with: event)) {
+                return notice
+            }
+            
             guard let hitView = super.hitTest(point, with: event),
                   let rootViewController,
                   hitView != self else {

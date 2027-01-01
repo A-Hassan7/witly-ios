@@ -27,6 +27,7 @@ struct WitlyUndoNotice: View {
         .padding(.horizontal, 18)
         .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+        .witlyKeepsTapsOfNotice()
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
             if onUndo != nil {
                 place?.frame = frame
