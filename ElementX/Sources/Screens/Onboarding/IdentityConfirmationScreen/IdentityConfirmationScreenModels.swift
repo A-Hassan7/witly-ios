@@ -37,6 +37,8 @@ struct IdentityConfirmationScreenViewState: BindableState {
     
     var availableActions: [AvailableActions]?
     var witlySavedCode = WitlySavedCodeState.untried
+    /// WITLY SEAM (saved-code): the homeserver said that it has another one by now. Otherwise it may still work.
+    var witlyIsSavedCodeOutdated = false
     /// Until then only a loading indicator is shown, so the screen doesn't flash for sessions that turn out to be verified.
     var isUnverified: Bool
     let learnMoreURL: URL
@@ -64,10 +66,10 @@ struct IdentityConfirmationScreenViewState: BindableState {
     var witlyIsLocked = false
     
     /// WITLY SEAM (account-deletion): the quiet button for somebody who doesn't have what the page offers. Not where the next page
-    /// couldn't offer anything else.
+    /// couldn't offer anything else, and not while the code saved on this phone may still open everything.
     var witlyCanDeleteAccount = false
     var witlyLostCode: WitlyLostCode? {
-        guard witlyCanDeleteAccount, !witlyOffersReset else { return nil }
+        guard witlyCanDeleteAccount, !witlyOffersReset, witlySavedCode != .failed || witlyIsSavedCodeOutdated else { return nil }
         return availableActions.flatMap(WitlyLostCode.init)
     }
     

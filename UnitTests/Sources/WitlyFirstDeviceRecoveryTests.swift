@@ -633,6 +633,41 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(!recovery().isUnfinished)
     }
     
+    nonisolated enum Blocked: CaseIterable {
+        case backupMadeElsewhere, backupWithoutItsKey, codeSavedAlready
+        case cutOff, offline, backupUnclear, anotherSetUpRunning
+    }
+    
+    /// The page offers to delete the account after this.
+    @Test("Only what can never be finished counts as that, not a try that failed for now or was none", arguments: Blocked.allCases)
+    func signUpThatIsNotFinished(why: Blocked) async throws {
+        await signUpWithoutASignature()
+        if why == .codeSavedAlready {
+            try codes.saveCode(.init(rawValue: "invented-code"), for: recovery().account)
+        }
+        server.state.withLock {
+            $0.backupDevice = [.backupMadeElsewhere, .anotherSetUpRunning].contains(why) ? "SECOND" : "FIRST"
+            $0.isBackupLocked = why == .backupWithoutItsKey
+            $0.backup = why == .backupWithoutItsKey ? .unknown : .enabled
+            $0.isCutOff = why == .cutOff
+            $0.isOffline = why == .offline
+            $0.isBackupUnclear = why == .backupUnclear
+        }
+        let controller = SecureBackupController(encryption: server.encryption())
+        var outcome: WitlyMissingIdentity?
+        if why == .anotherSetUpRunning {
+            _ = await controller.witlySetUpRecovery(isFirstTry: false) {
+                outcome = await WitlyMissingIdentity.replace(with: recovery(), controller: controller)
+                return true
+            }
+        } else {
+            outcome = await WitlyMissingIdentity.replace(with: recovery(), controller: controller)
+        }
+        let isForGood = [.backupMadeElsewhere, .backupWithoutItsKey, .codeSavedAlready].contains(why)
+        #expect(outcome == (isForGood ? .cannotFinish : .notMissing))
+        #expect(server.state.withLock { !$0.isDeviceSigned })
+    }
+    
     /// Also if the homeserver contradicts itself and has no identity a moment later.
     @Test
     func finishingNeverResetsOrDeletesAnything() async {

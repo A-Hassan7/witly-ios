@@ -30,6 +30,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     private var witlyHasLookedForIdentity = false
     private var witlyIsLookingForIdentity = false
     private var witlyHasCheckedAgain = false
+    private var witlyCannotFinish = false
     
     // WITLY SEAM (log-out question)
     private let witlyLogoutCheck: WitlyLogoutCheck
@@ -101,8 +102,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             guard state.witlyIsLocked else { return }
             actionsSubject.send(.witlyDeleteAccount)
         case .witlyLostCode:
-            guard let lost = state.witlyLostCode else { return }
-            actionsSubject.send(.witlyLostCode(lost))
+            witlyOpenLostCode()
         case .reset:
             witlyReset()
         case .logout:
@@ -161,8 +161,8 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         if !availableActions.isEmpty || state.witlyOffersReset {
             state.witlyIsLocked = false
         } else if witlyWayIn != .noAnswer {
-            // What only this phone can finish gets a second try first, by the user.
-            let isLocked = witlyWayIn == .nothing || (witlyWayIn == .onlyThisPhone && witlyHasCheckedAgain)
+            // What only this phone can finish gets a second try first, by the user. One that failed for now may work at the next.
+            let isLocked = witlyWayIn == .nothing || (witlyWayIn == .onlyThisPhone && witlyCannotFinish && witlyHasCheckedAgain)
             state.witlyIsLocked = isLocked && witlyCanDeleteAccount
         }
         
@@ -178,7 +178,8 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         if outcome == .replaced || outcome == .signedDevice {
             try? await Task.sleep(for: witlyReplacedTimeout)
         }
-        witlyWayIn = outcome == .notMissing ? await witlyLookForWayIn() : .possible
+        witlyCannotFinish = outcome == .cannotFinish
+        witlyWayIn = [.notMissing, .cannotFinish].contains(outcome) ? await witlyLookForWayIn() : .possible
     }
     
     /// WITLY SEAM (identity-reset): looks once more first, as the reset is a trap as soon as the homeserver has an identity.
@@ -214,8 +215,27 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             guard let self else { return }
             await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
             if state.witlyOffersCheckAgain {
-                state.witlyCheckedAgain = witlyWayIn == .noAnswer ? .noAnswer : .unchanged
+                let isUnclear = witlyWayIn == .noAnswer || (witlyWayIn == .onlyThisPhone && !witlyCannotFinish)
+                state.witlyCheckedAgain = isUnclear ? .noAnswer : .unchanged
             }
+        }
+    }
+    
+    /// WITLY SEAM (account-deletion): the next page offers to delete the account, so it asks for another device once more first.
+    /// Without an answer that page names both, as there may be one.
+    private func witlyOpenLostCode() {
+        guard state.witlyLostCode != nil, let shownActions = state.availableActions else { return }
+        state.availableActions = nil
+        Task { [weak self, clientProxy = userSession.clientProxy] in
+            let look = ExpiringTaskRunner { @MainActor in try await clientProxy.hasDevicesToVerifyAgainst().get() }
+            let hasDevice = try? await look.run(timeout: .seconds(10))
+            guard let self, state.isUnverified else { return }
+            
+            let actions = state.availableActions ?? shownActions
+            let withDevice = actions.contains(.interactiveVerification) ? actions : [.interactiveVerification] + actions
+            state.availableActions = hasDevice == true ? withDevice : actions
+            guard state.witlyLostCode != nil, let lost = WitlyLostCode(availableActions: hasDevice == false ? actions : withDevice) else { return }
+            actionsSubject.send(.witlyLostCode(lost))
         }
     }
     
@@ -240,12 +260,16 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     private func witlyTrySavedCode() {
         guard let witlySavedCode, state.witlySavedCode != .trying else { return }
         state.witlySavedCode = .trying
+        state.witlyIsSavedCodeOutdated = false
         witlyCouldNotReadCode = false
         
         witlySavedCodeTask = Task { [weak self] in
             let outcome = await witlySavedCode.confirmDevice()
-            guard let self, !Task.isCancelled, outcome != .confirmed else { return }
+            guard !Task.isCancelled, outcome != .confirmed else { return }
+            let isOutdated = outcome == .failed ? await witlySavedCode.current() == .outdated : false
+            guard let self, !Task.isCancelled else { return }
             witlySavedCodeTimer = nil
+            state.witlyIsSavedCodeOutdated = isOutdated
             witlyCouldNotReadCode = outcome == .unreadable
             state.witlySavedCode = outcome == .notSaved ? .notSaved : .failed
         }

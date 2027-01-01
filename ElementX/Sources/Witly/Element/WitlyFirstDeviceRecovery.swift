@@ -140,6 +140,25 @@ struct WitlyFirstDeviceRecovery {
         return await attempt(isCutOffSignUp: true)
     }
     
+    /// Whether `finishSignUp()` fails at every try: a code of something else is saved here, or the account's message backup isn't this
+    /// phone's or has a key that nobody has. Anything unclear counts as no, as the next try may work.
+    func canNeverFinish() async -> Bool {
+        do {
+            if let code = try stores.codes.loadCode(for: account),
+               try stores.passphrases.stagedPassphrase(for: account, deviceID: deviceID) != code.rawValue {
+                return true
+            }
+        } catch {
+            return false
+        }
+        return switch await stores.ownKeys.backupOrigin(for: session) {
+        case .elsewhere: true
+        // During a repair the SDK may only not report it until the next start.
+        case .thisDevice: encryption.backupState() == .unknown && !missingIdentity.isUnfinished
+        case .noBackup, nil: false
+        }
+    }
+    
     /// Anything unclear counts as no.
     private func isSignatureMissing() async -> Bool {
         guard encryption.verificationState() == .unverified, encryption.recoveryState() == .disabled,
