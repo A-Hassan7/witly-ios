@@ -6,6 +6,7 @@
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
+import MatrixRustSDKMocks
 import Testing
 
 /// The sentences are word for word those in the source of the bridges: mautrix-whatsapp 26.09 and 26.11, the Instagram bridge 26.11 and
@@ -31,6 +32,7 @@ struct WitlyBridgeSentenceTests {
         ("Failed to bridge file attachment, please view it on the WhatsApp app", "media_failed.file", "failed"),
         ("Old photo. Media will be requested from your phone automatically soon.", "media_failed.photo", "waiting_for_phone"),
         ("Old voice message. Media will be requested from your phone automatically overnight.", "media_failed.voice", "waiting_for_phone"),
+        ("Old photo. Media will be requested from your phone automatically, one after the other.", "media_failed.photo", "waiting_for_phone"),
         ("Old video attachment. Requesting old media is not enabled on this bridge.", "media_failed.video", "failed"),
         ("Failed to bridge media after re-requesting it from your phone: media no longer available on phone", "media_failed.file", "not_on_phone"),
         ("Failed to bridge media after re-requesting it from your phone: phone sent error response: NOT_FOUND", "media_failed.file", "not_on_phone"),
@@ -48,7 +50,6 @@ struct WitlyBridgeSentenceTests {
         ("Failed to parse event message", "unsupported", ""),
         ("Failed to decrypt comment", "unsupported", ""),
         ("Started sharing live location\n\nUse the WhatsApp app to see the location.", "live_location", ""),
-        ("Your security code with Priya changed.", "other", ""),
         ("An error occurred while processing an incoming message", "error", "")
     ])
     func whatsApp(text: String, kind: String, reason: String) throws {
@@ -94,6 +95,8 @@ struct WitlyBridgeSentenceTests {
         ("Unpinned a message", "Priya unpinned a message in WhatsApp"),
         ("Kept a message", "Priya kept a message"),
         ("Unkept a message", "Priya stopped keeping a message"),
+        ("Your security code with Priya changed.", "Priya’s WhatsApp security code changed"),
+        ("Your security code with Priya (device #3) changed.", "Priya’s WhatsApp security code changed"),
         ("Mentioned this chat in a status", "Priya mentioned this chat in a status"),
         ("Priya sent message history to Kofi (3 messages), starting Jan 2, 2026 at 3:04 PM.", "A new member can see earlier messages"),
         ("Priya sent message history.", "A new member can see earlier messages")
@@ -101,6 +104,32 @@ struct WitlyBridgeSentenceTests {
     func line(text: String, line: String) throws {
         let row = try #require(WitlyMadeUp.rows(of: [WitlyMadeUp.sentence(text, id: "$1", from: priya)]).first as? StateRoomTimelineItem)
         #expect(row.body == line)
+    }
+    
+    @Test("A security code of somebody without a name is anybody's")
+    func securityCodeWithoutName() throws {
+        let somebody = WitlyMadeUp.Person(name: "", id: "@whatsapp_lid-1001:example.com")
+        let row = try #require(WitlyMadeUp.rows(of: [WitlyMadeUp.sentence("Your security code with 1001 changed.", id: "$1", from: somebody)]).first as? StateRoomTimelineItem)
+        #expect(row.body == "A WhatsApp security code changed")
+    }
+    
+    @Test("A call is the same bubble as its kind, without a second line", arguments: [
+        "Incoming call. Use the WhatsApp app to answer.", "Incoming voice call. Use the WhatsApp app to answer.", "Incoming video call. Use the WhatsApp app to answer."
+    ])
+    func call(text: String) throws {
+        let notice = try #require(row(WitlyMadeUp.call(text, id: "$1", from: priya))?.content.witlyNotice)
+        #expect(notice.kind == .call)
+        #expect(notice.title == "WhatsApp call")
+        #expect(notice.secondLine == nil)
+        #expect(notice.caption == nil)
+    }
+    
+    @Test("Who writes the same as the line about a call keeps their message")
+    func typedCall() {
+        let words = "Incoming call. Use the WhatsApp app to answer."
+        let typed = [WitlyMadeUp.call(words, id: "$1", from: priya, isMarked: false), WitlyMadeUp.call(words, id: "$2", from: WitlyMadeUp.me),
+                     WitlyMadeUp.call(words, id: "$3", from: leila), WitlyMadeUp.call("Incoming or not, call. Use the WhatsApp app to answer.", id: "$4", from: priya)]
+        #expect(WitlyMadeUp.rows(of: typed).compactMap { $0 as? TextRoomTimelineItem }.count == 4)
     }
     
     @Test("The timer is read from what stands beside the sentence", arguments: [
@@ -138,6 +167,48 @@ struct WitlyBridgeSentenceTests {
         }
         let location = "Started sharing live location: on my way\n\nUse the WhatsApp app to see the location."
         #expect(row(WitlyMadeUp.sentence(location, id: "$1", from: priya))?.body == "on my way")
+    }
+    
+    @Test("So does what a person wrote with a file in Slack, which comes in the same message", arguments: [
+        ("Too large file (300 MB)", "File didn’t load"),
+        ("Failed to transfer file", "File didn’t load"),
+        ("Failed to download file from Slack", "File didn’t load"),
+        ("Failed to fetch Slack Connect file", "File didn’t load"),
+        ("File URL not found", "File didn’t load"),
+        ("Failed to rename temp file", "File didn’t load"),
+        ("Failed to bridge image", "Photo didn’t load"),
+        ("Failed to convert voice message", "Voice message didn’t load"),
+        ("Failed to convert voice message: unsupported mime type", "Voice message didn’t load")
+    ])
+    func slackCaption(text: String, title: String) throws {
+        let row = try #require(row(WitlyMadeUp.sentence(text + "\n\nhere is the contract\n\nplease sign", id: "$1", from: leila)))
+        #expect(row.body == "here is the contract\n\nplease sign")
+        #expect(row.content.witlyNotice?.caption == "here is the contract\n\nplease sign")
+        #expect(row.content.witlyNotice?.title == title)
+        #expect(row.isCopyable)
+    }
+    
+    @Test("And with a file from elsewhere")
+    func slackExternalCaption() throws {
+        let row = try #require(row(WitlyMadeUp.sentence("Unsupported external file\n\nhere is the contract", id: "$1", from: leila)))
+        #expect(row.body == "here is the contract")
+        #expect(row.content.witlyNotice?.kind == .unsupported)
+    }
+    
+    @Test("What was forwarded in WhatsApp has a mark before the sentence, which doesn't show", arguments: ["↷ Forwarded\n", "↷ Forwarded\n\n"])
+    func forwarded(mark: String) throws {
+        let photo = try #require(row(WitlyMadeUp.sentence(mark + Self.photo, id: "$1", from: priya)))
+        #expect(photo.body.isEmpty)
+        #expect(photo.content.witlyNotice?.kind == .mediaFailed(.photo))
+        let captioned = try #require(row(WitlyMadeUp.sentence(mark + Self.photo + "\n\nour dog", id: "$1", from: priya)))
+        #expect(captioned.body == "our dog")
+        #expect(captioned.content.witlyNotice?.kind == .mediaFailed(.photo))
+        #expect(WitlyMadeUp.rows(of: [WitlyMadeUp.sentence(mark + "Sent an album with 2 images:", id: "$1", from: priya)]).isEmpty)
+        
+        let typed = try #require(row(WitlyMadeUp.sentence(mark + "Your table is booked", id: "$1", from: priya)))
+        #expect(typed.content.witlyNotice == nil, "Only before a sentence of the bridge's")
+        let slack = try #require(row(WitlyMadeUp.sentence(mark + "Failed to transfer file", id: "$1", from: leila)))
+        #expect(slack.content.witlyNotice == nil)
     }
     
     @Test("When the phone didn't have it either, the first message still says what it was")
@@ -202,11 +273,68 @@ struct WitlyBridgeSentenceTests {
         }
         #expect(quoted(.notice(content: .init(body: Self.photo, formatted: nil)), from: priya) == "Photo")
         #expect(quoted(.notice(content: .init(body: Self.photo, formatted: nil)), from: WitlyMadeUp.me) == "Photo")
-        #expect(quoted(.notice(content: .init(body: "Sent an album:", formatted: nil)), from: priya) == "Message")
+        #expect(quoted(.notice(content: .init(body: "Sent an album:", formatted: nil)), from: priya) == "Album")
+        #expect(quoted(.text(content: .init(body: "Incoming voice call. Use the WhatsApp app to answer.", formatted: nil)), from: priya) == "WhatsApp call")
         #expect(quoted(.text(content: .init(body: Self.photo, formatted: nil)), from: priya) == Self.photo)
     }
     
+    @Test("A quote of media that the phone didn't have any more says what it was once the chat has shown it")
+    func quotedMissingMedia() {
+        let words = Self.retry + "media no longer available on phone"
+        #expect(WitlyMissingMedia.medium(ofEvent: "$quotedMissingMedia") == nil)
+        _ = WitlyMadeUp.rows(of: [WitlyMadeUp.sentence(words, id: "$quotedMissingMedia", from: priya,
+                                                       original: ["fi.mau.whatsapp.failed_media": ["type_description": "voice message"]])])
+        #expect(WitlyMissingMedia.medium(ofEvent: "$quotedMissingMedia") == .voice)
+        let notice = WitlyNotice(.notice(content: .init(body: words, formatted: nil)), from: priya.id, ownUserID: WitlyMadeUp.me.id, roomPlatform: .whatsapp, medium: .voice)
+        #expect(notice?.shortText(by: "Priya") == "Voice message")
+    }
+    
+    @Test("The inbox looks it up once in what the phone has of the chat", arguments: [
+        ("photo", "photo"), ("video message", "video"), ("voice message", "voice"), ("audio attachment", "audio"), ("sticker", "sticker"),
+        ("file attachment", "file")
+    ])
+    func lastMissingMedia(name: String, medium: String) async {
+        let words = Self.retry + "media no longer available on phone"
+        let events = [WitlyMadeUp.sentence(words, id: "$last-\(name)", from: priya, original: ["fi.mau.whatsapp.failed_media": ["type_description": name]]),
+                      WitlyMadeUp.text("nice", id: "$after", from: WitlyMadeUp.me)]
+        let (room, timeline) = makeRoom("!last-\(name)", events)
+        guard case .event(let last) = events[0] else { return }
+        for _ in 0..<2 {
+            #expect(await WitlyMissingMedia.medium(ofLast: last.content, from: priya.id, at: 1, in: room)?.rawValue == medium)
+        }
+        #expect(timeline.addListenerListenerCallsCount == 1)
+    }
+    
+    @Test("No other message is looked up in the inbox")
+    func lastMessageOfAnotherKind() async {
+        let events = [WitlyMadeUp.text("nice", id: "$1", from: priya), WitlyMadeUp.sentence(Self.photo, id: "$2", from: priya),
+                      WitlyMadeUp.sentence(Self.retry + "media no longer available on phone\n\nour dog", id: "$3", from: priya)]
+        let (room, timeline) = makeRoom("!other", events)
+        for case .event(let event) in events {
+            #expect(await WitlyMissingMedia.medium(ofLast: event.content, from: priya.id, at: 1, in: room) == nil)
+        }
+        #expect(timeline.addListenerListenerCallsCount == 0)
+    }
+    
     // MARK: - Helpers
+    
+    private func makeRoom(_ roomID: String, _ events: [TimelineItemProxy]) -> (RoomSDKMock, TimelineSDKMock) {
+        let items = events.compactMap { event -> MatrixRustSDK.TimelineItem? in
+            guard case .event(let event) = event else { return nil }
+            let item = TimelineItemSDKMock()
+            item.asEventReturnValue = event.item
+            return item
+        }
+        let timeline = TimelineSDKMock()
+        timeline.addListenerListenerClosure = { listener in
+            listener.onUpdate(diff: [.reset(values: items)])
+            return TaskHandleSDKMock()
+        }
+        let room = RoomSDKMock()
+        room.idReturnValue = roomID
+        room.timelineReturnValue = timeline
+        return (room, timeline)
+    }
     
     /// The old and the new one side by side.
     private func expectSame(_ text: String, _ kind: String, _ reason: String, from sender: WitlyMadeUp.Person, in platform: WitlyPlatformIdentity) throws {

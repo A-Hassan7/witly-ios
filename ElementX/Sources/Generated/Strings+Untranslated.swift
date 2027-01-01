@@ -642,6 +642,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessageSeenRead: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_seen_read") }
     /// Suggest
     internal static var screenWitlyMessageSuggest: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_suggest") }
+    /// Album
+    internal static var screenWitlyNoticeAlbum: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_album") }
     /// Attachment
     internal static var screenWitlyNoticeAttachment: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_attachment") }
     /// WhatsApp call
@@ -678,6 +680,18 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyNoticeLiveLocation: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_live_location") }
     /// New message
     internal static var screenWitlyNoticeNewMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_new_message") }
+    /// Your message didn’t reach %1$@
+    internal static func screenWitlyNoticeNotReached(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_not_reached", String(describing: p1))
+    }
+    /// Your message might not have reached %1$@
+    internal static func screenWitlyNoticeNotReachedMaybe(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_not_reached_maybe", String(describing: p1))
+    }
+    /// Message not sent
+    internal static var screenWitlyNoticeNotSent: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_not_sent") }
+    /// Message might not have sent
+    internal static var screenWitlyNoticeNotSentMaybe: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_not_sent_maybe") }
     /// Something new in %1$@
     internal static func screenWitlyNoticeOther(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_other", String(describing: p1))
@@ -700,6 +714,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyNoticeReasonPhone: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_reason_phone") }
     /// This one only shows on your phone
     internal static var screenWitlyNoticeRestricted: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_restricted") }
+    /// A WhatsApp security code changed
+    internal static var screenWitlyNoticeSecurityCode: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_security_code") }
+    /// %1$@’s WhatsApp security code changed
+    internal static func screenWitlyNoticeSecurityCodeOf(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_security_code_of", String(describing: p1))
+    }
     /// See it in %1$@.
     internal static func screenWitlyNoticeSeeIt(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_see_it", String(describing: p1))

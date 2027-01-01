@@ -5,6 +5,7 @@
 
 import Foundation
 import MatrixRustSDK
+import os
 
 /// A sentence that a bridge wrote into a chat itself, in English and without a kind, such as "Failed to bridge photo, please view it on
 /// the WhatsApp app". Chats are full of them from before the bridges had kinds. See `Witly/AGENTS.md`, §8.9.
@@ -13,7 +14,8 @@ import MatrixRustSDK
 /// sentence alone is never enough, see `WitlyNotice.init(_:from:ownUserID:roomPlatform:item:)`.
 nonisolated struct WitlyBridgeSentence: Hashable {
     let kind: WitlyNotice.Kind
-    let reason: String?
+    /// What else it says: why, and for `notBridged` also what.
+    let details: WitlyNoticeDetails
     /// The app whose bridge writes this, `unknown` for what they all write.
     let platform: WitlyPlatformIdentity
     /// What a person wrote with it, which follows after an empty line. Or empty.
@@ -28,7 +30,8 @@ nonisolated struct WitlyBridgeSentence: Hashable {
         let matches = rules.lazy.compactMap { rule in
             rule.pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)).map { (rule, $0) }
         }
-        guard let (rule, match) = matches.first else { return nil }
+        // Nobody but the bot can say that something of the user's didn't arrive.
+        guard let (rule, match) = matches.first, rule.kind != .notBridged || isFromBot else { return nil }
         func group(_ name: String) -> String? {
             Range(match.range(withName: name), in: text).map { String(text[$0]) }
         }
@@ -36,7 +39,11 @@ nonisolated struct WitlyBridgeSentence: Hashable {
         let medium = group("media")
         kind = if case .mediaFailed = rule.kind, let medium { .mediaFailed(Self.medium(named: medium)) } else { rule.kind }
         namesMedium = medium != nil
-        reason = rule.reason
+        details = if rule.kind == .notBridged {
+            Self.notBridged(group("what"), isCertain: group("certainty") == "was not", why: group("why") ?? "")
+        } else {
+            .init(reason: rule.reason)
+        }
         self.platform = rule.platform
         caption = group("caption") ?? ""
     }
@@ -53,7 +60,40 @@ nonisolated struct WitlyBridgeSentence: Hashable {
         }
     }
     
+    /// WhatsApp's line about a call, which comes as an `m.text` like what people write.
+    static func isCall(_ text: String) -> Bool {
+        let (start, end) = ("Incoming ", "call. Use the WhatsApp app to answer.")
+        guard text.hasPrefix(start), text.hasSuffix(end) else { return false }
+        // Nothing, or one word for the kind of call.
+        let middle = text.dropFirst(start.count).dropLast(end.count)
+        return middle.isEmpty || middle.last == " " && !middle.dropLast().contains(" ")
+    }
+    
     // MARK: - Private
+    
+    /// In the words of the newer kind, `not_delivered`. Why is never shown, and of most reasons there is nothing to say.
+    /// - Parameter what: The bridge calls an edit a message, and removing a reaction a redaction.
+    private static func notBridged(_ what: String?, isCertain: Bool, why: String) -> WitlyNoticeDetails {
+        func says(_ parts: [String]) -> Bool {
+            parts.contains { why.localizedCaseInsensitiveContains($0) }
+        }
+        let reason: String? = if says(["media too large", "media duration too long", "voice message too long"]) {
+            "too_large"
+        } else if says(["not logged in"]) {
+            "not_logged_in"
+        } else if says(["unsupported message type", "unsupported media type", "unsupported view-limited type", "not supported here", "does not support",
+                        "edits are not allowed", "too old to be edited", "edited too many times"]) {
+            "unsupported"
+        } else {
+            nil
+        }
+        let name = switch what {
+        case "reaction": "reaction"
+        case "redaction": says(["reaction"]) ? "reaction_removal" : "deletion"
+        default: says(["edit"]) ? "edit" : "message"
+        }
+        return .init(reason: reason, isCertain: isCertain, what: name)
+    }
     
     private nonisolated struct Rule {
         let platform: WitlyPlatformIdentity
@@ -66,8 +106,10 @@ nonisolated struct WitlyBridgeSentence: Hashable {
             self.platform = platform
             self.kind = kind
             self.reason = reason
+            // WhatsApp's bridge puts this before the text of everything that was forwarded, its own sentences too.
+            let start = platform == .whatsapp ? #"(?:↷ Forwarded\n{1,2})?"# : ""
             do {
-                pattern = try NSRegularExpression(pattern: #"\A(?:\#(text))\z"#, options: .dotMatchesLineSeparators)
+                pattern = try NSRegularExpression(pattern: #"\A\#(start)(?:\#(text))\z"#, options: .dotMatchesLineSeparators)
             } catch {
                 fatalError("Not a pattern: \(text)")
             }
@@ -80,6 +122,8 @@ nonisolated struct WitlyBridgeSentence: Hashable {
     private static let rules: [Rule] = [
         .init(.unknown, .timer, #"Set the disappearing message timer to [^\n]*|Turned off disappearing messages(?:, but the change was ignored\.)?"#),
         .init(.unknown, .timer, #"Automatically (?:turned off disappearing messages|enabled disappearing message timer) [^\n]*"#),
+        .init(.unknown, .notBridged,
+              #"(?:\u26A0\uFE0F? )?(?:Your (?<what>message|reaction|redaction) (?<certainty>was not|may not have been) bridged|Handling your command panicked)(?:: (?<why>.*))?"#),
         .init(.unknown, .error, #"An error occurred while processing an incoming \w+"#),
         
         .init(.whatsapp, .mediaFailed(.file), reason: "not_on_phone",
@@ -87,7 +131,7 @@ nonisolated struct WitlyBridgeSentence: Hashable {
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", #"Failed to bridge media after re-requesting it from your phone: [^\n]*\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", #"Failed to bridge (?<media>[a-z ]+), please view it on the WhatsApp app\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "waiting_for_phone",
-              #"Old (?<media>[a-z ]+)\. Media will be requested from your phone automatically (?:soon|overnight)\.\#(withCaption)"#),
+              #"Old (?<media>[a-z ]+)\. Media will be requested from your phone automatically(?: soon| overnight|, one after the other)\.\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", #"Old (?<media>[a-z ]+)\. Requesting old media is not enabled on this bridge\.\#(withCaption)"#),
         .init(.whatsapp, .mediaFailed(.file), reason: "failed", "Failed to reupload vcard"),
         .init(.whatsapp, .waiting, #"Decrypting message from WhatsApp failed, waiting for sender to re-send\.\.\.[^\n]*"#),
@@ -106,15 +150,15 @@ nonisolated struct WitlyBridgeSentence: Hashable {
         .init(.whatsapp, .statusMention, "Mentioned this chat in a status"),
         .init(.whatsapp, .album, #"Sent an album(?: with \d+ (?:image|video)s?(?: and \d+ videos?)?)?:"#),
         .init(.whatsapp, .historyShared, #"[^\n]+ sent message history(?: to [^\n]+)?(?: \(\d+ messages?\))?(?:, starting [^\n]+)?\."#),
-        // There are no words for this one yet.
-        .init(.whatsapp, .other, #"Your security code with [^\n]+ changed\."#),
+        .init(.whatsapp, .securityCode, #"Your security code with [^\n]+ changed\."#),
         
-        .init(.slack, .mediaFailed(.file), reason: "too_large", #"Too large (?<media>file) \(\d+ MB\)"#),
-        .init(.slack, .mediaFailed(.file), reason: "failed", "Failed to bridge (?<media>image)"),
-        .init(.slack, .mediaFailed(.file), reason: "failed", #"Failed to convert (?<media>voice message)(?:: [^\n]*)?"#),
+        .init(.slack, .mediaFailed(.file), reason: "too_large", #"Too large (?<media>file) \(\d+ MB\)\#(withCaption)"#),
+        .init(.slack, .mediaFailed(.file), reason: "failed", #"Failed to bridge (?<media>image)\#(withCaption)"#),
+        .init(.slack, .mediaFailed(.file), reason: "failed", #"Failed to convert (?<media>voice message)(?:: [^\n]*)?\#(withCaption)"#),
         .init(.slack, .mediaFailed(.file), reason: "failed",
-              "Failed to transfer file|Failed to download file from Slack|Failed to fetch Slack Connect file|File URL not found|Failed to rename temp file"),
-        .init(.slack, .unsupported, "Unsupported external file|Failed to convert Slack message blocks"),
+              #"(?:Failed to transfer file|Failed to download file from Slack|Failed to fetch Slack Connect file|File URL not found|Failed to rename temp file)\#(withCaption)"#),
+        .init(.slack, .unsupported, #"Unsupported external file\#(withCaption)"#),
+        .init(.slack, .unsupported, "Failed to convert Slack message blocks"),
         .init(.slack, .huddleEnded, "Huddle ended"),
         .init(.slack, .huddle, #".*\n\nJoin via the Slack app: https://app\.slack\.com/client/\w+/\w+"#),
         
@@ -131,8 +175,11 @@ nonisolated extension WitlyNotice {
     ///
     /// A sentence only counts in an `m.notice`, as the bridges write all their own ones so and what people write as `m.text`, and only
     /// from a person or the bot of one of the user's own bridges, or from the user. What the bridge sends as the user has its mark.
-    /// - Parameter item: The whole event. Nil in the inbox and in a quote, which don't have it.
-    init?(_ message: MessageType, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity, item: EventTimelineItem? = nil) {
+    /// The one exception is WhatsApp's line about a call. An open chat asks for the mark that the bridge puts beside it.
+    /// - Parameters:
+    ///   - item: The whole event. Nil in the inbox and in a quote, which don't have it.
+    ///   - medium: What is missing, if that is known from elsewhere (`WitlyMissingMedia`).
+    init?(_ message: MessageType, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity, item: EventTimelineItem? = nil, medium: Medium? = nil) {
         switch message {
         case .other(let type, let body):
             guard Self.kind(of: type) != nil else { return nil }
@@ -145,20 +192,77 @@ nonisolated extension WitlyNotice {
             if senderID == ownUserID, let event, !event.isSentByBridge { return nil }
             
             var kind = sentence.kind
-            if case .mediaFailed = kind, !sentence.namesMedium, let item,
-               let medium = WitlyBridgeEvent(json: item.lazyProvider.debugInfo().originalJson).failedMedium {
+            if case .mediaFailed = kind, !sentence.namesMedium, let medium = medium ?? item.flatMap(WitlyMissingMedia.medium(of:)) {
                 kind = .mediaFailed(medium)
             }
-            var details = WitlyNoticeDetails(reason: sentence.reason)
+            var details = sentence.details
             if kind == .timer, let seconds = event?.timerSeconds {
                 details.state = seconds == 0 ? "off" : "on"
                 details.seconds = seconds
             }
             self.init(kind: kind, details: details, body: sentence.caption, from: senderID, ownUserID: ownUserID,
                       roomPlatform: roomPlatform == .unknown ? sentence.platform : roomPlatform)
+        case .text(let content):
+            guard WitlyBridgeSentence.isCall(content.body), WitlyBridgeIdentity.platform(ofGhost: senderID) == .whatsapp,
+                  item.map({ WitlyBridgeEvent(json: $0.lazyProvider.latestJson()).isCall }) ?? true else { return nil }
+            self.init(kind: .call, details: WitlyNoticeDetails(), body: "", from: senderID, ownUserID: ownUserID, roomPlatform: .whatsapp)
         default:
             return nil
         }
+    }
+}
+
+/// What was missing of what WhatsApp's bridge asked the phone for in vain. Its last sentence doesn't say, only the first version of the
+/// event does. A quote and the inbox don't have that, so what was read once is kept here until the app closes.
+nonisolated enum WitlyMissingMedia {
+    private static let known = OSAllocatedUnfairLock<[String: WitlyNotice.Medium]>(initialState: [:])
+    
+    /// Of an event that an open chat has shown.
+    static func medium(ofEvent eventID: String) -> WitlyNotice.Medium? {
+        known.withLock { $0[eventID] }
+    }
+    
+    /// From the event itself.
+    static func medium(of item: EventTimelineItem) -> WitlyNotice.Medium? {
+        guard let medium = WitlyBridgeEvent(json: item.lazyProvider.debugInfo().originalJson).failedMedium else { return nil }
+        if case .eventId(let eventID) = item.eventOrTransactionId {
+            known.withLock { $0[eventID] = medium }
+        }
+        return medium
+    }
+    
+    /// For the last message of a chat in the inbox, which comes without an ID. Nil for every other message, at no cost. Each message is
+    /// only looked for once, in what the phone has of the chat already.
+    static func medium(ofLast content: TimelineItemContent, from senderID: String, at timestamp: UInt64, in room: Room) async -> WitlyNotice.Medium? {
+        guard let text = notice(in: content),
+              let sentence = WitlyBridgeSentence(text, platform: WitlyBridgeIdentity.platform(ofBridge: senderID), isFromBot: false),
+              sentence.platform == .whatsapp, case .mediaFailed = sentence.kind, !sentence.namesMedium, sentence.caption.isEmpty else { return nil }
+        let key = "\(room.id()) \(timestamp)"
+        if let medium = Self.medium(ofEvent: key) { return medium }
+        
+        guard let timeline = try? await room.timeline() else { return nil }
+        let (updates, continuation) = AsyncStream<[TimelineDiff]>.makeStream()
+        // What is there already comes before this returns.
+        let handle = await timeline.addListener(listener: SDKListener { continuation.yield($0) })
+        continuation.finish()
+        var found: WitlyNotice.Medium?
+        for await diffs in updates {
+            for case .reset(let items) in diffs {
+                let events = items.reversed().lazy.compactMap { $0.asEvent() }
+                if let event = events.first(where: { $0.sender == senderID && notice(in: $0.content) == text }) {
+                    found = Self.medium(of: event)
+                }
+            }
+        }
+        handle.cancel()
+        let result = found ?? .file
+        known.withLock { $0[key] = result }
+        return result
+    }
+    
+    private static func notice(in content: TimelineItemContent) -> String? {
+        guard case .msgLike(let message) = content, case .message(let messageContent) = message.kind, case .notice(let notice) = messageContent.msgType else { return nil }
+        return notice.body
     }
 }
 
@@ -180,6 +284,10 @@ private nonisolated struct WitlyBridgeEvent {
     var failedMedium: WitlyNotice.Medium? {
         let media = content["fi.mau.whatsapp.failed_media"] as? [String: Any]
         return (media?["type_description"] as? String).map(WitlyBridgeSentence.medium(named:))
+    }
+    
+    var isCall: Bool {
+        (content["com.beeper.action_message"] as? [String: Any])?["type"] as? String == "call"
     }
     
     /// Of disappearing messages, 0 when they were switched off.

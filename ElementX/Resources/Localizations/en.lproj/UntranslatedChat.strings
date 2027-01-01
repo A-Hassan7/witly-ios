@@ -256,6 +256,8 @@
 "screen_witly_notice_failed_attachment" = "Attachment didn’t load";
 "screen_witly_notice_failed_sticker" = "Sticker didn’t load";
 "screen_witly_notice_attachment" = "Attachment";
+/* Several photos or videos that were sent as one, in a quote. */
+"screen_witly_notice_album" = "Album";
 "screen_witly_notice_reason_phone" = "It may load once WhatsApp is open on your phone.";
 "screen_witly_notice_reason_gone" = "It’s no longer on your phone.";
 /* Localazy: change %x$@ -> %x$s */
@@ -294,6 +296,16 @@
 "screen_witly_notice_history_shared" = "A new member can see earlier messages";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_notice_status_mention" = "%1$@ mentioned this chat in a status";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_security_code_of" = "%1$@’s WhatsApp security code changed";
+"screen_witly_notice_security_code" = "A WhatsApp security code changed";
+/* Where the app can't tell which message it was. The last two are for the list of chats. */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_not_reached" = "Your message didn’t reach %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_not_reached_maybe" = "Your message might not have reached %1$@";
+"screen_witly_notice_not_sent" = "Message not sent";
+"screen_witly_notice_not_sent_maybe" = "Message might not have sent";
 /* The second is a time, such as "24 hours" or "7 days". */
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_notice_timer_set_by" = "%1$@ set disappearing messages to %2$@";

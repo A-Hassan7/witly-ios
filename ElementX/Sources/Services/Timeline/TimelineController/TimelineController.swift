@@ -518,8 +518,11 @@ class TimelineController: TimelineControllerProtocol {
     private func witlyShownEventID(at eventID: String?) -> String? {
         guard let eventID else { return nil }
         return WitlyTimelineRules(ownUserID: roomProxy.ownUserID)
-            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM)
+            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM, alsoHidden: witlyPlacedNotices)
     }
+    
+    /// WITLY SEAM (bridge notices): those that stand on a message.
+    private var witlyPlacedNotices = Set<String>()
     
     private func updateTimelineItems(itemProxies: [TimelineItemProxy], paginationState: TimelinePaginationState) async {
         let isNewTimeline = isSwitchingTimelines
@@ -590,6 +593,7 @@ class TimelineController: TimelineControllerProtocol {
         }
         
         timelineItems = newTimelineItems
+        witlyPlacedNotices = undelivered.placed // WITLY SEAM (bridge notices)
         
         callbacks.send(.updatedTimelineItems(timelineItems: newTimelineItems, isSwitchingTimelines: isNewTimeline))
         // WITLY SEAM (hidden rows): the event may only be known to be hidden now that it has loaded.

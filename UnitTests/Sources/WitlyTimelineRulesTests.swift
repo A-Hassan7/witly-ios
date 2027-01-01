@@ -166,6 +166,7 @@ struct WitlyTimelineRulesTests {
                            event("$name", newName),
                            event("$last", membership(.left, of: jonah))]
         #expect(rules.shownEventID(at: eventID, in: itemProxies, isDM: false) == shownEventID)
+        #expect(rules.shownEventID(at: "$last", in: itemProxies, isDM: false, alsoHidden: ["$last"]) == "$left")
     }
     
     // MARK: - Helpers

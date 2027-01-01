@@ -250,7 +250,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.stoppedLiveLocationIDs.insert(id)
             Task { await stopLiveLocationSharing() }
         case .focusOnEventID(let eventID):
-            Task { await focusOnEvent(eventID: eventID) }
+            Task {
+                guard await !witlyFocusOnAlbum(eventID: eventID) else { return } // WITLY SEAM (bridge notices)
+                await focusOnEvent(eventID: eventID)
+            }
         case .focusLive:
             focusLive()
         case .scrolledToFocussedItem:
@@ -304,6 +307,32 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 await roomProxy.sendTypingNotification(isTyping: !isEmpty)
             }
         }
+    }
+    
+    /// WITLY SEAM (bridge notices): a quoted album has no row to go to. Its first photo is the place, if it has loaded, and else there is
+    /// none and nothing happens.
+    /// - Returns: False for everything but an album.
+    private func witlyFocusOnAlbum(eventID: String) async -> Bool {
+        let events = timelineController.timelineItems.compactMap { $0 as? EventBasedTimelineItemProtocol }
+        let isQuotedAsAlbum = events.contains { event in
+            guard case .loaded(_, eventID, .message(.text(let content))) = event.properties.replyDetails else { return false }
+            return content.body == UntranslatedL10n.screenWitlyNoticeAlbum
+        }
+        guard isQuotedAsAlbum, !state.timelineState.hasLoadedItem(with: eventID) else { return false }
+        guard case let .success(album) = await roomProxy.loadOrFetchEventDetails(for: eventID) else { return true }
+        // A person may have written the same word.
+        guard case let .messageLike(content) = try? album.content(), case let .roomMessage(message, _) = content,
+              WitlyNotice(message, from: album.senderId(), ownUserID: roomProxy.ownUserID, roomPlatform: .unknown)?.kind == .album else { return false }
+        
+        let sentAt = Date(timeIntervalSince1970: TimeInterval(album.timestamp() / 1000))
+        let photo = events.first { event in
+            (event is ImageRoomTimelineItem || event is VideoRoomTimelineItem) && event.sender.id == album.senderId()
+                && event.timestamp >= sentAt && event.timestamp <= sentAt.addingTimeInterval(300)
+        }
+        if let photoID = photo?.id.eventID {
+            state.timelineState.focussedEvent = .init(eventID: photoID, appearance: .animated)
+        }
+        return true
     }
     
     func focusOnEvent(eventID: String) async {

@@ -20,7 +20,9 @@ nonisolated struct WitlyNotice: Hashable {
         /// Also every kind that this app doesn't know yet.
         case other
         // These don't count as a message, and are one small line in the middle.
-        case huddleEnded, pinned, unpinned, kept, unkept, timer, historyShared, statusMention
+        case huddleEnded, pinned, unpinned, kept, unkept, timer, historyShared, statusMention, securityCode
+        /// What a bridge without kinds says in place of `notDelivered`. Only a line where nothing shows which message it is about.
+        case notBridged
         // These have no row.
         case album, notDelivered
     }
@@ -166,7 +168,7 @@ nonisolated extension WitlyNotice {
         case .huddle: UntranslatedL10n.screenWitlyNoticeHuddle
         case .error: UntranslatedL10n.screenWitlyNoticeError
         case .other: platform.displayName.map { UntranslatedL10n.screenWitlyNoticeOther($0) }
-        case .huddleEnded, .pinned, .unpinned, .kept, .unkept, .timer, .historyShared, .statusMention, .album, .notDelivered: nil
+        case .huddleEnded, .pinned, .unpinned, .kept, .unkept, .timer, .historyShared, .statusMention, .securityCode, .notBridged, .album, .notDelivered: nil
         }
     }
     
@@ -195,8 +197,11 @@ nonisolated extension WitlyNotice {
     /// The small line in the middle. Nil for the other kinds.
     /// - Parameter name: Of who did it.
     func line(by name: String) -> String? {
+        let person = name
         let name = isOwn ? L10n.commonYou : name
         return switch kind {
+        case .securityCode: securityCodeLine(of: person)
+        case .notBridged: notBridgedLine
         case .huddleEnded: UntranslatedL10n.screenWitlyNoticeHuddleEnded
         case .pinned: UntranslatedL10n.screenWitlyNoticePinned(name)
         case .unpinned: UntranslatedL10n.screenWitlyNoticeUnpinned(name)
@@ -211,6 +216,12 @@ nonisolated extension WitlyNotice {
     
     /// In the inbox and in a quote: what the person wrote, else what it is, and never a reason.
     func shortText(by name: String) -> String? {
+        if kind == .album {
+            return UntranslatedL10n.screenWitlyNoticeAlbum
+        }
+        if kind == .notBridged, details.what == "message" {
+            return details.isCertain ? UntranslatedL10n.screenWitlyNoticeNotSent : UntranslatedL10n.screenWitlyNoticeNotSentMaybe
+        }
         if let line = line(by: name) {
             return line
         }
@@ -227,6 +238,25 @@ nonisolated extension WitlyNotice {
     }
     
     // MARK: - Private
+    
+    private func securityCodeLine(of name: String) -> String {
+        let isKnown = !isOwn && !isFromBot && !name.isBlank && name != WitlyPersonName.unknown && !name.hasPrefix("@")
+        return isKnown ? UntranslatedL10n.screenWitlyNoticeSecurityCodeOf(name) : UntranslatedL10n.screenWitlyNoticeSecurityCode
+    }
+    
+    private var notBridgedLine: String {
+        guard let app = platform.displayName else {
+            return details.isCertain ? UntranslatedL10n.screenWitlyNoticeNotSent : UntranslatedL10n.screenWitlyNoticeNotSentMaybe
+        }
+        return switch details.what {
+        case "edit": details.isCertain ? UntranslatedL10n.screenWitlyUndeliveredEdit : UntranslatedL10n.screenWitlyUndeliveredEditMaybe
+        case "deletion": UntranslatedL10n.screenWitlyUndeliveredDeletion(app)
+        case "reaction": UntranslatedL10n.screenWitlyUndeliveredReaction
+        case "reaction_removal":
+            details.isCertain ? UntranslatedL10n.screenWitlyUndeliveredReactionRemoval : UntranslatedL10n.screenWitlyUndeliveredReactionRemovalMaybe
+        default: details.isCertain ? UntranslatedL10n.screenWitlyNoticeNotReached(app) : UntranslatedL10n.screenWitlyNoticeNotReachedMaybe(app)
+        }
+    }
     
     private var seeItInApp: String? {
         platform.displayName.map { UntranslatedL10n.screenWitlyNoticeSeeIt($0) }

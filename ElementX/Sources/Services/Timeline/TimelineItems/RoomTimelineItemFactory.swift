@@ -108,9 +108,11 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             case .msgLike(let messageLikeContent):
                 switch messageLikeContent.kind {
                 case .message(let messageContent):
-                    let replyContent = buildMessageTimelineItemContent(messageType: messageContent.msgType,
-                                                                       senderID: sender.id,
-                                                                       senderDisplayName: sender.displayName)
+                    // WITLY SEAM (bridge notices): what was missing, where only the quoted message itself says it.
+                    let replyContent = witlyQuote(messageContent.msgType, eventID: details.eventId(), from: sender)
+                        ?? buildMessageTimelineItemContent(messageType: messageContent.msgType,
+                                                           senderID: sender.id,
+                                                           senderDisplayName: sender.displayName)
                     return .init(details: .loaded(sender: sender,
                                                   eventID: details.eventId(),
                                                   eventContent: .message(replyContent)),
@@ -158,7 +160,12 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                 .notice(buildNoticeTimelineItemContent(content, witlyNotice: nil))
             }
         case .text(let content):
-            .text(buildTextTimelineItemContent(content))
+            // WITLY SEAM (bridge notices)
+            if let text = witlyNotice(messageType, from: senderID)?.shortText(by: senderDisplayName ?? senderID) {
+                .text(.init(body: text))
+            } else {
+                .text(buildTextTimelineItemContent(content))
+            }
         case .video(let content):
             .video(buildVideoTimelineItemContent(content))
         case .location(let content):
@@ -183,6 +190,10 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                           _ isOutgoing: Bool) -> RoomTimelineItemProtocol? {
         switch messageContent.msgType {
         case .text(content: let textMessageContent):
+            // WITLY SEAM (bridge notices): WhatsApp's line about a call.
+            if let notice = witlyNotice(messageContent.msgType, from: eventItemProxy.sender.id, item: eventItemProxy.item) {
+                return buildWitlyNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, notice, isOutgoing)
+            }
             return buildTextTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, textMessageContent, isOutgoing)
         case .image(content: let imageMessageContent):
             return buildImageTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, imageMessageContent, isOutgoing)
@@ -228,6 +239,13 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         guard notice.title != nil else { return nil }
         return buildNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, .init(body: notice.caption ?? "", formatted: nil), isOutgoing,
                                        witlyNotice: notice)
+    }
+    
+    private func witlyQuote(_ message: MessageType, eventID: String, from sender: TimelineItemSender) -> EventBasedMessageTimelineItemContentType? {
+        guard let medium = WitlyMissingMedia.medium(ofEvent: eventID),
+              let notice = WitlyNotice(message, from: sender.id, ownUserID: userID, roomPlatform: witlyPlatform, medium: medium),
+              let text = notice.shortText(by: sender.displayName ?? sender.id) else { return nil }
+        return .text(.init(body: text))
     }
     
     private func witlyNotice(_ message: MessageType?, from senderID: String, item: EventTimelineItem? = nil) -> WitlyNotice? {
