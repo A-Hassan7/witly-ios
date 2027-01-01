@@ -223,15 +223,24 @@ struct WitlyLogOutQuestionRest: ViewModifier {
     
     let context: SecureBackupLogoutConfirmationScreenViewModel.Context
     
-    @State private var rest = WitlyTapRest()
+    @State private var rest: WitlyTapRest
+    
+    init(context: SecureBackupLogoutConfirmationScreenViewModel.Context) {
+        self.context = context
+        let rest = WitlyTapRest()
+        // The buttons can take a tap before `onAppear`.
+        if Self.logsOutAtOnce(context) {
+            rest.began()
+        }
+        self.rest = rest
+    }
     
     private var returns: Int {
         context.viewState.witlyQuestionReturns
     }
     
-    /// Nothing else asks there.
     private var logsOutAtOnce: Bool {
-        [.noRecovery, .witlyNoBackup].contains(context.viewState.mode)
+        Self.logsOutAtOnce(context)
     }
     
     private var rests: Bool {
@@ -267,6 +276,11 @@ struct WitlyLogOutQuestionRest: ViewModifier {
             // Shorter where "Log out" looks at the backup first. Without a code, or without a backup, the page has "Log out anyway".
             rest.shown(for: logsOutAtOnce ? restTime : restTime * 0.7)
         }
+    }
+    
+    /// Nothing else asks there.
+    private static func logsOutAtOnce(_ context: SecureBackupLogoutConfirmationScreenViewModel.Context) -> Bool {
+        [.noRecovery, .witlyNoBackup].contains(context.viewState.mode)
     }
 }
 

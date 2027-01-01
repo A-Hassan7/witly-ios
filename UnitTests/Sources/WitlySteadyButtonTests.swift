@@ -456,7 +456,7 @@ struct WitlySteadyButtonTests {
         }
         defer { cancellable.cancel() }
         let logOuts = [UntranslatedL10n.screenWitlyAccountLogoutTitle, UntranslatedL10n.screenWitlyLogoutAnyway]
-        let buttons = [UntranslatedL10n.screenWitlyLogoutOfflineStay, L10n.screenSignoutSaveRecoveryKeyActionGenerate, UntranslatedL10n.screenWitlyLogoutAnyway]
+        let buttons = [UntranslatedL10n.screenWitlyLogoutOfflineStay, L10n.bannerSetUpRecoverySubmit, UntranslatedL10n.screenWitlyLogoutAnyway]
         try await withWindow(showing: SecureBackupLogoutConfirmationScreen(context: viewModel.context).environment(\.verticalSizeClass, height)) { window in
             try await waitUntil { buttons.allSatisfy { window.accessibleButton($0) != nil } }
             viewModel.context.send(viewAction: .generateRecoveryKey)
