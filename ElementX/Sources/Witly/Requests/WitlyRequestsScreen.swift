@@ -193,30 +193,14 @@ struct WitlyRequestsScreen: View {
     }
     
     private func joinSheet(_ room: HomeScreenRoom) -> some View {
-        let invitation = WitlyInvitation(room: room)
-        return WitlyQuestionSheet(title: invitation.question, message: invitation.inviter) {
-            WitlyMainButton(title: L10n.actionAccept) {
-                choose { context.send(viewAction: .acceptInvite(roomIdentifier: room.id)) }
-            }
-            .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.accept)
-            WitlyTextButton(title: L10n.actionDecline) {
-                choose { context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: room.id)) }
-            }
-            .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.decline)
-            if let makeAnswer, let inviter = room.inviter {
-                WitlyDeclineAndBlockButton(answer: makeAnswer(inviter.id, room.id))
-                if context.viewState.reportRoomEnabled {
-                    WitlyTextButton(title: UntranslatedL10n.screenWitlyRequestsReport) {
-                        choose { question = .report(userID: inviter.id, roomID: room.id) }
-                    }
-                    .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.report)
+        WitlyInvitationSheet(room: room, answer: room.inviter.flatMap { makeAnswer?($0.id, room.id) }, canReport: context.viewState.reportRoomEnabled) { choice in
+            choose {
+                switch choice {
+                case .accept: context.send(viewAction: .acceptInvite(roomIdentifier: room.id))
+                case .decline: context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: room.id))
+                case .declineAndBlock(let userID): onDeclineAndBlock(userID, room.id)
+                case .report(let userID): question = .report(userID: userID, roomID: room.id)
                 }
-            } else if context.viewState.reportRoomEnabled, let inviter = room.inviter {
-                // As in Element's own question: only where the homeserver takes reports, as they are on that page too.
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyRequestsDeclineAndBlock) {
-                    choose { onDeclineAndBlock(inviter.id, room.id) }
-                }
-                .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.declineAndBlock)
             }
         }
     }
@@ -339,12 +323,56 @@ private struct WitlyRequestRow: View {
     }
 }
 
+/// "Join Park run?", with every answer to the invitation.
+struct WitlyInvitationSheet: View {
+    enum Choice {
+        case accept
+        case decline
+        /// Opens Element's page. Only without an answer.
+        case declineAndBlock(userID: String)
+        case report(userID: String)
+    }
+    
+    let room: HomeScreenRoom
+    /// Nil while `WITLY_BLOCK` is off.
+    @State var answer: WitlyInvitationAnswer?
+    /// Whether the homeserver takes reports.
+    let canReport: Bool
+    /// For what goes on once the sheet is closed.
+    let onChoice: (Choice) -> Void
+    
+    var body: some View {
+        let invitation = WitlyInvitation(room: room)
+        WitlyQuestionSheet(title: invitation.question, message: invitation.inviter, isWorking: answer?.isWorking == true) {
+            WitlyMainButton(title: L10n.actionAccept) { onChoice(.accept) }
+                .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.accept)
+            WitlyTextButton(title: L10n.actionDecline) { onChoice(.decline) }
+                .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.decline)
+            if let answer {
+                if answer.canBlock {
+                    WitlyDeclineAndBlockButton(answer: answer)
+                }
+                if canReport {
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyRequestsReport) { onChoice(.report(userID: answer.userID)) }
+                        .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.report)
+                }
+            } else if canReport, let inviter = room.inviter {
+                // As in Element's own question: only where the homeserver takes reports, as they are on that page too.
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyRequestsDeclineAndBlock) { onChoice(.declineAndBlock(userID: inviter.id)) }
+                    .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.declineAndBlock)
+            }
+        }
+    }
+}
+
 /// A question from below: what it is about, the ways to answer it, and Cancel.
 private struct WitlyQuestionSheet<Answers: View>: View {
     @Environment(\.dismiss) private var dismiss
     
     let title: String
     let message: String?
+    /// Nothing else can be tapped meanwhile.
+    var isWorking = false
     @ViewBuilder let answers: Answers
     
     @State private var height: CGFloat = 260
@@ -366,6 +394,7 @@ private struct WitlyQuestionSheet<Answers: View>: View {
                     answers
                     WitlyTextButton(title: L10n.actionCancel) { dismiss() }
                 }
+                .disabled(isWorking)
                 .padding(.top, 12)
             }
             .multilineTextAlignment(.center)

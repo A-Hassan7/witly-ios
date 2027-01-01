@@ -27,7 +27,13 @@ final class WitlyInvitationAnswer {
     /// Its page can close.
     private(set) var isDone = false
     
+    /// A bridge's bot can't be blocked, as its messages are needed.
+    var canBlock: Bool {
+        !WitlyBridgeIdentity.isBridgeBot(userID: userID)
+    }
+    
     @ObservationIgnored private var hasReported = false
+    @ObservationIgnored private var isPageClosed = false
     private let userSession: UserSessionProtocol
     private let blocking: WitlyBlocking
     private let userIndicatorController: UserIndicatorControllerProtocol
@@ -49,12 +55,27 @@ final class WitlyInvitationAnswer {
         }
     }
     
+    // MARK: - Page
+    
+    func pageOpened() {
+        isPageClosed = false
+    }
+    
+    /// From now on a failure is said in a notice, also one whose alert went with the page.
+    func pageClosed() {
+        isPageClosed = true
+        if alert != nil, !isDone {
+            alert = nil
+            showNotDeclined()
+        }
+    }
+    
     // MARK: - Answers
     
     func declineAndBlock() async {
         await work {
             guard await decline() else {
-                hasFailed = true
+                showFailure()
                 return
             }
             await block()
@@ -67,7 +88,7 @@ final class WitlyInvitationAnswer {
         await work {
             if !hasReported {
                 guard case .success = await userSession.clientProxy.reportRoomForIdentifier(roomID, reason: reason) else {
-                    hasFailed = true
+                    showFailure()
                     return
                 }
                 hasReported = true
@@ -107,7 +128,20 @@ final class WitlyInvitationAnswer {
         return true
     }
     
+    private func showFailure() {
+        if isPageClosed {
+            show(UntranslatedL10n.screenWitlyInboxActionFailed)
+        } else {
+            hasFailed = true
+        }
+    }
+    
+    /// "Try again" is on this answer in both, so that nothing is reported twice.
     private func showNotDeclined() {
+        guard !isPageClosed else {
+            show(UntranslatedL10n.screenWitlyRequestsReportedNotDeclined, button: L10n.actionTryAgain) { await self.reportAndDecline() }
+            return
+        }
         alert = .init(id: .reportedButNotDeclined,
                       title: UntranslatedL10n.screenWitlyRequestsReportedNotDeclined,
                       primaryButton: .init(title: L10n.actionDismiss, role: .cancel) { [weak self] in self?.isDone = true },
@@ -124,7 +158,7 @@ final class WitlyInvitationAnswer {
         case .success:
             show(hasReported ? UntranslatedL10n.screenWitlyRequestsReportedAndBlocked : UntranslatedL10n.screenWitlyRequestsDeclinedAndBlocked)
         case .failure:
-            show(UntranslatedL10n.screenWitlyRequestsNotBlocked, button: L10n.actionTryAgain) { await self.block() }
+            show(hasReported ? UntranslatedL10n.screenWitlyRequestsReportedNotBlocked : UntranslatedL10n.screenWitlyRequestsNotBlocked, button: L10n.actionTryAgain) { await self.block() }
         }
     }
     

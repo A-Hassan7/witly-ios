@@ -16,7 +16,9 @@ struct WitlyReportInvitationPage: View {
         ElementNavigationStack {
             Form {
                 reasonSection
-                blockSection
+                if answer.canBlock {
+                    blockSection
+                }
                 buttonSection
             }
             .compoundList()
@@ -25,12 +27,12 @@ struct WitlyReportInvitationPage: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.actionCancel) { dismiss() }
+                        .disabled(answer.isWorking)
                 }
             }
         }
         .alert(item: $answer.alert)
-        .interactiveDismissDisabled(answer.isWorking)
-        .onChange(of: answer.isDone) { dismiss() }
+        .modifier(WitlyInvitationAnswerPage(answer: answer))
     }
     
     private var reasonSection: some View {
@@ -76,9 +78,7 @@ struct WitlyReportInvitationPage: View {
 
 /// Declines and blocks without another question, and stays with its sheet if that fails.
 struct WitlyDeclineAndBlockButton: View {
-    @Environment(\.dismiss) private var dismiss
-    
-    @State var answer: WitlyInvitationAnswer
+    let answer: WitlyInvitationAnswer
     
     var body: some View {
         VStack(spacing: 0) {
@@ -90,8 +90,22 @@ struct WitlyDeclineAndBlockButton: View {
                 WitlyInvitationFailure()
             }
         }
-        .interactiveDismissDisabled(answer.isWorking)
-        .onChange(of: answer.isDone) { dismiss() }
+        .modifier(WitlyInvitationAnswerPage(answer: answer))
+    }
+}
+
+/// Closes the page or the sheet once the answer is given and not before, and tells the answer when it is gone.
+private struct WitlyInvitationAnswerPage: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    
+    let answer: WitlyInvitationAnswer
+    
+    func body(content: Content) -> some View {
+        content
+            .interactiveDismissDisabled(answer.isWorking)
+            .onChange(of: answer.isDone) { dismiss() }
+            .onAppear(perform: answer.pageOpened)
+            .onDisappear(perform: answer.pageClosed)
     }
 }
 

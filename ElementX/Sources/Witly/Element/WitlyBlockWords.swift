@@ -177,7 +177,7 @@ extension UserIndicatorControllerProtocol {
         var shown = notice
         if let onUndo = notice.onUndo {
             shown.onUndo = {
-                retractIndicatorWithId(id)
+                self.retractIndicatorWithId(id)
                 onUndo()
             }
         }

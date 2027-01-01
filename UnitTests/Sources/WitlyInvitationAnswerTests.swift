@@ -167,7 +167,8 @@ struct WitlyInvitationAnswerTests {
         let answer = makeAnswer().model
         answer.blocks = true
         await answer.reportAndDecline()
-        #expect(notices == ["Declined, but not blocked."])
+        #expect(notices == ["Reported and declined, but not blocked."])
+        #expect(notice?.button == "Try again")
         
         server.failing = []
         notice?.onUndo?()
@@ -175,6 +176,59 @@ struct WitlyInvitationAnswerTests {
         #expect(server.steps == [.report, .decline, .block, .block])
         #expect(notices.last == "Reported, declined and blocked in Witly")
         #expect(notice?.onUndo == nil)
+    }
+    
+    // MARK: - Without the page
+    
+    @Test
+    func aFailedDeclineIsSaidAlsoIfThePageClosesDuringTheReport() async throws {
+        server.failing = [.decline]
+        let answer = makeAnswer().model
+        server.onStep = { step in
+            if step == .report {
+                answer.pageClosed()
+            }
+        }
+        await answer.reportAndDecline()
+        #expect(answer.alert == nil)
+        #expect(notices == ["Reported, but the invitation couldn’t be declined."])
+        #expect(notice?.button == "Try again")
+        
+        server.failing = []
+        notice?.onUndo?()
+        try await wait { answer.isDone }
+        #expect(server.steps == [.report, .decline, .decline], "Reported once")
+        #expect(notices.last == "Reported and declined")
+    }
+    
+    @Test
+    func theAlertThatGoesWithThePageBecomesANotice() async {
+        server.failing = [.decline]
+        let answer = makeAnswer().model
+        await answer.reportAndDecline()
+        #expect(notices.isEmpty)
+        answer.pageClosed()
+        #expect(notices == ["Reported, but the invitation couldn’t be declined."])
+    }
+    
+    @Test(arguments: [Step.report, .decline])
+    func whatFailsBeforeAnythingHappenedIsSaidToo(step: Step) async {
+        server.failing = [step]
+        let answer = makeAnswer().model
+        answer.pageClosed()
+        if step == .report {
+            await answer.reportAndDecline()
+        } else {
+            await answer.declineAndBlock()
+        }
+        #expect(server.steps == [step])
+        #expect(notices == [Self.failed])
+    }
+    
+    @Test
+    func aBridgesBotCannotBeBlocked() {
+        #expect(makeAnswer().model.canBlock)
+        #expect(!makeAnswer(userID: "@whatsappbot:example.com").model.canBlock)
     }
     
     // MARK: - Helpers
@@ -191,9 +245,11 @@ struct WitlyInvitationAnswerTests {
         var failing: Set<Step> = []
         private(set) var steps: [Step] = []
         var reason: String?
+        var onStep: ((Step) -> Void)?
         
         func takes(_ step: Step) -> Bool {
             steps.append(step)
+            onStep?(step)
             return !failing.contains(step)
         }
     }
@@ -206,10 +262,10 @@ struct WitlyInvitationAnswerTests {
         indicators.submitIndicatorDelayReceivedInvocations.compactMap(\.indicator.witlyUndo?.text)
     }
     
-    private func makeAnswer(blockedBefore: Bool = false) -> (model: WitlyInvitationAnswer, userSession: UserSessionMock) {
+    private func makeAnswer(userID: String = Self.userID, blockedBefore: Bool = false) -> (model: WitlyInvitationAnswer, userSession: UserSessionMock) {
         let failure = ClientProxyError.sdkError(ClientProxyMockError.generic)
         let clientProxy = ClientProxyMock(.init(userID: "@user:example.com"))
-        clientProxy.ignoredUsersPublisher = .init(blockedBefore ? [Self.userID] : [])
+        clientProxy.ignoredUsersPublisher = .init(blockedBefore ? [userID] : [])
         clientProxy.roomForIdentifierClosure = { [server] id in
             let room = InvitedRoomProxyMock(.init(id: id))
             room.rejectInvitationClosure = { server.takes(.decline) ? .success(()) : .failure(.sdkError(ClientProxyMockError.generic)) }
@@ -225,7 +281,7 @@ struct WitlyInvitationAnswerTests {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         var blocking = WitlyBlocking(clientProxy: clientProxy)
         blocking.isOn = true
-        return (.init(userID: Self.userID, roomID: Self.roomID, userSession: userSession, blocking: blocking, userIndicatorController: indicators), userSession)
+        return (.init(userID: userID, roomID: Self.roomID, userSession: userSession, blocking: blocking, userIndicatorController: indicators), userSession)
     }
     
     private func wait(until isRight: () -> Bool) async throws {

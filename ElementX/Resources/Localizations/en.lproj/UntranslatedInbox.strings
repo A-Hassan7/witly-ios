@@ -88,6 +88,7 @@
 "screen_witly_requests_report_and_decline" = "Report and decline";
 "screen_witly_requests_reported" = "Reported and declined";
 "screen_witly_requests_reported_and_blocked" = "Reported, declined and blocked in Witly";
+"screen_witly_requests_reported_not_blocked" = "Reported and declined, but not blocked.";
 "screen_witly_requests_reported_not_declined" = "Reported, but the invitation couldn’t be declined.";
 "screen_witly_requests_empty_title" = "No requests";
 "screen_witly_requests_empty_message" = "New requests appear here.";

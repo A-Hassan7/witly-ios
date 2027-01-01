@@ -1505,6 +1505,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyRequestsReported: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_reported") }
     /// Reported, declined and blocked in Witly
     internal static var screenWitlyRequestsReportedAndBlocked: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_reported_and_blocked") }
+    /// Reported and declined, but not blocked.
+    internal static var screenWitlyRequestsReportedNotBlocked: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_reported_not_blocked") }
     /// Reported, but the invitation couldn’t be declined.
     internal static var screenWitlyRequestsReportedNotDeclined: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_reported_not_declined") }
     /// Review
