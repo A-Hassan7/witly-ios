@@ -26,7 +26,8 @@ nonisolated struct WitlyEncryptionReadiness: Sendable {
     
     @MainActor
     func prepare(clientProxy: ClientProxyProtocol) async -> Result<Void, WitlyEncryptionReadinessError> {
-        // Subscribe before starting sync so the first response can't be missed.
+        // `ClientProxy` starts to sync by itself as soon as it exists, so the first answer may have come long ago. The next one
+        // can take as long as the server holds a request open.
         let firstSync = AsyncStream<Void> { continuation in
             // AnyCancellable.cancel() is thread-safe.
             nonisolated(unsafe) let cancellable = clientProxy.actionsPublisher
@@ -36,6 +37,11 @@ nonisolated struct WitlyEncryptionReadiness: Sendable {
                     continuation.finish()
                 }
             continuation.onTermination = { _ in cancellable.cancel() }
+            
+            if clientProxy.witlyHasSynced {
+                continuation.yield()
+                continuation.finish()
+            }
         }
         
         await clientProxy.resumeServices()

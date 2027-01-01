@@ -122,6 +122,9 @@ class ClientProxy: ClientProxyProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
+    /// WITLY SEAM (first-device): stays set when sync stops, as it only tells that this client has had an answer.
+    private(set) var witlyHasSynced = false
+    
     private let loadingStateSubject = CurrentValueSubject<ClientProxyLoadingState, Never>(.notLoading)
     var loadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never> {
         loadingStateSubject.asCurrentValuePublisher()
@@ -1448,6 +1451,7 @@ class ClientProxy: ClientProxyProtocol {
             case .initial, .settingUp, .recovering:
                 break // Don't do anything until we're actually running.
             case .running:
+                witlyHasSynced = true // WITLY SEAM (first-device)
                 // Hide the sync spinner as soon as we get any update back
                 actionsSubject.send(.receivedSyncUpdate)
                 

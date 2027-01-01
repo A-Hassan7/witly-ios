@@ -114,6 +114,9 @@ struct LiveLocationOwnInfoUpdate: Equatable {
 protocol ClientProxyProtocol: AnyObject {
     var actionsPublisher: AnyPublisher<ClientProxyAction, Never> { get }
     
+    /// Whether a `receivedSyncUpdate` has been sent already, for who subscribes later. // WITLY SEAM (first-device)
+    var witlyHasSynced: Bool { get }
+    
     var loadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never> { get }
     
     var verificationStatePublisher: CurrentValuePublisher<SessionVerificationState, Never> { get }

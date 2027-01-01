@@ -6,6 +6,8 @@
 import Combine
 @testable import ElementX
 import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
 import Testing
 
 /// Regression tests for the Instagram "Waiting for this message" bug: a bridge backfills as soon as its
@@ -48,6 +50,58 @@ struct WitlyEncryptionReadinessTests {
         let clientProxy = makeClientProxy(emitsSync: false)
         let result = await WitlyEncryptionReadiness(syncTimeout: .milliseconds(50)).prepare(clientProxy: clientProxy)
         #expect(failure(of: result) == .syncDidNotStart)
+    }
+    
+    /// `ClientProxy` syncs as soon as it exists, and setting up recovery comes before the check.
+    @Test
+    func anAnswerBeforeTheCheckIsNotWaitedFor() async {
+        let clientProxy = makeClientProxy(emitsSync: false)
+        clientProxy.witlyHasSynced = true
+        let result = await WitlyEncryptionReadiness(syncTimeout: .seconds(5)).prepare(clientProxy: clientProxy)
+        #expect(throws: Never.self) { try result.get() }
+        #expect(clientProxy.resumeServicesCallsCount == 1)
+    }
+    
+    @Test
+    func anAnswerAfterAFailedCheckCountsForTheNext() async {
+        let clientProxy = makeClientProxy(emitsSync: false)
+        let readiness = WitlyEncryptionReadiness(syncTimeout: .milliseconds(50))
+        let first = await readiness.prepare(clientProxy: clientProxy)
+        #expect(failure(of: first) == .syncDidNotStart)
+        
+        clientProxy.witlyHasSynced = true
+        let second = await readiness.prepare(clientProxy: clientProxy)
+        #expect(throws: Never.self) { try second.get() }
+    }
+    
+    /// Through a real `ClientProxy`. A stop of sync changes nothing, as the device has been in touch with its server.
+    @Test
+    func theClientRemembersItsFirstAnswer() async throws {
+        let roomListService = RoomListServiceSDKMock(.init())
+        let client = ClientSDKMock(.init(homeserverURL: Self.credentials.homeserverURL, userID: Self.credentials.userID))
+        client.ignoredUsersReturnValue = []
+        client.syncServiceReturnValue = SyncServiceBuilderSDKMock(.init(syncService: SyncServiceSDKMock(.init(roomListService: roomListService))))
+        let clientProxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                                userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        let listener = try #require(roomListService.stateListenerReceivedListener)
+        #expect(!clientProxy.witlyHasSynced)
+        
+        let firstUpdate = deferFulfillment(clientProxy.actionsPublisher.map(\.isSyncUpdate)) { $0 }
+        listener.onUpdate(state: .settingUp)
+        listener.onUpdate(state: .running)
+        try await firstUpdate.fulfill()
+        #expect(clientProxy.witlyHasSynced)
+        
+        await clientProxy.pauseServices()
+        #expect(clientProxy.witlyHasSynced)
+    }
+    
+    @Test
+    func anEarlierAnswerDoesNotReplaceTheIdentityKeys() async {
+        let clientProxy = makeClientProxy(emitsSync: false, hasKeys: false)
+        clientProxy.witlyHasSynced = true
+        let result = await WitlyEncryptionReadiness(syncTimeout: .seconds(5)).prepare(clientProxy: clientProxy)
+        #expect(failure(of: result) == .missingIdentityKeys)
     }
     
     @Test
