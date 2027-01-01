@@ -229,14 +229,18 @@ nonisolated enum WitlyMissingMedia {
         if case .eventId(let eventID) = item.eventOrTransactionId {
             known.withLock { $0[eventID] = medium }
         }
+        if let timestamp = WitlyBridgeEvent(json: item.lazyProvider.latestJson()).timestamp {
+            WitlyMissingMediaLookup.shared.learn(medium, from: item.sender, at: timestamp)
+        }
         return medium
     }
 }
 
 /// Finds out the same for the last message of a chat in the inbox, which comes without its event. It opens the timeline of the chat for
-/// that, which can take long or never answer, so nothing ever waits for it: the row says "File" until `found` names its chat.
+/// that, which can take long or never answer, so nothing ever waits for it: the row says "File" until `found` names its chat. What an
+/// open chat shows is learned from that as well, so a row whose turn never came is right once its chat was opened.
 final nonisolated class WitlyMissingMediaLookup: Sendable {
-    static let shared = WitlyMissingMediaLookup(atOnce: 2, atMost: 40)
+    static let shared = WitlyMissingMediaLookup(atOnce: 2, atMost: 40, keptForNew: 20)
     
     private struct Job {
         let key: String
@@ -248,38 +252,68 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
     private struct State {
         var known = [String: WitlyNotice.Medium]()
         var asked = Set<String>()
+        /// The chats whose rows say "File" for now.
+        var roomIDs = [String: String]()
         var waiting = [Job]()
         var running = 0
     }
     
     private let atOnce: Int
     private let atMost: Int
+    private let keptForNew: Int
+    private let start: UInt64
     private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
     /// The ID of a chat whose row can say more now. Sent from any thread, which a subject allows.
     nonisolated(unsafe) let found = PassthroughSubject<String, Never>()
     
     /// - Parameters:
     ///   - atOnce: How many chats are looked into at a time. One that never answers keeps its place.
-    ///   - atMost: How many are looked into until the app closes. The rest stay files.
-    init(atOnce: Int, atMost: Int) {
+    ///   - atMost: How many are looked into until the app closes. The rest stay files until their chat is opened.
+    ///   - keptForNew: How many more, only for what failed after `start`. Without these, old chats would use up every place at launch.
+    ///   - start: In milliseconds since 1970, as the events have it.
+    init(atOnce: Int, atMost: Int, keptForNew: Int = 0, start: UInt64 = UInt64(Date.now.timeIntervalSince1970 * 1000)) {
         self.atOnce = atOnce
         self.atMost = atMost
+        self.keptForNew = keptForNew
+        self.start = start
     }
     
     /// What is known by now. Returns at once, and looks the rest up later. Nil for every other message, at no cost.
+    /// - Parameter timestamp: When the bridge gave up, not when the message was sent: the last message is the edit that says so.
     func medium(ofLast content: TimelineItemContent, from senderID: String, at timestamp: UInt64, in room: Room) -> WitlyNotice.Medium? {
         guard let text = Self.notice(in: content),
               let sentence = WitlyBridgeSentence(text, platform: WitlyBridgeIdentity.platform(ofBridge: senderID), isFromBot: false),
               sentence.platform == .whatsapp, case .mediaFailed = sentence.kind, !sentence.namesMedium, sentence.caption.isEmpty else { return nil }
-        let job = Job(key: "\(room.id()) \(timestamp)", room: room, senderID: senderID, text: text)
+        let job = Job(key: Self.key(senderID, timestamp), room: room, senderID: senderID, text: text)
+        let isNew = timestamp >= start
         let medium = state.withLockUnchecked { state -> WitlyNotice.Medium? in
-            if state.known[job.key] == nil, state.asked.count < atMost, state.asked.insert(job.key).inserted {
-                state.waiting.append(job)
+            if let medium = state.known[job.key] { return medium }
+            state.roomIDs[job.key] = room.id()
+            if state.asked.count < (isNew ? atMost + keptForNew : atMost), state.asked.insert(job.key).inserted {
+                state.waiting.insert(job, at: isNew ? 0 : state.waiting.endIndex)
             }
-            return state.known[job.key]
+            return nil
         }
         startNext()
         return medium
+    }
+    
+    /// From whoever found out, the lookup itself or an open chat.
+    func learn(_ medium: WitlyNotice.Medium, from senderID: String, at timestamp: UInt64) {
+        learn(medium, for: Self.key(senderID, timestamp))
+    }
+    
+    private func learn(_ medium: WitlyNotice.Medium, for key: String) {
+        let roomID = state.withLockUnchecked { state -> String? in
+            guard state.known.updateValue(medium, forKey: key) == nil else { return nil }
+            return state.roomIDs.removeValue(forKey: key)
+        }
+        if let roomID { found.send(roomID) }
+    }
+    
+    /// An open chat doesn't say which one it is, and nobody has two messages of the same millisecond.
+    private static func key(_ senderID: String, _ timestamp: UInt64) -> String {
+        "\(senderID) \(timestamp)"
     }
     
     private func startNext() {
@@ -291,11 +325,8 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
         guard let job else { return }
         Task.detached(priority: .utility) { [self] in
             let medium = await Self.look(for: job)
-            state.withLockUnchecked { state in
-                state.running -= 1
-                state.known[job.key] = medium
-            }
-            if medium != nil { found.send(job.room.id()) }
+            state.withLockUnchecked { $0.running -= 1 }
+            if let medium { learn(medium, for: job.key) }
             startNext()
         }
     }
@@ -328,9 +359,12 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
 /// What the bridges put into an event beside the message itself.
 private nonisolated struct WitlyBridgeEvent {
     private let content: [String: Any]
+    /// In milliseconds since 1970.
+    let timestamp: UInt64?
     
     init(json: String?) {
         let event = json.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+        timestamp = (event?["origin_server_ts"] as? NSNumber)?.uint64Value
         content = event?["content"] as? [String: Any] ?? [:]
     }
     

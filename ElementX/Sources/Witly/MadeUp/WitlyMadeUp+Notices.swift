@@ -36,7 +36,8 @@ nonisolated extension WitlyMadeUp {
         func json(_ extra: [String: Any]) -> String? {
             let mark: [String: Any] = sender == me && isMarked ? ["fi.mau.double_puppet_source": "mautrix-whatsapp"] : [:]
             let content = (["msgtype": "m.notice", "body": text] as [String: Any]).merging(mark) { $1 }.merging(extra) { $1 }
-            return (try? JSONSerialization.data(withJSONObject: ["content": content])).flatMap { String(data: $0, encoding: .utf8) }
+            let event: [String: Any] = ["content": content, "origin_server_ts": UInt64(date.timeIntervalSince1970 * 1000)]
+            return (try? JSONSerialization.data(withJSONObject: event)).flatMap { String(data: $0, encoding: .utf8) }
         }
         return event(.notice(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json(extra), originalJSON: original.flatMap(json),
                      about: failedID, at: date)

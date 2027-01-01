@@ -229,31 +229,29 @@ final class RoomSummaryProviderTests {
     @Test("The list shows before it is known what the last message was missing, and that row changes later")
     func missingMediaDoesNotHoldBackTheList() async throws {
         setup()
-        let words = "Failed to bridge media after re-requesting it from your phone: media no longer available on phone"
-        let priya = WitlyMadeUp.Person(name: "Priya", id: "@whatsapp_447700900001:matrix.org")
-        guard case .event(let event) = WitlyMadeUp.sentence(words, id: "$last", from: priya,
-                                                            original: ["fi.mau.whatsapp.failed_media": ["type_description": "photo"]]) else { return }
-        let item = TimelineItemSDKMock()
-        item.asEventReturnValue = event.item
-        let timeline = TimelineSDKMock()
-        timeline.addListenerListenerClosure = { listener in
-            listener.onUpdate(diff: [.reset(values: [item])])
-            return TaskHandleSDKMock()
-        }
-        let (answer, release) = AsyncStream<Void>.makeStream()
-        let room = makeRoom(id: "!missing:example.com", lastMessage: .redacted)
-        room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: priya.id, isOwn: false, profile: .pending, content: event.content)
-        room.timelineClosure = {
-            for await _ in answer { }
-            return timeline
-        }
-        
+        let (room, release) = makeRoomMissingPhoto()
         try await sendRooms([.append(values: [room])], count: 1)
         #expect(roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string.hasSuffix("File") == true)
         
         let changed = deferFulfillment(roomSummaryProvider.roomListPublisher) { $0.first?.lastMessage?.string.hasSuffix("Photo") == true }
         release.finish()
         try await changed.fulfill()
+    }
+    
+    @Test("That row is still the right one if another chat came on top before the answer")
+    func missingMediaOfARowThatMoved() async throws {
+        setup()
+        let (room, release) = makeRoomMissingPhoto()
+        try await sendRooms([.append(values: [room])], count: 1)
+        try await sendRooms([.pushFront(value: makeRoom(id: "!top:example.com", lastMessage: .redacted))], count: 2)
+        let top = roomSummaryProvider.roomListPublisher.value.first?.lastMessage
+        #expect(roomSummaryProvider.roomListPublisher.value.last?.lastMessage?.string.hasSuffix("File") == true)
+        
+        let changed = deferFulfillment(roomSummaryProvider.roomListPublisher) { $0.last?.lastMessage?.string.hasSuffix("Photo") == true }
+        release.finish()
+        let summaries = try await changed.fulfill()
+        #expect(summaries.map(\.id) == ["!top:example.com", room.id()])
+        #expect(summaries.first?.lastMessage == top)
     }
     
     @Test
@@ -330,6 +328,31 @@ final class RoomSummaryProviderTests {
         room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: "@alice:example.com", isOwn: false, profile: .pending,
                                               content: .msgLike(content: .init(kind: lastMessage, inReplyTo: nil, threadRoot: nil, threadSummary: nil)))
         return room
+    }
+    
+    /// Its last message is a photo that the phone didn't have any more, which only its timeline says. That comes once the stream ends.
+    private func makeRoomMissingPhoto() -> (RoomSDKMock, AsyncStream<Void>.Continuation) {
+        // The lookup is shared and knows each message only once, also if a test runs again.
+        let timestamp = UInt64(Date.now.timeIntervalSince1970 * 1000) + UInt64.random(in: 0..<1_000_000_000)
+        let priya = WitlyMadeUp.Person(name: "Priya", id: "@whatsapp_447700900001:matrix.org")
+        let words = "Failed to bridge media after re-requesting it from your phone: media no longer available on phone"
+        guard case .event(let event) = WitlyMadeUp.sentence(words, id: "$last\(timestamp)", from: priya,
+                                                            original: ["fi.mau.whatsapp.failed_media": ["type_description": "photo"]]) else { fatalError("Made up as an event") }
+        let item = TimelineItemSDKMock()
+        item.asEventReturnValue = event.item
+        let timeline = TimelineSDKMock()
+        timeline.addListenerListenerClosure = { listener in
+            listener.onUpdate(diff: [.reset(values: [item])])
+            return TaskHandleSDKMock()
+        }
+        let (answer, release) = AsyncStream<Void>.makeStream()
+        let room = makeRoom(id: "!missing\(timestamp):example.com", lastMessage: .redacted)
+        room.latestEventReturnValue = .remote(timestamp: timestamp, sender: priya.id, isOwn: false, profile: .pending, content: event.content)
+        room.timelineClosure = {
+            for await _ in answer { }
+            return timeline
+        }
+        return (room, release)
     }
     
     private func sendState(_ state: RoomListLoadingState) {
