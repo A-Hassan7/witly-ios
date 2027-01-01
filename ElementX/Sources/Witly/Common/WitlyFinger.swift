@@ -144,7 +144,7 @@ final class WitlyFinger {
 /// It is for what can't be taken back, such as Send. Set it as `witlyTapRest` on these buttons, which have to be a `WitlySteadyButton` inside
 /// `witlySteadyButtons()`. VoiceOver, a keyboard and others that need no finger press at once.
 final class WitlyTapRest {
-    static let time: Duration = .seconds(1)
+    nonisolated static let time: Duration = .seconds(1)
     
     private var isWaiting = false
     private var end: ContinuousClock.Instant?
