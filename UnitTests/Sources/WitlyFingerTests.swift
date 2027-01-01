@@ -4,8 +4,8 @@
 //
 
 @testable import ElementX
+import SwiftUI
 import Testing
-import UIKit
 
 /// Whether a press counts, or the finger scrolled.
 struct WitlyFingerTests {
@@ -475,5 +475,61 @@ extension WitlyFingerTests {
         recognizer.touchesBegan([resting], with: .init())
         #expect(!finger.holds())
         recognizer.touchesEnded([resting], with: .init())
+    }
+    
+    @Test("A fade that goes at the end of a page doesn't touch what scrolls, or the page could end elsewhere")
+    func fadeLeavesThePageAlone() async throws {
+        let counter = Counter()
+        let list = ScrollView {
+            Color.black
+                .frame(height: 600)
+                .background { Probe(counter: counter) }
+        }
+        .witlyFadesWhereCut(height: 44)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 400, height: 400)
+        window.rootViewController = UIHostingController(rootView: list)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        let scrollView = try #require(Self.scrollView(in: window))
+        let place = try #require(counter.place)
+        try #require(place.edges.bottom == 44)
+        let (updates, size, insets) = (counter.count, scrollView.contentSize, scrollView.adjustedContentInset)
+        
+        let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+        scrollView.setContentOffset(.init(x: 0, y: end), animated: false)
+        try await Task.sleep(for: .milliseconds(700))
+        try #require(place.edges.bottom == 0, "The fade has to go, or this proves nothing")
+        #expect(counter.count == updates)
+        #expect(scrollView.contentOffset.y == end)
+        #expect(scrollView.contentSize == size)
+        #expect(scrollView.adjustedContentInset == insets)
+    }
+    
+    private static func scrollView(in view: UIView) -> UIScrollView? {
+        (view as? UIScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+    
+    fileprivate final class Counter {
+        var count = 0
+        var place: WitlyFadePlace?
+    }
+    
+    /// Counts how often SwiftUI updates what is in the page and knows of the fade, as each steady button does.
+    private struct Probe: UIViewRepresentable {
+        let counter: Counter
+        
+        func makeUIView(context: Context) -> UIView {
+            UIView()
+        }
+        
+        func updateUIView(_ view: UIView, context: Context) {
+            counter.count += 1
+            counter.place = context.environment.witlyFades.last
+        }
     }
 }
