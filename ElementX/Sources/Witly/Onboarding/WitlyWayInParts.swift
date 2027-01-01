@@ -268,39 +268,19 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
     }
 }
 
-/// The clock would be white on coral in dark (`WitlyClock`). Before iOS 26 the arrow back has the colour of the window, which is coral too. It
-/// belongs to the bar that all pages share. Both get their own colour back when the coral page goes.
+/// The clock would be white on coral in dark, and before iOS 26 the arrow back coral too (`WitlyClock`).
 private struct WitlyWayInDarkBar: ViewModifier {
-    @State private var arrow = Arrow()
+    @State private var page = Page()
     
     func body(content: Content) -> some View {
         content
-            .introspect(.navigationStack, on: .supportedVersions, scope: .ancestor) { [arrow] navigationController in
-                arrow.bar = navigationController.navigationBar
-            }
-            .onAppear { arrow.isDark = true }
-            .onDisappear { arrow.isDark = false }
+            .onAppear { WitlyClock.setDark(true, for: page) }
+            .onDisappear { WitlyClock.setDark(false, for: page) }
     }
     
-    /// Either can come first: the bar, or that the page appears.
-    private final class Arrow {
-        weak var bar: UINavigationBar? {
-            didSet {
-                if isDark, bar !== oldValue { update() }
-            }
-        }
-        
-        var isDark = false {
-            didSet { update() }
-        }
-        
+    private final class Page {
         isolated deinit {
             WitlyClock.setDark(false, for: self)
-        }
-        
-        private func update() {
-            WitlyClock.setDark(isDark, for: self)
-            bar?.tintColor = isDark ? UIColor(WitlyAccent.coral.onFill) : nil
         }
     }
 }
