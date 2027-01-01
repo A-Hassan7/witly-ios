@@ -37,6 +37,7 @@ final class WitlyBlockUITests: XCTestCase {
     func testUndoInAChatBetweenTwo() {
         let app = launch("chatInfoApp")
         let row = blockRow(in: app)
+        XCTAssertLessThanOrEqual(row.frame.maxY, app.frame.maxY - 39.5, "All of the row is in view")
         row.tap()
         answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
         XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20))
@@ -408,6 +409,14 @@ final class WitlyBlockUITests: XCTestCase {
     private func blockRow(in app: XCUIApplication) -> XCUIElement {
         XCTAssertTrue(app.buttons["witly-chat_info-mute"].firstMatch.waitForExistence(timeout: 20))
         let row = scroll(to: app.buttons["witly-chat_info-block"].firstMatch, in: app)
+        // All of it, above the line at the bottom of the screen. A tap on a row that only looks in misses it. With the largest text it can
+        // be higher than the page.
+        let top = app.navigationBars.firstMatch.frame.maxY
+        for _ in 0..<8 where row.frame.maxY > app.frame.maxY - 40 && row.frame.minY > top {
+            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.6))
+            let way = min(150, row.frame.maxY - app.frame.maxY + 60)
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -way)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
         XCTAssertTrue(row.isHittable)
         return row
     }
