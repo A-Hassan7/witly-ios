@@ -1,21 +1,54 @@
+/* On a main button while it works. */
+"screen_witly_connect_busy" = "Just a sec…";
+/* What VoiceOver says. */
+"screen_witly_connect_code_copied_announcement" = "Pairing code copied";
+"screen_witly_connect_code_copy_label" = "Copy WhatsApp pairing code";
 /* Small, under the code of WhatsApp. The names are WhatsApp’s own. */
 "screen_witly_connect_code_no_alert" = "No alert? In WhatsApp, go to Linked devices, Link device, then “Link with phone number instead”.";
 /* The steps on the page with the code of WhatsApp. */
 "screen_witly_connect_code_step_alert" = "Tap the alert";
 "screen_witly_connect_code_step_enter" = "Enter this code";
+"screen_witly_connect_code_title" = "Check your phone for a WhatsApp alert";
+"screen_witly_connect_code_waiting" = "Waiting for your phone…";
+"screen_witly_connect_connected_finish" = "Take me to my chats";
+/* With the name of the app. Localazy: change %1$@ -> %1$s */
+"screen_witly_connect_connected_title" = "%1$@ is connected!";
 "screen_witly_connect_copied" = "Copied";
 "screen_witly_connect_copy_code" = "Copy code";
 "screen_witly_connect_country_code" = "Country code";
 /* When no answer arrived while an app was being connected, because the internet or our server is away. */
 "screen_witly_connect_error_unfinished" = "Witly couldn’t finish the login. Check your internet connection and try again in a moment.";
 "screen_witly_connect_failed_title" = "That didn’t work";
+"screen_witly_connect_instagram_approve_message" = "Open Instagram on your phone and approve this login attempt.";
+"screen_witly_connect_instagram_approve_title" = "Approve the login on Instagram";
+"screen_witly_connect_instagram_approve_waiting" = "Waiting for you…";
+"screen_witly_connect_instagram_check_again" = "Open the check again";
+"screen_witly_connect_instagram_check_title" = "Finish the check on Instagram";
+"screen_witly_connect_instagram_message" = "Use your Instagram username and password. Your password goes to Instagram through Witly’s server and isn’t saved. Our server stays signed in until you remove Instagram from Witly.";
+"screen_witly_connect_instagram_password" = "Password";
+"screen_witly_connect_instagram_title" = "Log in to Instagram";
+"screen_witly_connect_instagram_username" = "Username or email";
+"screen_witly_connect_instagram_verify_message" = "Instagram needs one more thing to finish logging you in.";
+"screen_witly_connect_instagram_verify_title" = "Verify it’s you";
+"screen_witly_connect_number_message" = "Enter the number linked to your WhatsApp account. You’ll get a code to confirm it’s you.";
+"screen_witly_connect_number_send" = "Send me a code";
+"screen_witly_connect_number_title" = "What’s your WhatsApp number?";
 "screen_witly_connect_phone_number" = "Phone number";
+"screen_witly_connect_picker_button" = "Connect";
+/* The button for VoiceOver, with the name of the app. Localazy: change %1$@ -> %1$s */
+"screen_witly_connect_picker_button_label" = "Connect %1$@";
+"screen_witly_connect_picker_instagram" = "Log in with your account";
+/* The page to choose an app, with what each one needs under its name. */
+"screen_witly_connect_picker_message" = "Your chats will appear in Witly. You can add more later.";
+"screen_witly_connect_picker_skip" = "Skip for now";
+"screen_witly_connect_picker_slack" = "Sign in to your workspace";
+"screen_witly_connect_picker_whatsapp" = "Link with a code";
 /* The steps while WhatsApp is being prepared. */
 "screen_witly_connect_step_alert" = "Tap the alert from WhatsApp";
 "screen_witly_connect_step_code" = "Enter the code we give you";
 "screen_witly_connect_step_number" = "Type in your WhatsApp number";
+"screen_witly_connect_steps_message" = "We’re preparing your connection. Here’s what you’ll do next.";
 "screen_witly_connect_steps_title" = "How connecting WhatsApp works";
-"screen_witly_connect_whatsapp_code_message" = "Open WhatsApp → Linked devices → Link a device, then enter this code.";
 "screen_witly_diagnostics_not_sent_message" = "Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.";
 "screen_witly_diagnostics_not_sent_title" = "Diagnostics not sent";
 "screen_witly_diagnostics_offer_message" = "We can send one report to help us fix this. It contains only the step that failed, an error category, the app build, how long the attempt took and the time. It never includes your email, phone number, password, codes, messages or account details. Nothing is sent unless you choose to share.";

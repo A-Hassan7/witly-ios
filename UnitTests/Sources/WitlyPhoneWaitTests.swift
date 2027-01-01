@@ -100,6 +100,17 @@ struct WitlyPhoneWaitTests {
         try await waitUntil { !phoneWait.isWaiting }
     }
     
+    @Test("It knows about the import also while the phone isn't waited for, until all is there")
+    func importing() async throws {
+        let phoneWait = makePhoneWait(minimum: .zero)
+        let watching = Task { await phoneWait.watch() }
+        defer { watching.cancel() }
+        for (json, isImporting) in [(Self.goingOn, true), (Self.waiting, true), (Self.complete, false), (Self.goingOn, true), (Self.stopped, false)] {
+            try await write(json)
+            #expect(phoneWait.isImporting == isImporting)
+        }
+    }
+    
     @Test("VoiceOver says it once per import, also if that stops and goes on later")
     func announcement() async throws {
         let phoneWait = makePhoneWait(minimum: .zero)

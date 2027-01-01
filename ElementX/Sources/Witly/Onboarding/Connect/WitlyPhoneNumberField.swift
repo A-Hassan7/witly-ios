@@ -114,45 +114,62 @@ nonisolated enum WitlyCountries {
 }
 
 /// A country-code selector + national-number field, producing an E.164 value (e.g.
-/// "+447911123456"). Mirrors the web fork's dependency-free `PhoneInput.tsx`.
+/// "+447911123456"), each with its name above it. On a page with the frame of `WitlyWayInPage`. Mirrors the web fork's dependency-free `PhoneInput.tsx`.
 struct WitlyPhoneNumberField: View {
     @Binding var value: String
     @State private var isPickerPresented = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     private var parsed: (country: WitlyCountry, national: String) {
         WitlyCountries.parse(value)
     }
     
-    var body: some View {
-        HStack(spacing: 8) {
+    private var countryCode: some View {
+        WitlyWayInField(title: UntranslatedL10n.screenWitlyConnectCountryCode) {
             WitlySteadyButton {
                 isPickerPresented = true
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     Text(parsed.country.flag)
                     Text("+\(parsed.country.dialCode)")
-                        .foregroundColor(.compound.textPrimary)
+                        .foregroundStyle(WitlyTokens.ink)
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.down")
                         .font(.caption2)
-                        .foregroundColor(.compound.textSecondary)
+                        .foregroundStyle(WitlyTokens.muted)
                 }
+                .font(WitlyTokens.Fonts.body)
                 .padding(.horizontal, 12)
-                .frame(height: 44)
-                .background(Color.compound.bgSubtleSecondaryLevel0)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, minHeight: WitlyWayIn.isOnTightScreen ? 46 : 52)
+                .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
+                .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Country code")
+            .buttonStyle(WitlyBoardPressedStyle())
+            .accessibilityLabel(UntranslatedL10n.screenWitlyConnectCountryCode)
+        }
+    }
+    
+    var body: some View {
+        // With the largest text there is no room for both on one line.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: 8))
+        layout {
+            countryCode
+                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
             
-            TextField("Phone number",
-                      text: Binding(get: { parsed.national },
-                                    set: { newValue in
-                                        let digits = WitlyCountries.stripNationalTrunkPrefix(newValue.filter(\.isNumber))
-                                        value = "+\(parsed.country.dialCode)\(digits)"
-                                    }))
-                                    .keyboardType(.numberPad)
-                                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                                              accessibilityIdentifier: "witlyWhatsAppPhoneNumberField"))
+            WitlyWayInField(title: UntranslatedL10n.screenWitlyConnectPhoneNumber) {
+                TextField(UntranslatedL10n.screenWitlyConnectPhoneNumber,
+                          text: Binding(get: { parsed.national },
+                                        set: { newValue in
+                                            let digits = WitlyCountries.stripNationalTrunkPrefix(newValue.filter(\.isNumber))
+                                            value = "+\(parsed.country.dialCode)\(digits)"
+                                        }))
+                                        .keyboardType(.numberPad)
+                                        .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyWhatsAppPhoneNumberField"))
+                                        .witlyDialogField()
+            }
         }
         .sheet(isPresented: $isPickerPresented) {
             WitlyCountryPickerSheet(selection: parsed.country) { country in
