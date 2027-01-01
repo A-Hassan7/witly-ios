@@ -35,6 +35,8 @@ struct WitlyReportInvitationPage: View {
                     button
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.vertical, 12)
+                        .witlySteadyButtons()
+                        .witlyTakesPulls()
                         .background(Color.compound.bgSubtleSecondaryLevel0, ignoresSafeAreaEdges: .bottom)
                 }
             }

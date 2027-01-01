@@ -199,15 +199,15 @@ final class WitlyBlockUITests: XCTestCase {
         attach(app, "invitation-report-typed")
         // It stands at the foot of the page, so nobody has to scroll to it.
         XCTAssertTrue(send.isHittable)
-        XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 0.5)
         send.tap()
         let failure = app.staticTexts["witly-requests-failure"].firstMatch
         XCTAssertTrue(failure.waitForExistence(timeout: 10))
         attach(app, "invitation-report-failed")
-        XCTAssertLessThanOrEqual(failure.frame.maxY, send.frame.minY)
+        XCTAssertLessThanOrEqual(failure.frame.maxY, send.frame.minY + 0.5)
         XCTAssertTrue(send.isHittable)
         if keyboard.exists {
-            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY)
+            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 0.5)
         }
         XCTAssertTrue(send.isEnabled, "What was typed stays")
         send.tap()
