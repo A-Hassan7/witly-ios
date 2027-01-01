@@ -281,6 +281,16 @@ class TimelineTableViewController: UIViewController {
             }
             .store(in: &cancellables)
         
+        // WITLY SEAM (read once seen): unlocking with the PIN only shows the window again, while the app is active already.
+        NotificationCenter.default.publisher(for: UIWindow.didBecomeVisibleNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notification in
+                guard let self, let window = view.window, notification.object as? UIWindow === window else { return }
+                sendLastVisibleItemReadReceipt()
+                witlySayNewestInView()
+            }
+            .store(in: &cancellables)
+        
         // WITLY SEAM (stays there): a row has its real height only once it has been in sight, which can be after the list went to the message.
         tableView.publisher(for: \.contentSize)
             .removeDuplicates()
