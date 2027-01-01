@@ -25,6 +25,16 @@ struct WitlyQuestion: Identifiable {
 }
 
 extension WitlyQuestion {
+    /// How long the card in the middle of the screen takes every tap without an answer: once it opens, and once it was answered. The second
+    /// of two quick taps would answer a question that nobody has read yet, or press what lies below the card.
+    static let rest: Duration = .milliseconds(400)
+    
+    /// By the clock, so that nothing can leave the card without an answer for longer.
+    static func takesAnswer(openedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now) -> Bool {
+        guard let openedAt else { return true }
+        return openedAt.duration(to: now) >= rest
+    }
+    
     /// - Parameter alert: One whose way out has the role `.cancel`, or is its main button.
     init<T>(_ alert: AlertInfo<T>) {
         let buttons = (alert.verticalButtons ?? []) + [alert.primaryButton, alert.secondaryButton].compactMap(\.self)
@@ -237,15 +247,13 @@ private struct WitlyQuestionModifier: ViewModifier {
 }
 
 private struct WitlyQuestionPage: View {
-    /// How long it takes every tap once an answer was chosen. The second of two quick taps would press what lies below the card.
-    private static let stay: Duration = .milliseconds(400)
-    
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     let question: WitlyQuestion
     let onAnswer: (WitlyQuestion.Answer) -> Void
     
     @State private var isVisible = false
+    @State private var openedAt: ContinuousClock.Instant?
     @State private var chosen: WitlyQuestion.Answer?
     
     var body: some View {
@@ -268,11 +276,14 @@ private struct WitlyQuestionPage: View {
             .opacity(isVisible ? 1 : 0)
             .accessibilityHidden(chosen != nil)
         }
-        .onAppear { show(true) }
+        .onAppear {
+            openedAt = openedAt ?? .now
+            show(true)
+        }
         // Goes with the page, so nothing waits for an answer that nobody can give any more.
         .task(id: chosen != nil) {
             guard let chosen else { return }
-            try? await Task.sleep(for: Self.stay)
+            try? await Task.sleep(for: WitlyQuestion.rest)
             if !Task.isCancelled {
                 onAnswer(chosen)
             }
@@ -281,9 +292,9 @@ private struct WitlyQuestionPage: View {
         .presentationBackground(.clear)
     }
     
-    /// Only the first counts, also while the card is going.
+    /// Only the first counts, also while the card is going, and none as soon as it opens. The buttons look the same all the time.
     private func choose(_ answer: WitlyQuestion.Answer) {
-        guard chosen == nil else { return }
+        guard chosen == nil, WitlyQuestion.takesAnswer(openedAt: openedAt) else { return }
         chosen = answer
         show(false)
     }
