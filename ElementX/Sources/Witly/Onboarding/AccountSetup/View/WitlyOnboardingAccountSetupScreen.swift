@@ -6,7 +6,8 @@
 import SwiftUI
 
 /// I2-2: the account-setup waiting screen. A line that changes stands over an indeterminate bar, under a stable "Setting up your Witly…".
-/// No technical terminology, no percentage/timers, no CTA — this should feel alive, not frozen, for however long the wait takes.
+/// No technical terminology, no percentage/timers, no CTA — this should feel alive, not frozen, for however long the wait takes. Only while
+/// the server doesn't answer it stops, and says that the set-up is paused.
 struct WitlyOnboardingAccountSetupScreen: View {
     private static let remarks = [
         "Getting your chats a comfy little home…",
@@ -21,9 +22,32 @@ struct WitlyOnboardingAccountSetupScreen: View {
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
+    let connection: WitlySetupConnection
+    
     @State private var index = 0
     
     var body: some View {
+        Group {
+            if connection.isPaused {
+                WitlyWayInCoralPage(mascot: .off, title: UntranslatedL10n.screenWitlySetupPausedTitle,
+                                    message: UntranslatedL10n.screenWitlySetupPausedMessage) {
+                    EmptyView()
+                } buttons: {
+                    EmptyView()
+                }
+            } else {
+                settingUp
+            }
+        }
+        .task { await connection.watch() }
+        .onChange(of: connection.isPaused) { _, isPaused in
+            let paused = "\(UntranslatedL10n.screenWitlySetupPausedTitle). \(UntranslatedL10n.screenWitlySetupPausedMessage)"
+            AccessibilityNotification.Announcement(isPaused ? paused : UntranslatedL10n.screenWitlySetupTitle).post()
+        }
+        .interactiveDismissDisabled()
+    }
+    
+    private var settingUp: some View {
         WitlyWayInCoralPage(mascot: .think, title: UntranslatedL10n.screenWitlySetupTitle, aboveContent: 10) {
             VStack(spacing: 16) {
                 remark
@@ -41,7 +65,6 @@ struct WitlyOnboardingAccountSetupScreen: View {
                 }
             }
         }
-        .interactiveDismissDisabled()
     }
     
     /// As high as the longest one, so that nothing moves when they change.
@@ -63,6 +86,6 @@ struct WitlyOnboardingAccountSetupScreen: View {
 
 struct WitlyOnboardingAccountSetupScreen_Previews: PreviewProvider, TestablePreview {
     static var previews: some View {
-        WitlyOnboardingAccountSetupScreen()
+        WitlyOnboardingAccountSetupScreen(connection: .init { true })
     }
 }

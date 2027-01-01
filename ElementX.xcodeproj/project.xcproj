@@ -4089,6 +4089,7 @@
                       "path": "AccountSetup",
                       "children": [
                         { "path": "WitlyOnboardingAccountSetupCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlySetupConnection.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         {
                           "kind": "group",
                           "path": "View",
@@ -4239,6 +4240,7 @@
                     { "path": "WitlySession.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySignOut.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySignOutCleanup.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyUnfinishedSetup.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyURLSession.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
@@ -5295,6 +5297,7 @@
             { "path": "WitlyServiceRoomTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySettingSearchTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySettingsQuickTapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlySetupConnectionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySheetHeightTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySheetPullTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySourceStaysTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5309,6 +5312,7 @@
             { "path": "WitlyTurnOffTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyUndeliveredTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyUnfinishedSetupTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWaitingMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWallpaperTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

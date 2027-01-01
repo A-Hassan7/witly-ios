@@ -83,7 +83,7 @@ struct WitlyOnboardingAuthScreen: View {
     /// The fields stand under the title and the buttons at the lower edge, or right above the keyboard. All of it scrolls if it overflows.
     private var formDialog: some View {
         GeometryReader { geometry in
-            ScrollView {
+            WitlyFormScrollView(dismissesKeyboard: .immediately) {
                 VStack(spacing: 0) {
                     WitlyWayInHeader(mark: .mascot(.rest), title: formTitle, message: formMessage, messageIdentifier: formMessageIdentifier,
                                      hasSmallMark: isTight)
@@ -91,10 +91,18 @@ struct WitlyOnboardingAuthScreen: View {
                     VStack(spacing: 16) {
                         errorLabel
                         formFields
-                        loadingIndicator
+                        if context.viewState.mode != .emailPassword {
+                            loadingIndicator
+                        }
                     }
                     .padding(.top, isTight ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent)
-                    Spacer(minLength: 16)
+                    if context.viewState.mode == .emailPassword {
+                        passwordFieldWithButton
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                    } else {
+                        Spacer(minLength: 16)
+                    }
                     VStack(spacing: 8) {
                         formButtons
                     }
@@ -118,7 +126,6 @@ struct WitlyOnboardingAuthScreen: View {
             }
             // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
             .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
-            .scrollDismissesKeyboard(.immediately)
         }
         .witlyWayInLook()
     }
@@ -140,6 +147,16 @@ struct WitlyOnboardingAuthScreen: View {
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("witlyAuthErrorMessage")
         }
+        if context.viewState.canSignInInstead {
+            signInInsteadButton
+        }
+    }
+    
+    private var signInInsteadButton: some View {
+        WitlyTextButton(title: UntranslatedL10n.screenWitlySignUpSignInInstead) {
+            context.send(viewAction: .signInInstead)
+        }
+        .accessibilityIdentifier("witlySignInInsteadButton")
     }
     
     @ViewBuilder
@@ -197,12 +214,20 @@ struct WitlyOnboardingAuthScreen: View {
     private var formFields: some View {
         switch context.viewState.mode {
         case .emailPassword:
-            emailPasswordFields
+            emailField
         case .mobileNumber:
             mobileNumberField
         case .emailCode, .phoneCode:
             codeField
-        case .chooser, .emailPasswordConfirmationSent, .unsupportedProvider:
+        case .emailPasswordConfirmationSent:
+            // Always, and the same for everybody: for an email that has an account no mail comes, and the page mustn't tell.
+            Text(UntranslatedL10n.screenWitlySignUpNoEmail)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+        case .chooser, .unsupportedProvider:
             EmptyView()
         }
     }
@@ -211,7 +236,9 @@ struct WitlyOnboardingAuthScreen: View {
     private var formButtons: some View {
         switch context.viewState.mode {
         case .emailPassword:
-            emailPasswordButtons
+            WitlyTextButton(title: UntranslatedL10n.screenWitlySignInCodeInstead) {
+                context.send(viewAction: .useEmailCodeInstead)
+            }
         case .mobileNumber:
             WitlyMainButton(title: L10n.actionContinue) {
                 context.send(viewAction: .sendPhoneCode)
@@ -220,7 +247,9 @@ struct WitlyOnboardingAuthScreen: View {
             codeButtons(sendAction: .sendEmailCode, verifyAction: .verifyEmailCode)
         case .phoneCode:
             codeButtons(sendAction: .sendPhoneCode, verifyAction: .verifyPhoneCode)
-        case .chooser, .emailPasswordConfirmationSent, .unsupportedProvider:
+        case .emailPasswordConfirmationSent:
+            signInInsteadButton
+        case .chooser, .unsupportedProvider:
             EmptyView()
         }
     }
@@ -279,8 +308,7 @@ struct WitlyOnboardingAuthScreen: View {
     
     // MARK: - Email + password
     
-    @ViewBuilder
-    private var emailPasswordFields: some View {
+    private var emailField: some View {
         WitlyWayInField(title: UntranslatedL10n.screenWitlySignInEmailField) {
             TextField("you@example.com", text: $context.emailAddress)
                 .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyEmailField"))
@@ -289,23 +317,39 @@ struct WitlyOnboardingAuthScreen: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         }
-        
-        WitlyWayInField(title: UntranslatedL10n.screenWitlySignUpPasswordTitle) {
-            SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
-                .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
-                .focused($focus, equals: .password)
-        }
     }
     
-    @ViewBuilder
-    private var emailPasswordButtons: some View {
-        WitlyMainButton(title: emailPasswordSubmitTitle) {
-            context.send(viewAction: .submitEmailPassword)
+    /// Down to the main button, so that both stay above the keyboard, with what is wrong with the password between them.
+    private var passwordFieldWithButton: some View {
+        WitlyFormLastField(text: context.password, isFocused: focus == .password, spacing: 16) {
+            VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    WitlyWayInField(title: UntranslatedL10n.screenWitlySignUpPasswordTitle) {
+                        SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
+                            .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
+                            .focused($focus, equals: .password)
+                    }
+                    if let passwordError = context.viewState.passwordError {
+                        Text(passwordError)
+                            .font(WitlyTokens.Fonts.preview)
+                            .foregroundStyle(WitlyTokens.danger)
+                            .padding(.leading, 4)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("witlyPasswordErrorMessage")
+                    }
+                }
+                loadingIndicator
+            }
+        } button: {
+            WitlyMainButton(title: emailPasswordSubmitTitle) {
+                context.send(viewAction: .submitEmailPassword)
+            }
+            .accessibilityIdentifier("witlySubmitEmailPasswordButton")
         }
-        .accessibilityIdentifier("witlySubmitEmailPasswordButton")
-        
-        WitlyTextButton(title: UntranslatedL10n.screenWitlySignInCodeInstead) {
-            context.send(viewAction: .useEmailCodeInstead)
+        .onChange(of: context.viewState.passwordError) { _, error in
+            // Once the form takes taps again.
+            guard error != nil else { return }
+            Task { focus = .password }
         }
     }
     
