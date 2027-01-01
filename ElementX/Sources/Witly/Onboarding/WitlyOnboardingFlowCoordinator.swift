@@ -60,6 +60,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// Provisioning, session restore and encryption setup, started as soon as auth succeeds. Connect
     /// is only shown once it's ready, so the bridge can share its history keys with this device.
     private var sessionGate: WitlyOnboardingSessionGate?
+    private var setupStartedAt: ContinuousClock.Instant?
     /// The page of that wait, "Setting up", while it shows. Taken away before this flow itself closes it, so that anything else is Back.
     private var setupPage: WitlyOnboardingAccountSetupCoordinator?
     /// Cleans up after a set-up that was left. The next one waits for it.
@@ -260,6 +261,9 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         }
         firstAppFlow = flow
         flow.start()
+        if let setupStartedAt {
+            WitlyLog.info("Connect page shown after \(String(format: "%.1f", (ContinuousClock.now - setupStartedAt) / .seconds(1))) s")
+        }
     }
     
     // MARK: - Log out of an unfinished set-up
@@ -350,6 +354,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// the device's encryption keys. Usually done by the time the user reaches "Connect".
     private func beginProvisioning() -> WitlyOnboardingSessionGate {
         endSetup()
+        setupStartedAt = .now
         let steps = parameters.setupSteps
         let preparer = WitlyMatrixSessionPreparer(restore: steps?.restore ?? { [sessionRestorer] credentials in
             await sessionRestorer.restore(credentials: credentials)
