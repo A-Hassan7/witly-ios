@@ -57,24 +57,39 @@ final class WitlyChatTapsUITests: XCTestCase {
             let name = hasNewLook ? "New" : "Today"
             let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
             XCTAssertTrue(app.buttons["witly-undo"].firstMatch.waitForExistence(timeout: 20))
-            checkNotice(above: field, in: app, "Notice-\(name)")
+            checkNotice(above: field, hasNewLook: hasNewLook, in: app, "Notice-\(name)")
             
             field.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
-            checkNotice(above: field, in: app, "Notice-\(name)-Keyboard")
+            checkNotice(above: field, hasNewLook: hasNewLook, in: app, "Notice-\(name)-Keyboard")
             XCUIDevice.shared.orientation = .landscapeLeft
-            checkNotice(above: field, in: app, "Notice-\(name)-Side-Keyboard")
+            checkNotice(above: field, hasNewLook: hasNewLook, in: app, "Notice-\(name)-Side-Keyboard")
             XCUIDevice.shared.orientation = .portrait
         }
     }
     
-    /// 12 above the message field, which has some space of its own around its text. The notice has 4 points around "Undo".
-    private func checkNotice(above field: XCUIElement, in app: XCUIApplication, _ name: String) {
+    /// 12 above the message field, which has some space of its own around its text. In today's look the bar with "Witly" and the suggestions is
+    /// always there above the field, so the notice stands above that. It has 4 points around "Undo".
+    private func checkNotice(above field: XCUIElement, hasNewLook: Bool, in app: XCUIApplication, _ name: String) {
         Thread.sleep(forTimeInterval: 2)
         attach(app, name)
-        let gap = field.frame.minY - app.buttons["witly-undo"].firstMatch.frame.maxY - 4
-        XCTAssertGreaterThanOrEqual(gap, 11, name)
-        XCTAssertLessThanOrEqual(gap, 40, name)
+        let undo = app.buttons["witly-undo"].firstMatch.frame
+        if hasNewLook {
+            let gap = field.frame.minY - undo.maxY - 4
+            XCTAssertGreaterThanOrEqual(gap, 11, name)
+            XCTAssertLessThanOrEqual(gap, 40, name)
+            return
+        }
+        let witly = app.buttons["Witly"].firstMatch
+        XCTAssertTrue(witly.exists, "\(name): the bar has to be there")
+        // The button is in the middle of the bar, which is 66 high (`WitlySuggestionsBarView.minHeight`).
+        let bar = witly.frame.midY - 33
+        if bar - 12 >= undo.height + 8 {
+            XCTAssertEqual(bar - undo.maxY - 4, 12, accuracy: 2, name)
+        } else {
+            // A small iPhone on its side with the keyboard has no room for it. Then it stays on the screen.
+            XCTAssertEqual(undo.minY - 4, 0, accuracy: 4, name)
+        }
     }
     
     func testCopyingAMessageSaysSo() {
