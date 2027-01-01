@@ -44,14 +44,14 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The wait while Witly is being set up, which never ends here.
+/// The wait while Witly is being set up, which never ends here. Another page is below it, as in the app, so it has the arrow back.
 final class WitlyMadeUpSettingUpScreen: WitlyMadeUpScreen {
     override class var name: String {
         "settingUp"
     }
     
     override var view: AnyView {
-        AnyView(ElementNavigationStack { WitlyOnboardingAccountSetupScreen() })
+        AnyView(WitlyMadeUpPushed { WitlyOnboardingAccountSetupScreen() })
     }
 }
 #endif

@@ -63,8 +63,9 @@ struct WitlyOnboardingAuthScreen: View {
         .onDisappear { context.send(viewAction: .dismissDiagnostics) }
     }
     
+    /// All of it scrolls: on an iPhone on its side the cards alone are as high as the screen, and an error would be out of sight.
     private var chooserDialog: some View {
-        WitlyWayInPage(mark: .mascot(.idea), title: headerTitle, message: headerSubtitle) {
+        WitlyWayInPage(mark: .mascot(.idea), title: headerTitle, message: headerSubtitle, buttonsPlace: .scroll) {
             VStack(spacing: 16) {
                 errorLabel
                 loadingIndicator
@@ -74,19 +75,25 @@ struct WitlyOnboardingAuthScreen: View {
         }
     }
     
+    /// With the keyboard open, every iPhone has the sizes of a small one. Otherwise the main button would be behind it.
+    private var isTight: Bool {
+        WitlyWayIn.isOnTightScreen || focus != nil
+    }
+    
     /// The fields stand under the title and the buttons at the lower edge, or right above the keyboard. All of it scrolls if it overflows.
     private var formDialog: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
-                    WitlyWayInHeader(mark: .mascot(.rest), title: formTitle, message: formMessage, messageIdentifier: formMessageIdentifier)
+                    WitlyWayInHeader(mark: .mascot(.rest), title: formTitle, message: formMessage, messageIdentifier: formMessageIdentifier,
+                                     hasSmallMark: isTight)
                         .allowsHitTesting(false)
                     VStack(spacing: 16) {
                         errorLabel
                         formFields
                         loadingIndicator
                     }
-                    .padding(.top, WitlyWayIn.isOnTightScreen ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent)
+                    .padding(.top, isTight ? WitlyWayIn.aboveContentWhenTight : WitlyWayIn.aboveContent)
                     Spacer(minLength: 16)
                     VStack(spacing: 8) {
                         formButtons
@@ -94,7 +101,7 @@ struct WitlyOnboardingAuthScreen: View {
                 }
                 .readableFrame()
                 .padding(.horizontal, WitlyWayIn.edge)
-                .padding(.top, WitlyWayIn.isOnTightScreen ? 0 : 24)
+                .padding(.top, isTight ? 0 : 24)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also

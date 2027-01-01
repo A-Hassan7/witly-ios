@@ -111,6 +111,8 @@ struct WitlyWayInHeader: View {
     var message: String?
     var isProblem = false
     var messageIdentifier = ""
+    /// The small mark of a tight screen, for a page whose buttons would be behind the keyboard. The words stay as they are.
+    var hasSmallMark = false
     
     private var isTight: Bool {
         WitlyWayIn.isOnTightScreen
@@ -118,8 +120,8 @@ struct WitlyWayInHeader: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            WitlyWayInMarkView(mark: mark, slot: WitlyWayIn.slot(isTight: isTight, textSize: dynamicTypeSize))
-                .padding(.bottom, isTight ? 10 : 20)
+            WitlyWayInMarkView(mark: mark, slot: WitlyWayIn.slot(isTight: isTight || hasSmallMark, textSize: dynamicTypeSize))
+                .padding(.bottom, isTight || hasSmallMark ? 10 : 20)
             WitlyWayInTitle(text: title)
                 .font(isTight ? .compound.headingMDBold : .compound.headingLGBold)
                 .foregroundStyle(WitlyTokens.ink)
@@ -242,6 +244,7 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
         .toolbarBackground(WitlyAccent.coral.fill, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.light, for: .navigationBar)
+        .modifier(WitlyWayInDarkArrow())
     }
     
     private var middle: some View {
@@ -262,6 +265,38 @@ struct WitlyWayInCoralPage<Content: View, Buttons: View>: View {
                 .padding(.top, aboveContent)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Before iOS 26 the arrow back has the colour of the window, which is coral too. It belongs to the bar that all pages share, so
+/// it gets its own colour back when the coral page goes.
+private struct WitlyWayInDarkArrow: ViewModifier {
+    @State private var arrow = Arrow()
+    
+    func body(content: Content) -> some View {
+        content
+            .introspect(.navigationStack, on: .supportedVersions, scope: .ancestor) { [arrow] navigationController in
+                arrow.bar = navigationController.navigationBar
+            }
+            .onAppear { arrow.isDark = true }
+            .onDisappear { arrow.isDark = false }
+    }
+    
+    /// Either can come first: the bar, or that the page appears.
+    private final class Arrow {
+        weak var bar: UINavigationBar? {
+            didSet {
+                if isDark, bar !== oldValue { update() }
+            }
+        }
+        
+        var isDark = false {
+            didSet { update() }
+        }
+        
+        private func update() {
+            bar?.tintColor = isDark ? UIColor(WitlyAccent.coral.onFill) : nil
+        }
     }
 }
 

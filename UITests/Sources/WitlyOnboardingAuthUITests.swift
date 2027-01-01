@@ -40,6 +40,23 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         XCTAssertTrue(app.textFields["witlyPhoneField"].waitForExistence(timeout: 5))
     }
     
+    /// The cards and the title scroll together there, so that an error above the cards can be seen.
+    func testTheCardsScrollOnAnIPhoneOnItsSide() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchEnvironment["UI_TESTS_SCREEN"] = UITestsScreenIdentifier.witlyOnboardingAuth.rawValue
+        app.launch()
+        
+        let google = app.buttons["witlyGoogleProviderRow"]
+        XCTAssertTrue(google.waitForExistence(timeout: 10))
+        attach(app, "On-Its-Side")
+        let before = google.frame.minY
+        app.swipe(.up)
+        XCTAssertLessThan(google.frame.minY, before - 20)
+        attach(app, "On-Its-Side-End")
+    }
+    
     // MARK: - Putting the keyboard away
     
     /// This form fits above the keyboard, which has no key to put it away. Nothing is sent: the number is empty when Continue is tapped.
@@ -66,10 +83,13 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard stays when another field is tapped")
         password.typeText("abc")
         XCTAssertEqual(email.value as? String, "dora", "The other field has the keyboard now")
+        let submit = app.buttons["witlySubmitEmailPasswordButton"]
+        attach(app, "Keyboard-Password")
+        XCTAssertLessThanOrEqual(submit.frame.maxY, keyboardTop(app) + 1, "The button \(submit.frame), the keyboard from \(keyboardTop(app))")
         
         beside(password, in: app).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-        app.buttons["witlySubmitEmailPasswordButton"].tap()
+        submit.tap()
         XCTAssertTrue(app.staticTexts["witlyAuthErrorMessage"].waitForExistence(timeout: 5))
     }
     
@@ -103,6 +123,13 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         }
         // It may still be moving, and the form with it.
         Thread.sleep(forTimeInterval: 1)
+    }
+    
+    /// With the row of words above the keys, which isn't a part of the keyboard for a test.
+    private func keyboardTop(_ app: XCUIApplication) -> CGFloat {
+        let words = app.otherElements["SystemInputAssistantView"].firstMatch
+        let keys = app.keyboards.firstMatch.frame.minY
+        return words.exists && words.frame.height > 0 ? min(words.frame.minY, keys) : keys
     }
     
     /// At the edge of the screen.
