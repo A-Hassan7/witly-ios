@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import SwiftUI
 import Testing
@@ -384,9 +385,9 @@ struct WitlyConnectionNoticeTests {
         try await waitUntil { textView(in: sheet.view)?.window != nil }
         let field = try #require(textView(in: sheet.view))
         app.makeKey()
+        let keyboards = Keyboards()
         #expect(field.becomeFirstResponder())
-        // The first looks are over by then.
-        try await Task.sleep(for: .seconds(1))
+        try await waitForLooks(after: keyboards)
         let form = try #require(sequence(first: field as UIView, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first)
         form.setContentOffset(CGPoint(x: 0, y: form.contentSize.height - LowPage.height), animated: false)
         let top = frame(of: sheet.navigationBar, in: app).maxY
@@ -405,21 +406,33 @@ struct WitlyConnectionNoticeTests {
         try await waitUntil { textView(in: sheet.view)?.window != nil }
         let field = try #require(textView(in: sheet.view))
         app.makeKey()
+        let keyboards = Keyboards()
         #expect(field.becomeFirstResponder())
-        // The first looks are over by then.
-        try await Task.sleep(for: .seconds(1))
         let form = try #require(sequence(first: field as UIView, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first)
-        form.setContentOffset(CGPoint(x: 0, y: form.contentSize.height - LowPage.height), animated: false)
         let top = frame(of: sheet.navigationBar, in: app).maxY
-        try await waitUntil { frame(of: field, in: app).maxY < top }
         
-        for height in [60, 0] as [CGFloat] {
-            room.belowBar = height
-            try await waitUntil { room.made == height }
-            // Longer than until the page would look for the cursor.
-            try await Task.sleep(for: .seconds(1))
-            #expect(frame(of: field, in: app).maxY < top, "It scrolled away from the buttons")
+        var isJudged = false
+        for _ in 0..<5 where !isJudged {
+            try await waitForLooks(after: keyboards)
+            let count = keyboards.count
+            form.setContentOffset(CGPoint(x: 0, y: form.contentSize.height - LowPage.height), animated: false)
+            try await waitUntil { frame(of: field, in: app).maxY < top }
+            
+            var places: [CGFloat] = []
+            for height in [60, 0] as [CGFloat] {
+                room.belowBar = height
+                try await waitUntil { room.made == height }
+                // Longer than until the page would look for the cursor.
+                try await Task.sleep(for: .seconds(1))
+                places.append(frame(of: field, in: app).maxY)
+            }
+            // A keyboard that came meanwhile brings the cursor back, as it should. Then it says nothing about the moves.
+            isJudged = keyboards.count == count
+            if isJudged {
+                #expect(places.allSatisfy { $0 < top }, "It scrolled away from the buttons: \(places), \(top)")
+            }
         }
+        #expect(isJudged, "A keyboard came each time")
         #expect(field.isFirstResponder)
     }
     
@@ -802,6 +815,25 @@ struct WitlyConnectionNoticeTests {
             .frame(height: Self.height)
             .frame(maxHeight: .infinity, alignment: .top)
             .dynamicTypeSize(.large)
+        }
+    }
+    
+    /// The page looks for the cursor after every keyboard that comes, for up to 1.8 seconds, and a simulator can be slow to bring one.
+    private func waitForLooks(after keyboards: Keyboards) async throws {
+        var count: Int?
+        while count != keyboards.count {
+            count = keyboards.count
+            try await Task.sleep(for: .seconds(2))
+        }
+    }
+    
+    /// How many have come.
+    private final class Keyboards {
+        private(set) var count = 0
+        private var cancellable: AnyCancellable?
+        
+        init() {
+            cancellable = NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] _ in self?.count += 1 }
         }
     }
     
