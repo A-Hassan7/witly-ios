@@ -142,6 +142,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             witlyServerHasBackup(nil)
         }
         remoteBackupStateTask = nil // Its answer would be about the state before.
+        guard state != .enabled || !witlyHoldBackupWithoutCode() else { return }
         guard isResumed, let witlyBackupChoice else { return }
         
         remoteBackupStateTask = Task { [weak self] in
@@ -164,7 +165,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
     func witlyIsBackupOnServer() async -> Bool? {
         let changes = witlyBackupChanges
         // An answer about the backup before says nothing about the one that there is now.
-        guard let isOnServer = try? await encryption.backupExistsOnServer(), changes == witlyBackupChanges else { return nil }
+        guard let exists = try? await encryption.backupExistsOnServer(), changes == witlyBackupChanges else { return nil }
+        let isOnServer = exists && !witlyIsBackupWithoutCode
         if !isOnServer, keyBackupStateSubject.value == .enabled {
             MXLog.warning("The key backup is gone from the homeserver")
             witlyIsBackupLeftOver = true
@@ -172,6 +174,34 @@ class SecureBackupController: SecureBackupControllerProtocol {
         }
         witlyServerHasBackup(isOnServer)
         return isOnServer
+    }
+    
+    /// WITLY SEAM (lost-backup): a new code starts a backup first, and then the connection can break off. Nothing that anybody has saved opens that
+    /// backup, so it counts as lost until a code does. Messages go into it meanwhile.
+    private var witlyIsBackupWithoutCode: Bool {
+        !witlyIsMakingCode && witlyBackupChoice?.isWithoutCode() == true
+    }
+    
+    /// Until then a new backup is one that is being started.
+    private var witlyIsMakingCode = false
+    
+    private func witlyHoldBackupWithoutCode() -> Bool {
+        guard witlyIsBackupWithoutCode else { return false }
+        MXLog.warning("No recovery code opens the key backup yet")
+        witlyIsBackupLeftOver = true
+        keyBackupStateSubject.send(.unknown)
+        witlyServerHasBackup(false)
+        return true
+    }
+    
+    /// A code that somebody has opens it now.
+    private func witlyBackupHasCode() {
+        guard witlyBackupChoice?.isWithoutCode() == true else { return }
+        witlyBackupChoice?.setIsWithoutCode(false)
+        guard encryption.backupState() == .enabled else { return }
+        witlyIsBackupLeftOver = false
+        keyBackupStateSubject.send(.enabled)
+        witlyServerHasBackup(true)
     }
     
     /// WITLY SEAM (log-out question): what the homeserver said about the backup that there is now.
@@ -210,7 +240,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private func witlyCheckKeys(_ state: RecoveryState) {
         switch state {
         case .enabled: witlyBackupChoice?.setHadEveryKey(true)
-        case .disabled: witlyBackupChoice?.setHadEveryKey(false)
+        case .disabled:
+            witlyBackupChoice?.setHadEveryKey(false)
+            witlyBackupChoice?.setIsWithoutCode(false) // There is no code at all, and that is what the pages say then.
         // With a working backup it is another key that is missing.
         case .incomplete where witlyBackupChoice != nil && encryption.backupState() == .enabled: witlyBackupChoice?.setHadEveryKey(false)
         // Another device has given the account a new identity since, and its keys belong to another code.
@@ -302,7 +334,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
         guard let isOff = await witlyBackupChoice.isOffOnServer() else { return nil }
         guard isOff || witlyHasEveryKey else { return false }
         let changes = witlyBackupChanges
-        guard let isOnServer = try? await encryption.backupExistsOnServer() else { return nil }
+        guard let exists = try? await encryption.backupExistsOnServer() else { return nil }
+        let isOnServer = exists && !witlyIsBackupWithoutCode
         guard changes == witlyBackupChanges else { return !isOnServer && keyBackupStateSubject.value == .unknown }
         // With both answers it is clear whether the backup is lost, and the page before a log-out goes by that too.
         witlyHasBackupOnServer = isOnServer
@@ -359,6 +392,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         }
         
         witlyBackupChoice?.switchedOff() // WITLY SEAM (backup-off)
+        witlyBackupChoice?.setIsWithoutCode(false) // WITLY SEAM (lost-backup)
         witlyChoose(isOff: true)
         return .success(())
     }
@@ -417,6 +451,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             MXLog.info("The server had taken the new recovery key")
             (witlyIsAnswerLost, pendingRecoveryKey) = (false, nil)
             await witlyKeepCode?(code)
+            witlyBackupHasCode() // WITLY SEAM (lost-backup)
             try? await encryption.recover(recoveryKey: code) // So that the SDK knows it too. It imports what this phone has anyway.
             recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
             return true
@@ -433,6 +468,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             MXLog.info("Confirming recovery key")
             try await encryption.recoverAndFixBackup(recoveryKey: key)
             await witlyKeepCode?(key) // WITLY SEAM (kept-code)
+            witlyBackupHasCode() // WITLY SEAM (lost-backup): this also puts the key of the backup under the code.
             witlyOpenedRecovery()
             recoveryStateSubject.send(recoveryStateSubject.value) // The code isn't in doubt any more.
             return .success(())
@@ -501,6 +537,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
         guard !witlyIsSettingUp else { return .failure(.failedGeneratingRecoveryKey) } // WITLY SEAM (first-device)
         let witlyHasFailed = Mutex(false) // WITLY SEAM (log-out question)
         var witlyHasSent = false // WITLY SEAM (new-code)
+        // WITLY SEAM (lost-backup)
+        witlyIsMakingCode = true
+        defer { witlyIsMakingCode = false }
         
         do {
             if recoveryState.value == .disabled {
@@ -515,8 +554,12 @@ class SecureBackupController: SecureBackupControllerProtocol {
             // WITLY SEAM (new-code): first on the phone, as the app can be closed before it hears that the server has taken it.
             await witlyStageCode?(key.toBase58())
             witlyHasSent = true
-            if witlyBackupChoice != nil, !isBackupOnServer || witlyIsBackupLeftOver {
-                try await encryption.enableBackups()
+            if let witlyBackupChoice, !isBackupOnServer || witlyIsBackupLeftOver || witlyBackupChoice.isWithoutCode() {
+                // WITLY SEAM (lost-backup): an earlier try got as far as the backup, and the SDK makes no second one.
+                let isMade = isBackupOnServer && witlyBackupChoice.isWithoutCode() && encryption.backupState() == .enabled
+                if !isMade {
+                    try await witlyMakeBackup(witlyBackupChoice)
+                }
             }
             
             let keyUploadErrored = Mutex(false)
@@ -539,6 +582,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             
             // WITLY SEAM (kept-code): from here on only this key works, also when uploading the messages' keys failed.
             await witlyKeepCode?(recoveryKey)
+            witlyBackupHasCode() // WITLY SEAM (lost-backup)
             recoveryStateSubject.send(recoveryStateSubject.value) // The code isn't in doubt any more.
             
             return keyUploadErrored.withLock { $0 } ? .failure(.failedGeneratingRecoveryKey) : .success(recoveryKey)
@@ -547,10 +591,27 @@ class SecureBackupController: SecureBackupControllerProtocol {
             // WITLY SEAM (log-out question): back to what it really is, or it is being set up for good.
             witlyHasFailed.withLock { $0 = true }
             recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
+            // WITLY SEAM (lost-backup)
+            witlyIsMakingCode = false
+            _ = witlyHoldBackupWithoutCode()
             
             // WITLY SEAM (new-code)
             guard Self.witlyIsWithoutAnswer(error) else { return .failure(.failedGeneratingRecoveryKey) }
             return .failure(witlyHasSent ? .witlyAnswerLost : .witlyNotConnected)
+        }
+    }
+    
+    /// WITLY SEAM (lost-backup): in place of a lost one. Without a code from before the pages only say that there is none.
+    private func witlyMakeBackup(_ choice: WitlyBackupChoice) async throws {
+        choice.setIsWithoutCode(recoveryStateSubject.value != .disabled)
+        do {
+            try await encryption.enableBackups()
+        } catch {
+            // Without an answer the server can have made it. Once it says that it has one which this phone can't open, a code from before has to.
+            if encryption.backupState() != .enabled, !Self.witlyIsWithoutAnswer(error) {
+                choice.setIsWithoutCode(false)
+            }
+            throw error
         }
     }
     

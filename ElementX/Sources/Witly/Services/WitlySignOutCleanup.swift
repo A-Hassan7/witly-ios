@@ -183,6 +183,7 @@ final class WitlySignOutCleanup {
         guard let deviceID = departure.deviceID else { return }
         defaults.removeObject(forKey: WitlyBackupLetGo.key(departure.account.userID, deviceID))
         defaults.removeObject(forKey: WitlyBackupChoice.everyKeyMark(departure.account.userID, deviceID))
+        defaults.removeObject(forKey: WitlyBackupChoice.withoutCodeMark(departure.account.userID, deviceID))
         if isDeleted {
             cryptoIdentities.remove(deviceID: deviceID)
             if let userID {
