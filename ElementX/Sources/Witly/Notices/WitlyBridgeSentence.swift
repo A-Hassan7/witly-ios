@@ -246,7 +246,7 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
     
     /// The last message of a chat. The chat has to be in it: WhatsApp answers in whole seconds and for many messages at once, and the
     /// user is the same sender everywhere.
-    struct Key: Hashable {
+    nonisolated struct Key: Hashable {
         let roomID: String
         let senderID: String
         let timestamp: UInt64
