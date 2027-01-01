@@ -219,6 +219,26 @@ struct WitlyRedesignShapesTests {
         #expect(heights[1] <= heights[0] + 0.5)
     }
     
+    /// The words of a busy "Forget everything" stood too high on an iPhone 17: there was room for larger ones than were drawn.
+    @MainActor
+    @Test(arguments: [DynamicTypeSize.accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5])
+    func wholeWordsStayAsLargeInTheRoomThatTheyAskedFor(size: DynamicTypeSize) {
+        func ask(_ width: CGFloat) -> WitlyAsksTwice.Answers {
+            let answers = WitlyAsksTwice.Answers()
+            let view = WitlyAsksTwice(width: width, answers: answers) {
+                WitlyWholeWords(text: "Forget everything", alignment: .center).font(WitlyTokens.Fonts.mainButton)
+            }
+            _ = UIHostingController(rootView: view.dynamicTypeSize(size)).sizeThatFits(in: .init(width: 1000, height: 1000))
+            return answers
+        }
+        // From where the longest word fits only at a usual size to where it fits at the largest.
+        for width in stride(from: 120, through: 340, by: 10) as StrideThrough<CGFloat> {
+            let answers = ask(width)
+            #expect(answers.first.height > 0)
+            #expect(abs(answers.second.height - answers.first.height) < 0.5, "\(size), \(width) wide: \(answers.first), then \(answers.second)")
+        }
+    }
+    
     /// Lower, or higher, it would move what is above it. 327 is how wide it is in "Forget everything" on an iPhone SE.
     @MainActor
     @Test(arguments: DynamicTypeSize.allCases, ["Forget everything", UntranslatedL10n.screenWitlyOffConfirm])
@@ -299,5 +319,27 @@ private nonisolated struct WitlyOffer: Layout {
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: .init(size))
+    }
+}
+
+/// Asks a view for its size in a width, and once more in the size that it gave, as the layouts of SwiftUI do before they draw.
+private nonisolated struct WitlyAsksTwice: Layout {
+    /// Only used on the main thread.
+    final class Answers: @unchecked Sendable {
+        var first = CGSize.zero
+        var second = CGSize.zero
+    }
+    
+    let width: CGFloat
+    let answers: Answers
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        answers.first = subviews[0].sizeThatFits(.init(width: width, height: nil))
+        answers.second = subviews[0].sizeThatFits(.init(answers.first))
+        return answers.first
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: .init(bounds.size))
     }
 }

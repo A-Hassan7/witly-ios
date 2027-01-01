@@ -174,8 +174,16 @@ struct WitlyWholeWords: View {
 /// Lays out a text, the first view, and gives the width of the second as the one that it needs.
 struct WitlyWidestWordLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard proposal.width == nil else { return subviews[0].sizeThatFits(proposal) }
         let width = subviews[1].sizeThatFits(.unspecified).width.rounded(.up)
+        if let offered = proposal.width {
+            var size = subviews[0].sizeThatFits(proposal)
+            // `ViewThatFits` looks once more, with the size from here. Were that a fraction of a point less than the width below, it would draw a
+            // smaller text in the corner of the room for this one.
+            if offered >= width {
+                size.width = max(size.width, width)
+            }
+            return size
+        }
         return CGSize(width: width, height: subviews[0].sizeThatFits(.init(width: width, height: nil)).height)
     }
     
