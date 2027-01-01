@@ -362,6 +362,31 @@ def swipe_on_its_side(change):
                     "Use `app.swipe(.up)` or `app.swipe(.down)` of `WitlyFingers.swift`, which goes over the middle of the window.".format(min(turned)))
 
 
+UNTIL_HITTABLE = re.compile(r"\b(?:for\b[^{\n]*\bwhere\b|while\b)(?P<until>[^{\n]*\.isHittable\b[^{\n]*)\{")
+SCROLLS = re.compile(r"\.swipe(?:Up|Down)?\(|thenDragTo:|\b(?:drag|scroll|swipe)\w*\(")
+
+
+@rule("hittable-loop", "409, and three places in WitlyInboxUITests and WitlyKnowsWordsUITests")
+def hittable_loop(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("UITests/"):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        for _, _, start, end in functions(code):
+            for loop in UNTIL_HITTABLE.finditer(code, start, end):
+                opening, closing = body(code, loop.end() - 1)
+                if ".frame" in loop["until"] or not SCROLLS.search(code, opening, closing):
+                    continue
+                for element in sorted(set(re.findall(r"!\s*\(?(?:[^|]*&&\s*)?([\w.]+)\.isHittable\b", loop["until"]))):
+                    # A tap afterwards is fine: it goes where the element shows.
+                    claim = re.compile(r"XCTAssertTrue\(\s*" + re.escape(element) + r"\.isHittable\b").search(code, closing, end)
+                    line = line_at(code, loop.start())
+                    if claim and (line in file.added or line_at(code, claim.start()) in file.added):
+                        yield file.path, line, (
+                            "`isHittable` is true as soon as an edge of {} shows, so this stops too early and proves only the edge. Use "
+                            "`XCTAssertTrue(app.scroll(toAllOf: {}))` of `WitlyFingers.swift`, which wants all of it inside the window.".format(element, element))
+
+
 # MARK: - Tests that don't compile
 
 @rule("cgfloat-expect", "226, and named by the Captain")

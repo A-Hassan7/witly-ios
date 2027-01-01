@@ -53,7 +53,9 @@ final class WitlyInChatUITests: XCTestCase {
         let none: String? = nil
         let one: String? = "1 saved Ask Witly answer based on this chat is deleted too."
         let three: String? = "3 saved Ask Witly answers based on this chat are deleted too."
-        for (screen, isNewLook, sentence) in [("in-chat-turn-off", true, one), ("in-chat-turn-off-one", true, none),
+        // With a list of what goes it is the last point there.
+        let point: String? = "1 saved Ask Witly answer"
+        for (screen, isNewLook, sentence) in [("in-chat-turn-off", true, one), ("in-chat-turn-off-one", true, none), ("in-chat-turn-off-other", true, point),
                                               ("in-chat-turn-off-answers", true, three), ("in-chat-turn-off-nothing", true, none),
                                               ("knowsTurnOff", true, three), ("knowsTurnOff", false, three)] {
             let app = launch(screen, isNewLook: isNewLook)
@@ -86,10 +88,7 @@ final class WitlyInChatUITests: XCTestCase {
                         let name = "Off-\(isNewLook ? "New" : "Today")-\(size)-\(isDark ? "Dark" : "Light")-\(orientation.isLandscape ? "Side" : "Upright")"
                         attach(name)
                         for (button, title) in [(confirm, "Turn off and delete"), (keep, "Keep Witly on")] {
-                            for _ in 0..<15 where !button.isHittable {
-                                app.swipe(.up, velocity: .slow)
-                            }
-                            XCTAssertTrue(button.isHittable, "\(name): \(title)")
+                            XCTAssertTrue(app.scroll(toAllOf: button), "\(name): all of \(title)")
                         }
                         attach("\(name)-End")
                     }
@@ -98,6 +97,41 @@ final class WitlyInChatUITests: XCTestCase {
                 }
             }
         }
+    }
+    
+    /// At the usual text size too: above buttons that stay, a phone on its side has room for little of the text. In both looks.
+    func testOnItsSideTheButtonsComeAfterTheText() {
+        // It starts the app for each of them.
+        executionTimeAllowance = 300
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for (screen, name, last) in [("knowsTurnOff", "off", "You can turn it on again"), ("knowsForget", "forget", "Some older Ask Witly answers"),
+                                     ("knowsForgetChat", "forget", "Some older Ask Witly answers")] {
+            for isNewLook in [true, false] {
+                let app = launch(screen, isNewLook: isNewLook)
+                let (confirm, keep) = (app.buttons["witly-\(name)-confirm"].firstMatch, app.buttons["witly-\(name)-keep"].firstMatch)
+                let ending = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", last)).firstMatch
+                let place = "Side-\(screen)-\(isNewLook ? "New" : "Today")"
+                XCTAssertTrue(ending.waitForExistence(timeout: 20), place)
+                // Until the sheet stands.
+                Thread.sleep(forTimeInterval: 2)
+                attach("\(place)-Top")
+                XCTAssertFalse(app.shows(allOf: keep), "\(place): the buttons scroll")
+                XCTAssertTrue(app.scroll(toAllOf: keep), "\(place): all of the last button")
+                attach("\(place)-End")
+                XCTAssertTrue(app.shows(allOf: confirm), "\(place): all of the red button")
+                XCTAssertLessThanOrEqual(ending.frame.maxY, confirm.frame.minY + 0.5, "\(place): the buttons come after the last sentence")
+            }
+        }
+        
+        // Where all of it fits they stay, and nothing has to be scrolled.
+        let app = launch("in-chat-turn-off-check-failed")
+        let keep = app.buttons["witly-off-keep"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 2)
+        attach("Side-in-chat-turn-off-check-failed")
+        XCTAssertTrue(app.shows(allOf: keep))
+        XCTAssertTrue(app.shows(allOf: app.buttons["witly-off-try_again"].firstMatch))
     }
     
     /// Off happens once the server has confirmed it, and then the page shows Off.

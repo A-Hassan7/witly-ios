@@ -64,6 +64,22 @@ struct WitlySheetHeightTests {
         #expect(smallOnItsSide.detents(for: 900, or: [], standsLowOnItsSide: false) == [.large])
     }
     
+    /// Then the buttons of Turn off and Forget scroll with the text. As high as the sheet is at most: a low one, or a page.
+    @Test
+    func onItsSideNotAllOfASheetMayFit() {
+        #expect(!smallOnItsSide.cutsOnItsSide(331))
+        #expect(smallOnItsSide.cutsOnItsSide(331.2))
+        #expect(!smallOnItsSide.cutsOnItsSide(375, isPage: true))
+        #expect(smallOnItsSide.cutsOnItsSide(376, isPage: true))
+        let withoutButton = WitlySheetRoom(windowHeight: 402, bottomInset: 20, isOnItsSide: true)
+        #expect(!withoutButton.cutsOnItsSide(338))
+        #expect(withoutButton.cutsOnItsSide(339))
+        #expect(!withoutButton.cutsOnItsSide(382, isPage: true))
+        #expect(withoutButton.cutsOnItsSide(383, isPage: true))
+        #expect(!small.cutsOnItsSide(1400), "Upright they stay as they are")
+        #expect(!usual.cutsOnItsSide(1400, isPage: true))
+    }
+    
     // MARK: - The bar at the top
     
     /// A pull lifts the sheet over the status bar, which comes on top of the bar.

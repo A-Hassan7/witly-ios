@@ -35,6 +35,15 @@ extension View {
     func witlyReadsSheetBar(_ height: Binding<CGFloat>) -> some View {
         modifier(WitlySheetBarModifier(height: height))
     }
+    
+    /// How much room the window has for this sheet, also after the iPhone was turned. Until it is known it is nil, and `WitlySheetRoom.current` is used.
+    func witlyReadsSheetRoom(_ room: Binding<WitlySheetRoom?>) -> some View {
+        background {
+            WitlySheetRoomReader(used: room.wrappedValue ?? .current) { room.wrappedValue = $0 }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 /// The height of a navigation bar, from what the bar and all else keep free at the top.
@@ -122,6 +131,15 @@ nonisolated struct WitlySheetRoom: Equatable {
     
     func fits(_ height: CGFloat) -> Bool {
         height <= highest
+    }
+    
+    /// Whether an iPhone on its side can't show all of a sheet at once. Its buttons then come after the last sentence and scroll with the text, as
+    /// above fixed ones there is room for little of it. Never so upright and on an iPad.
+    /// - Parameters:
+    ///   - height: what the content needs, with its buttons.
+    ///   - isPage: for a sheet that takes the whole screen there, without the strip above.
+    func cutsOnItsSide(_ height: CGFloat, isPage: Bool = false) -> Bool {
+        isOnItsSide && height.rounded(.up) > (isPage ? max(0, windowHeight - topInset - bottomInset) : highestOnItsSide)
     }
     
     /// - Parameter height: what the content needs, or nil if it doesn't matter.

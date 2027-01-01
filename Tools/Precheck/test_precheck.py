@@ -350,6 +350,26 @@ class RuleTests(Case):
         for lines in [("if " + wide + " {", "return drag()", "}"), ("let isWide = " + wide, "if isWide { return drag() }"), ("guard app.exists,", wide + " else { return }"), (wide + " ? drag() : rest()",)]:
             self.assertEqual(found(turn, *lines, swipe), [], lines)
     
+    def test_hittable_loop(self):
+        def found(*lines, before=None):
+            text = "final class A: XCTestCase {\n    func testA() {\n" + "".join(line + "\n" for line in lines) + "    }\n}\n"
+            return [line for _, line in self.found("hittable-loop", {UI: before} if before else {}, {UI: text})]
+        
+        claim = 'XCTAssertTrue(keep.isHittable, "Keep")'
+        # As in #409.
+        self.assertEqual(found("for _ in 0..<15 where !keep.isHittable {", "app.swipe(.up, velocity: .slow)", "}", claim), [3])
+        self.assertEqual(found("for _ in 0..<5 where !(keep.exists && keep.isHittable) {", "drag(app, from: 0.4, to: 0.12)", "}", claim), [3])
+        self.assertEqual(found("while !keep.isHittable, attempts < 5 {", "app.swipeUp()", "}", claim), [3])
+        # It looks at the place too, only taps, scrolls nothing, or is about something else.
+        self.assertEqual(found("for _ in 0..<4 where !keep.isHittable || keep.frame.maxY > app.frame.maxY {", "app.swipeUp()", "}", claim), [])
+        self.assertEqual(found("for _ in 0..<4 where !keep.isHittable {", "app.swipeUp()", "}", "keep.tap()"), [])
+        self.assertEqual(found("for _ in 0..<4 where !keep.isHittable {", "Thread.sleep(forTimeInterval: 1)", "}", claim), [])
+        self.assertEqual(found("for _ in 0..<4 where !row.isHittable {", "app.swipeUp()", "}", "row.tap()", claim), [])
+        self.assertEqual(found("XCTAssertTrue(app.scroll(toAllOf: keep))", claim), [])
+        # What was there before isn't this author's.
+        old = "final class A: XCTestCase {\n    func testA() {\nfor _ in 0..<4 where !keep.isHittable {\napp.swipeUp()\n}\n" + claim + "\n    }\n}\n"
+        self.assertEqual(self.found("hittable-loop", {UI: old}, {UI: old + "// More\n"}), [])
+    
     def test_private_type_as_parameter(self):
         def found(text, before=None):
             return self.found("private-type", {UNIT: before} if before else {}, {UNIT: text})

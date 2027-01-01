@@ -104,6 +104,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `frame-slack` | Frames compared without half a point to spare | 173, 189 |
 | `ui-test-appearance` | Dark set through the simulator, which doesn't work on every Mac | 202, 204 |
 | `swipe-on-its-side` | `app.swipeUp()` or `app.swipeDown()` with the phone surely on its side, also in a helper of the same file. There the finger goes down at the top. `app.swipe(.up)` of `WitlyFingers.swift` is right both ways, also with a `velocity`. A function that asks how the phone is held is left out, but not one that only waits for the turn | 386, 395 |
+| `hittable-loop` | A UI test that scrolls until something `isHittable` and then takes that as proof that it can be reached. It is so as soon as an edge shows. `app.scroll(toAllOf:)` of `WitlyFingers.swift` wants all of it inside the window. A loop before a tap is fine, and so is one that looks at the `frame` too | 409 |
 | `snapshot-toolbar` | A test that collects all labels, with iOS's own "Toolbar" among them | 228 |
 | `cgfloat-expect` | A `Double` compared with a `CGFloat` in `#expect` | 226 |
 | `test-imports` | A test without the import of the mocks, Combine or Foundation | 168, 189, 199, 203 |
