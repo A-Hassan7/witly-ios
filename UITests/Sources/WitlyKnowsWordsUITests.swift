@@ -336,10 +336,11 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     }
     
     private func showAboveKeyboard(_ button: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<5 where !button.isHittable {
+        let keyboard = app.keyboards.firstMatch
+        for _ in 0..<8 where !app.shows(allOf: button, above: keyboard) {
             drag(app, from: 0.4, to: 0.12)
         }
-        XCTAssertTrue(button.isHittable)
+        XCTAssertTrue(app.shows(allOf: button, above: keyboard))
         // Until the page stands.
         Thread.sleep(forTimeInterval: 1)
     }

@@ -36,6 +36,27 @@ extension XCUIApplication {
         let (start, end) = direction == .up ? (low, high) : (high, low)
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
     }
+    
+    /// Swipes up slowly until all of it is inside the window, and says whether it is.
+    func scroll(toAllOf element: XCUIElement, atMost count: Int = 20) -> Bool {
+        for _ in 0..<count {
+            if shows(allOf: element) { return true }
+            swipe(.up, velocity: .slow)
+        }
+        return shows(allOf: element)
+    }
+    
+    /// `isHittable` alone is true as soon as an edge of it shows.
+    /// - Parameter keyboard: if it is open, all of the element has to be above it.
+    func shows(allOf element: XCUIElement, above keyboard: XCUIElement? = nil) -> Bool {
+        guard element.exists, element.isHittable else { return false }
+        let (window, place) = (windows.firstMatch.frame, element.frame)
+        var end = window.maxY
+        if let keyboard, keyboard.exists {
+            end = min(end, keyboard.frame.minY)
+        }
+        return place.minY >= window.minY - 0.5 && place.maxY <= end + 0.5
+    }
 }
 
 /// Plays fingers at exact times, also two at once. `tap()` takes as long as it likes. XCTest can do it, but only inside, so a test is skipped where
