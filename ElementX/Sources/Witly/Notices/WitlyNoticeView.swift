@@ -22,12 +22,15 @@ struct WitlyNoticeTimelineView: View {
 /// What is in it. A tap opens the other app, if it is installed.
 struct WitlyNoticeView: View {
     @Environment(\.witlyBubble) private var bubble
+    @Environment(\.witlyStacksInBubble) private var isStacked
     
     let notice: WitlyNotice
     var opener = WitlyAppOpener.current
     
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        // The icon above, so that the words have the whole width of the bubble.
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        layout {
             CompoundIcon(notice.icon, size: .small, relativeTo: .compound.bodyLG)
                 .foregroundStyle(quietColor)
                 .accessibilityHidden(true)
