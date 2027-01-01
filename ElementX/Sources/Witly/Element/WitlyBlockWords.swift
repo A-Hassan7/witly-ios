@@ -165,7 +165,7 @@ extension UserIndicatorControllerProtocol {
     /// Says where somebody was blocked, with Undo. It lies above every page, as the one that blocked them may close.
     func showWitlyBlockNotice(_ change: WitlyBlocking.Change, bottomPadding: CGFloat = 24, onUndo: @escaping () async -> Void) {
         let notice = WitlyUndoIndicator(text: WitlyBlockWords.notice(change), bottomPadding: bottomPadding) {
-            retractWitlyBlockNotice()
+            self.retractWitlyBlockNotice()
             Task { await onUndo() }
         }
         submitIndicator(.init(id: witlyBlockNoticeID, title: notice.text, witlyStay: WitlyTokens.Stay.messageWithUndo, witlyUndo: notice))
