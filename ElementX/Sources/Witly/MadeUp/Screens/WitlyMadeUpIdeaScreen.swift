@@ -134,7 +134,8 @@ private extension WitlyMadeUpOpenChat {
     }
 }
 
-/// Priya's chat, where Send adds the message and the microphone shows that it records, though nothing listens. It counts both, for a test.
+/// Priya's chat, where Send adds the message, and a voice message can be recorded, stopped and sent, though nothing listens. It counts all of
+/// these, for a test.
 /// `WITLY_DOWNS=1` also says when each finger went down.
 final class WitlyMadeUpSendScreen: WitlyMadeUpScreen {
     override static var name: String {
@@ -153,7 +154,7 @@ private struct WitlyMadeUpSendView: View {
         chat.chat.screen
             .witlyMadeUpDowns()
             .overlay(alignment: .top) {
-                Text(verbatim: "sent \(chat.sent) recorded \(chat.recorded)")
+                Text(verbatim: "sent \(chat.sent) recorded \(chat.recorded) stopped \(chat.stopped) voices \(chat.voices)")
                     .font(.caption2)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("late-state")
@@ -165,10 +166,19 @@ private struct WitlyMadeUpSendView: View {
 private final class WitlyMadeUpSendChat {
     private(set) var sent = 0
     private(set) var recorded = 0
+    private(set) var stopped = 0
+    /// Voice messages that were sent.
+    private(set) var voices = 0
     @ObservationIgnored let chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0])
+    /// In place of the one that uses the microphone.
+    @ObservationIgnored private let recorder = AudioRecorderMock()
     @ObservationIgnored private var watching: AnyCancellable?
     
     init() {
+        recorder.underlyingActions = Empty().eraseToAnyPublisher()
+        recorder.underlyingCurrentTime = 1
+        recorder.underlyingIsRecording = true
+        recorder.averagePowerClosure = { 0.5 }
         // As in the app, where the answer comes a moment later.
         watching = chat.composer.actions
             .receive(on: DispatchQueue.main)
@@ -185,12 +195,29 @@ private final class WitlyMadeUpSendChat {
             chat.composer.process(timelineAction: .clear)
         case .voiceMessage(.startRecording):
             recorded += 1
-            chat.composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+            let state = AudioRecorderState()
+            state.attachAudioRecorder(recorder)
+            chat.composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: state)))
+        case .voiceMessage(.stopRecording):
+            stopped += 1
+            showRecording(isUploading: false)
+        case .voiceMessage(.send):
+            voices += 1
+            showRecording(isUploading: true)
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                chat.composer.process(timelineAction: .setMode(mode: .default))
+            }
         case .voiceMessage(.deleteRecording):
             chat.composer.process(timelineAction: .setMode(mode: .default))
         default:
             break
         }
+    }
+    
+    private func showRecording(isUploading: Bool) {
+        let state = AudioPlayerState(id: .recorderPreview, title: L10n.commonVoiceMessage, duration: 1)
+        chat.composer.process(timelineAction: .setMode(mode: .previewVoiceMessage(state: state, waveform: .data([0.2, 0.8, 0.4]), isUploading: isUploading)))
     }
 }
 #endif

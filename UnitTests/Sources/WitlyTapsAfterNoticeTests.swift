@@ -161,22 +161,13 @@ struct WitlyTapsAfterNoticeTests {
     func microphoneAfterSend(hasNewBar: Bool) async throws {
         defer { window.isHidden = true }
         let composer = ComposerToolbarViewModel.mock()
-        window.rootViewController = UIHostingController(rootView: ComposerToolbar(context: composer.context)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .environment(\.witlyShowsPlusMenu, hasNewBar))
-        window.isHidden = false
         // SwiftUI tells of its buttons only if something asks for them.
         let automation = try WitlyTestAutomation()
         defer { automation.end() }
+        let microphone = try await showMicrophone(of: composer, hasNewBar: hasNewBar)
         func write(_ text: String) {
             composer.context.plainComposerText = .init(string: text)
         }
-        try await waitUntil { window.accessibleButton(L10n.a11yVoiceMessageRecord) != nil }
-        // Until it stands.
-        try await Task.sleep(for: .milliseconds(500))
-        let button = try #require(window.accessibleButton(L10n.a11yVoiceMessageRecord)).accessibilityFrame
-        let microphone = CGPoint(x: button.midX, y: button.midY)
-        try await waitUntil { !isStopped(at: microphone) }
         
         write("on my way")
         try await waitUntil { window.accessibleButton(L10n.actionSend) != nil }
@@ -198,7 +189,7 @@ struct WitlyTapsAfterNoticeTests {
         try await waitUntil { !isStopped(at: microphone) }
         #expect(second.duration(to: .now) >= WitlyRestTime.question)
         
-        // A voice message that is thrown away: Send was never there.
+        // A voice message that is thrown away.
         composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
         try await Task.sleep(for: .milliseconds(300))
         composer.process(timelineAction: .setMode(mode: .default))
@@ -213,6 +204,48 @@ struct WitlyTapsAfterNoticeTests {
         composer.process(timelineAction: .setMode(mode: .default))
         try await waitUntil { isStopped(at: microphone) }
         try await waitUntil { !isStopped(at: microphone) }
+    }
+    
+    @Test("What takes the place of the microphone, and Send in place of Stop, takes no tap for a moment. Send for a text does at once", arguments: [true, false])
+    func voiceMessageButtons(hasNewBar: Bool) async throws {
+        defer { window.isHidden = true }
+        let composer = ComposerToolbarViewModel.mock()
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        let end = try await showMicrophone(of: composer, hasNewBar: hasNewBar)
+        let player = AudioPlayerState(id: .recorderPreview, title: L10n.commonVoiceMessage, duration: 10)
+        let stopped = ComposerMode.previewVoiceMessage(state: player, waveform: .data([0.5, 1, 0.5]), isUploading: false)
+        
+        // Stop in today's look, and Send in ours.
+        let start = ContinuousClock.now
+        composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        try await waitUntil { isStopped(at: end) }
+        #expect(!isStopped(at: .init(x: window.bounds.midX, y: end.y)), "Only the button at the end")
+        try await waitUntil { !isStopped(at: end) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+        
+        let second = ContinuousClock.now
+        composer.process(timelineAction: .setMode(mode: stopped))
+        if hasNewBar {
+            // Send was there before.
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(!isStopped(at: end))
+        } else {
+            try await waitUntil { isStopped(at: end) }
+            try await waitUntil { !isStopped(at: end) }
+            #expect(second.duration(to: .now) >= WitlyRestTime.question)
+        }
+        composer.process(timelineAction: .setMode(mode: .default))
+        try await Task.sleep(for: .milliseconds(300))
+        
+        // Send for a text stands there while the rest of the recording would go on.
+        let third = ContinuousClock.now
+        composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        try await waitUntil { isStopped(at: end) }
+        composer.context.plainComposerText = .init(string: "on my way")
+        composer.process(timelineAction: .setMode(mode: .default))
+        try await waitUntil { !WitlyLateTaps.shared.stopsTap(at: end, begunAt: third) }
+        #expect(third.duration(to: .now) < WitlyRestTime.question + WitlyRestTime.delivery)
     }
     
     #if DEBUG
@@ -360,6 +393,21 @@ struct WitlyTapsAfterNoticeTests {
     }
     
     // MARK: - Helpers
+    
+    /// - Returns: its middle, where Send and Stop come too.
+    private func showMicrophone(of composer: ComposerToolbarViewModel, hasNewBar: Bool) async throws -> CGPoint {
+        window.rootViewController = UIHostingController(rootView: ComposerToolbar(context: composer.context)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .environment(\.witlyShowsPlusMenu, hasNewBar))
+        window.isHidden = false
+        try await waitUntil { window.accessibleButton(L10n.a11yVoiceMessageRecord) != nil }
+        // Until it stands.
+        try await Task.sleep(for: .milliseconds(500))
+        let button = try #require(window.accessibleButton(L10n.a11yVoiceMessageRecord)).accessibilityFrame
+        let middle = CGPoint(x: button.midX, y: button.midY)
+        try await waitUntil { !isStopped(at: middle) }
+        return middle
+    }
     
     /// Presses the first "Remove photo". The next photo comes to its place, and that takes no tap until the rest is over.
     private func removesOneAtATime(count: () -> Int) async throws {

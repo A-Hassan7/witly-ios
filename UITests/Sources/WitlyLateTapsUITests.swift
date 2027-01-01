@@ -233,7 +233,7 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTFail("\(message): this Mac never played the taps in time")
     }
     
-    // MARK: - The microphone in place of Send
+    // MARK: - At the end of the message field
     
     func testASecondTapOnSendRecordsNothing() throws {
         try checkSend(hasNewLook: true)
@@ -243,67 +243,123 @@ final class WitlyLateTapsUITests: XCTestCase {
         try checkSend(hasNewLook: false)
     }
     
-    /// This too goes by when the fingers went down in the app. A second tap sooner than 0.7 seconds after the first is always within the rest, as
-    /// that begins only once the message has gone.
+    /// Send of our bar comes to the place of the microphone, and sends while it records.
+    func testASecondTapOnTheMicrophoneSendsNothing() throws {
+        let app = launchSend(hasNewLook: true)
+        try checkSecondTap("microphone-new", in: app, counts: "voices") { microphone(in: app) }
+    }
+    
+    func testASecondTapOnTheMicrophoneInTodaysLookStopsNothing() throws {
+        let app = launchSend(hasNewLook: false)
+        try checkSecondTap("microphone-today", in: app, counts: "stopped") { microphone(in: app) }
+    }
+    
+    /// In our bar "Stop" has a place of its own.
+    func testASecondTapOnStopInTodaysLookSendsNothing() throws {
+        let app = launchSend(hasNewLook: false)
+        try checkSecondTap("stop-today", in: app, counts: "voices") {
+            let point = microphone(in: app)
+            app.coordinate(at: point).tap()
+            XCTAssertTrue(discard(in: app).waitForExistence(timeout: 5), "It records")
+            // Until Stop takes a tap.
+            Thread.sleep(forTimeInterval: 1.5)
+            return point
+        }
+    }
+    
     private func checkSend(hasNewLook: Bool) throws {
-        let isOn = hasNewLook ? "1" : "0"
-        let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-send", "WITLY_DOWNS": "1",
-                                 "WITLY_LOOK": isOn, "WITLY_IDEA_CARD": isOn, "WITLY_PLUS": isOn]
-        app.launch()
+        let app = launchSend(hasNewLook: hasNewLook)
         let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 20))
-        // Until the chat stands.
-        Thread.sleep(forTimeInterval: 1)
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
-        
-        var sent = 0
-        /// - Returns: how long after the first tap the second one came, in milliseconds.
-        func sendAndTapAgain(after gap: Double) throws -> Int {
+        var written = 0
+        try checkSecondTap("send-\(hasNewLook ? "new" : "today")", in: app, counts: "recorded") {
+            XCTAssertEqual(state(in: app)["sent"], written, "Each message goes out once")
             field.typeText("on my way")
+            written += 1
             let send = app.buttons[A11yIdentifiers.roomScreen.sendButton].firstMatch
             XCTAssertTrue(send.waitForExistence(timeout: 5))
             // Until the last letter is there, and with it the place of the button.
             Thread.sleep(forTimeInterval: 1)
-            let point = middle(of: send)
+            return middle(of: send)
+        }
+        XCTAssertEqual(state(in: app)["sent"], written, "Each message goes out once")
+    }
+    
+    /// Taps twice at the same point. The second tap counts nothing until 0.7 seconds are over, and a calm one counts. This too goes by when the
+    /// fingers went down in the app: a second one sooner than 0.7 seconds after the first is always within the rest, as that begins only with
+    /// what the first one does.
+    /// - Parameters:
+    ///   - key: what the second tap would count if it came through.
+    ///   - ready: makes what is tapped first, and says where it is.
+    private func checkSecondTap(_ name: String, in app: XCUIApplication, counts key: String, ready: () -> CGPoint) throws {
+        /// - Returns: how long after the first finger the second one came, in milliseconds, and whether it counted.
+        func tapTwice(every gap: Double) throws -> (time: Int, hasCounted: Bool) {
+            let point = ready()
+            let before = try XCTUnwrap(state(in: app)[key], name)
             try WitlyFingers.play([.tap(point, at: 0), .tap(point, at: gap)])
             Thread.sleep(forTimeInterval: 1)
-            sent += 1
-            XCTAssertEqual(state(in: app)["sent"], sent, "The message goes out once, with a second tap \(gap) s later")
+            let count = try XCTUnwrap(state(in: app)[key], name) - before
+            XCTAssertLessThanOrEqual(count, 1, name)
             let fingers = downs(in: app).suffix(2)
-            return try XCTUnwrap(fingers.last) - XCTUnwrap(fingers.first)
+            let time = try XCTUnwrap(fingers.last) - XCTUnwrap(fingers.first)
+            attach(app, "\(name)-\(time)")
+            // Back to the message field.
+            if discard(in: app).exists {
+                discard(in: app).tap()
+                XCTAssertTrue(discard(in: app).waitForNonExistence(timeout: 5), name)
+            }
+            // Until nothing rests any more.
+            Thread.sleep(forTimeInterval: 1)
+            return (time, count > 0)
         }
         
         for gap in [0.35, 0.5, 0.65] {
             var isProved = false
             for _ in 0..<4 where !isProved {
-                let time = try sendAndTapAgain(after: gap)
-                let hasRecorded = state(in: app)["recorded"] != 0
+                let (time, hasCounted) = try tapTwice(every: gap)
                 if time < 700 {
-                    attach(app, "send-\(hasNewLook ? "new" : "today")-\(time)")
-                    XCTAssertFalse(hasRecorded, "A second tap \(time) ms after Send records")
+                    XCTAssertFalse(hasCounted, "\(name): a second tap after \(time) ms counts as \(key)")
                     isProved = true
                 } else {
-                    note("Played after \(time) ms and not \(gap) s, so this try proves nothing")
-                }
-                // The field is gone while it records, so nothing more can be tried.
-                if hasRecorded {
-                    return XCTAssertTrue(isProved, "It records after \(time) ms, before every gap was tried")
+                    note("\(name): played after \(time) ms and not \(gap) s, so this try proves nothing")
                 }
             }
-            XCTAssertTrue(isProved, "This Mac never played a tap \(gap) s after the first")
+            XCTAssertTrue(isProved, "\(name): this Mac never played a tap \(gap) s after the first")
         }
         
-        // One that is meant. On a busy Mac the message can go so late that the rest isn't over yet.
+        // One that is meant. On a busy Mac the first one can do its work so late that the rest isn't over yet.
         for _ in 0..<4 {
-            let time = try sendAndTapAgain(after: 1)
-            if state(in: app)["recorded"] == 1 {
-                return attach(app, "send-\(hasNewLook ? "new" : "today")-records")
+            let (time, hasCounted) = try tapTwice(every: 1)
+            if hasCounted {
+                return
             }
-            note("A tap after \(time) ms didn't record")
+            note("\(name): a tap after \(time) ms didn't count")
         }
-        XCTFail("No tap a second after Send has recorded")
+        XCTFail("\(name): no tap a second after the first has counted")
+    }
+    
+    private func launchSend(hasNewLook: Bool) -> XCUIApplication {
+        let isOn = hasNewLook ? "1" : "0"
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-send", "WITLY_DOWNS": "1",
+                                 "WITLY_LOOK": isOn, "WITLY_IDEA_CARD": isOn, "WITLY_PLUS": isOn]
+        app.launch()
+        XCTAssertTrue(app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch.waitForExistence(timeout: 20))
+        // Until the chat stands.
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func microphone(in app: XCUIApplication) -> CGPoint {
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Record voice message'")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        return middle(of: button)
+    }
+    
+    /// The bin of a voice message, in both looks.
+    private func discard(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'witly-voice-discard' OR label == 'Delete'")).firstMatch
     }
     
     // MARK: - Our question card

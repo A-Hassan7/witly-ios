@@ -47,6 +47,17 @@ struct WitlyLateTapsTests {
         #expect(!taps.stopsTap(at: point, begunAt: moment(2900)))
     }
     
+    @Test("At the end of the message field only what nobody can have meant yet rests. Send for a text never does")
+    func endOfField() {
+        let resting: [(WitlyEndOfField, WitlyEndOfField)] = [(.textSend, .microphone), (.sending, .microphone), (.microphone, .stop),
+                                                             (.microphone, .barSend), (.stop, .voiceSend)]
+        for former in WitlyEndOfField.allCases {
+            for shown in WitlyEndOfField.allCases {
+                #expect(shown.rests(after: former) == resting.contains { $0 == (former, shown) }, "\(shown) after \(former)")
+            }
+        }
+    }
+    
     @Test("Each tap that is stopped starts the time again, from when the finger went down")
     func startsAgain() {
         taps.stop(for: WitlyRestTime.question, now: now)

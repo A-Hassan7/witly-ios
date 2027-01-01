@@ -40,7 +40,7 @@ struct ComposerToolbar: View {
         VStack(spacing: 8) {
             topBar
                 .witlyVoiceBar(context) // WITLY SEAM (plus menu)
-                .witlyMicrophoneRestsAfterSend(context.viewState.witlyEndOfField) // WITLY SEAM (microphone rests)
+                .witlyRestsAtEndOfField(context.viewState) // WITLY SEAM (voice taps)
             
             if context.composerFormattingEnabled {
                 if verticalSizeClass != .compact,
@@ -99,11 +99,12 @@ struct ComposerToolbar: View {
                     sendButton
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                         .witlyRoundButton() // WITLY SEAM (large text)
+                        .witlyEndOfFieldPlace() // WITLY SEAM (voice taps)
                 } else {
                     voiceMessageRecordingButton(mode: context.viewState.isVoiceMessageModeActivated ? .recording : .idle)
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                         .witlyRoundButton() // WITLY SEAM (large text)
-                        .witlyMicrophonePlace() // WITLY SEAM (microphone rests)
+                        .witlyEndOfFieldPlace() // WITLY SEAM (voice taps)
                 }
             }
         }
