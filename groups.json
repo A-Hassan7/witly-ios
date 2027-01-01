@@ -6,5 +6,45 @@
   {
     "name": "old-undo",
     "tests": "WitlyBlockUITests/testUndoInAChatBetweenTwo WitlyBlockUITests/testTrialUndoPictures WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain"
+  },
+  {
+    "name": "look-1",
+    "tests": ""
+  },
+  {
+    "name": "look-2",
+    "tests": ""
+  },
+  {
+    "name": "card",
+    "tests": "WitlyBlockUITests/testASecondQuickTapOnCancelOpensNothingBelowTheQuestion"
+  },
+  {
+    "name": "menu-1",
+    "tests": "WitlyMessageMenuUITests/testASlowScrollFromReplyPressesNothing WitlyMessageMenuUITests/testATapAndALongPressStillPress WitlyMessageMenuUITests/testAScrollFromReplyAfterRestingPressesNothing WitlyMessageMenuUITests/testAScrollBy60AfterRestingPressesNothing WitlyMessageMenuUITests/testASlowPullDownPressesNothing WitlyMessageMenuUITests/testDeleteTakesNoTapBeforeItsWordsShow WitlyMessageMenuUITests/testPullingTodaysMenuFromReplyPressesNothing WitlyMessageMenuUITests/testASlowScrollInTodaysMenuFromRemovePressesNothing WitlyMessageMenuUITests/testCopyKeepsTheQuoteOfAReply"
+  },
+  {
+    "name": "menu-2",
+    "tests": "WitlyMessageMenuUITests/testASlowScrollFromAReactionSendsNothing WitlyMessageMenuUITests/testASlowScrollFromDeletePressesNothing WitlyMessageMenuUITests/testATapOnTheLowerPartOfReplyPresses WitlyMessageMenuUITests/testAScrollFromAReactionAfterRestingSendsNothing WitlyMessageMenuUITests/testAScrollBy150AfterRestingPressesNothing WitlyMessageMenuUITests/testAPullDownAfterRestingPressesNothing WitlyMessageMenuUITests/testATapOnDeleteStillAsks WitlyMessageMenuUITests/testASlowScrollInTodaysMenuFromReplyPressesNothing WitlyMessageMenuUITests/testATapAndALongPressStillPressInTodaysMenu WitlyMessageMenuUITests/testCopyInTodaysMenuKeepsTheQuoteOfAReply"
+  },
+  {
+    "name": "knows-1",
+    "tests": "WitlyKnowsForgetUITests/testEverythingThatIsForgottenCanBeRead WitlyKnowsForgetUITests/testWhatTurningOffDeletesCanBeRead WitlyKnowsForgetUITests/testAHiddenButtonOfTurnOffTakesNoTap WitlyKnowsForgetUITests/testTheRedButtonOfTurnOffTakesATapOnceItsWordsShow WitlyKnowsForgetUITests/testAHiddenButtonOfForgetEverythingTakesNoTap WitlyKnowsForgetUITests/testAHiddenButtonOfForgetTakesNoTap WitlyKnowsForgetUITests/testTurnOffEndsInOnePlace WitlyKnowsForgetUITests/testForgetEverythingEndsInOnePlace WitlyKnowsForgetUITests/testForgetEndsInOnePlace WitlyKnowsForgetUITests/testTheButtonsStayInViewWithLargeText"
+  },
+  {
+    "name": "you-1",
+    "tests": "WitlyYouUITests/testTheAccountComesFirst WitlyYouUITests/testWhatNeedsTheUserStandsUnderTheRules WitlyYouUITests/testTheProfileIsTheFirstRowOfAccount WitlyYouUITests/testFindASettingOpensWithTheKeyboard WitlyYouUITests/testLargeText WitlyYouUITests/testTheAddressBreaksOnlyWhenItMust WitlyYouUITests/testWhatUsesCreditsIsNoButton"
+  },
+  {
+    "name": "inbox-1",
+    "tests": "WitlyInboxUITests/testShowAllChatsCanBeReachedInTheWholeApp WitlyInboxUITests/testNoSignalStaysInViewWhileScrolling WitlyInboxUITests/testRequestsIsTheLastPillAndNoFilter WitlyInboxUITests/testAListWithNothingButRequestsLeadsToThem WitlyInboxUITests/testWithLargeTextTheChatsInViewStayWhenTheLineComesAndGoes WitlyInboxUITests/testAtTheEndOfTheListTheChatsStayWithNormalText WitlyInboxUITests/testPicturesOfDrafts WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testTheMutedNoticeStaysWhenThePhoneTurns WitlyInboxUITests/testAStarThatFailsGoesAgain WitlyInboxUITests/testHoldingAChatOpensItsMenu"
+  },
+  {
+    "name": "inbox-2",
+    "tests": "WitlyInboxUITests/testShowAllChatsCanBeReachedAboveTheBar WitlyInboxUITests/testAskWitlyInsteadBringsTheWords WitlyInboxUITests/testWithoutASignalTheAppAlwaysSaysSo WitlyInboxUITests/testBothWaysOpenThePage WitlyInboxUITests/testWhatWaitsStandsBesideTheTitleAndMovesNothing WitlyInboxUITests/testWithLargeTextTheChatsStayWhenTheLineComesBehindAnOpenChat WitlyInboxUITests/testOnItsSideTheLastChatScrollsClearOfTheBar WitlyInboxUITests/testWithoutFavouritesItSaysHowToGetOne WitlyInboxUITests/testTheMutedNoticeStandsAboveTheBar WitlyInboxUITests/testASwipeToTheRightOffersFavouriteWhoseStarShowsAtOnce WitlyInboxUITests/testAFullSwipeToTheRightDoesNotOpenTheChat WitlyInboxUITests/testATapBesideItClosesTheMenuOfAChat"
+  },
+  {
+    "name": "inbox-3",
+    "tests": "WitlyInboxUITests/testShowAllChatsCanBeReachedWithoutTheBar WitlyInboxUITests/testASearchEndsWhileChatsAreStillComing WitlyInboxUITests/testTheEmptySideOfAWideIPhoneShowsTheMascot WitlyInboxUITests/testWhatWaitsShowsOnAPageWithoutChatsToo WitlyInboxUITests/testWithLargeTextTheListMovesDownForTheLineAndUpAgain WitlyInboxUITests/testAtTheEndOfTheListTheChatsStayAfterAChat WitlyInboxUITests/testADraftTakesThePlaceOfTheLastMessageUntilItIsEmptied WitlyInboxUITests/testTheTitlesStartToTheRightOfTheWindowButtons WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain WitlyInboxUITests/testASwipeFromAnOpenButtonDoesNotPressIt WitlyInboxUITests/testScrollingFromAChatDoesNotSwipeIt WitlyInboxUITests/testAFingerThatMovesSlowlyFromTheEdgeDoesNotOpenTheMenu"
   }
 ]
