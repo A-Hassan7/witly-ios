@@ -25,6 +25,8 @@ final class WitlyFinger {
     private var hasHeld = false
     private var isBeside = false
     private var liftedAt: ContinuousClock.Instant?
+    /// When it went down, or the last one did.
+    private(set) var touchedAt: ContinuousClock.Instant?
     private let areas = NSHashTable<WitlyHoldArea.AreaView>.weakObjects()
     private var touchedArea: WitlyHoldArea.AreaView?
     /// The menu that opened under the finger.
@@ -70,15 +72,17 @@ final class WitlyFinger {
         slide.began(at: place)
     }
     
-    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`.
-    func pressing(_ action: @escaping () -> Void) -> () -> Void {
+    /// What a button does when a finger presses it: nothing if it scrolled, or held a `WitlyHoldButton` or `WitlyHoldArea`, or if the button
+    /// has only just taken the place of another one.
+    func pressing(after rest: WitlyTapRest? = nil, _ action: @escaping () -> Void) -> () -> Void {
         {
-            guard !self.isScrolling(), !self.isHolding() else { return }
+            guard !self.isScrolling(), !self.isHolding(), rest?.takesPress(of: self) != false else { return }
             action()
         }
     }
     
-    func touched(at y: CGFloat, x: CGFloat = 0, isBeside: Bool = false) {
+    func touched(at y: CGFloat, x: CGFloat = 0, isBeside: Bool = false, time: ContinuousClock.Instant = .now) {
+        touchedAt = time
         start = .init(x: x, y: y)
         place = .init(x: x, y: y)
         self.isBeside = isBeside
@@ -124,13 +128,48 @@ final class WitlyFinger {
     fileprivate func touched(_ touch: UITouch, isBeside: Bool) {
         onTouch?()
         let point = touch.location(in: nil)
-        touched(at: point.y, x: point.x, isBeside: isBeside)
+        // The app can hear of it late, while it is busy drawing.
+        let delay = max(0, ProcessInfo.processInfo.systemUptime - touch.timestamp)
+        touched(at: point.y, x: point.x, isBeside: isBeside, time: ContinuousClock.now - .seconds(delay))
         touchedArea = areas.allObjects.first { $0.contains(touch) }
         touchedArea?.touched(by: self)
     }
     
     private func isRecent(at now: ContinuousClock.Instant) -> Bool {
         liftedAt.map { now - $0 < Self.time } != false
+    }
+}
+
+/// Buttons that come up where another one was take no tap for a second, as it may have been meant for that one. They look as always.
+/// It is for what can't be taken back, such as Send. Set it as `witlyTapRest` on these buttons, which have to be a `WitlySteadyButton` inside
+/// `witlySteadyButtons()`. VoiceOver, a keyboard and others that need no finger press at once.
+final class WitlyTapRest {
+    static let time: Duration = .seconds(1)
+    
+    private var isWaiting = false
+    private var end: ContinuousClock.Instant?
+    
+    /// The buttons have changed. They take nothing until `shown`.
+    func began() {
+        isWaiting = true
+    }
+    
+    /// They are really on the screen now.
+    func shown(for time: Duration = WitlyTapRest.time, at now: ContinuousClock.Instant = .now) {
+        guard isWaiting else { return }
+        isWaiting = false
+        end = now + time
+    }
+    
+    /// Counted from when the finger went down, so one that was already down on the old button never counts.
+    func takesTap(begunAt start: ContinuousClock.Instant) -> Bool {
+        guard !isWaiting else { return false }
+        return end.map { start >= $0 } ?? true
+    }
+    
+    func takesPress(of finger: WitlyFinger, at now: ContinuousClock.Instant = .now) -> Bool {
+        guard finger.isDownOrJustLifted(at: now), let start = finger.touchedAt else { return true }
+        return takesTap(begunAt: start)
     }
 }
 

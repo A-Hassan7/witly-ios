@@ -16,6 +16,8 @@ struct WitlyCreationCard: View {
     let onSend: () -> Void
     /// Asks for another chat than the one that is named.
     var onSendElsewhere: (() -> Void)?
+    /// Of the buttons that come up once it is ready.
+    var rest: WitlyTapRest?
     
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -43,9 +45,11 @@ struct WitlyCreationCard: View {
             summary
             if isReady {
                 sendButton
+                    .environment(\.witlyTapRest, rest)
                 if let onSendElsewhere {
                     WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat, action: onSendElsewhere)
                         .disabled(isBusy)
+                        .environment(\.witlyTapRest, rest)
                 }
             }
         }
@@ -149,6 +153,9 @@ struct WitlyInlineCreation: View {
     
     @State private var handler: WitlyCreationHandler
     @State private var isOpen = false
+    /// Its page lies over it, also while that goes away.
+    @State private var isCovered = false
+    @State private var rest = WitlyTapRest()
     /// Opened once the page is gone, as only one sheet can be shown at a time.
     @State private var nextDraft: WitlyCreationDraft?
     
@@ -168,8 +175,15 @@ struct WitlyInlineCreation: View {
             WitlyCreationCard(creation: creation, store: assistant.creations, isBusy: handler.isBusy(with: creation), sendTitle: goal.sendTitle,
                               onOpen: { isOpen = true },
                               onSend: { handler.send(creation, to: goal) },
-                              onSendElsewhere: goal.offersAnotherChat ? { handler.choosingID = creation.id } : nil)
+                              onSendElsewhere: goal.offersAnotherChat ? { handler.choosingID = creation.id } : nil,
+                              rest: rest)
             WitlyCreationNote(creation: creation, handler: handler, onCreations: showCreations)
+        }
+        .witlyRestsFromTaps(rest, onceMade: creation.id, isInProgress: creation.isInProgress, isCovered: isCovered)
+        .onChange(of: isOpen) {
+            if isOpen {
+                isCovered = true
+            }
         }
         .onAppear { handler.isShown = true }
         .onDisappear { handler.isShown = false }
@@ -204,6 +218,7 @@ struct WitlyInlineCreation: View {
     }
     
     private func openNextDraft() {
+        isCovered = false
         guard let draft = nextDraft else { return }
         nextDraft = nil
         onOpenTool(draft)

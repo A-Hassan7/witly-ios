@@ -266,6 +266,51 @@ extension View {
     }
 }
 
+extension View {
+    /// Starts the rest of the buttons that come up once a creation isn't being made any more. Another creation starts none.
+    /// - Parameter isCovered: something lies over them. The second counts from when they can be seen.
+    func witlyRestsFromTaps(_ rest: WitlyTapRest, onceMade id: WitlyCreation.ID, isInProgress: Bool?, isCovered: Bool) -> some View {
+        modifier(WitlyRestOnceMade(rest: rest, making: .init(id: id, isInProgress: isInProgress), isCovered: isCovered))
+    }
+}
+
+private struct WitlyRestOnceMade: ViewModifier {
+    struct Making: Equatable {
+        let id: WitlyCreation.ID
+        let isInProgress: Bool?
+    }
+    
+    private struct Look: Equatable {
+        let changes: Int
+        let isSeen: Bool
+    }
+    
+    let rest: WitlyTapRest
+    let making: Making
+    let isCovered: Bool
+    
+    @State private var changes = 0
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.witlyTapRestTime) private var time
+    
+    func body(content: Content) -> some View {
+        let look = Look(changes: changes, isSeen: !isCovered && scenePhase == .active)
+        content
+            .onChange(of: making) { old, new in
+                guard old.id == new.id, old.isInProgress == true, new.isInProgress != true else { return }
+                rest.began()
+                changes += 1
+            }
+            .task(id: look) {
+                guard look.changes > 0, look.isSeen else { return }
+                // Until it is drawn.
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+                rest.shown(for: time)
+            }
+    }
+}
+
 extension WitlyAssistant.Destination {
     var scope: WitlyAskScope {
         roomID.map { .room(id: $0) } ?? .inbox
