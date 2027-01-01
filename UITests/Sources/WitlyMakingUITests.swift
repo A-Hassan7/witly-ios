@@ -999,9 +999,9 @@ final class WitlyMakingUITests: XCTestCase {
     
     private func confirmDelete(_ delete: XCUIElement, in app: XCUIApplication) {
         delete.tap()
-        let confirm = app.alerts.buttons["Delete"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        let question = app.alerts.firstMatch
+        XCTAssertTrue(question.waitUntilItTakesAnswers())
+        question.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
     }
     

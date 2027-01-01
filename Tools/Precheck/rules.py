@@ -757,6 +757,29 @@ def seam(change):
                 rows[match[1]] = (taken[0], number)
 
 
+STATIC_MADE_BY = re.compile(r"\bstatic\s+(?:let|var)\s+\w+[^\n={]*=\s*(?={)")
+HANDED_BY_NAME = re.compile(r"\.(?:forEach|map|flatMap|compactMap|filter|allSatisfy|contains|first|removeAll|sorted|reduce)\((?:(?:where|by):\s*)?(?:\w+\.)*([a-z_]\w*)\)")
+
+
+@rule("function-by-name", "403")
+def function_by_name(change):
+    for file in change.present(".swift"):
+        if not re.match(r"(?:ElementX/Sources/Witly/|UnitTests/Sources/Witly)", file.path):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        # Only functions of the same file, as nothing else says here whether a name is a function of the main actor.
+        ours = {match["name"] for match in FUNCTION.finditer(code) if match["name"] and "nonisolated" not in match["before"]}
+        places = set()
+        for made in STATIC_MADE_BY.finditer(code):
+            start, end = body(code, made.end())
+            places |= {start + match.start() for match in HANDED_BY_NAME.finditer(code[start:end]) if match[1] in ours}
+        for line in sorted({line_at(code, place) for place in places}):
+            if line in file.added:
+                yield file.path, line, (
+                    "A function is handed over by its name in the closure that makes a `static` value. Swift didn't compile that: it \"loses global actor 'MainActor'\". "
+                    "Call it in a closure, as in `.forEach { watch($0) }`. Elsewhere the name alone is fine.")
+
+
 # A change of this many lines in the app says something new about it.
 DOCS_LINES = 40
 

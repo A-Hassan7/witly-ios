@@ -120,6 +120,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `test-old-words` | A test that looks for words that this change replaces | 190, 204 |
 | `seam` | A seam without its row in `PATCHES.md`, or a number that is taken | 166, 187, 201, 204, 212 |
 | `docs` | More than 40 lines of the app changed, and no guide | 189, 192, 197, 202, 209 |
+| `function-by-name` | A function of the same file handed over by its name, as in `.forEach(watch)`, in the closure that makes a `static` value. That doesn't compile (`MainActor` is lost). Elsewhere it does, so only this place counts | 403 |
 
 ## Is it getting better?
 

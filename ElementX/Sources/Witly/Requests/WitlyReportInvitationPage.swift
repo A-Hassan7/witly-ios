@@ -39,6 +39,7 @@ struct WitlyReportInvitationPage: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.actionCancel) { dismiss() }
                         .disabled(answer.isWorking)
+                        .witlySheetPart(.wayOut)
                 }
             }
         }
