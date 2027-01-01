@@ -262,7 +262,7 @@ struct WitlySourceStaysTests {
     func cursorAfterJump(jump: Jump) async throws {
         var taken = [String]()
         list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
-        list.witlyHasVoiceOver = { true }
+        standWithVoiceOver { taken.contains($0) }
         let updates = viewModel.context.$viewState
             .receive(on: DispatchQueue.main)
             .sink { [coordinator, list] _ in coordinator.update(tableViewController: list) }
@@ -277,6 +277,61 @@ struct WitlySourceStaysTests {
             #expect(taken == [jump == .messageThatIsNotLoaded ? "$75" : "$15"])
         }
         #expect(list.witlyVoiceOverCursor.request == nil)
+    }
+    
+    /// VoiceOver puts the cursor on "Back" once a page has come in, whatever was asked for before.
+    @Test("A row is asked only once the page is there, nothing is over it, and VoiceOver has found its first place on it")
+    func cursorAfterFirstPlace() async throws {
+        var taken = [String]()
+        var isClear = false
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { taken.contains($0) }
+        list.witlyVoiceOverCursor.timeForFirstPlace = .seconds(60)
+        list.witlyVoiceOverCursor.isPageClear = { isClear }
+        try await openAtSource(forward: .idle)
+        // In the sheet that is over the page.
+        NotificationCenter.default.post(name: UIAccessibility.elementFocusedNotification, object: nil,
+                                        userInfo: [UIAccessibility.focusedElementUserInfoKey: table])
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(taken.isEmpty)
+        
+        isClear = true
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(taken.isEmpty)
+        
+        NotificationCenter.default.post(name: UIAccessibility.elementFocusedNotification, object: nil,
+                                        userInfo: [UIAccessibility.focusedElementUserInfoKey: table])
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(taken.isEmpty)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(taken == ["$\(Self.source)"])
+    }
+    
+    @Test("If the cursor doesn't come, the row is asked once more and then no longer")
+    func cursorThatDoesNotCome() async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { _ in false }
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(taken.count == 1)
+        try await Task.sleep(for: .milliseconds(4000))
+        #expect(taken == ["$\(Self.source)", "$\(Self.source)"])
+    }
+    
+    @Test("A page that goes takes its wish for the cursor along")
+    func cursorOfPageThatGoes() async throws {
+        var taken = [String]()
+        list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { taken.contains($0) }
+        list.witlyVoiceOverCursor.isPageClear = { false }
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(200))
+        list.witlyVoiceOverCursor.pageGoes()
+        list.witlyVoiceOverCursor.isPageClear = { true }
+        list.witlyVoiceOverCursor.pageCame()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(taken.isEmpty)
     }
     
     @Test("Without VoiceOver no row is asked to take the cursor")
@@ -303,12 +358,15 @@ struct WitlySourceStaysTests {
                                                   callState: .tombstoned(isDeclinedByMe: false, isDeclined: false))
         }
         var taken = [String]()
+        var wanted = 0
         list.witlyVoiceOverCursor.onTaken = { taken.append($0) }
+        standWithVoiceOver { _ in taken.count == wanted }
         list.timelineItemsDictionary = [id.uniqueID: .init(item: item, groupStyle: .single)]
         table.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(200))
         
         for count in 1...2 {
+            wanted = count
             list.witlyVoiceOverCursor.move(to: "$row")
             try await Task.sleep(for: .milliseconds(200))
             #expect(taken.count == count)
@@ -385,6 +443,16 @@ struct WitlySourceStaysTests {
         let (below, height) = try (distanceToSource(), heightOfSource())
         #expect(abs(below - max((table.bounds.height - height) / 2, list.witlyArrowSpace)) < 2)
         #expect(below + height <= table.bounds.height)
+    }
+    
+    /// As on a page that has been there for a while. The cursor comes when the test says so, as there is none.
+    private func standWithVoiceOver(isOnMessage: @escaping (String) -> Bool) {
+        list.witlyHasVoiceOver = { true }
+        let cursor = list.witlyVoiceOverCursor
+        cursor.timeForFirstPlace = .zero
+        cursor.isPageClear = { true }
+        cursor.isOnMessage = { eventID, _ in isOnMessage(eventID) }
+        cursor.pageCame()
     }
     
     /// As `TimelineViewRepresentable.Coordinator` does it, in its order.
