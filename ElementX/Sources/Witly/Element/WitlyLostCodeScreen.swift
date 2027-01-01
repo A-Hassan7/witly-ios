@@ -4,6 +4,7 @@
 //
 
 import Combine
+import Compound
 import SwiftUI
 
 /// What somebody says on "Confirm your digital identity" that they don't have, out of what the page offers there.
