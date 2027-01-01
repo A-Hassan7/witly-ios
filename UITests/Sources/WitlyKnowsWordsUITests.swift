@@ -8,6 +8,10 @@ import XCTest
 /// "In your words" in the new look, on made-up data. Its buttons are below the box, so with large text they start behind the keyboard.
 @MainActor
 final class WitlyKnowsWordsUITests: XCTestCase {
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     func testTheButtonsCanBeReachedWithLargeText() {
         let app = openWords(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let keyboard = app.keyboards.firstMatch
@@ -202,6 +206,31 @@ final class WitlyKnowsWordsUITests: XCTestCase {
             attach(app, "Words-Offline-Largest-\(isToday ? "Today" : "New")")
             XCTAssertTrue(sign.exists)
             XCTAssertLessThan(sign.frame.maxY, typed.frame.minY + 0.5, "It lies on the field")
+        }
+    }
+    
+    /// On an iPhone SE little is left between "Offline" and the keyboard. Only the picture shows whether the line that is typed can be seen.
+    func testOfflineOnItsSideWithTheKeyboard() {
+        for (name, size) in [("Usual", "L"), ("Largest", "AccessibilityXXXL")] {
+            for isToday in [false, true] {
+                let app = openWords(textSize: "UICTContentSizeCategory\(size)", isToday: isToday, notice: "1")
+                let keyboard = app.keyboards.firstMatch
+                XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+                XCUIDevice.shared.orientation = .landscapeLeft
+                let isTurned = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
+                wait(for: [isTurned], timeout: 10)
+                XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+                app.typeText("Hello")
+                Thread.sleep(forTimeInterval: 1.5)
+                attach(app, "Words-Offline-Side-\(name)-\(isToday ? "Today" : "New")")
+                
+                let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
+                XCTAssertTrue(typed.exists)
+                let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+                XCTAssertTrue(sign.exists)
+                XCTAssertLessThan(sign.frame.maxY, keyboard.frame.minY + 0.5)
+                XCUIDevice.shared.orientation = .portrait
+            }
         }
     }
     

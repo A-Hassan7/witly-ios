@@ -16,7 +16,9 @@ enum WitlyConnectionNotice {
     /// How far below the safe area it ends on a page with a usual bar. It is about 40 high.
     static let usualEnd = Spot.usualBarHeight + Spot.gap + 40
     /// Where it stands now in a place of ours. It only informs, so a tap there is for the page below it (`PassthroughWindow`).
-    static var standing: CGRect?
+    static var standing: CGRect? {
+        WitlyConnectionRoom.shared.isShown ? WitlyConnectionRoom.shared.sign : nil
+    }
     
     /// The window with the app's pages. The message is in another one, over it.
     static var appWindow: UIWindow? {
@@ -142,20 +144,34 @@ enum WitlyConnectionNotice {
     }
 }
 
-/// How much room the message takes below the bar of the page in front. 0 while it is in the bar, where Element has it, or not there.
+/// Where the message is, for the page below it.
 @Observable
 final class WitlyConnectionRoom {
     static let shared = WitlyConnectionRoom()
     
-    var height: CGFloat = 0
+    /// Whether the active message is about the connection. One that only fades still looks for its place, and that no longer counts.
+    var isShown = false
+    /// Its frame in a place of ours.
+    var sign: CGRect?
+    /// How much it takes below the bar. 0 while it is in the bar or where Element has it.
+    var belowBar: CGFloat = 0
+    
+    /// How much room the page has to make.
+    var height: CGFloat {
+        isShown ? belowBar : 0
+    }
 }
 
 /// The page under it is the same one all the time, so a field in it keeps its text, its cursor and the keyboard.
 private struct WitlyConnectionRoomModifier: ViewModifier {
     let background: Color
+    let isPaused: Bool
     let room: WitlyConnectionRoom
+    let taps: WitlyLateTaps
     
     @State private var height: CGFloat = 0
+    /// In the window, below the bar.
+    @State private var frame = CGRect.zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     func body(content: Content) -> some View {
@@ -165,7 +181,12 @@ private struct WitlyConnectionRoomModifier: ViewModifier {
                     .frame(height: height)
                     .accessibilityHidden(true)
             }
-            .onChange(of: room.height, initial: true) { _, new in
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onChange(of: room.height, initial: true) { old, new in
+                // It moves about as far as from one button to the next: a tap meant for "Cancel" would save.
+                if old != new, !isPaused {
+                    taps.stop(at: frame, for: WitlyRestTime.question)
+                }
                 withAnimation(reduceMotion ? nil : .elementDefault) { height = new }
             }
     }
@@ -175,17 +196,18 @@ extension View {
     /// Taps are for the page only while the message shows. It fades for a moment after that, and another one can be there already.
     func witlyForgetsConnectionNotice(unless indicator: UserIndicator?) -> some View {
         onChange(of: indicator.map { WitlyConnectionNotice.ids.contains($0.id) } ?? false, initial: true) { _, isShown in
-            if !isShown {
-                WitlyConnectionNotice.standing = nil
-                WitlyConnectionRoom.shared.height = 0
-            }
+            WitlyConnectionRoom.shared.isShown = isShown
         }
     }
     
-    /// Moves the page down while the message about the connection stands below its bar, for one on which a field comes first.
-    /// - Parameter background: of the page. What scrolls goes behind it, and never behind the message.
-    func witlyMakesRoomForConnectionNotice(on background: Color, room: WitlyConnectionRoom = .shared) -> some View {
-        modifier(WitlyConnectionRoomModifier(background: background, room: room))
+    /// Moves the page down while the message about the connection stands below its bar, for one on which a field comes first. As it moves it
+    /// takes no tap for a moment (`WitlyLateTaps`).
+    /// - Parameters:
+    ///   - background: of the page. What scrolls goes behind it, and never behind the message.
+    ///   - isPaused: while something lies over the page that doesn't move with it, such as a question. Taps count there.
+    func witlyMakesRoomForConnectionNotice(on background: Color, isPaused: Bool = false, room: WitlyConnectionRoom = .shared,
+                                           taps: WitlyLateTaps = .shared) -> some View {
+        modifier(WitlyConnectionRoomModifier(background: background, isPaused: isPaused, room: room, taps: taps))
     }
     
     /// Says that this is the top bar of its page, for one that has its own in place of the system's.
@@ -287,8 +309,9 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
                     spot = newSpot
                 }
             }
-            .onChange(of: place == nil ? nil : frame) { WitlyConnectionNotice.standing = $1 }
-            .onChange(of: room(in: place)) { WitlyConnectionRoom.shared.height = $1 }
+            // From the start, as the last one may have left something else.
+            .onChange(of: place == nil ? nil : frame, initial: true) { WitlyConnectionRoom.shared.sign = $1 }
+            .onChange(of: room(in: place), initial: true) { WitlyConnectionRoom.shared.belowBar = $1 }
             // Nothing tells when another page or sheet opens, or a sheet is pulled up.
             .task(id: isAboutConnection) {
                 while isAboutConnection, !Task.isCancelled {
