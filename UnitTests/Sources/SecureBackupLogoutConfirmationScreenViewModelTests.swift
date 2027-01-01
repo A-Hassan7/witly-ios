@@ -653,8 +653,11 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     
     @Test("Generating a recovery key is forwarded to the coordinator")
     func generateRecoveryKey() async throws {
+        secureBackupController.recoveryState = .init(.enabled) // WITLY SEAM (new-code)
         let deferred = deferFulfillment(viewModel.actions) { $0.isGenerateRecoveryKey }
         context.send(viewAction: .generateRecoveryKey)
+        #expect(context.alertInfo?.id == .witlyNewCode) // WITLY SEAM (new-code): it asks before the code from before stops working.
+        context.alertInfo?.primaryButton.action?()
         try await deferred.fulfill()
     }
     
@@ -670,6 +673,7 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                                       mode: .noRecovery)
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in .success(()) }
+        secureBackupController.recoveryState = .init(.disabled) // WITLY SEAM (new-code): then nothing is asked before.
         clientProxy.witlyUnsentMessageCountReturnValue = 2 // WITLY SEAM (unsent-messages): the recovery key screen has asked.
         
         let deferredLogout = deferFulfillment(viewModel.actions) { $0.isLogout }

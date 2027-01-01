@@ -7,10 +7,22 @@
 import SwiftUI
 
 /// A new recovery code, in a sheet as in the app. It has more in it than any other page with its buttons at the lower edge.
+/// With `WITLY_CODE=offline` the first try has no connection, and with `lost` it ends before the answer. Both have a code from before, and the
+/// second try works.
 final class WitlyMadeUpNewRecoveryCodeScreen: WitlyMadeUpScreen {
     private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
-        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        let firstTry: SecureBackupControllerError? = switch ProcessInfo.witlySetting("WITLY_CODE") {
+        case "offline": .witlyNotConnected
+        case "lost": .witlyAnswerLost
+        default: nil
+        }
+        let controller = SecureBackupControllerMock(.init(recoveryState: firstTry == nil ? .disabled : .enabled))
         controller.generateRecoveryKeyReturnValue = "EsTM njec uHYA yHmh dQdW Nj4o bNRU 9jMN XGMc KUNM UFr5 R8GY"
+        if let firstTry {
+            controller.activateRecoveryKeyClosure = { [weak controller] in
+                controller?.activateRecoveryKeyCallsCount == 1 ? .failure(firstTry) : .success(())
+            }
+        }
         return .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(), isModallyPresented: true)
     }()
     
@@ -23,6 +35,25 @@ final class WitlyMadeUpNewRecoveryCodeScreen: WitlyMadeUpScreen {
             ElementNavigationStack {
                 SecureBackupRecoveryKeyScreen(context: viewModel.context)
             }
+        })
+    }
+}
+
+/// The check of a typed recovery code without a connection, so nobody can say anything about the code.
+final class WitlyMadeUpCheckRecoveryCodeScreen: WitlyMadeUpScreen {
+    private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
+        let controller = SecureBackupControllerMock(.init())
+        controller.checkRecoveryKeyReturnValue = .failure(.witlyNotConnected)
+        return .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(), isModallyPresented: true, isCheckingKey: true)
+    }()
+    
+    override static var name: String {
+        "checkRecoveryCode"
+    }
+    
+    override var view: AnyView {
+        AnyView(ElementNavigationStack { [viewModel] in
+            SecureBackupRecoveryKeyScreen(context: viewModel.context)
         })
     }
 }

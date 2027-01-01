@@ -91,7 +91,7 @@ struct WitlyRecoveryScreen: View {
                 recovery
             } else if state == .enabled {
                 // No backup runs, and nobody can tell why. Only a new code makes one that it opens, so nothing says that the code is saved.
-                WitlyBoardGroup(foot: UntranslatedL10n.screenWitlySecurityNewCodeFoot) { newCode }
+                WitlyBoardGroup { newCode }
             }
             // Nobody switches off a backup that is lost. It comes back with the new one.
             if state != .incomplete, !context.viewState.witlyIsBackupLost {
@@ -122,7 +122,7 @@ struct WitlyRecoveryScreen: View {
         if let summary = WitlyRecoverySummary(state: state, saveState: saveState, savedCopy: savedCopy) {
             hero(summary)
             if summary.hasCode {
-                WitlyBoardGroup(foot: UntranslatedL10n.screenWitlySecurityNewCodeFoot) {
+                WitlyBoardGroup {
                     if summary.canShowCode {
                         WitlyRecoveryCodeRevealRow(client: clientProxy, isRedesigned: true)
                     }

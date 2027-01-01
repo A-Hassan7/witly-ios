@@ -80,6 +80,9 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                         state.securityBannerMode = .none
                     }
                     return
+                case .backupLost: // WITLY SEAM (lost-backup)
+                    state.securityBannerMode = .show(.witlyBackupLost)
+                    return
                 case .notConfirmed:
                     // An interrupted Witly attempt must not offer paths that could reset or
                     // rotate the remote key, regardless of the SDK's current snapshot.
@@ -258,6 +261,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             actionsSubject.send(.switchAccount(userID: userID))
         case .setupRecovery, .confirmRecoveryKey:
             actionsSubject.send(.presentRecoveryKeyScreen)
+        case .witlyShowRecovery: // WITLY SEAM (lost-backup): a new code is only made by the button there.
+            actionsSubject.send(.witlyPresentRecovery)
         case .resetEncryption:
             if WitlyIdentityReset.isOffered { actionsSubject.send(.presentEncryptionResetScreen) } // WITLY SEAM (identity-reset)
         case .skipRecoveryKeyConfirmation:

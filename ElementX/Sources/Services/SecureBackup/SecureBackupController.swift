@@ -16,6 +16,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private let witlyKeepCode: ((String) async -> Void)? // WITLY SEAM (kept-code)
     private let witlyBackupIsCertain: (() -> Void)? // WITLY SEAM (own-devices)
     private let witlyBackupChoice: WitlyBackupChoice? // WITLY SEAM (backup-off)
+    // WITLY SEAM (new-code)
+    private let witlyStageCode: ((String) async -> Void)?
+    private let witlyCheckCode: ((String) async -> WitlyRecoveryCodeCheck.Result)?
     
     private let recoveryStateSubject = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
     private let keyBackupStateSubject = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.unknown)
@@ -27,6 +30,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     /// A generated recovery key that is only handed to the SDK when it gets activated.
     private var pendingRecoveryKey: SecretStorageKey?
+    /// WITLY SEAM (new-code): nobody knows whether the server has taken `pendingRecoveryKey`.
+    private var witlyIsAnswerLost = false
     
     /// Used to dedupe remote backup state requests
     @CancellableTask private var remoteBackupStateTask: Task<Void, Error>?
@@ -40,11 +45,14 @@ class SecureBackupController: SecureBackupControllerProtocol {
     }
     
     init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil, witlyBackupIsCertain: (() -> Void)? = nil,
-         witlyBackupChoice: WitlyBackupChoice? = nil) {
+         witlyBackupChoice: WitlyBackupChoice? = nil, witlyStageCode: ((String) async -> Void)? = nil,
+         witlyCheckCode: ((String) async -> WitlyRecoveryCodeCheck.Result)? = nil) {
         self.encryption = encryption
         self.witlyKeepCode = witlyKeepCode
         self.witlyBackupIsCertain = witlyBackupIsCertain
         self.witlyBackupChoice = witlyBackupChoice
+        self.witlyStageCode = witlyStageCode
+        self.witlyCheckCode = witlyCheckCode
         witlyIsBackupSwitchedOff = witlyBackupChoice == nil ? nil : true
         
         backupStateListenerTaskHandle = encryption.backupStateListener(listener: SDKListener.onMainActor { [weak self] state in
@@ -168,6 +176,17 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     /// WITLY SEAM (log-out question): what the homeserver said about the backup that there is now.
     private var witlyHasBackupOnServer: Bool?
+    
+    /// WITLY SEAM (lost-backup): the app was opened without a connection, or the server didn't answer then. Until it has, the pages go by what the
+    /// phone knew. Once it is clear nobody asks again here.
+    func witlyConnectionIsBack() {
+        guard witlyIsBackupMissing == nil, [.enabled, .unknown].contains(keyBackupStateSubject.value),
+              !witlyIsBackupLeftOver || witlyHasBackupOnServer == false else { return } // Switched off, which is all there is to know.
+        Task { [weak self] in
+            _ = await self?.witlyIsBackupOnServer()
+        }
+    }
+    
     /// Nobody switched it off either. Nil without a clear answer.
     private var witlyIsBackupMissing: Bool?
     @CancellableTask private var witlyMissingTask: Task<Void, Never>?
@@ -194,6 +213,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
         case .disabled: witlyBackupChoice?.setHadEveryKey(false)
         // With a working backup it is another key that is missing.
         case .incomplete where witlyBackupChoice != nil && encryption.backupState() == .enabled: witlyBackupChoice?.setHadEveryKey(false)
+        // Another device has given the account a new identity since, and its keys belong to another code.
+        case .incomplete where witlyBackupChoice != nil && encryption.verificationState() == .unverified: witlyBackupChoice?.setHadEveryKey(false)
         case .incomplete, .unknown: break
         }
         witlyAskWhyMissing()
@@ -345,6 +366,11 @@ class SecureBackupController: SecureBackupControllerProtocol {
     func generateRecoveryKey() -> String {
         MXLog.info("Generating recovery key")
         
+        // WITLY SEAM (new-code): it may be the one that counts, and a new one in its place would leave nobody who knows it.
+        if witlyIsAnswerLost, let pendingRecoveryKey {
+            return pendingRecoveryKey.toBase58()
+        }
+        
         let key = SecretStorageKey()
         pendingRecoveryKey = key
         return key.toBase58()
@@ -356,12 +382,44 @@ class SecureBackupController: SecureBackupControllerProtocol {
             return .failure(.failedActivatingRecoveryKey)
         }
         
+        // WITLY SEAM (new-code)
+        if witlyIsAnswerLost {
+            switch await witlyHasTakenNewCode() {
+            case true?: return .success(())
+            case false?: break
+            case nil: return .failure(.witlyAnswerLost)
+            }
+        }
+        
         switch await enableRecovery(with: key) {
         case .success:
             pendingRecoveryKey = nil
+            witlyIsAnswerLost = false // WITLY SEAM (new-code)
             return .success(())
+        // WITLY SEAM (new-code)
+        case .failure(let error) where [.witlyNotConnected, .witlyAnswerLost].contains(error):
+            witlyIsAnswerLost = error == .witlyAnswerLost
+            return .failure(error)
         case .failure:
             return .failure(.failedActivatingRecoveryKey)
+        }
+    }
+    
+    /// WITLY SEAM (new-code): the comparison only reads. Nil when the server still doesn't answer.
+    private func witlyHasTakenNewCode() async -> Bool? {
+        guard let code = pendingRecoveryKey?.toBase58(), let witlyCheckCode else { return false }
+        switch await witlyCheckCode(code) {
+        case .unknown:
+            return nil
+        case .outdated:
+            return false
+        case .works:
+            MXLog.info("The server had taken the new recovery key")
+            (witlyIsAnswerLost, pendingRecoveryKey) = (false, nil)
+            await witlyKeepCode?(code)
+            try? await encryption.recover(recoveryKey: code) // So that the SDK knows it too. It imports what this phone has anyway.
+            recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
+            return true
         }
     }
     
@@ -389,11 +447,20 @@ class SecureBackupController: SecureBackupControllerProtocol {
             // The SDK has no way to only verify a key, so this recovers (re-imports) the secrets with it, which is harmless as they're already known.
             try await encryption.recover(recoveryKey: key)
             witlyBackupChoice?.setHadEveryKey(true) // WITLY SEAM (log-out question)
+            recoveryStateSubject.send(recoveryStateSubject.value) // WITLY SEAM (lost-backup): a missing backup can count as lost now.
             return .success(())
         } catch {
             MXLog.info("Recovery key check failed with error: \(error)")
+            guard await witlyIsWrong(key, after: error) else { return .failure(.witlyNotConnected) } // WITLY SEAM (new-code)
             return .failure(.failedConfirmingRecoveryKey)
         }
+    }
+    
+    /// WITLY SEAM (new-code): the SDK reports a lost connection as it does a wrong key, in words only.
+    private func witlyIsWrong(_ key: String, after error: Error) async -> Bool {
+        if case RecoveryError.Import = error { return true } // It was opened, but what is in there belongs to another identity.
+        guard let witlyCheckCode else { return true }
+        return await witlyCheckCode(key) == .outdated
     }
     
     func waitForKeyBackupUpload(uploadStateSubject: CurrentValueSubject<SecureBackupSteadyState, Never>) async -> Result<Void, SecureBackupControllerError> {
@@ -433,6 +500,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private func enableRecovery(with key: SecretStorageKey) async -> Result<String, SecureBackupControllerError> {
         guard !witlyIsSettingUp else { return .failure(.failedGeneratingRecoveryKey) } // WITLY SEAM (first-device)
         let witlyHasFailed = Mutex(false) // WITLY SEAM (log-out question)
+        var witlyHasSent = false // WITLY SEAM (new-code)
         
         do {
             if recoveryState.value == .disabled {
@@ -443,11 +511,12 @@ class SecureBackupController: SecureBackupControllerProtocol {
             
             // WITLY SEAM (backup-off): the SDK may take a deleted backup for a working one, and the key would open nothing. It
             // forgets that one only once a new one is made. If another device's backup is there instead, this fails.
-            if witlyBackupChoice != nil {
-                let isBackupOnServer = try await encryption.backupExistsOnServer()
-                if !isBackupOnServer || witlyIsBackupLeftOver {
-                    try await encryption.enableBackups()
-                }
+            let isBackupOnServer = witlyBackupChoice == nil ? true : try await encryption.backupExistsOnServer()
+            // WITLY SEAM (new-code): first on the phone, as the app can be closed before it hears that the server has taken it.
+            await witlyStageCode?(key.toBase58())
+            witlyHasSent = true
+            if witlyBackupChoice != nil, !isBackupOnServer || witlyIsBackupLeftOver {
+                try await encryption.enableBackups()
             }
             
             let keyUploadErrored = Mutex(false)
@@ -479,7 +548,17 @@ class SecureBackupController: SecureBackupControllerProtocol {
             witlyHasFailed.withLock { $0 = true }
             recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
             
-            return .failure(.failedGeneratingRecoveryKey)
+            // WITLY SEAM (new-code)
+            guard Self.witlyIsWithoutAnswer(error) else { return .failure(.failedGeneratingRecoveryKey) }
+            return .failure(witlyHasSent ? .witlyAnswerLost : .witlyNotConnected)
+        }
+    }
+    
+    /// WITLY SEAM (new-code): a server that refuses has answered.
+    private static func witlyIsWithoutAnswer(_ error: Error) -> Bool {
+        switch error {
+        case ClientError.Generic, RecoveryError.Client(.Generic), RecoveryError.SecretStorage: true
+        default: false
         }
     }
     

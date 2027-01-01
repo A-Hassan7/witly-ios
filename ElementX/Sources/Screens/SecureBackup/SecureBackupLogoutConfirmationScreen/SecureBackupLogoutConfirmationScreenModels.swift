@@ -183,6 +183,7 @@ enum SecureBackupLogoutConfirmationScreenAlertType {
     case backupUploadFailed
     case witlyUnsentMessages // WITLY SEAM (unsent-messages)
     case witlyNoBackup // WITLY SEAM (log-out question)
+    case witlyNewCode // WITLY SEAM (new-code)
 }
 
 enum SecureBackupLogoutConfirmationScreenViewAction {

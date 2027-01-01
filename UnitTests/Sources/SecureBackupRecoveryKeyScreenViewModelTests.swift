@@ -13,9 +13,13 @@ import Testing
 struct SecureBackupRecoveryKeyScreenViewModelTests {
     private let recoveryKey = "EsTM njec uHYA yHmh dQdW Nj4o bNRU 9jMN XGMc KUNM UFr5 R8GY"
     
-    @Test
-    func newKeyIsNotActiveUntilTheUserHasConfirmedSavingIt() {
+    /// WITLY SEAM (new-code): Element shows it first, and only makes it count afterwards.
+    @Test("A new key is shown once it counts, and the page only says so after the user has saved it")
+    func newKeyIsNotFinishedUntilTheUserHasConfirmedSavingIt() async throws {
         let (viewModel, secureBackupController) = makeViewModel()
+        #expect(viewModel.context.viewState.recoveryKey == nil)
+        try await keyIsShown(on: viewModel)
+        #expect(secureBackupController.activateRecoveryKeyCallsCount == 1)
         #expect(viewModel.context.alertInfo == nil)
         #expect(!viewModel.context.viewState.isCompleted)
         
@@ -24,11 +28,11 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         
         #expect(viewModel.context.alertInfo != nil)
         #expect(!viewModel.context.viewState.isCompleted)
-        #expect(!secureBackupController.activateRecoveryKeyCalled)
+        #expect(secureBackupController.activateRecoveryKeyCallsCount == 1)
     }
     
     @Test
-    func confirmingTheKeyIsSavedActivatesItAndShowsThatItIsActive() async throws {
+    func confirmingTheKeyIsSavedShowsThatItIsActive() async throws {
         let (viewModel, secureBackupController) = makeViewModel()
         #expect(!viewModel.context.viewState.isCompleted)
         #expect(viewModel.context.viewState.title != L10n.screenRecoveryKeySuccessTitle)
@@ -42,12 +46,10 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
     
     /// WITLY SEAM (log-out question)
     @Test("Opened by the page that says that no backup runs, it ends once the new key is active, without a page that offers to log out",
-          arguments: [true, false], [SecureBackupRecoveryState.disabled, .enabled, .incomplete])
-    func endsOnceSaved(isActivated: Bool, recoveryState: SecureBackupRecoveryState) async throws {
-        let (viewModel, secureBackupController) = makeViewModel(recoveryState: recoveryState, presentationContext: .deviceRemoval, unsentMessages: "2", endsOnceSaved: true)
-        if !isActivated {
-            secureBackupController.activateRecoveryKeyClosure = { .failure(.failedActivatingRecoveryKey) }
-        }
+          arguments: [SecureBackupRecoveryState.disabled, .enabled, .incomplete])
+    func endsOnceSaved(recoveryState: SecureBackupRecoveryState) async throws {
+        let (viewModel, _) = makeViewModel(recoveryState: recoveryState, presentationContext: .deviceRemoval, unsentMessages: "2", endsOnceSaved: true)
+        try await keyIsShown(on: viewModel)
         var hasEnded = false
         let cancellable = viewModel.actions.sink { _ in hasEnded = true }
         defer { cancellable.cancel() }
@@ -56,36 +58,35 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         let save = try #require(viewModel.context.alertInfo?.primaryButton.action)
         viewModel.context.alertInfo = nil
         save()
-        for _ in 0..<300 where !hasEnded && viewModel.context.alertInfo == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(hasEnded == isActivated)
-        #expect((viewModel.context.alertInfo == nil) == isActivated)
+        #expect(hasEnded)
+        #expect(viewModel.context.alertInfo == nil)
         #expect(!viewModel.context.viewState.isCompleted)
     }
     
     /// WITLY SEAM (log-out question)
     @Test("When the server has lost the backup the page makes a new key, also where the SDK asks for the one from before", arguments: [true, false])
-    func lostBackupMakesANewKey(isBackupLost: Bool) {
+    func lostBackupMakesANewKey(isBackupLost: Bool) async throws {
         let (viewModel, secureBackupController) = makeViewModel(recoveryState: .incomplete, isBackupLost: isBackupLost)
+        if isBackupLost {
+            try await keyIsShown(on: viewModel)
+        }
         #expect(viewModel.context.viewState.mode == (isBackupLost ? .changeRecovery : .fixRecovery))
         #expect(viewModel.context.viewState.recoveryKey == (isBackupLost ? recoveryKey : nil))
         #expect(secureBackupController.generateRecoveryKeyCalled == isBackupLost)
     }
     
-    @Test
-    func failingToActivateTheKeyKeepsTheUserOnTheScreen() async throws {
-        let (viewModel, secureBackupController) = makeViewModel()
-        secureBackupController.activateRecoveryKeyClosure = { .failure(.failedActivatingRecoveryKey) }
-        
-        viewModel.context.send(viewAction: .keySaved)
-        viewModel.context.send(viewAction: .confirmKeySaved)
-        
-        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0?.title == L10n.commonError }
-        viewModel.context.alertInfo?.primaryButton.action?()
-        try await deferred.fulfill()
-        
+    /// WITLY SEAM (new-code): Element stays on the page with the key that doesn't count.
+    @Test("When the server refuses a new key the page says that something went wrong, shows no key, and closes")
+    func failingToActivateTheKeyClosesTheScreen() async throws {
+        let (viewModel, _) = makeViewModel(activation: .failure(.failedActivatingRecoveryKey))
+        let failed = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0?.title == L10n.commonError }
+        try await failed.fulfill()
+        #expect(viewModel.context.viewState.recoveryKey == nil)
         #expect(!viewModel.context.viewState.isCompleted)
+        
+        let closed = deferFulfillment(viewModel.actions) { $0 == .complete }
+        viewModel.context.alertInfo?.primaryButton.action?()
+        try await closed.fulfill()
     }
     
     @Test
@@ -190,12 +191,13 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
     }
     
     @Test(arguments: [SecureBackupRecoveryState.disabled, .enabled])
-    func keyIsGeneratedStraightAway(recoveryState: SecureBackupRecoveryState) {
+    func keyIsGeneratedStraightAway(recoveryState: SecureBackupRecoveryState) async throws {
         let (viewModel, secureBackupController) = makeViewModel(recoveryState: recoveryState)
+        try await keyIsShown(on: viewModel)
         
         #expect(viewModel.context.viewState.recoveryKey == recoveryKey)
         #expect(secureBackupController.generateRecoveryKeyCallsCount == 1)
-        #expect(!secureBackupController.activateRecoveryKeyCalled)
+        #expect(secureBackupController.activateRecoveryKeyCallsCount == 1) // WITLY SEAM (new-code)
     }
     
     @Test
@@ -230,6 +232,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
     }
     
     /// WITLY SEAM (log-out question)
+    /// WITLY SEAM (new-code): without an answer the page says that it couldn't check the key.
     @Test("A right key isn't called ready when the server has no backup, or doesn't say, and during a log-out the page behind says so",
           arguments: [false, nil] as [Bool?], [SecureBackupRecoveryKeyScreenPresentationContext.standard, .deviceRemoval])
     func correctKeyWithoutABackup(isBackupOnServer: Bool?, presentationContext: SecureBackupRecoveryKeyScreenPresentationContext) async throws {
@@ -239,14 +242,14 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         defer { cancellable.cancel() }
         viewModel.context.confirmationRecoveryKey = recoveryKey
         viewModel.context.send(viewAction: .submitCheckedKey)
-        for _ in 0..<300 where actions.isEmpty && viewModel.context.alertInfo == nil {
+        for _ in 0..<300 where actions.isEmpty && viewModel.context.alertInfo == nil && viewModel.context.viewState.keyValidity != .witlyNotChecked {
             try await Task.sleep(for: .milliseconds(10))
         }
         let isSaidBehind = isBackupOnServer == false && presentationContext == .deviceRemoval
         #expect(actions == (isSaidBehind ? [.witlyBackupIsGone] : []))
-        #expect((viewModel.context.alertInfo == nil) == isSaidBehind)
+        #expect((viewModel.context.alertInfo == nil) == (isSaidBehind || isBackupOnServer == nil))
         #expect(!viewModel.context.viewState.isCompleted)
-        #expect(viewModel.context.viewState.keyValidity == .unchecked, "The key isn't wrong.")
+        #expect(viewModel.context.viewState.keyValidity == (isBackupOnServer == nil ? .witlyNotChecked : .unchecked), "The key isn't wrong.")
     }
     
     @Test
@@ -294,7 +297,12 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
     
     // MARK: - Helpers
     
+    private func keyIsShown(on viewModel: SecureBackupRecoveryKeyScreenViewModel) async throws {
+        try await deferFulfillment(viewModel.context.observe(\.viewState.recoveryKey)) { $0 != nil }.fulfill()
+    }
+    
     private func confirmKeyIsSaved(on viewModel: SecureBackupRecoveryKeyScreenViewModel) async throws {
+        try await keyIsShown(on: viewModel)
         viewModel.context.send(viewAction: .keySaved)
         viewModel.context.send(viewAction: .confirmKeySaved)
         
@@ -310,11 +318,12 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
                                endsOnceSaved: Bool = false,
                                isBackupOnServer: Bool? = true,
                                isBackupLost: Bool? = nil,
+                               activation: Result<Void, SecureBackupControllerError> = .success(()),
                                checkResult: Result<Void, SecureBackupControllerError> = .success(())) -> (SecureBackupRecoveryKeyScreenViewModel, SecureBackupControllerMock) {
         let secureBackupController = SecureBackupControllerMock()
         secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
         secureBackupController.generateRecoveryKeyReturnValue = recoveryKey
-        secureBackupController.activateRecoveryKeyReturnValue = .success(())
+        secureBackupController.activateRecoveryKeyReturnValue = activation
         secureBackupController.checkRecoveryKeyReturnValue = checkResult
         secureBackupController.witlyIsBackupOnServerReturnValue = isBackupOnServer // WITLY SEAM (log-out question)
         secureBackupController.witlyIsBackupLost = isBackupLost // WITLY SEAM (log-out question)

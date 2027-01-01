@@ -395,7 +395,7 @@ struct WitlySteadyButtonTests {
     
     @Test("When the connection is back the buttons of the question rest, so a tap on \"Log out anyway\" doesn't get a new code", arguments: [true, false])
     func questionRestsAfterOffline(isResting: Bool) async throws {
-        let secureBackupController = SecureBackupControllerMock()
+        let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled)) // So that no question comes before the new code.
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
         let reachability = CurrentValueSubject<HomeserverReachability, Never>(.unreachable)
         let clientProxy = ClientProxyMock(.init())

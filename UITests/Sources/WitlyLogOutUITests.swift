@@ -160,6 +160,22 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
+    /// A new code from here ends the one from before too.
+    func testANewCodeBeforeTheLogOutAsksFirst() {
+        let app = launch("logOutOnlyDevice")
+        let newCode = app.buttons["Get a new code"].firstMatch
+        XCTAssertTrue(newCode.waitForExistence(timeout: 20))
+        waitUntilStill(app)
+        newCode.tap()
+        let question = app.alerts["Get a new code?"].firstMatch
+        let isThere = question.waitForExistence(timeout: 5)
+        attach(app, "New-code-question")
+        XCTAssertTrue(isThere)
+        question.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(newCode.exists)
+    }
+    
     /// Run it on an iPhone SE, which has the least room.
     func testTheQuestionOnConfirmYourIdentityCanBeReadWithTheLargestText() {
         let app = launch("confirmIdentity", size: "UICTContentSizeCategoryAccessibilityXXXL")

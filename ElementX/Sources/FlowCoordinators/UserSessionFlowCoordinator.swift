@@ -431,6 +431,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     navigationTabCoordinator.selectedTab = .chats
                 case .showSettings:
                     handleAppRoute(.settings, animated: true)
+                case .witlyShowRecovery: // WITLY SEAM (lost-backup)
+                    handleAppRoute(.chatBackupSettings, animated: true)
                 case .switchAccount(let userID):
                     // Disable animations to stop a weird toolbar transition right next to the interaction.
                     actionsSubject.send(.switchAccount(userID: userID, animated: false))

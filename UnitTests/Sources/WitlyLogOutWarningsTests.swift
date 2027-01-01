@@ -492,6 +492,8 @@ struct WitlyLogOutWarningsTests {
     func newCodeWithoutAConnection() async throws {
         let page = Page(.witlyNoBackup, recovery: .enabled)
         page.tap(.generateRecoveryKey)
+        #expect(page.context.alertInfo?.id == .witlyNewCode)
+        page.answerAlert(.newCode)
         page.reachability.send(.unreachable)
         try await waitUntil { !page.state.witlyOffersNewCode }
         page.newCodeStartsBackup = false // As without an answer of the server.
@@ -718,7 +720,7 @@ private final class Page {
     }
     
     enum Answer {
-        case logOut, cancel
+        case logOut, newCode, cancel
     }
     
     /// As SwiftUI does it: the question goes, and its action runs.
@@ -726,7 +728,7 @@ private final class Page {
         let alert = context.alertInfo
         context.alertInfo = nil
         switch answer {
-        case .logOut: alert?.primaryButton.action?()
+        case .logOut, .newCode: alert?.primaryButton.action?()
         case .cancel: alert?.secondaryButton?.action?()
         }
     }
@@ -759,6 +761,9 @@ private final class Page {
     /// As `SecureBackupController` and the page of the code do it.
     func saveNewCode() async throws {
         tap(.generateRecoveryKey)
+        if context.alertInfo != nil {
+            answerAlert(.newCode)
+        }
         let savedCode = try #require(savedCode)
         backup.send(.enabled)
         recovery.send(.enabled)

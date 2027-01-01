@@ -51,6 +51,8 @@ struct SecureBackupRecoveryKeyScreen: View {
             
             if !context.viewState.isCompleted {
                 switch context.viewState.mode {
+                case _ where context.viewState.witlyNoNewCode != nil: // WITLY SEAM (new-code)
+                    EmptyView()
                 case .setupRecovery, .changeRecovery:
                     generateRecoveryKeySection
                 case .fixRecovery:
@@ -95,6 +97,8 @@ struct SecureBackupRecoveryKeyScreen: View {
         switch context.viewState.mode {
         case _ where context.viewState.isCompleted:
             completedActionButtons
+        case _ where context.viewState.witlyNoNewCode != nil: // WITLY SEAM (new-code)
+            witlyNoNewCodeButtons
         case .setupRecovery, .changeRecovery:
             recoveryCreatedActionButtons
         case .fixRecovery:
@@ -136,6 +140,16 @@ struct SecureBackupRecoveryKeyScreen: View {
         .accessibilityIdentifier(A11yIdentifiers.secureBackupRecoveryKeyScreen.finish)
     }
     
+    /// WITLY SEAM (new-code)
+    private var witlyNoNewCodeButtons: some View {
+        VStack(spacing: 16) {
+            WitlySteadyButton(L10n.actionTryAgain) { context.send(viewAction: .witlyTryAgain) }
+                .buttonStyle(.compound(.primary))
+            WitlySteadyButton(L10n.actionCancel) { context.send(viewAction: .cancel) }
+                .buttonStyle(.compound(.secondary))
+        }
+    }
+    
     private var recoveryCreatedActionButtons: some View {
         VStack(spacing: 16) {
             if let recoveryKey = context.viewState.recoveryKey {
@@ -159,7 +173,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if context.viewState.isModallyPresented, !context.viewState.isCompleted {
+        if context.viewState.isModallyPresented, !context.viewState.isCompleted, context.viewState.witlyCanLeave { // WITLY SEAM (new-code)
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.actionCancel) {
                     context.send(viewAction: .cancel)
@@ -178,8 +192,10 @@ struct SecureBackupRecoveryKeyScreen: View {
             ZStack {
                 RecoveryKeyView(recoveryKey: "", isInvisibleForLayout: true) { }
                 
-                RecoveryKeyView(recoveryKey: context.viewState.recoveryKey ?? "") {
-                    context.send(viewAction: .copyKey)
+                if let recoveryKey = context.viewState.recoveryKey { // WITLY SEAM (new-code)
+                    RecoveryKeyView(recoveryKey: recoveryKey) {
+                        context.send(viewAction: .copyKey)
+                    }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -197,13 +213,21 @@ struct SecureBackupRecoveryKeyScreen: View {
         }
     }
     
+    private var checkedKeyFooter: String? {
+        switch context.viewState.keyValidity {
+        case .invalid: L10n.screenRecoveryKeyConfirmErrorTitle
+        case .witlyNotChecked: UntranslatedL10n.screenWitlyCodeNotChecked // WITLY SEAM (new-code)
+        case .unchecked, .checking: nil
+        }
+    }
+    
     private var checkRecoveryKeySection: some View {
         SecureField(L10n.screenRecoveryKeyConfirmKeyPlaceholder, text: $context.confirmationRecoveryKey)
             .focused($focused)
             .witlyDialogField() // WITLY SEAM (dialog buttons)
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.screenRecoveryKeyCheckKeyTitle,
-                                      footerText: context.viewState.keyValidity == .invalid ? L10n.screenRecoveryKeyConfirmErrorTitle : nil,
+                                      footerText: checkedKeyFooter,
                                       state: context.viewState.keyValidity == .invalid ? .error : .default,
                                       accessibilityIdentifier: A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField))
             .textInputAutocapitalization(.never)

@@ -156,9 +156,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         case .checkRecoveryKey:
             requestRecoveryKey { .checkRecoveryKey($0) }
         case .generateRecoveryKey:
-            // WITLY SEAM (log-out question)
-            let startsBackup = witlyHasNoBackup
-            requestRecoveryKey(witlyStartsBackup: startsBackup) { startsBackup ? .witlyStartBackup($0) : .generateRecoveryKey($0) }
+            witlyAskBeforeNewCode() // WITLY SEAM (new-code)
         case .logout:
             witlyAsksOnceFinished = false // WITLY SEAM (log-out question)
             witlyAskAboutUnsentMessages()
@@ -177,6 +175,22 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.witlyFollowRecovery() }
             .store(in: &cancellables)
+    }
+    
+    /// WITLY SEAM (new-code): the page that follows makes the code at once.
+    private func witlyAskBeforeNewCode() {
+        let isCodeCertain = WitlyRecoverySaveCheck(clientProxy: clientProxy).state != .notConfirmed
+        guard let question = WitlyNewCodeQuestion(secureBackupController, isCodeCertain: isCodeCertain, isMadeWhenIncomplete: witlyHasNoBackup) else {
+            return witlyMakeNewCode()
+        }
+        // The button says "Get a new code" in both looks.
+        state.bindings.alertInfo = question.alert(id: .witlyNewCode, isChange: false) { [weak self] in self?.witlyMakeNewCode() }
+    }
+    
+    private func witlyMakeNewCode() {
+        // WITLY SEAM (log-out question)
+        let startsBackup = witlyHasNoBackup
+        requestRecoveryKey(witlyStartsBackup: startsBackup) { startsBackup ? .witlyStartBackup($0) : .generateRecoveryKey($0) }
     }
     
     /// WITLY SEAM (log-out question): for as long as the page says that there is none.

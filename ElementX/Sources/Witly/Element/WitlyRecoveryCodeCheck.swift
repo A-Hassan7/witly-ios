@@ -33,6 +33,21 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
         return description.isOpened(by: code.rawValue).map { $0 ? .works : .outdated } ?? .unknown
     }
     
+    /// As `check`, for an account that may have no code at all: then this one opens nothing either.
+    @concurrent
+    func check(_ code: WitlyRecoveryCode, defaultKey: @Sendable () async -> WitlyMatrix4SDefaultKeyRemoteState) async -> Result {
+        let result = await check(code)
+        guard result == .unknown else { return result }
+        return await defaultKey() == .absent ? .outdated : .unknown
+    }
+    
+    static func compare(_ code: String, for session: Session) async -> Result {
+        await WitlyRecoveryCodeCheck(session: session).check(.init(rawValue: code)) {
+            await WitlyMatrix4SDefaultKeyRemoteProbe().fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId,
+                                                                                  accessToken: session.accessToken)
+        }
+    }
+    
     static let defaultKeyType = "m.secret_storage.default_key"
     
     /// Whether this content of `defaultKeyType` names a key. It is emptied when the recovery is switched off.

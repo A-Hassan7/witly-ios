@@ -357,6 +357,25 @@ struct WitlyBackupStaysOffTests {
         try await waitUntil { app.witlyIsBackupLost == true }
     }
     
+    @Test("After a start without a connection the server is asked once it is back, and a lost backup counts as lost then", arguments: [true, false])
+    func asksOnceTheConnectionIsBack(isNoticedBySDK: Bool) async throws {
+        _ = try await openAppWithACode()
+        phone.state.withLock { ($0.backup, $0.isOffline) = (nil, true) }
+        if isNoticedBySDK {
+            phone.refuseUpload()
+        }
+        let app = try await openApp(ending: [isNoticedBySDK ? .unknown : .enabled])
+        phone.reportRecovery(isNoticedBySDK ? .incomplete : .enabled)
+        try await waitUntil { app.recoveryState.value == (isNoticedBySDK ? .incomplete : .enabled) }
+        #expect(await app.witlyIsBackupOnServer() == nil)
+        #expect(app.witlyIsBackupLost != true)
+        
+        phone.state.withLock { $0.isOffline = false }
+        app.witlyConnectionIsBack()
+        try await waitUntil { app.witlyIsBackupLost == true }
+        #expect(app.keyBackupState.value == .unknown)
+    }
+    
     nonisolated enum NotLost: CaseIterable {
         case switchedOff, offline, anotherBackup, otherIdentity, unfinishedRepair, missesAnotherKey
     }
@@ -412,9 +431,13 @@ struct WitlyBackupStaysOffTests {
         try await settle()
         #expect(app.witlyIsBackupLost == false)
         
+        var hears = false
+        let news = app.recoveryState.sink { [weak app] _ in hears = app?.witlyIsBackupLost == true }
+        defer { news.cancel() }
         let isRight = isOnlyChecked ? await app.checkRecoveryKey("invented-code") : await app.confirmRecoveryKey("invented-code")
         #expect(isRight.isSuccess)
         #expect(app.witlyIsBackupLost == true)
+        #expect(hears, "The card in Chats and You look again then.")
     }
     
     @Test("What the phone knows of its keys is kept for the account and the device")

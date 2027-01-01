@@ -20,6 +20,7 @@ enum HomeScreenViewModelAction {
     case roomLeft(roomIdentifier: String)
     case transferOwnership(roomIdentifier: String)
     case presentRecoveryKeyScreen
+    case witlyPresentRecovery // WITLY SEAM (lost-backup)
     case presentEncryptionResetScreen
     case presentSettingsScreen
     case switchAccount(userID: String)
@@ -39,6 +40,7 @@ enum HomeScreenViewAction {
     case startChat
     case setupRecovery
     case confirmRecoveryKey
+    case witlyShowRecovery // WITLY SEAM (lost-backup)
     case resetEncryption
     case skipRecoveryKeyConfirmation
     case dismissNewSoundBanner

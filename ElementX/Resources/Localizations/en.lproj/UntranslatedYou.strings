@@ -211,6 +211,8 @@
 "screen_witly_settings_lock_off" = "Lock off";
 "screen_witly_settings_code_saved" = "Saved";
 "screen_witly_settings_code_needed" = "Code needed";
+/* The server has lost the backup, so the code that there is opens nothing. */
+"screen_witly_settings_new_code_needed" = "New code needed";
 /* Witly made a recovery code, but could not make sure that it is saved on this phone. */
 "screen_witly_settings_code_not_confirmed" = "Code not confirmed";
 "screen_witly_settings_locked" = "Locked";
@@ -236,6 +238,8 @@
 "screen_witly_settings_needs_enter_code_note" = "Open your old chats on this phone.";
 "screen_witly_settings_needs_check_code" = "Check recovery code";
 "screen_witly_settings_needs_check_code_note" = "We’re not sure it saved properly.";
+"screen_witly_settings_needs_new_code" = "Get a new recovery code";
+"screen_witly_settings_needs_new_code_note" = "Your messages aren’t being backed up.";
 "screen_witly_settings_find_try" = "Try a word";
 "screen_witly_settings_find_word_mute" = "Mute";
 "screen_witly_settings_find_word_dark" = "Dark";
@@ -362,9 +366,27 @@
 "screen_witly_security_have_code" = "I already have a code";
 "screen_witly_security_show_code" = "Show my code";
 "screen_witly_security_new_code" = "Get a new code";
-"screen_witly_security_new_code_foot" = "A new code replaces the old one.";
+/* On the card in Chats, under "Your messages aren’t being backed up", when the server has lost the backup. */
+"screen_witly_security_lost_backup_card" = "Get a new recovery code to start your backup again.";
 /* Under "Your messages aren’t being backed up", when the server has lost the backup. */
 "screen_witly_security_lost_backup_message" = "The code you saved can’t open your old messages on a new phone any more. Get a new one. That starts your backup again, with every message this phone can still open.";
+/* Before a new code, on the redesign's page and before a log-out. Its button is "Get a new code". */
+"screen_witly_new_code_question_title" = "Get a new code?";
+/* The same on today's page, where the button is "Change recovery code". */
+"screen_witly_new_code_question_change_title" = "Change your recovery code?";
+"screen_witly_new_code_question_message" = "The recovery code you have now stops working straight away. Save the new one before you carry on.";
+/* When the app can't tell whether there is one. */
+"screen_witly_new_code_question_maybe_message" = "If you have a recovery code, it stops working straight away. Save the new one before you carry on.";
+/* Under the field for the code, without a connection. Nothing was compared, so it says nothing about the code. */
+"screen_witly_code_not_checked" = "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment.";
+/* In place of a new code, with "Try again" and "Cancel". */
+"screen_witly_no_new_code_title" = "No new code yet";
+"screen_witly_no_new_code_message" = "Witly can’t connect right now. Nothing has changed, and a code you saved before still works.";
+/* The same for an account without a code that works. */
+"screen_witly_no_new_code_first_message" = "Witly can’t connect right now. Nothing has changed.";
+/* The same when the connection broke off half-way. The server may have taken the new code. */
+"screen_witly_no_new_code_lost_message" = "Witly lost the connection before your new code was ready. Keep the code you have, and try again in a moment.";
+"screen_witly_no_new_code_lost_first_message" = "Witly lost the connection before your new code was ready. Try again in a moment.";
 /* Once a new code is saved. The names are those of the tab, the page and its row. */
 "screen_witly_security_new_code_place" = "To change your recovery code, go to You → Privacy and lock → Recovery code";
 "screen_witly_security_code_message" = "Write it down and keep it somewhere safe. Anyone who has it can open your encrypted chats.";

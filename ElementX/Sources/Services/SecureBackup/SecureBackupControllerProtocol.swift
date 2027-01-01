@@ -45,6 +45,12 @@ enum SecureBackupControllerError: Error {
     case failedConfirmingRecoveryKey
     
     case failedUploadingForBackup
+    
+    // WITLY SEAM (new-code)
+    /// The server didn't answer, and nothing was changed.
+    case witlyNotConnected
+    /// The connection broke off half-way, so the server may have taken the new key.
+    case witlyAnswerLost
 }
 
 // sourcery: AutoMockable
@@ -82,12 +88,16 @@ protocol SecureBackupControllerProtocol {
     /// Generates a new recovery key without activating it, so it can be shown to the user first.
     func generateRecoveryKey() -> String
     /// Makes the most recently generated recovery key the active one.
+    ///
+    /// WITLY SEAM (new-code): after `witlyAnswerLost` the key stays the same, and the next call first asks the server whether it counts already.
     func activateRecoveryKey() async -> Result<Void, SecureBackupControllerError>
     /// Generates a recovery key (from the passphrase if given) and activates it straight away.
     func generateRecoveryKey(withPassphrase passphrase: String?) async -> Result<String, SecureBackupControllerError>
     func confirmRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError>
     
     /// Checks that the key unlocks the key storage, without otherwise changing the backup the way `confirmRecoveryKey` does.
+    ///
+    /// WITLY SEAM (new-code): `failedConfirmingRecoveryKey` only when the key was compared with the server's, otherwise `witlyNotConnected`.
     func checkRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError>
     
     func waitForKeyBackupUpload(uploadStateSubject: CurrentValueSubject<SecureBackupSteadyState, Never>) async -> Result<Void, SecureBackupControllerError>

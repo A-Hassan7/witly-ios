@@ -10,7 +10,7 @@ import Combine
 import SwiftUI
 
 struct HomeScreenRecoveryKeyConfirmationBanner: View {
-    enum State { case setUpRecovery, recoveryOutOfSync, witlyStoragePending }
+    enum State { case setUpRecovery, recoveryOutOfSync, witlyStoragePending, witlyBackupLost }
     let state: State
     var context: HomeScreenViewModel.Context
     
@@ -19,6 +19,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: L10n.bannerSetUpRecoveryTitle
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerTitle
         case .witlyStoragePending: "Recovery setup isn’t finished"
+        case .witlyBackupLost: UntranslatedL10n.screenWitlyLogoutNoBackupTitle // WITLY SEAM (lost-backup)
         }
     }
     
@@ -27,6 +28,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: L10n.bannerSetUpRecoveryContent
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerMessage
         case .witlyStoragePending: "Witly hasn’t confirmed that your recovery code is saved. Don’t rely on this device to recover chats yet."
+        case .witlyBackupLost: UntranslatedL10n.screenWitlySecurityLostBackupCard
         }
     }
     
@@ -35,6 +37,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: L10n.bannerSetUpRecoverySubmit
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerPrimaryButtonTitle
         case .witlyStoragePending: nil
+        case .witlyBackupLost: UntranslatedL10n.screenWitlySecurityNewCode
         }
     }
     
@@ -43,6 +46,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: .setupRecovery
         case .recoveryOutOfSync: .confirmRecoveryKey
         case .witlyStoragePending: nil
+        case .witlyBackupLost: .witlyShowRecovery
         }
     }
     
@@ -85,6 +89,11 @@ struct HomeScreenRecoveryKeyConfirmationBanner_Previews: PreviewProvider, Testab
                                                 context: viewModel.context)
             .padding(.horizontal, 16)
             .previewDisplayName("Out of sync")
+        // WITLY SEAM (lost-backup)
+        HomeScreenRecoveryKeyConfirmationBanner(state: .witlyBackupLost,
+                                                context: viewModel.context)
+            .padding(.horizontal, 16)
+            .previewDisplayName("Lost backup")
     }
     
     static func makeViewModel() -> HomeScreenViewModel {

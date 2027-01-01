@@ -47,14 +47,14 @@ private extension WitlyMadeUp {
     }
     
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
-                         savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool = false) -> AnyView {
+                         savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, hasElementPage: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.witlyIsBackupLost = isBackupLost
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
                                                     chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
-        if isBackupLost, !WitlyRedesign.showsBoard {
+        if hasElementPage, !WitlyRedesign.showsBoard {
             return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
         }
         return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
@@ -436,7 +436,18 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        WitlyMadeUp.recovery(.incomplete, backup: .unknown, isBackupLost: true)
+        WitlyMadeUp.recovery(.incomplete, backup: .unknown, isBackupLost: true, hasElementPage: true)
+    }
+}
+
+/// A tap on the new code asks first. With `WITLY_CODE=unsure` nobody can tell whether there is one that works. Also in today's look.
+final class WitlyMadeUpRecoveryQuestionScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "recoveryQuestion"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, isBackupLost: ProcessInfo.witlySetting("WITLY_CODE") == "unsure" ? nil : false, hasElementPage: true)
     }
 }
 
@@ -619,6 +630,11 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
                                                                           witlyIsBackupSwitchedOff: !isGone, witlyIsBackupOnServer: !isGone,
                                                                           witlyNewCodeStartsBackup: true))
             secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { await WitlyMadeUp.backUp(reporting: $0) }
+            let isOnServer = secureBackupController.witlyIsBackupOnServerClosure
+            secureBackupController.witlyIsBackupOnServerClosure = { [weak secureBackupController] in
+                secureBackupController?.witlyIsBackupLost = isGone // As `SecureBackupController` knows from this answer on.
+                return await isOnServer?()
+            }
             clientProxy.secureBackupController = secureBackupController
             return clientProxy
         }
@@ -636,18 +652,27 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
 }
 
 /// The app without a recovery code. With `WITLY_BACKUP=off` that is so because the user has switched the backup off, and then nothing
-/// offers a code. `WitlyBackupUITests` looks for it in Chats and in You.
+/// offers a code. With `gone` there is a code, but the server has lost the backup. `WitlyBackupUITests` looks for it in Chats and in You.
 final class WitlyMadeUpNoCodeScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "noCode"
     }
     
+    private var isGone: Bool {
+        ProcessInfo.witlySetting("WITLY_BACKUP") == "gone"
+    }
+    
     override var recoveryState: SecureBackupRecoveryState {
-        .disabled
+        isGone ? .incomplete : .disabled
     }
     
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
+        guard !isGone else {
+            clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .incomplete, keyBackupState: .unknown,
+                                                                                  witlyIsBackupOnServer: false, witlyIsBackupLost: true))
+            return clientProxy
+        }
         let isOff = ProcessInfo.witlySetting("WITLY_BACKUP") == "off"
         clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: isOff ? .unknown : .enabled,
                                                                               witlyIsBackupSwitchedOff: isOff))

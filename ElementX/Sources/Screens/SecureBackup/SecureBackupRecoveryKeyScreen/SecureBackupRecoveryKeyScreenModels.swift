@@ -35,6 +35,15 @@ nonisolated enum SecureBackupRecoveryKeyValidity: Equatable {
     case unchecked
     case checking
     case invalid
+    case witlyNotChecked // WITLY SEAM (new-code): without a connection.
+}
+
+/// WITLY SEAM (new-code): why there is no new key to show.
+nonisolated enum WitlyNoNewCode {
+    /// The server didn't answer, and nothing was changed.
+    case notConnected
+    /// The server may have taken it.
+    case answerLost
 }
 
 struct SecureBackupRecoveryKeyScreenViewState: BindableState {
@@ -48,14 +57,18 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     var keyValidity = SecureBackupRecoveryKeyValidity.unchecked
     var witlyIsRedesigned = WitlyRedesign.showsBoard // WITLY SEAM (backup-off)
     
+    /// WITLY SEAM (new-code): only once the server has taken it.
     var recoveryKey: String?
+    var witlyNoNewCode: WitlyNoNewCode?
+    /// Whether there was one before that opens what it should. Otherwise nothing is said about it.
+    var witlyHadWorkingCode = false
     var doneButtonEnabled = false
     
     var bindings: SecureBackupRecoveryKeyScreenViewBindings
     
     /// Setting up or changing the key goes straight to generating it, so the introduction is never seen.
     private var hasKey: Bool {
-        recoveryKey != nil
+        recoveryKey != nil || witlyNoNewCode == nil // WITLY SEAM (new-code): the page stays as it is when the key comes.
     }
     
     /// The title of the button that closes the screen once the new recovery key is active.
@@ -70,7 +83,12 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     /// WITLY SEAM (log-out question): Element always hides it once the key is active, which leaves removing the device as the only way on.
     var hidesBackButton: Bool {
-        isCompleted && presentationContext != .deviceRemoval
+        isCompleted ? presentationContext != .deviceRemoval : !witlyCanLeave
+    }
+    
+    /// WITLY SEAM (new-code): the new key counts already, so nobody leaves without it by mistake. Without one the page has its own "Cancel".
+    var witlyCanLeave: Bool {
+        recoveryKey == nil && witlyNoNewCode == nil
     }
     
     var icon: KeyPath<CompoundIcons, Image> {
@@ -83,6 +101,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     var title: String {
         guard !isCompleted else { return completedTitle }
+        guard witlyNoNewCode == nil else { return UntranslatedL10n.screenWitlyNoNewCodeTitle } // WITLY SEAM (new-code)
         
         switch mode {
         case .setupRecovery:
@@ -116,6 +135,15 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         guard !isCompleted else {
             // WITLY SEAM (log-out question)
             return presentationContext == .deviceRemoval ? UntranslatedL10n.screenWitlyLogoutCodeReadyMessage : L10n.screenCustomRecoveryKeySuccessSubtitle
+        }
+        // WITLY SEAM (new-code)
+        switch witlyNoNewCode {
+        case .notConnected:
+            return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNoNewCodeMessage : UntranslatedL10n.screenWitlyNoNewCodeFirstMessage
+        case .answerLost:
+            return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNoNewCodeLostMessage : UntranslatedL10n.screenWitlyNoNewCodeLostFirstMessage
+        case nil:
+            break
         }
         
         switch mode {
@@ -171,4 +199,5 @@ enum SecureBackupRecoveryKeyScreenViewAction {
     /// The user wants the key they have entered to be checked.
     case submitCheckedKey
     case cancel
+    case witlyTryAgain // WITLY SEAM (new-code)
 }

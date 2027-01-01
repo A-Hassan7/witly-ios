@@ -381,7 +381,7 @@ final class WitlyRecoveryCodeKeptTests {
     }
     
     private func makeController(_ encryption: EncryptionSDKMock? = nil) -> SecureBackupController {
-        let keeper = WitlyRecoveryCodeKeeper(account: account, deviceID: "DEVICE", store: codes, pendingIndicator: pending)
+        let keeper = WitlyRecoveryCodeKeeper(account: account, deviceID: "DEVICE", store: codes, staged: staged, pendingIndicator: pending)
         return SecureBackupController(encryption: encryption ?? makeEncryption()) { await keeper.keep($0) }
     }
     

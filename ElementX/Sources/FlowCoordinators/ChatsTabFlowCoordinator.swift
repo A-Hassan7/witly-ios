@@ -14,6 +14,7 @@ import SwiftUI
 enum ChatsTabFlowCoordinatorAction {
     case switchToChatsTab
     case showSettings
+    case witlyShowRecovery // WITLY SEAM (lost-backup)
     case switchAccount(userID: String)
     case verifyUser(userID: String)
     case addAccount
@@ -423,6 +424,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     stateMachine.processEvent(.feedbackScreen)
                 case .presentRecoveryKeyScreen:
                     stateMachine.processEvent(.showRecoveryKeyScreen)
+                case .witlyPresentRecovery: // WITLY SEAM (lost-backup)
+                    actionsSubject.send(.witlyShowRecovery)
                 case .presentEncryptionResetScreen:
                     stateMachine.processEvent(.startEncryptionResetFlow)
                 case .presentStartChatScreen:

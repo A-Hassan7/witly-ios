@@ -95,6 +95,37 @@ final class WitlyRecoverySaveCheckTests {
         try await failure.fulfill()
     }
     
+    /// Whatever the SDK says about the recovery then, and also while nobody is sure that the code is saved.
+    @Test("When the server has lost the backup the card says so until it is no longer lost, and its button opens the page Recovery code",
+          arguments: [SecureBackupRecoveryState.enabled, .incomplete], [true, false])
+    func lostBackup(recoveryState: SecureBackupRecoveryState, hasMark: Bool) async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: recoveryState, keyBackupState: .unknown))
+        clientProxy.secureBackupController = controller
+        storage.isPending = hasMark
+        let inbox = makeInbox()
+        let before: HomeScreenSecurityBannerMode = hasMark ? .show(.witlyStoragePending) : recoveryState == .enabled ? .none : .show(.recoveryOutOfSync)
+        try await expect(before, in: inbox) { self.send(recoveryState) }
+        
+        controller.witlyIsBackupLost = true
+        try await expect(.show(.witlyBackupLost), in: inbox) { self.send(recoveryState) }
+        let card = HomeScreenRecoveryKeyConfirmationBanner(state: .witlyBackupLost, context: inbox.context)
+        #expect(card.title == "Your messages aren’t being backed up")
+        #expect(card.message == "Get a new recovery code to start your backup again.")
+        #expect(card.primaryButton?.title == "Get a new code")
+        #expect(card.secondaryButton == nil && card.dismissAction == nil)
+        
+        let opensPage = deferFulfillment(inbox.actions) { action in
+            if case .witlyPresentRecovery = action { true } else { false }
+        }
+        card.primaryButton?.action()
+        try await opensPage.fulfill()
+        #expect(!controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled, "Only the page makes a code.")
+        
+        controller.witlyIsBackupLost = false
+        storage.isPending = false
+        try await expect(.none, in: inbox) { self.send(.enabled) }
+    }
+    
     /// Nothing but the start of the try itself tells the inbox to look again.
     @Test
     func aBannerThatIsThereGoesWhenTheFirstTryStarts() async throws {

@@ -179,12 +179,8 @@ class ClientProxy: ClientProxyProtocol {
         
         notificationSettings = await NotificationSettingsProxy(notificationSettings: client.getNotificationSettings())
         
-        secureBackupController = SecureBackupController(encryption: client.encryption(), witlyKeepCode: { [client] in // WITLY SEAM (kept-code)
-            await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
-        }, witlyBackupIsCertain: { [client] in // WITLY SEAM (own-devices)
-            guard let userID = try? client.userId(), let deviceID = try? client.deviceId() else { return }
-            WitlyBackupLetGo.shared.backupIsCertain(userID: userID, deviceID: deviceID)
-        }, witlyBackupChoice: WitlyBackupChoice(client: client)) // WITLY SEAM (backup-off)
+        // WITLY SEAM (kept-code, own-devices, backup-off, new-code)
+        secureBackupController = SecureBackupController(witlyClient: client)
         
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
@@ -1156,6 +1152,14 @@ class ClientProxy: ClientProxyProtocol {
                     }
                 }
             }
+            .store(in: &cancellables)
+        
+        // WITLY SEAM (lost-backup): after a start without a connection nobody has asked the server about the backup.
+        homeserverReachabilityPublisher
+            .removeDuplicates()
+            .dropFirst()
+            .filter { $0 == .reachable }
+            .sink { [weak self] _ in (self?.secureBackupController as? SecureBackupController)?.witlyConnectionIsBack() }
             .store(in: &cancellables)
         
         if canSubscribeToUserProfile {
