@@ -53,7 +53,19 @@ extension WitlyMadeUp {
     static let generalAnswer = WitlyAskAnswer(text: "About six minutes. It is one of the longer songs that people pick for karaoke.")
     static let greetingAnswer = WitlyAskAnswer(text: "Hi! What can I do for you?", hasNothingToCheck: true)
     static let messageAnswer = WitlyAskAnswer(text: "How about “I can’t do Friday, but I’d love to join next time”?", hasNothingToCheck: true)
-    static let helpAnswer = WitlyAskAnswer(text: "In Witly, open Settings.", isFromHelp: true)
+    static let helpAnswer = WitlyAskAnswer(text: "In Witly, open Settings. Every app that you can add is in the list there.",
+                                           isFromHelp: true, helpTitles: ["How do I add a chat app to Witly?"])
+    /// Two sections. The server sends their titles in the text too.
+    static let helpAnswerOfTwo = WitlyAskAnswer(text: """
+    How do I add a chat app to Witly?
+    
+    1. In Witly, open Settings.
+    2. Choose the app.
+    
+    Can I take a chat app out of Witly again, and what happens to its chats then?
+    
+    Yes. Its chats go from Witly and stay in the app.
+    """, isFromHelp: true, helpTitles: ["How do I add a chat app to Witly?", "Can I take a chat app out of Witly again, and what happens to its chats then?"])
     static let areaAnswer = WitlyAskAnswer(text: "Which neighbourhood should I look in? You can also share your general area.", found: false, wantsArea: true)
     static let makeAnswer = WitlyAskAnswer(text: "You’ll see a preview here. You choose whether to send it.",
                                            create: .init(kind: .image, prompt: "Jonah in a cape at karaoke"))

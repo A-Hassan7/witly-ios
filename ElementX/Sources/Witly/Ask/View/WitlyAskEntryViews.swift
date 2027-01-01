@@ -122,17 +122,20 @@ struct WitlyAskAnswerView: View {
     
     private var bubble: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(Self.attributedText(for: answer))
-                .font(.compound.bodyLG)
-                .foregroundStyle(.compound.textPrimary)
-                .tint(WitlyBrand.colorScheme.accentText)
-                .environment(\.openURL, OpenURLAction { url in
-                    if let source = Self.source(for: url, in: answer) {
-                        withAnimation { references.toggle(source.number) }
+            let sections = answer.helpSections
+            if sections.isEmpty {
+                words(Self.attributedText(for: answer))
+            } else {
+                VStack(alignment: .leading, spacing: WitlyAskHelpTitle.sectionSpacing) {
+                    ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                        VStack(alignment: .leading, spacing: WitlyAskHelpTitle.spacing) {
+                            WitlyAskHelpTitle(title: section.title)
+                                .foregroundStyle(.compound.textPrimary)
+                            words(Self.attributedText(for: answer, part: section.text))
+                        }
                     }
-                    return .handled
-                })
-                .accessibilityAction(named: L10n.actionCopy, copy)
+                }
+            }
             
             ForEach(answer.sources.filter { references.shows($0.number) }) { source in
                 WitlyAskSourceView(source: source, loader: sources, mediaProvider: mediaProvider) { onOpen(source) }
@@ -154,6 +157,20 @@ struct WitlyAskAnswerView: View {
             }
         }
         .witlyAnswerBubble()
+    }
+    
+    private func words(_ text: AttributedString) -> some View {
+        Text(text)
+            .font(.compound.bodyLG)
+            .foregroundStyle(.compound.textPrimary)
+            .tint(WitlyBrand.colorScheme.accentText)
+            .environment(\.openURL, OpenURLAction { url in
+                if let source = Self.source(for: url, in: answer) {
+                    withAnimation { references.toggle(source.number) }
+                }
+                return .handled
+            })
+            .accessibilityAction(named: L10n.actionCopy, copy)
     }
     
     /// One quiet line: what the answer is based on, or that it is from Witly's help or not from the chats.
@@ -253,6 +270,24 @@ struct WitlyAskAnswerView: View {
     static func circled(_ number: Int) -> String {
         guard (1...20).contains(number), let scalar = Unicode.Scalar(0x2460 + number - 1) else { return "[\(number)]" }
         return String(Character(scalar))
+    }
+}
+
+/// The title of a text from Witly's help, above it in its bubble, in both looks. It wraps and is never cut, and takes the colour
+/// of the text from where it stands.
+struct WitlyAskHelpTitle: View {
+    /// Between it and its text.
+    static let spacing: CGFloat = 4
+    /// Between one section and the next.
+    static let sectionSpacing: CGFloat = 16
+    
+    let title: String
+    
+    var body: some View {
+        Text(title)
+            .font(WitlyTokens.Fonts.bodyStrong)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

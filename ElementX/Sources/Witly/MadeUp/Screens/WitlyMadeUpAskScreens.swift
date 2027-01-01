@@ -138,7 +138,7 @@ final class WitlyMadeUpAskMessageScreen: WitlyMadeUpAskScreen {
     }
 }
 
-/// An answer from Witly's help says so.
+/// An answer from Witly's help says so, and has its title above it.
 final class WitlyMadeUpAskHelpScreen: WitlyMadeUpAskScreen {
     override class var name: String {
         "ask-help"
@@ -146,6 +146,17 @@ final class WitlyMadeUpAskHelpScreen: WitlyMadeUpAskScreen {
     
     override fileprivate class var state: WitlyMadeUpAskView.State {
         .help
+    }
+}
+
+/// One with two sections, each with its title.
+final class WitlyMadeUpAskHelpOfTwoScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-help-two"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .helpOfTwo
     }
 }
 
@@ -349,7 +360,7 @@ final class WitlyMadeUpAskDraftReplacedScreen: WitlyMadeUpAskScreen {
 
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
-        case empty, recent, menu, chat, thinking, answer, list, web, sources, general, greeting, message, help, area, make, makeTyping, past, noPast, busy, failed
+        case empty, recent, menu, chat, thinking, answer, list, web, sources, general, greeting, message, help, helpOfTwo, area, make, makeTyping, past, noPast, busy, failed
         case notReady, offline, offlineLater, noCredits, helpLimit, draftReplaced, ended
         case answerEnd, areaEnd, pastEnd, failedEnd, endedEnd
         
@@ -384,6 +395,7 @@ private struct WitlyMadeUpAskView: View {
         case .greeting: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.greetingAnswer)])
         case .message: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.messageAnswer)])
         case .help: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.helpAnswer)])
+        case .helpOfTwo: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.helpAnswerOfTwo)])
         case .area, .areaEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.areaAnswer)])
         case .make, .makeTyping: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.makeAnswer)])
         case .recent, .past, .pastEnd: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
@@ -401,6 +413,7 @@ private struct WitlyMadeUpAskView: View {
         case .greeting: "Hi"
         case .message: "Help me say no politely"
         case .help: "How do I add another chat app?"
+        case .helpOfTwo: "How do I add a chat app, and can I take it out again?"
         case .helpLimit: "How do I delete my account?"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"

@@ -611,6 +611,11 @@ struct WitlyAskPageTests {
     }
     
     @Test
+    func underATitleNothingLeads() {
+        #expect(WitlyAskProse("Not all of it. Most is.", hasLead: false).blocks == [.paragraph(lead: "", rest: "Not all of it. Most is.")])
+    }
+    
+    @Test
     func linesWithADotOrANumberAreAList() {
         #expect(WitlyAskProse("Two things:\n- A room\n• A time\n\n1. Priya\n2) Jonah\nThat’s it.").blocks == [
             .paragraph(lead: "Two things:", rest: ""),
