@@ -95,8 +95,9 @@ struct WitlyCreationPage: View {
     
     private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, scroll: ScrollViewProxy) -> some View {
         let goal = handler.goal(of: creation, insteadOf: destination)
-        // With very large text the words stand under the button that failed, as the others are far from it.
-        let failed = dynamicTypeSize.isAccessibilitySize ? handler.failedAction(with: creation) : nil
+        // With very large text the words stand under the button that failed, as the others are far from it. Under "Make a video" always.
+        let action = handler.failedAction(with: creation)
+        let failed = dynamicTypeSize.isAccessibilitySize || action == .makeVideo ? action : nil
         return VStack(spacing: WitlyTokens.Space.betweenGroups) {
             WitlyPictureLayout(maxHeight: max(height * 0.47, 200)) {
                 WitlyCreationMediaView(creation: creation, store: store, cornerRadius: WitlyTokens.Radius.quickButton, showsMark: false)
@@ -117,7 +118,7 @@ struct WitlyCreationPage: View {
             if failed == nil {
                 note(about: creation, scroll: scroll)
             }
-            rows(creation, destination: destination, goal: goal)
+            rows(creation, destination: destination, goal: goal, scroll: scroll)
             if failed == .delete {
                 note(about: creation, scroll: scroll)
             }
@@ -197,14 +198,23 @@ struct WitlyCreationPage: View {
         .buttonStyle(.plain)
     }
     
-    private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination) -> some View {
+    private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination,
+                      scroll: ScrollViewProxy) -> some View {
         WitlyBoardGroup {
             if goal.offersAnotherChat {
                 row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.choosingID = creation.id }
             }
             if creation.kind.medium == .image, store.canMake(.video) {
-                row(UntranslatedL10n.screenWitlyCreationsMakeVideo, note: UntranslatedL10n.screenWitlyCreationsMoreCredits, icon: "video") {
-                    handler.makeVideo(of: creation, in: destination.scope, open: onOpenTool)
+                // One row with its words, so that no line comes between them.
+                VStack(spacing: 0) {
+                    row(UntranslatedL10n.screenWitlyCreationsMakeVideo, note: UntranslatedL10n.screenWitlyCreationsMoreCredits, icon: "video") {
+                        handler.makeVideo(of: creation, in: destination.scope, open: onOpenTool)
+                    }
+                    if handler.failedAction(with: creation) == .makeVideo {
+                        note(about: creation, scroll: scroll)
+                            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
+                            .padding(.bottom, 12)
+                    }
                 }
             }
             row(L10n.actionDelete, icon: "trash", isDanger: true) { asksToDelete = true }

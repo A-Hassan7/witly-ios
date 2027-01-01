@@ -294,11 +294,44 @@ struct WitlyCreationHandlerTests {
         try await waitUntil { !handler.isBusy }
         
         #expect(assistant.creations.creations.map(\.id) == ["2"], "Its page then says that it is gone.")
-        #expect(handler.goneID == "1", "The page Make stays open to say so.")
+        #expect(assistant.creations.deletedIDs.isEmpty, "The page Make stays open to say so.")
         #expect(handler.note(about: first) == nil, "Nothing asks to try again.")
         #expect(handler.failures == 0)
         #expect(!handler.isBusy(with: first))
         #expect(sent.rooms.isEmpty)
+    }
+    
+    enum Trouble: CaseIterable {
+        case none, offline, broken, gone
+    }
+    
+    @Test("A video of a picture needs the picture, so without it nothing opens", arguments: Trouble.allCases)
+    func makingAVideo(trouble: Trouble) async throws {
+        let server = MakingServer([creation("1", roomID: sam)], picture: picture)
+        let assistant = makeAssistant(server)
+        await assistant.creations.refresh()
+        switch trouble {
+        case .none: break
+        case .offline: await server.goOffline()
+        case .broken: await server.breakDown()
+        case .gone: await server.deleteElsewhere("1")
+        }
+        let first = try #require(assistant.creations.creation(id: "1"))
+        let handler = WitlyCreationHandler(assistant: assistant)
+        var draft: WitlyCreationDraft?
+        handler.makeVideo(of: first, in: .inbox) { draft = $0 }
+        try await waitUntil { !handler.isBusy }
+        
+        #expect((draft == nil) == (trouble != .none))
+        #expect(draft.map { $0.kind == .video && $0.photos.count == 1 } ?? true)
+        #expect((assistant.creations.creation(id: "1") == nil) == (trouble == .gone), "Its page then says that it is gone.")
+        let words: WitlyCreationHandler.Note? = switch trouble {
+        case .none, .gone: nil
+        case .offline: .error("No signal. Try again.")
+        case .broken: .error(UntranslatedL10n.screenWitlyInboxActionFailed)
+        }
+        #expect(handler.note(about: first) == words)
+        #expect(handler.failedAction(with: first) == (words == nil ? nil : .makeVideo))
     }
     
     @Test
@@ -315,6 +348,7 @@ struct WitlyCreationHandlerTests {
         
         #expect(isDeleted)
         #expect(assistant.creations.creations.isEmpty)
+        #expect(assistant.creations.deletedIDs == ["1"])
         #expect(handler.note(about: first) == nil)
         #expect(handler.failures == 0)
     }

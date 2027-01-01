@@ -21,6 +21,7 @@ final class WitlyCreationHandler {
         case send
         case save
         case delete
+        case makeVideo
     }
     
     /// What there is to say, and about which creation.
@@ -42,8 +43,6 @@ final class WitlyCreationHandler {
     private var said: Said?
     /// How often something failed, as the same words can come again.
     private(set) var failures = 0
-    /// Send or Save found out that the server doesn't have this one any more.
-    private(set) var goneID: WitlyCreation.ID?
     
     /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
     @ObservationIgnored var isShown = true
@@ -116,10 +115,17 @@ final class WitlyCreationHandler {
         fillIn(open) { [assistant] in await assistant.creations.draft(toChange: creation, scope: scope) }
     }
     
-    /// The description of a picture doesn't fit a video of it, which is about how it moves.
+    /// The description of a picture doesn't fit a video of it, which is about how it moves. Without the picture nothing opens, as it would
+    /// be a video of something else.
     func makeVideo(of creation: WitlyCreation, in scope: WitlyAskScope, open: @escaping (WitlyCreationDraft) -> Void) {
-        fillIn(open) { [assistant] in
-            await .init(scope: scope, kind: .video, photos: assistant.creations.photos(for: .video, from: creation.id))
+        run { [weak self, assistant] in
+            do {
+                let photo = try await assistant.creations.loadPhoto(from: creation)
+                guard self?.isShown == true else { return }
+                open(.init(scope: scope, kind: .video, photos: [photo]))
+            } catch {
+                await self?.couldNotLoad(creation, for: .makeVideo, error)
+            }
         }
     }
     
@@ -191,19 +197,24 @@ final class WitlyCreationHandler {
             do {
                 let file = try await assistant.creations.file(for: creation)
                 try await action(WitlyCreationMedia.markedCopy(of: file, kind: creation.kind, label: UntranslatedL10n.screenWitlyCreateMadeWithAi))
-            } catch where WitlyCreationStore.isGone(error) {
-                WitlyLog.warning("create: the file is gone")
-                self?.goneID = creation.id
-                await assistant.creations.forget(id: creation.id)
-                if self?.isShown == true {
-                    // Its view says so now, in place of the button that was tapped.
-                    let texts = WitlyCreationProblem.expired.newTexts
-                    AccessibilityNotification.Announcement([texts.title, texts.message].compactMap(\.self).joined(separator: ". ")).post()
-                }
             } catch {
-                WitlyLog.warning("create: couldn't prepare the file: \(type(of: error))")
-                self?.say(.error(Self.words(about: error)), about: creation, failed: purpose)
+                await self?.couldNotLoad(creation, for: purpose, error)
             }
+        }
+    }
+    
+    private func couldNotLoad(_ creation: WitlyCreation, for purpose: Action, _ error: Error) async {
+        guard WitlyCreationStore.isGone(error) else {
+            WitlyLog.warning("create: couldn't prepare the file: \(type(of: error))")
+            say(.error(Self.words(about: error)), about: creation, failed: purpose)
+            return
+        }
+        WitlyLog.warning("create: the file is gone")
+        await assistant.creations.forget(id: creation.id)
+        if isShown {
+            // Its view says so now, in place of the button that was tapped.
+            let texts = WitlyCreationProblem.expired.newTexts
+            AccessibilityNotification.Announcement([texts.title, texts.message].compactMap(\.self).joined(separator: ". ")).post()
         }
     }
     

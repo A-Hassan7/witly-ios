@@ -530,7 +530,35 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[gone].firstMatch.exists)
         XCTAssertTrue(app.navigationBars["Make"].exists)
         XCTAssertFalse(send.exists)
+        XCTAssertFalse(app.buttons["witly-make-another"].exists)
         XCTAssertFalse(app.staticTexts[didNotWork].exists)
+        app.navigationBars["Make"].swipeDown(velocity: .fast)
+        XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 5))
+    }
+    
+    /// Without its picture it would be a video of something else, so the Make sheet doesn't open.
+    func testMakeAVideoWithoutThePicture() {
+        for (screen, words) in [("creation-page-not-sent", didNotWork), ("creation-page-offline", noSignal), ("creation-page-gone", gone)] {
+            let app = open(screen, switches: ["WITLY_MAKE"])
+            let video = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Make a video")).firstMatch
+            XCTAssertTrue(video.waitForExistence(timeout: 20), screen)
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            video.tap()
+            let note = app.staticTexts[words].firstMatch
+            XCTAssertTrue(note.waitForExistence(timeout: 10), screen)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "No-Video-\(screen)")
+            XCTAssertFalse(app.buttons["witly-make-order"].exists, screen)
+            if words == gone {
+                XCTAssertFalse(video.exists, screen)
+            } else {
+                XCTAssertGreaterThan(note.frame.minY, video.frame.maxY - 1, screen)
+                XCTAssertLessThan(note.frame.minY - video.frame.maxY, 20, screen)
+                XCTAssertGreaterThan(app.buttons["Delete"].firstMatch.frame.minY, note.frame.maxY, screen)
+                checkIsInSight(note, in: app, screen)
+            }
+        }
     }
     
     /// In the same places as everything else that can go wrong.
@@ -707,14 +735,21 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertEqual(pictures.count, 0)
     }
     
-    /// Deleted on another phone while its page is open. The page closes and doesn't go to the other one, which stays in the pill.
-    func testThePageClosesOnceItsCreationIsGone() {
+    /// Deleted on another phone while its page is open. The page says so until it is closed, and doesn't go to the other one, which stays in the
+    /// pill.
+    func testThePageSaysThatItsCreationIsGone() {
         let app = open("making-gone")
         pill(app, says: "1 ready · 1 making").tap()
         let stop = app.buttons["witly-creation-stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 2)
         XCTAssertTrue(stop.waitForNonExistence(timeout: 50))
+        XCTAssertTrue(app.staticTexts[gone].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["witly-creation-send"].exists)
+        XCTAssertFalse(app.buttons["witly-make-another"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 1, "The other one can still be opened.")
+        attach(app, "Page-Gone-Open")
+        app.navigationBars["Make"].buttons["Close"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 5))
         let picture = app.buttons["Meme ready, open in Make"].firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 5), "Nobody has seen it yet.")

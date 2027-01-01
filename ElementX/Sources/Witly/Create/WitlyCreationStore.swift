@@ -44,6 +44,9 @@ final class WitlyCreationStore {
     /// The last load didn't reach the backend.
     private(set) var isOffline = false
     
+    /// Deleted or stopped on this device, unlike one that turned out to be gone.
+    private(set) var deletedIDs: Set<WitlyCreation.ID> = []
+    
     /// On their way into a chat. They show on several screens, and a second Send on another one would send them twice.
     var sendingIDs: Set<WitlyCreation.ID> = []
     
@@ -279,6 +282,7 @@ final class WitlyCreationStore {
             WitlyLog.warning("create: couldn't delete: \(type(of: error))")
             throw error
         }
+        deletedIDs.insert(id)
         await forget(id: id)
     }
     
@@ -334,9 +338,15 @@ final class WitlyCreationStore {
     
     /// The finished image as a photo to make something else from.
     func photo(from creation: WitlyCreation) async -> WitlyCreationPhoto? {
-        guard creation.kind.medium == .image, let result = creation.result,
-              let file = try? await file(for: creation), let data = try? Data(contentsOf: file) else { return nil }
-        return try? await .load(data, upload: .init(id: result.fileID, expiresAt: result.expiresAt))
+        try? await loadPhoto(from: creation)
+    }
+    
+    /// The same for those who say why it can't be loaded. Throws what `file(for:)` does.
+    func loadPhoto(from creation: WitlyCreation) async throws -> WitlyCreationPhoto {
+        guard creation.kind.medium == .image else { throw WitlyCreationProblem.photoUnreadable }
+        guard let result = creation.result else { throw WitlyCreationProblem.expired }
+        let file = try await file(for: creation)
+        return try await .load(Data(contentsOf: file), upload: .init(id: result.fileID, expiresAt: result.expiresAt))
     }
     
     /// What to make something else of this from: the finished image for a video, and the original photos for a
