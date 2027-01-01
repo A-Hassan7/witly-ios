@@ -400,7 +400,7 @@ private struct WitlyMadeUpAskView: View {
         case .general: "How long is Bohemian Rhapsody?"
         case .greeting: "Hi"
         case .message: "Help me say no politely"
-        case .help: "Who runs Witly?"
+        case .help: "How do I add another chat app?"
         case .helpLimit: "How do I delete my account?"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"
