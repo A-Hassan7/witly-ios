@@ -60,6 +60,13 @@ struct WitlyRequestsScreen: View {
             case .report(_, let roomID): "report-\(roomID)"
             }
         }
+        
+        var roomID: String {
+            switch self {
+            case .answer(let room), .join(let room): room.id
+            case .report(_, let roomID): roomID
+            }
+        }
     }
     
     @Environment(\.witlyAccent) private var accent
@@ -73,8 +80,6 @@ struct WitlyRequestsScreen: View {
     
     /// Runs once the question is gone, as it can bring up the next one.
     @State private var choice: (() -> Void)?
-    /// Not below a chat that was opened from here.
-    @State private var isInFront = false
     
     /// Requests are only known from there.
     private let app = WitlyPlatformIdentity.instagram.displayName ?? ""
@@ -90,13 +95,9 @@ struct WitlyRequestsScreen: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize) // swiftlint:disable:this witly_sheet_bounce
-            // The server can take longer than the sheet, and the rows below move up only then.
-            .onChange(of: rowIDs) { old, new in
-                if isInFront, question == nil, !Set(old).isSubset(of: new) {
-                    WitlyLateTaps.shared.stop(at: geometry.frame(in: .global), for: WitlyRestTime.question)
-                }
-            }
         }
+        // The server can take longer than the sheet, and the rows below move up only then.
+        .witlyRestsWhenRowsGo((requests.requests + requests.invitations).map(\.id), isPaused: question != nil)
         .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
         .navigationTitle(UntranslatedL10n.screenWitlyRequestsTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -122,23 +123,10 @@ struct WitlyRequestsScreen: View {
                 }
             }
         }
-        // The second of two taps on an answer would open the next request, whose row comes up under the finger.
-        .onChange(of: question?.id) { old, new in
-            if old != nil, new == nil {
-                WitlyLateTaps.shared.stop(for: WitlyRestTime.question)
-            }
-        }
+        .witlyRestsAroundQuestion(question)
         .alert(item: $context.alertInfo)
         // Also on the way back from a chat.
-        .onAppear {
-            isInFront = true
-            requests.lookAgain()
-        }
-        .onDisappear { isInFront = false }
-    }
-    
-    private var rowIDs: [String] {
-        (requests.requests + requests.invitations).map(\.id)
+        .onAppear { requests.lookAgain() }
     }
     
     private var groups: some View {
@@ -235,6 +223,14 @@ struct WitlyRequestsScreen: View {
     private func choiceMade() {
         choice?()
         choice = nil
+    }
+}
+
+extension View {
+    /// For a page that asks with these sheets. The second of two taps would answer what nobody has read yet when a sheet opens, and open the
+    /// next row when it closes. So for a moment no tap counts, both times.
+    func witlyRestsAroundQuestion(_ question: WitlyRequestsScreen.Question?) -> some View {
+        onChange(of: question?.id) { WitlyLateTaps.shared.stop(for: WitlyRestTime.question) }
     }
 }
 

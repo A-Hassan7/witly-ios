@@ -8,6 +8,36 @@ import XCTest
 /// Group details in the new look, on made-up data.
 @MainActor
 final class WitlyGroupDetailsUITests: XCTestCase {
+    /// "Accept" doesn't ask, and the next person's comes up under the finger. On our page and on Element's.
+    func testASecondQuickTapOnAcceptLetsNobodyElseIn() throws {
+        // It starts the app eight times. The plan allows two minutes.
+        executionTimeAllowance = 600
+        continueAfterFailure = false
+        for isOurs in [true, false] {
+            // Where the one of the second person is once the first has gone.
+            var app = launchJoinRequests(isOurs: isOurs)
+            accept(in: app).tap()
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertEqual(app.buttons.matching(identifier: "Accept").count, 1)
+            let place = accept(in: app).frame
+            
+            for gap in [0.15, 0.3, 0.6] {
+                app = launchJoinRequests(isOurs: isOurs)
+                let (first, bar) = (accept(in: app).frame, app.navigationBars.firstMatch.frame)
+                // XCTest plays taps this close together only beside a finger that is down all the time, so one rests on the title.
+                try WitlyFingers.play([.init(down: 0, at: .init(x: bar.midX, y: bar.midY), up: 1),
+                                       .tap(.init(x: first.midX, y: first.midY), at: 0.1),
+                                       .tap(.init(x: place.midX, y: place.midY), at: 0.1 + gap)])
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "Join-Requests-Twice-\(isOurs ? "Ours" : "Element")-\(gap)")
+                XCTAssertEqual(app.buttons.matching(identifier: "Accept").count, 1, "One is let in, and \(gap) s later nobody else")
+                // Or that tap had nothing to press.
+                app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.midX, dy: place.midY)).tap()
+                XCTAssertTrue(accept(in: app).waitForNonExistence(timeout: 5), "Later the same tap lets the second one in")
+            }
+        }
+    }
+    
     func testALongNameStaysAboveTheKeyboardWithLargeText() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -49,6 +79,20 @@ final class WitlyGroupDetailsUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    private func launchJoinRequests(isOurs: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "joinRequests",
+                                 "WITLY_CHAT_INFO": isOurs ? "1" : "0"]
+        app.launch()
+        XCTAssertTrue(accept(in: app).waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func accept(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Accept"].firstMatch
+    }
     
     private func attach(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())

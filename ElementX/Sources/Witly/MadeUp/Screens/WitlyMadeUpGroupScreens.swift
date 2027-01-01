@@ -439,10 +439,13 @@ struct WitlyMadeUpGroup {
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     
+    /// Element's page with `WITLY_CHAT_INFO=0`.
     var requests: some View {
         let viewModel = KnockRequestsListScreenViewModel(roomProxy: roomProxy, mediaProvider: MediaProviderMock(.init()),
                                                          userIndicatorController: UserIndicatorControllerMock())
-        return WitlyJoinRequestsScreen(context: viewModel.context)
+        let page = ProcessInfo.witlySetting("WITLY_CHAT_INFO") == "0" ? AnyView(KnockRequestsListScreen(context: viewModel.context))
+            : AnyView(WitlyJoinRequestsScreen(context: viewModel.context))
+        return page
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
 }

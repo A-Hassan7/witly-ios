@@ -27,6 +27,7 @@ struct KnockRequestsListScreen: View {
                     acceptAllButton
                 }
             }
+            .witlyRestsWhenRowsGo(context.viewState.displayedRequests.map(\.id)) // WITLY SEAM (groups): a second tap would accept the next person
             .alert(item: $context.alertInfo)
     }
     

@@ -150,7 +150,8 @@ private struct WitlyMadeUpRequestsView: View {
     private let question: WitlyRequestsScreen.Question?
     private let makeAnswer: WitlyInvitationAnswer.Maker?
     
-    /// With `WITLY_INVITATION=report`, `decline` or `block` that step fails the first time, and with `undo` every try to unblock does.
+    /// With `WITLY_INVITATION=report`, `decline` or `block` that step fails the first time, and with `undo` every try to unblock does. With `slow`
+    /// an invitation is declined only after a second.
     init(waiting: [RoomSummary], question: WitlyRequestsScreen.Question? = nil, isAnswered: Bool = true,
          userIndicatorController: UserIndicatorControllerProtocol = UserIndicatorControllerMock()) {
         let summaries = waiting + WitlyMadeUp.chats.map(\.summary)
@@ -162,6 +163,9 @@ private struct WitlyMadeUpRequestsView: View {
         let room = clientProxy.roomForIdentifierClosure
         clientProxy.roomForIdentifierClosure = { id in
             guard waiting.contains(where: { $0.id == id }), !failure.happens(at: "decline") else { return nil }
+            if failure.step == "slow" {
+                try? await Task.sleep(for: .seconds(1))
+            }
             return await room?(id)
         }
         clientProxy.reportRoomForIdentifierReasonClosure = { _, _ in
