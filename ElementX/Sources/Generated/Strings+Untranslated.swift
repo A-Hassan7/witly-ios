@@ -2025,7 +2025,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateDescription: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_description") }
     /// What should it look like?
     internal static var screenWitlyCreateDescriptionPlaceholder: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_description_placeholder") }
-    /// It was deleted by you, or because 7 days have passed.
+    /// You deleted it, or its 7 days are over.
     internal static var screenWitlyCreateExpiredMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_expired_message") }
     /// No longer here
     internal static var screenWitlyCreateExpiredTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_expired_title") }

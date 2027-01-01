@@ -188,6 +188,56 @@ nonisolated struct WitlyPopularWell: ShapeStyle {
     }
 }
 
+// MARK: - Tabs
+
+/// "Memes" and "GIFs", always with the same letter size and the same height. When one of them doesn't fit, both get smaller.
+struct WitlyPopularTabs: View {
+    private struct Tab {
+        let kind: WitlyKlipyKind
+        let title: String
+    }
+    
+    /// Both fit at the last one on every phone.
+    private static let largestSizes: [DynamicTypeSize] = [.accessibility5, .accessibility4, .accessibility3, .accessibility2, .accessibility1, .xxxLarge]
+    private static let tabs = [Tab(kind: .meme, title: UntranslatedL10n.screenWitlyPopularMemes), Tab(kind: .gif, title: UntranslatedL10n.screenWitlyPopularGifs)]
+    
+    let chosen: WitlyKlipyKind
+    let onChoose: (WitlyKlipyKind) -> Void
+    
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Self.largestSizes, id: \.self) { size in
+                HStack(spacing: WitlyPopularLayout.gap) {
+                    ForEach(Self.tabs, id: \.kind, content: button)
+                }
+                .dynamicTypeSize(...size)
+            }
+        }
+    }
+    
+    private func button(for tab: Tab) -> some View {
+        let isChosen = tab.kind == chosen
+        return WitlySteadyButton { onChoose(tab.kind) } label: {
+            ZStack {
+                // Each needs the width of the wider one, as the two share the row equally.
+                ForEach(Self.tabs, id: \.kind) { Text($0.title).hidden() }
+                Text(tab.title)
+            }
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(isChosen ? accent.text : WitlyTokens.ink)
+            .lineLimit(1)
+            .padding(5)
+            .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
+            .background(isChosen ? AnyShapeStyle(accent.tint) : AnyShapeStyle(WitlyPopularWell()), in: .rect(cornerRadius: 24))
+            .contentShape(.rect(cornerRadius: 24))
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
+
 // MARK: - Results
 
 private struct WitlyPopularResults: View {
@@ -350,27 +400,7 @@ private struct WitlyPopularResults: View {
     }
     
     private var tabs: some View {
-        HStack(spacing: WitlyPopularLayout.gap) {
-            tab(UntranslatedL10n.screenWitlyPopularMemes, kind: .meme)
-            tab(UntranslatedL10n.screenWitlyPopularGifs, kind: .gif)
-        }
-    }
-    
-    private func tab(_ title: String, kind: WitlyKlipyKind) -> some View {
-        let isSelected = search.kind == kind
-        return WitlySteadyButton { search.show(kind) } label: {
-            Text(title)
-                .font(WitlyTokens.Fonts.heading)
-                .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(5)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-                .background(isSelected ? AnyShapeStyle(accent.tint) : AnyShapeStyle(WitlyPopularWell()), in: .rect(cornerRadius: 24))
-                .contentShape(.rect(cornerRadius: 24))
-        }
-        .buttonStyle(WitlyBoardPressedStyle())
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        WitlyPopularTabs(chosen: search.kind) { search.show($0) }
     }
     
     private var results: some View {
