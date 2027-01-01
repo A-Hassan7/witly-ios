@@ -650,6 +650,7 @@ final class WitlySignOutCleanupTests {
             defaults.set(true, forKey: WitlyBackupChoice.everyKeyMark(account.userID, deviceID))
             defaults.set(true, forKey: WitlyBackupChoice.withoutCodeMark(account.userID, deviceID))
             defaults.set(WitlyUnclearCode.first.rawValue, forKey: WitlyBackupChoice.unclearCodeMark(account.userID, deviceID))
+            defaults.set(["state": "begun"], forKey: WitlyStartFreshMark.key(account.userID, deviceID))
             if savesCode {
                 try codes.saveCode(.init(rawValue: code), for: account)
             }
@@ -709,6 +710,7 @@ final class WitlySignOutCleanupTests {
         #expect(!defaults.bool(forKey: WitlyBackupChoice.everyKeyMark(account.userID, deviceID)), sourceLocation: sourceLocation)
         #expect(!defaults.bool(forKey: WitlyBackupChoice.withoutCodeMark(account.userID, deviceID)), sourceLocation: sourceLocation)
         #expect(defaults.string(forKey: WitlyBackupChoice.unclearCodeMark(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
+        #expect(defaults.dictionary(forKey: WitlyStartFreshMark.key(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: account) == (isLeft ? .init(rawValue: code) : nil), sourceLocation: sourceLocation)
     }
     
