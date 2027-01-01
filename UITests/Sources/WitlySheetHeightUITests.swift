@@ -511,8 +511,9 @@ final class WitlySheetHeightUITests: XCTestCase {
         let (left, right) = close.midX < screen.midX ? (close.maxX + 24, screen.maxX - 20) : (20, close.minX - 24)
         let besideClose = CGRect(x: left, y: close.minY, width: right - left, height: close.height)
         let before = try WitlyScreenPicture.now(orientation)
-        for (part, swipes) in [("Middle", 1), ("End", 4)] {
-            (0..<swipes).forEach { _ in app.swipeUp(velocity: .slow) }
+        // On its side a swipe is short, so it takes more of them to the end.
+        for (part, swipes) in [("Middle", 1), ("End", orientation.isLandscape ? 9 : 4)] {
+            (0..<swipes).forEach { _ in app.swipe(.up, velocity: .slow) }
             Thread.sleep(forTimeInterval: 1)
             attachScreen("Below-The-Bar-\(name)-\(part)")
             XCTAssertLessThan(try WitlyScreenPicture.now(orientation).difference(to: before, in: besideClose), 0.01, "\(name), \(part): something shows beside the button")
@@ -607,7 +608,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             let side = app.windows.firstMatch.frame.height
             let field = app.textFields.firstMatch
             for _ in 0..<4 where !field.isHittable {
-                swipe(.up, in: app)
+                app.swipe(.up)
                 Thread.sleep(forTimeInterval: 1)
             }
             field.tap()
@@ -819,7 +820,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             // To the end. A half visible button can be pressed already.
             for _ in 0..<6 {
                 let before = cancel.frame.minY
-                swipe(.up, in: app)
+                app.swipe(.up)
                 Thread.sleep(forTimeInterval: 1)
                 if abs(cancel.frame.minY - before) < 1 { break }
             }
@@ -857,7 +858,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             let last = try app.buttons[XCTUnwrap(page.buttons.last)].firstMatch
             for _ in 0..<10 {
                 let before = last.frame.minY
-                swipe(.up, in: app)
+                app.swipe(.up)
                 Thread.sleep(forTimeInterval: 1)
                 if abs(last.frame.minY - before) < 1 { break }
             }
@@ -973,23 +974,6 @@ final class WitlySheetHeightUITests: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: element.frame.midX, dy: element.frame.midY))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 280)))
         XCTAssertTrue(element.waitForNonExistence(timeout: 5), "Pulling it down has to close it")
-    }
-    
-    private enum Direction { case up, down }
-    
-    /// With an iPhone 17 on its side, `app.swipeUp()` goes from (201, 65) to the top edge: 201 is the middle of the upright screen. On a page with a
-    /// navigation bar the finger is on the bar, and nothing scrolls. So there it goes over the middle of the window, half as far as that is high.
-    private func swipe(_ direction: Direction, in app: XCUIApplication) {
-        let window = app.windows.firstMatch.frame
-        guard window.width > window.height else {
-            direction == .up ? app.swipeUp() : app.swipeDown()
-            return
-        }
-        let middle = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: window.midX, dy: window.midY))
-        let low = middle.withOffset(.init(dx: 0, dy: window.height / 4))
-        let high = middle.withOffset(.init(dx: 0, dy: -window.height / 4))
-        let (start, end) = direction == .up ? (low, high) : (high, low)
-        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0)
     }
     
     /// As fast as a finger flicks, which presses nothing.
@@ -1222,9 +1206,9 @@ final class WitlySheetHeightUITests: XCTestCase {
         // XCTest also calls a button hittable that the fade at the lower edge hides, and there it takes no tap.
         for attempt in 0..<8 where !button.isHittable || (attempt < 4 && button.frame.midY > app.frame.maxY - 60) {
             if attempt < 4 {
-                swipe(.up, in: app)
+                app.swipe(.up)
             } else {
-                swipe(.down, in: app)
+                app.swipe(.down)
             }
             Thread.sleep(forTimeInterval: 1)
         }

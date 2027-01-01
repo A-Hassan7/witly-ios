@@ -7,6 +7,7 @@ Where a rule is wrong for one place, say why there: `// precheck:ignore <rule>: 
 next one. Every run shows what is ignored, and why.
 """
 
+import bisect
 import re
 from collections import namedtuple
 
@@ -248,6 +249,119 @@ def snapshot_toolbar(change):
                     "`elementType` is `.toolbar`, or look for an accessibility identifier.".format(name))
 
 
+TURN = re.compile(r"XCUIDevice\.shared\.orientation\s*=\s*([^\n;]+)")
+STEP = re.compile(r"(?P<skip>\bfunc\s+\w+)|(?P<defer>\bdefer\s*\{)|(?P<loop>\b(?:for|while)\b[^{\n]*\{|\brepeat\s*\{)|(?P<branch>\bif\b[^{]*\{)|(?P<guard>\bguard\b[^{]*?\belse\s*\{)"
+                  r"|(?P<turn>" + TURN.pattern + r")|(?P<swipe>\b(?:app|XCUIApplication\(\))\.swipe(?:Up|Down)\()|(?<![.\w])(?:self\.)?(?P<call>[a-z]\w*)\(")
+SIDE = r"(?:\bwidth\s*[<>]=?[^\n{}]*\bheight\b|\bheight\s*[<>]=?[^\n{}]*\bwidth\b|\bisLandscape\b)"
+# Only where something depends on it: a condition, a value that is kept, or `? :`. A test that waits for the turn, or checks it, knows nothing for its swipes.
+KNOWS_THE_SIDE = re.compile(r"\b(?:if|guard|while|switch|return)\b[^{}]*?" + SIDE + r"|\b(?:let|var)\s+\w+[^={}\n]*=[^{}\n]*?" + SIDE + "|" + SIDE + r"[^\n{}]*\s\?\s")
+
+
+class Turns:
+    """Where a UI test swipes while the phone is surely on its side. It follows the helpers of the file. What only happens in an `if` isn't sure, so that finds nothing.
+
+    `side` is the place that turned the phone on its side, None if it is upright, and False if nobody knows. What is found is the place of each
+    swipe with that of its turn."""
+    
+    def __init__(self, code):
+        self.code = code
+        self.bodies = {}
+        for name, _, start, end in functions(code):
+            self.bodies.setdefault(name, []).append((start, end))
+        self.known = {}
+    
+    def call(self, name, side, open_calls=()):
+        """How the phone is held after this function, and what is found in it."""
+        if name not in self.bodies or name in open_calls:
+            return side, set()
+        if len(self.bodies[name]) != 1:
+            return False, set()
+        if (name, side) not in self.known:
+            start, end = self.bodies[name][0]
+            if KNOWS_THE_SIDE.search(self.code, start, end):
+                # It asks how the phone is held, so its swipes may be right.
+                self.known[name, side] = (False if TURN.search(self.code, start, end) else side), set()
+            else:
+                self.known[name, side] = self.walk(start + 1, end - 1, side, (*open_calls, name))
+        return self.known[name, side]
+    
+    def block(self, opening, side, open_calls):
+        start, end = body(self.code, opening)
+        return (end, *self.walk(start + 1, end - 1, side, open_calls))
+    
+    def branches(self, position, opening, limit, side, open_calls):
+        """An `if` with all its `else`. Only what each of them does is sure."""
+        ends = []
+        has_all = False
+        while True:
+            position, *result = self.block(opening, side, open_calls)
+            ends.append(result)
+            other = re.compile(r"\s*else\b[^{]*\{").match(self.code, position, limit)
+            if has_all or not other:
+                break
+            opening = other.end() - 1
+            has_all = not re.search(r"\bif\b", other[0])
+        if not has_all:
+            ends.append((side, set()))
+        sides = {one for one, _ in ends}
+        found = set().union(*(one for _, one in ends)) if all(one for _, one in ends) else set()
+        return position, sides.pop() if len(sides) == 1 else False, found
+    
+    def walk(self, position, limit, side, open_calls):
+        found, at_the_end = set(), []
+        while True:
+            match = STEP.search(self.code, position, limit)
+            if not match:
+                break
+            position = match.end()
+            new = set()
+            if match["skip"]:
+                position = body(self.code, position)[1]
+            elif match["defer"]:
+                at_the_end.append(position - 1)
+                position = body(self.code, position - 1)[1]
+            elif match["loop"]:
+                # A second time, as it can begin with how the first one left the phone.
+                _, side, new = self.block(position - 1, side, open_calls)
+                position, side, more = self.block(position - 1, side, open_calls)
+                new = new | more
+            elif match["guard"]:
+                # That ends the function, so it changes nothing for what comes after it.
+                position = body(self.code, position - 1)[1]
+            elif match["branch"]:
+                position, side, new = self.branches(position, position - 1, limit, side, open_calls)
+            elif match["turn"]:
+                value = TURN.match(match["turn"])[1].strip()
+                side = match.start() if re.match(r"(?:UIDeviceOrientation)?\.landscape\w+$", value) else None if re.match(r"(?:UIDeviceOrientation)?\.portrait\w*$", value) else False
+            elif match["swipe"]:
+                new = {(match.start(), side)} if side else set()
+            else:
+                side, new = self.call(match["call"], side, open_calls)
+            found |= new
+        for opening in reversed(at_the_end):
+            _, side, new = self.block(opening, side, open_calls)
+            found |= new
+        return side, found
+
+
+@rule("swipe-on-its-side", "386, 395")
+def swipe_on_its_side(change):
+    for file in change.present(".swift"):
+        text = change.text(file.path)
+        if not file.path.startswith("UITests/") or ".landscape" not in text:
+            continue
+        turns = Turns(without_comments(text, keep_strings=False))
+        first, _ = turns.call("setUp", None)
+        places = {}
+        for swipe, turn in {one for name in turns.bodies if name.startswith("test") for one in turns.call(name, first)[1]}:
+            places.setdefault(line_at(text, swipe), set()).add(line_at(text, turn))
+        for line, turned in sorted(places.items()):
+            if line in file.added or any(one in file.added for one in turned):
+                yield file.path, line, (
+                    "The phone is on its side here (line {}), and then `app.swipeUp()` and `app.swipeDown()` put the finger at the top of the page, where nothing scrolls. "
+                    "Use `app.swipe(.up)` or `app.swipe(.down)` of `WitlyFingers.swift`, which goes over the middle of the window.".format(min(turned)))
+
+
 # MARK: - Tests that don't compile
 
 @rule("cgfloat-expect", "226, and named by the Captain")
@@ -310,12 +424,12 @@ def test_imports(change):
 def declarations(change, name, files):
     """Every line that declares a type of this name, with its file."""
     pattern = re.compile(r"^[^\n/]*\b(?:enum|struct|class|actor)\s+{}\b[^\n]*".format(re.escape(name)), re.M)
-    return [(path, match[0]) for path in files for match in pattern.finditer(change.text(path))]
+    return [(path, match[0]) for path in files if name in change.text(path) for match in pattern.finditer(change.text(path))]
 
 
-@rule("test-arguments-actor", "211, 228")
+@rule("test-arguments-actor", "211, 228, 398")
 def test_arguments_actor(change):
-    app = None
+    others = None
     for file in change.present(".swift"):
         if not file.path.startswith("UnitTests/Sources/"):
             continue
@@ -326,10 +440,13 @@ def test_arguments_actor(change):
                 # `allCases` alone is fine, as the compiler takes the cases as they are.
                 if match[3] == "allCases" and not match[4]:
                     continue
-                app = app or change.all_files("ElementX/Sources/Witly")
-                found = declarations(change, match[2], [file.path]) or declarations(change, match[2], app)
+                # Also what another test file has, such as a made-up chat.
+                others = others or change.all_files("ElementX/Sources/Witly") + change.all_files("UnitTests/Sources")
+                found = declarations(change, match[2], [file.path]) or declarations(change, match[2], others)
                 # More than one type can have the name. Then the compiler has to say it.
-                if not found or any("nonisolated" in declared for _, declared in found):
+                if not found or any(re.search(r"\bnonisolated\b|\bactor\s", declared) for _, declared in found):
+                    continue
+                if any("nonisolated extension " + match[2] in change.text(path) for path in [file.path, *others]):
                     continue
                 # A case is fine too. What isn't is a value or a function of a type, and a closure that looks at the cases.
                 member = re.compile(r"\bnonisolated\b[^\n]*\b(let|var|func)\s+{0}\b|(?:^|[{{;])\s*(indirect )?case\b[^\n]*\b{0}\b".format(match[3]), re.M)
@@ -486,9 +603,10 @@ def unmarked_foot(change):
 # Attributes and modifiers in front of a declaration, also on lines of their own.
 BEFORE = (r"(?P<before>(?:(?:@\w+(?:\.\w+)*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?|(?:private|fileprivate|internal|package|public|open)(?:\(set\))?"
           r"|final|indirect|nonisolated(?:\(\w+\))?|static|class|override|mutating|nonmutating|convenience|required|isolated|distributed)\s+)*)")
-WHOLE_TYPE = re.compile(BEFORE + r"\b(?P<kind>struct|class|enum|actor|protocol|extension)\s+(?P<name>(?!func\b|var\b|let\b|subscript\b)[A-Z]\w*(?:\.\w+)*)")
+WHOLE_TYPE = re.compile(BEFORE + r"(?<!import )\b(?P<kind>struct|class|enum|actor|protocol|extension)\s+(?P<name>(?!func\b|var\b|let\b|subscript\b)[A-Z]\w*(?:\.\w+)*)")
 FUNCTION = re.compile(BEFORE + r"\b(?:func\s+(?P<name>\w+)|(?<![.\w])init[?!]?(?=\s*[<(]))\s*(?P<generics><[^()]*?>)?\s*\(")
 
+PROPERTY = re.compile(BEFORE + r"(?:(?:lazy|weak|unowned(?:\(\w+\))?)\s+)?\b(?:var|let)\s+(?P<name>\w+)")
 Type = namedtuple("Type", "name kind is_private start at opening end")
 
 
@@ -521,6 +639,87 @@ def parameter_types(code, opening):
     parts = [re.split(r"(?<![=!<>])=(?!=)", part.split(":", 1)[1], maxsplit=1)[0] for part in arguments(code[opening:end - 1]) if ":" in part]
     returned = re.match(r"\s*(?:async\b\s*)?(?:throws\b\s*)?->\s*([^{\n]*)", code[end:])
     return parts + ([re.split(r"\bwhere\b", returned[1])[0]] if returned else []), end
+
+
+def scopes_in(code):
+    """For a place, the types around it from the outside in, or None if it is in a function or something else. It reads the braces once, as a file of
+    mocks has thousands of functions."""
+    types = {one.opening: one for one in types_in(code)}
+    places, scopes, outer = [-1], [()], []
+    for match in re.finditer(r"[{}]", code):
+        if match[0] == "{":
+            outer.append(scopes[-1])
+            one = types.get(match.start())
+            scope = (*scopes[-1], one) if one and scopes[-1] is not None else None
+        else:
+            scope = outer.pop() if outer else None
+        places.append(match.start())
+        scopes.append(scope)
+    return lambda position: scopes[bisect.bisect_left(places, position) - 1]
+
+
+def signature(code, match):
+    """What makes a function another one than those of the same name: its labels, types, effects and what it returns. Names inside and defaults don't."""
+    depth, end = 1, match.end()
+    while end < len(code) and depth:
+        depth += {"(": 1, ")": -1}.get(code[end], 0)
+        end += 1
+    parts = []
+    for part in arguments(code[match.end():end - 1]):
+        if part:
+            name, _, kind = part.partition(":")
+            name = re.sub(r"@\w+(?:\([^)]*\))?", "", name).split()
+            parts.append((name[0] if name else "", "".join(re.split(r"(?<![=!<>])=(?!=)", kind, maxsplit=1)[0].split())))
+    rest = re.match(r"(?:\s*(?:async|rethrows|throws(?:\([^)]*\))?|->[^{\n]*|where\b[^{]*))*", code[end:end + 2000])
+    return tuple(parts), "".join((match["generics"] or "").split()), "".join(rest[0].split()), end
+
+
+@rule("member-twice", "393, 395")
+def member_twice(change):
+    """Only in one file, and only what is the same word for word. Two that stand in different `#if`s, or are for different versions of iOS, are fine."""
+    for file in change.present(".swift"):
+        text = change.text(file.path)
+        code = without_comments(text, keep_strings=False)
+        if code.count("{") != code.count("}"):
+            # Something that `without_comments` can't read, so nobody knows what is in which type.
+            change.unread.add((file.path, "its braces don't add up, so `member-twice` can't tell what is in which type"))
+            continue
+        types_around = scopes_in(code)
+        in_condition = conditional(code)
+        lines_before = [match.start() for match in re.finditer(r"\n", code)]
+        known = {}
+        
+        def line_of(position):
+            return bisect.bisect_left(lines_before, position) + 1
+        
+        def place(match):
+            """The type it is directly in, or None if that is something else, or can't be compared."""
+            start = match.end("before")
+            outer = types_around(start)
+            if outer is None or in_condition[line_of(start) - 1] or "@available" in match["before"]:
+                return None
+            # An extension for some of its types only can have one of its own, and a protocol has what its extension then does.
+            return tuple(one.opening if one.kind == "protocol" or re.search(r"\bwhere\b", code[one.at:one.opening]) else one.name for one in outer), outer
+        
+        found = []
+        for match in FUNCTION.finditer(code):
+            where = place(match)
+            if where:
+                parts, generics, rest, end = signature(code, match)
+                found.append(((where[0], bool(re.search(r"\b(?:static|class)\s", match["before"])), match["name"] or "init", parts, generics, rest), match.end("before"), end))
+        for match in PROPERTY.finditer(code):
+            where = place(match)
+            if where:
+                # An extension could have one of another type.
+                found.append(((where[1][-1].opening if where[1] else None, bool(re.search(r"\b(?:static|class)\s", match["before"])), match["name"]), match.end("before"), match.end()))
+        for key, start, end in found:
+            lines = range(line_of(start), line_of(end) + 1)
+            first = known.setdefault(key, lines)
+            if first is not lines and any(line in file.added for line in (*first, *lines)):
+                name = key[2] + ("({})".format("".join((label or "_") + ":" for label, _ in key[3])) if len(key) > 3 else "")
+                yield file.path, lines[0], (
+                    "`{}` is in this type already, in line {}, so this doesn't compile. This often happens when two branches are joined that both added it. "
+                    "Keep one of them, or give this one another name if it does something else.".format(name, first[0]))
 
 
 @rule("private-type", "336 (twice), 356")
