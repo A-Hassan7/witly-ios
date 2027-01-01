@@ -29,6 +29,17 @@ Stays = namedtuple("Stays", "path position end scrolls")
 CLOSES = {")": "(", "}": "{", "]": "["}
 
 
+def brackets_end(code, position):
+    """Behind the bracket that closes the one at `position`."""
+    depth = 0
+    for end in range(position, len(code)):
+        depth += code[end] in "({["
+        depth -= code[end] in ")}]"
+        if depth == 0:
+            break
+    return end + 1
+
+
 def call_end(code, position):
     """The end of a call: its brackets, and the closures behind them with their labels."""
     while True:
@@ -38,13 +49,7 @@ def call_end(code, position):
             return position
         if code[at] == "(" and code[position:at].strip() == "" and code[position:at].count("\n"):
             return position
-        depth = 0
-        for end in range(at, len(code)):
-            depth += code[end] in "({["
-            depth -= code[end] in ")}]"
-            if depth == 0:
-                break
-        position = end + 1
+        position = brackets_end(code, at)
 
 
 def receiver(code, dot):

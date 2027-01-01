@@ -118,6 +118,32 @@ class RuleTests(Case):
         # What was there before isn't this change's.
         self.assertEqual(found(sheet(plain) + "// End\n", sheet(plain)), [])
     
+    def test_red_button_rest(self):
+        def sheet(role, after="", more=""):
+            return ("struct WitlyThing: View {\n    var body: some View {\n        WitlySteadyButton(" + role + ") {\n            context.send(viewAction: .delete)\n        } label: {\n"
+                    "            Text(name)\n        }\n        .buttonStyle(WitlyMainButtonStyle(isDestructive: true))" + after + "\n    }\n}\n" + more)
+        
+        def found(text, before=None, path=APP):
+            return self.found("red-button-rest", {path: before} if before else {}, {path: text})
+        
+        red, rests = "role: .destructive", "\n        .witlyWaitsUnderFirstTap()"
+        self.assertEqual(found(sheet(red)), [(APP, 3)])
+        self.assertEqual(found(sheet("title(of: thing), role: deletes ? .destructive : nil")), [(APP, 3)])
+        self.assertEqual(found(sheet(red), path="ElementX/Sources/Screens/Thing.swift"), [("ElementX/Sources/Screens/Thing.swift", 3)])
+        self.assertEqual(found(sheet(red, rests)), [])
+        self.assertEqual(found(sheet(red, "\n        .environment(\\.witlyTapRest, rest)")), [])
+        self.assertEqual(found(sheet(red, more="let shown = buttons.environment(\\.witlyTapRest, rest)\n")), [])
+        self.assertEqual(found(sheet(red, more="let open = { WitlyLateTaps.shared.stop(for: time) }\n")), [])
+        self.assertEqual(found(sheet(red, more="let page = buttons.modifier(WitlyThingRest(context: context))\n")), [])
+        # Another one that waits says nothing about this one.
+        self.assertEqual(found(sheet(red, more=sheet(red, rests))), [(APP, 3)])
+        self.assertEqual(found(sheet("title")), [])
+        self.assertEqual(found(sheet("role: nil").replace("Text(name)", "Button(role: .destructive) { }")), [])
+        self.assertEqual(found(sheet(red).replace("        WitlySteady", "        // precheck:ignore red-button-rest: it only asks first\n        WitlySteady")), [])
+        # What was there before isn't this change's, unless it has lost its rest.
+        self.assertEqual(found(sheet(red) + "// End\n", sheet(red)), [])
+        self.assertEqual(found(sheet(red), sheet(red, rests)), [(APP, 3)])
+    
     def test_own_tap_rest(self):
         def found(code, path=APP):
             return self.found("own-tap-rest", {}, {path: code})
