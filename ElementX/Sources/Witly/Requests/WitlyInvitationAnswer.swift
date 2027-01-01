@@ -72,6 +72,16 @@ final class WitlyInvitationAnswer {
     
     // MARK: - Answers
     
+    /// Without a page, so a failure is said in a notice.
+    func declineOnly() async {
+        await work {
+            isDone = await decline()
+            if !isDone {
+                show(UntranslatedL10n.screenWitlyInboxActionFailed)
+            }
+        }
+    }
+    
     func declineAndBlock() async {
         await work {
             guard await decline() else {

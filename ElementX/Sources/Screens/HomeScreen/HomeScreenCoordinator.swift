@@ -145,6 +145,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                             drafts: witlyDrafts,
                                             assistant: witlyAssistant,
                                             isOfflineUpdates: witlyIsOffline,
+                                            invitationAnswers: witlyInvitationAnswers,
                                             onShowRequests: { [weak self] in self?.showWitlyRequests() },
                                             onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps(opening: $0)) },
                                             onReportProblem: witlyCanReport ? { [weak self] in self?.actionsSubject.send(.presentFeedbackScreen) } : nil,
@@ -156,6 +157,11 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                   onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly()) },
                                   emptyInbox: witlyEmptyInbox,
                                   onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps()) }))
+    }
+    
+    /// WITLY SEAM (requests): for the searches, nil without `WITLY_BLOCK`.
+    var witlyInvitationAnswers: WitlyInvitationAnswers? {
+        witlyInvitationAnswer.map { WitlyInvitationAnswers(context: viewModel.context, makeAnswer: $0) }
     }
     
     /// WITLY SEAM (requests)

@@ -68,6 +68,32 @@ final class WitlyFoundChatFlowCoordinator {
         }
     }
     
+    /// Accepts an invitation as Chats does. False if that fails, which a notice says.
+    func join(roomID: String) async -> Bool {
+        let userSession = flowParameters.userSession
+        let indicators = flowParameters.userIndicatorController
+        let id = "witly-join-\(roomID)"
+        indicators.submitIndicator(.init(id: id, type: .modal, title: L10n.commonLoading, persistent: true))
+        defer { indicators.retractIndicatorWithId(id) }
+        
+        guard case .invited(let invitation) = await userSession.clientProxy.roomForIdentifier(roomID) else {
+            indicators.showWitlyNotice(.init(text: UntranslatedL10n.screenWitlyInboxActionFailed))
+            return false
+        }
+        switch await userSession.clientProxy.joinRoom(roomID, via: []) {
+        case .success:
+            flowParameters.analytics.trackJoinedRoom(isDM: invitation.info.isDirect, isSpace: invitation.info.isSpace,
+                                                     activeMemberCount: UInt(invitation.info.activeMembersCount))
+            userSession.userSettings.account.seenInvites.remove(roomID)
+            return true
+        case .failure(.invalidInvite):
+            indicators.showWitlyNotice(.init(text: L10n.errorInvalidInvite))
+        case .failure:
+            indicators.showWitlyNotice(.init(text: UntranslatedL10n.screenWitlyInboxActionFailed))
+        }
+        return false
+    }
+    
     /// Opens a link from inside the chat on top of it. False if no chat is open, or the route isn't such a link.
     func handleLink(_ route: AppRoute, animated: Bool) -> Bool {
         guard let room else { return false }

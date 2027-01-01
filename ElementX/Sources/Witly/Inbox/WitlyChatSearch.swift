@@ -203,16 +203,19 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     let onOpen: (_ roomID: String) -> Void
     let onCancel: () -> Void
     let onAskWitly: (_ question: String) -> Void
+    private let invitationAnswers: () -> WitlyInvitationAnswers?
     private let mediaProvider: MediaProviderProtocol?
     
     init(roomSummaryProvider: RoomSummaryProviderProtocol, invitations: some Publisher<[RoomSummary], Never>,
          hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, isChatOpen: @escaping () -> Bool,
-         isAskOpen: @escaping () -> Bool, isSelected: @escaping () -> Bool, mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void,
+         isAskOpen: @escaping () -> Bool, isSelected: @escaping () -> Bool, invitationAnswers: @escaping () -> WitlyInvitationAnswers?,
+         mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void,
          onAskWitly: @escaping (_ question: String) -> Void, onCancel: @escaping () -> Void) {
         search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
                                  hidesInviteAvatars: hidesInviteAvatars, requests: requests,
                                  isChatOpen: isChatOpen, isAskOpen: isAskOpen, isSelected: isSelected)
         search.endWhenLeft()
+        self.invitationAnswers = invitationAnswers
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
         self.onAskWitly = onAskWitly
@@ -228,7 +231,8 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: open, onAskWitly: onAskWitly, onCancel: onCancel))
+        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: open, onAskWitly: onAskWitly, onCancel: onCancel,
+                                      invitationAnswers: invitationAnswers))
     }
 }
 
@@ -240,9 +244,13 @@ struct WitlyChatSearchScreen: View {
     /// Opens Ask Witly with the words in the field.
     let onAskWitly: (_ question: String) -> Void
     let onCancel: () -> Void
+    /// Nil while `WITLY_BLOCK` is off. Then an invitation opens like a chat, with Element's page.
+    var invitationAnswers: () -> WitlyInvitationAnswers? = { nil }
     
     @FocusState private var isFocused: Bool
     @State private var resultsHeight: CGFloat = 0
+    /// About an invitation that was found.
+    @State private var question: WitlyRequestsScreen.Question?
     
     var body: some View {
         VStack(spacing: 0) {
@@ -288,6 +296,12 @@ struct WitlyChatSearchScreen: View {
             }
         }
         .onDisappear(perform: search.disappeared)
+        .modifier(WitlyFoundInvitationSheet(question: $question, answers: invitationAnswers()))
+        .onChange(of: search.isShown) { _, isShown in
+            if !isShown {
+                question = nil
+            }
+        }
     }
     
     private var header: some View {
@@ -324,6 +338,13 @@ struct WitlyChatSearchScreen: View {
     }
     
     private func open(_ roomID: String) {
+        if invitationAnswers() != nil, let invitation = search.chats.first(where: { $0.id == roomID && $0.inviter != nil }) {
+            search.open {
+                isFocused = false
+                question = .join(invitation)
+            }
+            return
+        }
         onOpen(roomID) {
             // Only then, as the search would end without a chat to open.
             isFocused = false
