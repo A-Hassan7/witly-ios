@@ -242,34 +242,35 @@ struct WitlyCreationHandlerTests {
         let handler = WitlyCreationHandler(assistant: assistant)
         handler.send(first, to: sam)
         try await waitUntil { !handler.isBusy }
-        #expect(handler.note(about: first) == .error(L10n.commonSomethingWentWrong))
+        #expect(handler.note(about: first) == .error(UntranslatedL10n.screenWitlyInboxActionFailed))
         #expect(handler.note(about: second) == nil)
     }
     
-    @Test("With very large text only what is about Send stands under Send")
-    func onlyAFailedSendIsAboutSending() async throws {
+    @Test("The words stand near the button that failed, so it is known which one that was")
+    func whatFailedIsKnown() async throws {
         // Without a picture there is nothing to send or save.
-        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam), creation("2", roomID: sam)]))
+        let server = MakingServer([creation("1", roomID: sam), creation("2", roomID: sam)])
+        let assistant = makeAssistant(server)
         await assistant.creations.refresh()
+        await server.goOffline()
         let first = try #require(assistant.creations.creation(id: "1"))
         let second = try #require(assistant.creations.creation(id: "2"))
         let handler = WitlyCreationHandler(assistant: assistant)
-        #expect(!handler.isNoteAboutSending(first))
+        #expect(handler.failedAction(with: first) == nil)
         
-        for count in 1...2 {
-            handler.send(first, to: sam)
-            #expect(!handler.isNoteAboutSending(first), "Not while it is tried again.")
+        let tries: [(action: WitlyCreationHandler.Action, run: () -> Void)] = [
+            (.send, { handler.send(first, to: sam) }), (.send, { handler.send(first, to: sam) }),
+            (.save, { handler.save(first) }), (.delete, { handler.delete(first) })
+        ]
+        for (count, (action, run)) in tries.enumerated() {
+            run()
+            #expect(handler.failedAction(with: first) == nil, "Not while it is tried again.")
             try await waitUntil { !handler.isBusy }
-            #expect(handler.isNoteAboutSending(first))
-            #expect(!handler.isNoteAboutSending(second))
-            #expect(handler.failedSends == count)
+            #expect(handler.failedAction(with: first) == action)
+            #expect(handler.failedAction(with: second) == nil)
+            #expect(handler.note(about: first) == .error(UntranslatedL10n.screenWitlyInboxActionFailed))
+            #expect(handler.failures == count + 1)
         }
-        
-        handler.save(first)
-        try await waitUntil { !handler.isBusy }
-        #expect(handler.note(about: first) == .error(L10n.commonSomethingWentWrong))
-        #expect(!handler.isNoteAboutSending(first))
-        #expect(handler.failedSends == 2)
     }
     
     // MARK: - Behind Dub

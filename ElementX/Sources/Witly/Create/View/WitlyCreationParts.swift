@@ -16,13 +16,21 @@ final class WitlyCreationHandler {
         case cancel(WitlyMakeForm.Notice)
     }
     
+    /// What can fail with one that is finished. Change can't: it leaves out what it doesn't get.
+    enum Action {
+        case send
+        case save
+        case delete
+    }
+    
     /// What there is to say, and about which creation.
     private struct Said {
         let note: Note
         let id: WitlyCreation.ID
         /// Whether that was still being made.
         let isInProgress: Bool
-        var isAboutSending = false
+        /// What failed, if it is about that.
+        var failed: Action?
     }
     
     /// The chat picker is open for this one.
@@ -32,8 +40,8 @@ final class WitlyCreationHandler {
     private var chosen: (chat: WitlyAssistant.Destination, id: WitlyCreation.ID)?
     private(set) var savedID: WitlyCreation.ID?
     private var said: Said?
-    /// How often sending failed, as the same words can come again.
-    private(set) var failedSends = 0
+    /// How often something failed, as the same words can come again.
+    private(set) var failures = 0
     
     /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
     @ObservationIgnored var isShown = true
@@ -61,7 +69,7 @@ final class WitlyCreationHandler {
         let store = assistant.creations
         guard !isBusy(with: creation) else { return }
         store.sendingIDs.insert(creation.id)
-        withMarkedCopy(of: creation, isToSend: true) { [weak self, assistant] file in
+        withMarkedCopy(of: creation, to: .send) { [weak self, assistant] file in
             guard self?.isShown == true else { return }
             WitlySentFiles.whenInItsChat(file) { [weak store = assistant.creations, id = creation.id] in
                 guard let store, let creation = store.creation(id: id) else { return }
@@ -88,15 +96,15 @@ final class WitlyCreationHandler {
     }
     
     func save(_ creation: WitlyCreation) {
-        withMarkedCopy(of: creation) { [weak self, assistant] file in
+        withMarkedCopy(of: creation, to: .save) { [weak self, assistant] file in
             switch await assistant.photoLibrary.addResource(creation.kind.medium == .image ? .photo : .video, at: file) {
             case .success:
                 self?.savedID = creation.id
                 AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreateSaved).post()
             case .failure(.notAuthorized):
-                self?.say(.error(UntranslatedL10n.screenWitlyCreateSaveNotAllowed), about: creation)
+                self?.say(.error(UntranslatedL10n.screenWitlyCreateSaveNotAllowed), about: creation, failed: .save)
             case .failure(.unknown):
-                self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
+                self?.say(.error(UntranslatedL10n.screenWitlyInboxActionFailed), about: creation, failed: .save)
             }
         }
     }
@@ -151,7 +159,7 @@ final class WitlyCreationHandler {
                     onDeleted()
                 }
             } else {
-                self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
+                self?.say(.error(UntranslatedL10n.screenWitlyInboxActionFailed), about: creation, failed: .delete)
             }
         }
     }
@@ -162,14 +170,14 @@ final class WitlyCreationHandler {
         return said.note
     }
     
-    /// Whether that note is about Send, and not about another button.
-    func isNoteAboutSending(_ creation: WitlyCreation) -> Bool {
-        note(about: creation) != nil && said?.isAboutSending == true
+    /// What that note says didn't work.
+    func failedAction(with creation: WitlyCreation) -> Action? {
+        note(about: creation) == nil ? nil : said?.failed
     }
     
     // MARK: - Private
     
-    private func withMarkedCopy(of creation: WitlyCreation, isToSend: Bool = false, _ action: @escaping (URL) async -> Void,
+    private func withMarkedCopy(of creation: WitlyCreation, to purpose: Action, _ action: @escaping (URL) async -> Void,
                                 finally: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             defer { finally() }
@@ -178,7 +186,7 @@ final class WitlyCreationHandler {
                 try await action(WitlyCreationMedia.markedCopy(of: file, kind: creation.kind, label: UntranslatedL10n.screenWitlyCreateMadeWithAi))
             } catch {
                 WitlyLog.warning("create: couldn't prepare the file: \(type(of: error))")
-                self?.say(.error(L10n.commonSomethingWentWrong), about: creation, isAboutSending: isToSend)
+                self?.say(.error(UntranslatedL10n.screenWitlyInboxActionFailed), about: creation, failed: purpose)
             }
         }
     }
@@ -191,10 +199,10 @@ final class WitlyCreationHandler {
         }
     }
     
-    private func say(_ note: Note, about creation: WitlyCreation, isAboutSending: Bool = false) {
-        said = .init(note: note, id: creation.id, isInProgress: creation.isInProgress, isAboutSending: isAboutSending)
-        if isAboutSending {
-            failedSends += 1
+    private func say(_ note: Note, about creation: WitlyCreation, failed: Action? = nil) {
+        said = .init(note: note, id: creation.id, isInProgress: creation.isInProgress, failed: failed)
+        if failed != nil {
+            failures += 1
         }
         let text = switch note {
         case .error(let message): message

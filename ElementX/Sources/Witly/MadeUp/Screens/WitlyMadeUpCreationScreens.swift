@@ -675,14 +675,15 @@ class WitlyMadeUpCreationPageScreen: WitlyMadeUpCreationsScreen {
     }
 }
 
-/// The same without its picture, so that Send and Save fail.
+/// The same without its picture, so that Send and Save fail. So does Delete.
 final class WitlyMadeUpCreationPageNotSentScreen: WitlyMadeUpCreationPageScreen {
     override class var name: String {
         "creation-page-not-sent"
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500),
+                               "DELETE /create/\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
     }
 }
 

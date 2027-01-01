@@ -425,7 +425,7 @@ final class WitlyMakingUITests: XCTestCase {
                                ("creation-page-long-name-not-sent", "UICTContentSizeCategoryAccessibilityXXXL")] {
             let name = "\(screen) \(size)"
             let app = open(screen, switches: ["WITLY_MAKE"], textSize: size)
-            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts["Something went wrong"].firstMatch)
+            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts[didNotWork].firstMatch)
             XCTAssertTrue(send.waitForExistence(timeout: 20), name)
             Thread.sleep(forTimeInterval: 1)
             let before = send.frame
@@ -437,7 +437,7 @@ final class WitlyMakingUITests: XCTestCase {
             XCTAssertEqual(note.frame.minY - send.frame.maxY, 12, accuracy: 1, name)
             XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY + 0.5, name)
             XCTAssertTrue(send.isHittable, name)
-            XCTAssertEqual(app.staticTexts.matching(identifier: "Something went wrong").count, 1, name)
+            XCTAssertEqual(app.staticTexts.matching(identifier: didNotWork).count, 1, name)
             let scrolled = before.minY - send.frame.minY
             XCTAssertGreaterThanOrEqual(scrolled, -1, name)
             if scrolled > 1 {
@@ -450,24 +450,46 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
-    /// What went wrong with Save stays near Save, also with very large text. At the usual size so does what went wrong with Send.
-    func testOtherwiseWhatWentWrongIsBelowTheButtons() {
-        for (size, button) in [("UICTContentSizeCategoryAccessibilityM", "Save"), ("UICTContentSizeCategoryL", "Save"), ("UICTContentSizeCategoryL", "Send")] {
-            let name = "\(button) \(size)"
+    /// With very large text what went wrong with Save and Delete is right under that button too, and the page scrolls to it.
+    func testAFailedSaveOrDeleteIsSaidUnderItsButtonWithVeryLargeText() {
+        for size in ["UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityXXXL"] {
             let app = open("creation-page-not-sent", switches: ["WITLY_MAKE"], textSize: size)
-            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts["Something went wrong"].firstMatch)
-            XCTAssertTrue(send.waitForExistence(timeout: 20), name)
+            let note = app.staticTexts[didNotWork].firstMatch
+            let (save, change, delete) = (app.buttons["Save"].firstMatch, app.buttons["Change"].firstMatch, app.buttons["Delete"].firstMatch)
+            XCTAssertTrue(save.waitForExistence(timeout: 20), size)
+            save.tap()
+            XCTAssertTrue(note.waitForExistence(timeout: 10), size)
             Thread.sleep(forTimeInterval: 1)
-            let before = send.frame
-            (button == "Send" ? send : app.buttons["Save"].firstMatch).tap()
-            XCTAssertTrue(note.waitForExistence(timeout: 10), name)
-            Thread.sleep(forTimeInterval: 1)
-            attach(app, "Went-Wrong-\(name)")
-            XCTAssertEqual(note.frame.minY - app.buttons["Change"].firstMatch.frame.maxY, 12, accuracy: 1, name)
-            if button == "Send" {
-                XCTAssertEqual(send.frame.minY, before.minY, accuracy: 1, "It doesn't scroll.")
+            attach(app, "Not-Saved-\(size)")
+            XCTAssertEqual(note.frame.minY - save.frame.maxY, 12, accuracy: 1, size)
+            XCTAssertEqual(change.frame.minY - note.frame.maxY, 12, accuracy: 1, size)
+            checkIsInSight(note, in: app, size)
+            
+            // At its end, so that there is no room below Delete before the words come.
+            for _ in 0..<4 {
+                app.swipeUp()
             }
+            fail(delete, in: app)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Not-Deleted-\(size)")
+            XCTAssertEqual(app.staticTexts.matching(identifier: didNotWork).count, 1, size)
+            XCTAssertGreaterThan(note.frame.minY, delete.frame.maxY, size)
+            XCTAssertLessThan(note.frame.minY - delete.frame.maxY, 30, size)
+            checkIsInSight(note, in: app, size)
         }
+    }
+    
+    /// At the other sizes it is below the three buttons, whichever failed.
+    func testOtherwiseAFailedSendIsSaidBelowTheButtons() {
+        checkIsSaidBelowTheButtons("Send")
+    }
+    
+    func testOtherwiseAFailedSaveIsSaidBelowTheButtons() {
+        checkIsSaidBelowTheButtons("Save")
+    }
+    
+    func testOtherwiseAFailedDeleteIsSaidBelowTheButtons() {
+        checkIsSaidBelowTheButtons("Delete")
     }
     
     // MARK: - The pill
@@ -671,6 +693,49 @@ final class WitlyMakingUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// What Send, Save and Delete say when they fail.
+    private let didNotWork = "That didn’t work. Try again."
+    
+    /// Taps Delete and says yes, which the made-up server doesn't do.
+    private func fail(_ delete: XCUIElement, in app: XCUIApplication) {
+        delete.tap()
+        let confirm = app.alerts.buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[didNotWork].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    private func checkIsSaidBelowTheButtons(_ button: String) {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryXXXL"] {
+            let name = "\(button) \(size)"
+            let app = open("creation-page-not-sent", switches: ["WITLY_MAKE"], textSize: size)
+            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts[didNotWork].firstMatch)
+            XCTAssertTrue(send.waitForExistence(timeout: 20), name)
+            Thread.sleep(forTimeInterval: 1)
+            let before = send.frame
+            switch button {
+            case "Send": send.tap()
+            case "Save": app.buttons["Save"].firstMatch.tap()
+            default: fail(app.buttons["Delete"].firstMatch, in: app)
+            }
+            XCTAssertTrue(note.waitForExistence(timeout: 10), name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Went-Wrong-\(name)")
+            XCTAssertEqual(note.frame.minY - app.buttons["Change"].firstMatch.frame.maxY, 12, accuracy: 1, name)
+            if button == "Send" {
+                XCTAssertEqual(send.frame.minY, before.minY, accuracy: 1, "It doesn't scroll.")
+            } else {
+                checkIsInSight(note, in: app, name)
+            }
+        }
+    }
+    
+    private func checkIsInSight(_ note: XCUIElement, in app: XCUIApplication, _ name: String) {
+        XCTAssertGreaterThanOrEqual(note.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5, name)
+        XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY + 0.5, name)
+    }
     
     /// The picture on "Your creation", once it has loaded, and Send.
     private func creation(in app: XCUIApplication) -> (picture: XCUIElement, send: XCUIElement) {

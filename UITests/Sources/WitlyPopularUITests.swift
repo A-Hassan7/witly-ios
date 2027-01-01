@@ -161,7 +161,8 @@ final class WitlyPopularUITests: XCTestCase {
         assertBecomesTrue { app.frame.width > app.frame.height && self.firstRow(of: items).count > 3 }
         // The turn has to end first.
         Thread.sleep(forTimeInterval: 1)
-        attach(app, "Popular-On-Its-Side")
+        // The app's own picture is half black with the iPhone on its side.
+        attach(XCUIScreen.main, "Popular-On-Its-Side")
         
         let row = firstRow(of: items)
         XCTAssertGreaterThan(row.count, 3)
@@ -410,8 +411,8 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(condition(), line: line)
     }
     
-    private func attach(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+    private func attach(_ place: XCUIScreenshotProviding, _ name: String) {
+        let attachment = XCTAttachment(screenshot: place.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
