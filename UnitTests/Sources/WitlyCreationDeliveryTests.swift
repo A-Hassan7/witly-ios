@@ -518,6 +518,7 @@ actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func delete(id: String) async throws {
+        guard !isOffline else { throw URLError(.notConnectedToInternet) }
         stopCount += 1
         made.removeAll { $0.id == id }
     }
