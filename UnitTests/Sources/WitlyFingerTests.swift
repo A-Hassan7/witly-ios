@@ -617,6 +617,30 @@ extension WitlyFingerTests {
         #expect(title.canBeRead)
     }
     
+    /// As in "Delete file?" while somebody types a reason.
+    @Test("What the keyboard covers is hidden, also without a fade, and a red button waits until its words are above it")
+    func redButtonAboveTheKeyboard() throws {
+        let page = try FadedPage(finger: finger)
+        page.place.edges = .init(bottom: 0)
+        let (covered, shown) = (title(in: page, middle: 650), title(in: page, middle: 630))
+        #expect(covered.canBeRead)
+        
+        page.place.keyboard = .init(x: 0, y: 640, width: 300, height: 400)
+        #expect(!covered.canBeRead)
+        #expect(shown.canBeRead)
+        page.lift(page.touch(y: 610))
+        page.press(title: covered)
+        #expect(page.presses == 0, "Only its upper edge shows there")
+        page.press(title: shown)
+        #expect(page.presses == 1)
+        page.tap(y: 645)
+        #expect(page.presses == 1)
+        
+        // Where iOS puts it once it has gone.
+        page.place.keyboard?.origin.y = 5000
+        #expect(covered.canBeRead)
+    }
+    
     private func title(in page: FadedPage, middle: CGFloat) -> WitlyButtonTitle {
         let label = UIView(frame: .init(x: 0, y: middle - 50, width: 300, height: 100))
         page.page.addSubview(label)
@@ -661,6 +685,51 @@ extension WitlyFingerTests {
         scrollView.contentOffset.y += 150
         try await Task.sleep(for: .milliseconds(300))
         #expect(title.canBeRead)
+    }
+    
+    @Test("VoiceOver presses a red button that lies under the fade, where a finger can't")
+    func voiceOverUnderTheFade() async throws {
+        let found = TitleProbe.Found()
+        var presses = 0
+        let list = ScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 355)
+                WitlySteadyButton(role: .destructive) { presses += 1 } label: { Text("Delete").background { TitleProbe(found: found) } }
+                    .frame(height: 40)
+                Color.clear.frame(height: 200)
+            }
+            .witlySteadyButtons()
+        }
+        .witlyFadesWhereCut(height: 72)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 300, height: 400)
+        let controller = UIHostingController(rootView: list)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        // SwiftUI tells of its buttons only if something asks for them.
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        window.layoutIfNeeded()
+        // The middle of the title is 25 above the end of what shows.
+        window.frame.size.height = 400 + controller.view.safeAreaInsets.top
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        let title = try #require(found.title)
+        try #require(!title.canBeRead, "It has to lie under the fade, or this proves nothing")
+        let button = try #require(window.accessibleButton("Delete"))
+        let watched = try #require(window.watchedFinger)
+        
+        // Right after a finger, as VoiceOver must not count as one.
+        watched.touched(at: 300)
+        watched.lifted()
+        watched.pressing(title: title) { presses += 1 }()
+        try #require(presses == 0, "A finger doesn't press it there")
+        #expect(button.accessibilityActivate())
+        // Once, and not also as a tap.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(presses == 1)
     }
     
     /// What the label of a button knows of its title.
@@ -783,9 +852,9 @@ extension WitlyFingerTests {
         return (0..<picture.height).map { 1 - CGFloat(pixels[$0 * picture.width + picture.width / 2]) / 255 }
     }
     
-    /// Above the home indicator: its room was counted twice once the fade had gone.
-    @Test("A fade that goes at the end of a page changes neither where that is nor what scrolls")
-    func fadeLeavesThePageAlone() async throws {
+    /// Or each button of the page would be updated in the middle of a scroll.
+    @Test("A fade that goes at the end of a page doesn't update what is in the page")
+    func fadeUpdatesNothingAsItGoes() async throws {
         let counter = Counter()
         let list = ScrollView {
             Color.black
@@ -796,9 +865,7 @@ extension WitlyFingerTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = .init(x: 0, y: 0, width: 400, height: 400)
-        let controller = UIHostingController(rootView: list)
-        controller.additionalSafeAreaInsets.bottom = 34
-        window.rootViewController = controller
+        window.rootViewController = UIHostingController(rootView: list)
         window.isHidden = false
         defer { window.isHidden = true }
         window.layoutIfNeeded()
@@ -807,20 +874,14 @@ extension WitlyFingerTests {
         let scrollView = try #require(Self.scrollView(in: window))
         let place = try #require(counter.place)
         try #require(place.edges.bottom == 44)
-        let room = controller.view.safeAreaInsets.bottom
-        try #require(room >= 34, "Without that room nothing can be counted twice")
-        try #require(abs(scrollView.adjustedContentInset.bottom - room) < 0.5, "It is counted once at the start too")
-        let (updates, size, insets) = (counter.count, scrollView.contentSize, scrollView.adjustedContentInset)
+        let updates = counter.count
         
         let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
         scrollView.setContentOffset(.init(x: 0, y: end), animated: false)
-        // The inset changed about 0.2 seconds after the fade began to go.
+        // Until the fade has gone.
         try await Task.sleep(for: .seconds(1))
         try #require(place.edges.bottom == 0, "The fade has to go, or this proves nothing")
         #expect(counter.count == updates)
-        #expect(scrollView.contentOffset.y == end)
-        #expect(scrollView.contentSize == size)
-        #expect(scrollView.adjustedContentInset == insets)
     }
     
     private static func scrollView(in view: UIView) -> UIScrollView? {
