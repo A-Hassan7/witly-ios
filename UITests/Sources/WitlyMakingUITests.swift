@@ -297,6 +297,48 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(another.isHittable)
     }
     
+    /// With very large text Send is right under the picture and in sight, and no empty space stands above the other buttons.
+    func testSendIsUnderThePictureOnThePageMakeWithVeryLargeText() {
+        for size in ["UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityXXXL", "UICTContentSizeCategoryXXXL"] {
+            let isLarge = size != "UICTContentSizeCategoryXXXL"
+            let app = open("make-page", switches: ["WITLY_MAKE"], textSize: size)
+            let (picture, send) = creation(in: app)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Make-Ready-\(size)")
+            let title = app.staticTexts["witly-make-page-title"].firstMatch
+            let another = app.buttons["witly-make-another"].firstMatch
+            let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gone in")).firstMatch
+            XCTAssertTrue(another.waitForExistence(timeout: 5), size)
+            XCTAssertTrue(words.exists, size)
+            XCTAssertGreaterThan(another.frame.minY, words.frame.maxY - 0.5, size)
+            guard isLarge else {
+                XCTAssertGreaterThan(send.frame.minY, another.frame.maxY - 0.5, "At the other sizes nothing moves.")
+                continue
+            }
+            XCTAssertGreaterThan(send.frame.minY, picture.frame.maxY - 0.5, size)
+            XCTAssertLessThan(send.frame.minY - picture.frame.maxY, 40, size)
+            XCTAssertTrue(send.isHittable, size)
+            XCTAssertLessThanOrEqual(send.frame.maxY, app.frame.maxY + 0.5, size)
+            XCTAssertGreaterThan(title.frame.minY, send.frame.maxY - 0.5, size)
+            XCTAssertLessThan(another.frame.minY - words.frame.maxY, 40, "Nothing is kept free: \(size)")
+            let good = app.buttons["Good"].firstMatch
+            XCTAssertGreaterThan(good.frame.minY, another.frame.maxY - 0.5, size)
+        }
+    }
+    
+    func testAFailedSendOnThePageMakeIsSaidUnderSendWithVeryLargeText() {
+        let app = open("make-page-not-sent", switches: ["WITLY_MAKE"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts[didNotWork].firstMatch)
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        send.tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Make-Not-Sent")
+        XCTAssertEqual(note.frame.minY - send.frame.maxY, 12, accuracy: 1)
+        checkIsInSight(note, in: app, "Make")
+    }
+    
     /// Both lead to Your creations. Only what is still being made can be stopped again.
     func testWhatCouldNotBeStopped() {
         for (screen, title) in [("make-page-not-stopped", "Couldn’t stop it"), ("make-page-already-made", "Already made")] {
