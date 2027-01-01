@@ -27,6 +27,8 @@ struct WitlyKnowsEditorScreen: View {
                     form
                 }
             }
+            // The field comes first here.
+            .witlyMakesRoomForConnectionNotice(on: isNewLook ? WitlyKnowsSurface.paper.page : .compound.bgSubtleSecondaryLevel0)
             // Each time it is there again, as the cover takes it away.
             .onAppear { isFocused = true }
             // Today's can have the person's name in it.

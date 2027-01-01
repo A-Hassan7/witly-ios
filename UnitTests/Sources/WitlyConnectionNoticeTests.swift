@@ -220,8 +220,44 @@ struct WitlyConnectionNoticeTests {
         let sign = try SignWindow(offline, over: app, textSize: .large)
         let bar = frame(of: sheet.navigationBar, in: app)
         try await waitUntil { sign.frame.height > 20 && abs(sign.frame.minY - bar.maxY - 8) < 1 }
+        try await waitUntil { abs(WitlyConnectionRoom.shared.height - sign.frame.height - 8) < 1 }
         #expect(sign.frame.minY > frame(of: sheet.view, in: app).minY)
         #expect(sign.title == "Offline")
+    }
+    
+    @Test("An empty name in the bar is no title, also if the page has one for Back")
+    func emptyName() async throws {
+        let (sheet, app) = try await openSheet(title: "What Witly knows")
+        sheet.viewControllers[0].navigationItem.titleView = UIView()
+        sheet.navigationBar.layoutIfNeeded()
+        try await waitUntil { WitlyConnectionNotice.Spot(in: .init(), appWindow: app)?.isBelowBar == false }
+    }
+    
+    @Test("A page with a field first moves down for it and back, and the field keeps its text, its cursor and the keyboard")
+    func roomForAField() async throws {
+        let (sheet, app) = try await openSheet(title: "In your words")
+        let room = WitlyConnectionRoom()
+        sheet.viewControllers = [UIHostingController(rootView: FieldPage(room: room))]
+        try await waitUntil { textView(in: sheet.view)?.window != nil }
+        let field = try #require(textView(in: sheet.view))
+        // Until the page stands.
+        try await Task.sleep(for: .milliseconds(300))
+        app.makeKey()
+        #expect(field.becomeFirstResponder())
+        field.selectedRange = NSRange(location: 5, length: 0)
+        let before = frame(of: field, in: app).minY
+        
+        room.height = 48
+        try await waitUntil { abs(frame(of: field, in: app).minY - before - 48) < 1 }
+        #expect(textView(in: sheet.view) === field)
+        #expect(field.isFirstResponder)
+        #expect(field.selectedRange == NSRange(location: 5, length: 0))
+        
+        room.height = 0
+        try await waitUntil { abs(frame(of: field, in: app).minY - before) < 1 }
+        #expect(field.isFirstResponder)
+        #expect(field.selectedRange == NSRange(location: 5, length: 0))
+        #expect(field.text == "Likes tea")
     }
     
     @Test("A low sheet, a page that fills the screen and no page at all leave it where Element has it", arguments: [0, 1, 2])
@@ -422,6 +458,23 @@ struct WitlyConnectionNoticeTests {
             window.rootViewController = UIHostingController(rootView: Page(indicator: indicator, app: app, seen: seen))
             window.isHidden = false
         }
+    }
+    
+    private struct FieldPage: View {
+        let room: WitlyConnectionRoom
+        @State private var text = "Likes tea"
+        
+        var body: some View {
+            ScrollView {
+                TextField("", text: $text, axis: .vertical)
+                    .padding(16)
+            }
+            .witlyMakesRoomForConnectionNotice(on: .white, room: room)
+        }
+    }
+    
+    private func textView(in view: UIView) -> UITextView? {
+        view as? UITextView ?? view.subviews.lazy.compactMap { textView(in: $0) }.first
     }
     
     /// Not the window with the chat.

@@ -66,7 +66,26 @@ class WitlyMadeUpScreen {
         }
         let answers = screen.answers
         WitlyMadeUpServer.answers.withLock { $0 = answers }
+        showConnectionNoticeIfAsked(with: context.userIndicatorController)
         return screen.start(in: context)
+    }
+    
+    /// With `WITLY_NOTICE=1` Element's "Offline" shows all the time, on any screen. With `WITLY_NOTICE=comesAndGoes` it is there for 10
+    /// seconds and away for 10, from the 10th on, so that a test sees what moves.
+    private static func showConnectionNoticeIfAsked(with controller: UserIndicatorControllerProtocol) {
+        guard let setting = ProcessInfo.witlySetting("WITLY_NOTICE"), setting != "0" else { return }
+        let notice = UserIndicator(id: "io.element.elementx.reachability.notification", title: L10n.commonOffline, persistent: true)
+        Task {
+            while true {
+                if setting == "comesAndGoes" {
+                    try? await Task.sleep(for: .seconds(10))
+                }
+                controller.submitIndicator(notice, delay: nil)
+                guard setting == "comesAndGoes" else { return }
+                try? await Task.sleep(for: .seconds(10))
+                controller.retractIndicatorWithId(notice.id)
+            }
+        }
     }
     
     /// Gives them the user's colour, for buttons that are only text. The app has it before it makes its windows, but here they

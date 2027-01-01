@@ -156,6 +156,55 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         }
     }
     
+    /// The page moves down for "Offline" and back up, while somebody types.
+    func testOfflineStandsAboveTheBoxAndTypingGoesOn() {
+        for isToday in [false, true] {
+            let look = isToday ? "Today" : "New"
+            let app = openWords(textSize: "UICTContentSizeCategoryL", isToday: isToday, notice: "comesAndGoes")
+            let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            app.typeText("Hello")
+            let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
+            XCTAssertTrue(typed.waitForExistence(timeout: 5))
+            
+            XCTAssertTrue(sign.waitForNonExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1)
+            let usual = typed.frame.minY
+            XCTAssertTrue(sign.waitForExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Words-Offline-\(look)")
+            XCTAssertGreaterThan(sign.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+            XCTAssertLessThan(sign.frame.maxY, typed.frame.minY + 0.5, "It lies on the field")
+            XCTAssertGreaterThan(typed.frame.minY, usual + 30)
+            app.typeText(" there")
+            
+            XCTAssertTrue(sign.waitForNonExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertEqual(typed.frame.minY, usual, accuracy: 2)
+            XCTAssertTrue(app.keyboards.firstMatch.exists)
+            app.typeText(" again")
+            XCTAssertTrue((typed.value as? String)?.contains("Hello there again") == true, "The cursor stays where it was")
+            attach(app, "Words-After-Offline-\(look)")
+        }
+    }
+    
+    func testOfflineStandsAboveTheBoxWithTheLargestText() {
+        for isToday in [false, true] {
+            let app = openWords(textSize: "UICTContentSizeCategoryAccessibilityXXXL", isToday: isToday, notice: "1")
+            let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            app.typeText("Hello")
+            let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
+            XCTAssertTrue(typed.waitForExistence(timeout: 5))
+            // To the start of the page. It was there from the beginning.
+            drag(app, from: 0.25, to: 0.4)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Words-Offline-Largest-\(isToday ? "Today" : "New")")
+            XCTAssertTrue(sign.exists)
+            XCTAssertLessThan(sign.frame.maxY, typed.frame.minY + 0.5, "It lies on the field")
+        }
+    }
+    
     /// Where Witly is off, the page says so before the words, and that they aren't used after them.
     func testAChatThatIsOffExplainsItself() {
         continueAfterFailure = false
@@ -251,13 +300,14 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     }
     
     /// From a person's page, as in the app, so that it is a sheet.
-    private func openWords(textSize: String, isToday: Bool = false) -> XCUIApplication {
+    private func openWords(textSize: String, isToday: Bool = false, notice: String? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsPerson"]
         if isToday {
             app.launchEnvironment["WITLY_KNOWS"] = "0"
         }
+        app.launchEnvironment["WITLY_NOTICE"] = notice
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         

@@ -58,6 +58,8 @@ enum WitlyConnectionNotice {
         /// In a bar that is too low for it as it is, such as on an iPhone on its side before iOS 26 (32 high). It has less room around its
         /// words there. Below the bar it would lie on the title of the page.
         var isLow = false
+        /// Not in line with the X: what comes first on the page is there.
+        var isBelowBar = true
         
         /// Nil if nothing lies over an open chat, and no page that opened from below is where Element has it.
         init?(in chats: WitlyInboxesOnScreen = WitlyNoSignal.chats, sign: Sign = .init(), appWindow: UIWindow? = WitlyConnectionNotice.appWindow) {
@@ -70,11 +72,12 @@ enum WitlyConnectionNotice {
             self = spot
         }
         
-        private init(down: CGFloat, sideways: CGFloat, isOverChat: Bool, isLow: Bool = false) {
+        private init(down: CGFloat, sideways: CGFloat, isOverChat: Bool, isLow: Bool = false, isBelowBar: Bool = true) {
             self.down = down
             self.sideways = sideways
             self.isOverChat = isOverChat
             self.isLow = isLow
+            self.isBelowBar = isBelowBar
         }
         
         private static func below(_ cover: UIView) -> Self? {
@@ -100,7 +103,7 @@ enum WitlyConnectionNotice {
                 // The line is half the room away from the page's edge. Goes by that alone: the message only gets lower after this.
                 let isLow = (line - page.minY) * 2 < 55
                 let height = isLow ? min(sign.size.height, 30) : sign.size.height
-                return .init(down: line - height / 2 - usualTop, sideways: sideways, isOverChat: false, isLow: isLow)
+                return .init(down: line - height / 2 - usualTop, sideways: sideways, isOverChat: false, isLow: isLow, isBelowBar: false)
             }
             let top = (lowest?.frame.maxY ?? page.minY + Self.usualBarHeight) + Self.gap
             return .init(down: top - usualTop, sideways: sideways, isOverChat: false)
@@ -108,7 +111,9 @@ enum WitlyConnectionNotice {
         
         /// The middle of the buttons. Nil if the bar has a title, or the message would touch a button.
         private static func line(for sign: Sign, in bar: UINavigationBar, page: CGRect, window: UIWindow) -> CGFloat? {
-            guard bar.topItem?.titleView == nil, bar.topItem?.title?.isEmpty ?? true else { return nil }
+            // A page that says its name itself can have an empty one in the bar, and a title only for the next page's Back.
+            let hasTitle = bar.topItem?.titleView.map { $0.bounds.width >= 10 } ?? (bar.topItem?.title?.isEmpty == false)
+            guard !hasTitle else { return nil }
             let frame = bar.convert(bar.bounds, to: window)
             let parts = Self.parts(in: bar).map { $0.convert($0.bounds, to: window) }
                 // What is as wide as the bar is only its background.
@@ -137,14 +142,50 @@ enum WitlyConnectionNotice {
     }
 }
 
+/// How much room the message takes below the bar of the page in front. 0 while it is in the bar, where Element has it, or not there.
+@Observable
+final class WitlyConnectionRoom {
+    static let shared = WitlyConnectionRoom()
+    
+    var height: CGFloat = 0
+}
+
+/// The page under it is the same one all the time, so a field in it keeps its text, its cursor and the keyboard.
+private struct WitlyConnectionRoomModifier: ViewModifier {
+    let background: Color
+    let room: WitlyConnectionRoom
+    
+    @State private var height: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) {
+                background
+                    .frame(height: height)
+                    .accessibilityHidden(true)
+            }
+            .onChange(of: room.height, initial: true) { _, new in
+                withAnimation(reduceMotion ? nil : .elementDefault) { height = new }
+            }
+    }
+}
+
 extension View {
     /// Taps are for the page only while the message shows. It fades for a moment after that, and another one can be there already.
     func witlyForgetsConnectionNotice(unless indicator: UserIndicator?) -> some View {
         onChange(of: indicator.map { WitlyConnectionNotice.ids.contains($0.id) } ?? false, initial: true) { _, isShown in
             if !isShown {
                 WitlyConnectionNotice.standing = nil
+                WitlyConnectionRoom.shared.height = 0
             }
         }
+    }
+    
+    /// Moves the page down while the message about the connection stands below its bar, for one on which a field comes first.
+    /// - Parameter background: of the page. What scrolls goes behind it, and never behind the message.
+    func witlyMakesRoomForConnectionNotice(on background: Color, room: WitlyConnectionRoom = .shared) -> some View {
+        modifier(WitlyConnectionRoomModifier(background: background, room: room))
     }
     
     /// Says that this is the top bar of its page, for one that has its own in place of the system's.
@@ -199,6 +240,11 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
         WitlyConnectionNotice.ids.contains(indicator.id)
     }
     
+    private func room(in place: WitlyConnectionNotice.Spot?) -> CGFloat {
+        guard let place, place.isBelowBar, let frame else { return 0 }
+        return WitlyConnectionNotice.Spot.gap + frame.height
+    }
+    
     private func largestText(in place: WitlyConnectionNotice.Spot?) -> DynamicTypeSize {
         guard let place, !place.isOverChat else { return .accessibility5 }
         return place.isLow ? .xLarge : .xxxLarge
@@ -242,6 +288,7 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
                 }
             }
             .onChange(of: place == nil ? nil : frame) { WitlyConnectionNotice.standing = $1 }
+            .onChange(of: room(in: place)) { WitlyConnectionRoom.shared.height = $1 }
             // Nothing tells when another page or sheet opens, or a sheet is pulled up.
             .task(id: isAboutConnection) {
                 while isAboutConnection, !Task.isCancelled {
