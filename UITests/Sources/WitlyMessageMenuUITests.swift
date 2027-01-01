@@ -174,16 +174,33 @@ final class WitlyMessageMenuUITests: XCTestCase {
         checkCopyKeepsTheQuote(isToday: true)
     }
     
+    // MARK: - Suggest
+    
+    /// On somebody else's message and on the user's own.
+    func testSuggestGivesIdeasAndSendsNothing() {
+        for (words, name) in [("the WHOLE thing", "Theirs"), ("i'm listening", "Own")] {
+            let app = launchChat(isToday: false)
+            hold(words, in: app)
+            let suggest = app.buttons["Suggest"].firstMatch
+            XCTAssertTrue(suggest.waitForExistence(timeout: 5), name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Suggest-Menu-\(name)")
+            suggest.tap()
+            
+            let idea = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Use reply'")).firstMatch
+            XCTAssertTrue(idea.waitForExistence(timeout: 20), name)
+            attach(app, "Suggest-Ideas-\(name)")
+            XCTAssertTrue(app.buttons["Close"].firstMatch.exists, "The message is quoted")
+            let send = app.buttons["Send"].firstMatch
+            XCTAssertFalse(send.exists && send.isEnabled, "Nothing is in the field")
+        }
+    }
+    
     // MARK: - Helpers
     
     /// In the whole app, as only that has the menu and the message field of a chat work together.
     private func checkCopyKeepsTheQuote(isToday: Bool) {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat"]
-            .merging(["WITLY_LOOK", "WITLY_IDEA_CARD", "WITLY_MESSAGE_MENU"].map { ($0, isToday ? "0" : "1") }) { $1 }
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
-        app.launch()
+        let app = launchChat(isToday: isToday)
         
         hold("the WHOLE thing", in: app)
         XCTAssertTrue(reply(in: app).waitForExistence(timeout: 5))
@@ -206,6 +223,16 @@ final class WitlyMessageMenuUITests: XCTestCase {
         attach(app, "Copied-While-Replying-\(isToday ? "Today" : "New")")
         XCTAssertTrue(close.exists, "The quote stays")
         XCTAssertEqual((field.value as? String)?.lowercased(), "oh no")
+    }
+    
+    private func launchChat(isToday: Bool) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat"]
+            .merging(["WITLY_LOOK", "WITLY_IDEA_CARD", "WITLY_MESSAGE_MENU"].map { ($0, isToday ? "0" : "1") }) { $1 }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        return app
     }
     
     private func hold(_ words: String, in app: XCUIApplication) {
