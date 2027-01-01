@@ -4,6 +4,14 @@
     "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove"
   },
   {
+    "name": "notes-return",
+    "tests": "WitlyOnboardingLookUITests/testSettingUp WitlyOnboardingLookUITests/testWelcome WitlyOnboardingAuthUITests WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests"
+  },
+  {
+    "name": "rk-before",
+    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests"
+  },
+  {
     "name": "late-3",
     "tests": "WitlyLateTapsUITests/testEverythingCountsWithoutAStop WitlyLateTapsUITests/testNoTapComesThrough WitlyLateTapsUITests/testAMenuThatOpensChoosesNothing WitlyLateTapsUITests/testAScrollGoesThrough WitlyLateTapsUITests/testAPullClosesTheSheet WitlyLateTapsUITests/testAnAnswerCountsIfThePageGoes WitlyLateTapsUITests/testAQuestionThatComesDuringTheFadeIsShown"
   },

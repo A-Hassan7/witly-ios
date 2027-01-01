@@ -4,7 +4,8 @@ set -uo pipefail
 export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
 B="$RUNNER_TEMP/b"; O="$RUNNER_TEMP/out"; mkdir -p "$B" "$O"; say() { echo "== $(date -u +%T) $*"; }
 # late-*: pull request 399, the units lie over its UI tests. Everything else: the seventh group.
-T=UITests; D=iPhone-16; case "$NAME" in late-*) b=late; D=iPhone-SE-3rd-generation;; joint-*) b=joint;; base-*) b=base;; *) b=build;; esac
+T=UITests; D=iPhone-16; case "$NAME" in late-*) b=late; D=iPhone-SE-3rd-generation;; joint-*) b=joint;; base-*) b=base;; notes-*) b=notes; D=iPhone-SE-3rd-generation;; rk-before*) b=rkbefore;; *) b=build;; esac
+# notes-*: the joined head batch/notes1 e0441a72. rk-before*: e2659edc. Both with one line that logs the alert's preferredAction, and a probe test.
 # base-*: witly-dev 1725ceda5, without the ninth group.
 # joint-*: the joint head of the ninth group (batch/g8 e2659edc).
 cat build/$b.tar.xz.* | tar -xJf - -C "$B" || exit 1
@@ -20,6 +21,8 @@ for _ in $(seq 48); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 6
 # Only pictures, without tests.
 case "$NAME" in look-*) xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100; xcrun simctl install "$ID" "$B/Debug-iphonesimulator/ElementX.app" || exit 1
   LOOK_PART=${NAME#look-} LOOK_WAIT=15 bash looks/look.sh "$ID" "$O/looks"; say "looks done"; find ~/Library/Logs/DiagnosticReports -name '*.ips' -exec cp {} "$O/" \; 2>/dev/null; exit 0;; esac
+# What the app logs about the alerts it opens.
+case "$NAME" in notes-*|rk-*) xcrun simctl spawn "$ID" log stream --style compact --predicate 'eventMessage CONTAINS "witly-"' > "$O/preferred.log" 2>&1 & logs=$!;; esac
 set -m # So the tests can be ended with an interrupt.
 only=(); for t in $TESTS; do only+=("-only-testing:$T/$t"); done; code=0
 [ ${#only[@]} -gt 0 ] || { say "no tests named"; exit 1; }; say "these tests: ${only[*]}"
@@ -33,5 +36,6 @@ seen=0; while kill -0 $p 2>/dev/null; do n=$(grep -cE "^Test Case" "$O/tests.log
   [ $SECONDS -lt 2700 ] || { say "out of time, ending the tests"; kill -INT $p; sleep 120; kill -TERM $p 2>/dev/null; break; }
   sleep 3; done; wait $p || code=$?
 say "tests exit $code"; grep -E "^Test Case.*(passed|failed|skipped)|^TRIAL|error:|rror Domain|Failed to|dyld" "$O/tests.log" | cut -c1-400 | head -150; tail -12 "$O/tests.log" | cut -c1-400
+[ -z "${logs:-}" ] || { kill "$logs" 2>/dev/null; grep -E "witly-(preferred|card):" "$O/preferred.log" | sed -E 's/.*(witly-(preferred|card):)/TRIAL \1/' | sort | uniq -c | sed -E 's/^ *([0-9]+) (TRIAL.*)/\2 (\1x)/'; }
 cd "$O"; if [ -d tests.xcresult ]; then xcrun xcresulttool export attachments --path tests.xcresult --output-path pictures > /dev/null; xcrun xcresulttool get test-results summary --path tests.xcresult > summary.json; rm -rf tests.xcresult; fi
 find ~/Library/Logs/DiagnosticReports -name '*.ips' -exec cp {} "$O/" \; 2>/dev/null; du -sh "$O"; exit $code
