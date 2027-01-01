@@ -308,7 +308,10 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
+    /// Only what this page offers. The choice of the first app shares the reporter with the page of the app on top of it, and goes out of sight
+    /// when that may already have a report to offer.
     private func clearDiagnostics() {
+        guard state.diagnosticsPrompt != nil else { return }
         state.diagnosticsPrompt = nil
         diagnostics.discard()
     }
