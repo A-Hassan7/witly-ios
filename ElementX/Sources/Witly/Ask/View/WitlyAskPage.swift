@@ -653,7 +653,7 @@ private struct WitlyAskField: View {
     /// A new number makes a new field.
     @State private var emptyFieldNumber = 0
     /// Another number of lines makes SwiftUI measure the field again.
-    @State private var hasSpareLine = false
+    @State private var hasOneLineLess = false
     
     @Binding var text: String
     let placeholder: String
@@ -712,7 +712,7 @@ private struct WitlyAskField: View {
                         TextField("", text: $text, axis: .vertical)
                             .foregroundStyle(WitlyTokens.ink)
                             .tint(accent.text)
-                            .lineLimit(1...(hasSpareLine ? 6 : 5))
+                            .lineLimit(1...(hasOneLineLess ? 4 : 5))
                             .focused(isFocused)
                             // On a keyboard with that key.
                             .onKeyPress(.escape) {
@@ -758,7 +758,7 @@ private struct WitlyAskField: View {
     private func measureAgain() {
         if !text.isEmpty {
             // The same field, as a new one would break off a word that is still being composed, such as in Japanese.
-            Task { hasSpareLine.toggle() }
+            Task { hasOneLineLess.toggle() }
             return
         }
         // Read before the old field goes, as the keyboard goes with it.
