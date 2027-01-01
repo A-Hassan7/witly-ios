@@ -40,7 +40,8 @@ struct WitlyCreationFullScreenView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
-        .preferredColorScheme(.dark)
+        // `preferredColorScheme` would stay on the sheet behind it.
+        .presentationColorScheme(.dark)
         .task { await play() }
         .onDisappear { player?.pause() }
     }

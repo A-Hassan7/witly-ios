@@ -325,6 +325,7 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
   - An older backend returns none of the ids. Then only this device knows the chat, until the app restarts.
   - `404 unknown_request`: started once more without the request. `404 unknown_chat`: shown as a failure with everything still filled in, and never made without the chat, as it could turn up in any other then.
 - **The "Made with AI" mark** is drawn into the copy that is saved or sent (`WitlyCreationMedia.markedCopy`).
+- **The full screen is dark by itself** (`WitlyCreationFullScreenView`), with Element's `presentationColorScheme`. Never use `preferredColorScheme` in something that is presented: it stays on the sheet behind it after closing.
 - **Files** are downloaded into the temporary folder (`WitlyCreationFiles`) and removed at every sign-out. One that arrives after that isn't kept.
 - **Sending** opens Element's media preview in today's app. Nothing is sent until the user presses send there. The redesign sends at once, see §13.
 - A refusal reason the app doesn't know gets the general text.

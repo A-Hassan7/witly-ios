@@ -486,6 +486,37 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
+    /// Only the full screen is dark. On a dark phone nobody would see it.
+    func testThePageIsStillLightAfterTheFullScreen() throws {
+        let app = open("creation-page-sheet", settings: ["WITLY_DARK": "0"])
+        let (picture, _) = creation(in: app)
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        let middle = picture.frame.midY
+        // At the left edge.
+        func color(at height: CGFloat, _ name: String) throws -> [Int] {
+            attach(app, name)
+            return try column(of: XCUIScreen.main.screenshot(), x: 4, in: app)[Int(height)].map(Int.init)
+        }
+        let before = try color(at: middle, "Before-Full-Screen")
+        XCTAssertTrue(before.allSatisfy { $0 > 200 }, "\(before)")
+        
+        picture.tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        // Below the picture, which is as wide as the screen.
+        let fullScreen = try color(at: app.frame.maxY - 40, "Full-Screen")
+        XCTAssertTrue(fullScreen.allSatisfy { $0 < 10 }, "\(fullScreen)")
+        
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        // It stays as it is then, so a moment more changes nothing.
+        Thread.sleep(forTimeInterval: 2)
+        let after = try color(at: middle, "After-Full-Screen")
+        XCTAssertTrue(zip(before, after).allSatisfy { abs($0 - $1) <= 3 }, "It was \(before) and is \(after).")
+    }
+    
     func testSendIsBesideSaveWithOtherText() {
         for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryXXXL"] {
             let app = open("creation-page", switches: ["WITLY_MAKE"], textSize: size)
