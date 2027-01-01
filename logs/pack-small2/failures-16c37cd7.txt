@@ -1,0 +1,20 @@
+442 at 16c37cd7a6b5429905230566ec41b00a9d23c999, iPhone 17, iOS 27.0. Run stopped 22:51 UTC on the new rule.
+
+1. UnitTests/Sources/WitlyConnectionNoticeTests.swift:421  staysAtTheButtons  (failed once, not repeated; passes on SE)
+   #expect(frame(of: field, in: app).maxY < top) "It scrolled away from the buttons"
+   two cases: field maxY 227.0 and 167.0, not above top. Test is new in 442.
+
+2. UITests/Sources/WitlyKnowsForgetUITests.swift:120  testThePageKeepsItsPlaceWhenThePhoneIsTurned  (4 of 4 failed)
+   XCTAssertLessThan(title.frame.minY, 0) "On its side it is back at its top": 60.0 is not less than 0.0
+   Film: turned on its side, the sheet shows its title again. Test is new in 442.
+   Picture: pack-small2/page-turned-goes-back-to-top-i17.png
+
+3. UITests/Sources/WitlyKnowsForgetUITests.swift:40  testTheRedButtonOfTurnOffTakesATapOnceItsWordsShow  (2 of 2 failed)
+   XCTAssertGreaterThan "It has to have more than one line, or this proves nothing": button height 83.67 is not greater than 105.0
+
+4. UITests/Sources/WitlyKnowsForgetUITests.swift:300  testTurnOffEndsInOnePlace  (2 of 2 failed)
+   XCTAssertEqual accuracy 1: flung 199.0, pulled 199.0, again 199.0; by its height 227.0
+
+Failed once, then passed:
+- WitlyMakingUITests.swift:383/:388 testTwoQuickTapsLeaveTheMakeSheetOpen "The second tap closed it" (make-another, make-page-try-again, making-try-again; 0.3, 0.45, 0.6 s apart). Passed 2 times in the ten-times run.
+- WitlyFingers.swift:117 testAFingerThatIsDownWhenTheRecordingShowsDoesNothing "This Mac is too busy for exact times" (0.084 not < 0.04). Passed alone.
