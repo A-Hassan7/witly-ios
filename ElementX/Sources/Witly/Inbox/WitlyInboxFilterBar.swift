@@ -145,7 +145,8 @@ struct WitlyInboxAppsSheet: View {
         .presentationBackground(WitlyTokens.paper)
     }
     
-    /// One and a half rows, so that wherever the list is cut the fade lies over a row and not only over the gap between two.
+    /// One and a half rows, so that wherever the list is cut the fade lies over a row and not only over the gap between two. At most
+    /// `WitlyFadedEdges.maxHeight`.
     private var fadeHeight: CGFloat {
         choicesHeight / CGFloat(apps.count + 2) * 1.5
     }

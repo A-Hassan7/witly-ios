@@ -132,7 +132,7 @@ struct WitlyMenuCard<ID: Hashable, Footer: View>: View {
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: rowsHeight)
-                .witlyFadesWhereCut(height: metrics.rowHeight)
+                .witlyFadesWhereCut(height: WitlyTokens.tapSize)
                 footer
             }
             .padding(WitlyMenuMetrics.padding)
