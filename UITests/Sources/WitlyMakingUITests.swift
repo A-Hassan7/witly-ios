@@ -1021,7 +1021,7 @@ final class WitlyMakingUITests: XCTestCase {
         return found
     }
     
-    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyQuestionRest.time`).
+    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyRestTime.question`).
     private func waitForRest() {
         Thread.sleep(forTimeInterval: 0.8)
     }

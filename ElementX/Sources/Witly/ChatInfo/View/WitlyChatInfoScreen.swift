@@ -543,6 +543,6 @@ private struct WitlyChatInfoQuestions: ViewModifier {
             } message: { question in
                 Text(question.message)
             }
-            .witlyQuestion(blockQuestion)
+            .witlyQuestion(blockQuestion, holding: context.witlyHold)
     }
 }

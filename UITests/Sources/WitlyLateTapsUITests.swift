@@ -1,0 +1,336 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// `WitlyLateTaps` on a page that counts what came through, on a page, in a sheet and in a cover. What uses it has tests of its own, such as
+/// `WitlyBlockUITests`. They say all that is wrong instead of stopping at the first.
+///
+/// What they don't prove: a tap that comes sooner than 0.3 seconds after another one at an exact time, as XCTest can't play that.
+/// `testQuickTapsAfterAnAnswer` taps as quickly as a test can, without saying how quickly that is.
+@MainActor
+final class WitlyLateTapsUITests: XCTestCase {
+    private static let places = ["page", "sheet", "cover"]
+    private static let kinds = ["button-0-left", "gesture-0", "uikit-0", "toggle-0"]
+    /// Longer than one check takes, as each tap starts it again.
+    private static let long = 30000
+    
+    override func setUp() async throws {
+        continueAfterFailure = true
+        executionTimeAllowance = 600
+    }
+    
+    /// Everything counts on this page without a stop, or the rest proves nothing.
+    func testEverythingCountsWithoutAStop() {
+        let app = launch(place: "page")
+        for (index, kind) in (Self.kinds + ["bar"]).enumerated() {
+            tap(kind, in: app)
+            XCTAssertEqual(state(in: app)["through"], index + 1, kind)
+        }
+        var count = Self.kinds.count + 1
+        for menu in ["menu-0", "bar-menu"] {
+            tap(menu, in: app)
+            XCTAssertTrue(entry(in: app).waitForExistence(timeout: 5), menu)
+            entry(in: app).tap()
+            count += 1
+            XCTAssertEqual(state(in: app)["through"], count, menu)
+        }
+        XCTAssertEqual(state(in: app)["pressed"], 1, "The button looked pressed once")
+        element("button-0-left", in: app).press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Held"].waitForExistence(timeout: 2), "A long press opens the menu")
+    }
+    
+    /// No tap and no long press comes through, no button looks pressed, and beside the place everything counts.
+    func testNoTapComesThrough() {
+        for place in Self.places {
+            let app = launch(place: place, time: Self.long)
+            element("rows", in: app).tap()
+            for kind in Self.kinds {
+                tap(kind, in: app)
+                XCTAssertEqual(state(in: app)["through"], 0, "\(place): a tap on \(kind)")
+            }
+            for kind in ["button-0-left", "gesture-0"] {
+                element(kind, in: app).press(forDuration: 1.2)
+                XCTAssertEqual(state(in: app)["through"], 0, "\(place): a long press on \(kind)")
+                XCTAssertFalse(app.buttons["Held"].exists, "\(place): a long press opened the menu")
+            }
+            XCTAssertEqual(state(in: app)["pressed"], 0, "\(place): a button looked pressed")
+            element("beside", in: app).tap()
+            tap("bar", in: app)
+            XCTAssertEqual(state(in: app)["through"], 2, "\(place): beside the place a tap has to count")
+            
+            element("all", in: app).tap()
+            tap("bar", in: app)
+            element("beside", in: app).tap()
+            XCTAssertEqual(state(in: app)["through"], 2, "\(place): a tap in the bar or beside the rows")
+            attach(app, place)
+        }
+    }
+    
+    /// A menu of iOS can open from a late tap. What the next tap hits in it must not be chosen.
+    func testAMenuThatOpensChoosesNothing() {
+        for (menu, stop) in [("menu-0", "rows"), ("menu-0", "all"), ("bar-menu", "all")] {
+            let app = launch(place: "page", time: 8000)
+            element(stop, in: app).tap()
+            tap(menu, in: app)
+            let isOpen = entry(in: app).waitForExistence(timeout: 2)
+            note("\(menu), \(stop): a late tap \(isOpen ? "opens" : "doesn't open") the menu")
+            guard isOpen else { continue }
+            entry(in: app).tap()
+            // Longer than it rests after that tap.
+            Thread.sleep(forTimeInterval: 9)
+            if entry(in: app).exists {
+                // Then nothing was chosen, and now it can be.
+                entry(in: app).tap()
+                XCTAssertEqual(state(in: app)["through"], 1, "\(menu), \(stop): an entry counts afterwards")
+            } else {
+                XCTAssertEqual(state(in: app)["through"], 0, "\(menu), \(stop): the second tap chose the entry")
+            }
+        }
+    }
+    
+    /// As far as without a stop, so from its first move.
+    func testAScrollGoesThrough() {
+        for place in Self.places {
+            var offsets: [[Int]] = []
+            for stops in [false, true] {
+                let app = launch(place: place, time: Self.long)
+                if stops {
+                    element("rows", in: app).tap()
+                }
+                offsets.append(([-200, 100] as [CGFloat]).map { distance in
+                    drag(by: distance, .slow, in: app)
+                    return state(in: app)["offset"] ?? -1
+                })
+                // A quick one goes on by itself, and not always as far.
+                let before = state(in: app)["offset"] ?? 0
+                drag(by: -150, .fast, in: app)
+                let after = state(in: app)
+                XCTAssertGreaterThan((after["offset"] ?? 0) - before, 120, "\(place), \(stops ? "with" : "without") a stop: a quick scroll")
+                XCTAssertEqual(after["through"], 0, "\(place), \(stops ? "with" : "without") a stop: a scroll pressed something")
+            }
+            note("\(place): offsets without \(offsets[0]), with \(offsets[1])")
+            XCTAssertGreaterThan(offsets[0][0], 100, "\(place): it scrolls at all")
+            for (without, with) in zip(offsets[0], offsets[1]) {
+                // They end up to five points apart without a stop too.
+                XCTAssertEqual(without, with, accuracy: 8, "\(place): scrolled as far as without a stop")
+            }
+        }
+    }
+    
+    /// A pull at the sheet goes through too.
+    func testAPullClosesTheSheet() {
+        let app = launch(place: "sheet", time: Self.long)
+        element("all", in: app).tap()
+        let start = element("state", in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.01, thenDragTo: start.withOffset(.init(dx: 0, dy: 500)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(element("state", in: app).waitForNonExistence(timeout: 5))
+    }
+    
+    func testTwoFingers() throws {
+        for place in Self.places {
+            let app = launch(place: place, time: Self.long)
+            let row = element("button-0-left", in: app).frame.union(element("button-0-right", in: app).frame)
+            let (left, right) = (CGPoint(x: row.minX + 30, y: row.midY), CGPoint(x: row.maxX - 30, y: row.midY))
+            try WitlyFingers.play([.tap(left, at: 0), .tap(right, at: 0)])
+            let first = state(in: app)
+            let through = first["through"] ?? 0
+            XCTAssertGreaterThan(through, 0, "\(place): without a stop two fingers press")
+            
+            element("rows", in: app).tap()
+            try WitlyFingers.play([.tap(left, at: 0), .tap(right, at: 0)])
+            XCTAssertEqual(state(in: app)["through"], through, "\(place): two at once")
+            try WitlyFingers.play([.init(down: 0, at: left, up: 1), .tap(right, at: 0.3), .tap(right, at: 0.6)])
+            XCTAssertEqual(state(in: app)["through"], through, "\(place): taps beside a finger that rests")
+            XCTAssertEqual(state(in: app)["pressed"], first["pressed"], "\(place): a button looked pressed")
+            
+            let before = state(in: app)["offset"] ?? 0
+            let start = CGPoint(x: left.x, y: app.frame.maxY - 250)
+            try WitlyFingers.play([.init(down: 0, at: start, to: .init(x: start.x, y: start.y - 150), up: 1),
+                                   .tap(.init(x: right.x, y: app.frame.maxY - 200), at: 0.4)])
+            let after = state(in: app)
+            XCTAssertEqual(after["through"], through, "\(place): a tap beside a finger that scrolls")
+            XCTAssertGreaterThan((after["offset"] ?? 0) - before, 80, "\(place): one of two fingers scrolls")
+        }
+    }
+    
+    /// By the time of our questions.
+    func testItEnds() throws {
+        for place in Self.places {
+            let app = launch(place: place)
+            let (stop, row) = (middle(of: element("rows", in: app)), middle(of: element("gesture-0", in: app)))
+            func through() -> Int? {
+                state(in: app)["through"]
+            }
+            
+            for gap in [0.65, 0.5, 0.3] {
+                try WitlyFingers.play([.tap(stop, at: 0), .tap(row, at: gap)])
+                XCTAssertEqual(through(), 0, "\(place): a tap \(gap) s after the first")
+                Thread.sleep(forTimeInterval: 1)
+            }
+            // Each of them starts the time again.
+            try WitlyFingers.play([.tap(stop, at: 0), .tap(row, at: 0.5), .tap(row, at: 1), .tap(row, at: 1.5)])
+            XCTAssertEqual(through(), 0, "\(place): taps that come again and again")
+            Thread.sleep(forTimeInterval: 1)
+            try WitlyFingers.play([.tap(stop, at: 0), .tap(row, at: 0.95)])
+            XCTAssertEqual(through(), 1, "\(place): a tap after the time has to count")
+            
+            Thread.sleep(forTimeInterval: 1)
+            try WitlyFingers.play([.tap(stop, at: 0), .init(down: 0.3, at: row, up: 3)])
+            XCTAssertEqual(through(), 1, "\(place): held over the end")
+            Thread.sleep(forTimeInterval: 1)
+            element("gesture-0", in: app).tap()
+            XCTAssertEqual(through(), 2, "\(place): after a long hold a tap has to count")
+            
+            element("rows", in: app).tap()
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 1)
+            app.activate()
+            Thread.sleep(forTimeInterval: 1.5)
+            element("gesture-0", in: app).tap()
+            XCTAssertEqual(through(), 3, "\(place): after the app was away a tap has to count")
+        }
+    }
+    
+    // MARK: - Our question card
+    
+    /// The answer counts at once, the page below takes no tap, and it scrolls at once.
+    func testAfterAnAnswer() throws {
+        for place in ["page", "sheet"] {
+            let app = launch(place: place)
+            let row = middle(of: element("gesture-1", in: app))
+            var count = 0
+            for gap in [0.65, 0.5, 0.3] {
+                try WitlyFingers.play([.tap(ask("Count", in: app), at: 0), .tap(row, at: gap)])
+                count += 1
+                XCTAssertEqual(state(in: app)["through"], count, "\(place): only the answer, with a tap \(gap) s after it")
+                XCTAssertFalse(question(in: app).exists, place)
+                Thread.sleep(forTimeInterval: 1)
+            }
+            
+            let before = state(in: app)["offset"] ?? 0
+            try WitlyFingers.play([.tap(ask("Count", in: app), at: 0),
+                                   .init(down: 0.3, at: row, to: .init(x: row.x, y: row.y - 100), up: 0.9)])
+            count += 1
+            let after = state(in: app)
+            XCTAssertGreaterThan((after["offset"] ?? 0) - before, 70, "\(place): the first scroll after the answer")
+            XCTAssertEqual(after["through"], count, "\(place): a scroll after the answer pressed something")
+        }
+    }
+    
+    /// While somebody keeps tapping, the taps rest for 0.7 seconds more each time. What was chosen doesn't wait for that.
+    func testMoreTapsDoNotPutOffTheAnswer() throws {
+        let app = launch(place: "page")
+        let row = middle(of: element("gesture-1", in: app))
+        try WitlyFingers.play([.tap(ask("Count", in: app), at: 0), .tap(row, at: 0.5), .tap(row, at: 1), .tap(row, at: 1.5)])
+        // At once: 0.7 seconds after the last tap it would have counted in any case.
+        let label = element("state", in: app).label
+        XCTAssertTrue(label.hasPrefix("through 1 "), label)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(state(in: app)["through"], 1, "Only once")
+    }
+    
+    /// As quickly as a test can tap. Nothing says how quickly that is, often about 0.4 seconds.
+    func testQuickTapsAfterAnAnswer() {
+        let app = launch(place: "page")
+        for _ in 0..<3 {
+            let answer = app.coordinate(at: ask("Cancel", in: app))
+            let row = app.coordinate(at: middle(of: element("gesture-1", in: app)))
+            let start = ProcessInfo.processInfo.systemUptime
+            answer.tap()
+            let end = ProcessInfo.processInfo.systemUptime
+            row.tap()
+            let gap = max(end - start, ProcessInfo.processInfo.systemUptime - end)
+            note("The second tap came after about \(gap) s")
+            // A slower one may count.
+            if gap < 0.65 {
+                XCTAssertEqual(state(in: app)["through"], 0, "A tap after about \(gap) s")
+                return
+            }
+            _ = app.wait(for: .runningForeground, timeout: 1)
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(element("state", in: app).waitForExistence(timeout: 20))
+        }
+        note("This Mac taps too slowly, so this proved nothing")
+    }
+    
+    // MARK: - Helpers
+    
+    private func launch(place: String, time: Int? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "lateTaps",
+                                 "WITLY_PLACE": place].merging(time.map { ["WITLY_TIME": String($0)] } ?? [:]) { $1 }
+        app.launch()
+        XCTAssertTrue(element("state", in: app).waitForExistence(timeout: 20))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    /// Opens the question and waits until it takes an answer.
+    /// - Returns: where this answer is.
+    private func ask(_ answer: String, in app: XCUIApplication) -> CGPoint {
+        element("ask", in: app).tap()
+        XCTAssertTrue(question(in: app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        return middle(of: question(in: app).buttons[answer].firstMatch)
+    }
+    
+    private func question(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["witly-question"].firstMatch
+    }
+    
+    /// Of a menu that is open.
+    private func entry(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Opened"].firstMatch
+    }
+    
+    private func element(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["late-\(name)"].firstMatch
+    }
+    
+    /// A switch only reacts at its end.
+    private func tap(_ kind: String, in app: XCUIApplication) {
+        element(kind, in: app).coordinate(withNormalizedOffset: .init(dx: kind.hasPrefix("toggle") ? 0.94 : 0.5, dy: 0.5)).tap()
+    }
+    
+    private func drag(by distance: CGFloat, _ velocity: XCUIGestureVelocity, in app: XCUIApplication) {
+        let start = element("gesture-1", in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.01, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: velocity, thenHoldForDuration: 0.3)
+    }
+    
+    private func middle(of element: XCUIElement) -> CGPoint {
+        .init(x: element.frame.midX, y: element.frame.midY)
+    }
+    
+    /// "through 1 pressed 2" and so on, once it has been drawn.
+    private func state(in app: XCUIApplication) -> [String: Int] {
+        Thread.sleep(forTimeInterval: 0.3)
+        let words = element("state", in: app).label.split(separator: " ")
+        return stride(from: 0, to: words.count - 1, by: 2).reduce(into: [:]) { $0[String(words[$1])] = Int(words[$1 + 1]) }
+    }
+    
+    /// What can't be right or wrong, as text in the result.
+    private func note(_ text: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "late-note"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "late-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
+private extension XCUIApplication {
+    func coordinate(at point: CGPoint) -> XCUICoordinate {
+        coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: point.x, dy: point.y))
+    }
+}

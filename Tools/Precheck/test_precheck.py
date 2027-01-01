@@ -118,6 +118,21 @@ class RuleTests(Case):
         # What was there before isn't this change's.
         self.assertEqual(found(sheet(plain) + "// End\n", sheet(plain)), [])
     
+    def test_own_tap_rest(self):
+        def found(code, path=APP):
+            return self.found("own-tap-rest", {}, {path: code})
+        
+        self.assertEqual(found("view\n    .onTapGesture { }\n"), [(APP, 2)])
+        self.assertEqual(found("view\n    .onTapGesture { open() }\n"), [])
+        self.assertEqual(found("guard openedAt.duration(to: now) >= rest else { return }\n"), [(APP, 1)])
+        self.assertEqual(found("guard .now - lastTappedAt > rest else { return }\n"), [(APP, 1)])
+        self.assertEqual(found("let age = loadedAt.duration(to: now)\n"), [])
+        waits = "view\n    .allowsHitTesting(takesTaps)\n    .task {\n        try? await Task.sleep(for: .seconds(1))\n        %s = true\n    }\n"
+        self.assertEqual(found(waits % "takesTaps"), [(APP, 4)])
+        self.assertEqual(found(waits % "isLoaded"), [])
+        self.assertEqual(found("view.onTapGesture { }\n", "ElementX/Sources/Witly/Common/WitlyLateTaps.swift"), [])
+        self.assertEqual(found("view.onTapGesture { } // precheck:ignore own-tap-rest: it closes the keyboard\n"), [])
+    
     def test_steady_buttons_in_a_frame(self):
         frame = ("struct WitlyFrame<Content: View>: View {{\n    @ViewBuilder let content: Content\n    var body: some View {{\n        ScrollView {{\n"
                  "            VStack {{ content }}{}\n        }}\n    }}\n}}\n")

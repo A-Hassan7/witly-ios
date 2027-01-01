@@ -53,6 +53,34 @@ struct WitlyQuestionCardTests {
         #expect(question.wayOut.title == "OK")
     }
     
+    @Test("An answer is carried out once the card is gone, and only once")
+    func givenAnswer() {
+        let given = WitlyGivenAnswer()
+        given.carryOut()
+        given.give({ [page] in page.log.append("block") }, holding: nil)
+        given.give({ [page] in page.log.append("cancel") }, holding: nil)
+        #expect(page.log.isEmpty, "Another page can't open before the card is gone.")
+        given.carryOut()
+        given.carryOut()
+        #expect(page.log == ["block"])
+    }
+    
+    @Test("If the page goes with the card, the answer is carried out all the same, with what it needs")
+    func answerOfAPageThatIsGone() async throws {
+        final class Model { }
+        var model: Model? = Model()
+        weak var held = model
+        var given: WitlyGivenAnswer? = WitlyGivenAnswer()
+        given?.give({ [page] in page.log.append(held == nil ? "lost" : "block") }, holding: model, limit: .milliseconds(50))
+        model = nil
+        given = nil
+        for _ in 0..<300 where page.log.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(page.log == ["block"])
+        #expect(held == nil, "It is let go afterwards.")
+    }
+    
     @Test("Each alert is shown by one of the two only, and the other one can't close it", arguments: [true, false])
     func onlyOneShowsIt(isCard: Bool) {
         page.alert = AlertInfo(id: "a", title: "Title", primaryButton: .init(title: "OK", action: nil), witlyIsCard: isCard)

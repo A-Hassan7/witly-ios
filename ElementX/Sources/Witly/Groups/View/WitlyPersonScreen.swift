@@ -261,7 +261,7 @@ private struct WitlyPersonQuestions: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .witlyQuestion(blockQuestion)
+            .witlyQuestion(blockQuestion, holding: context.witlyHold)
             .alert(item: $context.alertInfo)
             .sheet(item: $context.inviteConfirmationUser) { user in
                 SendInviteConfirmationView(userToInvite: user, mediaProvider: context.mediaProvider,

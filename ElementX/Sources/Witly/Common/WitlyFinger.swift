@@ -163,7 +163,7 @@ final class WitlyFinger {
     }
     
     /// The app can hear of it late, while it is busy drawing.
-    fileprivate static func start(of touch: UITouch) -> ContinuousClock.Instant {
+    static func start(of touch: UITouch) -> ContinuousClock.Instant {
         let delay = max(0, ProcessInfo.processInfo.systemUptime - touch.timestamp)
         return ContinuousClock.now - .seconds(delay)
     }
@@ -178,7 +178,7 @@ final class WitlyFinger {
 /// `witlySteadyButtons()`. Each press that isn't taken starts the second again, or the last of many quick taps would count. VoiceOver finds and
 /// reads the buttons as always, but waits as well: its focus can go from the old button to the new one by itself. A keyboard presses at once.
 final class WitlyTapRest {
-    nonisolated static let time: Duration = .seconds(1)
+    nonisolated static let time = WitlyRestTime.send
     
     private var isWaiting = false
     private var end: ContinuousClock.Instant?
@@ -209,12 +209,6 @@ final class WitlyTapRest {
         guard !takesTap(begunAt: start) else { return true }
         end = end.map { max($0, start + time) }
         return false
-    }
-    
-    /// Nil once it is over.
-    func left(at now: ContinuousClock.Instant = .now) -> Duration? {
-        guard let end, end > now else { return nil }
-        return end - now
     }
     
     func takesPress(of finger: WitlyFinger, at now: ContinuousClock.Instant = .now) -> Bool {

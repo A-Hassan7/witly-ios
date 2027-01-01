@@ -17,10 +17,9 @@ enum WitlyNoticeTaps {
         return view
     }
     
-    /// A notice, or where one with a button stood a moment ago.
     private static func isNotice(at point: CGPoint, in window: UIWindow, below view: UIView) -> Bool {
         guard !view.isHidden else { return false }
-        if view is WitlyNoticeMarkView || view is WitlyTapStopView {
+        if view is WitlyNoticeMarkView {
             return view.convert(view.bounds, to: window).contains(point)
         }
         return view.subviews.contains { isNotice(at: point, in: window, below: $0) }
