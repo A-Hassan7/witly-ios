@@ -12,7 +12,10 @@ import SwiftUI
 struct SecureBackupLogoutConfirmationScreenCoordinatorParameters {
     let userSession: UserSessionProtocol
     let mode: SecureBackupLogoutConfirmationScreenViewMode
-    let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> // WITLY SEAM (log-out question)
+    // WITLY SEAM (log-out question)
+    let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
+    var witlyHasOtherDevice = false
+    var witlyFollowsRecovery = false
 }
 
 enum SecureBackupLogoutConfirmationScreenCoordinatorAction {
@@ -33,7 +36,9 @@ final class SecureBackupLogoutConfirmationScreenCoordinator: CoordinatorProtocol
     
     init(parameters: SecureBackupLogoutConfirmationScreenCoordinatorParameters) {
         viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: parameters.userSession, mode: parameters.mode,
-                                                                  witlyNetwork: parameters.witlyNetwork)
+                                                                  witlyNetwork: parameters.witlyNetwork,
+                                                                  witlyHasOtherDevice: parameters.witlyHasOtherDevice,
+                                                                  witlyFollowsRecovery: parameters.witlyFollowsRecovery)
     }
     
     func start() {

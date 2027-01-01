@@ -12157,6 +12157,34 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
     nonisolated(unsafe) var underlyingKeyBackupState: CurrentValuePublisher<SecureBackupKeyBackupState, Never>!
     nonisolated(unsafe) var witlyIsBackupSwitchedOff: Bool?
 
+    //MARK: - witlyHasCodeOnPhone
+
+    private let witlyHasCodeOnPhoneCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyHasCodeOnPhoneUnderlyingCallsCount = 0
+    var witlyHasCodeOnPhoneCallsCount: Int {
+        get { witlyHasCodeOnPhoneCallsCountLock.withLock { witlyHasCodeOnPhoneUnderlyingCallsCount } }
+        set { witlyHasCodeOnPhoneCallsCountLock.withLock { witlyHasCodeOnPhoneUnderlyingCallsCount = newValue } }
+    }
+    var witlyHasCodeOnPhoneCalled: Bool {
+        return witlyHasCodeOnPhoneCallsCount > 0
+    }
+
+    private let witlyHasCodeOnPhoneReturnValueLock = NSLock()
+    private nonisolated(unsafe) var witlyHasCodeOnPhoneUnderlyingReturnValue: Bool?
+    var witlyHasCodeOnPhoneReturnValue: Bool? {
+        get { witlyHasCodeOnPhoneReturnValueLock.withLock { witlyHasCodeOnPhoneUnderlyingReturnValue } }
+        set { witlyHasCodeOnPhoneReturnValueLock.withLock { witlyHasCodeOnPhoneUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var witlyHasCodeOnPhoneClosure: (() async -> Bool?)?
+
+    @concurrent func witlyHasCodeOnPhone() async -> Bool? {
+        witlyHasCodeOnPhoneCallsCountLock.withLock { witlyHasCodeOnPhoneUnderlyingCallsCount += 1 }
+        if let witlyHasCodeOnPhoneClosure = witlyHasCodeOnPhoneClosure {
+            return await witlyHasCodeOnPhoneClosure()
+        } else {
+            return witlyHasCodeOnPhoneReturnValue
+        }
+    }
     //MARK: - enable
 
     private let enableCallsCountLock = NSLock()

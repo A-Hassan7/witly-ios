@@ -180,6 +180,11 @@ class SecureBackupController: SecureBackupControllerProtocol {
         recoveryStateSubject.send(recoveryStateSubject.value) // Whoever offers a code looks again.
     }
     
+    /// WITLY SEAM (log-out question)
+    func witlyHasCodeOnPhone() async -> Bool? {
+        await witlyBackupChoice?.hasCodeOnPhone()
+    }
+    
     /// WITLY SEAM (first-device): while Witly sets recovery up by itself, a key the user makes would compete with it.
     private var witlyIsSettingUp = false
     /// Meanwhile `WitlyRecoverySaveCheck` doesn't say yet that the code isn't confirmed.
