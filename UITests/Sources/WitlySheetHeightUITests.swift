@@ -493,7 +493,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         try checkNothingShowsInTheBar(open(.init(screen: "encryptionReset", button: "Continue"), size: .usual), "Side-encryptionReset", orientation: .landscapeLeft)
         
-        let app = open(.init(screen: "logOutOffline", button: "Check my recovery code"), size: .largest)
+        let app = open(.init(screen: "logOutOffline", button: "Log out"), size: .largest)
         try checkNothingShowsInTheBar(app, "Side-logOutOffline", orientation: .landscapeLeft)
         // Its words show there, so it takes a tap.
         let logOut = app.buttons["Log out"].firstMatch.frame
