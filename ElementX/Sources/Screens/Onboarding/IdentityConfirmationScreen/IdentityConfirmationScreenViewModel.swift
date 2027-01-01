@@ -193,10 +193,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     /// It asks here, as an alert of the flow behind would close this page.
     private func witlyAskBeforeLogout() {
         witlyLogoutTask = Task { [weak self, witlyLogoutCheck] in
-            let logOut: () -> Void = { self?.actionsSubject.send(.logoutWithoutConfirmation) }
-            let warning = await witlyLogoutCheck.warning(id: IdentityConfirmationScreenAlertType.logout, isAfterAlert: false, logOut: logOut)
-            guard let self, !Task.isCancelled else { return }
-            state.bindings.alertInfo = warning ?? .witlyLogOut(id: .logout, unsent: nil, logOut: logOut)
+            await witlyLogoutCheck.ask(id: IdentityConfirmationScreenAlertType.logout) {
+                self?.state.bindings.alertInfo = $0
+            } logOut: {
+                self?.actionsSubject.send(.logoutWithoutConfirmation)
+            }
         }
     }
     

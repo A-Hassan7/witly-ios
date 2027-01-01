@@ -210,11 +210,11 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     }
     
     /// WITLY SEAM (log-out question): a new code can only be made while the recovery is in order. A check asks the server, so it also works while
-    /// only the app doesn't know the state, but not without a connection. With a recovery that isn't complete it could call the right code wrong.
+    /// only the app doesn't know the state, but never without a connection. There, and with a recovery that isn't complete, it could call the
+    /// right code wrong.
     private var witlyCodeButtons: (check: Bool, new: Bool) {
-        guard witlyFollowsRecovery else { return (true, true) }
-        let recoveryState = secureBackupController.recoveryState.value
-        return (recoveryState == .enabled || recoveryState == .unknown && witlyReachability == .reachable, recoveryState == .enabled)
+        let recoveryState = witlyFollowsRecovery ? secureBackupController.recoveryState.value : .enabled
+        return ([.enabled, .unknown].contains(recoveryState) && witlyReachability == .reachable, recoveryState == .enabled)
     }
     
     /// WITLY SEAM (log-out question): the others move when one comes or goes, so they take no tap for a moment.
