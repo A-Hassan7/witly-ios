@@ -40,6 +40,8 @@ struct WitlyAccountScreen: View {
                 }
             }
         }
+        // 12 below it, 6 of them the page's own.
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper, space: 6)
         .task { await model.refreshDevices() }
         .task { identity = await WitlyProfileIdentityState(identity: try? accountService.identity()) }
     }

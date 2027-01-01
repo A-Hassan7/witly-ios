@@ -192,6 +192,11 @@ class WindowManager: SecureWindowManagerProtocol {
 
 private class PassthroughWindow: UIWindow {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // WITLY SEAM (notice taps): what the app says about the connection takes no taps from a page it stands on.
+        if WitlyConnectionNotice.standing?.contains(point) == true {
+            return nil
+        }
+        
         if #available(iOS 26, *) {
             // Passthrough UIWindow using SwiftUI in iOS 26
             // https://stackoverflow.com/a/79835964/730924
