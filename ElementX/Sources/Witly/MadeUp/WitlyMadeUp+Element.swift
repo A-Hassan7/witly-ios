@@ -14,7 +14,7 @@ extension WitlyMadeUp.Chat {
     var summary: RoomSummary {
         let last = messages.last
         let sender = last?.sender.map { isGroup ? $0.name : nil } ?? "You"
-        let room = RoomSDKMock()
+        let room = RoomSDKMock(.init(membership: .joined))
         room.loadComposerDraftThreadRootReturnValue = draft.map { ComposerDraft(plainText: $0, htmlText: nil, draftType: .newMessage, attachments: []) }
         return RoomSummary(room: room,
                            id: id,

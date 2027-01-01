@@ -130,7 +130,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
     }
 }
 
-/// With an invitation that waits. Requests need a real homeserver.
+/// With an invitation that waits, and can be answered. Requests need a real homeserver.
 class WitlyMadeUpAppRequestsScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "app_requests"
@@ -141,11 +141,22 @@ class WitlyMadeUpAppRequestsScreen: WitlyMadeUpAppScreen {
         false
     }
     
+    override var showsIndicators: Bool {
+        true
+    }
+    
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
         let chats = WitlyMadeUp.chats.map(\.summary)
         let all = [WitlyMadeUp.invitation(to: "Park run", from: WitlyMadeUp.nina)] + chats
-        clientProxy.staticRoomSummaryProvider = comesLater ? WitlyMadeUp.roomList(chats, later: all) : WitlyMadeUp.roomList(all)
+        let list = CurrentValueSubject<[RoomSummary], Never>(comesLater ? chats : all)
+        clientProxy.answerInvitations(in: list)
+        if comesLater {
+            Task {
+                try? await Task.sleep(for: .seconds(WitlyMadeUp.laterDelay))
+                list.send(all)
+            }
+        }
         return clientProxy
     }
 }

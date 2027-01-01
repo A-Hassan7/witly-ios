@@ -144,10 +144,17 @@ final class WitlyBlockUITests: XCTestCase {
         button.tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(undo(in: app).label, "Undo block")
+        XCTAssertTrue(invitation("Ines", in: app).waitForExistence(timeout: 5), "Requests, without the sheet")
+        XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5))
         attach(app, "invitation-blocked")
         undo(in: app).tap()
-        XCTAssertTrue(app.staticTexts["Unblocked. The invitation stays declined."].firstMatch.waitForExistence(timeout: 10))
+        let unblocked = app.staticTexts["Unblocked. The invitation stays declined."].firstMatch
+        XCTAssertTrue(unblocked.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.frame.contains(unblocked.frame), "\(unblocked.frame)")
+        attach(app, "invitation-unblocked", waits: false)
+        XCTAssertTrue(invitation("Ines", in: app).exists, "Still on Requests")
         XCTAssertFalse(button.exists)
+        XCTAssertFalse(invitation("Park run", in: app).exists)
     }
     
     func testAnInvitationThatCannotBeDeclinedOrBlockedAtFirst() {
@@ -166,6 +173,8 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(secondButton.waitForExistence(timeout: 20))
         secondButton.tap()
         XCTAssertTrue(app.staticTexts["Declined, but not blocked."].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(invitation("Park run", in: app).waitForExistence(timeout: 5), "Requests, without the sheet")
+        XCTAssertTrue(invitation("Nina", in: app).waitForNonExistence(timeout: 5), "It is declined all the same")
         undo(in: app).tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
     }
@@ -185,14 +194,47 @@ final class WitlyBlockUITests: XCTestCase {
         reason.tap()
         app.typeText("Spam")
         
-        XCTAssertTrue(scroll(to: send, in: app).isHittable)
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        attach(app, "invitation-report-typed")
+        // It stands at the foot of the page, so nobody has to scroll to it.
+        XCTAssertTrue(send.isHittable)
+        XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY)
         send.tap()
-        XCTAssertTrue(app.staticTexts["witly-requests-failure"].firstMatch.waitForExistence(timeout: 10))
+        let failure = app.staticTexts["witly-requests-failure"].firstMatch
+        XCTAssertTrue(failure.waitForExistence(timeout: 10))
+        attach(app, "invitation-report-failed")
+        XCTAssertLessThanOrEqual(failure.frame.maxY, send.frame.minY)
+        XCTAssertTrue(send.isHittable)
+        if keyboard.exists {
+            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY)
+        }
         XCTAssertTrue(send.isEnabled, "What was typed stays")
         send.tap()
         XCTAssertTrue(app.staticTexts["Reported and declined"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(undo(in: app).exists)
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+    }
+    
+    func testAnInvitationFoundInTheSearchIsDeclinedAndBlocked() throws {
+        let app = try openFoundInvitation()
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        attach(app, "found-invitation")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(undo(in: app).label, "Undo block")
+        XCTAssertTrue(undo(in: app).isHittable)
+        XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5))
+        attach(app, "found-invitation-blocked")
+    }
+    
+    func testWithoutTheSwitchAFoundInvitationOpensElementsPage() throws {
+        let app = try openFoundInvitation(["WITLY_BLOCK": "0"])
+        XCTAssertTrue(app.buttons["Decline and block"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Accept"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["witly-requests-accept"].exists)
+        attach(app, "found-invitation-element")
     }
     
     /// No row is dropped: the sheet scrolls.
@@ -226,6 +268,27 @@ final class WitlyBlockUITests: XCTestCase {
         app.buttons.matching(.init(format: "label BEGINSWITH %@", name)).firstMatch
     }
     
+    private func invitation(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(.init(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+    
+    /// Finds "Park run" with Find a chat and taps it.
+    private func openFoundInvitation(_ settings: [String: String] = [:]) throws -> XCUIApplication {
+        guard #available(iOS 26, *) else { throw XCTSkip("The bar has no search before iOS 26") }
+        let app = launch("app_requests", ["WITLY_INBOX": "1", "WITLY_BAR": "1", "WITLY_ASK": "1"].merging(settings) { $1 })
+        let search = app.buttons["witly-tabs-search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20))
+        search.tap()
+        let field = app.textFields["witly-inbox-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        field.typeText("Park run")
+        let found = invitation("Park run", in: app)
+        XCTAssertTrue(found.waitForExistence(timeout: 10))
+        found.tap()
+        return app
+    }
+    
     private func answer(in app: XCUIApplication, _ question: String, with button: String) {
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 10))
@@ -256,9 +319,11 @@ final class WitlyBlockUITests: XCTestCase {
         return app
     }
     
-    /// Once nothing moves any more.
-    private func attach(_ app: XCUIApplication, _ name: String) {
-        Thread.sleep(forTimeInterval: 1)
+    /// Once nothing moves any more, unless what it shows is gone by then.
+    private func attach(_ app: XCUIApplication, _ name: String, waits: Bool = true) {
+        if waits {
+            Thread.sleep(forTimeInterval: 1)
+        }
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "block-\(name)"
         attachment.lifetime = .keepAlways

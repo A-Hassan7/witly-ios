@@ -156,11 +156,13 @@ private struct WitlyMadeUpRequestsView: View {
         let summaries = waiting + WitlyMadeUp.chats.map(\.summary)
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
-        clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
+        let list = CurrentValueSubject<[RoomSummary], Never>(summaries)
+        clientProxy.answerInvitations(in: list)
         let failure = WitlyMadeUpFailure(step: ProcessInfo.witlySetting("WITLY_INVITATION"))
+        let room = clientProxy.roomForIdentifierClosure
         clientProxy.roomForIdentifierClosure = { id in
             guard waiting.contains(where: { $0.id == id }), !failure.happens(at: "decline") else { return nil }
-            return .invited(InvitedRoomProxyMock(.init(id: id)))
+            return await room?(id)
         }
         clientProxy.reportRoomForIdentifierReasonClosure = { _, _ in
             failure.happens(at: "report") ? .failure(.sdkError(ClientProxyMockError.generic)) : .success(())
@@ -178,7 +180,7 @@ private struct WitlyMadeUpRequestsView: View {
                                                              analyticsService: AnalyticsServiceMock(.init()),
                                                              bugReportService: BugReportServiceMock(.init()),
                                                              userIndicatorController: userIndicatorController))
-        requests = WitlyMadeUp.requests(in: summaries, isAnswered: isAnswered)
+        requests = WitlyMadeUp.requests(in: list, isAnswered: isAnswered)
         self.question = question
         makeAnswer = WitlyInvitationAnswer.maker(userSession: userSession, userIndicatorController: userIndicatorController)
     }
