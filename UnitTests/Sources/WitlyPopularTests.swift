@@ -268,6 +268,19 @@ struct WitlyPopularTests {
         #expect(abs(WitlyPopularLayout.tileHeight(inWidth: width) - height) < 0.01)
     }
     
+    @Test("The low sheet ends 21 into the fifth row. iOS adds 34 for the home indicator", arguments: [(375.0, 812.0, 630.0), (402, 874, 644), (440, 956, 644)])
+    func lowHeight(width: Double, height: Double, whole: Double) {
+        #expect(abs(WitlyPopularLayout.lowHeight(windowSize: .init(width: width, height: height)) + 34 - whole) < 0.01)
+        // While the phone is turned back, its window can still be the wide one.
+        #expect(abs(WitlyPopularLayout.lowHeight(windowSize: .init(width: height, height: width)) + 34 - whole) < 0.01)
+    }
+    
+    @Test("Three are beside each other, and on its side as many as fit with 104 or more each",
+          arguments: [(320.0, false, 3), (440, false, 3), (1024, false, 3), (320, true, 3), (667, true, 5), (687, true, 5), (688, true, 6), (750, true, 6), (832, true, 7)])
+    func columns(width: Double, isOnItsSide: Bool, count: Int) {
+        #expect(WitlyPopularLayout.columns(inWidth: width, isOnItsSide: isOnItsSide) == count)
+    }
+    
     @Test("The sheet is at its full height at once on a short phone, on its side and with large text")
     func alwaysFull() {
         let usual = CGSize(width: 375, height: 812)

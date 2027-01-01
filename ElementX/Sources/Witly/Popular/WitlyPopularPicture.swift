@@ -14,6 +14,8 @@ struct WitlyPopularPicture: View {
     let isMoving: Bool
     /// Fills its frame, where the sides are cut off, instead of being whole.
     var isFilling = false
+    /// Around one that is whole, and until it is there.
+    var ground = AnyShapeStyle(WitlyPopularWell())
     /// Is called once with nil when it is there, or with what went wrong.
     var onEnd: (WitlyKlipyError?) -> Void = { _ in }
     
@@ -24,7 +26,7 @@ struct WitlyPopularPicture: View {
     
     var body: some View {
         Rectangle()
-            .fill(WitlyPopularWell())
+            .fill(ground)
             .overlay {
                 if let still, let data, let file {
                     Color.clear

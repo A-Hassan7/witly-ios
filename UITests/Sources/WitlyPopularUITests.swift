@@ -8,6 +8,10 @@ import XCTest
 /// Popular memes and GIFs on made-up data: KLIPY itself is never asked. In it only "karaoke" finds something.
 @MainActor
 final class WitlyPopularUITests: XCTestCase {
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     func testPreviewLeadsBackToTheSamePlace() {
         let app = open("popular")
         let item = app.buttons["Preview Just one song"].firstMatch
@@ -140,6 +144,60 @@ final class WitlyPopularUITests: XCTestCase {
         if app.frame.height >= 800 {
             assertBecomesTrue { items.count >= 12 }
             XCTAssertLessThanOrEqual(items.element(boundBy: 11).frame.maxY, app.frame.maxY + 0.5)
+            // And the start of the fifth, which shows that there are more.
+            assertBecomesTrue { items.count >= 13 }
+            XCTAssertLessThan(items.element(boundBy: 12).frame.minY, app.frame.maxY - 10)
+        }
+        attach(app, "Popular-Rows")
+    }
+    
+    /// Not wider ones. Upright there are three again.
+    func testMoreAreBesideEachOtherOnItsSide() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "Three on an iPad")
+        let app = open("popular")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.element(boundBy: 3).waitForExistence(timeout: 10))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        assertBecomesTrue { app.frame.width > app.frame.height && self.firstRow(of: items).count > 3 }
+        // The turn has to end first.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Popular-On-Its-Side")
+        
+        let row = firstRow(of: items)
+        XCTAssertGreaterThan(row.count, 3)
+        for (one, next) in zip(row, row.dropFirst()) {
+            XCTAssertEqual(next.minX - one.maxX, 8, accuracy: 1)
+        }
+        let whole = try XCTUnwrap(row.last).maxX - row[0].minX
+        XCTAssertGreaterThanOrEqual(row[0].width, 104 - 0.5)
+        XCTAssertLessThan((whole + 8) / CGFloat(row.count + 1) - 8, 104 + 0.5, "One more would fit")
+        
+        XCUIDevice.shared.orientation = .portrait
+        assertBecomesTrue { app.frame.width < app.frame.height && self.firstRow(of: items).count == 3 }
+    }
+    
+    /// The words of a meme are its joke, so nothing of it is cut off. The made-up ones are wider than their place.
+    func testAMemeIsWholeAndAGIFFillsItsPlace() throws {
+        for (screen, isWhole) in [("popular", true), ("popular-gifs", false)] {
+            for isDark in [false, true] {
+                let app = open(screen, settings: ["WITLY_DARK": isDark ? "1" : "0"])
+                let item = app.buttons.matching(identifier: "witly-popular-item").firstMatch
+                XCTAssertTrue(item.waitForExistence(timeout: 10))
+                // The sheet has to come up, and its picture has to load.
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "\(screen)-\(isDark ? "Dark" : "Light")")
+                let picture = app.screenshot()
+                let frame = item.frame
+                // Beside the emoji, and inside the round corners.
+                let x = frame.minX + 14
+                let middle = try color(of: picture, at: .init(x: x, y: frame.midY), in: app)
+                let soft: [Int] = isDark ? [0x20, 0x21, 0x25] : [0xF3, 0xF4, 0xF6]
+                XCTAssertFalse(isNear(middle, soft), "\(screen) has no picture: \(middle)")
+                for y in [frame.minY + 5, frame.maxY - 5] {
+                    let edge = try color(of: picture, at: .init(x: x, y: y), in: app)
+                    XCTAssertTrue(isNear(edge, isWhole ? soft : middle), "\(screen) at \(y): \(edge), in the middle \(middle)")
+                }
+            }
         }
     }
     
@@ -282,6 +340,29 @@ final class WitlyPopularUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    private func firstRow(of items: XCUIElementQuery) -> [CGRect] {
+        let frames = items.allElementsBoundByIndex.map(\.frame)
+        guard let first = frames.first else { return [] }
+        return frames.filter { abs($0.minY - first.minY) < 1 }
+    }
+    
+    private func color(of picture: XCUIScreenshot, at point: CGPoint, in app: XCUIApplication) throws -> [Int] {
+        let image = try XCTUnwrap(picture.image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        let pixel = try XCTUnwrap(image.cropping(to: .init(x: (point.x * scale).rounded(), y: (point.y * scale).rounded(), width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(pixel, in: .init(x: 0, y: 0, width: 1, height: 1))
+        }
+        return bytes.prefix(3).map(Int.init)
+    }
+    
+    private func isNear(_ one: [Int], _ other: [Int]) -> Bool {
+        zip(one, other).allSatisfy { abs($0 - $1) <= 4 }
+    }
+    
     private func sendFromTheMakeSheet(_ app: XCUIApplication) {
         let send = openPreviewFromTheMakeSheet(app)
         // A second tap must not send it twice.
@@ -310,11 +391,12 @@ final class WitlyPopularUITests: XCTestCase {
         return send
     }
     
-    private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryL", switches: [String] = []) -> XCUIApplication {
+    private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryL", switches: [String] = [], settings: [String: String] = [:]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
         switches.forEach { app.launchEnvironment[$0] = "1" }
+        app.launchEnvironment.merge(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
