@@ -26,6 +26,9 @@ final class WitlyStartFreshTests {
     private var canSignOut = true
     /// What was asked of Witly's server, in this order.
     private var calls = [String]()
+    /// How often iOS was asked for time in the background, and whether it still gives it.
+    private var background = (begun: 0, isOpen: false)
+    private var wasInBackgroundForPass = false
     
     init() throws {
         codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
@@ -39,6 +42,7 @@ final class WitlyStartFreshTests {
         server.state.withLock { [userID = session.userId] in
             $0.userID = userID
             ($0.masterKey, $0.holdsIdentity, $0.isDeviceSigned) = ("old", false, false)
+            $0.identityMaker = "SECOND"
             ($0.remote, $0.backupDevice, $0.isBackupKept, $0.backupCount) = (.present, "SECOND", true, 5)
             $0.isResetWantingPassword = true
         }
@@ -137,7 +141,82 @@ final class WitlyStartFreshTests {
         #expect(startFresh.state == nil)
     }
     
+    @Test("A phone that was signed out is told so at once, and not after ten minutes of trying", arguments: [false, true])
+    func signedOut(isAnswerLostBefore: Bool) async {
+        server.state.withLock { $0.passAnswers = isAnswerLostBefore ? [.unreachable, .signedOut] : [.signedOut] }
+        let startFresh = makeStartFresh()
+        #expect(await run(startFresh) == (isAnswerLostBefore ? .unfinished(.signedOut) : .nothingChanged(.signedOut)))
+        #expect(startFresh.state == (isAnswerLostBefore ? .begun : nil))
+        #expect(server.state.withLock { $0.passes.count } == (isAnswerLostBefore ? 2 : 1))
+        #expect(server.resetCancelCalls == 1)
+    }
+    
     // MARK: It stops in the middle
+    
+    @Test("iOS is asked for time in the background from Face ID to the end, also when it goes on later")
+    func backgroundTime() async throws {
+        isOwner = false
+        _ = await run(makeStartFresh())
+        #expect(background.begun == 0)
+        
+        isOwner = true
+        server.state.withLock { $0.isBackupSlow = true }
+        _ = await run(makeStartFresh())
+        #expect(wasInBackgroundForPass)
+        #expect(background.begun == 1)
+        #expect(!background.isOpen)
+        
+        server.state.withLock { $0.isBackupSlow = false }
+        #expect(try await makeStartFresh().goOn() == .done(#require(newCode)))
+        #expect(background.begun == 2)
+        #expect(!background.isOpen)
+    }
+    
+    @Test("A confirmed phone that still has to finish has a way back to it, and only that one")
+    func wayBack() async {
+        server.state.withLock { $0.cutOffAfterNewIdentity = .oldBackup }
+        #expect(await run(makeStartFresh()) == .unfinished(.startOver))
+        #expect(server.state.withLock { $0.isVerified }, "So \"Confirm your digital identity\" is gone")
+        #expect(WitlyStartFreshTest.isOffered(isOnlyToFinish: true, state: makeStartFresh().state))
+        #expect(!WitlyStartFreshTest.isOffered(isOnlyToFinish: true, state: nil))
+    }
+    
+    @Test("If nothing had changed after all, as the homeserver says later, nothing is left to finish")
+    func nothingHadChanged() async throws {
+        mark.begin(before: .masterKey("old"))
+        let startFresh = makeStartFresh()
+        server.state.withLock { $0.isOffline = true }
+        #expect(await startFresh.lookAgain() == .connection)
+        #expect(startFresh.state == .begun)
+        
+        server.state.withLock { ($0.isOffline, $0.passAnswers) = (false, [.refused]) }
+        #expect(await run(startFresh) == .nothingChanged(.startOver))
+        #expect(startFresh.state == nil)
+        
+        mark.begin(before: .masterKey("old"))
+        #expect(await startFresh.lookAgain() == nil)
+        #expect(startFresh.state == nil)
+        try expectOldAccount()
+    }
+    
+    @Test("If the app was closed when only the code was missing, nothing is replaced a second time", arguments: [false, true])
+    func onlyTheCodeWasMissing(signsInAgain: Bool) async throws {
+        mark.begin(before: .masterKey("old"))
+        try server.state.withLock { try $0.resetIdentity(with: "witly-reset-invented") }
+        let startFresh = makeStartFresh()
+        let outcome: WitlyStartFresh.Outcome
+        if signsInAgain {
+            outcome = await run(startFresh)
+        } else {
+            #expect(await startFresh.lookAgain() == nil)
+            #expect(startFresh.state == .accepted)
+            outcome = await startFresh.goOn()
+        }
+        #expect(try outcome == .done(#require(newCode)))
+        #expect(try codes.loadCode(for: account) == newCode)
+        #expect(server.resetCalls == 0)
+        #expect(calls.isEmpty)
+    }
     
     @Test("A lost answer is asked for again with the same pass")
     func answerLost() async throws {
@@ -208,6 +287,22 @@ final class WitlyStartFreshTests {
         #expect(server.resetCalls == 1)
     }
     
+    @Test("Also if this one had only begun, whether the homeserver ever took its identity or not", arguments: [WitlyFirstDeviceServer.PassAnswer.unreachable, .takenButLost])
+    func overtakenAtTheBeginning(answer: WitlyFirstDeviceServer.PassAnswer) async {
+        passLasts = -1
+        server.state.withLock { $0.passAnswers = [answer] }
+        _ = await run(makeStartFresh())
+        server.state.withLock { ($0.masterKey, $0.identityMaker) = ("made-elsewhere", "SECOND") }
+        
+        let startFresh = makeStartFresh()
+        #expect(startFresh.state == .begun)
+        #expect(await run(startFresh, signingOut: "SECOND") == .unfinished(.overtaken))
+        #expect(startFresh.state == nil)
+        #expect(calls == ["pass"], "Nobody is signed out for it either")
+        #expect(server.resetCalls == 1)
+        #expect(server.state.withLock { $0.masterKey } == "made-elsewhere")
+    }
+    
     // MARK: Another device
     
     @Test("The other device is signed out before the pass is asked for, and not again at the next try")
@@ -229,7 +324,8 @@ final class WitlyStartFreshTests {
     @Test("Each refusal says how it goes on",
           arguments: [(403, "fresh_auth_required", WitlyStartFresh.Reason.signInAgain), (403, "challenge_invalid", .startOver), (403, "challenge_required", .startOver),
                       (403, "deletion_pending", .unavailable), (409, "reset_unsupported", .unavailable), (503, "reset_unavailable", .unavailable),
-                      (502, "homeserver_unavailable", .connection), (503, "reauth_unavailable", .connection), (500, "", .connection), (404, "", .unavailable)])
+                      (502, "homeserver_unavailable", .connection), (503, "reauth_unavailable", .connection), (500, "", .connection), (404, "", .unavailable),
+                      (404, "homeserver_not_ready", .later)])
     func refusal(status: Int, code: String, reason: WitlyStartFresh.Reason) {
         let body = Data(#"{"detail":{"code":"\#(code)","message":"invented"}}"#.utf8)
         guard case .failure(reason) = WitlyStartFreshService.pass(status: status, data: body) else {
@@ -252,6 +348,10 @@ final class WitlyStartFreshTests {
     
     private var newCode: WitlyRecoveryCode? {
         server.passphrase.map(WitlyRecoveryCode.init)
+    }
+    
+    private var mark: WitlyStartFreshMark {
+        .init(session: session, defaults: defaults)
     }
     
     private func expectOldAccount() throws {
@@ -287,11 +387,15 @@ final class WitlyStartFreshTests {
                                    guard canSignOut else { throw URLError(.timedOut) }
                                }, requestPass: { [unowned self] _, _ in
                                    calls.append("pass")
+                                   wasInBackgroundForPass = background.isOpen
                                    if let passAnswer { return .failure(passAnswer) }
                                    return .success(.init(password: "witly-reset-invented", expiresAt: .now.addingTimeInterval(passLasts)))
                                }, workingCode: {
                                    guard case .works(let code) = await savedCode.current() else { return nil }
                                    return code
+                               }, background: { [unowned self] in
+                                   background = (background.begun + 1, true)
+                                   return { [unowned self] in background.isOpen = false }
                                }, retryDelay: .milliseconds(1)),
                                defaults: defaults)
     }

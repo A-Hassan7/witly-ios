@@ -127,16 +127,18 @@ The recovery credential is the staged high-entropy passphrase in both the initia
 
 ## Starting fresh
 
-For somebody with no recovery code and no other device: the account gets a new identity, message backup and recovery code, and keeps everything else. **What only the old backup could open is lost for good**, so nothing of this ever runs by itself. `WitlyStartFresh` does it, `WitlyStartFreshService` asks Witly's server. The pages aren't there yet. Testers reach it in Witly Dev or a debug build launched with `WITLY_START_FRESH=1` in its environment: "Start fresh (test)" on "Confirm your digital identity" (`WitlyStartFreshTest` in `WitlyDevOnlyStartFresh.swift`).
+For somebody with no recovery code and no other device: the account gets a new identity, message backup and recovery code, and keeps everything else. **What only the old backup could open is lost for good**, so nothing of this ever runs by itself. `WitlyStartFresh` does it, `WitlyStartFreshService` asks Witly's server. The pages aren't there yet. Testers reach it in Witly Dev or a debug build launched with `WITLY_START_FRESH=1` in its environment: "Start fresh (test)" on "Confirm your digital identity" (`WitlyStartFreshTest` in `WitlyDevOnlyStartFresh.swift`). That page goes once the phone is confirmed, so while one is unfinished the same button is also in Developer options.
 
 1. A challenge from Witly's server, then a new sign-in. The session from it is never installed or saved.
 2. Face ID, Touch ID or the passcode. A phone without a passcode refuses. `WitlyOwnerQuestion` is the one place that decides that.
-3. If the user wants another device signed out, that comes now, and nothing else before the server confirmed it. A second try doesn't repeat it.
+3. With a mark from before, it is compared with the homeserver first (below). If the user wants another device signed out, that comes now, and nothing else before the server confirmed it. A second try doesn't repeat it.
 4. The one-time pass. Only in memory, and never logged.
-5. The mark `begun` is kept on the phone (`WitlyStartFreshMark`), then `resetIdentity()` and `reset(auth:)` with the pass where the password belongs. Without an answer the same handle and pass are repeated until the pass runs out.
+5. The mark `begun` is kept on the phone (`WitlyStartFreshMark`), then `resetIdentity()` and `reset(auth:)` with the pass where the password belongs. Without an answer the same handle and pass are repeated until the pass runs out. Only a refused pass and "signed out" (`M_UNKNOWN_TOKEN`) end it at once.
 6. The app asks the homeserver what it has. **What the SDK returns doesn't say it:** after a failure behind the upload, its next try reports success without having deleted the old backup.
 7. The old codes on the phone go, the mark becomes `accepted`, and the usual set-up of a first device makes the new code.
 8. The code is checked with the homeserver (`WitlyRecoveryCodeCheck`) before anybody sees it. Then the mark goes.
+
+From 2 on iOS is asked for time in the background, about half a minute, so that a locked phone doesn't cut it off.
 
 **The SDK (26.12.17) uploads the new identity first and deletes the old backup and recovery only once the homeserver has taken it.** So until then nothing has changed.
 
@@ -144,13 +146,37 @@ For somebody with no recovery code and no other device: the account gets a new i
 |---|---|---|
 | Before the mark | `nothingChanged`, with the reason. The other device can be signed out by then | From the beginning |
 | The pass is refused and the identity is as before | `nothingChanged` | From the beginning |
+| This phone was signed out, and no answer was lost before | `nothingChanged(.signedOut)` | A new sign-in to Witly. After a lost answer it is `unfinished`, `begun` |
+| The server isn't ready (`homeserver_not_ready`) | `nothingChanged(.later)` | From the beginning, later |
 | No clear answer | `unfinished`, `begun` | A new sign-in, and all of it again |
 | The homeserver has the new identity and the app was closed before the SDK stored its private keys | `unfinished`, `begun` | The same. Nobody has those keys |
 | The old backup or recovery is still there | `unfinished`, `begun` | The same. Only a reset deletes them |
+| The keychain doesn't forget the old code | `unfinished(.keychain)`, `begun` | `lookAgain()`, and then only the code is missing |
 | The new code is missing or not confirmed | `unfinished`, `accepted` | `goOn()`, without a sign-in, and with the same code |
-| Another device started fresh since | `unfinished(.overtaken)`, no mark | This phone is confirmed in the usual way |
+| Another device started fresh since, whatever the mark was | `unfinished(.overtaken)`, no mark | This phone is confirmed in the usual way |
+
+**The mark is only what the phone remembers.** `lookAgain()` compares it with the homeserver, and `run()` does so by itself before it signs anybody out or asks for a pass. The mark holds the public key of the identity from before:
+
+| The account's identity now | The mark |
+|---|---|
+| The one from before | Goes. Nothing had changed, and the phone may be confirmed with the old code by now |
+| Made by another device | Goes, `overtaken` |
+| This phone's, with its private keys, and the old backup and recovery are gone | `accepted`: only the code is missing |
+| This phone's otherwise | Stays `begun` |
+| No answer | Stays as it is |
+
+Signing out forgets it.
 
 Going over it twice loses nothing: the phone puts all its keys into the newest backup.
+
+**What the pages have to do:**
+
+- **Offer to finish it outside of "Confirm your digital identity" too,** whenever `state` isn't nil. Cut off after the phone's confirmation and before the old backup is gone, the phone is confirmed, new messages aren't backed up, and no new code can be made until it is finished. Signing out isn't a way on: it costs what only this phone holds.
+- **Call `lookAgain()` before offering it.** Otherwise they could offer to replace a backup that is in order.
+- **Say that backups come on again** for somebody who had switched off "Back up my chats". It is on purpose, as the new code needs a backup.
+- **Ask for Face ID or the passcode before they show a code from `goOn()`.** `goOn()` itself doesn't ask.
+- **Name this use in `NSFaceIDUsageDescription`** (`ElementX/SupportingFiles/target.yml` and `InfoPlist.strings`), with the words from UX.
+- **Correct the button's name in AGChat's `docs/qa/features/sign-up-and-sign-in.md`**: "Use recovery code" is "Enter recovery code" now.
 
 ## A backup that the user switches off
 
@@ -228,4 +254,6 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?". Once the account is surely locked it also offers "Delete account". With a code or another device to confirm with, "I can’t find my code", "I don’t have either" or "I don’t have another device" opens a page that does.
 - Do the same on a phone whose sign-up was cut off: turn the connection off during "Try again" and on again at once. The page says that Witly can't connect, never that the messages are locked. With a code to enter, and the connection off while the page opens, "I can’t find my code" names the other device too. With a saved code that failed offline the button isn't there.
 - Cut the connection for two seconds when the identity is uploaded at a sign-up, and open the app again: the server has an identity, a new backup and a recovery key afterwards, and nobody was asked anything.
-- Start fresh, only with a throwaway account on dev. Connect an app, save nothing, sign out, sign in on a phone without the code, and launch Witly Dev with `WITLY_START_FRESH=1`. Afterwards, in a chat that was there before: a message from the other app arrives and can be read, one from the phone arrives there, and Ask Witly knows both. Credits, connected apps and What Witly knows are as before. The new code opens the messages on a second phone. Once more with the connection cut right after Face ID, once with the app closed there, and once on a phone without a passcode, which refuses.
+- Start fresh, only with a throwaway account on dev. Connect an app, save nothing, sign out, sign in on a phone without the code, and launch Witly Dev with `WITLY_START_FRESH=1`. Afterwards, in a chat that was there before: a message from the other app arrives and can be read, one from the phone arrives there, and Ask Witly knows both. Credits, connected apps and What Witly knows are as before. The new code opens the messages on a second phone. Once more on a phone without a passcode, which refuses.
+- Start fresh, cut off: once with the connection cut right after Face ID, once with the app closed there, and once with the phone locked there, which it should survive. **Don't sign out afterwards**, as the phone may hold the only keys. Launch again with `WITLY_START_FRESH=1`. If "Confirm your digital identity" shows, "Start fresh (test)" is there. If the phone is confirmed already, tap the version seven times (You, Help), open Developer options and tap it there. Without it there, nothing is unfinished. "Go on without signing in" shows when only the code is missing, otherwise sign in again on that page. In the end the new code opens the messages on a second phone.
+- Start fresh, overtaken: cut it off on one phone as above, then start fresh on another one and let it finish. The first one says `overtaken` and changes nothing, and the code of the second one still works.

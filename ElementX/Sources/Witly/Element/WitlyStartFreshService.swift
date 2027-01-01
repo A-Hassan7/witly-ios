@@ -65,6 +65,7 @@ final class WitlyStartFreshService {
         case "fresh_auth_required": .failure(.signInAgain)
         case "challenge_required", "challenge_invalid", "invalid_session_claims": .failure(.startOver)
         case "homeserver_unavailable", "reauth_unavailable": .failure(.connection)
+        case "homeserver_not_ready": .failure(.later)
         case "reset_unavailable": .failure(.unavailable)
         default: .failure(status >= 500 || status == 429 ? .connection : status == 401 ? .startOver : .unavailable)
         }

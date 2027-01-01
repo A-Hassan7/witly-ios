@@ -7,31 +7,42 @@
 #if DEBUG || WITLY_DEV
 import SwiftUI
 
-/// Only for testers, until the real pages are there: starts fresh from "Confirm your digital identity". Witly Dev and debug builds show it if
-/// the app was launched with `WITLY_START_FRESH=1` in its environment. Its texts aren't the app's.
+/// Only for testers, until the real pages are there: starts fresh from "Confirm your digital identity", and from Developer options while one is
+/// unfinished, as the first page goes once the phone is confirmed. Witly Dev and debug builds show it if the app was launched with
+/// `WITLY_START_FRESH=1` in its environment. Its texts aren't the app's.
 struct WitlyStartFreshTest: ViewModifier {
-    let userSession: UserSessionProtocol
+    let clientProxy: ClientProxyProtocol?
+    /// Whether it only shows while one is unfinished.
+    var isOnlyToFinish = false
     var isOn = ProcessInfo.processInfo.environment["WITLY_START_FRESH"] == "1"
     
     @State private var isPresented = false
     
     func body(content: Content) -> some View {
-        if isOn {
+        if isOn, let clientProxy, isPresented || Self.isOffered(isOnlyToFinish: isOnlyToFinish, state: state) {
             content
                 .safeAreaInset(edge: .bottom) {
                     Button("Start fresh (test)") { isPresented = true }
                         .accessibilityIdentifier("witlyStartFreshTest")
                         .witlyIsFoot()
                 }
-                .sheet(isPresented: $isPresented) { WitlyStartFreshTestPage(userSession: userSession) }
+                .sheet(isPresented: $isPresented) { WitlyStartFreshTestPage(clientProxy: clientProxy) }
         } else {
             content
         }
     }
+    
+    static func isOffered(isOnlyToFinish: Bool, state: WitlyStartFreshMark.State?) -> Bool {
+        !isOnlyToFinish || state != nil
+    }
+    
+    private var state: WitlyStartFreshMark.State? {
+        (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery.flatMap { WitlyStartFreshMark(session: $0.session, defaults: .standard).state }
+    }
 }
 
 private struct WitlyStartFreshTestPage: View {
-    let userSession: UserSessionProtocol
+    let clientProxy: ClientProxyProtocol
     
     @State private var startFresh: WitlyStartFresh?
     @State private var service: WitlyStartFreshService?
@@ -77,15 +88,16 @@ private struct WitlyStartFreshTestPage: View {
     
     private func load() async {
         let session = WitlySession()
-        let apiClient = AGChatAPIClient(session: session, matrixDeviceID: userSession.clientProxy.deviceID)
+        let apiClient = AGChatAPIClient(session: session, matrixDeviceID: clientProxy.deviceID)
         let service = WitlyStartFreshService(session: session) { _ in .failure(.init(message: "Not in this test", status: 0)) }
         self.service = service
-        startFresh = WitlyStartFresh(clientProxy: userSession.clientProxy, service: service, apiClient: apiClient)
+        startFresh = WitlyStartFresh(clientProxy: clientProxy, service: service, apiClient: apiClient)
+        let reason = await startFresh?.lookAgain()
         do {
             let identity = try await WitlyAccountService(session: session).identity()
             methods = WitlyReauthMethod.methods(for: identity, isAppleEnabled: false, isMicrosoftEnabled: false).filter { !$0.isOAuth }
             otherDevices = try await apiClient.devices().filter { !$0.isThisDevice }
-            status = methods.isEmpty ? "Only for accounts with email or a phone number" : "Ready"
+            status = methods.isEmpty ? "Only for accounts with email or a phone number" : reason.map { "Looked again: \($0)" } ?? "Ready"
         } catch {
             status = "Loading failed. Close this page and open it again."
         }

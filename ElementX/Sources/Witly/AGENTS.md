@@ -800,7 +800,8 @@ not while the code saved on this phone failed but may still work: only once the 
 
 **Starting fresh** (`WitlyStartFresh`) is Witly's own reset: a new identity, backup and code after a new sign-in and Face ID or the
 passcode. It has no pages yet. Only testers reach it, with `WITLY_START_FRESH=1` in the environment of Witly Dev or a debug build. The
-order, and what is left if it stops: `docs/witly-recovery-code-p1.md`. Never say "nothing has changed" for anything but `.nothingChanged`.
+order, and what is left if it stops: `docs/witly-recovery-code-p1.md`. Never say "nothing has changed" for anything but `.nothingChanged`, and
+call `lookAgain()` before anybody is offered to finish one: the mark is only what the phone remembers.
 
 **An account without an identity gets a new one by itself** (`WitlyMissingIdentityRepair`): that is
 what a connection lost during the sign-up leaves behind, see `docs/witly-recovery-code-p1.md`. The page looks for it once

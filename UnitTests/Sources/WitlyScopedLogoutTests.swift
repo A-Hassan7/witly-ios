@@ -647,6 +647,7 @@ final class WitlySignOutCleanupTests {
             _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
             try pending.markStoragePending(for: account.userID, deviceID: deviceID)
             defaults.set("7", forKey: WitlyBackupLetGo.key(account.userID, deviceID))
+            defaults.set(["state": "begun"], forKey: WitlyStartFreshMark.key(account.userID, deviceID))
             if savesCode {
                 try codes.saveCode(.init(rawValue: code), for: account)
             }
@@ -701,6 +702,7 @@ final class WitlySignOutCleanupTests {
         #expect(try !staged.hasAttemptedMarker(for: account, deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(!pending.isStoragePending(for: account.userID, deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(defaults.string(forKey: WitlyBackupLetGo.key(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
+        #expect(defaults.dictionary(forKey: WitlyStartFreshMark.key(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: account) == (isLeft ? .init(rawValue: code) : nil), sourceLocation: sourceLocation)
     }
     

@@ -20,6 +20,7 @@ enum DeveloperOptionsScreenCoordinatorAction {
 
 final class DeveloperOptionsScreenCoordinator: CoordinatorProtocol {
     private var viewModel: DeveloperOptionsScreenViewModelProtocol
+    private let witlyClientProxy: ClientProxyProtocol? // WITLY SEAM (identity-reset)
     
     private let actionsSubject: PassthroughSubject<DeveloperOptionsScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -29,6 +30,7 @@ final class DeveloperOptionsScreenCoordinator: CoordinatorProtocol {
     }
     
     init(appSettings: AppSettings, screenHook: DeveloperOptionsScreenHookProtocol, clientProxy: ClientProxyProtocol?) {
+        witlyClientProxy = clientProxy
         viewModel = DeveloperOptionsScreenViewModel(developerOptions: appSettings,
                                                     screenHook: screenHook,
                                                     clientProxy: clientProxy)
@@ -54,6 +56,10 @@ final class DeveloperOptionsScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
+        #if DEBUG || WITLY_DEV // WITLY SEAM (identity-reset): for testers.
+        AnyView(DeveloperOptionsScreen(context: viewModel.context).modifier(WitlyStartFreshTest(clientProxy: witlyClientProxy, isOnlyToFinish: true)))
+        #else
         AnyView(DeveloperOptionsScreen(context: viewModel.context))
+        #endif
     }
 }

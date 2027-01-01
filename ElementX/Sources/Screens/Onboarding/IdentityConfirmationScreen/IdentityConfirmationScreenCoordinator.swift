@@ -76,7 +76,7 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     
     func toPresentable() -> AnyView {
         #if DEBUG || WITLY_DEV // WITLY SEAM (identity-reset): for testers.
-        AnyView(IdentityConfirmationScreen(context: viewModel.context).modifier(WitlyStartFreshTest(userSession: witlyUserSession)))
+        AnyView(IdentityConfirmationScreen(context: viewModel.context).modifier(WitlyStartFreshTest(clientProxy: witlyUserSession.clientProxy)))
         #else
         AnyView(IdentityConfirmationScreen(context: viewModel.context))
         #endif

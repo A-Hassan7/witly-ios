@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Foundation
 import LocalAuthentication
 import MatrixRustSDK
+import SwiftUI
 
 /// Gives the account a new identity, message backup and recovery code, for somebody who can't confirm this phone any more. What the
 /// old backup held can't be opened by anybody afterwards, so it only runs after a new sign-in and Face ID or the passcode.
@@ -26,6 +26,10 @@ final class WitlyStartFresh {
         case signInAgain
         /// It takes a new challenge and a new sign-in.
         case startOver
+        /// The server can't do it right now. Nothing has to be done differently next time.
+        case later
+        /// The homeserver doesn't know this phone's sign-in any more. Nothing goes on here without a new one.
+        case signedOut
         /// Not possible for this account or with this server.
         case unavailable
         /// The phone's keychain didn't answer.
@@ -50,6 +54,12 @@ final class WitlyStartFresh {
         var requestPass: (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, Reason>
         /// The code on this phone, if the homeserver says that it opens the account's recovery.
         var workingCode: () async -> WitlyRecoveryCode?
+        /// Asks iOS for time if the phone is locked or the app is left meanwhile. What it returns gives that back.
+        var background: () -> () -> Void = {
+            let time = WitlyBackgroundTime()
+            return { time.end() }
+        }
+        
         var retryDelay = Duration.seconds(3)
     }
     
@@ -68,7 +78,8 @@ final class WitlyStartFresh {
         mark = WitlyStartFreshMark(session: recovery.session, defaults: defaults)
     }
     
-    /// Nil when nothing is unfinished. Also known after a restart.
+    /// Nil when nothing is unfinished. Also known after a restart. It only says what this phone remembers, so call `lookAgain()` before
+    /// anybody is offered to finish it.
     var state: WitlyStartFreshMark.State? {
         mark.state
     }
@@ -76,6 +87,23 @@ final class WitlyStartFresh {
     /// Asked before the new sign-in, too.
     var hasPasscode: Bool {
         actions.owner.hasPasscode
+    }
+    
+    /// Compares `state` with the homeserver. The app can have been closed anywhere, and another phone can have confirmed this one or started
+    /// fresh itself since.
+    /// - Returns: `.overtaken` if another device did, `.connection`, `.busy` or `.keychain` if it has to be asked again. Otherwise nil, and `state` is right.
+    @discardableResult
+    func lookAgain() async -> Reason? {
+        guard state != nil else { return nil }
+        guard !isRunning else { return .busy }
+        isRunning = true
+        defer { isRunning = false }
+        var reason: Reason? = .busy
+        _ = await controller.witlySetUpRecovery(isFirstTry: true) {
+            reason = await compare()
+            return true
+        }
+        return reason
     }
     
     /// From the beginning, or again after one that stopped. Going over it twice loses nothing: the phone puts all its keys into the new backup.
@@ -91,15 +119,9 @@ final class WitlyStartFresh {
         guard hasPasscode else { return stopped(.noPasscode) }
         guard await actions.owner.isConfirmed() else { return stopped(.notConfirmed) }
         
-        if let otherDeviceID, otherDeviceID != signedOutDeviceID {
-            do {
-                try await actions.signOut(otherDeviceID)
-            } catch {
-                return stopped(.deviceStillSignedIn)
-            }
-            signedOutDeviceID = otherDeviceID
-        }
-        return await alone { await self.replace(credential: credential, challenge: challenge) }
+        let endBackground = actions.background()
+        defer { endBackground() }
+        return await alone { await self.begin(credential: credential, challenge: challenge, signingOut: otherDeviceID) }
     }
     
     /// Goes on without a new sign-in, once the account has the new identity (`state` is `.accepted`).
@@ -107,6 +129,8 @@ final class WitlyStartFresh {
         guard !isRunning, state == .accepted else { return stopped(.busy) }
         isRunning = true
         defer { isRunning = false }
+        let endBackground = actions.background()
+        defer { endBackground() }
         return await alone { await self.finish() }
     }
     
@@ -128,6 +152,51 @@ final class WitlyStartFresh {
         state == nil ? .nothingChanged(reason) : .unfinished(reason)
     }
     
+    private func begin(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String?) async -> Outcome {
+        let hadBegun = state == .begun
+        if let reason = await compare() {
+            return .unfinished(reason)
+        }
+        if let otherDeviceID, otherDeviceID != signedOutDeviceID {
+            do {
+                try await actions.signOut(otherDeviceID)
+            } catch {
+                return stopped(.deviceStillSignedIn)
+            }
+            signedOutDeviceID = otherDeviceID
+        }
+        if hadBegun, state == .accepted { // Only the code is missing, so nothing is replaced again.
+            return await finish()
+        }
+        return await replace(credential: credential, challenge: challenge)
+    }
+    
+    /// What `lookAgain()` says.
+    private func compare() async -> Reason? {
+        guard let state else { return nil }
+        await recovery.encryption.waitForE2eeInitializationTasks()
+        guard let (identity, isMadeHere) = await ownKeys.accountIdentityAndMaker(for: session) else { return .connection }
+        if state == .begun, identity == mark.before {
+            WitlyLog.info("Starting fresh: nothing had changed")
+            mark.clear()
+            return nil
+        }
+        guard isMadeHere || identity == .missing else {
+            WitlyLog.warning("Starting fresh: another device gave the account a new identity")
+            mark.clear()
+            return .overtaken
+        }
+        guard state == .begun, await isOwn(identity) == true else { return nil }
+        switch await isOldRecoveryGone() {
+        case nil: return .connection
+        case false?: return nil
+        case true?: break
+        }
+        guard forgetOldCodes() else { return .keychain }
+        mark.accept()
+        return nil
+    }
+    
     private func replace(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async -> Outcome {
         await recovery.encryption.waitForE2eeInitializationTasks()
         guard let before = await ownKeys.accountIdentity(for: session) else { return stopped(.connection) }
@@ -138,12 +207,17 @@ final class WitlyStartFresh {
         }
         
         let hadBegun = state != nil
-        mark.set(.begun)
+        mark.begin(before: before)
         let result = await upload(with: pass, mayBeTakenWithoutIt: before == .missing)
+        if case .signedOut(let isUnchanged) = result { // Nothing more can be asked.
+            guard isUnchanged, !hadBegun else { return .unfinished(.signedOut) }
+            mark.clear()
+            return .nothingChanged(.signedOut)
+        }
         guard let after = await accountIdentity() else { return .unfinished(.connection) }
         guard after != before else {
             guard result == .refused, !hadBegun else { return .unfinished(result == .refused ? .startOver : .connection) }
-            mark.set(nil)
+            mark.clear()
             return .nothingChanged(.startOver)
         }
         // The app can have been closed between the homeserver's answer and the SDK's storing of the private keys. Nobody has them then.
@@ -156,15 +230,17 @@ final class WitlyStartFresh {
         case true?: break
         }
         guard forgetOldCodes() else { return .unfinished(.keychain) }
-        mark.set(.accepted)
+        mark.accept()
         return await finish()
     }
     
-    private enum Upload {
+    private enum Upload: Equatable {
         /// The SDK is done with it. What the homeserver has then still has to be looked at.
         case sent
         /// Certain that the homeserver didn't take it.
         case refused
+        /// Certain to have changed nothing if no answer was lost before.
+        case signedOut(isUnchanged: Bool)
         case unclear
     }
     
@@ -184,6 +260,7 @@ final class WitlyStartFresh {
         }
         
         let auth = AuthData.password(passwordDetails: .init(identifier: session.userId, password: pass.password, session: info.session))
+        var wasAnswerLost = false
         while true {
             do {
                 try await handle.reset(auth: auth)
@@ -195,6 +272,12 @@ final class WitlyStartFresh {
                     await handle.cancel()
                     return .refused
                 }
+                if "\(error)".contains("M_UNKNOWN_TOKEN") {
+                    WitlyLog.warning("Starting fresh: this phone was signed out")
+                    await handle.cancel()
+                    return .signedOut(isUnchanged: !wasAnswerLost)
+                }
+                wasAnswerLost = true
                 WitlyLog.warning("Starting fresh: the new identity isn't confirmed yet: \(WitlyFirstDeviceRecovery.kind(of: error))")
             }
             guard pass.expiresAt > .now, await (try? Task.sleep(for: actions.retryDelay)) != nil else {
@@ -210,7 +293,7 @@ final class WitlyStartFresh {
         for _ in 0..<Self.tries {
             guard let identity = await accountIdentity() else { return .unfinished(.connection) }
             guard await ask({ await self.isOwn(identity) }) != false else {
-                mark.set(nil)
+                mark.clear()
                 return .unfinished(.overtaken)
             }
             if recovery.isUnfinished, await ownKeys.switchBackupsOn(for: session) { // The user may have switched them off once.
@@ -221,7 +304,7 @@ final class WitlyStartFresh {
                 }
             }
             if !recovery.isUnfinished, let code = await actions.workingCode() {
-                mark.set(nil)
+                mark.clear()
                 return .done(code)
             }
             guard await (try? Task.sleep(for: actions.retryDelay)) != nil else { break }
@@ -315,16 +398,57 @@ struct WitlyStartFreshMark {
     let session: Session
     let defaults: UserDefaults
     
-    var state: State? {
-        defaults.string(forKey: key).flatMap(State.init)
+    static func key(_ userID: String, _ deviceID: String) -> String {
+        "witly.startFresh.\(userID).\(deviceID)"
     }
     
-    func set(_ state: State?) {
-        defaults.set(state?.rawValue, forKey: key)
+    var state: State? {
+        saved?["state"].flatMap(State.init)
+    }
+    
+    /// The identity that the account had. While the homeserver still has it nothing has changed.
+    var before: WitlyOwnKeys.AccountIdentity? {
+        saved?["before"].map { $0.isEmpty ? .missing : .masterKey($0) }
+    }
+    
+    /// - Parameter before: Counts only the first time. Later it is the identity of an earlier try.
+    func begin(before: WitlyOwnKeys.AccountIdentity) {
+        let masterKey = switch self.before ?? before {
+        case .masterKey(let key): key // The public part.
+        case .missing: ""
+        }
+        defaults.set(["state": State.begun.rawValue, "before": masterKey], forKey: key)
+    }
+    
+    func accept() {
+        defaults.set(["state": State.accepted.rawValue], forKey: key)
+    }
+    
+    func clear() {
+        defaults.removeObject(forKey: key)
+    }
+    
+    private var saved: [String: String]? {
+        defaults.dictionary(forKey: key) as? [String: String]
     }
     
     private var key: String {
-        "witly.startFresh.\(session.userId).\(session.deviceId)"
+        Self.key(session.userId, session.deviceId)
+    }
+}
+
+/// Time from iOS to go on while the phone is locked or the app is left, about half a minute.
+private final class WitlyBackgroundTime {
+    private var task = UIBackgroundTaskIdentifier.invalid
+    
+    init() {
+        task = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() }
+    }
+    
+    func end() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
     }
 }
 

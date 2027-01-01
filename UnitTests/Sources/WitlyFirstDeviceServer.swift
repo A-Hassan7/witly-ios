@@ -20,6 +20,8 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
         var masterKey = "mine"
         /// Of the identity that the phone knows.
         var phoneKey = "mine"
+        /// Which device's signature the account's identity has.
+        var identityMaker: String?
         var hasIdentity = true
         var isIdentityUnclear = false
         /// The phone has the private keys of the identity it made.
@@ -107,8 +109,10 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
             passes.append(pass)
             let answer = passAnswers.isEmpty ? nil : passAnswers.removeFirst()
             guard answer != .refused else { throw ClientError.Generic(msg: "[403 / UK.AGCHAT.RESET_PASS_REFUSED]", details: nil) }
+            guard answer != .signedOut else { throw ClientError.Generic(msg: "[401 / M_UNKNOWN_TOKEN]", details: nil) }
             guard answer != .unreachable, !isOffline else { throw ClientError.Generic(msg: "lost", details: nil) }
             (hasIdentity, masterKey, isDeviceSigned) = (true, "new-\(resetCalls)", false)
+            identityMaker = "FIRST"
             guard answer != .takenButLost else { throw ClientError.Generic(msg: "lost", details: nil) }
             guard cutOffAfterNewIdentity != .privateKeys else { return }
             (holdsIdentity, phoneKey) = (true, masterKey)
@@ -140,7 +144,7 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
     }
     
     enum PassAnswer {
-        case refused, unreachable, takenButLost
+        case refused, unreachable, takenButLost, signedOut
     }
     
     enum CutOff {
@@ -221,7 +225,8 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
             case "query" where $0.isIdentityUnclear || request.httpMethod != "POST", "version" where $0.isBackupUnclear:
                 return (502, "")
             case "query":
-                let identity = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}"# : ""
+                let maker = $0.identityMaker.map { #""ed25519:\#($0)":"x""# } ?? ""
+                let identity = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"},"signatures":{"\#($0.userID)":{\#(maker)}}}"# : ""
                 let signingKey = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:signing":"signing"}}"# : ""
                 let signatures = #""ed25519:FIRST":"x""# + ($0.isDeviceSigned ? #","ed25519:signing":"x""# : "")
                 let device = $0.areSignaturesUnclear ? "{}" : #"{"signatures":{"\#($0.userID)":{\#(signatures)}}}"#
