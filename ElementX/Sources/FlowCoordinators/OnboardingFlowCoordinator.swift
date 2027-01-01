@@ -355,7 +355,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     private func presentRecoveryKeyScreen() {
         let parameters = SecureBackupRecoveryKeyScreenCoordinatorParameters(secureBackupController: userSession.clientProxy.secureBackupController,
                                                                             userIndicatorController: userIndicatorController,
-                                                                            isModallyPresented: false)
+                                                                            isModallyPresented: false,
+                                                                            witlyEntrance: .never) // WITLY SEAM (new-code)
         
         let coordinator = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters, isCheckingKey: false)
         

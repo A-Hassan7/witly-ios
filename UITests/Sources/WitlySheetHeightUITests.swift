@@ -37,8 +37,13 @@ final class WitlySheetHeightUITests: XCTestCase {
     private let popular = Sheet(screen: "popular", button: "Preview Just one song")
     // The three questions before a log-out are one page of Element's. From the top, each has less in it.
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
-    private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
+    private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code", environment: ["WITLY_LOG_OUT": "otherDevice"])
+    private let lostAccount = Sheet(screen: "logOutNoCode", button: "Stay signed in")
     private let offline = Sheet(screen: "logOutOffline", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
+    private let slowBackup = Sheet(screen: "logOutSlow", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
+    private let noBackup = Sheet(screen: "logOutNoBackup", button: "Stay signed in")
+    private let noBackupWithCode = Sheet(screen: "logOutNoBackup", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "hasCode"])
+    private let noBackupOffline = Sheet(screen: "logOutNoBackup", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "offline"])
     private let removeDevice = Sheet(screen: "question-remove-device", button: "Cancel")
     private let deleteBackup = Sheet(screen: "deleteBackup", button: "Cancel")
     
@@ -441,6 +446,14 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     func testSlowDragsOnTheLogOutWithoutAConnection() {
         checkItAnswersAfterSlowDrags([offline], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    func testSlowDragsOnTheLogOutWithASlowBackup() {
+        checkItAnswersAfterSlowDrags([slowBackup], sizes: [.usual, .extraExtraExtraLarge, .largest])
+    }
+    
+    func testSlowDragsOnTheLogOutWithoutABackup() {
+        checkItAnswersAfterSlowDrags([noBackup], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
     func testSlowDragsWhereTheBackupIsDeleted() {
@@ -919,53 +932,6 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private struct PageBeforeALogOut {
-        let sheet: Sheet
-        let title: String
-        let text: String
-        /// As they are below each other.
-        let buttons: [String]
-    }
-    
-    private var pagesBeforeALogOut: [PageBeforeALogOut] {
-        [.init(sheet: onlyDevice, title: "Do you have your recovery code?", text: "This is your only device",
-               buttons: ["Log out", "Check my recovery code", "Get a new code"]),
-         .init(sheet: noCode, title: "You’re about to lose access", text: "You don’t have a recovery code yet",
-               buttons: ["Get a recovery code", "Log out anyway"]),
-         .init(sheet: offline, title: "Your backup isn’t finished", text: "Witly can’t connect right now, and",
-               buttons: ["Stay signed in", "Log out anyway"])]
-    }
-    
-    private func openOnItsSide(_ page: PageBeforeALogOut, size: Size, isDark: Bool) -> XCUIApplication {
-        XCUIDevice.shared.orientation = .landscapeLeft
-        var sheet = page.sheet
-        sheet.environment["WITLY_DARK"] = isDark ? "1" : "0"
-        return open(sheet, size: size)
-    }
-    
-    private func openRemoveDevice(size: Size, isDark: Bool) -> XCUIApplication {
-        XCUIDevice.shared.orientation = .landscapeLeft
-        return open(.init(screen: "question-remove-device", button: "Cancel", environment: ["WITLY_DARK": isDark ? "1" : "0"]), size: size)
-    }
-    
-    /// The title and, below it, the text are in the window and end above the buttons.
-    private func checkTheQuestion(in app: XCUIApplication, isAbove buttons: CGFloat) {
-        checkTheWords("Remove this device from your account?", "Make sure you always have access", in: app, areAbove: buttons)
-    }
-    
-    private func text(_ start: String, in app: XCUIApplication) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-    }
-    
-    private func checkTheWords(_ titleStart: String, _ textStart: String, in app: XCUIApplication, areAbove buttons: CGFloat) {
-        let title = text(titleStart, in: app)
-        let text = text(textStart, in: app)
-        XCTAssertTrue(title.exists && text.exists)
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(title.frame), "The title has to be in view")
-        XCTAssertLessThanOrEqual(title.frame.maxY, text.frame.minY + 0.5)
-        XCTAssertLessThanOrEqual(text.frame.maxY, buttons + 0.5, "A button covers the text")
-    }
-    
     private func checkPullingDownCloses(_ element: XCUIElement, in app: XCUIApplication) {
         guard element.waitForExistence(timeout: 5) else {
             XCTFail("There is nothing to pull at")
@@ -1280,5 +1246,66 @@ final class WitlySheetHeightUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+// MARK: - The pages before a log-out
+
+extension WitlySheetHeightUITests {
+    private struct PageBeforeALogOut {
+        let sheet: Sheet
+        let title: String
+        let text: String
+        /// As they are below each other.
+        let buttons: [String]
+    }
+    
+    private var pagesBeforeALogOut: [PageBeforeALogOut] {
+        [.init(sheet: onlyDevice, title: "Do you have your recovery code?", text: "This is your only device",
+               buttons: ["Log out", "Check my recovery code", "Get a new code"]),
+         .init(sheet: noCode, title: "You’re about to lose access", text: "You don’t have a recovery code yet",
+               buttons: ["Get a recovery code", "Log out anyway"]),
+         .init(sheet: lostAccount, title: "You won’t be able to get back in", text: "This is your only device, and you don’t have a recovery code.",
+               buttons: ["Stay signed in", "Get a recovery code", "Log out anyway"]),
+         .init(sheet: offline, title: "Your backup isn’t finished", text: "Witly can’t connect right now, and",
+               buttons: ["Stay signed in", "Log out anyway"]),
+         .init(sheet: slowBackup, title: "Your backup isn’t finished", text: "Some of your messages aren’t backed up yet. This can",
+               buttons: ["Stay signed in", "Log out anyway"]),
+         .init(sheet: noBackup, title: "You won’t be able to get back in", text: "This is your only device, and you don’t have a recovery code.",
+               buttons: ["Stay signed in", "Get a recovery code", "Log out anyway"]),
+         .init(sheet: noBackupWithCode, title: "Your messages aren’t being backed up", text: "If you log out now, you may not be able to open some",
+               buttons: ["Stay signed in", "Get a new code", "Log out anyway"]),
+         .init(sheet: noBackupOffline, title: "You won’t be able to get back in", text: "This is your only device, and you don’t have a recovery code.",
+               buttons: ["Stay signed in", "Log out anyway"])]
+    }
+    
+    private func openOnItsSide(_ page: PageBeforeALogOut, size: Size, isDark: Bool) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        var sheet = page.sheet
+        sheet.environment["WITLY_DARK"] = isDark ? "1" : "0"
+        return open(sheet, size: size)
+    }
+    
+    private func openRemoveDevice(size: Size, isDark: Bool) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        return open(.init(screen: "question-remove-device", button: "Cancel", environment: ["WITLY_DARK": isDark ? "1" : "0"]), size: size)
+    }
+    
+    /// The title and, below it, the text are in the window and end above the buttons.
+    private func checkTheQuestion(in app: XCUIApplication, isAbove buttons: CGFloat) {
+        checkTheWords("Remove this device from your account?", "Make sure you always have access", in: app, areAbove: buttons)
+    }
+    
+    private func text(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+    
+    private func checkTheWords(_ titleStart: String, _ textStart: String, in app: XCUIApplication, areAbove buttons: CGFloat) {
+        let title = text(titleStart, in: app)
+        let text = text(textStart, in: app)
+        XCTAssertTrue(title.exists && text.exists)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(title.frame), "The title has to be in view")
+        XCTAssertLessThanOrEqual(title.frame.maxY, text.frame.minY + 0.5)
+        XCTAssertLessThanOrEqual(text.frame.maxY, buttons + 0.5, "A button covers the text")
     }
 }

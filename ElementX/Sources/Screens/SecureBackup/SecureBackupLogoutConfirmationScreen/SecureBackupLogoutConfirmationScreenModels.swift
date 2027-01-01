@@ -16,6 +16,8 @@ enum SecureBackupLogoutConfirmationScreenViewModelAction {
     case cancel
     case checkRecoveryKey(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
     case generateRecoveryKey(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
+    /// WITLY SEAM (log-out question): a new recovery key that starts the backup. The screen of the key ends once it is saved.
+    case witlyStartBackup(SecureBackupLogoutConfirmationScreenRecoveryKeyContinuation)
     case logout
 }
 
@@ -29,11 +31,23 @@ nonisolated enum SecureBackupLogoutConfirmationScreenViewMode: Equatable {
     case waitingToStart(hasStalled: Bool)
     case backupOngoing(progress: Double)
     case offline
+    /// WITLY SEAM (log-out question): connected, but nothing of the backup gets through.
+    case witlySlowBackup
+    /// WITLY SEAM (log-out question): no backup runs on this device, and a new recovery key starts one.
+    case witlyNoBackup
     
     /// Whether the user is still being asked about removing the device, as opposed to the removal being underway.
     var isInitial: Bool {
         switch self {
-        case .confirmationOnly, .saveRecoveryKey, .noRecovery: true
+        case .confirmationOnly, .saveRecoveryKey, .noRecovery, .witlyNoBackup: true
+        default: false
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): whether the page waits for the backup.
+    var witlyIsWaiting: Bool {
+        switch self {
+        case .waitingToStart, .backupOngoing: true
         default: false
         }
     }
@@ -71,6 +85,12 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     /// WITLY SEAM (log-out question): "Check my recovery code" and "Get a new code" only show while they can work.
     var witlyOffersCodeCheck = true
     var witlyOffersNewCode = true
+    /// WITLY SEAM (log-out question): the pages that say what a log-out costs also say how a new code helps, which needs the server.
+    var witlyIsConnected = true
+    /// WITLY SEAM (log-out question): there is surely no recovery code and no other device, so a log-out costs the whole account.
+    var witlyLosesAccount = false
+    /// WITLY SEAM (log-out question): a new code has started the backup. The page only offers to log out once that is finished.
+    var witlyWaitsForNewBackup = false
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()
     
@@ -80,13 +100,15 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
             (\.info, .defaultSolid)
         case .noRecovery:
             (\.errorSolid, .alertSolid)
-        case .waitingToStart, .backupOngoing, .offline:
+        case .waitingToStart, .backupOngoing, .offline, .witlySlowBackup, .witlyNoBackup:
             (\.keyOffSolid, .defaultSolid)
         }
     }
     
     var title: String {
         switch mode {
+        case _ where witlySaysLostAccount: // WITLY SEAM (log-out question)
+            UntranslatedL10n.screenWitlyLogoutLostAccountTitle
         case .confirmationOnly:
             L10n.screenSignoutOtherVerifiedDeviceDialogTitle
         case .saveRecoveryKey:
@@ -95,13 +117,18 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
             L10n.screenSignoutRecoveryDisabledTitle
         case .waitingToStart, .backupOngoing:
             L10n.screenSignoutKeyBackupOngoingTitle
-        case .offline:
-            UntranslatedL10n.screenWitlyLogoutOfflineTitle // WITLY SEAM (log-out question)
+        // WITLY SEAM (log-out question)
+        case .offline, .witlySlowBackup:
+            UntranslatedL10n.screenWitlyLogoutOfflineTitle
+        case .witlyNoBackup:
+            UntranslatedL10n.screenWitlyLogoutNoBackupTitle
         }
     }
     
     var subtitle: String {
         switch mode {
+        case _ where witlySaysLostAccount: // WITLY SEAM (log-out question)
+            witlyLostAccountMessage
         case .confirmationOnly:
             L10n.screenSignoutOtherVerifiedDeviceDialogContent
         case .saveRecoveryKey:
@@ -110,8 +137,40 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
             UntranslatedL10n.screenWitlyLogOutNoCode // WITLY SEAM (own-devices)
         case .waitingToStart, .backupOngoing:
             L10n.screenSignoutKeyBackupOngoingSubtitle
+        // WITLY SEAM (log-out question)
         case .offline:
-            UntranslatedL10n.screenWitlyLogoutOfflineMessage // WITLY SEAM (log-out question)
+            UntranslatedL10n.screenWitlyLogoutOfflineMessage
+        case .witlySlowBackup:
+            UntranslatedL10n.screenWitlyLogoutSlowMessage
+        case .witlyNoBackup:
+            if !witlyIsConnected {
+                UntranslatedL10n.screenWitlyLogoutNoBackupOfflineMessage
+            } else if witlyOffersNewCode {
+                UntranslatedL10n.screenWitlyLogoutNoBackupMessage
+            } else {
+                UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
+            }
+        }
+    }
+}
+
+private extension SecureBackupLogoutConfirmationScreenViewState {
+    /// WITLY SEAM (log-out question): with a connection the text speaks of a code, so it needs the button.
+    var witlySaysLostAccount: Bool {
+        switch mode {
+        case .noRecovery, .witlyNoBackup: witlyLosesAccount && (!witlyIsConnected || witlyOffersNewCode)
+        case .offline: witlyLosesAccount && !witlyWaitsForNewBackup
+        default: false
+        }
+    }
+    
+    var witlyLostAccountMessage: String {
+        if mode == .offline || !witlyIsConnected {
+            UntranslatedL10n.screenWitlyLogoutLostAccountOfflineMessage
+        } else if mode == .noRecovery {
+            UntranslatedL10n.screenWitlyLogoutLostAccountCodeMessage
+        } else {
+            UntranslatedL10n.screenWitlyLogoutLostAccountMessage
         }
     }
 }
@@ -123,6 +182,8 @@ struct SecureBackupLogoutConfirmationScreenBindings {
 enum SecureBackupLogoutConfirmationScreenAlertType {
     case backupUploadFailed
     case witlyUnsentMessages // WITLY SEAM (unsent-messages)
+    case witlyNoBackup // WITLY SEAM (log-out question)
+    case witlyNewCode // WITLY SEAM (new-code)
 }
 
 enum SecureBackupLogoutConfirmationScreenViewAction {

@@ -110,6 +110,7 @@ struct WitlyOwnDevicesTests {
     // MARK: What a logout says
     
     /// Approved by the owner, word for word.
+    private static let noBackup = "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code."
     private static let noCode = "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in."
     
     @Test
@@ -130,13 +131,13 @@ struct WitlyOwnDevicesTests {
         for backup in [SecureBackupKeyBackupState.unknown, .enabling, .disabling] {
             let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(recoveryState: .disabled, keyBackupState: backup))
             await flow.coordinator.runLogoutFlow()
-            #expect(flow.root.alertInfo?.message == Self.noCode)
+            #expect(flow.root.alertInfo?.message == (backup == .unknown ? Self.noBackup : Self.noCode))
             #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"], "\(backup)")
         }
         let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(keyBackupState: .unknown))
         await flow.coordinator.runLogoutFlow()
-        #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
-        #expect(flow.root.alertInfo?.message?.hasPrefix("This is your only device.") == true)
+        #expect(flow.root.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
+        #expect(flow.root.alertInfo?.message == Self.noBackup)
         #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"])
         flow.root.alertInfo?.verticalButtons?.first?.action?()
         #expect(flow.showsBackupSettings)
@@ -165,14 +166,14 @@ struct WitlyOwnDevicesTests {
             (.init(recoveryState: .disabled), L10n.screenSignoutRecoveryDisabledTitle),
             (.init(recoveryState: .incomplete), L10n.screenSignoutRecoveryDisabledTitle),
             (.init(recoveryState: .unknown), L10n.screenSignoutRecoveryDisabledTitle),
-            (.init(keyBackupState: .unknown), L10n.screenSignoutKeyBackupDisabledTitle)
+            (.init(keyBackupState: .unknown), UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
         ]
         for (backup, title) in cases {
             let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup)
             await flow.coordinator.runLogoutFlow()
             #expect(flow.root.alertInfo?.title == title, "\(backup)")
-            #expect(flow.root.alertInfo?.message == (backup.recoveryState == .disabled ? Self.noCode : L10n.screenSignoutOtherVerifiedDeviceDialogContent),
-                    "It isn't the only device. \(backup)")
+            let message = backup.keyBackupState == .unknown ? Self.noBackup : backup.recoveryState == .disabled ? Self.noCode : L10n.screenSignoutOtherVerifiedDeviceDialogContent
+            #expect(flow.root.alertInfo?.message == message, "It isn't the only device. \(backup)")
             #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == [backup.recoveryState == .disabled ? "Get a recovery code" : "Settings"], "\(backup)")
             #expect(!flow.showsRecoveryKeyWarning)
         }
@@ -189,7 +190,8 @@ struct WitlyOwnDevicesTests {
         for deviceIDs in [[Self.ownDevice], [Self.ownDevice, "instother"]] {
             let flow = Flow(deviceIDs: deviceIDs, backup: .init(), deviceID: device)
             await flow.coordinator.runLogoutFlow()
-            #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
+            #expect(flow.root.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+            #expect(flow.root.alertInfo?.message == Self.noBackup)
             #expect(!flow.showsRecoveryKeyWarning)
         }
         
@@ -198,7 +200,7 @@ struct WitlyOwnDevicesTests {
         client.isOnlyDeviceLeftReturnValue = .success(true)
         let check = WitlyLogoutCheck()
         check.clientProxy = client
-        #expect(await check.warning(id: 0) { }?.title == L10n.screenSignoutRecoveryDisabledTitle)
+        #expect(await check.warning(id: 0) { }?.message == Self.noBackup)
         
         // The SDK knows that it has none, so its own state counts.
         UserDefaults.standard.set("", forKey: key)
@@ -224,8 +226,10 @@ struct WitlyOwnDevicesTests {
                 let check = WitlyLogoutCheck()
                 check.clientProxy = client
                 let warning = await check.warning(id: 0) { }
-                #expect(warning?.title == (isLost ? L10n.screenSignoutRecoveryDisabledTitle : nil), "\(isOnlyDevice) \(backup)")
-                #expect(warning?.message.map { $0.hasPrefix("This is your only device.") } == (isLost ? isOnlyDevice && backup.recoveryState != .disabled : nil),
+                let hasBackup = backup.keyBackupState == .enabled
+                let title = hasBackup ? L10n.screenSignoutRecoveryDisabledTitle : UntranslatedL10n.screenWitlyLogoutNoBackupTitle
+                #expect(warning?.title == (isLost ? title : nil), "\(isOnlyDevice) \(backup)")
+                #expect(warning?.message.map { $0.hasPrefix("This is your only device.") } == (isLost ? isOnlyDevice && hasBackup && backup.recoveryState != .disabled : nil),
                         "\(isOnlyDevice) \(backup)")
             }
         }
@@ -268,7 +272,7 @@ struct WitlyOwnDevicesTests {
         client.isOnlyDeviceLeftReturnValue = .success(false)
         let check = WitlyLogoutCheck()
         check.clientProxy = client
-        #expect(await check.warning(id: 0) { }?.title == L10n.screenSignoutRecoveryDisabledTitle)
+        #expect(await check.warning(id: 0) { }?.title == UntranslatedL10n.screenWitlyLogoutNoBackupTitle)
     }
     
     @Test(arguments: [SteadyStateError.BackupDisabled(message: ""), .Connection(message: ""), .Lagged(message: ""), nil])
@@ -301,8 +305,8 @@ struct WitlyOwnDevicesTests {
         try await warned.fulfill()
         try await tooEarly.fulfill()
         #expect(context.viewState.forcedLogoutIndicator == nil)
-        #expect(context.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
-        #expect(context.alertInfo?.message == L10n.screenSignoutOtherVerifiedDeviceDialogContent)
+        #expect(context.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(context.alertInfo?.message == Self.noBackup)
         #expect(context.alertInfo?.secondaryButton?.title == L10n.actionCancel)
         
         let loggedOut = deferFulfillment(viewModel.actions) { $0 == .forceLogout }
@@ -505,7 +509,7 @@ struct WitlyOwnDevicesTests {
             (.init(), nil, nil),
             (.init(recoveryState: .disabled), Self.noCode, "Get a recovery code"),
             (.init(recoveryState: .incomplete), L10n.screenSignoutOtherVerifiedDeviceDialogContent, L10n.commonSettings),
-            (.init(keyBackupState: .unknown), L10n.screenSignoutOtherVerifiedDeviceDialogContent, L10n.commonSettings)
+            (.init(keyBackupState: .unknown), Self.noBackup, L10n.commonSettings)
         ]
         for (backup, warning, other) in cases {
             for unsent in [0, 2, nil] as [Int?] {
@@ -521,7 +525,7 @@ struct WitlyOwnDevicesTests {
                 #expect(alert.verticalButtons?.allSatisfy { $0.role == nil } ?? true)
                 if unsent == 0 {
                     #expect(alert.message == warning ?? UntranslatedL10n.screenWitlyLogoutConfirmMessage)
-                    #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyAccountLogoutTitle)
+                    #expect(alert.primaryButton.title == (warning == Self.noBackup ? UntranslatedL10n.screenWitlyLogoutAnyway : UntranslatedL10n.screenWitlyAccountLogoutTitle))
                 } else {
                     let sentence = Self.sentence(unsent)
                     #expect(alert.message == (warning.map { "\($0)\n\n\(sentence)" } ?? sentence))

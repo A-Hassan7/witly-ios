@@ -24,6 +24,8 @@ struct SecureBackupLogoutFlowCoordinatorParameters {
     // WITLY SEAM (log-out question)
     let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
     var witlyHasOtherDevice = false
+    var witlyHasNoBackup = false
+    var witlyHasNoCodeOnPhone = false
 }
 
 /// Confirms the user wants to log out, warning them about anything they could lose and letting them check or create a recovery key first.
@@ -35,6 +37,9 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     // WITLY SEAM (log-out question)
     private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
     private let witlyHasOtherDevice: Bool
+    private let witlyHasNoBackup: Bool
+    private let witlyHasNoCodeOnPhone: Bool
+    private var witlyStartsBackup = false
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -72,6 +77,8 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
         hasOtherVerifiedDevice = parameters.hasOtherVerifiedDevice
         witlyNetwork = parameters.witlyNetwork
         witlyHasOtherDevice = parameters.witlyHasOtherDevice
+        witlyHasNoBackup = parameters.witlyHasNoBackup
+        witlyHasNoCodeOnPhone = parameters.witlyHasNoCodeOnPhone
         
         stateMachine = .init(state: .initial)
         configureStateMachine()
@@ -124,12 +131,14 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     private func presentConfirmationScreen() {
         let recoveryState = userSession.clientProxy.secureBackupController.recoveryState.value
         // WITLY SEAM (log-out question): while it isn't known, or not in order, the page doesn't say that there is no code.
-        let mode = SecureBackupLogoutConfirmationScreenViewMode(hasOtherVerifiedDevice: hasOtherVerifiedDevice,
-                                                                recoveryState: recoveryState == .disabled ? .disabled : .enabled)
+        let witlyHasNoCode = recoveryState == .disabled || recoveryState == .unknown && witlyHasNoCodeOnPhone
+        let mode = witlyHasNoBackup ? .witlyNoBackup : SecureBackupLogoutConfirmationScreenViewMode(hasOtherVerifiedDevice: hasOtherVerifiedDevice,
+                                                                                                    recoveryState: witlyHasNoCode ? .disabled : .enabled)
         
         let parameters = SecureBackupLogoutConfirmationScreenCoordinatorParameters(userSession: userSession, mode: mode, witlyNetwork: witlyNetwork,
                                                                                    witlyHasOtherDevice: witlyHasOtherDevice,
-                                                                                   witlyFollowsRecovery: !hasOtherVerifiedDevice)
+                                                                                   witlyFollowsRecovery: !hasOtherVerifiedDevice,
+                                                                                   witlyHasNoCodeOnPhone: witlyHasNoCodeOnPhone)
         let coordinator = SecureBackupLogoutConfirmationScreenCoordinator(parameters: parameters)
         
         coordinator.actions
@@ -142,6 +151,10 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                 case .checkRecoveryKey(let continuation):
                     stateMachine.tryEvent(.checkRecoveryKey, userInfo: continuation)
                 case .generateRecoveryKey(let continuation):
+                    witlyStartsBackup = false // WITLY SEAM (log-out question)
+                    stateMachine.tryEvent(.generateRecoveryKey, userInfo: continuation)
+                case .witlyStartBackup(let continuation): // WITLY SEAM (log-out question)
+                    witlyStartsBackup = true
                     stateMachine.tryEvent(.generateRecoveryKey, userInfo: continuation)
                 case .logout:
                     actionsSubject.send(.logout)
@@ -158,9 +171,17 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                                                                             userIndicatorController: userIndicatorController,
                                                                             isModallyPresented: false,
                                                                             isCheckingKey: isCheckingKey,
-                                                                            presentationContext: .deviceRemoval) { [clientProxy = userSession.clientProxy] in
-            await WitlyLogoutCheck.unsentMessages(clientProxy) // WITLY SEAM (unsent-messages)
-        }
+                                                                            presentationContext: .deviceRemoval,
+                                                                            // WITLY SEAM (log-out question): there the new backup is waited for first.
+                                                                            witlyEndsOnceSaved: !isCheckingKey && witlyStartsBackup,
+                                                                            // The page behind says so then, and doesn't go on.
+                                                                            witlyBackupIsGone: { [navigationStackCoordinator] in
+                                                                                navigationStackCoordinator.popToRoot(animated: true)
+                                                                            },
+                                                                            // WITLY SEAM (unsent-messages)
+                                                                            witlyUnsentMessages: { [clientProxy = userSession.clientProxy] in
+                                                                                await WitlyLogoutCheck.unsentMessages(clientProxy)
+                                                                            })
         let coordinator: SecureBackupRecoveryKeyCoordinatorProtocol = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters,
                                                                                                                                   isCheckingKey: isCheckingKey)
         

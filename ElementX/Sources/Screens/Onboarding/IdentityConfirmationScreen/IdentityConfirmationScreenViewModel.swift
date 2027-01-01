@@ -118,6 +118,10 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         // Note: Until the actions are unset, there's a disabled action button with a loading spinner.
         
         guard sessionSecurityState.verificationState == .unverified else {
+            // WITLY SEAM (log-out question): not while the state isn't known, as just after a start. The page stays then.
+            if sessionSecurityState.verificationState == .verified {
+                witlyStopAskingBeforeLogout()
+            }
             return
         }
         
@@ -243,16 +247,24 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     /// arrived there may exist nowhere else. After a sign-up that was cut off the phone even has the only keys of the identity.
     /// It asks here, as an alert of the flow behind would close this page.
     private func witlyAskBeforeLogout() {
-        let indicatorID = "\(IdentityConfirmationScreenViewModel.self)-Loading"
-        witlyIndicators?.submitIndicator(.init(id: indicatorID, type: .modal, title: L10n.commonLoading, persistent: true), delay: .milliseconds(300))
+        witlyIndicators?.submitIndicator(.init(id: Self.witlyLoadingID, type: .modal, title: L10n.commonLoading, persistent: true), delay: .milliseconds(300))
         witlyLogoutTask = Task { [weak self, witlyLogoutCheck, witlyIndicators] in
-            defer { witlyIndicators?.retractIndicatorWithId(indicatorID) }
+            defer { witlyIndicators?.retractIndicatorWithId(Self.witlyLoadingID) }
             await witlyLogoutCheck.ask(id: IdentityConfirmationScreenAlertType.logout) {
                 self?.state.bindings.alertInfo = $0
             } logOut: {
                 self?.actionsSubject.send(.logoutWithoutConfirmation)
             }
         }
+    }
+    
+    private static let witlyLoadingID = "\(IdentityConfirmationScreenViewModel.self)-Loading"
+    
+    /// WITLY SEAM (log-out question): once the device is confirmed the next page comes, and "Loading…" would lie over it until the look is over.
+    private func witlyStopAskingBeforeLogout() {
+        guard witlyLogoutTask != nil else { return }
+        witlyLogoutTask = nil
+        witlyIndicators?.retractIndicatorWithId(Self.witlyLoadingID)
     }
     
     /// WITLY SEAM (saved-code): the actions stay hidden meanwhile. When it worked the flow moves on by itself, as it does

@@ -35,6 +35,11 @@ struct SecureBackupRecoveryKeyScreen: View {
         .presentationDetents([.large]) // When pushed on to a smaller sheet.
         .interactiveDismissDisabled()
         .alert(item: $context.alertInfo)
+        .onChange(of: context.viewState.witlyKeyProblem) { _, problem in // WITLY SEAM (new-code)
+            if let problem {
+                AccessibilityNotification.Announcement(problem).post()
+            }
+        }
     }
     
     /// WITLY SEAM (dialog buttons): the same before and after a code was entered. Only a page without a text field has the fades.
@@ -51,6 +56,8 @@ struct SecureBackupRecoveryKeyScreen: View {
             
             if !context.viewState.isCompleted {
                 switch context.viewState.mode {
+                case _ where context.viewState.witlyNoNewCode != nil: // WITLY SEAM (new-code)
+                    EmptyView()
                 case .setupRecovery, .changeRecovery:
                     generateRecoveryKeySection
                 case .fixRecovery:
@@ -95,6 +102,10 @@ struct SecureBackupRecoveryKeyScreen: View {
         switch context.viewState.mode {
         case _ where context.viewState.isCompleted:
             completedActionButtons
+        case _ where context.viewState.witlyNoNewCode != nil: // WITLY SEAM (new-code)
+            witlyNoNewCodeButtons
+        case _ where context.viewState.witlyIsCodeFound: // WITLY SEAM (new-code)
+            witlyCodeFoundButton
         case .setupRecovery, .changeRecovery:
             recoveryCreatedActionButtons
         case .fixRecovery:
@@ -136,6 +147,28 @@ struct SecureBackupRecoveryKeyScreen: View {
         .accessibilityIdentifier(A11yIdentifiers.secureBackupRecoveryKeyScreen.finish)
     }
     
+    /// WITLY SEAM (new-code)
+    @ViewBuilder
+    private var witlyNoNewCodeButtons: some View {
+        if context.viewState.witlyNoNewCode == .unseen {
+            WitlySteadyButton(UntranslatedL10n.screenWitlySecurityShowCode) { context.send(viewAction: .witlyShowCode) }
+                .buttonStyle(.compound(.primary))
+        } else {
+            VStack(spacing: 16) {
+                WitlySteadyButton(L10n.actionTryAgain) { context.send(viewAction: .witlyTryAgain) }
+                    .buttonStyle(.compound(.primary))
+                WitlySteadyButton(L10n.actionCancel) { context.send(viewAction: .cancel) }
+                    .buttonStyle(.compound(.secondary))
+            }
+        }
+    }
+    
+    /// WITLY SEAM (new-code)
+    private var witlyCodeFoundButton: some View {
+        WitlySteadyButton(UntranslatedL10n.screenWitlySecurityCodeKept) { context.send(viewAction: .witlyCodeWasSaved) }
+            .buttonStyle(.compound(.primary))
+    }
+    
     private var recoveryCreatedActionButtons: some View {
         VStack(spacing: 16) {
             if let recoveryKey = context.viewState.recoveryKey {
@@ -159,7 +192,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if context.viewState.isModallyPresented, !context.viewState.isCompleted {
+        if context.viewState.isModallyPresented, !context.viewState.isCompleted, context.viewState.witlyCanLeave { // WITLY SEAM (new-code)
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.actionCancel) {
                     context.send(viewAction: .cancel)
@@ -178,8 +211,10 @@ struct SecureBackupRecoveryKeyScreen: View {
             ZStack {
                 RecoveryKeyView(recoveryKey: "", isInvisibleForLayout: true) { }
                 
-                RecoveryKeyView(recoveryKey: context.viewState.recoveryKey ?? "") {
-                    context.send(viewAction: .copyKey)
+                if let recoveryKey = context.viewState.recoveryKey { // WITLY SEAM (new-code)
+                    RecoveryKeyView(recoveryKey: recoveryKey) {
+                        context.send(viewAction: .copyKey)
+                    }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -203,7 +238,7 @@ struct SecureBackupRecoveryKeyScreen: View {
             .witlyDialogField() // WITLY SEAM (dialog buttons)
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.screenRecoveryKeyCheckKeyTitle,
-                                      footerText: context.viewState.keyValidity == .invalid ? L10n.screenRecoveryKeyConfirmErrorTitle : nil,
+                                      footerText: context.viewState.witlyKeyProblem, // WITLY SEAM (new-code)
                                       state: context.viewState.keyValidity == .invalid ? .error : .default,
                                       accessibilityIdentifier: A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField))
             .textInputAutocapitalization(.never)
@@ -222,7 +257,9 @@ struct SecureBackupRecoveryKeyScreen: View {
             .witlyDialogField() // WITLY SEAM (dialog buttons)
             .textFieldStyle(.compound(.plain(.secure(hideLabel: L10n.a11yHidePassword, showLabel: L10n.a11yShowPassword)),
                                       labelText: L10n.commonRecoveryKey,
-                                      footerText: context.viewState.recoveryKeySubtitle,
+                                      // WITLY SEAM (new-code): the same as when a key is checked. Element shows an alert.
+                                      footerText: context.viewState.witlyKeyProblem ?? context.viewState.recoveryKeySubtitle,
+                                      state: context.viewState.keyValidity == .invalid ? .error : .default,
                                       accessibilityIdentifier: A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField))
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -230,6 +267,7 @@ struct SecureBackupRecoveryKeyScreen: View {
             .onSubmit {
                 context.send(viewAction: .confirmKey)
             }
+            .onChange(of: context.confirmationRecoveryKey) { _, _ in context.send(viewAction: .checkedKeyChanged) } // WITLY SEAM (new-code)
             .id(textFieldIdentifier)
     }
 }
@@ -339,6 +377,7 @@ struct SecureBackupRecoveryKeyScreen_Previews: PreviewProvider, TestablePreview 
         
         backupController.activateRecoveryKeyReturnValue = .success(())
         backupController.checkRecoveryKeyReturnValue = checkResult
+        backupController.witlyIsBackupOnServerReturnValue = true // WITLY SEAM (log-out question)
         
         let viewModel = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: backupController,
                                                                userIndicatorController: UserIndicatorControllerMock(),

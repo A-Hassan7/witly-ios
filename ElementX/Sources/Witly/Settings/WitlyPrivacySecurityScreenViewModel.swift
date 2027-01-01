@@ -22,13 +22,16 @@ enum WitlyPrivacySecurityScreenViewAction {
 struct WitlyPrivacySecurityScreenViewState: BindableState {
     var showRecoveryCode = false
     var showRecoveryCodeBadge = false
+    /// There is a code, but the user hasn't kept it yet.
+    var isCodeNotKept = false
     let showShareAnalytics: Bool
     /// Ask Witly may send roughly where the user is with a question.
     var usesGeneralArea = false
     var isLocationRefused = false
     
     /// Mirrors the guards the inherited Settings screen applied to its Encryption row.
-    mutating func update(with securityState: SessionSecurityState) {
+    mutating func update(with securityState: SessionSecurityState, codeReminder: WitlyCodeReminder.Status = .kept) {
+        isCodeNotKept = securityState.recoveryState == .enabled && codeReminder.isKept == false
         switch (securityState.verificationState, securityState.recoveryState) {
         case (.unknown, _):
             showRecoveryCode = false
@@ -38,7 +41,7 @@ struct WitlyPrivacySecurityScreenViewState: BindableState {
             showRecoveryCodeBadge = true
         default:
             showRecoveryCode = true
-            showRecoveryCodeBadge = false
+            showRecoveryCodeBadge = isCodeNotKept && codeReminder.isDue
         }
     }
 }
@@ -54,16 +57,17 @@ class WitlyPrivacySecurityScreenViewModel: WitlyPrivacySecurityScreenViewModelTy
     
     private let area: WitlyAskArea
     
-    init(userSession: UserSessionProtocol, appSettings: AppSettings, area: WitlyAskArea) {
+    init(userSession: UserSessionProtocol, appSettings: AppSettings, area: WitlyAskArea, codeReminder: WitlyCodeReminder? = nil) {
         self.area = area
         super.init(initialViewState: .init(showShareAnalytics: appSettings.canPromptForAnalytics,
                                            usesGeneralArea: area.isOn,
                                            isLocationRefused: area.isRefused))
         
         userSession.sessionSecurityStatePublisher
+            .combineLatest((codeReminder ?? userSession.clientProxy.witlyCodeReminder).statuses)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] securityState in
-                self?.state.update(with: securityState)
+            .sink { [weak self] securityState, codeReminder in
+                self?.state.update(with: securityState, codeReminder: codeReminder)
             }
             .store(in: &cancellables)
     }

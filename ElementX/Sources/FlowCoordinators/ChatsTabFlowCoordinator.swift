@@ -14,6 +14,7 @@ import SwiftUI
 enum ChatsTabFlowCoordinatorAction {
     case switchToChatsTab
     case showSettings
+    case witlyShowRecovery // WITLY SEAM (lost-backup)
     case switchAccount(userID: String)
     case verifyUser(userID: String)
     case addAccount
@@ -423,6 +424,10 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     stateMachine.processEvent(.feedbackScreen)
                 case .presentRecoveryKeyScreen:
                     stateMachine.processEvent(.showRecoveryKeyScreen)
+                case .witlyPresentRecovery: // WITLY SEAM (lost-backup)
+                    actionsSubject.send(.witlyShowRecovery)
+                case .presentWitlyRecoveryCode: // WITLY SEAM (kept-code)
+                    flowParameters.witlyAssistant.actions.send(.showRecoveryCode)
                 case .presentEncryptionResetScreen:
                     stateMachine.processEvent(.startEncryptionResetFlow)
                 case .presentStartChatScreen:
@@ -666,7 +671,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let parameters = SecureBackupRecoveryKeyScreenCoordinatorParameters(secureBackupController: userSession.clientProxy.secureBackupController,
                                                                             userIndicatorController: flowParameters.userIndicatorController,
-                                                                            isModallyPresented: true)
+                                                                            isModallyPresented: true,
+                                                                            witlyEntrance: .onlyFirst) // WITLY SEAM (new-code)
         
         let coordinator = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters, isCheckingKey: false)
         coordinator.actions.sink { [weak self] action in
