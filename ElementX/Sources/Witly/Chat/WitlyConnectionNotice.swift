@@ -13,7 +13,8 @@ import SwiftUI
 /// Anywhere else, and during a call, it is as Element has it.
 enum WitlyConnectionNotice {
     /// "Offline", "Server unreachable" and "Syncing", as `UserSessionFlowCoordinator` names them.
-    static let ids: Set = ["io.element.elementx.reachability.notification", "StaleDataIndicator"]
+    static let ids: Set = ["io.element.elementx.reachability.notification", syncingID]
+    fileprivate static let syncingID = "StaleDataIndicator"
     /// How far below the safe area it ends on a page with a usual bar. It is about 40 high.
     static let usualEnd = Spot.usualBarHeight + Spot.gap + 40
     /// Where it stands now in a place of ours. It only informs, so a tap there is for the page below it (`PassthroughWindow`).
@@ -192,6 +193,10 @@ final class WitlyNoticeRoom {
     /// How long one waits for the other, a little longer than `elementDefault` can be seen.
     @ObservationIgnored var turn: Duration = ProcessInfo.isRunningTests ? .zero : .milliseconds(500)
     
+    /// Whether it is "Syncing", which is often over after a moment. No page moves for that: it only makes room if the message stays for longer.
+    @ObservationIgnored var mayBeShort = false
+    @ObservationIgnored var patience: Duration = .milliseconds(1500)
+    
     /// How much room the page has to make.
     var height: CGFloat {
         isShown ? belowBar : 0
@@ -215,6 +220,7 @@ private struct WitlyNoticeRoomModifier: ViewModifier {
     @State private var made: CGFloat?
     /// In the window, below the bar.
     @State private var frame = CGRect.zero
+    @State private var place = WitlyNoticeRoomMark.Place()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     func body(content: Content) -> some View {
@@ -225,7 +231,7 @@ private struct WitlyNoticeRoomModifier: ViewModifier {
                     .frame(height: height)
                     .accessibilityHidden(true)
             }
-            .background { WitlyNoticeRoomMark() }
+            .background { WitlyNoticeRoomMark(place: place) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
             .onAppear { room.pages += 1 }
             .onDisappear { room.pages -= 1 }
@@ -249,8 +255,12 @@ private struct WitlyNoticeRoomModifier: ViewModifier {
             try? await Task.sleep(for: turn)
             guard !Task.isCancelled else { return }
         }
-        // It moves about as far as from one button to the next: a tap meant for "Cancel" would save.
-        if !isPaused {
+        if old == 0, room.mayBeShort {
+            try? await Task.sleep(for: room.patience)
+            guard !Task.isCancelled else { return }
+        }
+        // It moves about as far as from one button to the next: a tap meant for "Cancel" would save. What lies over the page doesn't move.
+        if !isPaused, !place.isUnderAnother {
             taps.stop(at: frame, for: WitlyRestTime.question)
         }
         withAnimation(reduceMotion ? nil : .elementDefault) { made = new }
@@ -266,8 +276,9 @@ extension View {
     /// For what all short messages stand in. Taps are for the page only while the one about the connection shows. It fades for a moment after
     /// that, and another one can be there already.
     func witlyForgetsConnectionNotice(unless indicator: UserIndicator?) -> some View {
-        onChange(of: indicator.map { WitlyConnectionNotice.ids.contains($0.id) } ?? false, initial: true) { _, isShown in
-            WitlyNoticeRoom.shared.isShown = isShown
+        onChange(of: indicator?.id, initial: true) { _, id in
+            WitlyNoticeRoom.shared.mayBeShort = id == WitlyConnectionNotice.syncingID
+            WitlyNoticeRoom.shared.isShown = id.map(WitlyConnectionNotice.ids.contains) ?? false
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { WitlyNoticeRoom.shared.usualTop = $0 }
     }
@@ -304,10 +315,25 @@ struct WitlyNoticeRoomMark: UIViewRepresentable {
         static let all = NSHashTable<MarkView>.weakObjects()
     }
     
+    final class Place {
+        fileprivate weak var view: UIView?
+        
+        /// Whether a sheet, an alert or another page was presented over the page, and isn't on its way out.
+        var isUnderAnother: Bool {
+            guard let view else { return false }
+            let page = sequence(first: view as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
+            // Also one that something around the page presents.
+            return page?.presentedViewController.map { !$0.isBeingDismissed } ?? false
+        }
+    }
+    
+    let place: Place
+    
     func makeUIView(context: Context) -> MarkView {
         let view = MarkView()
         view.isUserInteractionEnabled = false
         MarkView.all.add(view)
+        place.view = view
         return view
     }
     

@@ -324,6 +324,13 @@ struct WitlyConnectionNoticeTests {
         #expect(room.isWaiting(for: 48))
         try await waitUntil { !room.isWaiting(for: 48) }
         
+        // Off and on again at once, so the room is still there.
+        room.isShown = false
+        try await Task.sleep(for: .milliseconds(100))
+        room.isShown = true
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(abs(frame(of: field, in: app).minY - before - 48) < 1 && !room.isWaiting(for: 48))
+        
         room.isShown = false
         try await Task.sleep(for: .milliseconds(150))
         #expect(abs(frame(of: field, in: app).minY - before - 48) < 1, "It moves onto the message, which still fades")
@@ -351,6 +358,57 @@ struct WitlyConnectionNoticeTests {
         try await waitUntil { frame(of: field, in: app).maxY <= bottom + 1 }
         #expect(frame(of: field, in: app).minY >= page + 60 - 1, "It is behind the message")
         #expect(field.isFirstResponder)
+    }
+    
+    @Test("Someone who has scrolled to the buttons stays there when the page moves, and when it moves back")
+    func staysAtTheButtons() async throws {
+        let (sheet, app) = try await openSheet(title: "In your words")
+        let room = WitlyNoticeRoom()
+        room.isShown = true
+        sheet.viewControllers = [UIHostingController(rootView: LowPage(room: room))]
+        try await waitUntil { textView(in: sheet.view)?.window != nil }
+        let field = try #require(textView(in: sheet.view))
+        app.makeKey()
+        #expect(field.becomeFirstResponder())
+        // The first looks are over by then.
+        try await Task.sleep(for: .seconds(1))
+        let form = try #require(sequence(first: field as UIView, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first)
+        form.setContentOffset(CGPoint(x: 0, y: form.contentSize.height - LowPage.height), animated: false)
+        let top = frame(of: sheet.navigationBar, in: app).maxY
+        try await waitUntil { frame(of: field, in: app).maxY < top }
+        
+        for height in [60, 0] as [CGFloat] {
+            room.belowBar = height
+            try await waitUntil { room.made == height }
+            // Longer than until the page would look for the cursor.
+            try await Task.sleep(for: .seconds(1))
+            #expect(frame(of: field, in: app).maxY < top, "It scrolled away from the buttons")
+        }
+        #expect(field.isFirstResponder)
+    }
+    
+    @Test("\"Syncing\" that is soon over moves nothing, and one that stays does")
+    func shortSyncing() async throws {
+        let (sheet, app) = try await openSheet(title: "In your words")
+        let room = WitlyNoticeRoom()
+        room.patience = .milliseconds(600)
+        room.mayBeShort = true
+        sheet.viewControllers = [UIHostingController(rootView: FieldPage(room: room))]
+        try await waitUntil { textView(in: sheet.view)?.window != nil && room.isWaiting(for: 48) }
+        let field = try #require(textView(in: sheet.view))
+        try await Task.sleep(for: .milliseconds(300))
+        let before = frame(of: field, in: app).minY
+        
+        room.belowBar = 48
+        room.isShown = true
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(abs(frame(of: field, in: app).minY - before) < 1 && room.isWaiting(for: 48))
+        room.isShown = false
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(abs(frame(of: field, in: app).minY - before) < 1)
+        
+        room.isShown = true
+        try await waitUntil { abs(frame(of: field, in: app).minY - before - 48) < 1 && !room.isWaiting(for: 48) }
     }
     
     @Test("On a page from the right that makes room it stands below the bar, and on every other one where Element has it")
@@ -404,6 +462,36 @@ struct WitlyConnectionNoticeTests {
                 try await waitUntil { !taps.stopsTap(at: middle) }
             }
         }
+    }
+    
+    @Test("What was presented over the page takes taps while the page behind it moves", arguments: [false, true])
+    func noStopUnderASheet(isAlert: Bool) async throws {
+        let app = try appWindow()
+        let room = WitlyNoticeRoom()
+        let taps = WitlyLateTaps { [] }
+        room.isShown = true
+        let account = UIHostingController(rootView: FieldPage(room: room, taps: taps))
+        let stack = UINavigationController(rootViewController: account)
+        app.rootViewController = stack
+        try await waitUntil { textView(in: account.view)?.window != nil }
+        let field = try #require(textView(in: account.view))
+        try await Task.sleep(for: .milliseconds(300))
+        let before = frame(of: field, in: app).minY
+        let middle = CGPoint(x: app.bounds.midX, y: app.bounds.midY)
+        
+        let over: UIViewController = isAlert ? UIAlertController(title: "Log out?", message: nil, preferredStyle: .alert) : UIViewController()
+        stack.present(over, animated: false)
+        try await waitUntil { over.view.window != nil }
+        var start = ContinuousClock.now
+        room.belowBar = 48
+        try await waitUntil { room.made == 48 }
+        #expect(!taps.stopsTap(at: middle, begunAt: start))
+        
+        over.dismiss(animated: false)
+        try await waitUntil { stack.presentedViewController == nil }
+        start = .now
+        room.belowBar = 0
+        try await waitUntil { taps.stopsTap(at: middle, begunAt: start) && abs(frame(of: field, in: app).minY - before) < 1 }
     }
     
     @Test("A message that only fades can't move the page or hold taps any more, and one that is back can")

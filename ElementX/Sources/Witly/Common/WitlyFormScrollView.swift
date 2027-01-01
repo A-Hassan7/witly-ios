@@ -293,7 +293,8 @@ private struct WitlyKeepsCursorInSightModifier: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in moves += 1 }
+            // For a turn. The height also changes with the room for the message, which has its own line.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in moves += 1 }
             .onChange(of: noticeRoom) {
                 // Someone who has scrolled to the buttons stays there.
                 if UITextView.witlyFocused(with: text())?.witlyIsCursorInSight == true {
