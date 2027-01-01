@@ -118,8 +118,10 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
-                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
+                WitlySteadyButton(role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
+                } label: {
+                    witlyLogOutLabel
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
@@ -147,15 +149,35 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 }
                 .buttonStyle(.compound(.tertiary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
-            case .waitingToStart, .backupOngoing, .offline:
-                WitlySteadyButton(L10n.actionSignout, role: .destructive) { // WITLY SEAM (slow scroll)
+            case .waitingToStart, .backupOngoing:
+                // WITLY SEAM (log-out question)
+                WitlySteadyButton(UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .logout)
                 }
                 .buttonStyle(.compound(.primary))
                 .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+            case .offline:
+                WitlyLogOutOfflineButtons(context: context) // WITLY SEAM (log-out question)
             }
         }
+        .disabled(context.viewState.witlyIsCheckingBackup) // WITLY SEAM (log-out question)
         .readHeight($buttonsHeight)
+    }
+    
+    /// WITLY SEAM (log-out question): with a wheel while it is busy, and as high then as before.
+    private var witlyLogOutLabel: some View {
+        let isBusy = context.viewState.witlyIsCheckingBackup
+        let title = UntranslatedL10n.screenWitlyAccountLogoutTitle
+        return Text(title)
+            .frame(maxWidth: .infinity)
+            .opacity(isBusy ? 0 : 1)
+            .accessibilityHidden(isBusy)
+            .overlay {
+                if isBusy {
+                    WitlyMainButtonWords(title: title, isBusy: true)
+                        .minimumScaleFactor(0.5)
+                }
+            }
     }
     
     @ToolbarContentBuilder
@@ -231,6 +253,9 @@ struct SecureBackupLogoutConfirmationScreen_Previews: PreviewProvider, TestableP
                 uploadStateSubject.send(.uploading(uploadedKeyCount: 50, totalKeyCount: 100))
             }
             
+            // WITLY SEAM (log-out question): offline it fails, and the others are still at it, as the page no longer changes once it is done.
+            guard mode != .offline else { return .failure(.failedUploadingForBackup) }
+            try? await Task.sleep(for: .seconds(60))
             return .success(())
         }
         clientProxy.secureBackupController = secureBackupController

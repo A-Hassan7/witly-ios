@@ -29,13 +29,20 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     private var witlyLosesUnsentMessages = false
     @CancellableTask
     private var witlyUnsentMessagesTask: Task<Void, Never>?
+    // WITLY SEAM (log-out question)
+    private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never>
+    @CancellableTask
+    private var witlyOfflineTapTask: Task<Void, Never>?
+    private var witlyIsLoggingOut = false
     
     private var actionsSubject: PassthroughSubject<SecureBackupLogoutConfirmationScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupLogoutConfirmationScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(userSession: UserSessionProtocol, mode: SecureBackupLogoutConfirmationScreenViewMode) {
+    init(userSession: UserSessionProtocol, mode: SecureBackupLogoutConfirmationScreenViewMode,
+         witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable)) { // WITLY SEAM (log-out question)
+        self.witlyNetwork = witlyNetwork
         clientProxy = userSession.clientProxy
         secureBackupController = userSession.clientProxy.secureBackupController
         homeserverReachabilityPublisher = userSession.clientProxy.homeserverReachabilityPublisher
@@ -52,11 +59,26 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             .weakAssign(to: \.state.userProfile, on: self)
             .store(in: &cancellables)
         
-        backupUploadStateSubject.combineLatest(homeserverReachabilityPublisher)
+        backupUploadStateSubject.combineLatest(homeserverReachabilityPublisher, witlyNetwork) // WITLY SEAM (log-out question)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] backupState, reachability in
-                guard let self, !state.mode.isInitial else { return }
+            .sink { [weak self] backupState, _, _ in
+                guard let self, !witlyIsLoggingOut else { return } // WITLY SEAM (log-out question)
+                let reachability = witlyReachability
+                // WITLY SEAM (log-out question)
+                if state.witlyIsCheckingBackup, reachability == .reachable {
+                    return witlyAskAgain()
+                }
+                guard !state.mode.isInitial else { return }
+                // WITLY SEAM (log-out question): a tap from offline, or from before it, doesn't count once the connection is back.
+                let wasOffline = state.mode == .offline
+                guard !wasOffline || reachability != .reachable else { return witlyAskAgain() }
                 updateMode(backupState: backupState, reachability: reachability)
+                if !wasOffline, state.mode == .offline {
+                    keyUploadWaitingTask = nil
+                    // WITLY SEAM (log-out question): only "Log out anyway" on that page logs out now, not what was tapped before it.
+                    witlyUnsentMessagesTask = nil
+                    state.bindings.alertInfo = nil
+                }
             }
             .store(in: &cancellables)
     }
@@ -69,6 +91,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         switch viewAction {
         case .cancel:
             keyUploadWaitingTask = nil
+            witlyOfflineTapTask = nil // WITLY SEAM (log-out question)
             witlyUnsentMessagesTask = nil
             actionsSubject.send(.cancel)
         case .checkRecoveryKey:
@@ -122,9 +145,63 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         }
     }
     
+    /// WITLY SEAM (log-out question): the server still counts as reachable when the app was opened without a connection.
+    private var witlyReachability: HomeserverReachability {
+        witlyNetwork.value == .reachable ? homeserverReachabilityPublisher.value : .unreachable
+    }
+    
+    /// WITLY SEAM (log-out question): the connection is back, so the page asks again and the newest keys are backed up at once.
+    /// Only the next tap logs out, and waits for the backup as the first one does.
+    private func witlyAskAgain() {
+        witlyOfflineTapTask = nil
+        witlyUnsentMessagesTask = nil
+        state.witlyIsCheckingBackup = false
+        state.mode = .saveRecoveryKey
+        keyUploadWaitingTask = Task { [secureBackupController] in
+            _ = await secureBackupController.waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): with nothing left to back up that is known at once, also offline, and the tap logs out.
+    /// Until then the question stays. After a second the tap is over, or it would log out because the connection is back.
+    private func witlyCheckBackupOffline() {
+        state.witlyIsCheckingBackup = true
+        witlyOfflineTapTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled else { return }
+            witlyShowOffline()
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): the backup isn't finished, and the page says so.
+    private func witlyShowOffline() {
+        guard witlyReachability != .reachable else { return witlyAskAgain() }
+        witlyOfflineTapTask = nil
+        keyUploadWaitingTask = nil
+        witlyUnsentMessagesTask = nil
+        state.witlyIsCheckingBackup = false
+        updateMode(backupState: .waiting, reachability: witlyReachability)
+    }
+    
+    /// WITLY SEAM (log-out question): whether a tap has to wait, as the one before it does. Not when nothing gets through.
+    private var witlyIsBackingUp: Bool {
+        switch state.mode {
+        case .waitingToStart(hasStalled: false), .backupOngoing: keyUploadWaitingTask != nil
+        default: false
+        }
+    }
+    
     private func attemptLogout() {
+        guard !witlyIsBackingUp, !state.witlyIsCheckingBackup else { return } // WITLY SEAM (log-out question)
+        
         if case .saveRecoveryKey = state.mode {
-            updateMode(backupState: backupUploadStateSubject.value, reachability: homeserverReachabilityPublisher.value)
+            backupUploadStateSubject.send(.waiting) // WITLY SEAM (log-out question): not how the last try ended.
+            witlyOfflineTapTask = nil
+            if witlyReachability == .reachable {
+                updateMode(backupState: backupUploadStateSubject.value, reachability: .reachable)
+            } else {
+                witlyCheckBackupOffline()
+            }
             
             keyUploadWaitingTask = Task {
                 var result = await secureBackupController.waitForKeyBackupUpload(uploadStateSubject: backupUploadStateSubject)
@@ -140,15 +217,27 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
                 
                 guard case .success = result else {
                     MXLog.error("Aborting logout due to failure waiting for backup upload.")
+                    // WITLY SEAM (log-out question): offline the page says why.
+                    guard !state.witlyIsCheckingBackup else { return witlyShowOffline() }
+                    keyUploadWaitingTask = nil
+                    guard state.mode != .offline, witlyReachability == .reachable else { return }
                     state.bindings.alertInfo = .init(id: .backupUploadFailed)
                     return
                 }
                 
-                actionsSubject.send(.logout)
+                witlyLogOut() // WITLY SEAM (log-out question)
             }
         } else {
-            actionsSubject.send(.logout)
+            witlyLogOut() // WITLY SEAM (log-out question)
         }
+    }
+    
+    /// WITLY SEAM (log-out question): the page stays as it is until it closes, or it could still say that the backup isn't finished.
+    private func witlyLogOut() {
+        witlyIsLoggingOut = true
+        witlyOfflineTapTask = nil
+        keyUploadStalledTask = nil
+        actionsSubject.send(.logout)
     }
     
     private func updateMode(backupState: SecureBackupSteadyState, reachability: HomeserverReachability) {
@@ -164,6 +253,10 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             state.mode = .backupOngoing(progress: 1.0)
         case (_, .unreachable), (_, .suspended):
             state.mode = .offline
+            // WITLY SEAM (log-out question): the backup can fail before the app knows that it is offline.
+            if state.bindings.alertInfo?.id == .backupUploadFailed {
+                state.bindings.alertInfo = nil
+            }
         }
     }
     

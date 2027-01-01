@@ -184,6 +184,13 @@ struct WitlyElementWordsTests {
         #expect(UntranslatedL10n.screenWitlyAccountLogoutTitle == "Log out")
         #expect(L10n.screenSignoutSaveRecoveryKeyActionCheck == "Check my recovery code")
         #expect(L10n.screenSignoutSaveRecoveryKeyActionGenerate == "Get a new code")
+        // Without a connection.
+        #expect(UntranslatedL10n.screenWitlyLogoutOfflineTitle == "Your backup isn’t finished")
+        #expect(UntranslatedL10n.screenWitlyLogoutOfflineMessage ==
+            "Witly can’t connect right now, and some of your messages aren’t backed up yet. "
+            + "If you log out now, you may not be able to open them again, even with your recovery code. "
+            + "Stay signed in, and the backup carries on when Witly is open and connected.")
+        #expect(UntranslatedL10n.screenWitlyLogoutOfflineStay == "Stay signed in")
         // What other pages say when a device is removed stays as it was.
         #expect(L10n.screenSignoutOtherVerifiedDeviceDialogTitle == "Remove this device from your account?")
     }

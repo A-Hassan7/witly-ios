@@ -2918,6 +2918,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_confirm_title") }
     /// You may have unsent messages. If you log out now, they’ll be lost.
     internal static var screenWitlyLogoutMaybeUnsent: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_maybe_unsent") }
+    /// Witly can’t connect right now, and some of your messages aren’t backed up yet. If you log out now, you may not be able to open them again, even with your recovery code. Stay signed in, and the backup carries on when Witly is open and connected.
+    internal static var screenWitlyLogoutOfflineMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_message") }
+    /// Stay signed in
+    internal static var screenWitlyLogoutOfflineStay: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_stay") }
+    /// Your backup isn’t finished
+    internal static var screenWitlyLogoutOfflineTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_offline_title") }
     /// We couldn’t confirm the sign-out with Witly’s servers.
     internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unconfirmed_message") }
     /// Signed out on this device

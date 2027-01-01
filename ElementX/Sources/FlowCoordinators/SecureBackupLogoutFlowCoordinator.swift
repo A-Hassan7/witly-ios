@@ -21,6 +21,7 @@ struct SecureBackupLogoutFlowCoordinatorParameters {
     let navigationStackCoordinator: NavigationStackCoordinator
     /// Whether the user has another verified device, to decide if they need to be warned about anything.
     let hasOtherVerifiedDevice: Bool
+    let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> // WITLY SEAM (log-out question)
 }
 
 /// Confirms the user wants to log out, warning them about anything they could lose and letting them check or create a recovery key first.
@@ -29,6 +30,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let hasOtherVerifiedDevice: Bool
+    private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> // WITLY SEAM (log-out question)
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -64,6 +66,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
         userIndicatorController = parameters.userIndicatorController
         navigationStackCoordinator = parameters.navigationStackCoordinator
         hasOtherVerifiedDevice = parameters.hasOtherVerifiedDevice
+        witlyNetwork = parameters.witlyNetwork
         
         stateMachine = .init(state: .initial)
         configureStateMachine()
@@ -118,7 +121,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
         let mode = SecureBackupLogoutConfirmationScreenViewMode(hasOtherVerifiedDevice: hasOtherVerifiedDevice,
                                                                 recoveryState: secureBackupController.recoveryState.value)
         
-        let parameters = SecureBackupLogoutConfirmationScreenCoordinatorParameters(userSession: userSession, mode: mode)
+        let parameters = SecureBackupLogoutConfirmationScreenCoordinatorParameters(userSession: userSession, mode: mode, witlyNetwork: witlyNetwork)
         let coordinator = SecureBackupLogoutConfirmationScreenCoordinator(parameters: parameters)
         
         coordinator.actions

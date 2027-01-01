@@ -38,6 +38,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     // The three questions before a log-out are one page of Element's. From the top, each has less in it.
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
     private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
+    private let offline = Sheet(screen: "logOutOffline", button: "Stay signed in", environment: ["WITLY_LOG_OUT": "tapped"])
     private let removeDevice = Sheet(screen: "question-remove-device", button: "Cancel")
     private let deleteBackup = Sheet(screen: "deleteBackup", button: "Cancel")
     
@@ -438,6 +439,10 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkItAnswersAfterSlowDrags([.init(screen: "newRecoveryCode", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
+    func testSlowDragsOnTheLogOutWithoutAConnection() {
+        checkItAnswersAfterSlowDrags([offline], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
     func testSlowDragsWhereTheBackupIsDeleted() {
         checkItAnswersAfterSlowDrags([deleteBackup], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
@@ -488,6 +493,27 @@ final class WitlySheetHeightUITests: XCTestCase {
         attach(app, "deleteBackup-Words")
         app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5), "It did nothing once its words could be read")
+    }
+    
+    /// With the same places as above, as its button has the same space around its words.
+    func testLogOutAnywayTakesNoTapBeforeItsWordsShow() {
+        let app = open(offline, size: .largest)
+        let button = app.buttons["Log out anyway"].firstMatch
+        let edge = app.windows.firstMatch.frame.maxY
+        let height = button.frame.height
+        XCTAssertGreaterThan(height, 84, "The finger has to go down above the fade, or this proves nothing")
+        
+        bring(button, to: edge + 40 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 40, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "logOutOffline-Without-The-Last-Line")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertFalse(app.staticTexts["Logged out"].waitForExistence(timeout: 2), "It was pressed before its words could be read")
+        
+        bring(button, to: edge + 8 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 8, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "logOutOffline-Words")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertTrue(app.staticTexts["Logged out"].waitForExistence(timeout: 5), "It did nothing once its words could be read")
     }
     
     // MARK: - With the keyboard open

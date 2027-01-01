@@ -69,3 +69,49 @@ struct WitlyLogOutQuestionOnItsSide: View {
             .buttonStyle(.compound(.tertiary))
     }
 }
+
+/// The buttons of the page while Witly can't connect. "Log out anyway" comes up where "Log out" was, so it takes no tap for a second.
+struct WitlyLogOutOfflineButtons: View {
+    @Environment(\.witlyFinger) private var finger
+    @Environment(\.witlyTapRestTime) private var restTime
+    @Environment(\.scenePhase) private var scenePhase
+    
+    let context: SecureBackupLogoutConfirmationScreenViewModel.Context
+    
+    @State private var rest = WitlyTapRest()
+    
+    /// The second counts from when nothing lies over them.
+    private var isSeen: Bool {
+        scenePhase == .active && context.viewState.bindings.alertInfo == nil
+    }
+    
+    var body: some View {
+        Group {
+            if finger == nil {
+                // Where they stay in place nothing else watches the finger, and the rest needs that.
+                buttons.witlySteadyButtons()
+            } else {
+                buttons
+            }
+        }
+        .onAppear { rest.began() }
+        .task(id: isSeen) {
+            guard isSeen else { return }
+            // Until they are drawn.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            rest.shown(for: restTime)
+        }
+    }
+    
+    private var buttons: some View {
+        VStack(spacing: 16) {
+            WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutOfflineStay) { context.send(viewAction: .cancel) }
+                .buttonStyle(.compound(.primary))
+            WitlySteadyButton(UntranslatedL10n.screenWitlyLogoutAnyway, role: .destructive) { context.send(viewAction: .logout) }
+                .buttonStyle(.compound(.tertiary))
+                .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
+                .environment(\.witlyTapRest, rest)
+        }
+    }
+}

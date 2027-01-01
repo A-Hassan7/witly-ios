@@ -33,14 +33,16 @@ final class WitlyMadeUpNotificationsQuestionScreen: WitlyMadeUpScreen {
 
 /// Log out on the only device, with a recovery code.
 class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
-    private lazy var viewModel: SecureBackupLogoutConfirmationScreenViewModel = {
-        let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.secureBackupController = SecureBackupControllerMock(.init())
-        return .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode)
-    }()
+    fileprivate lazy var viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode)
     
     override class var name: String {
         "logOutOnlyDevice"
+    }
+    
+    var clientProxy: ClientProxyMock {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init())
+        return clientProxy
     }
     
     var mode: SecureBackupLogoutConfirmationScreenViewMode {
@@ -53,6 +55,70 @@ class WitlyMadeUpLogOutOnlyDeviceScreen: WitlyMadeUpScreen {
                 SecureBackupLogoutConfirmationScreen(context: viewModel.context)
             }
         })
+    }
+}
+
+/// The same without a connection, so "Log out" can't back up the newest keys. With `WITLY_LOG_OUT=tapped` it was tapped already, and
+/// with `slow` that takes longer, so "Log out" is busy for a second. Once the page is closed it says whether that logged out.
+final class WitlyMadeUpLogOutOfflineScreen: WitlyMadeUpLogOutOnlyDeviceScreen {
+    override class var name: String {
+        "logOutOffline"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let secureBackupController = SecureBackupControllerMock(.init())
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "slow" {
+            secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+                try? await Task.sleep(for: .seconds(5))
+                return .failure(.failedUploadingForBackup)
+            }
+        }
+        let clientProxy = super.clientProxy
+        clientProxy.secureBackupController = secureBackupController
+        clientProxy.homeserverReachabilityPublisher = .init(.unreachable)
+        return clientProxy
+    }
+    
+    override var view: AnyView {
+        if ProcessInfo.witlySetting("WITLY_LOG_OUT") == "tapped" {
+            viewModel.context.send(viewAction: .logout)
+        }
+        return AnyView(WitlyMadeUpLogOutOfflineView(viewModel: viewModel))
+    }
+}
+
+private struct WitlyMadeUpLogOutOfflineView: View {
+    let viewModel: SecureBackupLogoutConfirmationScreenViewModel
+    
+    @State private var isPresented = true
+    @State private var isLoggedOut = false
+    
+    var body: some View {
+        WitlyTokens.paper
+            .ignoresSafeArea()
+            .overlay {
+                if !isPresented {
+                    Text(isLoggedOut ? "Logged out" : "Still signed in")
+                }
+            }
+            // As `UserSessionFlowCoordinator` does.
+            .onReceive(viewModel.actions) { action in
+                switch action {
+                case .cancel:
+                    isPresented = false
+                case .logout:
+                    isLoggedOut = true
+                    isPresented = false
+                case .checkRecoveryKey, .generateRecoveryKey:
+                    break
+                }
+            }
+            .sheet(isPresented: $isPresented) {
+                ElementNavigationStack {
+                    SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+                }
+            }
     }
 }
 

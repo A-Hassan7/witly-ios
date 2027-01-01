@@ -271,6 +271,48 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("Without a connection \"Log out anyway\" rests where \"Log out\" was, and \"Stay signed in\" doesn't", arguments: [true, false])
+    func logOutAnywayRests(isResting: Bool) async throws {
+        let secureBackupController = SecureBackupControllerMock()
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        let clientProxy = ClientProxyMock(.init(homeserverReachability: .unreachable))
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey)
+        var (stays, logOuts) = (0, 0)
+        let cancellable = viewModel.actions.sink { action in
+            switch action {
+            case .cancel: stays += 1
+            case .logout: logOuts += 1
+            case .checkRecoveryKey, .generateRecoveryKey: break
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            viewModel.context.send(viewAction: .logout)
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            let logOut = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway))
+            if isResting {
+                // The rest has begun to count by then.
+                try await Task.sleep(for: .milliseconds(300))
+                _ = logOut.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(logOuts == 0)
+                let stay = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyLogoutOfflineStay))
+                _ = stay.accessibilityActivate()
+                try await waitUntil { stays == 1 }
+            } else {
+                try await waitUntil {
+                    _ = logOut.accessibilityActivate()
+                    return logOuts > 0
+                }
+            }
+        }
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")
