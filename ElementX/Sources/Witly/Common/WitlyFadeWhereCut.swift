@@ -150,7 +150,7 @@ extension View {
             guard let first = place[explicit: .firstTextBaseline], let last = place[explicit: .lastTextBaseline] else { return place[VerticalAlignment.center] }
             return place[VerticalAlignment.center] + (last - first) / 2
         }
-        .background(alignment: .init(horizontal: .center, vertical: .witlyLastLine)) { WitlyButtonTitlePlace(isWords: isWords) }
+        .background(alignment: .init(horizontal: .center, vertical: .witlyLastLine)) { WitlyButtonTitlePlace(isWords: isWords).frame(width: 1, height: 1) }
     }
 }
 
@@ -165,7 +165,7 @@ private nonisolated extension VerticalAlignment {
     static let witlyLastLine = VerticalAlignment(WitlyLastLine.self)
 }
 
-/// As large as the title of a button, or as all of its label, with its middle on the last line. Nothing is drawn, and nothing is there for a button that isn't red.
+/// One point in the middle of the last line of a button's title, or of all of its label. Were it larger, the button would count as taller than it is drawn. Nothing is drawn, and nothing is there for a button that isn't red.
 private struct WitlyButtonTitlePlace: View {
     @Environment(\.witlyButtonTitle) private var title
     @Environment(\.witlyFades) private var fades
