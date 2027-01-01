@@ -253,12 +253,17 @@ struct WitlyTapsAfterNoticeTests {
     private struct SearchPage: View {
         @Bindable var opening: Opening
         
-        private let answers = WitlyInvitationAnswers(makeAnswer: WitlyInvitationAnswer.maker(userSession: UserSessionMock(.init(clientProxy: WitlyMadeUp.clientProxy)),
-                                                                                             userIndicatorController: UserIndicatorControllerMock()),
-                                                     canReport: { false }, accept: { _ in }, decline: { _ in })
+        private let answers: WitlyInvitationAnswers
         
+        /// Its answers are made here, as `WitlyInvitationAnswer.maker` has none while `WITLY_BLOCK` is off.
         init(opening: Opening) {
             self.opening = opening
+            let userSession = UserSessionMock(.init(clientProxy: WitlyMadeUp.clientProxy))
+            answers = WitlyInvitationAnswers(makeAnswer: { userID, roomID in
+                WitlyInvitationAnswer(userID: userID, roomID: roomID, userSession: userSession,
+                                      blocking: WitlyBlocking(clientProxy: userSession.clientProxy),
+                                      userIndicatorController: UserIndicatorControllerMock())
+            }, canReport: { false }, accept: { _ in }, decline: { _ in })
         }
         
         var body: some View {
