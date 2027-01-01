@@ -135,6 +135,7 @@ struct WitlyInboxAppsSheet: View {
             }
             .witlyFadesWhereCut(height: fadeHeight)
             cancel
+                .witlyIsFoot()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cancelHeight = $0 }
         }
         .padding(.horizontal, WitlyTokens.Space.screenEdge)

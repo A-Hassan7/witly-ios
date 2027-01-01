@@ -16,6 +16,7 @@ struct UserIndicatorPresenter: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .animation(.elementDefault, value: userIndicatorController.activeIndicator)
             .witlyTakesTapsAfterNotice(userIndicatorController.activeIndicator?.witlyUndo?.buttonID) // WITLY SEAM (real block)
+            .onAppear { _ = WitlyFoot.shared } // WITLY SEAM (real block): it has to hear of the keyboard before a notice shows.
     }
     
     private func indicatorViewFor(indicator: UserIndicator?) -> some View {

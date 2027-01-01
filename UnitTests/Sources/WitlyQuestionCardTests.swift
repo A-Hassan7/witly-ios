@@ -96,6 +96,47 @@ struct WitlyQuestionCardTests {
         #expect(page.alert == nil)
     }
     
+    @Test("A card that is cut fades at its foot until it is scrolled to its end, 44 high at every text size, and one that fits doesn't",
+          arguments: [(DynamicTypeSize.large, 90, true), (.accessibility5, 300, true), (.large, 700, false)] as [(DynamicTypeSize, CGFloat, Bool)])
+    func fade(size: DynamicTypeSize, height: CGFloat, isCut: Bool) async throws {
+        let question = WitlyQuestion(id: "a", title: "Block Nadia?", message: "You won’t see their messages in Witly. Also blocks them on WhatsApp.",
+                                     answers: [.init(title: "Block", isDanger: true)], wayOut: .init(title: "Cancel"))
+        let card = WitlyQuestionCard(question: question, identifier: "card") { _ in }
+            .frame(width: 288)
+            .frame(maxHeight: height)
+            .dynamicTypeSize(size)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: card)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        
+        let scrollView = Self.first(UIScrollView.self, in: window)
+        try #require((scrollView != nil) == isCut)
+        let fades = try #require(Self.first(WitlyFingerMoveWatch.WindowView.self, in: window)).recognizer.fades
+        #expect(fades.count == (isCut ? 1 : 0))
+        guard isCut, let scrollView, let fade = fades.first else { return }
+        #expect(fade.edges == WitlyFadedEdges(bottom: 44))
+        #expect(fade.inset == 0)
+        #expect(!fade.stopsTaps, "“Cancel” works in all of it")
+        
+        let end = scrollView.contentSize.height - scrollView.bounds.height
+        try #require(end > 12)
+        scrollView.setContentOffset(.init(x: 0, y: end - 10), animated: false)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(fade.edges.bottom == 44, "There is still more")
+        scrollView.setContentOffset(.init(x: 0, y: end), animated: false)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(fade.edges == WitlyFadedEdges(bottom: 0))
+    }
+    
+    private static func first<V: UIView>(_ type: V.Type, in view: UIView) -> V? {
+        (view as? V) ?? view.subviews.lazy.compactMap { first(type, in: $0) }.first
+    }
+    
     @Test("The page behind a question still counts as seen, by this mark")
     func mark() {
         let (view, inner) = (UIView(), UIView())

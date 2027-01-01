@@ -29,7 +29,7 @@ final class WitlyWallpaperUITests: XCTestCase {
                     let screenshot = XCUIScreen.main.screenshot()
                     attach(screenshot, "Wallpaper-\(place)")
                     
-                    let image = try XCTUnwrap(Picture(screenshot.image, orientation: orientation))
+                    let image = try XCTUnwrap(WitlyScreenPicture(screenshot.image, orientation: orientation))
                     XCTAssertGreaterThan(image.width, image.height, place)
                     // Before the button for back.
                     let top = image.mostCommon(x: 20, y: 0.02...0.06)
@@ -58,52 +58,5 @@ final class WitlyWallpaperUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-}
-
-/// The pixels of a screenshot of the phone on its side, one for each point, as the user sees them.
-private struct Picture {
-    let width: Int
-    let height: Int
-    private let pixels: [UInt32]
-    
-    init?(_ image: UIImage, orientation: UIDeviceOrientation) {
-        let width = Int(image.size.width)
-        let height = Int(image.size.height)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        // The picture may say how it is turned.
-        let upright = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in image.draw(at: .zero) }
-        guard let cgImage = upright.cgImage else { return nil }
-        var pixels = [UInt32](repeating: 0, count: width * height)
-        let isDrawn = pixels.withUnsafeMutableBytes { buffer in
-            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            context.draw(cgImage, in: .init(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        guard isDrawn else { return nil }
-        guard width < height else {
-            self.width = width
-            self.height = height
-            self.pixels = pixels
-            return
-        }
-        // It is as the upright phone has it. With its top at the left, the phone's right side is up, and the other way round.
-        let isTopLeft = orientation == .landscapeLeft
-        self.width = height
-        self.height = width
-        self.pixels = (0..<width).flatMap { y in
-            (0..<height).map { x in
-                isTopLeft ? pixels[x * width + width - 1 - y] : pixels[(height - 1 - x) * width + y]
-            }
-        }
-    }
-    
-    /// In a column, as a drawing can be at one of its places.
-    /// - Parameter range: parts of the height.
-    func mostCommon(x: Int, y range: ClosedRange<Double>) -> UInt32? {
-        let rows = Int(range.lowerBound * Double(height))...Int(range.upperBound * Double(height))
-        return Dictionary(grouping: rows.map { pixels[$0 * width + x] }) { $0 }.max { $0.value.count < $1.value.count }?.key
     }
 }

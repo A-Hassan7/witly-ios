@@ -131,6 +131,7 @@ private extension View {
             safeAreaInset(edge: .bottom, spacing: 0) {
                 content()
                     .fixedSize(horizontal: false, vertical: true)
+                    .witlyIsFoot() // WITLY SEAM (real block)
                     .background(.compound.bgCanvasDefault)
             }
         } else {
