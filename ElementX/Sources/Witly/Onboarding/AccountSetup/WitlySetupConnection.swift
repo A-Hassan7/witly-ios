@@ -62,9 +62,9 @@ final class WitlySetupConnection {
         return !isAway(status: response.statusCode)
     }
     
-    /// Whether that comes from what stands before a server, which itself doesn't answer.
+    /// Whether that comes from what stands before a server, which itself doesn't answer. Cloudflare has numbers of its own for it.
     nonisolated static func isAway(status: Int) -> Bool {
-        [502, 503, 504].contains(status)
+        [502, 503, 504, 520, 521, 522, 523, 524, 530].contains(status)
     }
     
     /// Whether a request to sign in or up ended without an answer. What it asked for may have happened all the same.

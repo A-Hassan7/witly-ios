@@ -296,13 +296,14 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(password.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5)
     }
     
-    /// The sentence stands under the last field, and everything stays typed.
+    /// The sentence stands above the fields, as every error about the whole form, and everything stays typed.
     func testSigningUpWithoutAnAnswer() {
         inBothAppearances { appearance in
             let app = signUp(["WITLY_SIGN_UP": "offline"], textSize: "UICTContentSizeCategoryL")
             let password = app.secureTextFields["witlyPasswordField"].firstMatch
-            checkNoAnswer(app, under: password, picture: "No-Answer-Email-\(appearance)")
-            XCTAssertEqual(app.textFields["witlyEmailField"].firstMatch.value as? String, "sam@example.com")
+            let email = app.textFields["witlyEmailField"].firstMatch
+            checkNoAnswer(app, above: email, picture: "No-Answer-Email-\(appearance)")
+            XCTAssertEqual(email.value as? String, "sam@example.com")
             XCTAssertEqual((password.value as? String)?.count, "example-password".count, "It stays typed")
         }
     }
@@ -310,30 +311,47 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     /// The picture shows whether a word breaks. Run it on an iPhone SE.
     func testSigningUpWithoutAnAnswerAtTheLargestTextSize() {
         let app = signUp(["WITLY_SIGN_UP": "offline"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
-        checkNoAnswer(app, under: app.secureTextFields["witlyPasswordField"].firstMatch, picture: "No-Answer-Email-Largest-Text")
+        checkNoAnswer(app, above: app.textFields["witlyEmailField"].firstMatch, picture: "No-Answer-Email-Largest-Text")
     }
     
     func testANumberAndACodeWithoutAnAnswer() {
+        sendNumberAndCode(textSize: "UICTContentSizeCategoryL", picture: "No-Answer")
+    }
+    
+    /// Run it on an iPhone SE.
+    func testANumberAndACodeWithoutAnAnswerAtTheLargestTextSize() {
+        sendNumberAndCode(textSize: "UICTContentSizeCategoryAccessibilityXXXL", picture: "No-Answer-Largest-Text")
+    }
+    
+    /// The keyboard is open when they are sent, as long as there is room for the button above it.
+    private func sendNumberAndCode(textSize: String, picture: String) {
         for (page, field, typed) in [("phone", "witlyPhoneField", "5550100"), ("code", "witlyCodeField", "123456")] {
-            let app = open("signIn", ["WITLY_SIGN_UP": "offline", "WITLY_SIGN_IN": page])
+            let app = open("signIn", ["WITLY_SIGN_UP": "offline", "WITLY_SIGN_IN": page], textSize: textSize)
             let field = app.textFields[field].firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 20))
             field.tap()
             field.typeText(typed)
-            app.buttons["Continue"].firstMatch.tap()
-            checkNoAnswer(app, under: field, picture: "No-Answer-\(page)")
+            let submit = app.buttons["Continue"].firstMatch
+            Thread.sleep(forTimeInterval: 1) // The page moves with the keyboard.
+            scroll(app, to: submit)
+            submit.tap()
+            checkNoAnswer(app, above: field, picture: "\(picture)-\(page)")
             XCTAssertEqual(field.value as? String, typed)
         }
     }
     
-    private func checkNoAnswer(_ app: XCUIApplication, under field: XCUIElement, picture: String) {
-        let message = app.staticTexts["witlyConnectionErrorMessage"].firstMatch
+    private func checkNoAnswer(_ app: XCUIApplication, above field: XCUIElement, picture: String) {
+        let message = app.staticTexts["witlyAuthErrorMessage"].firstMatch
         XCTAssertTrue(message.waitForExistence(timeout: 10))
         XCTAssertEqual(message.label, "Witly can’t connect right now. Check your internet connection and try again.")
-        XCTAssertGreaterThanOrEqual(message.frame.minY, field.frame.maxY - 0.5)
-        XCTAssertGreaterThan(message.frame.height, 30, "It is cut to one line")
-        XCTAssertFalse(app.staticTexts["witlyAuthErrorMessage"].exists)
+        Thread.sleep(forTimeInterval: 2) // It is scrolled into view, also once the keyboard is gone.
         attach(app, picture)
+        XCTAssertLessThanOrEqual(message.frame.maxY, field.frame.minY + 0.5)
+        XCTAssertGreaterThan(message.frame.height, 30, "It is cut to one line")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "It would be over the largest text")
+        // That it exists says nothing about it: so does a text below the edge.
+        XCTAssertGreaterThanOrEqual(message.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, "All of it can be read: \(message.frame)")
+        XCTAssertLessThanOrEqual(message.frame.maxY, app.windows.firstMatch.frame.maxY + 0.5, "All of it can be read: \(message.frame)")
     }
     
     /// The app is opened again after it was closed during the set-up.

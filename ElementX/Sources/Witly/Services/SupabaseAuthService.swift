@@ -80,6 +80,11 @@ nonisolated struct SupabaseAuthError: Error, Sendable {
         errorCode == "over_email_send_rate_limit"
     }
     
+    /// Whether no other code is sent for now, mostly because one was sent less than a minute ago.
+    var refusesMoreCodes: Bool {
+        refusesMoreEmails || errorCode == "over_sms_send_rate_limit"
+    }
+    
     /// Whether a new password is too weak for the server. It looks at that before it looks for an account.
     var refusesPasswordAsWeak: Bool {
         errorCode == "weak_password"

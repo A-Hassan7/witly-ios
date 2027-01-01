@@ -20,6 +20,8 @@ struct WitlyOnboardingAuthScreen: View {
     
     @Bindable var context: WitlyOnboardingAuthViewModel.Context
     
+    private static let errorID = "witlyAuthError"
+    
     @FocusState private var focus: Field?
     
     private var isChooser: Bool {
@@ -108,8 +110,22 @@ struct WitlyOnboardingAuthScreen: View {
                 .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
                 .witlyFollowsDialogField()
             }
+            .task(id: context.viewState.isUnanswered) { await showNoAnswer(in: scrollView) }
         }
         .witlyWayInLook()
+    }
+    
+    /// The sentence is above the fields, which may have moved it off the screen.
+    private func showNoAnswer(in scrollView: ScrollViewProxy) async {
+        guard context.viewState.isUnanswered, let error = context.viewState.errorMessage else { return }
+        AccessibilityNotification.Announcement(error).post()
+        // Otherwise the form would go back to the field, and the largest text has no room above the keyboard.
+        focus = nil
+        withAnimation { scrollView.scrollTo(Self.errorID, anchor: .top) }
+        // The form is laid out anew while the keyboard goes.
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled, focus == nil else { return }
+        withAnimation { scrollView.scrollTo(Self.errorID, anchor: .top) }
     }
     
     /// - Parameter spacer: above and below it on a high screen, as in a `FullscreenDialog`.
@@ -122,7 +138,6 @@ struct WitlyOnboardingAuthScreen: View {
                 errorLabel
                 formFields
                 if context.viewState.mode != .emailPassword {
-                    fieldError(context.viewState.connectionError, identifier: "witlyConnectionErrorMessage")
                     loadingIndicator
                 }
             }
@@ -138,10 +153,6 @@ struct WitlyOnboardingAuthScreen: View {
         .readableFrame()
         .padding(.horizontal, WitlyWayIn.edge)
         .padding(.top, WitlyWayIn.belowBar(isTight: isTight) + spacer)
-        .onChange(of: context.viewState.connectionError) { _, error in
-            guard let error else { return }
-            AccessibilityNotification.Announcement(error).post()
-        }
     }
     
     private func lowerButtons(spacer: CGFloat) -> some View {
@@ -170,24 +181,10 @@ struct WitlyOnboardingAuthScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("witlyAuthErrorMessage")
+                .id(Self.errorID)
         }
         if context.viewState.canSignInInstead {
             signInInsteadButton
-        }
-    }
-    
-    /// Under a field.
-    @ViewBuilder
-    private func fieldError(_ error: String?, identifier: String) -> some View {
-        if let error {
-            Text(error)
-                .font(WitlyTokens.Fonts.preview)
-                .foregroundStyle(WitlyTokens.danger)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 4)
-                .allowsHitTesting(false)
-                .accessibilityIdentifier(identifier)
         }
     }
     
@@ -370,8 +367,15 @@ struct WitlyOnboardingAuthScreen: View {
                             .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
                             .focused($focus, equals: .password)
                     }
-                    fieldError(context.viewState.passwordError, identifier: "witlyPasswordErrorMessage")
-                    fieldError(context.viewState.connectionError, identifier: "witlyConnectionErrorMessage")
+                    if let passwordError = context.viewState.passwordError {
+                        Text(passwordError)
+                            .font(WitlyTokens.Fonts.preview)
+                            .foregroundStyle(WitlyTokens.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 4)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("witlyPasswordErrorMessage")
+                    }
                 }
                 loadingIndicator
             }

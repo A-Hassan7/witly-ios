@@ -24,6 +24,9 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     private let oauthPresenter: SupabaseOAuthPresenter
     private let diagnostics: WitlyDiagnosticsReporter
     
+    /// The email or number that may have been sent a code, although the answer got lost.
+    private var lostCodeDestination: String?
+    
     private let actionsSubject: PassthroughSubject<WitlyOnboardingAuthViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyOnboardingAuthViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -55,7 +58,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         // Any new attempt or navigation drops a pending diagnostics draft.
         clearDiagnostics()
         state.errorMessage = nil
-        state.connectionError = nil
+        state.isUnanswered = false
         state.canSignInInstead = false
         state.passwordError = nil
         
@@ -135,6 +138,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     private func goBack() {
         state.bindings.code = ""
         state.bindings.password = ""
+        lostCodeDestination = nil
         
         switch state.mode {
         case .chooser:
@@ -231,7 +235,11 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
                     state.errorMessage = UntranslatedL10n.screenWitlySignUpEmailRefused
                     state.canSignInInstead = true
                 } catch {
-                    isPasswordKept = showUnanswered(error)
+                    // Nobody looked at the password.
+                    isPasswordKept = true
+                    if !showUnanswered(error) {
+                        state.errorMessage = Self.signUpFailed
+                    }
                 }
             } else {
                 isPasswordKept = showUnanswered(error)
@@ -267,7 +275,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     
     /// For somebody who signed up before, and whose app was closed or got no answer. Only the right password does anything, so a
     /// stranger learns nothing.
-    /// - Returns: Whether they are signed in now. Throws if nothing answered, as then nobody looked at the password.
+    /// - Returns: Whether they are signed in now. Throws if the password wasn't refused, as then nobody looked at it.
     private func signInToExistingAccount(email: String, password: String) async throws -> Bool {
         do {
             let session = try await authService.signInWithPassword(email: email, password: password)
@@ -275,9 +283,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             await witlySession.establish(from: session)
             actionsSubject.send(.authenticated)
             return true
-        } catch where WitlySetupConnection.isUnanswered(error) {
-            throw error
-        } catch {
+        } catch let error as SupabaseAuthError where error.refusesPasswordOrCode {
             return false
         }
     }
@@ -295,8 +301,34 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     /// - Returns: Whether nothing answered, which the form says now.
     private func showUnanswered(_ error: Error) -> Bool {
         guard WitlySetupConnection.isUnanswered(error) else { return false }
-        state.connectionError = UntranslatedL10n.screenWitlySignInNoConnection
+        state.errorMessage = UntranslatedL10n.screenWitlySignInNoConnection
+        state.isUnanswered = true
         return true
+    }
+    
+    /// If the answer to a request for a code got lost, the server may have sent one, and then refuses another so soon. That one works, so the
+    /// page for it comes.
+    private func handleCodeFailure(_ error: Error, for destination: String, codePage: WitlyOnboardingAuthMode, stage: WitlyDiagnosticsStage,
+                                   startedAt: Date) {
+        if lostCodeDestination == destination, (error as? SupabaseAuthError)?.refusesMoreCodes == true {
+            lostCodeDestination = nil
+            state.mode = codePage
+            return
+        }
+        
+        if !showUnanswered(error) {
+            lostCodeDestination = nil
+            state.errorMessage = "Couldn't send the code. Please try again."
+        } else if !Self.neverLeftThePhone(error) {
+            lostCodeDestination = destination
+        }
+        reportFailure(error, stage: stage, startedAt: startedAt)
+    }
+    
+    private static func neverLeftThePhone(_ error: Error) -> Bool {
+        guard let error = error as? URLError else { return false }
+        return [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost]
+            .contains(error.code)
     }
     
     private func signInWithEmailPassword() async {
@@ -314,7 +346,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         // persisted beyond this point. Only one that got no answer stays typed.
         defer {
             state.isLoading = false
-            if state.connectionError == nil {
+            if !state.isUnanswered {
                 state.bindings.password = ""
             }
         }
@@ -351,13 +383,11 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         
         do {
             try await authService.sendEmailOTP(email: email, redirectTo: nil, createUser: state.intent == .signUp)
+            lostCodeDestination = nil
             state.mode = .emailCode(email: email)
         } catch {
             WitlyLog.error("Failed sending email OTP")
-            if !showUnanswered(error) {
-                state.errorMessage = "Couldn't send the code. Please try again."
-            }
-            reportFailure(error, stage: .emailOTPSend, startedAt: startedAt)
+            handleCodeFailure(error, for: email, codePage: .emailCode(email: email), stage: .emailOTPSend, startedAt: startedAt)
         }
     }
     
@@ -392,13 +422,11 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         
         do {
             try await authService.sendPhoneOTP(phone: phone, createUser: state.intent == .signUp)
+            lostCodeDestination = nil
             state.mode = .phoneCode(phone: phone)
         } catch {
             WitlyLog.error("Failed sending phone OTP")
-            if !showUnanswered(error) {
-                state.errorMessage = "Couldn't send the code. Please try again."
-            }
-            reportFailure(error, stage: .phoneOTPSend, startedAt: startedAt)
+            handleCodeFailure(error, for: phone, codePage: .phoneCode(phone: phone), stage: .phoneOTPSend, startedAt: startedAt)
         }
     }
     

@@ -151,8 +151,9 @@ struct WitlySignInFailureTests {
     @Test(arguments: Way.allCases)
     func withoutAnAnswerItSaysSo(way: Way) async throws {
         for outcome in [SignInURLProtocol.Outcome.noAnswer(.notConnectedToInternet), .noAnswer(.networkConnectionLost), .noAnswer(.timedOut),
-                        .noAnswer(.cannotFindHost), .noAnswer(.secureConnectionFailed), .answer(503, errorCode: nil)] {
-            #expect(try await message(way, after: outcome, in: \.viewState.connectionError) == UntranslatedL10n.screenWitlySignInNoConnection)
+                        .noAnswer(.cannotFindHost), .noAnswer(.secureConnectionFailed), .answer(503, errorCode: nil),
+                        .answer(522, errorCode: nil)] {
+            #expect(try await message(way, after: outcome) == UntranslatedL10n.screenWitlySignInNoConnection)
         }
     }
     
@@ -161,9 +162,46 @@ struct WitlySignInFailureTests {
         let (viewModel, _) = makeSignUp(.session, signIn: .noAnswer(.notConnectedToInternet))
         viewModel.state.bindings.phoneNumber = "+15555555555"
         
-        #expect(try await message(after: action, in: viewModel, at: \.viewState.connectionError) == UntranslatedL10n.screenWitlySignInNoConnection)
-        #expect(viewModel.state.errorMessage == nil)
+        #expect(try await message(after: action, in: viewModel) == UntranslatedL10n.screenWitlySignInNoConnection)
+        #expect(viewModel.state.isUnanswered)
         #expect(viewModel.state.mode == .emailPassword)
+    }
+    
+    @Test("If the answer to a request for a code got lost, being refused another one leads to the page for it", arguments: [
+        (WitlyOnboardingAuthViewAction.sendEmailCode, "over_email_send_rate_limit", WitlyOnboardingAuthMode.emailCode(email: "user@example.com")),
+        (.sendPhoneCode, "over_sms_send_rate_limit", .phoneCode(phone: "+15555555555"))
+    ])
+    func codeWhoseAnswerGotLost(action: WitlyOnboardingAuthViewAction, errorCode: String, codePage: WitlyOnboardingAuthMode) async throws {
+        let (viewModel, _) = makeSignUp(.session, signIn: .noAnswer(.networkConnectionLost))
+        viewModel.state.bindings.phoneNumber = "+15555555555"
+        _ = try await message(after: action, in: viewModel)
+        // A try without a connection in between changes nothing.
+        SignInURLProtocol.outcome.withLock { $0 = .noAnswer(.notConnectedToInternet) }
+        _ = try await message(after: action, in: viewModel)
+        
+        SignInURLProtocol.outcome.withLock { $0 = .answer(429, errorCode: errorCode) }
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.mode)) { $0 == codePage }
+        viewModel.process(viewAction: action)
+        try await deferred.fulfill()
+        #expect(viewModel.state.errorMessage == nil)
+    }
+    
+    @Test("Being refused a code stays an error if none can have been sent", arguments: [
+        (SignInURLProtocol.Outcome.noAnswer(.notConnectedToInternet), "+15555555555", "over_sms_send_rate_limit"), // It never left the phone.
+        (.answer(500, errorCode: nil), "+15555555555", "over_sms_send_rate_limit"),
+        (.noAnswer(.networkConnectionLost), "+15555555556", "over_sms_send_rate_limit"), // To another number.
+        (.noAnswer(.networkConnectionLost), "+15555555555", "over_request_rate_limit")
+    ])
+    func refusedCode(first: SignInURLProtocol.Outcome, phone: String, errorCode: String) async throws {
+        let (viewModel, _) = makeSignUp(.session, signIn: first)
+        viewModel.state.mode = .mobileNumber
+        viewModel.state.bindings.phoneNumber = "+15555555555"
+        _ = try await message(after: .sendPhoneCode, in: viewModel)
+        
+        viewModel.state.bindings.phoneNumber = phone
+        SignInURLProtocol.outcome.withLock { $0 = .answer(429, errorCode: errorCode) }
+        #expect(try await message(after: .sendPhoneCode, in: viewModel) == "Couldn't send the code. Please try again.")
+        #expect(viewModel.state.mode == .mobileNumber)
     }
     
     @Test("What was typed stays without an answer, and the next try takes the sentence away", arguments: [WitlyOnboardingAuthIntent.signUp, .signIn])
@@ -171,8 +209,7 @@ struct WitlySignInFailureTests {
         let (viewModel, session) = makeSignUp(.noAnswer(.timedOut), signIn: .noAnswer(.timedOut))
         viewModel.state.intent = intent
         
-        #expect(try await message(after: .submitEmailPassword, in: viewModel, at: \.viewState.connectionError) == UntranslatedL10n.screenWitlySignInNoConnection)
-        #expect(viewModel.state.errorMessage == nil)
+        #expect(try await message(after: .submitEmailPassword, in: viewModel) == UntranslatedL10n.screenWitlySignInNoConnection)
         #expect(viewModel.state.bindings.emailAddress == "user@example.com")
         #expect(viewModel.state.bindings.password == "password")
         #expect(!viewModel.state.isLoading)
@@ -181,7 +218,8 @@ struct WitlySignInFailureTests {
         SignInURLProtocol.outcome.withLock { $0 = .session }
         let deferred = deferFulfillment(viewModel.actionsPublisher) { _ in true }
         viewModel.process(viewAction: .submitEmailPassword)
-        #expect(viewModel.state.connectionError == nil)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!viewModel.state.isUnanswered)
         try await deferred.fulfill()
         #expect(await session.isAuthenticated)
     }
@@ -218,13 +256,12 @@ struct WitlySignInFailureTests {
     @Test("If the answer to a sign-up got lost, trying again goes on with the account it made")
     func signUpWhoseAnswerGotLost() async throws {
         let (viewModel, session) = makeSignUp(.noAnswer(.networkConnectionLost), signIn: .noAnswer(.networkConnectionLost))
-        _ = try await message(after: .submitEmailPassword, in: viewModel, at: \.viewState.connectionError)
+        #expect(try await message(after: .submitEmailPassword, in: viewModel) == UntranslatedL10n.screenWitlySignInNoConnection)
         #expect(!viewModel.state.canSignInInstead)
         
         // The server is there again, but not for the sign-in. Nobody has looked at the password, so the email isn't to blame.
         SignInURLProtocol.signUp.withLock { $0 = .answer(422, errorCode: "user_already_exists") }
-        _ = try await message(after: .submitEmailPassword, in: viewModel, at: \.viewState.connectionError)
-        #expect(viewModel.state.errorMessage == nil)
+        #expect(try await message(after: .submitEmailPassword, in: viewModel) == UntranslatedL10n.screenWitlySignInNoConnection)
         #expect(!viewModel.state.canSignInInstead)
         #expect(viewModel.state.bindings.password == "password")
         
@@ -234,6 +271,31 @@ struct WitlySignInFailureTests {
         try await deferred.fulfill()
         #expect(await session.isAuthenticated)
         #expect(viewModel.state.errorMessage == nil)
+    }
+    
+    @Test("If the sign-in to an account that exists fails for another reason than the password, the email isn't blamed", arguments: [
+        SignInURLProtocol.Outcome.answer(429, errorCode: "over_request_rate_limit"), .answer(500, errorCode: nil),
+        .answer(504, errorCode: "request_timeout")
+    ])
+    func signUpWhoseSignInFails(signIn: SignInURLProtocol.Outcome) async throws {
+        let (viewModel, _) = makeSignUp(.answer(422, errorCode: "user_already_exists"), signIn: signIn)
+        
+        #expect(try await message(after: .submitEmailPassword, in: viewModel) == "Couldn't create your account. Please try again.")
+        #expect(!viewModel.state.canSignInInstead)
+        #expect(viewModel.state.bindings.password == "password")
+    }
+    
+    /// The app can't tell there whether the account is new. That page has "Sign in".
+    @Test("Where emails are confirmed, a sign-in without an answer leads to the page about the email")
+    func signUpThatNeedsConfirmationWithoutAnAnswer() async throws {
+        let (viewModel, _) = makeSignUp(.user, signIn: .noAnswer(.networkConnectionLost))
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.mode)) { $0 == .emailPasswordConfirmationSent(email: "user@example.com") }
+        
+        viewModel.process(viewAction: .submitEmailPassword)
+        
+        try await deferred.fulfill()
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!viewModel.state.isUnanswered)
     }
     
     @Test("An email that can't sign up leads to signing in, and stays typed",
@@ -359,26 +421,22 @@ struct WitlySignInFailureTests {
         return (viewModel, session)
     }
     
-    private typealias MessagePath = KeyPath<WitlyOnboardingAuthViewModel.Context, String?>
-    
-    private func message(after action: WitlyOnboardingAuthViewAction, in viewModel: WitlyOnboardingAuthViewModel,
-                         at path: MessagePath = \.viewState.errorMessage) async throws -> String? {
+    private func message(after action: WitlyOnboardingAuthViewAction, in viewModel: WitlyOnboardingAuthViewModel) async throws -> String? {
         // What an earlier try left goes at once.
         viewModel.process(viewAction: action)
-        #expect(viewModel.context[keyPath: path] == nil)
-        let deferred = deferFulfillment(viewModel.context.observe(path)) { $0 != nil }
+        #expect(viewModel.state.errorMessage == nil)
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.errorMessage)) { $0 != nil }
         try await deferred.fulfill()
-        return viewModel.context[keyPath: path]
+        return viewModel.state.errorMessage
     }
     
-    private func message(_ way: Way, after outcome: SignInURLProtocol.Outcome,
-                         in path: MessagePath = \.viewState.errorMessage) async throws -> String? {
+    private func message(_ way: Way, after outcome: SignInURLProtocol.Outcome) async throws -> String? {
         SignInURLProtocol.outcome.withLock { $0 = outcome }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [SignInURLProtocol.self]
         let viewModel = WitlyOnboardingAuthViewModel(witlySession: WitlySession(), presentationAnchor: UIWindow(), intent: .signIn,
                                                      authService: SupabaseAuthService(urlSession: URLSession(configuration: configuration)))
-        let deferred = deferFulfillment(viewModel.context.observe(path)) { $0 != nil }
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.errorMessage)) { $0 != nil }
         
         switch way {
         case .password:
@@ -397,7 +455,7 @@ struct WitlySignInFailureTests {
         }
         
         try await deferred.fulfill()
-        return viewModel.context[keyPath: path]
+        return viewModel.state.errorMessage
     }
 }
 
