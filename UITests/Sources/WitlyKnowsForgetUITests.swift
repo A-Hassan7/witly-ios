@@ -13,7 +13,8 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     }
     
     func testWhatTurningOffDeletesCanBeRead() {
-        checkThatAllIsReadBeforeTheButtons(screen: "knowsTurnOff", name: "off", count: "The 12 things", last: "You can turn it on again")
+        checkThatAllIsReadBeforeTheButtons(screen: "knowsTurnOff", name: "off", count: "The 12 things", last: "You can turn it on again",
+                                           others: ["3 saved Ask Witly answers", "Ask Witly conversations"])
     }
     
     /// With the largest text a person can stop right before the buttons, with only the edge of the red one on the screen, under the fade.
@@ -124,8 +125,10 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     /// The fade at the lower edge, and the room for the home indicator below it.
     private static let lowerEdge: CGFloat = 72 + 34
     
-    /// - Parameter name: What the identifiers of the buttons have in them.
-    private func checkThatAllIsReadBeforeTheButtons(screen: String, name: String, count: String, last: String) {
+    /// - Parameters:
+    ///   - name: What the identifiers of the buttons have in them.
+    ///   - others: How more sentences begin that have to be read, from the top to the bottom.
+    private func checkThatAllIsReadBeforeTheButtons(screen: String, name: String, count: String, last: String, others: [String] = []) {
         continueAfterFailure = false
         let app = open(screen, size: "UICTContentSizeCategoryAccessibilityXXXL")
         let confirm = app.buttons["witly-\(name)-confirm"]
@@ -147,17 +150,21 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         // Slowly and short, so that every line comes by. The sentence with the count is up to seven lines high, so on a small iPhone
         // there are only a few points where all of it can be read: close to them it goes in small steps.
         var (counted, ending) = (Reading(), Reading())
+        var othersRead = others.map { _ in Reading() }
         func look() -> CGFloat {
             let (start, end) = (max(page.frame.minY, 0), min(page.frame.maxY, app.frame.maxY) - Self.lowerEdge)
             counted.look(at: line.frame, from: start, to: end)
             ending.look(at: text(last).frame, from: start, to: end)
+            for (index, other) in others.enumerated() {
+                othersRead[index].look(at: text(other).frame, from: start, to: end)
+            }
             return end
         }
-        var way = 30 * 0.2
+        var way = 45 * 0.2
         while way > 0 {
             let end = look()
             guard keep.frame.maxY > app.frame.maxY else { break }
-            let isClose = [(counted, line), (ending, text(last))].contains { reading, sentence in
+            let isClose = ([(counted, line), (ending, text(last))] + zip(othersRead, others.map(text))).contains { reading, sentence in
                 reading.fits && !reading.wasRead && sentence.frame.maxY - end < app.frame.height * 0.25
             }
             let step = isClose ? 0.05 : 0.2
@@ -168,6 +175,9 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         }
         attach(app, "\(screen)-End")
         XCTAssertTrue(counted.wasRead, "All of the sentence with the count can be read on the way to the buttons.")
+        for (other, reading) in zip(others, othersRead) {
+            XCTAssertTrue(reading.wasRead, "All of “\(other)” can be read on the way to the buttons.")
+        }
         XCTAssertTrue(ending.wasRead, "All of the last sentence can be read on the way to the buttons.")
         XCTAssertLessThanOrEqual(text(last).frame.maxY, confirm.frame.minY + 0.5, "The buttons come after the last sentence.")
         XCTAssertTrue(confirm.isHittable)

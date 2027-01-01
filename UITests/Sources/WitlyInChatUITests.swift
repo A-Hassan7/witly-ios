@@ -16,6 +16,7 @@ final class WitlyInChatUITests: XCTestCase {
         ("in-chat-turn-off", "The 23 things Witly learned here are deleted, with everything made from them."),
         ("in-chat-turn-off-one", "The 1 thing Witly learned here is deleted, with everything made from it."),
         ("in-chat-turn-off-other", "This goes"),
+        ("in-chat-turn-off-answers", "3 saved Ask Witly answers based on this chat are deleted too."),
         ("in-chat-turn-off-nothing", "Turn off"),
         ("in-chat-turn-off-checking", "Checking what goes with it…"),
         ("in-chat-turn-off-check-failed", "Couldn’t check what goes with it"),
@@ -42,6 +43,60 @@ final class WitlyInChatUITests: XCTestCase {
             XCTAssertTrue(element(text, in: app).waitForExistence(timeout: 20), "\(screen) has no \(text)")
             Thread.sleep(forTimeInterval: 1)
             attach(app, "\(screen)-Largest")
+        }
+    }
+    
+    /// In the new look and in today's. The number comes from the check, and stands there once.
+    func testTheQuestionSaysWhatGoesOfAskWitly() {
+        // It starts the app for each of them.
+        executionTimeAllowance = 300
+        let none: String? = nil
+        let one: String? = "1 saved Ask Witly answer based on this chat is deleted too."
+        let three: String? = "3 saved Ask Witly answers based on this chat are deleted too."
+        for (screen, isNewLook, sentence) in [("in-chat-turn-off", true, one), ("in-chat-turn-off-one", true, none),
+                                              ("in-chat-turn-off-answers", true, three), ("in-chat-turn-off-nothing", true, none),
+                                              ("knowsTurnOff", true, three), ("knowsTurnOff", false, three)] {
+            let app = launch(screen, isNewLook: isNewLook)
+            let name = "\(screen), new look: \(isNewLook)"
+            XCTAssertTrue(element("Ask Witly conversations that used this chat end for good.", in: app).waitForExistence(timeout: 20), name)
+            let answers = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'saved Ask Witly answer'"))
+            XCTAssertEqual(answers.count, sentence == nil ? 0 : 1, name)
+            if let sentence {
+                XCTAssertEqual(answers.firstMatch.label, sentence, name)
+            }
+        }
+    }
+    
+    /// Also on a phone on its side, and with the largest text, where the buttons come after the last sentence.
+    func testTheAnswersToTheQuestionStayInReach() {
+        // It starts the app for each look, size and colour.
+        executionTimeAllowance = 600
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for isNewLook in [true, false] {
+            for size in ["L", "AccessibilityXXXL"] {
+                for isDark in [false, true] {
+                    XCUIDevice.shared.orientation = .portrait
+                    let app = launch("knowsTurnOff", isDark: isDark, size: "UICTContentSizeCategory\(size)", isNewLook: isNewLook)
+                    let (confirm, keep) = (app.buttons["witly-off-confirm"].firstMatch, app.buttons["witly-off-keep"].firstMatch)
+                    XCTAssertTrue(confirm.waitForExistence(timeout: 20))
+                    for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+                        XCUIDevice.shared.orientation = orientation
+                        // Until the sheet stands.
+                        Thread.sleep(forTimeInterval: 2)
+                        let name = "Off-\(isNewLook ? "New" : "Today")-\(size)-\(isDark ? "Dark" : "Light")-\(orientation.isLandscape ? "Side" : "Upright")"
+                        attach(app, name)
+                        for (button, title) in [(confirm, "Turn off and delete"), (keep, "Keep Witly on")] {
+                            for _ in 0..<15 where !button.isHittable {
+                                app.swipeUp(velocity: .slow)
+                            }
+                            XCTAssertTrue(button.isHittable, "\(name): \(title)")
+                        }
+                        attach(app, "\(name)-End")
+                    }
+                    keep.tap()
+                    XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
+                }
+            }
         }
     }
     
@@ -91,10 +146,11 @@ final class WitlyInChatUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text)).firstMatch
     }
     
-    private func launch(_ screen: String, isDark: Bool = false, size: String = "UICTContentSizeCategoryL", colour: String = "coral") -> XCUIApplication {
+    private func launch(_ screen: String, isDark: Bool = false, size: String = "UICTContentSizeCategoryL", colour: String = "coral",
+                        isNewLook: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_LOOK": "1", "WITLY_IN_CHAT": "1", "WITLY_DARK": isDark ? "1" : "0", "WITLY_COLOUR": colour]
+                                 "WITLY_LOOK": isNewLook ? "1" : "0", "WITLY_KNOWS": isNewLook ? "1" : "0", "WITLY_IN_CHAT": "1", "WITLY_DARK": isDark ? "1" : "0", "WITLY_COLOUR": colour]
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size]
         app.launch()
         return app

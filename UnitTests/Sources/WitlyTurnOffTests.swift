@@ -18,7 +18,9 @@ struct WitlyTurnOffTests {
         #expect(words.before == ["Witly stops reading this chat. No suggested replies, and Ask Witly won’t use it."])
         #expect(words.learned == "The 23 things Witly learned here are deleted, with everything made from them.")
         #expect(words.goes.isEmpty)
-        #expect(words.after == ["Some older Ask Witly answers may still mention it.",
+        #expect(words.answers == "1 saved Ask Witly answer based on this chat is deleted too.")
+        #expect(words.after == ["Ask Witly conversations that used this chat end for good.",
+                                "Some older Ask Witly answers may still mention it.",
                                 "What you wrote in “In your words” stays, but isn’t used.",
                                 "You can turn it on again. Witly then reads this chat afresh, except what you told it to forget."])
         #expect(words.button == .turnOff(deletes: true))
@@ -32,8 +34,23 @@ struct WitlyTurnOffTests {
     func withNothingLearnedTheRestIsListed() {
         let words = WitlyTurnOffWords(phase: .ready(.init(code: "1", media: ["photo": 3], aboutYou: 2, askAnswers: 1)))
         #expect(words.learned == nil)
-        #expect(words.goes == ["What it noted about 3 photos", "1 saved Ask Witly answer", "2 lines about you"])
+        #expect(words.goes == ["What it noted about 3 photos", "2 lines about you"])
+        #expect(words.answers == "1 saved Ask Witly answer based on this chat is deleted too.", "Said once, and not in the list too")
         #expect(words.button == .turnOff(deletes: true))
+    }
+    
+    /// The older look shows the same two, `answersWithOff` and `goes` without the answers.
+    @Test(arguments: [(0, nil), (1, "1 saved Ask Witly answer based on this chat is deleted too."),
+                      (3, "3 saved Ask Witly answers based on this chat are deleted too.")] as [(count: Int, sentence: String?)], [0, 12])
+    func howManySavedAnswersGo(answers: (count: Int, sentence: String?), things: Int) {
+        let check = WitlyForgetCheck(code: "1", things: things, askAnswers: answers.count)
+        let words = WitlyTurnOffWords(phase: .ready(check))
+        #expect(words.answers == answers.sentence)
+        #expect(check.answersWithOff == answers.sentence)
+        #expect(words.goes.isEmpty, "Without anything else there is no list")
+        #expect(words.button == .turnOff(deletes: answers.count > 0 || things > 0))
+        // A conversation can end though no saved answer goes.
+        #expect(words.after.first == "Ask Witly conversations that used this chat end for good.")
     }
     
     @Test
@@ -41,6 +58,7 @@ struct WitlyTurnOffTests {
         let words = WitlyTurnOffWords(phase: .ready(.init(code: "1")))
         #expect(words.learned == nil)
         #expect(words.goes.isEmpty)
+        #expect(words.answers == nil)
         #expect(words.button == .turnOff(deletes: false))
     }
     

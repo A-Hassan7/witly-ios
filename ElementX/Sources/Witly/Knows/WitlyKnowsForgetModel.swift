@@ -187,8 +187,20 @@ final class WitlyKnowsForgetModel: Identifiable {
 // MARK: - What goes
 
 extension WitlyForgetCheck {
+    /// Before Witly is turned off, in both looks: how many saved answers go. Nil with none.
+    var answersWithOff: String? {
+        switch askAnswers {
+        case ...0: nil
+        case 1: UntranslatedL10n.screenWitlyOffAnswersOne
+        default: UntranslatedL10n.screenWitlyOffAnswers(askAnswers)
+        }
+    }
+    
     /// "These go with it" for one line, "This goes" for a whole chat. Empty when nothing else does.
-    func goes(isWholeChat: Bool) -> [String] {
+    /// - Parameters:
+    ///   - isWholeChat: everything of the chat goes, and not one line with what rests on it.
+    ///   - listsAnswers: whether the saved answers are in the list. Not where `answersWithOff` says it.
+    func goes(isWholeChat: Bool, listsAnswers: Bool = true) -> [String] {
         func counted(_ count: Int, _ one: String, _ many: (Int) -> String) -> [String] {
             count > 0 ? [count == 1 ? one : many(count)] : []
         }
@@ -200,7 +212,7 @@ extension WitlyForgetCheck {
             ("video", UntranslatedL10n.screenWitlyKnowsForgetOneVideo, UntranslatedL10n.screenWitlyKnowsForgetVideos)
         ]
         let noted = kinds.flatMap { kind, one, many in counted(media[kind] ?? 0, one, many) }
-        let answers = counted(askAnswers, UntranslatedL10n.screenWitlyKnowsForgetOneAnswer, UntranslatedL10n.screenWitlyKnowsForgetAnswers)
+        let answers = counted(listsAnswers ? askAnswers : 0, UntranslatedL10n.screenWitlyKnowsForgetOneAnswer, UntranslatedL10n.screenWitlyKnowsForgetAnswers)
         let you = counted(aboutYou, UntranslatedL10n.screenWitlyKnowsForgetOneAboutYou, UntranslatedL10n.screenWitlyKnowsForgetAboutYou)
         if isWholeChat {
             let learned = counted(things, UntranslatedL10n.screenWitlyKnowsForgetOneThing, UntranslatedL10n.screenWitlyKnowsForgetThings)

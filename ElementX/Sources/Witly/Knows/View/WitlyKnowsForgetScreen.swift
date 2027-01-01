@@ -168,15 +168,16 @@ struct WitlyKnowsForgetScreen: View {
         case .ready(let check) where model.isTurningOff, .forgetting(let check) where model.isTurningOff:
             let stops = UntranslatedL10n.screenWitlyOffStops
             let learned = check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)
+            let ask = [check.answersWithOff, UntranslatedL10n.screenWitlyOffConversations].compactMap(\.self)
             let rest = [UntranslatedL10n.screenWitlyKnowsForgetOldAnswers, UntranslatedL10n.screenWitlyOffWordsStay,
                         UntranslatedL10n.screenWitlyOffAgain]
             sentences([stops])
             if check.things > 0 {
                 sentences([learned])
             } else {
-                list(UntranslatedL10n.screenWitlyKnowsForgetThisGoes, rows: check.goes(isWholeChat: true), isShortened: false)
+                list(UntranslatedL10n.screenWitlyKnowsForgetThisGoes, rows: check.goes(isWholeChat: true, listsAnswers: false), isShortened: false)
             }
-            sentences(rest)
+            sentences(ask + rest)
         case .ready(let check), .forgetting(let check):
             list(isWholeChat ? UntranslatedL10n.screenWitlyKnowsForgetThisGoes : UntranslatedL10n.screenWitlyKnowsForgetGoWithIt,
                  rows: check.goes(isWholeChat: isWholeChat), isShortened: !isWholeChat)

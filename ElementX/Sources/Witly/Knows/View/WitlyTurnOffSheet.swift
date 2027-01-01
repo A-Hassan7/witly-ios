@@ -85,6 +85,9 @@ struct WitlyTurnOffSheet: View {
                 }
                 .padding(.leading, 6)
             }
+            if let answers = words.answers {
+                important(answers)
+            }
             ForEach(words.after, id: \.self) { sentence($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -169,6 +172,8 @@ struct WitlyTurnOffWords: Equatable {
     var learned: String?
     /// What is deleted when Witly has learned nothing.
     var goes: [String] = []
+    /// How many saved answers of Ask Witly are deleted.
+    var answers: String?
     var after: [String] = []
     /// Nil while nothing can be confirmed yet.
     var button: MainButton?
@@ -179,16 +184,18 @@ struct WitlyTurnOffWords: Equatable {
         case .checking:
             title = UntranslatedL10n.screenWitlyKnowsForgetChecking
         case .ready(let check), .forgetting(let check):
-            let all = check.goes(isWholeChat: true)
             title = UntranslatedL10n.screenWitlyOffTitle
             before = [UntranslatedL10n.screenWitlyOffStops]
             if check.things > 0 {
                 learned = check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)
             } else {
-                goes = all
+                goes = check.goes(isWholeChat: true, listsAnswers: false)
             }
-            after = [UntranslatedL10n.screenWitlyKnowsForgetOldAnswers, UntranslatedL10n.screenWitlyOffWordsStay, UntranslatedL10n.screenWitlyOffAgain]
-            button = .turnOff(deletes: !all.isEmpty)
+            answers = check.answersWithOff
+            // Always: the check doesn't say whether there are any, and some can end though no saved answer goes.
+            after = [UntranslatedL10n.screenWitlyOffConversations, UntranslatedL10n.screenWitlyKnowsForgetOldAnswers,
+                     UntranslatedL10n.screenWitlyOffWordsStay, UntranslatedL10n.screenWitlyOffAgain]
+            button = .turnOff(deletes: !check.goes(isWholeChat: true).isEmpty)
         case .failed(let reason, let confirmed):
             button = .tryAgain
             switch reason {
