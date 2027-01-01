@@ -76,6 +76,7 @@ final class WitlyLateTaps {
         let ids = idsOfStops(at: point, begunAt: start)
         for index in stops.indices where ids.contains(stops[index].id) {
             stops[index].end = min(max(stops[index].end, start + stops[index].time), stops[index].limit)
+            stops[index].isOverSince = nil
         }
     }
     
