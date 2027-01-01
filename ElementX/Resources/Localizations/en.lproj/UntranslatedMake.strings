@@ -38,6 +38,8 @@
 "screen_witly_create_send_to_another_chat" = "Send to another chat";
 "screen_witly_create_saved" = "Saved";
 "screen_witly_create_save_not_allowed" = "Witly can't add to your photos. You can allow it in Settings.";
+/* Under Send, Save or Delete, when it couldn't be done without a connection. */
+"screen_witly_create_no_signal" = "No signal. Try again.";
 "screen_witly_create_ready_image" = "Your picture is ready";
 "screen_witly_create_ready_video" = "Your video is ready";
 "screen_witly_create_ready_action" = "Tap to see it";
@@ -123,6 +125,12 @@
 "screen_witly_create_sheet_idea_snail_scene" = "A snail racing down an empty motorway.";
 "screen_witly_create_sheet_idea_snail_lettering" = "Five minutes away";
 "screen_witly_create_sheet_photo_count" = "%1$d photos";
+/* Under the field, when what was made before is changed and the photos it was made from can't be loaded. */
+"screen_witly_create_sheet_photo_missing" = "Your photo didn’t load. Add it again to use it.";
+"screen_witly_create_sheet_photos_missing" = "Some photos didn’t load. Add them again to use them.";
+/* The same, when all of them are missing and the picture that was made from them is used in their place. */
+"screen_witly_create_sheet_photo_replaced" = "Your own photo didn’t load. This starts from the finished picture.";
+"screen_witly_create_sheet_photos_replaced" = "Your own photos didn’t load. This starts from the finished picture.";
 "screen_witly_create_sheet_photo_shape" = "Photo shape";
 "screen_witly_create_sheet_seconds" = "%1$d sec";
 "screen_witly_create_sheet_change_shape" = "Change shape";

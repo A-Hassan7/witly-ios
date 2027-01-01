@@ -2085,6 +2085,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateMakingVideoHint: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_making_video_hint") }
     /// This one couldn't be made. A different photo or description may work.
     internal static var screenWitlyCreateModelErrorMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_model_error_message") }
+    /// No signal. Try again.
+    internal static var screenWitlyCreateNoSignal: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_no_signal") }
     /// This costs more credits than you have left. A picture or a shorter video costs less.
     internal static var screenWitlyCreateOutOfCreditsMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_out_of_credits_message") }
     /// This costs more credits than you have left.
@@ -2292,10 +2294,18 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetPhotoCount(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_count", p1)
     }
+    /// Your photo didn’t load. Add it again to use it.
+    internal static var screenWitlyCreateSheetPhotoMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_missing") }
+    /// Your own photo didn’t load. This starts from the finished picture.
+    internal static var screenWitlyCreateSheetPhotoReplaced: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_replaced") }
     /// Photo shape
     internal static var screenWitlyCreateSheetPhotoShape: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shape") }
     /// Your photo and words go to the provider.
     internal static var screenWitlyCreateSheetPhotoShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shared") }
+    /// Some photos didn’t load. Add them again to use them.
+    internal static var screenWitlyCreateSheetPhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_missing") }
+    /// Your own photos didn’t load. This starts from the finished picture.
+    internal static var screenWitlyCreateSheetPhotosReplaced: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos_replaced") }
     /// Popular memes and GIFs
     internal static var screenWitlyCreateSheetPopular: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular") }
     /// Popular

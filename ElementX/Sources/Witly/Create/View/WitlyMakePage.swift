@@ -102,13 +102,13 @@ struct WitlyMakePage: View {
             }
         }
         .sheet(item: $sheet) { page(of: $0) }
-        .onChange(of: sheet == nil) { closeIfGone() }
+        .onChange(of: sheet == nil) { closeIfDeleted() }
         .onChange(of: store.creation(id: selectedID)?.isInProgress) { _, isInProgress in
             // There is nothing left to stop.
             if isInProgress != true {
                 creationToStop = nil
             }
-            closeIfGone()
+            closeIfDeleted()
         }
         .onChange(of: creationToStop == nil) { _, isAnswered in
             // VoiceOver goes back to the button. Once it is stopped there is none.
@@ -130,14 +130,13 @@ struct WitlyMakePage: View {
         .task {
             guard store.creation(id: selectedID) == nil else { return }
             await store.refresh()
-            closeIfGone()
         }
     }
     
     // MARK: - Private
     
     private func creation(_ id: WitlyCreation.ID) -> WitlyCreation? {
-        store.creation(id: id) ?? (stopped?.id == id ? stopped : nil)
+        store.creation(id: id) ?? (stopped?.id == id && (handler.isBusy || store.deletedIDs.contains(id)) ? stopped : nil)
     }
     
     @ViewBuilder
@@ -160,6 +159,16 @@ struct WitlyMakePage: View {
                     actions(creation)
                         .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                 }
+            }
+        } else if store.hasLoaded {
+            // Nothing can be done with it any more, and the page waits to be closed.
+            VStack(spacing: 0) {
+                // The others can still be reached.
+                if !creations.isEmpty {
+                    WitlyMakeTabs(creations: creations, assistant: assistant, selectedID: $selectedID)
+                }
+                WitlyCreationFailedView(problem: .expired)
+                    .padding(.top, 48)
             }
         } else {
             ProgressView()
@@ -258,11 +267,12 @@ struct WitlyMakePage: View {
         }
     }
     
-    /// Closes the page if its creation was stopped or deleted on another device. It doesn't go to another tab: that one would open by itself, and
+    /// Closes the page if its creation was deleted in "Your creations" over it. It doesn't go to another tab: that one would open by itself, and
     /// leave the pill without being seen. What is typed in a sheet over the page isn't lost, so the page waits for that. Stopping it here closes
-    /// the page by itself.
-    private func closeIfGone() {
-        guard store.creation(id: selectedID) == nil, handler.isShown, !isClosing, sheet == nil,
+    /// the page by itself. If it was deleted on another device, or its time is over, the page stays and says so: it also closes after sending, so
+    /// it must not look like that.
+    private func closeIfDeleted() {
+        guard store.creation(id: selectedID) == nil, store.deletedIDs.contains(selectedID), handler.isShown, !isClosing, sheet == nil,
               !(handler.isBusy && stopped?.id == selectedID) else { return }
         isClosing = true
         onClose()

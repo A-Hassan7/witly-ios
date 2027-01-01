@@ -44,6 +44,7 @@ struct WitlyMakeSheet: View {
     /// The words of `lateIdea` were just filled in, and fade in from here.
     @State private var isTextComing = false
     @State private var hasSaidLooking = false
+    @State private var hasSaidMissingPhotos = false
     /// The empty note stays as high as the longer hint of a sheet that waits for an idea, until nothing is in use there.
     @State private var keepsHintRoom = false
     @State private var finger = WitlyFinger()
@@ -166,6 +167,13 @@ struct WitlyMakeSheet: View {
                     openedMaking = .init(id: id, cancelNotice: form.notice)
                 }
             }
+            .onChange(of: form.missingPhotosLine, initial: true) { _, line in
+                // Only as the sheet comes up, and not again after a look at a meme.
+                if line != nil, !hasSaidMissingPhotos {
+                    hasSaidMissingPhotos = true
+                    announce(line)
+                }
+            }
             .onChange(of: form.quietLine) { _, line in announce(line) }
             .onChange(of: form.changeLine) { _, line in announce(line) }
             .onChange(of: form.notice) { _, notice in
@@ -270,6 +278,10 @@ struct WitlyMakeSheet: View {
                 WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, keepsHintRoom: keepsHintRoom, focus: $focus,
                               onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
                     .padding(.top, focus == nil || quote != nil ? 16 : 10)
+                if let line = form.missingPhotosLine {
+                    quiet(line)
+                        .accessibilityIdentifier("witly-make-missing-photos")
+                }
                 if !form.usedPhotos.isEmpty {
                     WitlyMakePhotoTick(form: form)
                         .accessibilityFocused($isTickFocused)
@@ -277,13 +289,7 @@ struct WitlyMakeSheet: View {
                         .padding(.top, 8)
                 }
                 if let line = form.quietLine {
-                    Text(line)
-                        .font(WitlyTokens.Fonts.note)
-                        .foregroundStyle(WitlyTokens.Make.quiet)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 8)
+                    quiet(line)
                         .accessibilityIdentifier("witly-make-line")
                         .modifier(WitlyMakeComesIntoView(value: line))
                 }
@@ -300,6 +306,16 @@ struct WitlyMakeSheet: View {
                 WitlyMakeKindMenu(kinds: form.offeredKinds, selection: kind.id, onChoose: choose) { isKindMenuOpen = false }
             }
         }
+    }
+    
+    private func quiet(_ line: String) -> some View {
+        Text(line)
+            .font(WitlyTokens.Fonts.note)
+            .foregroundStyle(WitlyTokens.Make.quiet)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 8)
     }
     
     private var nothingToMake: some View {

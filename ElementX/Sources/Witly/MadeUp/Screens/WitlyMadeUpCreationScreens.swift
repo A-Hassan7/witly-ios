@@ -475,6 +475,17 @@ final class WitlyMadeUpMakePageTwoScreen: WitlyMadeUpMakePageScreen {
     }
 }
 
+/// It was deleted on another phone, which this one finds out with Send.
+final class WitlyMadeUpMakePageGoneScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-gone"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 404)]) { $1 }
+    }
+}
+
 /// Both are being made, so there can't be another one. One has a description that is far too long for the page.
 final class WitlyMadeUpMakePageBusyScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {
@@ -505,6 +516,20 @@ final class WitlyMadeUpMakePageNotMadeScreen: WitlyMadeUpMakePageScreen {
     
     override var creations: [WitlyCreation] {
         [WitlyMadeUp.failedPicture]
+    }
+}
+
+/// The same made from a photo that isn't on the server any more, so "Try again" has to say so.
+final class WitlyMadeUpMakePageNotMadeNoPhotoScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-made-no-photo"
+    }
+    
+    override var creations: [WitlyCreation] {
+        var failed = WitlyMadeUp.failedPicture
+        // The made-up server has no such file.
+        failed.photoIDs = ["gone"]
+        return [failed]
     }
 }
 
@@ -675,14 +700,41 @@ class WitlyMadeUpCreationPageScreen: WitlyMadeUpCreationsScreen {
     }
 }
 
-/// The same without its picture, so that Send and Save fail.
+/// The same without its picture, so that Send and Save fail. So does Delete.
 final class WitlyMadeUpCreationPageNotSentScreen: WitlyMadeUpCreationPageScreen {
     override class var name: String {
         "creation-page-not-sent"
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500),
+                               "DELETE /create/\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
+    }
+}
+
+/// It was deleted on another phone, which this one finds out with Send, Save or Delete.
+final class WitlyMadeUpCreationPageGoneScreen: WitlyMadeUpCreationPageScreen {
+    override class var name: String {
+        "creation-page-gone"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 404),
+                               "DELETE /create/\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 404)]) { $1 }
+    }
+}
+
+/// The connection was lost once the list was there.
+final class WitlyMadeUpCreationPageOfflineScreen: WitlyMadeUpCreationPageScreen {
+    override class var name: String {
+        "creation-page-offline"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var nothing = WitlyMadeUpAnswer("{}")
+        nothing.isOffline = true
+        return super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": nothing,
+                                      "DELETE /create/\(WitlyMadeUp.readyMeme.id)": nothing]) { $1 }
     }
 }
 

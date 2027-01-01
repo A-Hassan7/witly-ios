@@ -399,6 +399,29 @@ struct WitlyMakingStatusTests {
         #expect(await server.orders.isEmpty)
     }
     
+    @Test("Without its photo it would cost credits for another picture, so the sheet says so and waits for Make")
+    func tryAgainWithoutItsPhoto() async throws {
+        // The made-up server's photo can't be read.
+        let failed = WitlyCreation(id: "failed", kind: .image, status: .failed, reason: "timeout", prompt: "Moon", photoIDs: ["photo"], roomID: sam,
+                                   createdAt: .now)
+        let server = PricedServer([failed])
+        let store = makeStore(server)
+        store.memory.asked(for: failed.id)
+        let status = makeStatus(store)
+        await store.refresh()
+        let form = try #require(await status.formToTryAgain(failed, credits: credits))
+        form.sheetCameUp()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(form.missingPhotosLine == "Your photo didn’t load. Add it again to use it.")
+        #expect(form.content.prompt == "Moon")
+        #expect(form.usedPhotos.isEmpty)
+        #expect(form.canMake)
+        #expect(await server.orders.isEmpty, "Only Make orders.")
+        
+        #expect(await form.make() != nil)
+        #expect(await server.orders.count == 1)
+    }
+    
     @Test("One that was turned down would be turned down again, so its page says why")
     func tryAgainOfARefusedOneOpensItsPage() async {
         let refused = WitlyCreation(id: "refused", kind: .image, status: .refused, prompt: "Moon", roomID: sam, createdAt: .now)

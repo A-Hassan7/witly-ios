@@ -311,6 +311,7 @@ extension WitlyMadeUp {
         object["seconds"] = creation.seconds
         object["credits"] = creation.credits
         object["aspect_ratio"] = creation.aspectRatio
+        object["photo_ids"] = creation.photoIDs
         object["room_id"] = creation.roomID
         object["idea_id"] = creation.ideaID
         object["finished_at"] = creation.finishedAt?.formatted(.iso8601)
