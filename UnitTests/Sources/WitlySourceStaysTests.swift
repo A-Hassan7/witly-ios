@@ -176,6 +176,47 @@ struct WitlySourceStaysTests {
         #expect(table.contentOffset.y <= 0)
     }
     
+    @Test("A scroll without a finger, as with Voice Control or a keyboard, ends the hold too")
+    func scrollWithoutDrag() async throws {
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(200))
+        let distance = try distanceToSource()
+        let asksForNewer = deferFulfillment(asked) { true }
+        table.setContentOffset(CGPoint(x: 0, y: table.contentOffset.y - 150), animated: true)
+        try await asksForNewer.fulfill()
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(try abs(distanceToSource() - distance) > 50, "The list went back")
+    }
+    
+    @Test("Under a finger that rests on the list nothing moves, and the message is in its place again once it is gone")
+    func restingFinger() async throws {
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(200))
+        var isTouched = true
+        list.witlyIsTouched = { isTouched }
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        let (below, height) = try (distanceToSource(), heightOfSource())
+        #expect(abs(below - (table.bounds.height - height) / 2) > 2, "The list moved under the finger")
+        
+        isTouched = false
+        try await Task.sleep(for: .milliseconds(500))
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("After a jump to the message that the chat is at already, it still stays in its place")
+    func jumpWithoutWay() async throws {
+        try await openAtSource(isLive: true, forward: .endReached)
+        try await Task.sleep(for: .milliseconds(200))
+        list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .animated)
+        try await Task.sleep(for: .milliseconds(50))
+        list.focussedEvent = .init(eventID: "$\(Self.source)", appearance: .hasAppeared)
+        try await Task.sleep(for: .milliseconds(800))
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        try checkIsInTheMiddle()
+    }
+    
     @Test("With the keyboard open the message is still above the arrow")
     func lessRoom() async throws {
         try await openAtSource(forward: .idle)
