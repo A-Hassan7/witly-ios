@@ -43,6 +43,8 @@ struct WitlyOnboardingAuthScreen: View {
         .disabled(context.viewState.isLoading)
         .interactiveDismissDisabled()
         .navigationBarBackButtonHidden(!isChooser)
+        // As the chooser has it, or the bar would change on the way to a form.
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !isChooser {
                 ToolbarItem(placement: .navigationBarLeading) {
