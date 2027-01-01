@@ -9,7 +9,7 @@ import os
 import SwiftUI
 
 /// Not for merging. Several ways to put VoiceOver's cursor on the message that a chat went to, side by side, with a log of what VoiceOver does.
-/// Only on made-up data, with `WITLY_VOICEOVER=<way>`. The log: `log stream --level debug --predicate 'category == "votrial"'`.
+/// Only on made-up data, with `WITLY_VOICEOVER=<way>`. With `WITLY_JUMP=before` the list jumps as before 405 and 413. The log: `log stream --level debug --predicate 'category == "votrial"'`.
 final class WitlyVoiceOverTrial: ObservableObject {
     enum Way: String {
         /// Asks for nothing.
@@ -40,6 +40,8 @@ final class WitlyVoiceOverTrial: ObservableObject {
     }()
     
     let way: Way
+    /// A message is put in place one turn after its rows, and the arrow up moves the line to the middle and asks for no cursor.
+    let jumpsAsBefore = ProcessInfo.witlySetting("WITLY_JUMP") == "before"
     /// For `state`: the message that should have the cursor.
     @Published private(set) var focusedEventID: String?
     
@@ -54,7 +56,7 @@ final class WitlyVoiceOverTrial: ObservableObject {
     
     private init(way: Way) {
         self.way = way
-        log("way \(way.rawValue), VoiceOver \(UIAccessibility.isVoiceOverRunning)")
+        log("way \(way.rawValue), jump \(jumpsAsBefore ? "before" : "now"), VoiceOver \(UIAccessibility.isVoiceOverRunning)")
         NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)
             .sink { [weak self] notification in
                 guard let self else { return }

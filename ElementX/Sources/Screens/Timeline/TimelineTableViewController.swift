@@ -351,7 +351,7 @@ class TimelineTableViewController: UIViewController {
         
         tableView.frame = CGRect(origin: .zero, size: view.frame.size)
         // WITLY SEAM (stays there): also when the keyboard takes half of the page, and when the rows were there before the list had a size.
-        if let focussedEvent, focussedEvent.appearance == .immediate {
+        if let focussedEvent, focussedEvent.appearance == .immediate, !witlyJumpsAsBefore {
             witlyPlaceAtOnce(eventID: focussedEvent.eventID)
         }
         witlyReturnToHeldEvent()
@@ -524,8 +524,20 @@ class TimelineTableViewController: UIViewController {
         witlyHeldEventID = nil // WITLY SEAM (stays there)
         DispatchQueue.main.async { [weak self] in
             guard let self, let indexPath = dataSource?.indexPath(for: uniqueID) else { return }
+            guard !witlyJumpsAsBefore else {
+                tableView.scrollToRow(at: indexPath, at: .middle, animated: animated)
+                return
+            }
             witlyGoToLine(at: indexPath, animated: animated) // WITLY SEAM (stays there): Element puts the line in the middle.
         }
+    }
+    
+    private var witlyJumpsAsBefore: Bool {
+        #if DEBUG
+        WitlyVoiceOverTrial.current?.jumpsAsBefore == true
+        #else
+        false
+        #endif
     }
     
     /// WITLY SEAM (stays there): the line at the top of the page, so that there is as much room as can be for the first new message.
@@ -589,7 +601,7 @@ class TimelineTableViewController: UIViewController {
     
     /// Scrolls to the item with the corresponding event ID if loaded in the timeline.
     private func scrollToItem(eventID: String, animated: Bool) {
-        if !animated {
+        if !animated, !witlyJumpsAsBefore {
             witlyPlaceAtOnce(eventID: eventID) // WITLY SEAM (stays there)
         }
         DispatchQueue.main.async { [weak self] in // Fixes #2805
