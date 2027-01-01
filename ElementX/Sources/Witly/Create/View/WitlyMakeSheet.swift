@@ -45,6 +45,7 @@ struct WitlyMakeSheet: View {
     @State private var isTextComing = false
     @State private var hasSaidLooking = false
     @State private var finger = WitlyFinger()
+    @State private var keyboard = WitlyKeyboardWatch()
     @State private var openedAt = Date.now
     @State private var page: Page
     @State private var photos: WitlyMakePhotos
@@ -147,8 +148,11 @@ struct WitlyMakeSheet: View {
             }
             .onChange(of: form.isIdeaGone) { _, isGone in
                 if isGone {
-                    onIdeaGone()
-                    dismiss()
+                    Task {
+                        await keyboard.gone()
+                        onIdeaGone()
+                        dismiss()
+                    }
                 }
             }
             .onChange(of: form.goneIdeas) { old, new in
@@ -191,6 +195,7 @@ struct WitlyMakeSheet: View {
             }
         }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
+        .witlyWatchesKeyboard(keyboard)
         .onAppear { finger.onTouch = { [weak ideas = ideas] in ideas?.settle() } }
         // For VoiceOver and a keyboard, which need no finger.
         .onChange(of: isInUse, initial: true) { _, isInUse in
@@ -356,6 +361,8 @@ struct WitlyMakeSheet: View {
     private func close() {
         Task {
             if await form.cancel() {
+                // "Done" may have been tapped just before.
+                await keyboard.gone()
                 dismiss()
             }
         }
@@ -383,6 +390,8 @@ struct WitlyMakeSheet: View {
             if let idea = form.idea {
                 onIdeaOver(idea.id)
             }
+            // The answer can be there before the keyboard has gone.
+            await keyboard.gone()
             onMade(creation)
             dismiss()
             if let pillPlace {

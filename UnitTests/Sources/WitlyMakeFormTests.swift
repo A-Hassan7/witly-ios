@@ -10,6 +10,39 @@ import Testing
 /// What the Make sheet says and sends.
 @MainActor
 struct WitlyMakeFormTests {
+    // MARK: - The keyboard, for which the sheet waits before it closes
+    
+    @Test
+    func theSheetWaitsUntilTheKeyboardHasGone() async throws {
+        let keyboard = WitlyKeyboardWatch()
+        // There is none.
+        await keyboard.gone(within: .seconds(600))
+        keyboard.comes(isLocal: false)
+        await keyboard.gone(within: .seconds(600))
+        
+        keyboard.comes()
+        var isClosed = false
+        let closing = Task {
+            await keyboard.gone(within: .seconds(600))
+            isClosed = true
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!isClosed)
+        keyboard.hasGone()
+        await closing.value
+        #expect(isClosed)
+        await keyboard.gone(within: .seconds(600))
+    }
+    
+    @Test
+    func theSheetDoesNotWaitForGoodForTheKeyboard() async {
+        let keyboard = WitlyKeyboardWatch()
+        keyboard.comes()
+        await keyboard.gone(within: .milliseconds(20))
+        // It isn't asked about again.
+        await keyboard.gone(within: .seconds(600))
+    }
+    
     // MARK: - The row of shapes
     
     /// The widths of the words are about those on an iPhone SE and an iPhone 17 at the usual text size.
