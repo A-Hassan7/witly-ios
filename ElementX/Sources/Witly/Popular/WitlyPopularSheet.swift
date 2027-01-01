@@ -6,8 +6,8 @@
 import Compound
 import SwiftUI
 
-/// "Popular memes and GIFs": three beside each other from KLIPY, with a search. A tap shows one whole before it is sent, and a hold
-/// reports it. All in one sheet, so that the way back leads to the same place among the results.
+/// "Popular memes and GIFs": three beside each other from KLIPY, more with the iPhone on its side, with a search. A tap shows
+/// one whole before it is sent, and a hold reports it. All in one sheet, so that the way back leads to the same place among the results.
 struct WitlyPopularSheet: View {
     private struct Opened: Equatable {
         let item: WitlyKlipyItem
@@ -29,7 +29,8 @@ struct WitlyPopularSheet: View {
     @State private var isChoosingChat = false
     /// What came of a report.
     @State private var notice: String?
-    @State private var detent = WitlyPopularLayout.lowDetent
+    /// To its full height, by the user or for a search.
+    @State private var isPulledUp = false
     /// The place of the result that VoiceOver is on.
     @AccessibilityFocusState private var focusedIndex: Int?
     @Environment(\.dismiss) private var dismiss
@@ -51,8 +52,8 @@ struct WitlyPopularSheet: View {
     var body: some View {
         ZStack(alignment: .top) {
             WitlyPopularResults(popular: assistant.popular, search: search, isCovered: opened != nil, isFull: isFull,
-                                notice: notice, focusedIndex: $focusedIndex, onHandle: isAlwaysFull ? nil : { detent = isFull ? WitlyPopularLayout.lowDetent : .large },
-                                onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) }, onSearching: { detent = .large },
+                                notice: notice, focusedIndex: $focusedIndex, onHandle: isAlwaysFull ? nil : { isPulledUp = !isFull },
+                                onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) }, onSearching: { isPulledUp = true },
                                 onClose: { dismiss() })
                 // Kept, so that it is still where the user left it.
                 .opacity(opened == nil ? 1 : 0)
@@ -65,7 +66,7 @@ struct WitlyPopularSheet: View {
             }
         }
         .background(WitlyTokens.input)
-        .witlySheetHeight(nil, or: isAlwaysFull ? [.large] : [WitlyPopularLayout.lowDetent, .large], selection: .init { isFull ? .large : detent } set: { detent = $0 })
+        .witlySheetHeight(nil, or: isAlwaysFull ? [.large] : [lowDetent, .large], selection: .init { isFull ? .large : lowDetent } set: { isPulledUp = $0 == .large })
         // The results scroll in the low sheet too. The handle and what is around it pull the sheet, at its full height only down.
         .presentationContentInteraction(.scrolls)
         // The page has its own, with a name for VoiceOver.
@@ -90,7 +91,11 @@ struct WitlyPopularSheet: View {
     }
     
     private var isFull: Bool {
-        isAlwaysFull || detent == .large
+        isAlwaysFull || isPulledUp
+    }
+    
+    private var lowDetent: PresentationDetent {
+        .height(WitlyPopularLayout.lowHeight(windowSize: WitlyPopularLayout.windowSize))
     }
     
     private var destination: WitlyAssistant.Destination {
@@ -140,9 +145,6 @@ nonisolated enum WitlyPopularLayout {
     /// Of a result, and of one that is shown whole.
     static let pictureRadius: CGFloat = 22
     
-    /// Four whole rows and the start of a fifth. iOS adds the room for the home indicator, which makes 616.
-    @MainActor static let lowDetent = PresentationDetent.height(582)
-    
     /// Of the phone, whichever way it is held.
     @MainActor static var windowSize: CGSize {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
@@ -153,6 +155,23 @@ nonisolated enum WitlyPopularLayout {
     static func isAlwaysFull(windowSize: CGSize, textSize: DynamicTypeSize, isOnItsSide: Bool) -> Bool {
         let height = max(windowSize.width, windowSize.height)
         return isOnItsSide || textSize >= .xxxLarge || (height > 0 && height < 716)
+    }
+    
+    /// Four whole rows and the start of a fifth, so that it shows that there are more. Without the room for the home indicator, which iOS adds.
+    static func lowHeight(windowSize: CGSize) -> CGFloat {
+        // The field and the tabs, with what is around them.
+        let header: CGFloat = 127
+        let startOfFifth: CGFloat = 21
+        let homeIndicator: CGFloat = 34
+        // While the phone is turned back, its window can still be the wide one.
+        let row = tileHeight(inWidth: min(windowSize.width, windowSize.height)) + gap
+        return header + 4 * row + startOfFifth - homeIndicator
+    }
+    
+    /// Three, and on its side as many as fit with 104 or more each, so that they don't get wider instead.
+    static func columns(inWidth width: CGFloat, isOnItsSide: Bool) -> Int {
+        guard isOnItsSide else { return 3 }
+        return max(3, Int((width - 2 * edge + gap) / (104 + gap)))
     }
     
     /// Of a result, whatever the shape of its picture.
@@ -196,6 +215,7 @@ private struct WitlyPopularResults: View {
     @FocusState private var isSearching: Bool
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     var body: some View {
         VStack(spacing: 0) {
@@ -355,8 +375,9 @@ private struct WitlyPopularResults: View {
     
     private var results: some View {
         let feed = search.feed
+        let columns = WitlyPopularLayout.columns(inWidth: width, isOnItsSide: verticalSizeClass == .compact)
         return VStack(spacing: 0) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WitlyPopularLayout.gap), count: 3), spacing: WitlyPopularLayout.gap) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WitlyPopularLayout.gap), count: columns), spacing: WitlyPopularLayout.gap) {
                 // By their place: KLIPY can send the same one twice, and none is taken out.
                 ForEach(Array(feed.items.enumerated()), id: \.offset) { index, item in
                     WitlyPopularTile(popular: popular, item: item, canMove: !isCovered, height: WitlyPopularLayout.tileHeight(inWidth: width),
@@ -441,7 +462,9 @@ private struct WitlyPopularTile: View {
     
     var body: some View {
         Button(action: finger.pressing(onOpen)) {
-            WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && canMove && isVisible, isFilling: true)
+            // A meme is whole, as its words are the joke.
+            WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && canMove && isVisible,
+                                isFilling: item.kind == .gif, ground: item.kind == .gif ? .init(WitlyPopularWell()) : .init(WitlyTokens.soft))
                 .id(item.id)
                 .frame(height: height)
                 .clipShape(.rect(cornerRadius: WitlyPopularLayout.pictureRadius))

@@ -410,9 +410,10 @@ screens and tests give it a search.
 - **What goes wrong while more is loading** stands below the results, which stay.
 - **KLIPY's only mark is "Search KLIPY" in the field**, which its rules ask for, so the whole words have to fit. With the accessibility sizes the
   field has a row of its own, without the magnifier, and doesn't grow beyond the second of them.
-- **Three beside each other** (`WitlyPopularLayout`): each is 30% of the phone's width high, from 94 to 116, and fills its place, so its sides or
-  its top and bottom can be cut off. The page after a tap shows it whole.
-- **It opens low**, with four whole rows, and goes up to its full height for a search, when the cursor is in the field, or with its own handle, "Expand" and
+- **Three beside each other** (`WitlyPopularLayout`): each is 30% of the phone's width high, from 94 to 116. **A meme is whole in its place**, on
+  `WitlyTokens.soft`, as its words are the joke. A GIF fills its place, so its sides or its top and bottom can be cut off. The page after a tap shows
+  it whole. With the iPhone on its side there are as many as fit with 104 or more each (`columns(inWidth:isOnItsSide:)`), and not three wide ones.
+- **It opens low**, with four whole rows and the start of the fifth (`lowHeight(windowSize:)`), which shows that there are more, and goes up to its full height for a search, when the cursor is in the field, or with its own handle, "Expand" and
   "Collapse" for VoiceOver. On a phone lower than 716, on its side and from the largest usual text size it has only the full height (`isAlwaysFull`), which on its side leaves a strip of the chat above it (`witlySheetHeight`).
 - **The field, the tabs and the handle stay in place and have `witlyTakesPulls(isFull)`** (§13), and so has the page of one picture, on which nothing scrolls (`witlyPageTakesPulls`). Without it
   one slow pull at the field stopped the app for good on an iPhone SE with iOS 27.3. In the low sheet it is off, so that a pull there still brings the sheet up. It is a parameter and not another
