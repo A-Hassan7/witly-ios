@@ -75,6 +75,30 @@ struct WitlyTapsAfterNoticeTests {
         #expect(!isStopped(at: center))
     }
     
+    #if DEBUG
+    /// `WitlyBlockUITests` can't show it on a fast iPhone: the sheet takes its first tap hardly sooner than its rest is over.
+    @Test("On Requests no tap counts for a moment once the sheet of an invitation opens")
+    func invitationOpens() async throws {
+        defer { window.isHidden = true }
+        window.rootViewController = UIHostingController(rootView: WitlyMadeUpRequestsScreen().view)
+        window.isHidden = false
+        // SwiftUI tells of its buttons only if something asks for them.
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { window.accessibleButton("Park run") != nil && !isStopped(at: center) }
+        let row = try #require(window.accessibleButton("Park run"))
+        
+        let start = ContinuousClock.now
+        #expect(row.accessibilityActivate())
+        try await waitUntil { isStopped(at: center) }
+        // Or nothing has opened.
+        try await waitUntil { window.accessibleButton(L10n.actionDecline) != nil }
+        try await waitUntil { !isStopped(at: center) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+    }
+    #endif
+    
     /// Its window lets every tap through to the page where nothing is drawn, so the window of the page has to stop them.
     @Test("Above every page, a tap where the notice stood does nothing for a moment")
     func abovePages() async throws {
