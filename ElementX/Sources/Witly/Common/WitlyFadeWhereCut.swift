@@ -27,20 +27,36 @@ extension EnvironmentValues {
     @Entry var witlyFades: [WitlyFadePlace] = []
 }
 
-/// How much of a scroll view is faded at its edges. The outer half of a fade shows too little of a button to press it.
+/// How much of a scroll view is faded at its edges, and how clearly something in it shows at each height. What can hardly be seen can't be
+/// pressed, and a button whose words can be read always can, however high the fade is.
 nonisolated struct WitlyFadedEdges: Equatable {
     var top: CGFloat = 0
     /// Nil where nothing is cut off at the lower edge. 0 where it is, but without a fade.
     var bottom: CGFloat?
     
+    /// What shows less than this takes no tap.
+    static let leastVisibility: CGFloat = 0.2
+    
+    /// From 0 for nothing to 1 for all, as the fades are drawn: evenly from one end to the other. `WitlyFingerTests` compares them.
     /// - Parameters:
     ///   - y: from the top of the scroll view.
     ///   - height: from there to where it is cut off.
-    func hides(_ y: CGFloat, height: CGFloat) -> Bool {
-        if y >= 0, y < top / 2 {
-            return true
+    func visibility(at y: CGFloat, height: CGFloat) -> CGFloat {
+        // In a low scroll view a fade gets no more than its share of the stack in the mask.
+        let share = height / (top > 0 && (bottom ?? 0) > 0 ? 3 : 2)
+        var visibility: CGFloat = 1
+        if y >= 0, y < top {
+            visibility = y / min(top, share)
         }
-        return bottom.map { y > height - $0 / 2 } ?? false
+        if let bottom {
+            let left = height - y
+            visibility = min(visibility, left <= 0 ? 0 : bottom > 0 ? left / min(bottom, share) : 1)
+        }
+        return min(1, visibility)
+    }
+    
+    func hides(_ y: CGFloat, height: CGFloat) -> Bool {
+        visibility(at: y, height: height) < Self.leastVisibility
     }
 }
 

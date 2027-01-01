@@ -374,12 +374,13 @@ struct WitlyFingerTests {
 // MARK: - A fade
 
 extension WitlyFingerTests {
-    @Test("The outer half of a fade hides what is there")
-    func whatAFadeHides() {
-        let faded = WitlyFadedEdges(bottom: 30)
+    @Test("A fade hides what shows less than a fifth, and no more", arguments: [30, 72, 127] as [CGFloat])
+    func whatAFadeHides(fade: CGFloat) {
+        let faded = WitlyFadedEdges(bottom: fade)
         #expect(!faded.hides(0, height: 840))
-        #expect(!faded.hides(824, height: 840), "It can be seen clearly enough")
-        #expect(faded.hides(826, height: 840))
+        #expect(!faded.hides(840 - fade / 2, height: 840), "Words can be read there")
+        #expect(!faded.hides(840 - fade * 0.21, height: 840))
+        #expect(faded.hides(840 - fade * 0.19, height: 840))
         #expect(faded.hides(850, height: 840))
         
         // Scrolled to its end.
@@ -387,8 +388,8 @@ extension WitlyFingerTests {
         #expect(WitlyFadedEdges(bottom: 0).hides(862, height: 840))
         // Where only the upper edge fades, nothing is cut off below.
         let top = WitlyFadedEdges(top: 16)
-        #expect(top.hides(7, height: 840))
-        #expect(!top.hides(9, height: 840))
+        #expect(top.hides(3, height: 840))
+        #expect(!top.hides(4, height: 840))
         #expect(!top.hides(-5, height: 840))
         #expect(!top.hides(862, height: 840))
     }
@@ -405,7 +406,7 @@ extension WitlyFingerTests {
         window.addSubview(sheetAbove)
         let place = WitlyFadePlace()
         place.view = scrollView
-        place.edges = .init(bottom: 40)
+        place.edges = .init(bottom: 100)
         let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
         recognizer.finger = finger
         recognizer.fades = [place]
@@ -430,6 +431,60 @@ extension WitlyFingerTests {
         recognizer.touchesBegan([resting], with: .init())
         #expect(!finger.holds())
         recognizer.touchesEnded([resting], with: .init())
+    }
+    
+    /// Above the home indicator, and once in a scroll view that is too low for all of the fade.
+    @Test("What the finger is told of a fade is what is drawn", arguments: [(30, 400), (72, 400), (127, 400), (127, 200)] as [(CGFloat, CGFloat)])
+    func fadeAsDrawn(fade: CGFloat, windowHeight: CGFloat) async throws {
+        let counter = Counter()
+        let list = ScrollView {
+            Color.black
+                .frame(height: 1000)
+                .background { Probe(counter: counter) }
+        }
+        .witlyFadesWhereCut(height: fade)
+        .background(.white)
+        let controller = UIHostingController(rootView: list)
+        controller.additionalSafeAreaInsets.bottom = 34
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        window.frame = .init(x: 0, y: 0, width: 100, height: windowHeight)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        
+        let place = try #require(counter.place)
+        let view = try #require(place.view)
+        try #require(place.edges.bottom == fade)
+        let height = view.bounds.height + place.inset
+        #expect(abs(view.convert(CGPoint(x: 0, y: height), to: nil).y - windowHeight) < 1, "It goes down to the edge")
+        let rows = try Self.darkness(of: window)
+        for y in stride(from: 2, to: height - 1, by: 3) {
+            let row = Int(view.convert(CGPoint(x: 0, y: y), to: nil).y)
+            let middle = view.convert(CGPoint(x: 0, y: CGFloat(row) + 0.5), from: nil).y
+            #expect(abs(rows[row] - place.edges.visibility(at: middle, height: height)) < 0.05, "\(y) of \(height)")
+        }
+    }
+    
+    /// Of each row of points, in its middle: 1 for black and 0 for white.
+    private static func darkness(of window: UIWindow) throws -> [CGFloat] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let picture = try #require(image.cgImage)
+        var pixels = [UInt8](repeating: 0, count: picture.width * picture.height)
+        pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width,
+                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        }
+        return (0..<picture.height).map { 1 - CGFloat(pixels[$0 * picture.width + picture.width / 2]) / 255 }
     }
     
     @Test("A fade that goes at the end of a page doesn't touch what scrolls, or the page could end elsewhere")
