@@ -322,6 +322,20 @@ struct WitlyFingerTests {
         #expect(!finger.isScrolling(at: .now + .seconds(1)))
     }
     
+    @Test("The way that the app hears of only when the finger lifts counts too", arguments: [(20, 0), (-20, 0), (5, 1)] as [(CGFloat, Int)])
+    func movedUntilLifted(by distance: CGFloat, presses: Int) {
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        let touch = Touch(y: 400)
+        recognizer.touchesBegan([touch], with: .init())
+        touch.y = 400 + distance
+        recognizer.touchesEnded([touch], with: .init())
+        press()
+        #expect(count == presses)
+    }
+    
     @Test("A touch that the system takes away has lifted too")
     func cancelledTouch() {
         let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)

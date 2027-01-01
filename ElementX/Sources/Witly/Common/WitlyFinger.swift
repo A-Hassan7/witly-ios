@@ -278,8 +278,7 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
         
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
             guard let touch, touches.contains(touch) else { return }
-            let point = touch.location(in: nil)
-            finger?.moved(to: point.y, x: point.x)
+            move(to: touch)
         }
         
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -312,12 +311,21 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
                 }
             }
             if let touch, touches.contains(touch) {
+                // While the app is busy, the last part of its way can come only now.
+                if !isCancelled {
+                    move(to: touch)
+                }
                 lift(isCancelled: isCancelled)
             }
             // It never recognizes anything. Not before the last one has lifted, or it would hear no more of the others.
             if presses.isEmpty {
                 state = .failed
             }
+        }
+        
+        private func move(to touch: UITouch) {
+            let point = touch.location(in: nil)
+            finger?.moved(to: point.y, x: point.x)
         }
         
         private func lift(isCancelled: Bool) {
