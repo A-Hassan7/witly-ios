@@ -842,7 +842,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         let coordinator = SecureBackupLogoutFlowCoordinator(parameters: .init(userSession: userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
                                                                               navigationStackCoordinator: sheetNavigationStackCoordinator,
-                                                                              hasOtherVerifiedDevice: hasOtherVerifiedDevice))
+                                                                              hasOtherVerifiedDevice: hasOtherVerifiedDevice,
+                                                                              // WITLY SEAM (log-out question)
+                                                                              witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher))
         
         coordinator.actionsPublisher
             .sink { [weak self] action in

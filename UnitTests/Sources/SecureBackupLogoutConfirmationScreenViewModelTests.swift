@@ -121,6 +121,127 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         try await noLogout.fulfill()
     }
     
+    /// WITLY SEAM (log-out question): the server still counts as reachable when the app was opened without a connection.
+    @Test("Back online the page asks again and backs up at once, and the next tap logs out once its own backup is done", arguments: [true, false])
+    func backOnline(isNetwork: Bool) async throws {
+        let network = CurrentValueSubject<NetworkMonitorReachability, Never>(isNetwork ? .unreachable : .reachable)
+        reachabilitySubject.send(isNetwork ? .reachable : .unreachable)
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                                      mode: .saveRecoveryKey, witlyNetwork: network.asCurrentValuePublisher())
+        let context = viewModel.context
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        context.send(viewAction: .logout)
+        try await waitUntil { secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 2 }
+        #expect(context.viewState.mode == .offline)
+        // Until that one has failed too.
+        try await deferFailure(viewModel.actions, timeout: .milliseconds(500)) { _ in true }.fulfill()
+        
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(())
+        let asks = deferFulfillment(context.observe(\.viewState.mode)) { $0 == .saveRecoveryKey }
+        let notByItself = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        network.send(.reachable)
+        reachabilitySubject.send(.reachable)
+        try await asks.fulfill()
+        try await notByItself.fulfill()
+        #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 3)
+        
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .success(())
+        }
+        let waits = deferFulfillment(context.observe(\.viewState.mode)) { $0 == .waitingToStart(hasStalled: false) }
+        let notYet = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        context.send(viewAction: .logout)
+        try await waits.fulfill()
+        // One more tap while it waits changes nothing.
+        context.send(viewAction: .logout)
+        try await notYet.fulfill()
+        #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 4)
+        
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        backupIsDone.finish()
+        try await logout.fulfill()
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("A tap from offline, or from before it, doesn't log out once the connection is back", arguments: [true, false])
+    func aTapFromOfflineDoesNotCountLater(isOfflineFromTheStart: Bool) async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .success(())
+        }
+        if isOfflineFromTheStart {
+            reachabilitySubject.send(.unreachable)
+        }
+        context.send(viewAction: .logout)
+        try await waitUntil { secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1 }
+        reachabilitySubject.send(.unreachable)
+        try await waitUntil { context.viewState.mode == .offline }
+        
+        let asks = deferFulfillment(context.observe(\.viewState.mode)) { $0 == .saveRecoveryKey }
+        let noLogout = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        reachabilitySubject.send(.reachable)
+        try await asks.fulfill()
+        backupIsDone.finish()
+        try await noLogout.fulfill()
+    }
+    
+    /// WITLY SEAM (log-out question): the backup can get through a moment before the app knows that the connection is back.
+    @Test("A tap from offline is over after a moment, also while the page still says so")
+    func aTapFromOfflineEnds() async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .success(())
+        }
+        reachabilitySubject.send(.unreachable)
+        let notYet = deferFailure(viewModel.actions, timeout: .seconds(2)) { _ in true }
+        context.send(viewAction: .logout)
+        try await notYet.fulfill()
+        
+        let noLogout = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        backupIsDone.finish()
+        try await noLogout.fulfill()
+        #expect(context.viewState.mode == .offline)
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("Offline with nothing left to back up the first tap logs out")
+    func offlineWithEverythingBackedUp() async throws {
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(())
+        reachabilitySubject.send(.unreachable)
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.send(viewAction: .logout)
+        try await logout.fulfill()
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test("When the backup fails back online too, the page says so and one more tap logs out")
+    func theBackupStillFailsBackOnline() async throws {
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { uploadState in
+            uploadState.send(.error)
+            return .failure(.failedUploadingForBackup)
+        }
+        reachabilitySubject.send(.unreachable)
+        context.send(viewAction: .logout)
+        try await waitUntil { secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 2 }
+        let asks = deferFulfillment(context.observe(\.viewState.mode)) { $0 == .saveRecoveryKey }
+        reachabilitySubject.send(.reachable)
+        try await asks.fulfill()
+        
+        let alert = deferFulfillment(context.observe(\.alertInfo)) { $0?.id == .backupUploadFailed }
+        let notYet = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        context.send(viewAction: .logout)
+        try await alert.fulfill()
+        try await notYet.fulfill()
+        
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.send(viewAction: .logout)
+        try await logout.fulfill()
+    }
+    
     /// WITLY SEAM (unsent-messages): a message that was never sent exists only on this phone.
     /// Without an answer of the SDK the question has no number.
     @Test(arguments: [SecureBackupLogoutConfirmationScreenViewMode.saveRecoveryKey, .noRecovery], [2, nil] as [Int?])
@@ -277,6 +398,14 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         
         // Unlike removing the device without a recovery key, the new keys have to be uploaded.
         #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1)
+    }
+    
+    /// WITLY SEAM (log-out question)
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
     }
 }
 
