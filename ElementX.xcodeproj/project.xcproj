@@ -4213,6 +4213,7 @@
                     { "path": "WitlyInstagramLogin.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInstagramWebChallenge.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInstallationSessionProvisioning.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyLeftLogins.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLog.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLoginWaiter.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOnboardingDiagnostics.swift", "target-membership": [ "ElementX/compile-sources" ] },

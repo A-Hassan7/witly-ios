@@ -257,10 +257,10 @@ struct WitlyPlatformsViewState: BindableState {
     var accounts: [String] = []
     var bindings = WitlyPlatformsViewStateBindings()
     
-    /// Something on screen is expected to change by itself, so it's worth asking the server again.
+    /// Something on screen is expected to change by itself, so it's worth asking the server again. So is an app that couldn't be checked.
     var isWaitingForServer: Bool {
         rows.contains { row in
-            row.removal == .queued || [.settingUp, .interrupted, .removing, .connectedImportingHistory].contains(row.status)
+            row.removal == .queued || [.settingUp, .interrupted, .removing, .connectedImportingHistory, .unknown].contains(row.status)
         }
     }
 }

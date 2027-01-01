@@ -1355,3 +1355,19 @@ struct WitlyPlatformsTests {
         row(platform, in: viewModel).status
     }
 }
+
+extension WitlyPlatformsTests {
+    /// Without a tap on "Try again".
+    @Test
+    func anAppThatCouldntBeCheckedIsAskedForAgain() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "NOT_PROVISIONED", stale: true))),
+                                              .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))])
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .unknown)
+        #expect(viewModel.context.viewState.isWaitingForServer)
+        
+        await viewModel.refresh(isQuiet: true)
+        #expect(status(.whatsapp, in: viewModel) == .readyToLink)
+        #expect(!viewModel.context.viewState.isWaitingForServer)
+    }
+}

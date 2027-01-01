@@ -43,7 +43,8 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
                                                     instagramLogin: parameters.instagramLogin,
                                                     diagnostics: parameters.diagnostics,
                                                     initialPlatform: parameters.initialPlatform,
-                                                    recentConnections: .shared)
+                                                    recentConnections: .shared,
+                                                    leftLogins: .shared)
     }
     
     func start() {

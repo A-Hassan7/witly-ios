@@ -82,11 +82,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
          loginWaitTiming: WitlyLoginWaiter.Timing = .init(),
          diagnostics: WitlyDiagnosticsReporter = .unavailable,
          initialPlatform: WitlyConnectPlatform? = nil,
-         recentConnections: WitlyRecentConnections = .init()) {
+         recentConnections: WitlyRecentConnections = .init(),
+         leftLogins: WitlyLeftLogins? = nil) {
         self.recentConnections = recentConnections
         let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
         let connectController = WitlyBridgeConnectController(api: api)
-        let openLogins = WitlyOpenLogins()
+        let openLogins = WitlyOpenLogins(leftLogins: leftLogins)
         self.openLogins = openLogins
         self.whatsAppLogin = openLogins.tracking(whatsAppLogin ?? api)
         self.prepareBridge =
