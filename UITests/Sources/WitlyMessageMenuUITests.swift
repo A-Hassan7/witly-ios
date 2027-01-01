@@ -103,7 +103,7 @@ final class WitlyMessageMenuUITests: XCTestCase {
         }
     }
     
-    /// The fade is 72 high, so the middle of the title would have to be 36 above the edge.
+    /// The fade is 72 high. The middle of the two lines is about 43 above the edge, and that of "everyone" only about 11, where it can't be read.
     func testDeleteTakesNoTapBeforeItsWordsShow() {
         continueAfterFailure = false
         let app = launch()
@@ -111,18 +111,18 @@ final class WitlyMessageMenuUITests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         // The finger rests at the end of each drag, so that nothing goes on by itself.
         for _ in 0..<40 {
-            let way = button.frame.midY - (app.frame.maxY - 14)
+            let way = button.frame.maxY - (app.frame.maxY + 30)
             guard abs(way) > 3 else { break }
             let step = min(max(way, -250), 250) + (way > 0 ? 10 : -10)
             let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).withOffset(.init(dx: 0, dy: step / 2))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -step)), withVelocity: abs(way) < 50 ? 60 : 300, thenHoldForDuration: 0.3)
             Thread.sleep(forTimeInterval: 0.3)
         }
-        XCTAssertEqual(button.frame.midY, app.frame.maxY - 14, accuracy: 4, "The row has to stand there, or this proves nothing")
+        XCTAssertEqual(button.frame.maxY, app.frame.maxY + 30, accuracy: 4, "The row has to stand there, or this proves nothing")
         attach(app, "Delete-Without-Words")
         app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 6)).tap()
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(button.exists, "It was pressed before its words could be read.")
+        XCTAssertTrue(button.exists, "It was pressed before its last line could be read.")
     }
     
     func testATapOnDeleteStillAsks() {
