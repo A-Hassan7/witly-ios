@@ -139,19 +139,8 @@ struct WitlyWholeWords: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             ForEach(Self.sizes(from: dynamicTypeSize), id: \.self) { size in
-                WitlyWidestWordLayout {
-                    Text(text)
-                        .multilineTextAlignment(alignment)
-                    VStack(spacing: 0) {
-                        ForEach(Array(Self.words(in: text).enumerated()), id: \.offset) { word in
-                            Text(word.element)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                    }
-                    .hidden()
-                }
-                .dynamicTypeSize(size)
+                WitlyWidestWord(text: text, alignment: alignment)
+                    .dynamicTypeSize(size)
             }
         }
     }
@@ -168,6 +157,27 @@ struct WitlyWholeWords: View {
             words += text[range].split(whereSeparator: \.isWhitespace).map(String.init)
         }
         return words
+    }
+}
+
+/// A text that says that it needs the width of its longest word, for `ViewThatFits`.
+struct WitlyWidestWord: View {
+    let text: String
+    var alignment = TextAlignment.leading
+    
+    var body: some View {
+        WitlyWidestWordLayout {
+            Text(text)
+                .multilineTextAlignment(alignment)
+            VStack(spacing: 0) {
+                ForEach(Array(WitlyWholeWords.words(in: text).enumerated()), id: \.offset) { word in
+                    Text(word.element)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .hidden()
+        }
     }
 }
 
