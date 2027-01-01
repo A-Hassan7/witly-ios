@@ -4,15 +4,15 @@
     "tests": "WitlyOnboardingLookUITests/testTheClockOnCoral WitlyOnboardingLookUITests/testSettingUp WitlyOnboardingLookUITests/testWelcome WitlyOnboardingAuthUITests"
   },
   {
-    "name": "rk-before",
-    "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove WitlyReturnProbeUITests WitlyOnboardingAuthUITests"
-  },
-  {
     "name": "base-return",
     "tests": "WitlyQuestionsUITests/testReturnAndCommandFullStopTakeTheWayOut WitlyQuestionsUITests/testReturnAndCommandFullStopNeitherLogOutNorRemove"
   },
   {
     "name": "new-return",
     "tests": "WitlyQuestionsUITests WitlyReturnProbeUITests"
+  },
+  {
+    "name": "new-late",
+    "tests": "WitlyLateTapsUITests"
   }
 ]
