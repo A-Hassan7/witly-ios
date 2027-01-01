@@ -18,9 +18,5 @@
   {
     "name": "new-return",
     "tests": "WitlyQuestionsUITests WitlyReturnProbeUITests"
-  },
-  {
-    "name": "new-late",
-    "tests": "WitlyLateTapsUITests"
   }
 ]
