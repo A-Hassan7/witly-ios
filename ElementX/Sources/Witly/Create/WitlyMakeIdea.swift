@@ -84,10 +84,14 @@ final class WitlyMakeSheetIdeas {
     private(set) var isSettled = false
     /// Witly looks for an idea for this sheet, and nothing has come yet.
     private(set) var isLooking: Bool
+    /// Witly looked when the sheet came up. What it finds often has two lines, so there is room for them from then on and the sheet keeps its height.
+    let hasLooked: Bool
     
     init(_ ideas: [WitlyIdea], isLooking: Bool = false) {
         self.ideas = ideas
-        self.isLooking = isLooking && ideas.count < WitlyMakeIdea.count
+        let isLooking = isLooking && ideas.count < WitlyMakeIdea.count
+        self.isLooking = isLooking
+        hasLooked = isLooking
     }
     
     /// The first place without an idea, while Witly looks for one.

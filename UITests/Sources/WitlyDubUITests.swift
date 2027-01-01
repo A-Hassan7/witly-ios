@@ -273,6 +273,7 @@ final class WitlyDubUITests: XCTestCase {
             openMakeSheet("meme", in: app)
             attach(app, "dubMakeLook-Looking-\(isDark ? "Dark" : "Light")")
             let looking = element("witly-make-looking", in: app)
+            let top = app.buttons["witly-make-close"].frame.minY
             XCTAssertFalse(app.buttons["Looking…"].exists, "Nothing to tap")
             let meme = app.buttons["JUST ONE SONG…"].firstMatch
             XCTAssertTrue(meme.waitForExistence(timeout: 20))
@@ -282,6 +283,7 @@ final class WitlyDubUITests: XCTestCase {
             waitForExpectations(timeout: 5)
             XCTAssertTrue(meme.isSelected)
             Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(app.buttons["witly-make-close"].frame.minY, top, accuracy: 1.5, "The sheet keeps its height")
             attach(app, "dubMakeLook-Found-\(isDark ? "Dark" : "Light")")
         }
     }

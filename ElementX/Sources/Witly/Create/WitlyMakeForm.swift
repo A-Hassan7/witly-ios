@@ -172,7 +172,7 @@ final class WitlyMakeForm {
     /// How long the server makes the idea, once it said so.
     private var ideaSeconds: Int?
     /// It is being made, or can't be any more, and the sheet closes.
-    private var isDone = false
+    private(set) var isDone = false
     /// Said once the others are read too, as each of those changes the form.
     @ObservationIgnored private var readingProblem: WitlyCreationProblem?
     @ObservationIgnored private var isCancelled = false
@@ -348,9 +348,9 @@ final class WitlyMakeForm {
         cancelNotice == nil && (isStarting || lostOrder != nil)
     }
     
-    /// Nothing can be changed: an order is open, or the sheet can only be closed.
+    /// Nothing can be changed: an order is open, or the sheet closes or can only be closed.
     var isLocked: Bool {
-        isUnsettled || cancelNotice != nil
+        isUnsettled || cancelNotice != nil || isDone
     }
     
     /// The quiet line below the note: what is missing, but only once Make was tapped, or what is too long.

@@ -42,7 +42,7 @@ struct WitlyMakeFoot: View {
             }
             WitlyMakePrice(form: form, onTap: onBill)
             WitlyMainButton(title: triesAgain ? L10n.actionTryAgain : UntranslatedL10n.screenWitlyCreateSheetMake,
-                            isBusy: form.isStarting || form.isReadingPhoto, isIncomplete: isOn && form.notice != .noAnswer && form.gap != nil, action: tap)
+                            isBusy: form.isStarting || form.isReadingPhoto || form.isDone, isIncomplete: isOn && form.notice != .noAnswer && form.gap != nil, action: tap)
                 .disabled(!isOn)
                 .accessibilityIdentifier("witly-make-order")
                 .background { WitlyPillMark { pillStart?.view = $0 }.allowsHitTesting(false) }

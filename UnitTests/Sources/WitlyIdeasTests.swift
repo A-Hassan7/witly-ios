@@ -1455,6 +1455,9 @@ extension WitlyIdeasTests {
         clock.now += 120
         let viewModel = makeViewModelForMakeSheet(clock: clock, assistant: assistant)
         #expect(viewModel.state.suggestions.count == 1)
+        // The server answers nothing else before that look is over, so a second one would only be counted then.
+        try await waitUntil { IdeasURLProtocol.server.ideaStreamsOver == 1 }
+        #expect(IdeasURLProtocol.server.ideaStreamsOver == 1)
         try await Task.sleep(for: .milliseconds(200))
         #expect(IdeasURLProtocol.server.asked.count == 1)
     }
@@ -1785,6 +1788,8 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         /// The bodies of `POST /ideas`.
         var asked: [Data] = []
         var ideaStreams = 0
+        /// Those that were answered.
+        var ideaStreamsOver = 0
         /// How often replies were asked for.
         var rounds = 0
     }
@@ -1825,6 +1830,7 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
             Self.state.withLock { $0.ideaStreams += 1 }
             Thread.sleep(forTimeInterval: server.ideasDelay)
             answer(200, Self.stream(server.ideas))
+            Self.state.withLock { $0.ideaStreamsOver += 1 }
         default:
             answer(404, "")
         }
