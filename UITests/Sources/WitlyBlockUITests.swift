@@ -26,7 +26,7 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Blocked in Witly and WhatsApp"].firstMatch.exists)
         attach(app, "blocked")
-        XCTAssertTrue(undo(in: app).waitForNonExistence(timeout: 10))
+        waitUntilRowsBelowNoticeTakeTaps(in: app)
         
         row.tap()
         answer(in: app, "You’ll see new messages from them again. Also unblocks them on WhatsApp.", with: "Unblock")
@@ -76,15 +76,20 @@ final class WitlyBlockUITests: XCTestCase {
     /// In Blocked people, where a tap on the row below opens a question again. After Block nothing opens, even without the 0.4 seconds.
     func testASecondQuickTapOnCancelOpensNothingBelowTheQuestion() {
         for textSize in Self.textSizes {
-            let app = launch("blockedInApps", textSize: textSize)
+            var app = launch("blockedInApps", textSize: textSize)
             wait(for: person("Nadia", in: app), toSay: "Also on WhatsApp")
             guard let point = pointOnRow(below: "Cancel", asking: "Nadia", rows: Self.blockedPeople, in: app) else { continue }
             
+            // The same page, where the card rests for longer than two taps of a test can take.
+            app = launch("blockedInAppsSlow", textSize: textSize)
+            wait(for: person("Nadia", in: app), toSay: "Also on WhatsApp")
             person("Nadia", in: app).tap()
             let card = openedQuestion(in: app)
             attach(app, "question-above-rows")
+            Thread.sleep(forTimeInterval: Self.slowRest)
             tapTwice(at: point, in: app)
-            Thread.sleep(forTimeInterval: 1.5)
+            // A question that the second tap opened would still be there then.
+            Thread.sleep(forTimeInterval: Self.slowRest)
             XCTAssertFalse(card.exists, "The second tap opened the question of the row below")
             attach(app, "cancel-tapped-twice")
             XCTAssertTrue(person("Nadia", in: app).exists, "Still blocked")
@@ -400,6 +405,13 @@ final class WitlyBlockUITests: XCTestCase {
         app.buttons["witly-undo"].firstMatch
     }
     
+    /// For a tap on a row after a notice with Undo has gone. The place where the notice stood keeps every tap for one more second, so that
+    /// the second of two quick taps on Undo presses nothing (`WitlyTapsAfterNotice.swift`), and the notice can have covered the row.
+    private func waitUntilRowsBelowNoticeTakeTaps(in app: XCUIApplication) {
+        XCTAssertTrue(undo(in: app).waitForNonExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+    
     private func person(_ name: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(.init(format: "label BEGINSWITH %@", name)).firstMatch
     }
@@ -439,6 +451,9 @@ final class WitlyBlockUITests: XCTestCase {
     /// The rows have to reach the middle of the screen. On a tall iPhone they only do with the second one.
     private static let textSizes = ["UICTContentSizeCategoryXXXL", "UICTContentSizeCategoryAccessibilityM"]
     
+    /// A little more than a question of `blockedInAppsSlow` takes every tap, once it opens and once it was answered.
+    private static let slowRest: TimeInterval = 9
+    
     /// Opens the question about somebody in Blocked people and closes it again.
     /// - Returns: where its button lies over one of the rows. Nil if it does over none of them.
     private func pointOnRow(below button: String, asking name: String, rows: [String], in app: XCUIApplication) -> CGPoint? {
@@ -462,16 +477,17 @@ final class WitlyBlockUITests: XCTestCase {
         place.tap()
     }
     
-    /// And that it can be answered after the eight seconds of `blockedInAppsSlow`.
+    /// On `blockedInAppsSlow`, and that it can be answered once it has rested.
     private func checkQuestionStays(in app: XCUIApplication, name: String) {
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5), "The second tap answered it")
         attach(app, name)
         XCTAssertTrue(question.exists, "The second tap answered it")
-        Thread.sleep(forTimeInterval: 8)
+        Thread.sleep(forTimeInterval: Self.slowRest)
         question.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 0.5)
+        // The page takes no tap before that.
+        Thread.sleep(forTimeInterval: Self.slowRest)
+        XCTAssertFalse(question.exists)
     }
     
     /// Once it takes an answer, which it doesn't in its first 0.4 seconds.
