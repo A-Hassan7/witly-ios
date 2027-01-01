@@ -3987,6 +3987,7 @@
                     { "path": "WitlyMadeUpOpenChat.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMadeUpScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMadeUpServer.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyVoiceOverTrial.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     {
                       "kind": "group",
                       "path": "Screens",

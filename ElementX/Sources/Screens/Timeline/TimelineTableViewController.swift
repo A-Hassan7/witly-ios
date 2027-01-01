@@ -310,6 +310,12 @@ class TimelineTableViewController: UIViewController {
             .store(in: &cancellables)
         
         configureDataSource()
+        #if DEBUG
+        if let trial = WitlyVoiceOverTrial.current {
+            trial.watch(tableView)
+            witlyVoiceOverCursor.onTaken = { trial.taken($0) }
+        }
+        #endif
         _ = witlyBackgroundTap // WITLY SEAM (background tap)
     }
     
@@ -894,6 +900,9 @@ class TimelineTableViewController: UIViewController {
 
 extension TimelineTableViewController: UITableViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        #if DEBUG
+        WitlyVoiceOverTrial.current?.scrolled()
+        #endif
         paginatePublisher.send(())
         let witlyHidesDate = witlyJumpHidesDate // WITLY SEAM (stays there): asked now, as the jump can be over in the next turn.
         
