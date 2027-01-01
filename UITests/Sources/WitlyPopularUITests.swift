@@ -385,6 +385,8 @@ final class WitlyPopularUITests: XCTestCase {
         sticker.tap()
         let title = app.buttons["witly-make-kind"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
+        // The sheet takes no tap for 0.7 seconds once it opens.
+        Thread.sleep(forTimeInterval: 0.8)
         
         app.buttons["Popular memes and GIFs"].tap()
         let item = app.buttons["Preview Just one song"].firstMatch

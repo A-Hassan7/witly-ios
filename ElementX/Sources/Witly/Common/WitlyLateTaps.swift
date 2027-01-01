@@ -10,6 +10,8 @@ import UIKit.UIGestureRecognizerSubclass
 enum WitlyRestTime {
     /// One of our small questions: once it opens, and once it was answered.
     nonisolated static let question: Duration = .milliseconds(700)
+    /// The Make sheet, once it opens: a tap above it would close it again.
+    nonisolated static let makeSheet: Duration = .milliseconds(700)
     /// Where a notice with "Undo" stood.
     nonisolated static let undo: Duration = .seconds(1)
     /// Send and the buttons beside it, where "Stop making" was. They wait by themselves (`WitlyTapRest`), as VoiceOver has to wait there too.

@@ -174,6 +174,8 @@ struct WitlyYourCreationsScreen: View {
     }
     
     private func makeOne() {
+        // As on the page Make.
+        guard draft == nil else { return }
         draft = .init(scope: roomID.map { .room(id: $0) } ?? .inbox)
     }
 }

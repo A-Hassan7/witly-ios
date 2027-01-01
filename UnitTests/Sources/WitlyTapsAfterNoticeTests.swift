@@ -73,6 +73,21 @@ struct WitlyTapsAfterNoticeTests {
         #expect(start.duration(to: .now) >= WitlyRestTime.undo)
     }
     
+    /// It is here because it stops taps everywhere, and these tests run one after the other.
+    @Test("The Make sheet takes no tap for a moment once it opens, and nor does what is above it")
+    func makeSheet() async throws {
+        defer { window.isHidden = true }
+        let corner = CGPoint(x: 1, y: 1)
+        try await waitUntil { !isStopped(at: corner) }
+        let start = ContinuousClock.now
+        window.rootViewController = UIHostingController(rootView: WitlyMakeSheet(assistant: WitlyMadeUp.assistant(),
+                                                                                 draft: .init(scope: .inbox, kind: .meme)) { _ in })
+        window.isHidden = false
+        try await waitUntil { isStopped(at: corner) }
+        try await waitUntil { !isStopped(at: corner) }
+        #expect(start.duration(to: .now) >= WitlyRestTime.makeSheet)
+    }
+    
     // MARK: - Helpers
     
     @Observable
