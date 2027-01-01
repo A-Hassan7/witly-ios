@@ -129,7 +129,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
         
         let parameters = SecureBackupLogoutConfirmationScreenCoordinatorParameters(userSession: userSession, mode: mode, witlyNetwork: witlyNetwork,
                                                                                    witlyHasOtherDevice: witlyHasOtherDevice,
-                                                                                   witlyFollowsRecovery: recoveryState != .enabled)
+                                                                                   witlyFollowsRecovery: !hasOtherVerifiedDevice)
         let coordinator = SecureBackupLogoutConfirmationScreenCoordinator(parameters: parameters)
         
         coordinator.actions

@@ -87,6 +87,8 @@ final class WitlyLogOutUITests: XCTestCase {
             tapLogOut(in: app)
             XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForExistence(timeout: 20))
             XCTAssertFalse(app.alerts.firstMatch.exists)
+            XCTAssertFalse(app.buttons["Check my recovery code"].firstMatch.exists, "It would call the right code incorrect")
+            XCTAssertFalse(app.buttons["Get a new code"].firstMatch.exists, "It would open a page that only says that an error occurred")
             attach(app, "Opened-offline-question-\(appearance)")
             
             app.buttons[A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout].firstMatch.tap()

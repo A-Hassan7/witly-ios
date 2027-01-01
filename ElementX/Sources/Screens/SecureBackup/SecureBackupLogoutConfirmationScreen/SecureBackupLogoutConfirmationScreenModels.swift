@@ -68,6 +68,9 @@ struct SecureBackupLogoutConfirmationScreenViewState: BindableState {
     var witlyIsCheckingBackup = false
     /// WITLY SEAM (log-out question): how often a question took the place of another page by itself. Its buttons take no tap for a moment then.
     var witlyQuestionReturns = 0
+    /// WITLY SEAM (log-out question): "Check my recovery code" and "Get a new code" only show while they can work.
+    var witlyOffersCodeCheck = true
+    var witlyOffersNewCode = true
     
     var bindings = SecureBackupLogoutConfirmationScreenBindings()
     

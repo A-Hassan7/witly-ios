@@ -355,6 +355,25 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("When the recovery is no longer in order only \"Log out\" stays on the page, upright and on its side", arguments: [UserInterfaceSizeClass.regular, .compact])
+    func onlyLogOutWithoutARecoveryInOrder(height: UserInterfaceSizeClass) async throws {
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled)
+        let secureBackupController = SecureBackupControllerMock(.init())
+        secureBackupController.recoveryState = recoveryState.asCurrentValuePublisher()
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey,
+                                                                      witlyFollowsRecovery: true)
+        let codeButtons = [L10n.screenSignoutSaveRecoveryKeyActionCheck, L10n.screenSignoutSaveRecoveryKeyActionGenerate]
+        try await withWindow(showing: SecureBackupLogoutConfirmationScreen(context: viewModel.context).environment(\.verticalSizeClass, height)) { window in
+            try await waitUntil { codeButtons.allSatisfy { window.accessibleButton($0) != nil } }
+            recoveryState.send(.incomplete)
+            try await waitUntil { codeButtons.allSatisfy { window.accessibleButton($0) == nil } }
+            #expect(window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle) != nil)
+            #expect(viewModel.context.viewState.mode == .saveRecoveryKey)
+        }
+    }
+    
     @Test("While it is busy \"Log out\" has the grey of our other main buttons, in light and dark", arguments: [(ColorScheme.light, [0xED, 0xEF, 0xF2]), (.dark, [0x39, 0x3B, 0x42])])
     func busyLogOut(scheme: ColorScheme, grey: [Int]) throws {
         let renderer = ImageRenderer(content: WitlyLogOutButton(isBusy: true) { }.frame(width: 300).environment(\.colorScheme, scheme))

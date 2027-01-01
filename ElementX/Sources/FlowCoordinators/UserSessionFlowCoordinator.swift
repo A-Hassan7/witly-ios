@@ -852,7 +852,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         witlyLogoutRun.start { [weak self] in
             guard let self else { return }
             let isUnfinished = await WitlyLogoutCheck.isBackupUnfinished(userSession.clientProxy)
-            guard isUnfinished || !isWarned && !WitlyLogoutCheck.isBackupWorking(userSession.clientProxy) else {
+            let isInOrder = userSession.clientProxy.secureBackupController.recoveryState.value == .enabled && WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
+            guard isUnfinished || !isWarned && !isInOrder else {
                 actionsSubject.send(.logout)
                 return
             }

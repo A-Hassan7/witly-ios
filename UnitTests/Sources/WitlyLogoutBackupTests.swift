@@ -108,6 +108,25 @@ struct WitlyLogoutBackupTests {
         try await loggedOut.fulfill()
     }
     
+    @Test("When the recovery is no longer in order while \"Log out of Witly?\" stood there, its Log out warns first, and the warning's logs out",
+          arguments: [SecureBackupRecoveryState.disabled, .incomplete, .unknown])
+    func recoveryGoneUnderTheQuestion(recoveryState: SecureBackupRecoveryState) async throws {
+        let flow = Flow(.init(), isOnlyDevice: false)
+        await flow.coordinator.runLogoutFlow()
+        let logOut = try #require(flow.root.alertInfo?.primaryButton.action)
+        
+        flow.backup.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
+        flow.root.alertInfo = nil
+        let noLogout = deferFailure(flow.coordinator.actionsPublisher, timeout: .seconds(1)) { $0.isLogout }
+        logOut()
+        try await waitUntil { flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle }
+        try await noLogout.fulfill()
+        
+        let loggedOut = deferFulfillment(flow.coordinator.actionsPublisher) { $0.isLogout }
+        flow.root.alertInfo?.primaryButton.action?()
+        try await loggedOut.fulfill()
+    }
+    
     // MARK: "Forgot PIN?" and "Sign out" on "Confirm your digital identity"
     
     @Test("The warning there says that the backup isn't finished, also when nobody knows about the recovery",

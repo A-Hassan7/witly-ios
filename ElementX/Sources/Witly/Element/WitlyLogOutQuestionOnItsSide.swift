@@ -123,14 +123,20 @@ struct WitlyLogOutQuestionOnItsSide: View {
         WitlyLogOutButton(isBusy: context.viewState.witlyIsCheckingBackup) { context.send(viewAction: .logout) }
     }
     
+    @ViewBuilder
     private var checkCode: some View {
-        WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { context.send(viewAction: .checkRecoveryKey) }
-            .buttonStyle(.compound(.secondary))
+        if context.viewState.witlyOffersCodeCheck {
+            WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { context.send(viewAction: .checkRecoveryKey) }
+                .buttonStyle(.compound(.secondary))
+        }
     }
     
+    @ViewBuilder
     private var newCode: some View {
-        WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { context.send(viewAction: .generateRecoveryKey) }
-            .buttonStyle(.compound(.tertiary))
+        if context.viewState.witlyOffersNewCode {
+            WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionGenerate) { context.send(viewAction: .generateRecoveryKey) }
+                .buttonStyle(.compound(.tertiary))
+        }
     }
     
     private var getCode: some View {
