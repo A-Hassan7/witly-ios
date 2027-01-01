@@ -21,9 +21,22 @@ struct WitlyChatTitleTests {
         #expect(abs(width(of: name, platform: .unknown) - (left + 36 + 10 + words)) < 1)
     }
     
-    @Test("The smaller picture leaves the title as high as it was")
+    @Test("The smaller picture leaves the title as high as it was, with the logo and without")
     func heightStays() {
-        #expect(height(of: "Priya", in: 1000) == 40)
+        #expect(height(of: "Priya", in: 1000) == 40, "\(parts)")
+        #expect(height(of: "Priya", in: 1000, platform: .unknown) == 40, "\(parts)")
+    }
+    
+    @Test("A name of two lines is as high as its words, and the picture adds nothing")
+    func heightOfTwoLines() {
+        guard WitlyChatTitle.hasRoomForTwoLines else { return }
+        let words = VStack(alignment: .leading, spacing: 0) {
+            Text(longName).font(WitlyTokens.Fonts.bodyStrong.leading(.tight)).lineLimit(2)
+            Text("WhatsApp").font(WitlyTokens.Fonts.note.leading(.tight))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .dynamicTypeSize(.large)
+        #expect(abs(height(of: longName, in: 240) - height(of: words, in: 240 - 2 - 36 - 14)) < 1)
     }
     
     @Test("The logo is 16, level with the picture's lower edge and 4 beyond its right one, with a gap of 2 that shows what is behind",
@@ -118,8 +131,36 @@ struct WitlyChatTitleTests {
         host(name, platform: platform, textSize: textSize).sizeThatFits(in: .init(width: 2000, height: CGFloat.greatestFiniteMagnitude)).width
     }
     
-    private func height(of name: String, in width: CGFloat, isLow: Bool = false) -> CGFloat {
-        host(name, platform: .whatsapp, isLow: isLow).sizeThatFits(in: .init(width: width, height: CGFloat.greatestFiniteMagnitude)).height
+    private func height(of name: String, in width: CGFloat, isLow: Bool = false, platform: WitlyPlatformIdentity = .whatsapp) -> CGFloat {
+        height(of: host(name, platform: platform, isLow: isLow).rootView, in: width)
+    }
+    
+    private func height(of view: some View, in width: CGFloat) -> CGFloat {
+        let host = UIHostingController(rootView: pinned(view))
+        host.safeAreaRegions = []
+        return host.sizeThatFits(in: .init(width: width, height: CGFloat.greatestFiniteMagnitude)).height
+    }
+    
+    /// What the height of a line can depend on is set here, and not taken from the simulator or from what another test left behind: once in
+    /// Xcode Cloud, on iOS 27.3, the title was 44 high.
+    private func pinned(_ view: some View) -> some View {
+        view
+            .typesettingLanguage(.init(languageCode: .english))
+            .environment(\.locale, Locale(identifier: "en_US"))
+            .environment(\.layoutDirection, .leftToRight)
+            .environment(\.legibilityWeight, .regular)
+    }
+    
+    /// Which part has grown, should it happen again.
+    private var parts: String {
+        let picture = RoomAvatarImage(avatar: .room(id: "!a:b", name: "Priya", avatarURL: nil), avatarSize: .custom(36), mediaProvider: nil)
+        let name = Text("Priya").font(WitlyTokens.Fonts.bodyStrong)
+        let app = Text("WhatsApp").font(WitlyTokens.Fonts.note)
+        return """
+        picture \(height(of: picture.dynamicTypeSize(.large), in: 1000)), name \(height(of: name.dynamicTypeSize(.large), in: 1000)), \
+        app \(height(of: app.dynamicTypeSize(.large), in: 1000)), 10 points \(height(of: Color.clear.frame(height: 10), in: 1000)); \
+        iOS \(UIDevice.current.systemVersion), \(Locale.preferredLanguages), text size \(UIApplication.shared.preferredContentSizeCategory.rawValue)
+        """
     }
     
     private func host(_ name: String, platform: WitlyPlatformIdentity, textSize: DynamicTypeSize = .large, isLow: Bool = false) -> UIHostingController<some View> {
