@@ -702,7 +702,9 @@ extension WitlyFingerTests {
         let scrollView = try #require(Self.scrollView(in: window))
         let place = try #require(counter.place)
         try #require(place.edges.bottom == 44)
-        try #require(place.inset >= 34 && scrollView.adjustedContentInset.bottom >= 34, "Without that room nothing can be counted twice")
+        let room = controller.view.safeAreaInsets.bottom
+        try #require(room >= 34, "Without that room nothing can be counted twice")
+        try #require(abs(scrollView.adjustedContentInset.bottom - room) < 0.5, "It is counted once at the start too")
         let (updates, size, insets) = (counter.count, scrollView.contentSize, scrollView.adjustedContentInset)
         
         let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
