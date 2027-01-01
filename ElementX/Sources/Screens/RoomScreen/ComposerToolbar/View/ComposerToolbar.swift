@@ -105,6 +105,8 @@ struct ComposerToolbar: View {
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                         .witlyRoundButton() // WITLY SEAM (large text)
                         .witlyEndOfFieldPlace() // WITLY SEAM (voice taps)
+                        // WITLY SEAM (voice taps): two buttons, so a finger that went down on the microphone doesn't press Stop when it lifts.
+                        .id(context.viewState.isVoiceMessageModeActivated)
                 }
             }
         }
@@ -314,6 +316,8 @@ struct ComposerToolbar: View {
     
     private func voiceMessageRecordingButton(mode: VoiceMessageRecordingButtonMode) -> some View {
         VoiceMessageRecordingButton(mode: mode) {
+            // WITLY SEAM (voice taps): the microphone can still hear of a finger while it gives way to Stop.
+            guard !context.viewState.isVoiceMessageModeActivated else { return }
             context.send(viewAction: .voiceMessage(.startRecording))
         } stopRecording: {
             context.send(viewAction: .voiceMessage(.stopRecording))

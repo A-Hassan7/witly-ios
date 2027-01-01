@@ -246,6 +246,11 @@ struct WitlyTapsAfterNoticeTests {
         composer.process(timelineAction: .setMode(mode: .default))
         try await waitUntil { !WitlyLateTaps.shared.stopsTap(at: end, begunAt: third) }
         #expect(third.duration(to: .now) < WitlyRestTime.question + WitlyRestTime.delivery)
+        
+        // It gives way to a recording too, if it was typed while the recorder started. First the rest from before has to be over.
+        try await Task.sleep(for: .seconds(1))
+        composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        try await waitUntil { isStopped(at: end) }
     }
     
     #if DEBUG

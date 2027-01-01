@@ -136,7 +136,7 @@ private extension WitlyMadeUpOpenChat {
 
 /// Priya's chat, where Send adds the message, and a voice message can be recorded, stopped and sent, though nothing listens. It counts all of
 /// these, for a test.
-/// `WITLY_DOWNS=1` also says when each finger went down.
+/// `WITLY_DOWNS=1` also says when each finger went down, and with `WITLY_RECORDER=500` the recorder needs 500 milliseconds to start.
 final class WitlyMadeUpSendScreen: WitlyMadeUpScreen {
     override static var name: String {
         "chat-send"
@@ -195,9 +195,11 @@ private final class WitlyMadeUpSendChat {
             chat.composer.process(timelineAction: .clear)
         case .voiceMessage(.startRecording):
             recorded += 1
-            let state = AudioRecorderState()
-            state.attachAudioRecorder(recorder)
-            chat.composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: state)))
+            guard let time = ProcessInfo.witlySetting("WITLY_RECORDER").flatMap(Int.init) else { return showRecorder() }
+            Task {
+                try? await Task.sleep(for: .milliseconds(time))
+                showRecorder()
+            }
         case .voiceMessage(.stopRecording):
             stopped += 1
             showRecording(isUploading: false)
@@ -213,6 +215,12 @@ private final class WitlyMadeUpSendChat {
         default:
             break
         }
+    }
+    
+    private func showRecorder() {
+        let state = AudioRecorderState()
+        state.attachAudioRecorder(recorder)
+        chat.composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: state)))
     }
     
     private func showRecording(isUploading: Bool) {

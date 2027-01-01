@@ -50,7 +50,8 @@ struct WitlyLateTapsTests {
     @Test("At the end of the message field only what nobody can have meant yet rests. Send for a text never does")
     func endOfField() {
         let resting: [(WitlyEndOfField, WitlyEndOfField)] = [(.textSend, .microphone), (.sending, .microphone), (.microphone, .stop),
-                                                             (.microphone, .barSend), (.stop, .voiceSend)]
+                                                             (.microphone, .barSend), (.stop, .voiceSend),
+                                                             (.textSend, .stop), (.textSend, .barSend)]
         for former in WitlyEndOfField.allCases {
             for shown in WitlyEndOfField.allCases {
                 #expect(shown.rests(after: former) == resting.contains { $0 == (former, shown) }, "\(shown) after \(former)")

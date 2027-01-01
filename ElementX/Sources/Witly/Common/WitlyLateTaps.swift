@@ -416,6 +416,8 @@ nonisolated enum WitlyEndOfField: CaseIterable {
     func rests(after former: Self) -> Bool {
         switch (former, self) {
         case (.textSend, .microphone), (.sending, .microphone), (.microphone, .stop), (.microphone, .barSend), (.stop, .voiceSend): true
+        // A letter was typed while the recorder started.
+        case (.textSend, .stop), (.textSend, .barSend): true
         default: false
         }
     }
