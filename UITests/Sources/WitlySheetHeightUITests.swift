@@ -921,7 +921,8 @@ final class WitlySheetHeightUITests: XCTestCase {
             XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(sheet.screen) doesn't answer")
             return
         }
-        for swipe in 0..<8 where !button.isHittable {
+        // XCTest also calls a button hittable that the fade at the lower edge hides, and there it takes no tap.
+        for swipe in 0..<8 where !button.isHittable || (swipe < 4 && button.frame.midY > app.frame.maxY - 60) {
             if swipe < 4 {
                 app.swipeUp()
             } else {
