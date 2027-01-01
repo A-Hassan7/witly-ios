@@ -597,16 +597,27 @@ private struct WitlyConnectCode: View {
     }
 }
 
-/// Under a code, or what the user does elsewhere.
+/// While Witly waits for what the user does elsewhere: a small wheel and the words, in the same grey. VoiceOver reads only the words.
 private struct WitlyConnectWaiting: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     let text: String
     
     var body: some View {
-        Text(text)
-            .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(WitlyTokens.ink)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            ProgressView()
+                .controlSize(.small)
+                .tint(WitlyTokens.muted)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(WitlyTokens.Fonts.heading)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
