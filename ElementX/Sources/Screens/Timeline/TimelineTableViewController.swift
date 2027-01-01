@@ -375,13 +375,14 @@ class TimelineTableViewController: UIViewController {
                     return cell
                 }
                 
-                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia] in
+                cell.contentConfiguration = UIHostingConfiguration { [coordinator, hideTimelineMedia, witlyVoiceOverCursor] in
                     RoomTimelineItemView(viewState: viewState)
                         .id(id)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .environmentObject(coordinator.context) // Attempted fix at a crash in TimelineItemContextMenu
                         .environment(\.timelineContext, coordinator.context)
                         .environment(\.shouldAutomaticallyLoadImages, !hideTimelineMedia)
+                        .environment(\.witlyVoiceOverCursor, witlyVoiceOverCursor) // WITLY SEAM (stays there)
                 }
                 .margins(.all, 0) // Margins are handled in the stylers
                 .minSize(height: 1)
@@ -547,9 +548,19 @@ class TimelineTableViewController: UIViewController {
         // Ensure VoiceOver focus happens after the scroll animation (if any)
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.5 : 0.0)) { [weak self] in
             self?.witlyEndMoveWithoutAnimation()
-            if let self, let indexPath = dataSource?.indexPath(for: id), let cell = tableView.cellForRow(at: indexPath) {
-                UIAccessibility.post(notification: .layoutChanged, argument: cell)
+            if let self, let indexPath = dataSource?.indexPath(for: id) {
+                witlyMoveCursor(to: indexPath) // WITLY SEAM (stays there)
             }
+        }
+    }
+    
+    /// WITLY SEAM (stays there): VoiceOver doesn't take a notification with the cell, so the row takes the cursor itself. Without VoiceOver it is as Element does it.
+    private func witlyMoveCursor(to indexPath: IndexPath) {
+        guard let cell = tableView.cellForRow(at: indexPath) else { return }
+        if witlyHasVoiceOver(), let eventID = (cell as? TimelineItemCell)?.item?.identifier.eventID {
+            witlyVoiceOverCursor.move(to: eventID)
+        } else {
+            UIAccessibility.post(notification: .layoutChanged, argument: cell)
         }
     }
     
@@ -579,6 +590,11 @@ class TimelineTableViewController: UIViewController {
             coordinator.send(viewAction: .focusLive)
         }
     }
+    
+    /// WITLY SEAM (stays there)
+    let witlyVoiceOverCursor = WitlyVoiceOverCursor()
+    /// WITLY SEAM (stays there): asked each time, as it can be switched on later. Only tests replace it.
+    var witlyHasVoiceOver: () -> Bool = { UIAccessibility.isVoiceOverRunning }
     
     /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
     /// Asked each time, as they can be switched on later.

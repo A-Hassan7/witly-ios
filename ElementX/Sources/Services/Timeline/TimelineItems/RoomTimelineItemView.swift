@@ -64,8 +64,10 @@ struct RoomTimelineItemView: View {
             TimelineStartRoomTimelineView(timelineItem: item)
         case .state(let item):
             StateRoomTimelineView(timelineItem: item)
+                .witlyTakesVoiceOverCursor(viewState.identifier.eventID) // WITLY SEAM (stays there)
         case .group(let item):
             CollapsibleRoomTimelineView(timelineItem: item)
+                .witlyTakesVoiceOverCursor(viewState.identifier.eventID) // WITLY SEAM (stays there)
         case .location(let item):
             LocationRoomTimelineView(timelineItem: item)
         case .poll(let item):
@@ -77,8 +79,10 @@ struct RoomTimelineItemView: View {
             VoiceMessageRoomTimelineView(timelineItem: item, playerState: playerState)
         case .callInvite:
             CallInviteRoomTimelineView()
+                .witlyTakesVoiceOverCursor(viewState.identifier.eventID) // WITLY SEAM (stays there)
         case .callNotification(let item):
             CallNotificationRoomTimelineView(timelineItem: item)
+                .witlyTakesVoiceOverCursor(viewState.identifier.eventID) // WITLY SEAM (stays there)
         case .liveLocation(let item):
             LiveLocationRoomTimelineView(timelineItem: item, isStopped: context?.viewState.stoppedLiveLocationIDs.contains(item.id) ?? false)
         }
