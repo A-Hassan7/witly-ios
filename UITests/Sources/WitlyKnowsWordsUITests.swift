@@ -95,6 +95,46 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         }
     }
     
+    /// In both looks. Only "Discard" throws it away.
+    func testCancelOnInYourWordsAsksOnceSomethingIsTyped() {
+        for isToday in [false, true] {
+            let app = openWords(textSize: "UICTContentSizeCategoryL", isToday: isToday)
+            let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
+            // The box has the cursor from the start.
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            app.typeText("Hello")
+            XCTAssertTrue(typed.waitForExistence(timeout: 5))
+            let cancel = app.buttons["Cancel"].firstMatch
+            showAboveKeyboard(cancel, in: app)
+            cancel.tap()
+            let question = question(in: app)
+            XCTAssertTrue(question.waitForExistence(timeout: 5), "What was typed is gone without a question")
+            XCTAssertTrue(question.staticTexts["Save changes?"].exists)
+            XCTAssertTrue(question.buttons["Save"].exists)
+            attach(app, isToday ? "Words-Cancel-Asks-Today" : "Words-Cancel-Asks")
+            answer("Cancel", to: question)
+            XCTAssertTrue(typed.exists, "What was typed is still there")
+            
+            cancel.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            answer("Discard", to: question)
+            XCTAssertTrue(typed.waitForNonExistence(timeout: 5), "The sheet closes")
+            XCTAssertFalse(cancel.exists)
+        }
+    }
+    
+    func testCancelOnInYourWordsJustClosesWithoutChanges() {
+        for isToday in [false, true] {
+            let app = openWords(textSize: "UICTContentSizeCategoryL", isToday: isToday)
+            let cancel = app.buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+            showAboveKeyboard(cancel, in: app)
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "The sheet closes")
+            XCTAssertFalse(question(in: app).exists)
+        }
+    }
+    
     /// Where Witly is off, the page says so before the words, and that they aren't used after them.
     func testAChatThatIsOffExplainsItself() {
         continueAfterFailure = false
@@ -156,13 +196,17 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         text.typeText("Hello")
         XCTAssertTrue(hasHello(text))
         let cancel = app.buttons["Cancel"].firstMatch
-        for _ in 0..<5 where !cancel.isHittable {
+        showAboveKeyboard(cancel, in: app)
+        return cancel
+    }
+    
+    private func showAboveKeyboard(_ button: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<5 where !button.isHittable {
             drag(app, from: 0.4, to: 0.12)
         }
-        XCTAssertTrue(cancel.isHittable)
+        XCTAssertTrue(button.isHittable)
         // Until the page stands.
         Thread.sleep(forTimeInterval: 1)
-        return cancel
     }
     
     private func hasHello(_ text: XCUIElement) -> Bool {
@@ -183,10 +227,13 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     }
     
     /// From a person's page, as in the app, so that it is a sheet.
-    private func openWords(textSize: String) -> XCUIApplication {
+    private func openWords(textSize: String, isToday: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsPerson"]
+        if isToday {
+            app.launchEnvironment["WITLY_KNOWS"] = "0"
+        }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         

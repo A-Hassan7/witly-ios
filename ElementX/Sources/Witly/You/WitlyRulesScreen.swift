@@ -77,16 +77,10 @@ struct WitlyRulesScreen: View {
             }
     }
     
-    private var leavingQuestion: WitlyQuestion {
-        var answers = [WitlyQuestion.Answer(title: L10n.actionDiscard, isDanger: true) { dismiss() }]
-        if let editor, editor.canSave(behind: lock) {
-            answers.insert(.init(title: L10n.actionSave) { save(editor) }, at: 0)
+    private var leavingQuestion: WitlyQuestion? {
+        editor.map { editor in
+            WitlyQuestion.leaving(editor, behind: lock) { save(editor) } onDiscard: { dismiss() }
         }
-        return .init(id: "leaving",
-                     title: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardTitle : L10n.dialogUnsavedChangesTitle,
-                     message: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription,
-                     answers: answers,
-                     wayOut: .init(title: L10n.actionCancel))
     }
     
     @ViewBuilder
