@@ -8,11 +8,13 @@ import SwiftUI
 
 /// Puts VoiceOver's cursor on a message that the list went to. The message's own row does it, with SwiftUI's focus.
 ///
-/// A notification with the cell, as Element does it, isn't taken: the cursor stays on the back button while the chat opens, and after the arrow up,
-/// which goes with the cursor on it, VoiceOver takes the list to its newest messages.
+/// A notification with the cell, as Element does it, isn't taken: the cursor stays on the back button while the chat opens.
 ///
 /// On a page that has just come in VoiceOver first puts the cursor on a place of its own, most often "Back", about 0.1 s after the page is there,
 /// and that overrules whatever was asked for before. So the row is asked only after that, and once more if the cursor doesn't come.
+///
+/// The element that the cursor is on has to stay until the cursor has left it (`onEnd`). Otherwise VoiceOver asks the list for its first element,
+/// which takes the list to its newest messages.
 @Observable
 final class WitlyVoiceOverCursor {
     nonisolated struct Request: Equatable {
@@ -32,6 +34,8 @@ final class WitlyVoiceOverCursor {
     @ObservationIgnored var isPageClear: () -> Bool = { true }
     /// Whether the cursor is on that message, and no longer on the element that it was on before. The list sets it.
     @ObservationIgnored var isOnMessage: (_ eventID: String, _ before: NSObject?) -> Bool = { _, _ in false }
+    /// The cursor is there, or nobody asks for it any longer. The list sets it. Not called if another message is asked for meanwhile.
+    @ObservationIgnored var onEnd: () -> Void = { }
     /// Only tests set it: a row was asked.
     @ObservationIgnored var onTaken: (String) -> Void = { _ in }
     /// How long VoiceOver has for its own first place on a page that has come in. Only tests change it.
@@ -57,6 +61,7 @@ final class WitlyVoiceOverCursor {
             await self?.bringCursor(to: eventID)
             guard !Task.isCancelled else { return }
             self?.request = nil
+            self?.onEnd()
         }
     }
     
@@ -68,6 +73,7 @@ final class WitlyVoiceOverCursor {
         pageCameAt = nil
         task?.cancel()
         request = nil
+        onEnd()
     }
     
     /// What the cursor is on.

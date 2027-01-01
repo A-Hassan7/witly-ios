@@ -787,11 +787,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         switch await roomProxy.loadOrFetchEventDetails(for: markerEventID) {
         case .success:
             await focusOnEvent(eventID: markerEventID)
+            // WITLY SEAM (stays there): the rows come in later, so the list hears of it in time.
+            if let focussedEvent = state.timelineState.focussedEvent, focussedEvent.eventID == markerEventID, focussedEvent.appearance != .hasAppeared {
+                state.timelineState.focussedEvent?.witlyGoesToLine = true
+            }
             
             // The marker may point to an event that isn't rendered (e.g. a reaction), so scroll
             // to the closest visible event before it in the focused timeline instead.
             if let closestVisibleEventID = timelineController.fullyReadEventID, closestVisibleEventID != markerEventID {
-                state.timelineState.focussedEvent = .init(eventID: closestVisibleEventID, appearance: .immediate)
+                state.timelineState.focussedEvent = .init(eventID: closestVisibleEventID, appearance: .immediate, witlyGoesToLine: true) // WITLY SEAM (stays there)
             }
         case .failure:
             displayErrorToast(L10n.errorMessageNotFound)
@@ -802,7 +806,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private func witlyUpdateFullyReadEventID(_ eventID: String?) {
         if let eventID, let focussedEvent = state.timelineState.focussedEvent, focussedEvent.appearance != .hasAppeared,
            focussedEvent.eventID == state.timelineState.fullyReadEventID, focussedEvent.eventID != eventID {
-            state.timelineState.focussedEvent = .init(eventID: eventID, appearance: .immediate)
+            state.timelineState.focussedEvent = .init(eventID: eventID, appearance: .immediate, witlyGoesToLine: focussedEvent.witlyGoesToLine)
         }
         state.timelineState.fullyReadEventID = eventID
     }
