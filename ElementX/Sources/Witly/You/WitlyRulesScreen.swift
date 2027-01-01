@@ -57,6 +57,8 @@ struct WitlyRulesScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             // Also stops the swipe, which would lose what was typed.
             .navigationBarBackButtonHidden(hasChanges)
+            // From "Why these replies?" the page is in a sheet.
+            .interactiveDismissDisabled(hasChanges)
             .toolbar {
                 if hasChanges {
                     ToolbarItem(placement: .navigation) {
@@ -77,16 +79,10 @@ struct WitlyRulesScreen: View {
             }
     }
     
-    private var leavingQuestion: WitlyQuestion {
-        var answers = [WitlyQuestion.Answer(title: L10n.actionDiscard, isDanger: true) { dismiss() }]
-        if let editor, editor.canSave(behind: lock) {
-            answers.insert(.init(title: L10n.actionSave) { save(editor) }, at: 0)
+    private var leavingQuestion: WitlyQuestion? {
+        editor.map { editor in
+            WitlyQuestion.leaving(editor, behind: lock) { save(editor) } onDiscard: { dismiss() }
         }
-        return .init(id: "leaving",
-                     title: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardTitle : L10n.dialogUnsavedChangesTitle,
-                     message: lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription,
-                     answers: answers,
-                     wayOut: .init(title: L10n.actionCancel))
     }
     
     @ViewBuilder
@@ -99,7 +95,16 @@ struct WitlyRulesScreen: View {
         case .failed:
             problem(.none, UntranslatedL10n.screenWitlyKnowsFailedTitle)
         case .loaded(let editor):
-            WitlyRulesForm(editor: editor) { save(editor) }
+            WitlyRulesForm(editor: editor, onCancel: cancel) { save(editor) }
+        }
+    }
+    
+    /// Asks as Back does, or what was typed would be gone without a word.
+    private func cancel() {
+        if hasChanges {
+            isLeaving = true
+        } else {
+            dismiss()
         }
     }
     
@@ -123,8 +128,8 @@ struct WitlyRulesScreen: View {
 }
 
 private struct WitlyRulesForm: View {
-    @Environment(\.dismiss) private var dismiss
     @Bindable var editor: WitlyKnowsEditor
+    let onCancel: () -> Void
     let onSave: () -> Void
     
     @FocusState private var isFocused: Bool
@@ -153,7 +158,7 @@ private struct WitlyRulesForm: View {
                     }
                     .disabled(!editor.canSave)
                     .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
-                    WitlyTextButton(title: L10n.actionCancel) { dismiss() }
+                    WitlyTextButton(title: L10n.actionCancel, action: onCancel)
                         .disabled(editor.isSaving)
                 }
             }
