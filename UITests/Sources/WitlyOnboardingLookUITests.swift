@@ -441,10 +441,10 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     }
     
     private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
-        for _ in 0..<8 where !element.isHittable {
+        for _ in 0..<8 where !app.shows(allOf: element) {
             app.swipeUp()
         }
-        XCTAssertTrue(element.isHittable)
+        XCTAssertTrue(app.shows(allOf: element))
     }
     
     /// Nobody waits in front of a page that can't finish without being told.

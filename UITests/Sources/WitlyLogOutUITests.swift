@@ -372,11 +372,9 @@ final class WitlyLogOutUITests: XCTestCase {
         waitUntilStill(app)
         attach(app, "Only-device-code-unclear-largest")
         let cancel = app.buttons["Cancel"].firstMatch
-        for _ in 0..<8 where !cancel.isHittable {
-            app.swipeUp(velocity: .slow)
-        }
+        let isReached = app.scroll(toAllOf: cancel)
         attach(app, "Only-device-code-unclear-largest-end")
-        XCTAssertTrue(cancel.isHittable)
+        XCTAssertTrue(isReached)
     }
     
     private func checkItCanBeReadToItsEnd(_ text: XCUIElement, in question: XCUIElement, of app: XCUIApplication, name: String) {
