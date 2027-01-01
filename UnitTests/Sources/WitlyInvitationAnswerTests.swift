@@ -125,6 +125,8 @@ struct WitlyInvitationAnswerTests {
         clientProxy.roomForIdentifierClosure = { .invited(InvitedRoomProxyMock(.init(id: $0))) }
         let found = makeFoundChat(UserSessionMock(.init(clientProxy: clientProxy)))
         
+        // The mock has its own answer, which would win.
+        clientProxy.joinRoomViaClosure = nil
         clientProxy.joinRoomViaReturnValue = .success(())
         let hasJoined = await found.join(roomID: Self.roomID)
         #expect(hasJoined)

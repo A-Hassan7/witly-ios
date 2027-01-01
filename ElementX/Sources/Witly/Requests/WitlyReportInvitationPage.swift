@@ -9,6 +9,7 @@ import SwiftUI
 /// Reports an invitation to the user's own server and declines it, and blocks the person if asked to.
 struct WitlyReportInvitationPage: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     @State var answer: WitlyInvitationAnswer
     
@@ -19,9 +20,26 @@ struct WitlyReportInvitationPage: View {
                 if answer.canBlock {
                     blockSection
                 }
-                buttonSection
+                if dynamicTypeSize.isAccessibilitySize {
+                    Section {
+                        button
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                    }
+                }
             }
             .compoundList()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Words that large need the room above the keyboard for themselves.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    button
+                        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                        .padding(.vertical, 12)
+                        .witlySteadyButtons()
+                        .witlyTakesPulls()
+                        .background(Color.compound.bgSubtleSecondaryLevel0, ignoresSafeAreaEdges: .bottom)
+                }
+            }
             .navigationTitle(UntranslatedL10n.screenWitlyRequestsReport)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -58,20 +76,16 @@ struct WitlyReportInvitationPage: View {
         }
     }
     
-    private var buttonSection: some View {
-        Section {
-            VStack(spacing: 4) {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyRequestsReportAndDecline) {
-                    Task { await answer.reportAndDecline() }
-                }
-                .disabled(answer.reason.isEmpty)
-                .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.reportAndDecline)
-                if answer.hasFailed {
-                    WitlyInvitationFailure()
-                }
+    private var button: some View {
+        VStack(spacing: 0) {
+            if answer.hasFailed {
+                WitlyInvitationFailure()
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyRequestsReportAndDecline) {
+                Task { await answer.reportAndDecline() }
+            }
+            .disabled(answer.reason.isEmpty)
+            .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.reportAndDecline)
         }
     }
 }
@@ -109,7 +123,7 @@ private struct WitlyInvitationAnswerPage: ViewModifier {
     }
 }
 
-/// Says below a button that it didn't work.
+/// Says beside a button that it didn't work.
 private struct WitlyInvitationFailure: View {
     var body: some View {
         Text(UntranslatedL10n.screenWitlyInboxActionFailed)
