@@ -104,7 +104,7 @@ struct WitlyPlatformDetailScreen: View {
                 Section {
                     removeRow
                 } footer: {
-                    Text("Your \(platform.name) account stays as it is. Its older chats may disappear from Witly.")
+                    Text(UntranslatedL10n.screenWitlyPlatformsRemoveFoot(platform.name))
                         .compoundListSectionFooter()
                 }
             }
@@ -240,7 +240,7 @@ struct WitlyPlatformRemovalQuestion: ViewModifier {
                 }
                 .keyboardShortcut(.defaultAction)
             } message: { platform in
-                Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren’t affected.")
+                Text(UntranslatedL10n.screenWitlyPlatformsRemoveMessage(platform.name))
             }
     }
     

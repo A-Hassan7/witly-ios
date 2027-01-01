@@ -3156,9 +3156,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPlatformsRemoveConfirm(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_confirm", String(describing: p1))
     }
-    /// Older chats may disappear from Witly. Your %1$@ account stays as it is.
+    /// Deletes its chats from Witly. Your %1$@ account and your chats there stay as they are.
     internal static func screenWitlyPlatformsRemoveFoot(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_foot", String(describing: p1))
+    }
+    /// All your %1$@ chats and their messages are deleted from Witly, on all your devices. Your %1$@ account, your chats there and your other apps stay as they are. If you connect %1$@ again, its chats come back as new ones, and older messages may be missing.
+    internal static func screenWitlyPlatformsRemoveMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_remove_message", String(describing: p1))
     }
     /// Remove %1$@?
     internal static func screenWitlyPlatformsRemoveQuestion(_ p1: Any) -> String {

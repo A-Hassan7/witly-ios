@@ -329,8 +329,10 @@
 "screen_witly_platforms_remove_question" = "Remove %1$@?";
 /* The button below that question. Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_remove_confirm" = "Remove %1$@";
-/* Localazy: change %1$@ -> %1$s */
-"screen_witly_platforms_remove_foot" = "Older chats may disappear from Witly. Your %1$@ account stays as it is.";
+/* What that question says. %1$@ is the app each time. Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_message" = "All your %1$@ chats and their messages are deleted from Witly, on all your devices. Your %1$@ account, your chats there and your other apps stay as they are. If you connect %1$@ again, its chats come back as new ones, and older messages may be missing.";
+/* Under "Remove from Witly". Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_foot" = "Deletes its chats from Witly. Your %1$@ account and your chats there stay as they are.";
 "screen_witly_settings_lock_title" = "Witly is locked";
 "screen_witly_settings_lock_message" = "You’ll be asked each time you return. Three wrong PINs log you out.";
 "screen_witly_settings_lock_change" = "Change PIN";
