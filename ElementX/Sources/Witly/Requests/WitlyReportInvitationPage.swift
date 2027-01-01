@@ -8,6 +8,8 @@ import SwiftUI
 
 /// Reports an invitation to the user's own server and declines it, and blocks the person if asked to.
 struct WitlyReportInvitationPage: View {
+    private static let buttonID = "report-and-decline"
+    
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -15,20 +17,9 @@ struct WitlyReportInvitationPage: View {
     
     var body: some View {
         ElementNavigationStack {
-            Form {
-                reasonSection
-                if answer.canBlock {
-                    blockSection
-                }
-                if dynamicTypeSize.isAccessibilitySize {
-                    Section {
-                        button
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                    }
-                }
+            ScrollViewReader { scroll in
+                form.task(id: answer.hasFailed) { await showButton(with: scroll) }
             }
-            .compoundList()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Words that large need the room above the keyboard for themselves.
                 if !dynamicTypeSize.isAccessibilitySize {
@@ -51,6 +42,24 @@ struct WitlyReportInvitationPage: View {
         }
         .alert(item: $answer.alert)
         .modifier(WitlyInvitationAnswerPage(answer: answer))
+    }
+    
+    private var form: some View {
+        Form {
+            reasonSection
+            if answer.canBlock {
+                blockSection
+            }
+            if dynamicTypeSize.isAccessibilitySize {
+                Section {
+                    button
+                        .id(Self.buttonID)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
+        }
+        .compoundList()
     }
     
     private var reasonSection: some View {
@@ -87,6 +96,15 @@ struct WitlyReportInvitationPage: View {
             .disabled(answer.reason.isEmpty)
             .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.reportAndDecline)
         }
+    }
+    
+    /// Where the button scrolls, what failed stands above it and pushes it behind the keyboard.
+    private func showButton(with scroll: ScrollViewProxy) async {
+        guard answer.hasFailed, dynamicTypeSize.isAccessibilitySize else { return }
+        // Only then does it have its new place.
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(Self.buttonID, anchor: .bottom) }
     }
 }
 

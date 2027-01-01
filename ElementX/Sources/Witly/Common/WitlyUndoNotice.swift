@@ -6,8 +6,11 @@
 import SwiftUI
 
 /// Says for a moment what was done, with a way to take it back. For what silences or removes a chat, or replaces a draft.
+/// Where one with a button comes and goes needs `witlyTakesTapsAfterNotice`, so that a second tap presses nothing below it.
 /// `button` is for one that says what it takes back, or that tries again. Without `onUndo` it has no button and only says something, such as that it didn't work.
 struct WitlyUndoNotice: View {
+    @Environment(\.witlyNoticePlace) private var place
+    
     let text: String
     var button = UntranslatedL10n.screenWitlySuggestionsUndo
     var onUndo: (() -> Void)?
@@ -24,6 +27,11 @@ struct WitlyUndoNotice: View {
         .padding(.horizontal, 18)
         .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            if onUndo != nil {
+                place?.frame = frame
+            }
+        }
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         .onAppear(perform: announce)
     }
@@ -36,7 +44,10 @@ struct WitlyUndoNotice: View {
             // As high as with the button.
             .frame(minHeight: hasOneLine && onUndo == nil ? WitlyTokens.tapSize : nil)
         if let onUndo {
-            Button(action: onUndo) {
+            Button {
+                place?.takeTaps()
+                onUndo()
+            } label: {
                 Text(button)
                     .font(WitlyTokens.Fonts.mood)
                     .frame(minWidth: WitlyTokens.tapSize, minHeight: hasOneLine ? WitlyTokens.tapSize : nil)
@@ -65,6 +76,11 @@ struct WitlyUndoIndicator: Equatable {
     var bottomPadding: CGFloat = 24
     /// Nil for one that only says something.
     var onUndo: (() -> Void)?
+    
+    /// Nil without a button.
+    var buttonID: UUID? {
+        onUndo == nil ? nil : id
+    }
     
     static func == (lhs: WitlyUndoIndicator, rhs: WitlyUndoIndicator) -> Bool {
         lhs.id == rhs.id

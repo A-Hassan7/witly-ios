@@ -46,6 +46,33 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
     
+    func testASecondTapOnUndoPressesNothingBelowIt() throws {
+        let app = launch("chatInfoApp")
+        let row = blockRow(in: app)
+        // To the end, where "Remove from Chats" is below the notice.
+        app.swipeUp()
+        app.swipeUp()
+        row.tap()
+        answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
+        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20))
+        attach(app, "undo-above-rows", waits: false)
+        let frame = undo(in: app).frame
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        let isSomethingBelow = app.buttons.allElementsBoundByIndex.contains { $0.identifier != "witly-undo" && $0.frame.contains(point) }
+        XCTAssertTrue(isSomethingBelow, "There has to be a row below Undo, or this proves nothing")
+        
+        let place = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: point.x, dy: point.y))
+        let start = Date.now
+        place.tap()
+        Thread.sleep(forTimeInterval: 0.3)
+        place.tap()
+        let time = Date.now.timeIntervalSince(start)
+        attach(app, "undo-tapped-twice")
+        try XCTSkipIf(time > 1, "The simulator took \(time) seconds for two taps. The page can be tapped again by then.")
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "The second tap went through")
+        XCTAssertTrue(row.exists, "Another page opened")
+    }
+    
     func testABridgeThatRefuses() {
         let app = launch("chatInfoApp", ["WITLY_BRIDGE": "refuses"])
         let row = blockRow(in: app)
@@ -214,6 +241,33 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Reported and declined"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(undo(in: app).exists)
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+    }
+    
+    /// What failed stands above the button, which scrolls at this size.
+    func testAFailedReportLeavesTheButtonAboveTheKeyboardWithTheLargestText() {
+        let app = launch("requests_report", ["WITLY_INVITATION": "report"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let reason = app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch
+        XCTAssertTrue(reason.waitForExistence(timeout: 20))
+        reason.tap()
+        app.typeText("Spam")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        
+        let send = app.buttons["witly-requests-report_and_decline"].firstMatch
+        func isAboveKeyboard() -> Bool {
+            send.exists && send.isHittable && send.frame.maxY <= keyboard.frame.minY + 0.5
+        }
+        for _ in 0..<8 where !isAboveKeyboard() {
+            // On the page, as a swipe over the whole screen starts on the keyboard of a small iPhone.
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.frame.midX, dy: keyboard.frame.minY - 30))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -150)))
+        }
+        XCTAssertTrue(isAboveKeyboard())
+        send.tap()
+        XCTAssertTrue(app.staticTexts["witly-requests-failure"].firstMatch.waitForExistence(timeout: 10))
+        attach(app, "invitation-report-failed-largest")
+        XCTAssertTrue(keyboard.exists, "Without the keyboard this proves nothing")
+        XCTAssertTrue(isAboveKeyboard(), "\(send.frame), the keyboard is at \(keyboard.frame.minY)")
     }
     
     func testAnInvitationFoundInTheSearchIsDeclinedAndBlocked() throws {
