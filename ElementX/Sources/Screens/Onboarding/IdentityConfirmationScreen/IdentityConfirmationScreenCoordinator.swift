@@ -30,6 +30,7 @@ enum IdentityConfirmationScreenCoordinatorAction {
 
 final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     private let viewModel: IdentityConfirmationScreenViewModelProtocol
+    private let witlyUserSession: UserSessionProtocol // WITLY SEAM (identity-reset)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -39,6 +40,7 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: IdentityConfirmationScreenCoordinatorParameters) {
+        witlyUserSession = parameters.userSession // WITLY SEAM (identity-reset)
         viewModel = IdentityConfirmationScreenViewModel(userSession: parameters.userSession,
                                                         userSettings: parameters.userSettings,
                                                         witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy), // WITLY SEAM (saved-code)
@@ -73,6 +75,10 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
+        #if DEBUG || WITLY_DEV // WITLY SEAM (identity-reset): for testers.
+        AnyView(IdentityConfirmationScreen(context: viewModel.context).modifier(WitlyStartFreshTest(clientProxy: witlyUserSession.clientProxy)))
+        #else
         AnyView(IdentityConfirmationScreen(context: viewModel.context))
+        #endif
     }
 }

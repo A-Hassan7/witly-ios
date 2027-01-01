@@ -46,6 +46,28 @@ nonisolated struct WitlyOwnKeys: Sendable {
             && [keys.masterKeys, keys.selfSigningKeys, keys.userSigningKeys].allSatisfy { $0?[session.userId] == nil }
     }
     
+    enum AccountIdentity: Equatable {
+        case masterKey(String)
+        case missing
+    }
+    
+    /// The account's identity as the homeserver has it. Nil when it doesn't say, also when it doesn't know this device.
+    func accountIdentity(for session: Session) async -> AccountIdentity? {
+        await accountIdentityAndMaker(for: session)?.identity
+    }
+    
+    /// Also whether this device made it, which shows by its signature of the master key.
+    func accountIdentityAndMaker(for session: Session) async -> (identity: AccountIdentity, isMadeHere: Bool)? {
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
+              let keys = try? JSONDecoder().decode(AccountKeys.self, from: data), keys.deviceKeys[session.userId]?[session.deviceId] != nil else { return nil }
+        guard let master = keys.masterKeys?[session.userId] else {
+            let isMissing = [keys.selfSigningKeys, keys.userSigningKeys].allSatisfy { $0?[session.userId] == nil }
+            return isMissing ? (identity: AccountIdentity.missing, isMadeHere: false) : nil
+        }
+        guard let values = master.keys?.values, values.count == 1, let masterKey = values.first else { return nil }
+        return (identity: AccountIdentity.masterKey(masterKey), isMadeHere: master.signatures?[session.userId]?["ed25519:\(session.deviceId)"] != nil)
+    }
+    
     /// Whether the homeserver clearly says that the account has the identity with this master key, and that it hasn't signed this device.
     func isSignatureMissing(for session: Session, masterKey: String) async -> Bool {
         guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
