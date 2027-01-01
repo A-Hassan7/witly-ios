@@ -199,9 +199,15 @@ struct WitlyButtonRowTests {
         for text in ["one", "\n", "two", "\n", "three", "\n", "\n", "\n"] {
             field.insertText(text)
         }
+        // iOS scrolls first, and the field lines its text up a moment later. So the place counts once it has stayed for 20 looks, 0.2 seconds.
+        var place = field.contentOffset.y
+        var looks = 0
         try await waitUntil {
             let cursor = field.caretRect(for: field.endOfDocument)
-            return field.contentOffset.y > 0 && cursor.minY >= field.bounds.minY && cursor.maxY <= field.bounds.maxY + 1
+            let isWhole = field.contentOffset.y > 0 && cursor.minY >= field.bounds.minY && cursor.maxY <= field.bounds.maxY + 1
+            looks = isWhole && field.contentOffset.y == place ? looks + 1 : 0
+            place = field.contentOffset.y
+            return looks >= 20
         }
         #expect(field.text == "one\ntwo\nthree\n\n\n")
         
