@@ -213,7 +213,7 @@ struct WitlySteadyButtonTests {
     // MARK: - Buttons that take the place of another
     
     @Observable
-    private final class Making {
+    final class Making {
         var isInProgress: Bool? = true
         var isCovered = false
     }
