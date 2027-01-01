@@ -43,6 +43,23 @@ struct WitlyLateTapsTests {
         #expect(!taps.stopsTap(at: point, begunAt: moment(2499)))
     }
     
+    @Test("After three seconds every tap counts, whatever was tapped meanwhile", arguments: [WitlyRestTime.question, WitlyRestTime.undo])
+    func limit(time: Duration) {
+        taps.stop(for: time, now: now)
+        for time in stride(from: 600, to: 3000, by: 600) {
+            #expect(taps.stopsTap(at: point, begunAt: moment(time)), "\(time)")
+            taps.tapWasStopped(at: point, begunAt: moment(time))
+        }
+        #expect(taps.stopsTap(at: point, begunAt: moment(2999)))
+        // One that began before doesn't put it off either, however late it is told.
+        taps.tapWasStopped(at: point, begunAt: moment(2999))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(3000)))
+        
+        // What comes next, such as another question, has a time of its own.
+        taps.stop(for: time, now: moment(3000))
+        #expect(taps.stopsTap(at: point, begunAt: moment(3600)))
+    }
+    
     @Test("Two places each keep their own time")
     func twoPlaces() {
         let other = CGPoint(x: 100, y: 100)
