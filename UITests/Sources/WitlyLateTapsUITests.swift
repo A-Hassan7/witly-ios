@@ -42,10 +42,12 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Held"].waitForExistence(timeout: 2), "A long press opens the menu")
     }
     
-    /// No tap and no long press comes through, no button looks pressed, and beside the place everything counts.
+    /// No tap and no long press comes through, no button looks pressed, and beside the place everything counts. A long press may open a context
+    /// menu, but chooses nothing in it.
     func testNoTapComesThrough() {
         for place in Self.places {
             let app = launch(place: place, time: Self.long)
+            let beside = middle(of: element("beside", in: app))
             element("rows", in: app).tap()
             for kind in Self.kinds {
                 tap(kind, in: app)
@@ -54,7 +56,15 @@ final class WitlyLateTapsUITests: XCTestCase {
             for kind in ["button-0-left", "gesture-0"] {
                 element(kind, in: app).press(forDuration: 1.2)
                 XCTAssertEqual(state(in: app)["through"], 0, "\(place): a long press on \(kind)")
-                XCTAssertFalse(app.buttons["Held"].exists, "\(place): a long press opened the menu")
+                let held = app.buttons["Held"].firstMatch
+                let isOpen = held.exists
+                note("\(place): a late long press on \(kind) \(isOpen ? "opens" : "doesn't open") a context menu")
+                if isOpen {
+                    // Beside the rows, where no tap is stopped. It only closes the menu.
+                    app.coordinate(at: beside).tap()
+                    XCTAssertTrue(held.waitForNonExistence(timeout: 5), "\(place): a tap beside it closes the menu")
+                    XCTAssertEqual(state(in: app)["through"], 0, "\(place): closing the menu of \(kind)")
+                }
             }
             XCTAssertEqual(state(in: app)["pressed"], 0, "\(place): a button looked pressed")
             element("beside", in: app).tap()

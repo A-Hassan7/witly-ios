@@ -20,7 +20,8 @@ enum WitlyRestTime {
 /// now. Each one starts the time again. A scroll goes through from its first move, and so does a pull at a sheet.
 ///
 /// Only a finger is stopped. VoiceOver, Switch Control and a keyboard press what they want, and Voice Control too where it needs no finger.
-/// Nothing looks different meanwhile. A menu of iOS can still open from a late tap, but nothing in it is chosen.
+/// Nothing looks different meanwhile. A menu of iOS can still open from a late tap, and a context menu from a late
+/// long press, but neither chooses anything in it.
 ///
 /// It listens on the windows and lies over nothing. It goes by the clock, so after its time everything counts, whatever happens.
 final class WitlyLateTaps {

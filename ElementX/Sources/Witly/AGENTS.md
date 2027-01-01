@@ -930,7 +930,7 @@ The new look is built step by step on the branch `redesign`; pull requests go in
 - **Only taps are stopped.** A scroll goes through from its first move, and so do a pull at a sheet and the swipe back. VoiceOver, Switch Control and a keyboard don't wait, nor does Voice Control where it needs no finger. Holding one of our rows (`WitlyHoldArea`) isn't stopped either, as nobody does that by mistake.
 - **How:** a gesture on the app's windows takes the finger as soon as it goes down, as a scroll does when it starts, and lets only `UIPanGestureRecognizer`s go on. To wait until the finger lifts was tried too: then taps of a second finger came through, and after a long press taps beside the place didn't count any more.
 - **It can't stay behind:** each touch is compared with the clock, so after its time everything counts, also if it is still on the window.
-- **A menu of iOS (`Menu`) can still open from a late tap,** as it opens when the finger goes down. Nothing in it is chosen by that tap or by the next one at the same place.
+- **A menu of iOS (`Menu`) can still open from a late tap,** as it opens when the finger goes down. Nothing in it is chosen by that tap or by the next one at the same place. A context menu (`.contextMenu`) can open too, if the finger goes down in that time and then rests for about half a second. That press chooses nothing in it and doesn't press the button.
 - **Send doesn't use it** (`WitlyTapRest`, §13 under "Stop making"): there VoiceOver has to wait too, and the second starts only once the button can be seen.
 - `WitlyLateTapsUITests` tries all of this on the made-up page `lateTaps`, with taps at exact times (`WitlyFingers` in the UI tests). It was tried on iOS 27.0 and 27.3, not on iOS 18 yet.
 
