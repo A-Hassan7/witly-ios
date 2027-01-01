@@ -99,6 +99,59 @@ final class WitlyInChatUITests: XCTestCase {
         }
     }
     
+    /// At the usual text size too: above buttons that stay, a phone on its side has room for little of the text. In both looks.
+    func testOnItsSideTheButtonsComeAfterTheText() {
+        // It starts the app for each of them.
+        executionTimeAllowance = 300
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for (screen, name, title, last) in [("knowsTurnOff", "off", "Turn Witly off in this chat?", "You can turn it on again"),
+                                            ("knowsForget", "forget", "Forget this?", "Some older Ask Witly answers"),
+                                            ("knowsForgetChat", "forget", "Forget everything from your chat", "Some older Ask Witly answers")] {
+            for isNewLook in [true, false] {
+                let app = launch(screen, isNewLook: isNewLook)
+                let (confirm, keep) = (app.buttons["witly-\(name)-confirm"].firstMatch, app.buttons["witly-\(name)-keep"].firstMatch)
+                let ending = text(startingWith: last, in: app)
+                let place = "Side-\(screen)-\(isNewLook ? "New" : "Today")"
+                XCTAssertTrue(ending.waitForExistence(timeout: 20), place)
+                // Until the sheet stands.
+                Thread.sleep(forTimeInterval: 2)
+                attach("\(place)-Top")
+                XCTAssertGreaterThan(text(startingWith: title, in: app).frame.minY, Self.strip, "\(place): something of the page behind shows above it")
+                XCTAssertFalse(app.shows(allOf: keep), "\(place): the buttons scroll")
+                XCTAssertTrue(app.scroll(toAllOf: keep), "\(place): all of the last button")
+                attach("\(place)-End")
+                XCTAssertTrue(app.shows(allOf: confirm), "\(place): all of the red button")
+                XCTAssertLessThanOrEqual(ending.frame.maxY, confirm.frame.minY + 0.5, "\(place): the buttons come after the last sentence")
+            }
+        }
+        
+        // Where all of it fits they stay, and nothing has to be scrolled.
+        let app = launch("in-chat-turn-off-check-failed")
+        let keep = app.buttons["witly-off-keep"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 2)
+        attach("Side-in-chat-turn-off-check-failed")
+        XCTAssertTrue(app.shows(allOf: keep))
+        XCTAssertTrue(app.shows(allOf: app.buttons["witly-off-try_again"].firstMatch))
+    }
+    
+    /// There is no button at the top, so a tap on the strip above the sheet closes it there, and so does pulling it down. Nothing goes.
+    func testOnItsSideAForgetClosesFromTheStripAndByPulling() {
+        // It starts the app for each look.
+        executionTimeAllowance = 300
+        for isNewLook in [true, false] {
+            checkThatItCloses("knowsPerson", showing: "My oldest friend", from: "Forget everything from this chat", title: "Forget everything from your chat",
+                              isNewLook: isNewLook)
+            checkThatItCloses("knowsTopic", showing: "The six-minute solo", opens: true, from: "Forget this", title: "Forget this?", isNewLook: isNewLook)
+        }
+    }
+    
+    func testOnItsSideTurnOffClosesFromTheStripAndByPulling() {
+        checkThatItCloses("in-chat", showing: "Turn Witly off in this chat", from: "Turn Witly off in this chat", title: "Turn Witly off in this chat?",
+                          isBelow: true)
+    }
+    
     /// Off happens once the server has confirmed it, and then the page shows Off.
     func testTurningOffAndOn() {
         let app = launch("in-chat")
@@ -130,6 +183,60 @@ final class WitlyInChatUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// What shows of the page behind above a sheet on an iPhone on its side (`WitlySheetRoom.strip`).
+    private static let strip: CGFloat = 44
+    
+    /// Opens the question from its page with the phone on its side, and closes it in both ways.
+    /// - Parameters:
+    ///   - words: what the page shows once it is there.
+    ///   - opens: whether a tap on those words brings up the button.
+    ///   - opener: the button before the question. It is gone once something was forgotten or turned off.
+    ///   - isBelow: whether the words start below the edge, where the list has not made them yet.
+    private func checkThatItCloses(_ screen: String, showing words: String, opens: Bool = false, from opener: String, title: String, isNewLook: Bool = true,
+                                   isBelow: Bool = false) {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launch(screen, isNewLook: isNewLook)
+        let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        if isBelow {
+            XCTAssertTrue(app.scroll(toAllOf: shown), screen)
+        }
+        XCTAssertTrue(shown.waitForExistence(timeout: 20), screen)
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", opener)).firstMatch
+        if opens {
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssertTrue(app.scroll(toAllOf: row), screen)
+            row.tap()
+            XCTAssertTrue(button.waitForExistence(timeout: 5), screen)
+        }
+        let question = text(startingWith: title, in: app)
+        for isPulled in [false, true] {
+            let way = "\(screen), new look: \(isNewLook), \(isPulled ? "pulled down" : "tap on the strip")"
+            XCTAssertTrue(app.scroll(toAllOf: button), way)
+            button.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 10), way)
+            // Until the sheet stands and says what goes.
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertGreaterThan(question.frame.minY, Self.strip, way)
+            let corner = app.coordinate(withNormalizedOffset: .zero)
+            if isPulled {
+                let start = corner.withOffset(.init(dx: question.frame.midX, dy: question.frame.midY))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 280)))
+            } else {
+                corner.withOffset(.init(dx: app.windows.firstMatch.frame.midX, dy: Self.strip / 2)).tap()
+            }
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5), way)
+            // A change would show by then.
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(app.staticTexts["Forgotten."].exists, way)
+            XCTAssertTrue(button.exists, "\(way): nothing is gone")
+        }
+    }
+    
+    private func text(startingWith start: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
     
     private func takePictures(isDark: Bool) {
         for (screen, text) in states {
