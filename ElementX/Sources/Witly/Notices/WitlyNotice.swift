@@ -358,10 +358,11 @@ nonisolated extension WitlyPlatformIdentity {
 }
 
 extension RoomTimelineItemFactoryProtocol {
-    /// The same, and it knows the app of the room: for what a bridge reports, and for the names of people.
+    /// The same, and it knows the room and its app: for what a bridge reports, and for the names of people.
     func witlyMaking(rowsOf roomProxy: JoinedRoomProxyProtocol) -> RoomTimelineItemFactoryProtocol {
         guard var factory = self as? RoomTimelineItemFactory else { return self }
         factory.witlyPlatform = .ofRoom(roomProxy)
+        factory.witlyRoomID = roomProxy.id
         return factory
     }
 }
