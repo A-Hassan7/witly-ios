@@ -223,8 +223,10 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         let pulled = place(after: 50, velocity: 300, rest: 0.3, "Pulled")
         let pulledAgain = place(after: 150, velocity: 300, rest: 0.3, "Pulled-Again")
         let places = "\(screen): flung \(flung), pulled \(pulled), again \(pulledAgain), by its height \(end)"
-        XCTAssertEqual(flung, pulled, accuracy: 1, places)
-        XCTAssertEqual(pulled, pulledAgain, accuracy: 1, places)
+        // Not only with each other: with the room for the home indicator counted twice from the start, all three are at the same wrong end.
+        for place in [flung, pulled, pulledAgain] {
+            XCTAssertEqual(place, end, accuracy: 1, places)
+        }
     }
     
     /// Scrolls until the upper edge of the button is there. Slowly, and the finger rests at the end, so that nothing goes on by itself.
