@@ -14,6 +14,28 @@ final class WitlyMakeUITests: XCTestCase {
     
     // MARK: - Writing
     
+    /// With the largest text the empty note shows all of its hint. The field's own would stay on one line.
+    func testTheHintIsNeverCutWithTheLargestText() throws {
+        for kind in ["meme", "picture", "video"] {
+            let app = open("make-empty")
+            let title = app.buttons["witly-make-kind"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            if kind != "meme" {
+                title.tap()
+                let other = app.buttons[kind.capitalized].firstMatch
+                XCTAssertTrue(other.waitForExistence(timeout: 5), kind)
+                other.tap()
+            }
+            let scene = app.textFields["witly-make-prompt"].firstMatch
+            assertBecomesTrue { scene.label == "Describe the \(kind)" }
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Largest-Hint-\(kind)")
+            let below = app.descendants(matching: .any)[kind == "meme" ? "witly-make-lettering" : "witly-make-photo"].firstMatch.frame.minY
+            let note = CGRect(x: scene.frame.minX, y: scene.frame.minY, width: scene.frame.width, height: min(below, app.frame.maxY) - scene.frame.minY)
+            XCTAssertGreaterThanOrEqual(try text(in: note, of: app).lines, 2, "All of it has no room on one line: \(kind)")
+        }
+    }
+    
     /// A meme from nothing: Make says what is missing and goes there, and one tap orders once everything is there.
     func testAMemeFromNothing() {
         let app = open("make-empty", textSize: usual)
@@ -199,6 +221,30 @@ final class WitlyMakeUITests: XCTestCase {
         attach(app, "Make-Credits")
         app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(price.waitForExistence(timeout: 5))
+    }
+    
+    /// With the largest text each row of the page behind the price has the credits below what they are for, and no number breaks.
+    func testNoNumberBreaksWithTheLargestText() throws {
+        for (screen, rows) in [("make-bill", [("You have", 2), ("One meme", 2), ("Left after", 2)]),
+                               ("make-bill-short", [("You have", 2), ("5 seconds", 3), ("Short by", 2)])] {
+            let app = open(screen)
+            XCTAssertTrue(app.staticTexts["AI credits"].firstMatch.waitForExistence(timeout: 10), screen)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Largest-\(screen)")
+            for (title, most) in rows {
+                let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+                XCTAssertTrue(row.waitForExistence(timeout: 5), "\(screen) \(title)")
+                while row.frame.maxY > app.frame.maxY {
+                    let before = row.frame.minY
+                    app.swipeUp(velocity: .slow)
+                    guard row.frame.minY < before - 1 else { break }
+                }
+                let text = try text(in: row.frame, of: app)
+                XCTAssertLessThanOrEqual(text.lines, most, "\(row.label) breaks.")
+                // Between two columns it is twice as wide as between two words.
+                XCTAssertLessThan(text.widestGap, 30, "\(row.label) has the number beside it.")
+            }
+        }
     }
     
     func testWithTwoBeingMadeMakeDoesNothingAndViewOpensThem() {
@@ -470,6 +516,31 @@ final class WitlyMakeUITests: XCTestCase {
             RunLoop.current.run(until: .now.addingTimeInterval(0.1))
         }
         return condition()
+    }
+    
+    /// What is written in a part of the screen that has one colour behind it: how many lines there are, and the widest gap from left to right
+    /// that no line has anything in.
+    private func text(in frame: CGRect, of app: XCUIApplication) throws -> (lines: Int, widestGap: CGFloat) {
+        let screen = try XCTUnwrap(app.screenshot().image.cgImage)
+        let scale = CGFloat(screen.width) / app.frame.width
+        let part = frame.applying(.init(scaleX: scale, y: scale)).integral
+        let image = try XCTUnwrap(screen.cropping(to: part))
+        let (width, height) = (image.width, image.height)
+        var bytes = [UInt8](repeating: 0, count: width * height)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(image, in: .init(x: 0, y: 0, width: width, height: height))
+        }
+        let back = Int(bytes[0])
+        func isWritten(_ x: Int, _ y: Int) -> Bool {
+            abs(Int(bytes[y * width + x]) - back) > 60
+        }
+        let rows = (0..<height).map { y in (0..<width).contains { isWritten($0, y) } }
+        let columns = (0..<width).filter { x in (0..<height).contains { isWritten(x, $0) } }
+        let lines = zip([false] + rows, rows).count { !$0 && $1 }
+        let gaps = zip(columns, columns.dropFirst()).map { $1 - $0 }
+        return (lines, CGFloat(gaps.max() ?? 0) / scale)
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {

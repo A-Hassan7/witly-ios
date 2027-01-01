@@ -322,7 +322,7 @@ struct WitlyCreationPriceView: View {
                 WitlySteadyButton { showsSum.toggle() } label: {
                     VStack(spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(UntranslatedL10n.screenWitlyCreationsUsed(credits.formatted()))
+                            WitlyNumberText(text: UntranslatedL10n.screenWitlyCreationsUsed(credits.formatted()))
                                 .font(WitlyTokens.Fonts.bodyStrong)
                                 .foregroundStyle(WitlyTokens.ink)
                             Image(systemName: "info.circle")
@@ -331,7 +331,7 @@ struct WitlyCreationPriceView: View {
                                 .accessibilityHidden(true)
                         }
                         if let left = assistant.credits.remaining {
-                            Text(UntranslatedL10n.screenWitlyCreationsLeft(left.formatted()))
+                            WitlyNumberText(text: UntranslatedL10n.screenWitlyCreationsLeft(left.formatted()))
                                 .font(WitlyTokens.Fonts.preview)
                                 .foregroundStyle(WitlyTokens.muted)
                         }
@@ -342,7 +342,7 @@ struct WitlyCreationPriceView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("witly-creation-price")
                 if showsSum {
-                    Text(sum(credits).witlyParts(at: dynamicTypeSize))
+                    WitlyNumberText(text: sum(credits).witlyParts(at: dynamicTypeSize))
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }

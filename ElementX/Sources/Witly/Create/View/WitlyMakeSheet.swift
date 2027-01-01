@@ -44,6 +44,8 @@ struct WitlyMakeSheet: View {
     /// The words of `lateIdea` were just filled in, and fade in from here.
     @State private var isTextComing = false
     @State private var hasSaidLooking = false
+    /// The empty note stays as high as the longer hint of a sheet that waits for an idea, until nothing is in use there.
+    @State private var keepsHintRoom = false
     @State private var finger = WitlyFinger()
     @State private var keyboard = WitlyKeyboardWatch()
     @State private var openedAt = Date.now
@@ -197,7 +199,24 @@ struct WitlyMakeSheet: View {
         }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
         .witlyWatchesKeyboard(keyboard)
-        .onAppear { finger.onTouch = { [weak ideas = ideas] in ideas?.settle() } }
+        .onAppear {
+            finger.onTouch = { [weak ideas = ideas] in ideas?.settle() }
+            finger.onLift = { [weak ideas = ideas] in ideas?.lifted() }
+        }
+        .onChange(of: ideas.lifts) { letHintRoomGo() }
+        .onChange(of: isWaitingForIdea, initial: true) { _, isWaiting in
+            if isWaiting {
+                keepsHintRoom = true
+            } else {
+                letHintRoomGo()
+            }
+        }
+        .onChange(of: focus) { letHintRoomGo() }
+        .onChange(of: form.content.prompt.isEmpty) { _, isEmpty in
+            if !isEmpty {
+                keepsHintRoom = false
+            }
+        }
         // For VoiceOver and a keyboard, which need no finger.
         .onChange(of: isInUse, initial: true) { _, isInUse in
             if isInUse {
@@ -208,6 +227,11 @@ struct WitlyMakeSheet: View {
         .onChange(of: lateIdea) { ideasCame() }
         .onChange(of: isLooking) { ideasCame() }
         .onChange(of: isTextComing) { isTextComing = false }
+    }
+    
+    /// An idea that comes now will be filled in.
+    private var isWaitingForIdea: Bool {
+        ideas.isLooking && !ideas.isSettled
     }
     
     private var starts: [WitlyMakeIdea] {
@@ -243,7 +267,7 @@ struct WitlyMakeSheet: View {
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)
                 }
-                WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: ideas.isLooking && !ideas.isSettled, focus: $focus,
+                WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, keepsHintRoom: keepsHintRoom, focus: $focus,
                               onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
                     .padding(.top, focus == nil || quote != nil ? 16 : 10)
                 if !form.usedPhotos.isEmpty {
@@ -296,6 +320,19 @@ struct WitlyMakeSheet: View {
             }
             .padding(.top, 16)
         } foot: { }
+    }
+    
+    /// The short hint can need fewer lines. The note gets lower then, but never under a finger or while it is typed in.
+    private func letHintRoomGo() {
+        guard keepsHintRoom else { return }
+        Task {
+            if finger.isDownOrJustLifted() {
+                // A tap gives the field the cursor only after the finger has lifted.
+                try? await Task.sleep(for: WitlyFinger.time)
+            }
+            guard !finger.isDown, focus == nil, !isWaitingForIdea else { return }
+            withAnimation(reduceMotion ? nil : WitlyTokens.Make.ideasCome) { keepsHintRoom = false }
+        }
     }
     
     /// Takes them in, and fills the best one in if nobody has begun with anything here.
@@ -451,6 +488,8 @@ private struct WitlyMakeNote: View {
     let isTextComing: Bool
     /// An idea that comes now will be filled in.
     let isWaiting: Bool
+    /// The empty note is as high as with the hint that waits for one.
+    let keepsHintRoom: Bool
     let focus: FocusState<WitlyMakeKind.Box.Field?>.Binding
     let onAddPhoto: () -> Void
     let onOptions: () -> Void
@@ -496,35 +535,43 @@ private struct WitlyMakeNote: View {
     // MARK: - Private
     
     private func scene(_ box: WitlyMakeKind.Box) -> some View {
-        TextField(text: $form.content.prompt,
-                  prompt: isWaiting ? nil : placeholder(UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())), axis: .vertical) { }
-            .font(WitlyTokens.Fonts.bodyStrong)
-            .foregroundStyle(WitlyTokens.ink)
-            .witlyMakeLines(2, upTo: 2)
-            .modifier(WitlyMakeTextFade(isTextComing: isTextComing))
-            .focused(focus, equals: .prompt)
-            .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
-            .accessibilityIdentifier("witly-make-prompt")
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
-            .background(alignment: .topLeading) {
-                if isWaiting, form.content.prompt.isEmpty {
-                    // The field's own placeholder stays on one line, and this one needs two.
-                    placeholder(UntranslatedL10n.screenWitlyCreateSheetDescribeOrWait(kind.name.lowercased()))
-                        .font(WitlyTokens.Fonts.bodyStrong)
-                        .lineLimit(2)
-                        .accessibilityHidden(true)
+        let hint = UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
+        let waitingHint = UntranslatedL10n.screenWitlyCreateSheetDescribeOrWait(kind.name.lowercased())
+        return ZStack(alignment: .topLeading) {
+            if form.content.prompt.isEmpty {
+                // The field's own placeholder stays on one line. This makes the note as high as all of it.
+                placeholder(isWaiting ? waitingHint : hint)
+                    .id(isWaiting)
+                    .transition(.opacity)
+                if keepsHintRoom {
+                    placeholder(waitingHint)
+                        .hidden()
                 }
             }
-            .contentShape(.rect)
-            .onTapGesture { focus.wrappedValue = .prompt }
-            .overlay(alignment: .bottomTrailing) { counter(box) }
-            .witlyKeepsAboveKeyboard(text: form.content.prompt, isFocused: focus.wrappedValue == .prompt)
+            // Its own one isn't seen, and is there for VoiceOver.
+            TextField(text: $form.content.prompt, prompt: isWaiting ? nil : Text(hint).foregroundStyle(.clear), axis: .vertical) { }
+                .foregroundStyle(WitlyTokens.ink)
+                .witlyMakeLines(2, upTo: 2)
+                .modifier(WitlyMakeTextFade(isTextComing: isTextComing))
+                .focused(focus, equals: .prompt)
+                .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
+                .accessibilityIdentifier("witly-make-prompt")
+        }
+        .font(WitlyTokens.Fonts.bodyStrong)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+        .contentShape(.rect)
+        .onTapGesture { focus.wrappedValue = .prompt }
+        .overlay(alignment: .bottomTrailing) { counter(box) }
+        .witlyKeepsAboveKeyboard(text: form.content.prompt, isFocused: focus.wrappedValue == .prompt)
     }
     
-    private func placeholder(_ text: String) -> Text {
+    /// All of a hint, never cut.
+    private func placeholder(_ text: String) -> some View {
         Text(text)
             .fontWeight(.medium)
             .foregroundStyle(WitlyTokens.Make.quiet)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityHidden(true)
     }
     
     private func lettering(_ box: WitlyMakeKind.Box) -> some View {
@@ -533,6 +580,7 @@ private struct WitlyMakeNote: View {
                 // The field's own placeholder stays on one line, where large text has no room.
                 Text(UntranslatedL10n.screenWitlyCreateSheetLettering)
                     .foregroundStyle(WitlyTokens.Make.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
             }
             TextField("", text: $form.content.lettering, axis: .vertical)

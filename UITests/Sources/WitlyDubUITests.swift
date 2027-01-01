@@ -289,6 +289,26 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
+    /// With the largest text the note is as high as the longer hint while Witly looks. It keeps that room while the field is in use.
+    func testTheNoteHasRoomForTheHintThatWaits() {
+        let app = open("dubMakeLook", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        openMakeSheet("meme", in: app)
+        let (scene, words) = (app.textFields["witly-make-prompt"].firstMatch, app.textFields["witly-make-lettering"].firstMatch)
+        func room() -> CGFloat {
+            words.frame.minY - scene.frame.minY
+        }
+        let waiting = room()
+        attach(app, "Largest-Hint-Waiting")
+        scene.tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(room(), waiting, accuracy: 2, "It doesn't get lower while it is in use.")
+        app.buttons["Done"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Largest-Hint-Short")
+        // "Describe the meme, or wait for an idea…" has at least a line more than "Describe the meme…".
+        XCTAssertGreaterThan(waiting - room(), 50)
+    }
+    
     /// When there is none the sheet is as always, and the next one doesn't look again.
     func testMakeFindsNoIdea() {
         let app = open("dubMakeLook")
