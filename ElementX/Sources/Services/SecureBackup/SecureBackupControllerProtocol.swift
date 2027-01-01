@@ -58,6 +58,10 @@ protocol SecureBackupControllerProtocol {
     /// so that no offer comes and goes. `recoveryState` is sent again when this changes. Ask `WitlyRecoverySaveCheck`.
     var witlyIsBackupSwitchedOff: Bool? { get }
     
+    /// WITLY SEAM (log-out question): whether the account has a recovery code, as far as the phone knows from the last sync. It is for when
+    /// `recoveryState` is `unknown`, as after a start without a connection. Nil when the phone can't say. Ask `WitlyLogoutCheck.recoveryState`.
+    func witlyHasCodeOnPhone() async -> Bool?
+    
     func enable() async -> Result<Void, SecureBackupControllerError>
     func disable() async -> Result<Void, SecureBackupControllerError>
     

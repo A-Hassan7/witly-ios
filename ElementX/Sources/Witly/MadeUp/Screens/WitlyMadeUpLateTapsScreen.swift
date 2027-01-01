@@ -99,6 +99,8 @@ private struct LateTapsPage: View {
                 Text("through \(count) pressed \(pressedCount) offset \(Int(offset.rounded()))")
                     .font(.footnote.monospacedDigit())
                     .accessibilityIdentifier("late-state")
+                DownWatch()
+                    .frame(height: 14)
                 HStack(spacing: 8) {
                     Button("Stop rows") { WitlyLateTaps.shared.stop(at: place, for: time) }
                         .accessibilityIdentifier("late-rows")
@@ -211,6 +213,56 @@ private struct LateTapsPage: View {
                         onPressed()
                     }
                 }
+        }
+    }
+    
+    /// Hears of every finger in the window and takes part in nothing: its gesture refuses each of them. A test reads from it when each one went down,
+    /// in milliseconds after the first. The page doesn't know of it: as a state of the page each finger made the page anew, and with it a menu that
+    /// was open below that finger, so what the finger chose there didn't count.
+    private struct DownWatch: UIViewRepresentable {
+        func makeUIView(context: Context) -> WatchView {
+            WatchView()
+        }
+        
+        func updateUIView(_ view: WatchView, context: Context) { }
+        
+        final class WatchView: UIView, UIGestureRecognizerDelegate {
+            private var downs: [TimeInterval] = []
+            private let recognizer = UITapGestureRecognizer()
+            
+            override init(frame: CGRect) {
+                super.init(frame: frame)
+                isUserInteractionEnabled = false
+                isAccessibilityElement = true
+                accessibilityTraits = .staticText
+                accessibilityIdentifier = "late-downs"
+                recognizer.delegate = self
+            }
+            
+            @available(*, unavailable)
+            required init?(coder: NSCoder) {
+                fatalError("Not from a storyboard")
+            }
+            
+            /// Made only when somebody asks.
+            override var accessibilityLabel: String? {
+                get { downs.map { String(Int((($0 - downs[0]) * 1000).rounded())) }.joined(separator: " ") }
+                set { }
+            }
+            
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                recognizer.view?.removeGestureRecognizer(recognizer)
+                window?.addGestureRecognizer(recognizer)
+            }
+            
+            func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+                // It can be asked twice about one finger.
+                if downs.last != touch.timestamp {
+                    downs = downs.suffix(7) + [touch.timestamp]
+                }
+                return false
+            }
         }
     }
     

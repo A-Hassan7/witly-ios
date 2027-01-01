@@ -176,23 +176,22 @@ final class WitlyLateTapsUITests: XCTestCase {
             }
             
             for gap in [0.65, 0.5, 0.3] {
-                try WitlyFingers.play([.tap(stop, at: 0), .tap(row, at: gap)])
-                XCTAssertEqual(through(), 0, "\(place): a tap \(gap) s after the first")
-                Thread.sleep(forTimeInterval: 1)
+                try checkStopped([stop, row], every: gap, in: app, "\(place): a tap \(gap) s after the first")
             }
             // Each of them starts the time again.
-            try WitlyFingers.play([.tap(stop, at: 0), .tap(row, at: 0.5), .tap(row, at: 1), .tap(row, at: 1.5)])
-            XCTAssertEqual(through(), 0, "\(place): taps that come again and again")
-            Thread.sleep(forTimeInterval: 1)
-            try WitlyFingers.play([.tap(stop, at: 0), .tap(row, at: 0.95)])
-            XCTAssertEqual(through(), 1, "\(place): a tap after the time has to count")
+            try checkStopped([stop, row, row, row], every: 0.5, in: app, "\(place): taps that come again and again")
+            var count = through() ?? 0
+            // The time starts once the app has heard of the first tap, which can take a moment.
+            try WitlyFingers.play([.tap(stop, at: 0), .tap(row, at: 1.5)])
+            count += 1
+            XCTAssertEqual(through(), count, "\(place): a tap after the time has to count")
             
             Thread.sleep(forTimeInterval: 1)
             try WitlyFingers.play([.tap(stop, at: 0), .init(down: 0.3, at: row, up: 3)])
-            XCTAssertEqual(through(), 1, "\(place): held over the end")
+            XCTAssertEqual(through(), count, "\(place): held over the end")
             Thread.sleep(forTimeInterval: 1)
             element("gesture-0", in: app).tap()
-            XCTAssertEqual(through(), 2, "\(place): after a long hold a tap has to count")
+            XCTAssertEqual(through(), count + 1, "\(place): after a long hold a tap has to count")
             
             element("rows", in: app).tap()
             XCUIDevice.shared.press(.home)
@@ -200,8 +199,30 @@ final class WitlyLateTapsUITests: XCTestCase {
             app.activate()
             Thread.sleep(forTimeInterval: 1.5)
             element("gesture-0", in: app).tap()
-            XCTAssertEqual(through(), 3, "\(place): after the app was away a tap has to count")
+            XCTAssertEqual(through(), count + 2, "\(place): after the app was away a tap has to count")
         }
+    }
+    
+    /// None of the taps after the first one may count. A busy Mac can play them later than it was asked to, and one that comes 0.7 seconds after the
+    /// one before it counts rightly. So this goes by when each finger went down in the app, and only then tries again. Whatever counts although
+    /// all of them came in time is a fault, at the first try.
+    private func checkStopped(_ points: [CGPoint], every gap: Double, in app: XCUIApplication, _ message: String) throws {
+        for _ in 0..<4 {
+            let before = state(in: app)["through"]
+            try WitlyFingers.play(points.enumerated().map { .tap($1, at: Double($0) * gap) })
+            // Until it is over, and for a tap that counts late.
+            Thread.sleep(forTimeInterval: 1)
+            let after = state(in: app)["through"]
+            let downs = element("downs", in: app).label.split(separator: " ").compactMap { Int($0) }.suffix(points.count)
+            XCTAssertEqual(downs.count, points.count, "\(message): the app has to say when each finger went down")
+            let gaps = zip(downs.dropFirst(), downs).map { $0 - $1 }
+            guard let longest = gaps.max(), longest >= 700 else {
+                XCTAssertEqual(after, before, "\(message), \(gaps) ms apart")
+                return
+            }
+            note("\(message): played \(gaps) ms apart, so this try proves nothing")
+        }
+        XCTFail("\(message): this Mac never played the taps in time")
     }
     
     // MARK: - Our question card

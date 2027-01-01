@@ -34,6 +34,8 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     @CancellableTask
     private var witlyOfflineTapTask: Task<Void, Never>?
     private var witlyIsLoggingOut = false
+    private var witlyHasNoCode: Bool
+    private let witlyFollowsRecovery: Bool
     
     private var actionsSubject: PassthroughSubject<SecureBackupLogoutConfirmationScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupLogoutConfirmationScreenViewModelAction, Never> {
@@ -41,8 +43,12 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     }
     
     init(userSession: UserSessionProtocol, mode: SecureBackupLogoutConfirmationScreenViewMode,
-         witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable)) { // WITLY SEAM (log-out question)
+         // WITLY SEAM (log-out question)
+         witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable),
+         witlyHasOtherDevice: Bool = false, witlyFollowsRecovery: Bool = false) {
         self.witlyNetwork = witlyNetwork
+        witlyHasNoCode = mode == .noRecovery
+        self.witlyFollowsRecovery = witlyFollowsRecovery
         clientProxy = userSession.clientProxy
         secureBackupController = userSession.clientProxy.secureBackupController
         homeserverReachabilityPublisher = userSession.clientProxy.homeserverReachabilityPublisher
@@ -50,9 +56,14 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         super.init(initialViewState: .init(learnMoreURL: userSession.userSettings.app.encryptionURL,
                                            mode: mode,
                                            userProfile: userSession.clientProxy.userProfilePublisher.value,
-                                           witlyMayHaveOtherDevice: WitlyOwnDevices.isGuess(userID: userSession.clientProxy.userID,
-                                                                                            deviceID: userSession.clientProxy.deviceID ?? "")),
+                                           witlyMayHaveOtherDevice: witlyHasOtherDevice
+                                               || WitlyOwnDevices.isGuess(userID: userSession.clientProxy.userID,
+                                                                          deviceID: userSession.clientProxy.deviceID ?? "")),
                    mediaProvider: userSession.mediaProvider)
+        
+        // WITLY SEAM (log-out question)
+        state.witlyOffersCodeCheck = witlyCodeButtons.check
+        state.witlyOffersNewCode = witlyCodeButtons.new
         
         userSession.clientProxy.userProfilePublisher
             .receive(on: DispatchQueue.main)
@@ -64,6 +75,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
             .sink { [weak self] backupState, _, _ in
                 guard let self, !witlyIsLoggingOut else { return } // WITLY SEAM (log-out question)
                 let reachability = witlyReachability
+                witlyFollowCodeButtons()
                 // WITLY SEAM (log-out question)
                 if state.witlyIsCheckingBackup, reachability == .reachable {
                     return witlyAskAgain()
@@ -80,6 +92,12 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
                     state.bindings.alertInfo = nil
                 }
             }
+            .store(in: &cancellables)
+        
+        guard witlyFollowsRecovery else { return } // WITLY SEAM (log-out question)
+        secureBackupController.recoveryState
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.witlyFollowRecovery($0) }
             .store(in: &cancellables)
     }
     
@@ -113,6 +131,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         recoveryKeyTask = Task { [weak self] in
             for await _ in stream {
                 self?.witlyLosesUnsentMessages = true // WITLY SEAM (unsent-messages): that screen has asked already.
+                self?.witlyHasNoCode = false // WITLY SEAM (log-out question)
                 // The keys now have to be backed up before the device can go.
                 self?.state.mode = .saveRecoveryKey
                 self?.attemptLogout()
@@ -153,12 +172,59 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     /// WITLY SEAM (log-out question): the connection is back, so the page asks again and the newest keys are backed up at once.
     /// Only the next tap logs out, and waits for the backup as the first one does.
     private func witlyAskAgain() {
+        let wasOffline = state.mode == .offline
+        witlyAsk()
+        if wasOffline {
+            state.witlyQuestionReturns += 1
+        }
+        keyUploadWaitingTask = Task { [secureBackupController] in
+            _ = await secureBackupController.waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): the first page, as if nothing had been tapped.
+    private func witlyAsk() {
+        keyUploadWaitingTask = nil
+        keyUploadStalledTask = nil
         witlyOfflineTapTask = nil
         witlyUnsentMessagesTask = nil
         state.witlyIsCheckingBackup = false
-        state.mode = .saveRecoveryKey
-        keyUploadWaitingTask = Task { [secureBackupController] in
-            _ = await secureBackupController.waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
+        state.mode = witlyHasNoCode ? .noRecovery : .saveRecoveryKey
+        if witlyHasNoCode { // Or an answer to it would log out from this page at once.
+            state.bindings.alertInfo = nil
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): opened while nobody knew whether there is a recovery code, the page follows once that is known. A tap on
+    /// the other question doesn't count then: without a code the messages are lost, however complete the backup is.
+    private func witlyFollowRecovery(_ recoveryState: SecureBackupRecoveryState) {
+        guard !witlyIsLoggingOut else { return }
+        witlyFollowCodeButtons()
+        let hasNoCode = recoveryState == .disabled
+        guard hasNoCode != witlyHasNoCode else { return }
+        witlyHasNoCode = hasNoCode
+        // The page without a connection asks by itself once it is back. And with a new code the log-out goes on, see `requestRecoveryKey`.
+        guard state.mode != .offline, hasNoCode || state.mode == .noRecovery else { return }
+        witlyAsk()
+        state.witlyQuestionReturns += 1
+    }
+    
+    /// WITLY SEAM (log-out question): a new code can only be made while the recovery is in order. A check asks the server, so it also works while
+    /// only the app doesn't know the state, but not without a connection. With a recovery that isn't complete it could call the right code wrong.
+    private var witlyCodeButtons: (check: Bool, new: Bool) {
+        guard witlyFollowsRecovery else { return (true, true) }
+        let recoveryState = secureBackupController.recoveryState.value
+        return (recoveryState == .enabled || recoveryState == .unknown && witlyReachability == .reachable, recoveryState == .enabled)
+    }
+    
+    /// WITLY SEAM (log-out question): the others move when one comes or goes, so they take no tap for a moment.
+    private func witlyFollowCodeButtons() {
+        let buttons = witlyCodeButtons
+        guard buttons != (state.witlyOffersCodeCheck, state.witlyOffersNewCode) else { return }
+        state.witlyOffersCodeCheck = buttons.check
+        state.witlyOffersNewCode = buttons.new
+        if state.mode == .saveRecoveryKey {
+            state.witlyQuestionReturns += 1
         }
     }
     

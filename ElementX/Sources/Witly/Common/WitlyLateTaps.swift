@@ -18,6 +18,9 @@ enum WitlyRestTime {
     nonisolated static let send: Duration = .seconds(1)
     /// As long as a place can rest in all, whatever is tapped meanwhile. Send has the same.
     nonisolated static let most: Duration = .seconds(3)
+    /// Not a rest: how long a stop is kept once it is over. The app can hear only then of a tap that was made in time, if it was busy. Nothing is
+    /// stopped for longer, as what counts is when the finger went down.
+    nonisolated static let delivery: Duration = .seconds(1)
 }
 
 /// Stops late taps at a place: those that were meant for what stood there a moment ago, or that come before anybody can have read what is there
@@ -40,6 +43,8 @@ final class WitlyLateTaps {
         /// It is over then at the latest.
         let limit: ContinuousClock.Instant
         var end: ContinuousClock.Instant
+        /// When the app first saw that it is over. While the app is busy it sees nothing, and hears of no tap either.
+        var isOverSince: ContinuousClock.Instant?
     }
     
     private let windows: () -> [UIWindow]
@@ -71,7 +76,16 @@ final class WitlyLateTaps {
         let ids = idsOfStops(at: point, begunAt: start)
         for index in stops.indices where ids.contains(stops[index].id) {
             stops[index].end = min(max(stops[index].end, start + stops[index].time), stops[index].limit)
+            stops[index].isOverSince = nil
         }
+    }
+    
+    /// Forgets the stops that are over, each a second after this was first asked about it.
+    func forgetOld(now: ContinuousClock.Instant = .now) {
+        for index in stops.indices {
+            stops[index].isOverSince = now < stops[index].end ? nil : stops[index].isOverSince ?? now
+        }
+        stops.removeAll { $0.isOverSince.map { now - $0 >= WitlyRestTime.delivery } == true }
     }
     
     // MARK: - Private
@@ -95,7 +109,7 @@ final class WitlyLateTaps {
             while let self, !Task.isCancelled {
                 // What a finger began goes on until it lifts, and can start the time again.
                 if !recognizers.contains(where: \.hasFinger) {
-                    stops.removeAll { $0.end <= .now }
+                    forgetOld()
                 }
                 guard !stops.isEmpty else {
                     for recognizer in recognizers {
@@ -130,6 +144,11 @@ final class WitlyLateTaps {
             delegate = self
             // A button of UIKit's hears that it isn't pressed.
             cancelsTouchesInView = true
+        }
+        
+        /// It doesn't even see any other finger, so it can't hold one up while it is on the window for longer than it stops taps.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            taps?.stopsTap(at: touch.location(in: nil), begunAt: WitlyFinger.start(of: touch)) == true
         }
         
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
