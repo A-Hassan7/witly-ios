@@ -188,6 +188,9 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         context.send(viewAction: .displayTimelineItemMenu(itemID: timelineItem.id))
                     }
                 }
+                #if DEBUG
+                .witlyVoiceOverTrial(timelineItem.id.eventID)
+                #endif
             
             // Do not display reactions in the pinned events timeline
             if context.viewState.timelineKind != .pinned,

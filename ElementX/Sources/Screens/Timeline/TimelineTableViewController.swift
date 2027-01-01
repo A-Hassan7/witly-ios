@@ -310,6 +310,12 @@ class TimelineTableViewController: UIViewController {
             .store(in: &cancellables)
         
         configureDataSource()
+        #if DEBUG
+        if let trial = WitlyVoiceOverTrial.current {
+            trial.watch(tableView)
+            witlyPutCursor = { trial.putCursor(on: $0) }
+        }
+        #endif
         _ = witlyBackgroundTap // WITLY SEAM (background tap)
     }
     
@@ -371,6 +377,12 @@ class TimelineTableViewController: UIViewController {
                 // Flipping the cell can create some issues with cell resizing, so flip the content View
                 cell.contentView.transform = CGAffineTransform(scaleX: 1, y: -1)
                 cell.accessibilityElements = [cell.contentView] // Ensure VoiceOver reads the content view only
+                #if DEBUG
+                if WitlyVoiceOverTrial.current?.way == .typing {
+                    cell.accessibilityElements = []
+                    cell.accessibilityElementsHidden = true
+                }
+                #endif
                 
                 return cell
             default:
@@ -885,6 +897,9 @@ class TimelineTableViewController: UIViewController {
 
 extension TimelineTableViewController: UITableViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        #if DEBUG
+        WitlyVoiceOverTrial.current?.scrolled()
+        #endif
         paginatePublisher.send(())
         let witlyHidesDate = witlyJumpHidesDate // WITLY SEAM (stays there): asked now, as the jump can be over in the next turn.
         

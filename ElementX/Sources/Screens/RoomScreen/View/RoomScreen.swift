@@ -234,9 +234,17 @@ struct RoomScreen: View {
         context.send(viewAction: .viewKnockRequests)
     }
     
+    private var witlyKeepsArrow: Bool {
+        #if DEBUG
+        WitlyVoiceOverTrial.current?.way == .arrow
+        #else
+        false
+        #endif
+    }
+    
     @ViewBuilder
     private var jumpToReadMarkerButton: some View {
-        if timelineContext.viewState.shouldShowJumpToReadMarker {
+        if timelineContext.viewState.shouldShowJumpToReadMarker || witlyKeepsArrow {
             TimelineScrollButton(direction: .up,
                                  showsBadge: true) {
                 revealMarkAsReadPill(source: .up)
