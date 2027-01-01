@@ -574,7 +574,9 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertFalse(send.exists)
         XCTAssertFalse(app.buttons["witly-make-another"].exists)
         XCTAssertFalse(app.staticTexts[didNotWork].exists)
-        app.navigationBars["Make"].swipeDown(velocity: .fast)
+        // A swipe over the bar alone is too short to move the sheet.
+        let start = app.navigationBars["Make"].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))
         XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 5))
     }
     
