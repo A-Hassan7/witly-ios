@@ -304,10 +304,10 @@ struct WitlyAskPage: View {
                             .frame(minHeight: max(0, visibleHeight - Self.roomAtStart - Self.roomAtEnd))
                             .id(Self.noticesID)
                     } else {
-                        ForEach(conversation.entries) { entry in
+                        ForEach(conversation.shownEntries) { entry in
                             entryView(entry)
                                 // A little more between two questions than between a question and its answer.
-                                .padding(.top, entry.isQuestion && entry.id != conversation.entries.first?.id ? 4 : 0)
+                                .padding(.top, entry.isQuestion && entry.id != conversation.shownEntries.first?.id ? 4 : 0)
                                 .id(entry.id)
                         }
                         notices

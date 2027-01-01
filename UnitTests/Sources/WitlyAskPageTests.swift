@@ -315,6 +315,17 @@ struct WitlyAskPageTests {
         #expect(tool.draft.missingPhotos == .one)
     }
     
+    @Test("A meme made from a photo alone has no words, so without its photo there is no bubble for it")
+    func noEmptyBubble() {
+        let conversation = makeAssistant(SwitchableAskService(answer: .init(text: "Yes"))).conversation(for: .inbox)
+        conversation.add(.init(id: "1", kind: .meme, status: .done, prompt: "", photoIDs: ["photo"], createdAt: .now))
+        #expect(conversation.entries.count == 2)
+        #expect(conversation.shownEntries.map(\.creationID) == ["1"])
+        
+        conversation.add(.init(id: "2", kind: .meme, status: .done, prompt: "A boat", createdAt: .now))
+        #expect(conversation.shownEntries.map(\.creationID) == ["1", nil, "2"])
+    }
+    
     @Test("One from words alone had no photo, so nothing is said about one", arguments: [.image, .video] as [WitlyCreationKind])
     func somethingElseOfWhatIsGoneAndHadNoPhoto(kind: WitlyCreationKind) async throws {
         let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: .video, prompt: "At night", fromLast: true))
