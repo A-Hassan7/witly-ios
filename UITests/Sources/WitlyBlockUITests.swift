@@ -48,20 +48,27 @@ final class WitlyBlockUITests: XCTestCase {
     }
     
     func testASecondTapOnUndoPressesNothingBelowIt() {
-        let app = launch("chatInfoApp")
-        let row = blockRow(in: app)
-        // To the end, where "Remove from Chats" is below the notice.
-        app.swipeUp()
-        app.swipeUp()
-        row.tap()
-        answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
-        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20))
-        attach(app, "undo-above-rows", waits: false)
+        func block() -> (app: XCUIApplication, row: XCUIElement) {
+            let app = launch("chatInfoApp")
+            let row = blockRow(in: app)
+            // To the end, where "Remove from Chats" is below the notice.
+            app.swipeUp()
+            app.swipeUp()
+            row.tap()
+            answer(in: app, "You won’t see their messages in Witly. Also blocks them on WhatsApp.", with: "Block")
+            XCTAssertTrue(undo(in: app).waitForExistence(timeout: 20))
+            return (app, row)
+        }
+        
+        // First only where Undo is and what lies below it. The notice goes after five seconds, and on a busy Mac this takes longer.
+        var (app, row) = block()
         let frame = undo(in: app).frame
         let point = CGPoint(x: frame.midX, y: frame.midY)
+        attach(app, "undo-above-rows", waits: false)
         let isSomethingBelow = app.buttons.allElementsBoundByIndex.contains { $0.identifier != "witly-undo" && $0.frame.contains(point) }
         XCTAssertTrue(isSomethingBelow, "There has to be a row below Undo, or this proves nothing")
         
+        (app, row) = block()
         let place = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: point.x, dy: point.y))
         // About 0.4 seconds apart, and the place takes taps for a second. `doubleTap()` proves nothing: its second tap never reaches the row.
         place.tap()
@@ -69,6 +76,7 @@ final class WitlyBlockUITests: XCTestCase {
         attach(app, "undo-tapped-twice")
         XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "The second tap went through")
         XCTAssertTrue(row.exists, "Another page opened")
+        wait(for: row, toSay: "Also blocks them on WhatsApp.")
     }
     
     /// In Blocked people, where a tap on the row below opens a question again. After Block nothing opens, even without the 0.4 seconds.
@@ -246,16 +254,22 @@ final class WitlyBlockUITests: XCTestCase {
     // MARK: - Invitations
     
     func testDeclineAndBlockAnInvitation() {
-        let app = launch("requests_join")
-        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        // First what the page shows, and Undo in a second pass. The notice goes after five seconds, and on a busy Mac this takes longer.
+        var app = launch("requests_join")
+        XCTAssertTrue(app.buttons["witly-requests-decline_and_block"].firstMatch.waitForExistence(timeout: 20))
         attach(app, "invitation")
-        button.tap()
+        app.buttons["witly-requests-decline_and_block"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
-        XCTAssertEqual(undo(in: app).label, "Undo block")
+        attach(app, "invitation-blocked")
         XCTAssertTrue(invitation("Ines", in: app).waitForExistence(timeout: 5), "Requests, without the sheet")
         XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5))
-        attach(app, "invitation-blocked")
+        
+        app = launch("requests_join")
+        let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        button.tap()
+        XCTAssertTrue(undo(in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(undo(in: app).label, "Undo block")
         undo(in: app).tap()
         let unblocked = app.staticTexts["Unblocked. The invitation stays declined."].firstMatch
         XCTAssertTrue(unblocked.waitForExistence(timeout: 10))
@@ -277,13 +291,20 @@ final class WitlyBlockUITests: XCTestCase {
         button.tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
         
-        app = launch("requests_chat", ["WITLY_INVITATION": "block"])
-        let secondButton = app.buttons["witly-requests-decline_and_block"].firstMatch
-        XCTAssertTrue(secondButton.waitForExistence(timeout: 20))
-        secondButton.tap()
-        XCTAssertTrue(app.staticTexts["Declined, but not blocked."].firstMatch.waitForExistence(timeout: 10))
+        func declineWithoutBlock() {
+            app = launch("requests_chat", ["WITLY_INVITATION": "block"])
+            let button = app.buttons["witly-requests-decline_and_block"].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            button.tap()
+            XCTAssertTrue(app.staticTexts["Declined, but not blocked."].firstMatch.waitForExistence(timeout: 10))
+        }
+        
+        // First what the page shows, and the button of the notice in a second pass, as the notice goes after five seconds.
+        declineWithoutBlock()
         XCTAssertTrue(invitation("Park run", in: app).waitForExistence(timeout: 5), "Requests, without the sheet")
         XCTAssertTrue(invitation("Nina", in: app).waitForNonExistence(timeout: 5), "It is declined all the same")
+        
+        declineWithoutBlock()
         undo(in: app).tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
     }
