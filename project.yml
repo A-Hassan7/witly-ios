@@ -77,7 +77,7 @@ packages:
   MatrixRustSDK:
     # WITLY: our build, see "The Matrix Rust SDK" in PATCHES.md
     url: https://github.com/A-Hassan7/matrix-rust-components-swift
-    exactVersion: 26.12.17-witly.5
+    exactVersion: 26.12.17-witly.6
     # path: ../matrix-rust-sdk
   Compound:
     path: compound-ios

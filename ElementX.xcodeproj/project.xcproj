@@ -164,7 +164,7 @@
       "kind": "remote",
       "repository": "https://github.com/A-Hassan7/matrix-rust-components-swift",
       "version": {
-        "version": "26.12.17-witly.5",
+        "version": "26.12.17-witly.6",
       },
     }, {
       "kind": "remote",
