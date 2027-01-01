@@ -58,6 +58,46 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return signingKeys.allSatisfy { signatures[$0] == nil }
     }
     
+    enum OtherDevices {
+        case oneConfirmed, noneConfirmed
+        /// This one is confirmed itself, and only has to find out.
+        case notNeeded
+        /// This one made the identity and isn't confirmed, and no other one is.
+        case onlyThisOne
+        /// The homeserver doesn't list this device or an identity.
+        case unclear
+    }
+    
+    /// Whether another device could confirm this one: the account's identity has signed it, or it made that identity, which shows by
+    /// its signature of the master key. Such a device has the identity's keys, also if its own confirmation got lost at the sign-up.
+    /// The account's Witly AI device can't.
+    /// Nil when the homeserver doesn't say.
+    func otherDevices(for session: Session) async -> OtherDevices? {
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
+              let keys = try? JSONDecoder().decode(AccountKeys.self, from: data) else { return nil }
+        guard let devices = keys.deviceKeys[session.userId], let ownDevice = devices[session.deviceId],
+              let identity = keys.masterKeys?[session.userId],
+              let signingKeys = keys.selfSigningKeys?[session.userId]?.keys?.keys, !signingKeys.isEmpty else { return .unclear }
+        
+        func isConfirmed(_ device: AccountKeys.Key) -> Bool {
+            signingKeys.contains { device.signatures?[session.userId]?[$0] != nil }
+        }
+        func madeIdentity(_ deviceID: String) -> Bool {
+            identity.signatures?[session.userId]?["ed25519:\(deviceID)"] != nil
+        }
+        
+        if isConfirmed(ownDevice) {
+            return .notNeeded
+        }
+        let hasAnother = devices.contains { deviceID, device in
+            deviceID != session.deviceId && !WitlyOwnDevices.isWitlyAIDevice(deviceID) && (isConfirmed(device) || madeIdentity(deviceID))
+        }
+        if hasAnother {
+            return .oneConfirmed
+        }
+        return madeIdentity(session.deviceId) ? .onlyThisOne : .noneConfirmed
+    }
+    
     enum BackupOrigin: Equatable {
         case thisDevice(version: String, isEmpty: Bool)
         case elsewhere, noBackup

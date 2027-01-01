@@ -22,6 +22,10 @@ enum IdentityConfirmationScreenCoordinatorAction {
     case skip
     case reset(hasConfirmationOptions: Bool)
     case logoutWithoutConfirmation
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
+    /// WITLY SEAM (account-deletion): they don't have what the page offers.
+    case witlyLostCode(WitlyLostCode)
 }
 
 final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
@@ -39,6 +43,7 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
                                                         userSettings: parameters.userSettings,
                                                         witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy), // WITLY SEAM (saved-code)
                                                         witlyReplaceMissingIdentity: { await WitlyMissingIdentity.replace(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
+                                                        witlyLookForWayIn: { await WitlyWayIn.look(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
                                                         witlyIndicators: parameters.witlyIndicators) // WITLY SEAM (log-out question)
     }
     
@@ -58,6 +63,10 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
                 actionsSubject.send(.reset(hasConfirmationOptions: hasConfirmationOptions))
             case .logoutWithoutConfirmation:
                 actionsSubject.send(.logoutWithoutConfirmation)
+            case .witlyDeleteAccount:
+                actionsSubject.send(.witlyDeleteAccount)
+            case .witlyLostCode(let lost):
+                actionsSubject.send(.witlyLostCode(lost))
             }
         }
         .store(in: &cancellables)
