@@ -92,6 +92,16 @@ struct WitlyNewBelowTests {
         #expect(!newBelow.isThere)
     }
     
+    @Test("An empty chat has none, whatever Chats says")
+    func emptyChat() {
+        var newBelow = WitlyNewBelow(ownUserID: Self.me, opensAtMessage: true)
+        newBelow.update(unreadCount: 2)
+        newBelow.update(liveItems: [])
+        #expect(!newBelow.isThere)
+        newBelow.update(liveItems: items(0..<1))
+        #expect(newBelow.isThere, "Its messages have loaded")
+    }
+    
     @Test("Older messages that load and a list that is loaded anew bring none, and what is new in it does")
     func loading() {
         var newBelow = opened(opensAtMessage: false)
@@ -339,6 +349,7 @@ final class WitlyNewBelowChat {
     func scrollToEnd() {
         list.scrollViewWillBeginDragging(table)
         table.contentOffset.y = -1
+        table.layoutIfNeeded()
         list.scrollViewDidScroll(table)
         list.scrollViewDidEndDragging(table, willDecelerate: false)
     }

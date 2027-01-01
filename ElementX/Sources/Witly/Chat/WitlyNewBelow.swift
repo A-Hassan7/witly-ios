@@ -67,10 +67,13 @@ nonisolated struct WitlyNewBelow {
     // MARK: - Private
     
     private mutating func update() {
-        isThere = wasUnread || newItems.contains { item in
-            guard case .event(let event) = item, event.id.eventID != nil else { return false }
-            return WitlyLastMessage.counts(event.content, from: event.sender.id, ownUserID: ownUserID)
-        }
+        // An unread chat without a message from somebody else, such as an empty one, has nothing to show below.
+        isThere = newItems.contains(where: counts) || wasUnread && liveItems.reversed().contains(where: counts)
+    }
+    
+    private func counts(_ item: TimelineItemProxy) -> Bool {
+        guard case .event(let event) = item, event.id.eventID != nil else { return false }
+        return WitlyLastMessage.counts(event.content, from: event.sender.id, ownUserID: ownUserID)
     }
     
     /// Newest first. All of them if the one that was seen has gone, as a list that is loaded anew may start after it.
