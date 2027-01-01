@@ -115,8 +115,10 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func anAIDeviceAndAnUnfinishedRecoveryWarnsAboutTheMessages() async {
+        // Without a code the alert is for somebody with another device.
         for recovery in [SecureBackupRecoveryState.disabled, .incomplete] {
-            let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(recoveryState: recovery))
+            let devices = [Self.ownDevice, Self.aiDevice] + (recovery == .disabled ? ["instother"] : [])
+            let flow = Flow(deviceIDs: devices, backup: .init(recoveryState: recovery))
             await flow.coordinator.runLogoutFlow()
             #expect(flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
             #expect(flow.root.alertInfo?.message == (recovery == .disabled ? Self.noCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
@@ -127,12 +129,20 @@ struct WitlyOwnDevicesTests {
             flow.root.alertInfo?.verticalButtons?.first?.action?()
             #expect(flow.showsBackupSettings)
         }
-        // While the backup is off the page offers no code.
+        // While the backup is off the page behind the alert offers no code.
         for backup in [SecureBackupKeyBackupState.unknown, .enabling, .disabling] {
-            let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(recoveryState: .disabled, keyBackupState: backup))
+            let devices = [Self.ownDevice, Self.aiDevice] + (backup == .unknown ? [] : ["instother"])
+            let flow = Flow(deviceIDs: devices, backup: .init(recoveryState: .disabled, keyBackupState: backup))
             await flow.coordinator.runLogoutFlow()
             #expect(flow.root.alertInfo?.message == (backup == .unknown ? Self.noBackup : Self.noCode))
             #expect(flow.root.alertInfo?.verticalButtons?.map(\.title) == ["Settings"], "\(backup)")
+        }
+        // The AI device is no other device, so nobody gets back in, and the page says so in place of the alert.
+        for backup in [SecureBackupKeyBackupState.enabled, .enabling, .disabling] {
+            let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(recoveryState: .disabled, keyBackupState: backup))
+            await flow.coordinator.runLogoutFlow()
+            #expect(flow.root.alertInfo == nil, "\(backup)")
+            #expect(flow.showsRecoveryKeyWarning, "\(backup)")
         }
         let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(keyBackupState: .unknown))
         await flow.coordinator.runLogoutFlow()

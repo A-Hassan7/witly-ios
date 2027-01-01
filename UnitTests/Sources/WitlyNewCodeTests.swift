@@ -173,6 +173,9 @@ final class WitlyNewCodeTests {
         #expect(controller.witlyUnclearCode == .replacesOld)
         #expect(server.sent == [code])
         
+        server.report(.enabled)
+        try await waitUntil { controller.recoveryState.value == .enabled }
+        
         // The page opens again with a connection, and shows the one that counts.
         server.connection = .works
         let page = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),

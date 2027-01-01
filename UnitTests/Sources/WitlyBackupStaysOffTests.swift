@@ -309,6 +309,8 @@ struct WitlyBackupStaysOffTests {
         #expect(await app.witlyNewCodeStartsBackup(asksServer: true) == true)
         #expect(await app.generateRecoveryKey(withPassphrase: nil).isSuccess)
         #expect(phone.state.withLock { $0.madeBackups == 2 && $0.hasBackup && $0.backupOfCode == $0.backup })
+        // The SDK reports it a moment after the code. Until then the app can't tell.
+        try await waitUntil { app.keyBackupState.value == .enabled }
         #expect(await app.witlyIsBackupOnServer() == true)
     }
     

@@ -337,8 +337,10 @@ struct WitlyIdentityResetTests {
         
         let alert = try #require(page.context.alertInfo)
         let isSafe = recovery == .enabled && backup == .enabled
-        #expect(alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle))
+        #expect(alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle
+                : backup == .unknown ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : L10n.screenSignoutRecoveryDisabledTitle))
         #expect(alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : backup == .unknown ? UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage
                 : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
         #expect(alert.secondaryButton?.title == L10n.actionCancel)
         

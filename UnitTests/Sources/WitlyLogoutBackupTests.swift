@@ -360,8 +360,10 @@ struct WitlyLogoutBackupTests {
             client.secureBackupController = backup
             switch page {
             case .confirm:
-                let viewModel = IdentityConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: client)), userSettings: .mock(),
-                                                                    witlyIndicators: indicators)
+                let userSession = UserSessionMock(.init(clientProxy: client))
+                // Once the device is confirmed the page asks nothing any more.
+                userSession.sessionSecurityStatePublisher = .init(.init(verificationState: .unverified, recoveryState: backup.recoveryState.value))
+                let viewModel = IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(), witlyIndicators: indicators)
                 cancellable = viewModel.actionsPublisher.sink { [weak self] in
                     if $0 == .logoutWithoutConfirmation { self?.isSignedOut = true }
                 }
@@ -519,10 +521,22 @@ struct WitlyLogoutBackupTests {
         #expect(viewModel.context.alertInfo == nil)
     }
     
+    private nonisolated enum NoBackup: CaseIterable {
+        case gone
+        /// The phone still takes it for a working one, so only the answer of the server tells.
+        case goneUnnoticed
+        case noAnswer
+    }
+    
     @Test("\"Log out\" on both pages warns when the server has no backup, or doesn't say, and its \"Log out anyway\" logs out",
-          arguments: Page.allCases, [false, nil] as [Bool?])
-    private func signOutWithoutABackupOnTheServer(page: Page, isOnServer: Bool?) async throws {
-        let signOut = SignOut(page, .init(witlyIsBackupOnServer: isOnServer))
+          arguments: Page.allCases, NoBackup.allCases)
+    private func signOutWithoutABackupOnTheServer(page: Page, noBackup: NoBackup) async throws {
+        let isOnServer: Bool? = noBackup == .noAnswer ? nil : false
+        let backup = SecureBackupControllerMock(.init(witlyIsBackupOnServer: noBackup == .goneUnnoticed ? true : isOnServer))
+        if noBackup == .goneUnnoticed {
+            backup.witlyIsBackupOnServerClosure = { false }
+        }
+        let signOut = SignOut(page, backup: backup)
         try await waitUntil { signOut.message == UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage }
         #expect(signOut.title == (isOnServer == false ? UntranslatedL10n.screenWitlyLogoutNoBackupTitle : UntranslatedL10n.screenWitlyLogoutConfirmTitle))
         #expect(signOut.buttons == [UntranslatedL10n.screenWitlyLogoutAnyway, L10n.actionCancel])

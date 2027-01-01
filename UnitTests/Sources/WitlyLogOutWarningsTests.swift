@@ -35,6 +35,8 @@ struct WitlyLogOutWarningsTests {
         let page = Page()
         page.tap(.logout)
         await page.clock.waitForScheduledSleep()
+        // Before that nobody hears a report.
+        try await waitUntil { page.waits == 1 }
         page.clock.advance(by: .seconds(4))
         page.report(.uploading(uploadedKeyCount: 10, totalKeyCount: 100))
         try await waitUntil { page.mode == .backupOngoing(progress: 0.1) }
