@@ -39,6 +39,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     private let onlyDevice = Sheet(screen: "logOutOnlyDevice", button: "Check my recovery code")
     private let noCode = Sheet(screen: "logOutNoCode", button: "Get a recovery code")
     private let removeDevice = Sheet(screen: "question-remove-device", button: "Cancel")
+    private let deleteBackup = Sheet(screen: "deleteBackup", button: "Cancel")
     
     override func setUp() async throws {
         continueAfterFailure = false
@@ -437,6 +438,10 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkItAnswersAfterSlowDrags([.init(screen: "newRecoveryCode", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
+    func testSlowDragsWhereTheBackupIsDeleted() {
+        checkItAnswersAfterSlowDrags([deleteBackup], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
     func testSlowDragsInTheResetOfTheEncryption() {
         checkItAnswersAfterSlowDrags([.init(screen: "encryptionReset", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
@@ -459,6 +464,29 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     func testSignOutOfAnotherDeviceTakesNoTapBeforeItsWordShows() {
         checkThatItWaitsForItsWord("Sign out", on: .init(screen: "devicesSignOut", button: "Cancel"))
+    }
+    
+    /// Its title has more than one line with the largest text, and the last one counts. That is about 45 above the lower edge of the button: 14 of
+    /// space and half a line. The places leave room for 10 more or less.
+    func testDeletingTheBackupTakesNoTapBeforeItsWordsShow() {
+        let app = open(deleteBackup, size: .largest)
+        let button = app.buttons["secure_backup_key_backup-delete_key_storage"].firstMatch
+        let question = app.alerts["Are you sure you want to delete key storage?"].firstMatch
+        let edge = app.windows.firstMatch.frame.maxY
+        let height = button.frame.height
+        XCTAssertGreaterThan(height, 84, "The finger has to go down above the fade, or this proves nothing")
+        
+        bring(button, to: edge + 40 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 40, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "deleteBackup-Without-The-Last-Line")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertFalse(question.waitForExistence(timeout: 2), "It was pressed before its words could be read")
+        
+        bring(button, to: edge + 8 - height, in: app)
+        XCTAssertEqual(button.frame.maxY, edge + 8, accuracy: 4, "The button has to stand there, or this proves nothing")
+        attach(app, "deleteBackup-Words")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: button.frame.midX, dy: button.frame.minY + 4)).tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "It did nothing once its words could be read")
     }
     
     // MARK: - With the keyboard open
