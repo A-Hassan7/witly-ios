@@ -10,11 +10,11 @@ import SwiftUI
 /// to the page below. So the place of the notice decides.
 enum WitlyNoticeTaps {
     /// Nil where no notice is, and Element's own rule goes on.
-    /// - Parameter hit: what UIKit found at the point.
-    static func target(at point: CGPoint, in window: UIWindow, hit: UIView?) -> UIView? {
+    /// - Parameter hit: what UIKit finds at the point. Only asked for in a notice, as one more question can change what UIKit answers next.
+    static func target(at point: CGPoint, in window: UIWindow, hit: @autoclosure () -> UIView?) -> UIView? {
         guard let root = window.rootViewController?.view, isNotice(at: point, in: window, below: root) else { return nil }
-        guard let hit, hit !== window else { return root }
-        return hit
+        guard let view = hit(), view !== window else { return root }
+        return view
     }
     
     /// A notice, or where one with a button stood a moment ago.

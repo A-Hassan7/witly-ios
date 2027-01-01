@@ -38,6 +38,21 @@ struct WitlyNoticeTapsTests {
         #expect(WitlyNoticeTaps.target(at: beside, in: window, hit: nil) == nil)
     }
     
+    @Test("UIKit is asked once in a notice, and not at all beside it, where Element asks it")
+    func asksOnlyInNotice() {
+        defer { window.isHidden = true }
+        let root = showRoot(with: WitlyNoticeMarkView())
+        var questions = 0
+        func find() -> UIView? {
+            questions += 1
+            return root
+        }
+        #expect(WitlyNoticeTaps.target(at: beside, in: window, hit: find()) == nil)
+        #expect(questions == 0)
+        #expect(WitlyNoticeTaps.target(at: inside, in: window, hit: find()) === root)
+        #expect(questions == 1)
+    }
+    
     @Test("Where a notice with a button stood, the tap stays for a moment too")
     func afterNotice() {
         defer { window.isHidden = true }
