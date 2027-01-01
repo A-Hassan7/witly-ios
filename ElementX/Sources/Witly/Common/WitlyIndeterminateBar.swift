@@ -17,20 +17,27 @@ import SwiftUI
 struct WitlyIndeterminateBar: View {
     private static let period: TimeInterval = 1.1
     
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
+    var color = Color.compound.iconAccentTertiary
+    var track = Color.compound.bgSubtleSecondaryLevel0
+    var height: CGFloat = 6
+    
     var body: some View {
         // Disambiguated from Element's own `TimelineView` (the chat timeline), which shares this name.
-        SwiftUI.TimelineView(.animation) { timeline in
+        // With Reduce Motion the bar stands still in the middle.
+        SwiftUI.TimelineView(.animation(paused: reduceMotion)) { timeline in
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.compound.bgSubtleSecondaryLevel0)
+                    Capsule().fill(track)
                     Capsule()
-                        .fill(Color.compound.iconAccentTertiary)
+                        .fill(color)
                         .frame(width: geometry.size.width * 0.35)
-                        .offset(x: Self.phase(at: timeline.date) * geometry.size.width * 0.65)
+                        .offset(x: (reduceMotion ? 0.5 : Self.phase(at: timeline.date)) * geometry.size.width * 0.65)
                 }
             }
         }
-        .frame(height: 6)
+        .frame(height: height)
     }
     
     /// A 0...1 "ease-in-out" triangle wave, one full back-and-forth cycle every `2 * period`.
