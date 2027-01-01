@@ -2328,6 +2328,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetSceneAndLetteringMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_and_lettering_missing") }
     /// Describe the scene for the meme.
     internal static var screenWitlyCreateSheetSceneMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_missing") }
+    /// Add a scene, or keep the photo as it is…
+    internal static var screenWitlyCreateSheetSceneOrKeepPhoto: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_or_keep_photo") }
     /// %1$d sec
     internal static func screenWitlyCreateSheetSeconds(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_seconds", p1)

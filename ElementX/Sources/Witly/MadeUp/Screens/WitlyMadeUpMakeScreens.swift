@@ -191,6 +191,29 @@ final class WitlyMadeUpMakeFromPhotoScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// The photo itself becomes the meme, with only the words on it.
+final class WitlyMadeUpMakeMemePhotoScreen: WitlyMadeUpMakeScreen {
+    override static var name: String {
+        "make-meme-photo"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), kind: .meme, lettering: "JUST ONE SONG…", photos: [.preview(.systemTeal)])
+    }
+}
+
+/// Whoever is in the photo is in the scene.
+final class WitlyMadeUpMakeMemePhotoSceneScreen: WitlyMadeUpMakeScreen {
+    override static var name: String {
+        "make-meme-photo-scene"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), kind: .meme, prompt: "On stage at karaoke, in a huge red cape", lettering: "JUST ONE SONG…",
+              photos: [.preview(.systemTeal)])
+    }
+}
+
 final class WitlyMadeUpMakePhotosScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-photos"
