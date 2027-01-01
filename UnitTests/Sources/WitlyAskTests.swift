@@ -45,9 +45,24 @@ struct WitlyAskTests {
     @Test
     func anAnswerFromTheHelpSaysSo() throws {
         #expect(try answer(#"{"text":"In Witly, open Settings.","help":{"sections":["whatsapp.connect"],"contact":null}}"#).note == .fromHelp)
+        // From an older server, without the mark.
         #expect(try answer(#"{"text":"I don't have an answer to that about Witly.","help":{"sections":[],"contact":null}}"#).note == .fromHelp)
         #expect(try answer(#"{"text":"In Witly, open Settings.","help":null}"#).note == .notFromChats)
         #expect(WitlyAskOrigin.fromHelp.text == "From Witly’s help")
+    }
+    
+    @Test
+    func thatTheHelpHasNoAnswerHasNoLine() throws {
+        let none = try answer(#"{"text":"I don't have an answer to that about Witly.","help":{"sections":[],"contact":null},"nothing_to_check":true}"#)
+        #expect(none.note == nil)
+        #expect(none.outsideNote == nil)
+        
+        // Also when the conversation is opened again.
+        let data = try JSONEncoder().encode(WitlyAskConversation.savedEntries(from: [.init(content: .answer(none))]))
+        let saved = try JSONDecoder().decode([WitlyAskSavedEntry].self, from: data)
+        #expect(saved.map(\.help) == [true])
+        #expect(saved.map(\.nothingToCheck) == [true])
+        #expect(notes(in: WitlyAskConversation.entries(from: saved, scope: .inbox)) == [nil])
     }
     
     @Test

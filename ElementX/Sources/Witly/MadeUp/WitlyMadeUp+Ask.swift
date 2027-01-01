@@ -53,7 +53,7 @@ extension WitlyMadeUp {
     static let generalAnswer = WitlyAskAnswer(text: "About six minutes. It is one of the longer songs that people pick for karaoke.")
     static let greetingAnswer = WitlyAskAnswer(text: "Hi! What can I do for you?", hasNothingToCheck: true)
     static let messageAnswer = WitlyAskAnswer(text: "How about “I can’t do Friday, but I’d love to join next time”?", hasNothingToCheck: true)
-    static let helpAnswer = WitlyAskAnswer(text: "I don't have an answer to that about Witly.", isFromHelp: true)
+    static let helpAnswer = WitlyAskAnswer(text: "In Witly, open Settings.", isFromHelp: true)
     static let areaAnswer = WitlyAskAnswer(text: "Which neighbourhood should I look in? You can also share your general area.", found: false, wantsArea: true)
     static let makeAnswer = WitlyAskAnswer(text: "You’ll see a preview here. You choose whether to send it.",
                                            create: .init(kind: .image, prompt: "Jonah in a cape at karaoke"))
