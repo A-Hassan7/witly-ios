@@ -34,7 +34,16 @@ struct SecureBackupLogoutConfirmationScreen: View {
     
     /// WITLY SEAM (sheet height): the buttons would cover the whole question.
     private var witlyIsOnItsSide: Bool {
-        mode == .confirmationOnly && verticalSizeClass == .compact
+        verticalSizeClass == .compact
+    }
+    
+    /// WITLY SEAM (sheet height): on its side a page with a close button fills the screen.
+    private var witlyHeight: CGFloat? {
+        if witlyIsOnItsSide {
+            mode.showsCloseButton ? nil : witlyHeightOnItsSide
+        } else {
+            mode.isInitial ? fittedSheetHeight : nil
+        }
     }
     
     /// The height of the sheet when it is only as tall as its content, which is how the question is shown.
@@ -57,10 +66,10 @@ struct SecureBackupLogoutConfirmationScreen: View {
         .toolbar { toolbar }
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
-        .toolbarVisibility(witlyIsOnItsSide ? .hidden : .visible, for: .navigationBar) // WITLY SEAM (sheet height)
+        .toolbarVisibility(witlyIsOnItsSide && !mode.showsCloseButton ? .hidden : .visible, for: .navigationBar) // WITLY SEAM (sheet height)
         .witlyReadsSheetBar($navigationBarHeight) // WITLY SEAM (sheet height)
         // WITLY SEAM (sheet height): without a close button, "Cancel" can be below the screen on an iPhone on its side.
-        .witlySheetHeight(witlyIsOnItsSide ? witlyHeightOnItsSide : mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: !mode.showsCloseButton)
+        .witlySheetHeight(witlyHeight, standsLowOnItsSide: !mode.showsCloseButton)
         .presentationDragIndicator(mode.showsCloseButton ? .automatic : .visible)
         .alert(item: $context.alertInfo)
     }
@@ -118,13 +127,9 @@ struct SecureBackupLogoutConfirmationScreen: View {
                 .buttonStyle(.compound(.tertiary))
             case .saveRecoveryKey:
                 // WITLY SEAM (log-out question)
-                WitlySteadyButton(role: .destructive) { // WITLY SEAM (slow scroll)
+                WitlyLogOutButton(isBusy: context.viewState.witlyIsCheckingBackup) {
                     context.send(viewAction: .logout)
-                } label: {
-                    witlyLogOutLabel
                 }
-                .buttonStyle(.compound(.primary))
-                .accessibilityIdentifier(A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout)
                 
                 WitlySteadyButton(L10n.screenSignoutSaveRecoveryKeyActionCheck) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .checkRecoveryKey)
@@ -162,22 +167,6 @@ struct SecureBackupLogoutConfirmationScreen: View {
         }
         .disabled(context.viewState.witlyIsCheckingBackup) // WITLY SEAM (log-out question)
         .readHeight($buttonsHeight)
-    }
-    
-    /// WITLY SEAM (log-out question): with a wheel while it is busy, and as high then as before.
-    private var witlyLogOutLabel: some View {
-        let isBusy = context.viewState.witlyIsCheckingBackup
-        let title = UntranslatedL10n.screenWitlyAccountLogoutTitle
-        return Text(title)
-            .frame(maxWidth: .infinity)
-            .opacity(isBusy ? 0 : 1)
-            .accessibilityHidden(isBusy)
-            .overlay {
-                if isBusy {
-                    WitlyMainButtonWords(title: title, isBusy: true)
-                        .minimumScaleFactor(0.5)
-                }
-            }
     }
     
     @ToolbarContentBuilder

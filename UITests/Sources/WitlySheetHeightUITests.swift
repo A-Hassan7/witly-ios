@@ -782,6 +782,41 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
+    /// The same for the questions with an X, and for the page without a connection. Their buttons covered the warning.
+    func testThePagesBeforeALogOutCanBeReadOnItsSide() {
+        for isDark in [false, true] {
+            for page in pagesBeforeALogOut {
+                let app = openOnItsSide(page, size: .usual, isDark: isDark)
+                let window = app.windows.firstMatch.frame
+                let buttons = page.buttons.map { app.buttons[$0].firstMatch.frame }
+                attachScreen("Side-\(page.sheet.screen)-\(isDark ? "Dark" : "Light")")
+                checkTheWords(page.title, page.text, in: app, areAbove: buttons.map(\.minY).min() ?? 0)
+                XCTAssertLessThanOrEqual(buttons.map(\.maxY).max() ?? .infinity, window.maxY + 0.5, "The buttons have to be in view")
+                XCTAssertTrue(app.buttons["Close"].firstMatch.isHittable, "The X has to stay")
+            }
+        }
+    }
+    
+    /// Here not all of it fits, so it scrolls, with the buttons below the words.
+    func testThePagesBeforeALogOutScrollOnItsSideWithLargeText() throws {
+        for page in pagesBeforeALogOut {
+            let app = openOnItsSide(page, size: .largest, isDark: false)
+            attachScreen("Side-\(page.sheet.screen)-Largest")
+            let text = text(page.text, in: app)
+            XCTAssertTrue(text.exists)
+            XCTAssertLessThanOrEqual(text.frame.maxY, page.buttons.map { app.buttons[$0].firstMatch.frame.minY }.min() ?? 0, "A button covers the text")
+            let last = try app.buttons[XCTUnwrap(page.buttons.last)].firstMatch
+            for _ in 0..<10 {
+                let before = last.frame.minY
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                if abs(last.frame.minY - before) < 1 { break }
+            }
+            attachScreen("Side-\(page.sheet.screen)-Largest-End")
+            XCTAssertLessThanOrEqual(last.frame.maxY, app.windows.firstMatch.frame.maxY + 0.5, "The last button has to be in view at the end")
+        }
+    }
+    
     /// Turned while it is open, it is the page with the buttons in place, and back.
     func testTurningWithTheQuestionBeforeALogOutOpen() {
         let app = openRemoveDevice(size: .usual, isDark: false)
@@ -834,6 +869,30 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    private struct PageBeforeALogOut {
+        let sheet: Sheet
+        let title: String
+        let text: String
+        /// As they are below each other.
+        let buttons: [String]
+    }
+    
+    private var pagesBeforeALogOut: [PageBeforeALogOut] {
+        [.init(sheet: onlyDevice, title: "Do you have your recovery code?", text: "This is your only device",
+               buttons: ["Log out", "Check my recovery code", "Get a new code"]),
+         .init(sheet: noCode, title: "You’re about to lose access", text: "You don’t have a recovery code yet",
+               buttons: ["Get a recovery code", "Log out anyway"]),
+         .init(sheet: offline, title: "Your backup isn’t finished", text: "Witly can’t connect right now, and",
+               buttons: ["Stay signed in", "Log out anyway"])]
+    }
+    
+    private func openOnItsSide(_ page: PageBeforeALogOut, size: Size, isDark: Bool) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        var sheet = page.sheet
+        sheet.environment["WITLY_DARK"] = isDark ? "1" : "0"
+        return open(sheet, size: size)
+    }
+    
     private func openRemoveDevice(size: Size, isDark: Bool) -> XCUIApplication {
         XCUIDevice.shared.orientation = .landscapeLeft
         return open(.init(screen: "question-remove-device", button: "Cancel", environment: ["WITLY_DARK": isDark ? "1" : "0"]), size: size)
@@ -841,8 +900,16 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     /// The title and, below it, the text are in the window and end above the buttons.
     private func checkTheQuestion(in app: XCUIApplication, isAbove buttons: CGFloat) {
-        let title = app.staticTexts["Remove this device from your account?"].firstMatch
-        let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Make sure you always have access")).firstMatch
+        checkTheWords("Remove this device from your account?", "Make sure you always have access", in: app, areAbove: buttons)
+    }
+    
+    private func text(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+    
+    private func checkTheWords(_ titleStart: String, _ textStart: String, in app: XCUIApplication, areAbove buttons: CGFloat) {
+        let title = text(titleStart, in: app)
+        let text = text(textStart, in: app)
         XCTAssertTrue(title.exists && text.exists)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(title.frame), "The title has to be in view")
         XCTAssertLessThanOrEqual(title.frame.maxY, text.frame.minY + 0.5)

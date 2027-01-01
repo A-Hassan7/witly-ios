@@ -313,6 +313,21 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("While it is busy \"Log out\" has the grey of our other main buttons, in light and dark", arguments: [(ColorScheme.light, [0xED, 0xEF, 0xF2]), (.dark, [0x39, 0x3B, 0x42])])
+    func busyLogOut(scheme: ColorScheme, grey: [Int]) throws {
+        let renderer = ImageRenderer(content: WitlyLogOutButton(isBusy: true) { }.frame(width: 300).environment(\.colorScheme, scheme))
+        let image = try #require(renderer.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: sRGB,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        // In the middle of its height, 20 points from its left end, where no word is.
+        context.draw(image, in: .init(x: -20, y: -image.height / 2, width: image.width, height: image.height))
+        for (part, wanted) in zip(pixel, grey) {
+            #expect(abs(Int(part) - wanted) <= 3, "\(pixel)")
+        }
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")
