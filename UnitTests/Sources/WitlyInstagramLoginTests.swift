@@ -205,7 +205,7 @@ struct WitlyInstagramLoginTests {
 struct WitlyInstagramConnectViewModelTests {
     private func makeViewModel(_ api: FakeLoginAPI) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
-                                        instagramLogin: WitlyInstagramLogin(api: api))
+                                        instagramLogin: WitlyInstagramLogin(api: api), initialPlatform: .instagram)
     }
     
     private func waitFor(_ viewModel: WitlyOnboardingConnectViewModel, _ condition: @MainActor () -> Bool) async {
@@ -215,7 +215,6 @@ struct WitlyInstagramConnectViewModelTests {
     }
     
     private func logIn(_ viewModel: WitlyOnboardingConnectViewModel) async {
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor(viewModel) { viewModel.state.phase == .instagramLogin }
         viewModel.context.instagramUsername = "ali"
         viewModel.context.instagramPassword = "pw"
@@ -228,7 +227,7 @@ struct WitlyInstagramConnectViewModelTests {
                                submits: [.success(completeStep)])
         let recent = WitlyRecentConnections()
         let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
-                                                        instagramLogin: WitlyInstagramLogin(api: api), recentConnections: recent)
+                                                        instagramLogin: WitlyInstagramLogin(api: api), initialPlatform: .instagram, recentConnections: recent)
         #expect(recent.apply(to: .connected, of: .instagram) == .connected)
         
         await logIn(viewModel)
@@ -241,7 +240,6 @@ struct WitlyInstagramConnectViewModelTests {
     @Test
     func selectingInstagramGoesStraightToTheLoginForm() async {
         let viewModel = makeViewModel(FakeLoginAPI(flows: [], starts: [:]))
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor(viewModel) { viewModel.state.phase == .instagramLogin }
         #expect(viewModel.state.phase == .instagramLogin)
         #expect(viewModel.state.platform == .instagram)
@@ -340,7 +338,6 @@ struct WitlyInstagramConnectViewModelTests {
     func emptyCredentialsAreNotSent() async {
         let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep])
         let viewModel = makeViewModel(api)
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor(viewModel) { viewModel.state.phase == .instagramLogin }
         viewModel.process(viewAction: .submitInstagramCredentials)
         await waitFor(viewModel) { viewModel.state.errorMessage != nil }
@@ -518,7 +515,7 @@ struct WitlyInstagramWebChallengeTests {
 struct WitlyInstagramWebChallengeViewModelTests {
     private func makeViewModel(_ api: FakeLoginAPI) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
-                                        instagramLogin: WitlyInstagramLogin(api: api))
+                                        instagramLogin: WitlyInstagramLogin(api: api), initialPlatform: .instagram)
     }
     
     private func waitFor(_ condition: @MainActor () -> Bool) async {
@@ -528,7 +525,6 @@ struct WitlyInstagramWebChallengeViewModelTests {
     }
     
     private func logIn(_ viewModel: WitlyOnboardingConnectViewModel) async {
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor { viewModel.state.phase == .instagramLogin }
         viewModel.context.instagramUsername = "ali"
         viewModel.context.instagramPassword = "pw"

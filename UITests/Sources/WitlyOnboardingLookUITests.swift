@@ -242,6 +242,48 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    /// Neither the arrow nor a swipe leads to the form that made the account. There it couldn't be made again.
+    func testBackFromAnAppLeadsToTheChoice() {
+        let app = open("firstApp")
+        let choice = app.staticTexts["Connect your first app"].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 20))
+        // Slack stops at once without an account, which is a page of it too.
+        let apps = [(row: "witlyConnectWhatsAppRow", name: "WhatsApp", page: app.staticTexts["Getting WhatsApp ready…"].firstMatch),
+                    (row: "witlyConnectInstagramRow", name: "Instagram", page: app.staticTexts["Getting Instagram ready…"].firstMatch),
+                    (row: "witlyConnectSlackRow", name: "Slack", page: app.staticTexts["witlySlackUnavailable"].firstMatch)]
+        for (row, name, page) in apps {
+            let ways: [(name: String, move: () -> Void)] = [("arrow", { app.navigationBars.buttons.firstMatch.tap() }),
+                                                            ("swipe", { self.swipeBack(in: app) })]
+            for way in ways {
+                app.buttons[row].firstMatch.tap()
+                XCTAssertTrue(page.waitForExistence(timeout: 5), "\(name), \(way.name)")
+                // It slides in.
+                Thread.sleep(forTimeInterval: 1)
+                way.move()
+                XCTAssertTrue(page.waitForNonExistence(timeout: 5), "\(name), \(way.name)")
+                XCTAssertTrue(choice.isHittable, "\(name), \(way.name)")
+                attach(app, "Back-From-\(name)-\(way.name)")
+            }
+        }
+        
+        XCTAssertFalse(app.navigationBars.buttons.firstMatch.exists, "The choice has no arrow")
+        swipeBack(in: app)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(choice.isHittable)
+        XCTAssertFalse(app.buttons["Get started"].exists, "The page below the choice")
+    }
+    
+    /// The arrow would lead to the choice, to connect the same app again.
+    func testTheFirstAppIsConnected() {
+        let app = open("connect", ["WITLY_CONNECT": "connectedFirst"])
+        let title = app.staticTexts["WhatsApp is connected!"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.navigationBars.buttons.firstMatch.exists)
+        swipeBack(in: app)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(title.isHittable)
+    }
+    
     func testWhatsAppsNumber() {
         inBothAppearances { appearance in
             let app = open("connect", ["WITLY_CONNECT": "whatsAppNumber"])
@@ -343,6 +385,11 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
         let all = UnsafeBufferPointer(start: data, count: part.width * part.height)
         return try XCTUnwrap(all.min())...XCTUnwrap(all.max())
+    }
+    
+    private func swipeBack(in app: XCUIApplication) {
+        let edge = app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.6))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.6)))
     }
     
     private func open(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {

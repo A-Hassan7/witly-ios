@@ -9,7 +9,7 @@ import SwiftUI
 /// Connecting an app, at the page that `WITLY_CONNECT` says: `whatsAppReady` (without it as well), or what the user is told
 /// before Instagram's check, `instagramSignIn`, `instagramCaptcha` or `instagramOther`. `instagramRefused` and `instagramServerAway`
 /// go through a login whose approval ends like that, and `whatsAppCode` and `whatsAppServerAway` through one with a code.
-/// `choose` is the page before them, `connected` the one after them, and `slackEmail` and `slackWorkspace` are two of Slack's.
+/// `choose` is the page before them, `connected` the one after them, `connectedFirst` the same on top of another page in onboarding, and `slackEmail` and `slackWorkspace` are two of Slack's.
 final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingConnectViewModel?
     
@@ -22,7 +22,8 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
         let api = WitlyMadeUpLoginAPI(ending: .init(page: page))
         let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(keychainService: "witly.madeup.session"),
                                                         prepareInstagramBridge: { }, whatsAppLogin: api, instagramLogin: .init(api: api),
-                                                        loginWaitTiming: .init(firstPause: 0.01, longestPause: 0.01))
+                                                        loginWaitTiming: .init(firstPause: 0.01, longestPause: 0.01),
+                                                        isFirstApp: page == "connectedFirst")
         switch page {
         case "instagramSignIn":
             viewModel.show(.madeUp("fi.mau.meta.instagram.web_challenge", field: "sessionid", isCookie: true))
@@ -33,7 +34,7 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
         case "choose":
             viewModel.state.isSlackOffered = true
             viewModel.state.phase = .picker
-        case "connected":
+        case "connected", "connectedFirst":
             viewModel.state.phase = .connected
         case "slackEmail":
             viewModel.state.platform = .slack
@@ -67,7 +68,31 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
             viewModel.state.phase = .ready
         }
         Self.kept = viewModel
+        if page == "connectedFirst" {
+            return AnyView(WitlyMadeUpPushed { WitlyOnboardingConnectScreen(context: viewModel.context) })
+        }
         return AnyView(ElementNavigationStack { WitlyOnboardingConnectScreen(context: viewModel.context) })
+    }
+}
+
+/// "Connect your first app" with Welcome below it, as onboarding opens it. Each app takes an hour to get ready.
+final class WitlyMadeUpFirstAppScreen: WitlyMadeUpScreen {
+    private static var kept: WitlyFirstAppFlow?
+    
+    override static var name: String {
+        "firstApp"
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        let stack = NavigationStackCoordinator()
+        stack.setRootCoordinator(WitlyOnboardingIntroCoordinator())
+        let prepare: @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(3600)) }
+        let flow = WitlyFirstAppFlow(navigationStackCoordinator: stack,
+                                     parameters: .init(witlySession: WitlySession(keychainService: "witly.madeup.session"), prepareBridge: prepare,
+                                                       prepareInstagramBridge: prepare, prepareSlackBridge: prepare, isSlackLoginEnabled: true)) { }
+        flow.start()
+        Self.kept = flow
+        return stack
     }
 }
 

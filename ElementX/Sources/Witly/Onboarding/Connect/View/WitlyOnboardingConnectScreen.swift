@@ -102,19 +102,20 @@ struct WitlyOnboardingConnectScreen: View {
     
     // MARK: - Picker
     
+    /// Without the arrow: below it is the form that made the account, which would only refuse to make it again.
     private var picker: some View {
         WitlyWayInPage(mark: .mascot(.rest, size: 72), title: UntranslatedL10n.screenWitlyInboxConnectFirst,
                        message: UntranslatedL10n.screenWitlyConnectPickerMessage) {
             WitlyBoardGroup {
                 platformRow(.whatsapp, subtitle: UntranslatedL10n.screenWitlyConnectPickerWhatsapp, identifier: "witlyConnectWhatsAppRow") {
-                    context.send(viewAction: .connectWhatsApp)
+                    context.send(viewAction: .choose(.whatsapp))
                 }
                 platformRow(.instagram, subtitle: UntranslatedL10n.screenWitlyConnectPickerInstagram, identifier: "witlyConnectInstagramRow") {
-                    context.send(viewAction: .connectInstagram)
+                    context.send(viewAction: .choose(.instagram))
                 }
                 if context.viewState.isSlackOffered {
                     platformRow(.slack, subtitle: UntranslatedL10n.screenWitlyConnectPickerSlack, identifier: "witlyConnectSlackRow") {
-                        context.send(viewAction: .connectSlack)
+                        context.send(viewAction: .choose(.slack))
                     }
                 }
             }
@@ -123,6 +124,7 @@ struct WitlyOnboardingConnectScreen: View {
                 context.send(viewAction: .skip)
             }
         }
+        .navigationBarBackButtonHidden()
     }
     
     private func platformRow(_ platform: WitlyPlatform, subtitle: String, identifier: String,
@@ -515,6 +517,7 @@ struct WitlyOnboardingConnectScreen: View {
                 context.send(viewAction: .finish)
             }
         }
+        .navigationBarBackButtonHidden(context.viewState.isFirstApp)
     }
 }
 

@@ -4118,6 +4118,7 @@
                       "kind": "group",
                       "path": "Connect",
                       "children": [
+                        { "path": "WitlyFirstAppFlow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyOnboardingConnectCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyOnboardingConnectModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyOnboardingConnectViewModel.swift", "target-membership": [ "ElementX/compile-sources" ] },

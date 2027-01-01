@@ -329,14 +329,14 @@ struct WitlyLoginWaiterTests {
 /// The same on the connect page: what the user sees while the waiting request breaks off and is repeated.
 @MainActor
 struct WitlyLoginWaitingPageTests {
-    private func makeViewModel(_ api: FakeWaitingAPI, timing: WitlyLoginWaiter.Timing = quickTiming()) -> WitlyOnboardingConnectViewModel {
+    private func makeViewModel(_ api: FakeWaitingAPI, platform: WitlyConnectPlatform = .instagram,
+                               timing: WitlyLoginWaiter.Timing = quickTiming()) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareBridge: { }, prepareInstagramBridge: { },
                                         whatsAppLogin: api, instagramLogin: WitlyInstagramLogin(api: api),
-                                        loginWaitTiming: timing)
+                                        loginWaitTiming: timing, initialPlatform: platform)
     }
     
     private func logInToInstagram(_ viewModel: WitlyOnboardingConnectViewModel) async {
-        viewModel.process(viewAction: .connectInstagram)
         #expect(await eventually { viewModel.state.phase == .instagramLogin })
         viewModel.context.instagramUsername = "someone"
         viewModel.context.instagramPassword = "pw"
@@ -349,7 +349,6 @@ struct WitlyLoginWaitingPageTests {
     }
     
     private func waitForPairing(_ viewModel: WitlyOnboardingConnectViewModel, _ api: FakeWaitingAPI) async {
-        viewModel.process(viewAction: .connectWhatsApp)
         #expect(await eventually { viewModel.state.phase == .ready })
         viewModel.process(viewAction: .confirmReady)
         viewModel.context.phoneNumber = "+15550100"
@@ -529,7 +528,7 @@ struct WitlyLoginWaitingPageTests {
     @Test("Entering the code in WhatsApp: the code stays, and the page then connects")
     func whatsApp() async {
         let api = FakeWaitingAPI(first: phoneStep, afterFirst: pairingStep, replies: [.failure(dropped)])
-        let viewModel = makeViewModel(api)
+        let viewModel = makeViewModel(api, platform: .whatsapp)
         await waitForPairing(viewModel, api)
         #expect(viewModel.state.phase == .pairing)
         #expect(viewModel.state.pairingCode == "ABCD-EFGH")
@@ -549,7 +548,7 @@ struct WitlyLoginWaitingPageTests {
     @Test("WhatsApp giving up on the code is still an error")
     func whatsAppGivesUp() async {
         let api = FakeWaitingAPI(first: phoneStep, afterFirst: pairingStep)
-        let viewModel = makeViewModel(api)
+        let viewModel = makeViewModel(api, platform: .whatsapp)
         await waitForPairing(viewModel, api)
         
         await api.addReply(.failure(AGChatAPIError(status: 400, detail: "x", code: "FI.MAU.WHATSAPP.LOGIN_TIMEOUT")))
@@ -564,7 +563,7 @@ struct WitlyLoginWaitingPageTests {
     @Test("Our own server is away while the code shows: WhatsApp isn't blamed")
     func whatsAppServerAway() async {
         let api = FakeWaitingAPI(first: phoneStep, afterFirst: pairingStep)
-        let viewModel = makeViewModel(api, timing: quickTiming(serverFailures: 1))
+        let viewModel = makeViewModel(api, platform: .whatsapp, timing: quickTiming(serverFailures: 1))
         await waitForPairing(viewModel, api)
         
         await api.addReply(.failure(AGChatAPIError(status: 502, detail: "x")))

@@ -64,6 +64,8 @@ enum WitlyConnectPlatform: Equatable {
 struct WitlyOnboardingConnectViewState: BindableState {
     var phase: WitlyOnboardingConnectPhase = .picker
     var platform: WitlyConnectPlatform = .whatsapp
+    /// Then "connected" has no way back: it would lead to the picker, to connect the same app again.
+    var isFirstApp = false
     /// Whether the picker lists Slack (its sign-in is opt-in per build).
     var isSlackOffered = false
     var errorMessage: String?
@@ -115,9 +117,8 @@ extension WitlyOnboardingConnectPhase {
 }
 
 enum WitlyOnboardingConnectViewAction {
-    case connectWhatsApp
-    case connectInstagram
-    case connectSlack
+    /// In the picker. The app has a page of its own, with `initialPlatform`.
+    case choose(WitlyConnectPlatform)
     case skip
     case retryPrepare
     case confirmReady
@@ -167,6 +168,7 @@ extension WitlyOnboardingConnectViewAction: CustomStringConvertible {
 }
 
 enum WitlyOnboardingConnectViewModelAction {
+    case chose(WitlyConnectPlatform)
     /// The user connected a platform and is done with this step.
     case connected
     case skipped

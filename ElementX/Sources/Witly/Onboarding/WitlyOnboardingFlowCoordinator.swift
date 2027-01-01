@@ -32,6 +32,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     private let parameters: WitlyOnboardingFlowCoordinatorParameters
     private let navigationStackCoordinator: NavigationStackCoordinator
+    private var firstAppFlow: WitlyFirstAppFlow?
     private var cancellables = Set<AnyCancellable>()
     
     private let witlySession = WitlySession()
@@ -160,18 +161,14 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentConnect() {
-        let coordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession,
-                                                                              matrixDeviceID: sessionGate?.deviceID,
-                                                                              diagnostics: makeDiagnosticsReporter()))
-        coordinator.actionsPublisher.sink { [weak self] action in
-            switch action {
-            case .connected, .skipped:
-                self?.finishOnboarding()
-            }
+        let flow = WitlyFirstAppFlow(navigationStackCoordinator: navigationStackCoordinator,
+                                     parameters: .init(witlySession: witlySession,
+                                                       matrixDeviceID: sessionGate?.deviceID,
+                                                       diagnostics: makeDiagnosticsReporter())) { [weak self] in
+            self?.finishOnboarding()
         }
-        .store(in: &cancellables)
-        
-        navigationStackCoordinator.push(coordinator)
+        firstAppFlow = flow
+        flow.start()
     }
     
     // MARK: - Provisioning & session restore
