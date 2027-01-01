@@ -1449,22 +1449,22 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
-    /// One look until there is a new message. If Witly still looks beside the replies, that one comes first, and is enough if it finds something.
+    /// One look until there is a new message. If the replies are still being made, or Witly still looks beside them, that comes first, and is
+    /// enough if it finds something.
     private func lookForMakeSheet(_ kind: WitlyCreationKind) {
+        let isRoundComing = state.phase == .generating
         // Without credits the server doesn't look, and that must not count as having looked.
-        guard hasPlaceForIdeasToMake, !assistant.credits.isUsedUp, state.phase == .ready || state.phase == .streaming, ideaToFillIn(for: kind) == nil,
-              ideasToMake.count < WitlyMakeIdea.count, makeSheetLookTask != nil || isLookingForIdeas || canLookForMakeSheet else { return }
+        guard hasPlaceForIdeasToMake, !assistant.credits.isUsedUp, isRoundComing || hasRoundForIdeas, ideaToFillIn(for: kind) == nil,
+              ideasToMake.count < WitlyMakeIdea.count, makeSheetLookTask != nil || isRoundComing || isLookingForIdeas || canLookForMakeSheet else { return }
         isLookingForMakeSheet = true
-        makeSheetLookLimitTask?.cancel()
-        makeSheetLookLimitTask = Task { [weak self, makeSheetLookLimit] in
-            try? await Task.sleep(for: makeSheetLookLimit)
-            guard !Task.isCancelled else { return }
-            self?.isLookingForMakeSheet = false
-        }
+        limitMakeSheetLook()
         // It goes on when the sheet is closed, and the sheet can be open again by now.
         guard makeSheetLookTask == nil else { return }
-        makeSheetLookTask = Task { [weak self, ideasTask] in
-            await ideasTask?.value
+        makeSheetLookTask = Task { [weak self, round = isRoundComing ? generationTask : nil] in
+            // The look beside the replies begins only during it.
+            await round?.value
+            guard !Task.isCancelled else { return }
+            await self?.ideasTask?.value
             guard !Task.isCancelled else { return }
             await self?.askForMakeSheet()
             guard !Task.isCancelled, let self else { return }
@@ -1474,15 +1474,31 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
+    private func limitMakeSheetLook() {
+        makeSheetLookLimitTask?.cancel()
+        makeSheetLookLimitTask = Task { [weak self, makeSheetLookLimit] in
+            try? await Task.sleep(for: makeSheetLookLimit)
+            guard !Task.isCancelled else { return }
+            self?.isLookingForMakeSheet = false
+        }
+    }
+    
+    /// Ideas are kept with the replies, so without any there is no place for them.
+    private var hasRoundForIdeas: Bool {
+        state.phase == .ready || state.phase == .streaming
+    }
+    
     private var canLookForMakeSheet: Bool {
         assistant.makeSheetLooks.moment(in: roomID).map { watcher.hasNewMessages(since: $0) } ?? true
     }
     
     private func askForMakeSheet() async {
         // Not for a sheet that was closed meanwhile, or has waited long enough. It can be another one than at first, and the look beside the
-        // replies can have filled both places, or the replies used up the credits.
-        guard isLookingForMakeSheet, let kind = draftToMake?.kind, canLookForMakeSheet, hasPlaceForIdeasToMake, !assistant.credits.isUsedUp,
-              ideaToFillIn(for: kind) == nil, ideasToMake.count < WitlyMakeIdea.count else { return }
+        // replies can have filled both places, or the replies failed or used up the credits.
+        guard isLookingForMakeSheet, let kind = draftToMake?.kind, canLookForMakeSheet, hasPlaceForIdeasToMake, hasRoundForIdeas,
+              !assistant.credits.isUsedUp, ideaToFillIn(for: kind) == nil, ideasToMake.count < WitlyMakeIdea.count else { return }
+        // As if the sheet had just been opened, however long the replies took.
+        limitMakeSheetLook()
         let moment = watcher.moment
         do {
             for try await idea in ideasService.ideas(for: kind, in: roomID) {
