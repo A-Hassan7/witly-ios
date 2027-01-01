@@ -31,12 +31,20 @@ struct WitlyBackupChoice {
     var isWithoutCode: @MainActor () -> Bool = { false }
     var setIsWithoutCode: @MainActor (Bool) -> Void = { _ in }
     
+    /// Whether a new recovery code was sent and the homeserver's answer got lost, see `WitlyUnclearCode`.
+    var unclearCode: @MainActor () -> WitlyUnclearCode? = { nil }
+    var setUnclearCode: @MainActor (WitlyUnclearCode?) -> Void = { _ in }
+    
     nonisolated static func everyKeyMark(_ userID: String, _ deviceID: String) -> String {
         "witly.hadEveryKey.\(userID).\(deviceID)"
     }
     
     nonisolated static func withoutCodeMark(_ userID: String, _ deviceID: String) -> String {
         "witly.backupWithoutCode.\(userID).\(deviceID)"
+    }
+    
+    nonisolated static func unclearCodeMark(_ userID: String, _ deviceID: String) -> String {
+        "witly.unclearCode.\(userID).\(deviceID)"
     }
     
     /// On the phone, for this account and device. It is there or not, and never false.
@@ -81,6 +89,12 @@ extension WitlyBackupChoice {
             } catch {
                 return nil
             }
-        }, hadEveryKey: everyKey.isSet, setHadEveryKey: everyKey.set, isWithoutCode: withoutCode.isSet, setIsWithoutCode: withoutCode.set)
+        }, hadEveryKey: everyKey.isSet, setHadEveryKey: everyKey.set, isWithoutCode: withoutCode.isSet, setIsWithoutCode: withoutCode.set, unclearCode: {
+            guard let session = try? client.session() else { return nil }
+            return defaults.string(forKey: Self.unclearCodeMark(session.userId, session.deviceId)).flatMap(WitlyUnclearCode.init)
+        }, setUnclearCode: { code in
+            guard let session = try? client.session() else { return }
+            defaults.set(code?.rawValue, forKey: Self.unclearCodeMark(session.userId, session.deviceId))
+        })
     }
 }

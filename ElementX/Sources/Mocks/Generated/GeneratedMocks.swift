@@ -12157,7 +12157,26 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
     nonisolated(unsafe) var underlyingKeyBackupState: CurrentValuePublisher<SecureBackupKeyBackupState, Never>!
     nonisolated(unsafe) var witlyIsBackupSwitchedOff: Bool?
     nonisolated(unsafe) var witlyIsBackupLost: Bool?
+    nonisolated(unsafe) var witlyUnclearCode: WitlyUnclearCode?
+    nonisolated(unsafe) var witlyTakenCode: String?
 
+    //MARK: - witlyCodeWasSeen
+
+    private let witlyCodeWasSeenCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyCodeWasSeenUnderlyingCallsCount = 0
+    var witlyCodeWasSeenCallsCount: Int {
+        get { witlyCodeWasSeenCallsCountLock.withLock { witlyCodeWasSeenUnderlyingCallsCount } }
+        set { witlyCodeWasSeenCallsCountLock.withLock { witlyCodeWasSeenUnderlyingCallsCount = newValue } }
+    }
+    var witlyCodeWasSeenCalled: Bool {
+        return witlyCodeWasSeenCallsCount > 0
+    }
+    nonisolated(unsafe) var witlyCodeWasSeenClosure: (() async -> Void)?
+
+    @concurrent func witlyCodeWasSeen() async {
+        witlyCodeWasSeenCallsCountLock.withLock { witlyCodeWasSeenUnderlyingCallsCount += 1 }
+        await witlyCodeWasSeenClosure?()
+    }
     //MARK: - witlyHasCodeOnPhone
 
     private let witlyHasCodeOnPhoneCallsCountLock = NSLock()

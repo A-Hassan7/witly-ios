@@ -7,6 +7,7 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 import MatrixRustSDK
+import Synchronization
 
 /// Whether a saved code opens the account's recovery as it is now.
 ///
@@ -17,8 +18,10 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     enum Result {
         case works
         case outdated
-        /// Offline, or an answer that says nothing.
+        /// An answer that says nothing. Except for `compare` also without one.
         case unknown
+        /// Only `compare` says so.
+        case notConnected
     }
     
     /// The content of the user's account data of this type. Nil when the homeserver didn't give it.
@@ -41,11 +44,19 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
         return await defaultKey() == .absent ? .outdated : .unknown
     }
     
-    static func compare(_ code: String, for session: Session) async -> Result {
-        await WitlyRecoveryCodeCheck(session: session).check(.init(rawValue: code)) {
-            await WitlyMatrix4SDefaultKeyRemoteProbe().fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId,
-                                                                                  accessToken: session.accessToken)
+    static func compare(_ code: String, for session: Session, urlSession: URLSession = .witly) async -> Result {
+        let connection = Connection()
+        let check = WitlyRecoveryCodeCheck(session: session, urlSession: urlSession) { connection.isLost.withLock { $0 = true } }
+        let result = await check.check(.init(rawValue: code)) {
+            guard !connection.isLost.withLock(\.self) else { return .indeterminate }
+            return await WitlyMatrix4SDefaultKeyRemoteProbe().fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId,
+                                                                                         accessToken: session.accessToken)
         }
+        return result == .unknown && connection.isLost.withLock(\.self) ? .notConnected : result
+    }
+    
+    private final class Connection: Sendable {
+        let isLost = Mutex(false)
     }
     
     static let defaultKeyType = "m.secret_storage.default_key"
@@ -147,7 +158,8 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
 }
 
 nonisolated extension WitlyRecoveryCodeCheck {
-    init(session: Session, urlSession: URLSession = .witly) {
+    /// - Parameter onNoConnection: the homeserver couldn't be reached at all.
+    init(session: Session, urlSession: URLSession = .witly, onNoConnection: @escaping @Sendable () -> Void = { }) {
         accountData = { type in
             guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
             let url = homeserver.appending(path: "_matrix/client/v3/user")
@@ -158,9 +170,13 @@ nonisolated extension WitlyRecoveryCodeCheck {
             request.timeoutInterval = 5
             request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
             // The request carries the access token, so it only ever goes to the homeserver itself.
-            guard let (data, response) = try? await urlSession.data(for: request, delegate: WitlyMatrix4SDefaultKeyRemoteProbe.RejectRedirects()),
-                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            return data
+            do {
+                let (data, response) = try await urlSession.data(for: request, delegate: WitlyMatrix4SDefaultKeyRemoteProbe.RejectRedirects())
+                return (response as? HTTPURLResponse)?.statusCode == 200 ? data : nil
+            } catch {
+                onNoConnection()
+                return nil
+            }
         }
     }
 }

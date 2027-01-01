@@ -32,7 +32,7 @@ struct WitlyRecoveryCodeRevealRow: View {
     /// The code was there to be written down, which takes longer than it shows. So "I've saved it" stays after it is hidden.
     @State private var wasShown = false
     @State private var isCopied = false
-    @State private var isKept: Bool?
+    @State private var keeping = WitlyCodeReminder.Status()
     
     #if DEBUG
     /// An invented code, shown instead of the phone's own and without Face ID, for made-up data. The phone's own is never read then.
@@ -74,7 +74,7 @@ struct WitlyRecoveryCodeRevealRow: View {
                 request = nil
                 hideCode()
             }
-            .onReceive(reminder.statuses) { isKept = $0.isKept }
+            .onReceive(reminder.statuses) { keeping = $0 }
     }
     
     private var isOffered: Bool {
@@ -98,19 +98,19 @@ struct WitlyRecoveryCodeRevealRow: View {
     @ViewBuilder
     private var todaysContent: some View {
         if isOffered {
-            if isKept == false {
+            if keeping.isKept == false {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(UntranslatedL10n.screenWitlySecurityKeepCode)
+                    Text(keeping.pageTitle)
                         .font(.compound.bodyLGSemibold)
                         .foregroundStyle(.compound.textPrimary)
-                    Text(UntranslatedL10n.screenWitlySecurityKeepCodeMessage)
+                    Text(keeping.pageMessage)
                         .font(.compound.bodySM)
                         .foregroundStyle(.compound.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
             
-            Button(isKept == false ? UntranslatedL10n.screenWitlySecurityShowCode : "Show Witly recovery code") { show() }
+            Button(keeping.isKept == false ? UntranslatedL10n.screenWitlySecurityShowCode : "Show Witly recovery code") { show() }
                 .disabled(authInProgress)
                 .accessibilityIdentifier("witlyShowRecoveryCode")
                 .task { await reveal.refresh() }
@@ -129,7 +129,7 @@ struct WitlyRecoveryCodeRevealRow: View {
                 Button(UntranslatedL10n.screenWitlySecurityHideRecoveryCode) { hideCode() }
             }
             
-            if wasShown, isKept == false {
+            if wasShown, keeping.isKept == false {
                 Button(UntranslatedL10n.screenWitlySecurityCodeKept) { keepCode() }
                     .accessibilityIdentifier("witlyKeptRecoveryCode")
             }

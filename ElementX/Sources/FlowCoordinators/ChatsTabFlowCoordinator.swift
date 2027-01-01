@@ -671,7 +671,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let parameters = SecureBackupRecoveryKeyScreenCoordinatorParameters(secureBackupController: userSession.clientProxy.secureBackupController,
                                                                             userIndicatorController: flowParameters.userIndicatorController,
-                                                                            isModallyPresented: true)
+                                                                            isModallyPresented: true,
+                                                                            witlyEntrance: .onlyFirst) // WITLY SEAM (new-code)
         
         let coordinator = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters, isCheckingKey: false)
         coordinator.actions.sink { [weak self] action in

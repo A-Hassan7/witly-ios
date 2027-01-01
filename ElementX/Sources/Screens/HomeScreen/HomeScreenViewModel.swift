@@ -111,9 +111,11 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         // WITLY SEAM (kept-code)
         self.witlyCodeReminder.statuses
             .receive(on: DispatchQueue.main)
-            .map(\.showsCard)
             .removeDuplicates()
-            .weakAssign(to: \.state.witlyShowsCodeReminder, on: self)
+            .sink { [weak self] in
+                self?.state.witlyHasUnseenCode = $0.endsOldCode
+                self?.state.witlyShowsCodeReminder = $0.showsCard
+            }
             .store(in: &cancellables)
         
         userSession.sessionSecurityStatePublisher

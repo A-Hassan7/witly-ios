@@ -21,15 +21,27 @@ nonisolated struct WitlyRecoveryCodeKeeper: Sendable {
     
     /// Before a new key goes to the homeserver. Until `keep` nobody knows whether it counts, and then it is the only copy, so `WitlySavedRecoveryCode`
     /// tries it too. It doesn't replace the saved code, which goes on working if the homeserver hasn't taken this one.
-    func stage(_ key: String) {
+    /// - Returns: whether it is there. Without that it must not be sent.
+    func stage(_ key: String) -> Bool {
         // One entry for each key: with two lost answers either of them can be the one that counts.
         let name = SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         do {
             _ = try staged.stagePassphraseIfNeeded(key, for: account, deviceID: deviceID + Self.newCodeMark + name)
             _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID + Self.newCodeMark + name)
+            return true
         } catch {
             WitlyLog.error("Failed staging a new recovery key")
+            return false
         }
+    }
+    
+    /// Those that `stage` left and no `keep` has followed.
+    func stagedCodes() -> [String] {
+        newCodeDeviceIDs.compactMap { try? staged.stagedPassphrase(for: account, deviceID: $0) }
+    }
+    
+    private var newCodeDeviceIDs: [String] {
+        ((try? staged.deviceIDs(for: account)) ?? []).filter { $0.contains(Self.newCodeMark) }
     }
     
     private static let newCodeMark = ".newCode."
@@ -52,7 +64,7 @@ nonisolated struct WitlyRecoveryCodeKeeper: Sendable {
     
     /// The homeserver has just accepted the saved one, so none of these counts any more.
     private func forgetStaged() {
-        for deviceID in (try? staged.deviceIDs(for: account)) ?? [] where deviceID.contains(Self.newCodeMark) {
+        for deviceID in newCodeDeviceIDs {
             try? staged.clear(for: account, deviceID: deviceID)
         }
     }

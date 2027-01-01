@@ -18,6 +18,7 @@ struct SecureBackupScreenViewState: BindableState {
     var recoveryState = SecureBackupRecoveryState.unknown
     var keyBackupState = SecureBackupKeyBackupState.unknown
     var witlyIsBackupLost = false // WITLY SEAM (log-out question)
+    var witlyIsCodeUnclear = false // WITLY SEAM (new-code): nobody knows which one counts, so none is shown.
     var bindings: SecureBackupScreenViewStateBindings
     
     var keyStorageToggleDescription: String? {

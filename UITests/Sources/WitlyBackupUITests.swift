@@ -17,7 +17,7 @@ final class WitlyBackupUITests: XCTestCase {
     
     override func setUp() async throws {
         continueAfterFailure = false
-        executionTimeAllowance = 300
+        executionTimeAllowance = 600
     }
     
     /// A code would switch it on again.
@@ -166,20 +166,89 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
-    func testWithoutAConnectionNothingIsSaidAboutATypedCode() {
+    /// The app asks again by itself. As long as it can't, the page promises nothing about either code.
+    func testANewCodeThatIsStillCheckedPromisesNothing() {
         for look in Look.allCases {
-            let app = launch("checkRecoveryCode", look)
-            let field = app.secureTextFields[A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField].firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 20))
-            field.tap()
-            field.typeText("made up code")
-            app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.confirm].firstMatch.tap()
-            let answer = text(containing: "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment.", in: app)
-            let isThere = answer.waitForExistence(timeout: 5)
-            attach(app, "code-not-checked-\(look)")
-            XCTAssertTrue(isThere)
-            XCTAssertFalse(text(containing: "Incorrect recovery code", in: app).exists)
-            XCTAssertEqual((field.value as? String)?.count, "made up code".count, "The typed code stays")
+            let app = launch("newRecoveryCode", look, ["WITLY_CODE": "unclear"])
+            XCTAssertTrue(app.staticTexts["We’re still checking your new code"].firstMatch.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "new-code-unclear-\(look)")
+            XCTAssertTrue(text(containing: "Witly can’t connect right now, so we can’t tell yet whether your new code has replaced the old one. "
+                    + "Keep the one you have, and try again in a moment.", in: app).exists)
+            XCTAssertFalse(text(containing: "Nothing has changed", in: app).exists)
+            let copy = app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.copyRecoveryKey].firstMatch
+            XCTAssertFalse(copy.exists)
+            XCTAssertEqual(app.buttons.matching(identifier: "Cancel").count, 1)
+            
+            app.buttons["Try again"].firstMatch.tap()
+            XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        }
+    }
+    
+    /// The server had taken the code after all. Nobody taps anything until the page says so.
+    func testAnOpenPageFindsOutThatTheNewCodeWorks() {
+        for look in Look.allCases {
+            let app = launch("newRecoveryCode", look, ["WITLY_CODE": "found"])
+            XCTAssertTrue(app.staticTexts["No new code yet"].firstMatch.waitForExistence(timeout: 20))
+            let show = app.buttons["Show my code"].firstMatch
+            XCTAssertTrue(show.waitForExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "new-code-found-\(look)")
+            XCTAssertTrue(app.staticTexts["Save your new code"].firstMatch.exists)
+            XCTAssertTrue(text(containing: "Your new recovery code is ready, and the old one no longer works. Write the new one down or put it in a password "
+                    + "manager, so it isn’t only on this phone.", in: app).exists)
+            XCTAssertFalse(text(containing: "EsTM", in: app).exists, "It waits for its own button")
+            XCTAssertFalse(app.buttons["Try again"].exists)
+            XCTAssertFalse(app.buttons["Cancel"].exists)
+            
+            show.tap()
+            XCTAssertTrue(text(containing: "EsTM", in: app).waitForExistence(timeout: 5))
+            attach(app, "new-code-found-shown-\(look)")
+            let saved = app.buttons["I’ve saved it"].firstMatch
+            XCTAssertTrue(saved.isHittable)
+            saved.tap()
+            XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
+        }
+    }
+    
+    /// Nobody knows which code counts, so nobody writes down the wrong one.
+    func testWhileItIsUnclearNoCodeIsShown() {
+        for look in Look.allCases {
+            let app = launch("recoveryUnclear", look)
+            let button = look == .today ? app.buttons[A11yIdentifiers.secureBackupScreen.recoveryKey].firstMatch : app.buttons["Get a new code"].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "recovery-unclear-\(look)")
+            for other in ["Code saved", "Show my code", "Show Witly recovery code"] {
+                XCTAssertFalse(text(containing: other, in: app).exists, other)
+            }
+        }
+    }
+    
+    /// "Incorrect" is only said of a code that was compared. The typed one stays each time.
+    func testUnderATypedCodeStandsOnlyWhatIsKnown() {
+        let notChecked = "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment."
+        let unclear = "That didn’t work, but your code may be right. Try again in a moment."
+        let wrong = "Incorrect recovery code"
+        for look in Look.allCases {
+            for screen in ["checkRecoveryCode", "enterRecoveryCode"] {
+                for (code, sentence) in [("offline", notChecked), ("unclear", unclear), ("wrong", wrong)] {
+                    let app = launch(screen, look, ["WITLY_CODE": code])
+                    let field = app.secureTextFields[A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField].firstMatch
+                    XCTAssertTrue(field.waitForExistence(timeout: 20))
+                    field.tap()
+                    field.typeText("made up code")
+                    app.buttons[A11yIdentifiers.secureBackupRecoveryKeyScreen.confirm].firstMatch.tap()
+                    let isThere = text(containing: sentence, in: app).waitForExistence(timeout: 5)
+                    attach(app, "typed-\(screen)-\(code)-\(look)")
+                    XCTAssertTrue(isThere, "\(screen), \(code)")
+                    for other in [notChecked, unclear, wrong] where other != sentence {
+                        XCTAssertFalse(text(containing: other, in: app).exists, other)
+                    }
+                    XCTAssertEqual(app.alerts.count, 0)
+                    XCTAssertEqual((field.value as? String)?.count, "made up code".count, "The typed code stays")
+                }
+            }
         }
     }
     

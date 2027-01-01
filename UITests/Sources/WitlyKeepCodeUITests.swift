@@ -112,6 +112,43 @@ final class WitlyKeepCodeUITests: XCTestCase {
         }
     }
     
+    /// The code from before has stopped working, so this can't wait, and the words say why.
+    func testANewCodeThatNobodyHasSeenIsSaidInChatsInYouAndOnThePage() {
+        for look in Look.allCases {
+            let app = launch("keepCode", look, code: "unseen")
+            XCTAssertTrue(app.staticTexts["You have a new recovery code"].firstMatch.waitForExistence(timeout: 20))
+            attach("unseen-card-\(look)")
+            XCTAssertTrue(text(containing: "The one you saved before no longer works. Save the new one, so you can still open your old messages on a new phone.",
+                               in: app).exists)
+            XCTAssertFalse(app.staticTexts[Self.cardTitle].exists)
+            XCTAssertEqual(app.buttons[Self.cardButton].firstMatch.label, "Show my code")
+            
+            if look == .redesign {
+                app.buttons["Close"].firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["You have a new recovery code"].firstMatch.waitForNonExistence(timeout: 5))
+                app.tabBars.buttons["You"].firstMatch.tap()
+                let row = text(containing: "Save your new recovery code", in: app)
+                XCTAssertTrue(row.waitForExistence(timeout: 10))
+                XCTAssertTrue(text(containing: "Your old one no longer works.", in: app).exists)
+                attach("unseen-you")
+                row.tap()
+            } else {
+                app.buttons[Self.cardButton].firstMatch.tap()
+            }
+            
+            XCTAssertTrue(text(containing: "Save your new code", in: app).waitForExistence(timeout: 10))
+            XCTAssertTrue(text(containing: "Your new recovery code is ready, and the old one no longer works. Write the new one down or put it in a password "
+                    + "manager, so it isn’t only on this phone.", in: app).exists)
+            attach("unseen-page-\(look)")
+            XCTAssertFalse(app.buttons[Self.kept].exists)
+            app.buttons[Self.show].firstMatch.tap()
+            let kept = app.buttons[Self.kept].firstMatch
+            XCTAssertTrue(kept.waitForExistence(timeout: 5))
+            kept.tap()
+            XCTAssertTrue(text(containing: "Save your new code", in: app).waitForNonExistence(timeout: 5))
+        }
+    }
+    
     func testEverythingFitsAtEachTextSize() {
         for look in Look.allCases {
             for size in Self.sizes {
@@ -157,9 +194,10 @@ final class WitlyKeepCodeUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
     
-    private func launch(_ screen: String, _ look: Look, size: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+    private func launch(_ screen: String, _ look: Look, size: String = "UICTContentSizeCategoryL", code: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_DARK": "0"]
+        app.launchEnvironment["WITLY_CODE"] = code
         for name in ["LOOK", "BAR", "BOARD", "INBOX"] {
             app.launchEnvironment["WITLY_\(name)"] = look == .redesign ? "1" : "0"
         }

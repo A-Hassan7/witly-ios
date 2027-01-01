@@ -108,7 +108,9 @@ struct HomeScreenViewState: BindableState {
     var availableSessions: [UserSessionDetails] = []
     
     var securityBannerMode = HomeScreenSecurityBannerMode.none
-    var witlyShowsCodeReminder = false // WITLY SEAM (kept-code): waits while another one stands there.
+    // WITLY SEAM (kept-code)
+    var witlyShowsCodeReminder = false // Waits while another one stands there.
+    var witlyHasUnseenCode = false // The one from before no longer works.
     var shouldShowNewSoundBanner = false
     var shouldShowMultiAccountGestureBanner = false
     

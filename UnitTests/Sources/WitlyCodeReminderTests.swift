@@ -194,6 +194,41 @@ final class WitlyCodeReminderTests {
         #expect(await open().status.value.showsCard)
     }
     
+    /// Its answer got lost. A code on paper may have stopped working, so this can't wait for another day, or for the chats of an app.
+    @Test("A new code that nobody has seen is said at once, until somebody has kept it, and a tap on the card only ends the card", arguments: [true, false])
+    func unseenCode(endsOldCode: Bool) async {
+        chats.send(false)
+        let reminder = await open()
+        await reminder.codeWasKept()
+        account.isCodeInUse = false
+        account.key = "SECOND"
+        WitlyCodeReminder.codeIsUnseen(userID: userID, endsOldCode: endsOldCode, defaults: defaults)
+        #expect(!reminder.status.value.showsCard, "Not before the phone is done with it.")
+        
+        account.isCodeInUse = true
+        await reminder.refresh()
+        #expect(reminder.status.value == .init(isKept: false, isDue: true, endsOldCode: endsOldCode))
+        #expect(reminder.status.value.showsCard)
+        
+        // Also after a new start.
+        let second = await open()
+        await second.cardWasTapped()
+        #expect(!second.status.value.showsCard)
+        #expect(second.status.value.showsRow && second.status.value.endsOldCode == endsOldCode)
+        await second.codeWasKept()
+        #expect(second.status.value == .init(isKept: true, isDue: true, isCardOver: true))
+        #expect(await open().status.value.isKept == true)
+    }
+    
+    /// What an earlier version has left knows nothing of `endsOldCode`.
+    @Test
+    func anEarlierMemoryIsStillRead() async throws {
+        let old = Data(#"{"key":"FIRST","firstSeen":0,"isDue":true,"isKept":false,"isCardOver":true,"hasAnswer":true,"isSent":false}"#.utf8)
+        #expect(try JSONDecoder().decode(WitlyCodeReminder.Memory.self, from: old).isDue)
+        defaults.set(old, forKey: "witly.code_reminder.\(userID)")
+        #expect(await open().status.value == .init(isKept: false, isDue: true, isCardOver: true))
+    }
+    
     // MARK: - Without a connection
     
     @Test
@@ -242,7 +277,7 @@ final class WitlyCodeReminderTests {
     func thePageAsksToKeepTheCode() {
         func summary(_ state: SecureBackupRecoveryState = .enabled, saveState: WitlyRecoverySaveCheck.State = .settled,
                      savedCopy: WitlySavedRecoveryCode.Copy = .works, isKept: Bool?) -> WitlyRecoverySummary? {
-            .init(state: state, saveState: saveState, savedCopy: savedCopy, isKept: isKept)
+            .init(state: state, saveState: saveState, savedCopy: savedCopy, keeping: .init(isKept: isKept))
         }
         #expect(summary(isKept: false)?.title == "Keep your code safe")
         #expect(summary(isKept: false)?.asksToKeep == true)
@@ -253,6 +288,24 @@ final class WitlyCodeReminderTests {
         #expect(summary(savedCopy: .missing, isKept: false)?.title == "Code not on this phone")
         #expect(summary(saveState: .notConfirmed, isKept: false)?.title == "Code not confirmed")
         #expect(summary(.disabled, isKept: false)?.asksToKeep == false)
+    }
+    
+    @Test("The page names a new code that nobody has seen, and shows none while nobody knows which one counts")
+    func thePageAboutANewCode() throws {
+        let unseen = try #require(WitlyRecoverySummary(state: .enabled, saveState: .settled, savedCopy: .works,
+                                                       keeping: .init(isKept: false, isDue: true, endsOldCode: true)))
+        #expect(unseen.asksToKeep && unseen.canShowCode)
+        #expect(unseen.title == "Save your new code")
+        #expect(unseen.message == "Your new recovery code is ready, and the old one no longer works. "
+            + "Write the new one down or put it in a password manager, so it isn’t only on this phone.")
+        
+        for keeping in [WitlyCodeReminder.Status.kept, .init(), .init(isKept: false)] {
+            for copy in [WitlySavedRecoveryCode.Copy.works, .missing, .unknown] {
+                let unclear = try #require(WitlyRecoverySummary(state: .enabled, saveState: .settled, savedCopy: copy, keeping: keeping, isCodeUnclear: true))
+                #expect(unclear.title == nil && !unclear.canShowCode && !unclear.asksToKeep)
+                #expect(unclear.hasCode, "A new one can still be asked for.")
+            }
+        }
     }
     
     @Test
@@ -283,6 +336,13 @@ final class WitlyCodeReminderTests {
         #expect(due.needs.first?.note == "Open old chats on a new phone.")
         #expect(due.recoveryCodeText == "Not saved yet")
         #expect(due.privacyText == "Lock on")
+        
+        let unseen = await board(.init(key: "FIRST", firstSeen: .now, isDue: true, endsOldCode: true))
+        #expect(unseen.needs == [.saveUnseenCode])
+        #expect(unseen.needs.first?.title == "Save your new recovery code")
+        #expect(unseen.needs.first?.note == "Your old one no longer works.")
+        #expect(unseen.needs.first?.setting == .recovery)
+        #expect(unseen.recoveryCodeText == "Not saved yet")
         
         let kept = await board(.init(key: "FIRST", firstSeen: .now, isDue: true, isKept: true))
         #expect(kept.needs.isEmpty)
@@ -325,6 +385,24 @@ final class WitlyCodeReminderTests {
         #expect(!reminder.status.value.showsCard)
         #expect(reminder.status.value.showsRow)
         subscription.cancel()
+    }
+    
+    @Test("The card in Chats names a new code that nobody has seen")
+    func cardAboutANewCode() async throws {
+        WitlyCodeReminder.codeIsUnseen(userID: userID, endsOldCode: true, defaults: defaults)
+        let clientProxy = ClientProxyMock(.init(userID: userID))
+        let chats = await HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), availableSessionsPublisher: .init([]),
+                                              selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
+                                              analyticsService: AnalyticsServiceMock(.init()), bugReportService: BugReportServiceMock(.init()),
+                                              userIndicatorController: UserIndicatorControllerMock(), witlyCodeReminder: open())
+        for _ in 0..<200 where !chats.state.witlyShowsCodeReminder {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(chats.state.witlyShowsCodeReminder && chats.state.witlyHasUnseenCode)
+        let banner = HomeScreenRecoveryKeyConfirmationBanner(state: .witlyUnseenCode, context: chats.context)
+        #expect(banner.title == "You have a new recovery code")
+        #expect(banner.message == "The one you saved before no longer works. Save the new one, so you can still open your old messages on a new phone.")
+        #expect(banner.actionTitle == "Show my code")
     }
     
     @Test

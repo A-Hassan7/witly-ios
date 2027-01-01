@@ -232,7 +232,7 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
     }
     
     /// WITLY SEAM (log-out question)
-    /// WITLY SEAM (new-code): without an answer the page says that it couldn't check the key.
+    /// WITLY SEAM (new-code): then the page says that the key may be right.
     @Test("A right key isn't called ready when the server has no backup, or doesn't say, and during a log-out the page behind says so",
           arguments: [false, nil] as [Bool?], [SecureBackupRecoveryKeyScreenPresentationContext.standard, .deviceRemoval])
     func correctKeyWithoutABackup(isBackupOnServer: Bool?, presentationContext: SecureBackupRecoveryKeyScreenPresentationContext) async throws {
@@ -242,14 +242,14 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         defer { cancellable.cancel() }
         viewModel.context.confirmationRecoveryKey = recoveryKey
         viewModel.context.send(viewAction: .submitCheckedKey)
-        for _ in 0..<300 where actions.isEmpty && viewModel.context.alertInfo == nil && viewModel.context.viewState.keyValidity != .witlyNotChecked {
+        for _ in 0..<300 where actions.isEmpty && viewModel.context.viewState.keyValidity != .witlyUnclear {
             try await Task.sleep(for: .milliseconds(10))
         }
         let isSaidBehind = isBackupOnServer == false && presentationContext == .deviceRemoval
         #expect(actions == (isSaidBehind ? [.witlyBackupIsGone] : []))
-        #expect((viewModel.context.alertInfo == nil) == (isSaidBehind || isBackupOnServer == nil))
+        #expect(viewModel.context.alertInfo == nil)
         #expect(!viewModel.context.viewState.isCompleted)
-        #expect(viewModel.context.viewState.keyValidity == (isBackupOnServer == nil ? .witlyNotChecked : .unchecked), "The key isn't wrong.")
+        #expect(viewModel.context.viewState.keyValidity == (isSaidBehind ? .unchecked : .witlyUnclear), "The key isn't wrong.")
     }
     
     @Test

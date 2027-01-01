@@ -130,3 +130,6 @@
 /* Once, for a code that the user hasn't kept yet. The button is "Show my code". */
 "screen_witly_inbox_keep_code_title" = "Keep your recovery code safe";
 "screen_witly_inbox_keep_code_message" = "If you lose this phone, it opens your old messages on a new one.";
+/* The same for a new code that nobody has seen yet, when there was one before. */
+"screen_witly_inbox_unseen_code_title" = "You have a new recovery code";
+"screen_witly_inbox_unseen_code_message" = "The one you saved before no longer works. Save the new one, so you can still open your old messages on a new phone.";

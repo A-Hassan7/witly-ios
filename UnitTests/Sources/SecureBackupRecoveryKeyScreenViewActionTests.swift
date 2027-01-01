@@ -55,12 +55,12 @@ struct SecureBackupRecoveryKeyScreenViewActionTests {
         let viewModel = makeViewModel(recoveryState: .incomplete)
         secureBackupController.confirmRecoveryKeyReturnValue = .failure(.failedConfirmingRecoveryKey)
         
-        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.bindings.alertInfo)) { $0 != nil }
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.keyValidity)) { $0 == .invalid }
         viewModel.context.confirmationRecoveryKey = "not the key"
         viewModel.context.send(viewAction: .confirmKey)
         try await deferred.fulfill()
         
-        #expect(viewModel.context.alertInfo?.title == L10n.screenRecoveryKeyConfirmErrorTitle)
+        #expect(viewModel.context.viewState.witlyKeyProblem == L10n.screenRecoveryKeyConfirmErrorTitle) // WITLY SEAM (new-code): under the field.
     }
     
     @Test

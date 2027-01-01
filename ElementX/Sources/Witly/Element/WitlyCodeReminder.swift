@@ -24,6 +24,8 @@ final class WitlyCodeReminder {
         var isDue = false
         /// The card in Chats was tapped or closed.
         var isCardOver = false
+        /// Nobody has seen the code yet, and the one from before no longer works.
+        var endsOldCode = false
         
         /// Also where nothing can be said about it.
         static let kept = Status(isKept: true)
@@ -65,6 +67,8 @@ final class WitlyCodeReminder {
         var hasAnswer = false
         /// The homeserver has it that the code is kept.
         var isSent = false
+        /// Nil as `false`, also for what an earlier version left.
+        var endsOldCode: Bool?
     }
     
     /// What the account remembers. Each is the ID of a key.
@@ -80,7 +84,8 @@ final class WitlyCodeReminder {
     
     static let eventType = "com.witly.recovery_code"
     
-    private static let byHand = PassthroughSubject<String, Never>()
+    /// Another code counts now, and what the phone remembers is about that one.
+    private static let hasOtherCode = PassthroughSubject<String, Never>()
     
     private let source: Source
     private let userID: String
@@ -124,13 +129,15 @@ final class WitlyCodeReminder {
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] in self?.lookSoon() }
             .store(in: &cancellables)
-        Self.byHand
+        Self.hasOtherCode
             .filter { $0 == userID }
             .sink { [weak self] _ in
                 guard let self else { return }
                 looks += 1
                 self.memory = Self.load(userID: userID, from: defaults)
-                publish()
+                if source.isCodeInUse() {
+                    publish()
+                }
                 lookSoon()
             }
             .store(in: &cancellables)
@@ -163,7 +170,13 @@ final class WitlyCodeReminder {
     /// The person has just made or entered a code, so they have it. Also before the app has a reminder, as during a sign-in.
     static func codeWasKeptByHand(userID: String, defaults: UserDefaults = .standard) async {
         save(.init(key: nil, firstSeen: .now, isKept: true, isCardOver: true), userID: userID, in: defaults)
-        byHand.send(userID)
+        hasOtherCode.send(userID)
+    }
+    
+    /// A new code whose answer got lost turned out to count. This is said at once: one that somebody has on paper may have stopped working.
+    static func codeIsUnseen(userID: String, endsOldCode: Bool, defaults: UserDefaults = .standard) {
+        save(.init(key: nil, firstSeen: .now, isDue: true, hasAnswer: true, endsOldCode: endsOldCode), userID: userID, in: defaults)
+        hasOtherCode.send(userID)
     }
     
     /// The account leaves this phone.
@@ -255,7 +268,8 @@ final class WitlyCodeReminder {
     /// What the phone knows by itself.
     private func publish() {
         guard let memory else { return send(.init()) }
-        send(.init(isKept: memory.isKept ? true : memory.hasAnswer ? false : nil, isDue: memory.isDue, isCardOver: memory.isCardOver))
+        send(.init(isKept: memory.isKept ? true : memory.hasAnswer ? false : nil, isDue: memory.isDue, isCardOver: memory.isCardOver,
+                   endsOldCode: memory.endsOldCode == true && !memory.isKept))
     }
     
     private func send(_ status: Status) {
@@ -298,7 +312,7 @@ extension WitlyCodeReminder {
         self.init(source: .init(isCodeInUse: { [weak clientProxy] in
             guard let clientProxy else { return false }
             let controller = clientProxy.secureBackupController
-            return clientProxy.verificationStatePublisher.value == .verified && controller.recoveryState.value == .enabled
+            return clientProxy.verificationStatePublisher.value == .verified && controller.recoveryState.value == .enabled && controller.witlyUnclearCode == nil
                 && controller.keyBackupState.value == .enabled && WitlyRecoverySaveCheck(clientProxy: clientProxy).state == .settled
         }, hasWorkingCode: { [weak clientProxy] in
             guard let clientProxy else { return false }

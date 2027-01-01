@@ -51,6 +51,18 @@ enum SecureBackupControllerError: Error {
     case witlyNotConnected
     /// The connection broke off half-way, so the server may have taken the new key.
     case witlyAnswerLost
+    /// That was so before, and the server still can't be asked.
+    case witlyStillChecking
+    /// A typed key didn't work, and it may be right.
+    case witlyCodeUnclear
+}
+
+/// WITLY SEAM (new-code): a new key was sent, and nobody knows whether the server has taken it. The phone remembers it, also over a restart.
+nonisolated enum WitlyUnclearCode: String {
+    /// There was none that worked before.
+    case first
+    /// The one from before stops working with it.
+    case replacesOld
 }
 
 // sourcery: AutoMockable
@@ -68,6 +80,15 @@ protocol SecureBackupControllerProtocol {
     /// new one starts the backup again with every key of this phone. Only after a clear answer: nil when the app can't tell, and `false` when the
     /// user has switched the backup off. `recoveryState` is sent again when this becomes or stops being `true`.
     var witlyIsBackupLost: Bool? { get }
+    
+    /// WITLY SEAM (new-code): nil once it is known which key counts. `recoveryState` is sent again then.
+    var witlyUnclearCode: WitlyUnclearCode? { get }
+    
+    /// WITLY SEAM (new-code): a key that was sent earlier and turned out to count. `generateRecoveryKey` forgets it.
+    var witlyTakenCode: String? { get }
+    
+    /// WITLY SEAM (new-code): somebody has seen `witlyTakenCode`, so nothing has to tell them about it any more.
+    func witlyCodeWasSeen() async
     
     /// WITLY SEAM (log-out question): whether the account has a recovery code, as far as the phone knows from the last sync. It is for when
     /// `recoveryState` is `unknown`, as after a start without a connection. Nil when the phone can't say. Ask `WitlyLogoutCheck.recoveryState`.
@@ -89,7 +110,8 @@ protocol SecureBackupControllerProtocol {
     func generateRecoveryKey() -> String
     /// Makes the most recently generated recovery key the active one.
     ///
-    /// WITLY SEAM (new-code): after `witlyAnswerLost` the key stays the same, and the next call first asks the server whether it counts already.
+    /// WITLY SEAM (new-code): after `witlyAnswerLost` the key stays the same, and the next call first asks the server whether it counts already. If it
+    /// does, `witlyTakenCode` is the active one.
     func activateRecoveryKey() async -> Result<Void, SecureBackupControllerError>
     /// Generates a recovery key (from the passphrase if given) and activates it straight away.
     func generateRecoveryKey(withPassphrase passphrase: String?) async -> Result<String, SecureBackupControllerError>
@@ -97,7 +119,8 @@ protocol SecureBackupControllerProtocol {
     
     /// Checks that the key unlocks the key storage, without otherwise changing the backup the way `confirmRecoveryKey` does.
     ///
-    /// WITLY SEAM (new-code): `failedConfirmingRecoveryKey` only when the key was compared with the server's, otherwise `witlyNotConnected`.
+    /// WITLY SEAM (new-code): here and in `confirmRecoveryKey` only a key that was compared with the server's is `failedConfirmingRecoveryKey`.
+    /// Otherwise it is `witlyNotConnected` or `witlyCodeUnclear`.
     func checkRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError>
     
     func waitForKeyBackupUpload(uploadStateSubject: CurrentValueSubject<SecureBackupSteadyState, Never>) async -> Result<Void, SecureBackupControllerError>

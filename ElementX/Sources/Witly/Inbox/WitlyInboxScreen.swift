@@ -525,7 +525,7 @@ struct WitlyInboxScreen: View {
                 if case let .show(state) = context.viewState.securityBannerMode {
                     HomeScreenRecoveryKeyConfirmationBanner(state: state, context: context)
                 } else if context.viewState.witlyShowsCodeReminder, !hasNotices {
-                    HomeScreenRecoveryKeyConfirmationBanner(state: .witlyKeepCode, context: context)
+                    HomeScreenRecoveryKeyConfirmationBanner(state: context.viewState.witlyHasUnseenCode ? .witlyUnseenCode : .witlyKeepCode, context: context)
                 }
             }
             // The banners have no side margins of their own.

@@ -149,7 +149,7 @@ What stays: until its first upload was refused, the SDK itself goes on believing
 
 ## A key that the user changes or types
 
-`SecureBackupController` hands a recovery key to `WitlyRecoveryCodeKeeper` once the SDK has accepted it: after "Change recovery key" made a new one, and after a typed key opened the recovery (in Settings, from the banner in the inbox, or on "Confirm your digital identity"). It takes the place of the saved code of this account, so the next sign-in uses it by itself, and iCloud Keychain carries it to the user's other devices, where the old one is outdated too. A key that was refused changes nothing. This is the only way a saved code is ever replaced. It also clears the storage-pending warning, as a working code is saved now.
+`SecureBackupController` hands a recovery key to `WitlyRecoveryCodeKeeper` once the SDK has accepted it: after "Change recovery key" made a new one, and after a typed key opened the recovery (in Settings, from the banner in the inbox, or on "Confirm your digital identity"). It takes the place of the saved code of this account, so the next sign-in uses it by itself, and iCloud Keychain carries it to the user's other devices, where the old one is outdated too. A key that was refused changes nothing. If the answer about a new key got lost, the app compares it with the homeserver's later and hands it over then (`Witly/AGENTS.md` §12). This is the only way a saved code is ever replaced. It also clears the storage-pending warning, as a working code is saved now.
 
 Copying a new code puts it on the clipboard of this device only, for two minutes.
 
@@ -199,6 +199,8 @@ Witly makes the code by itself, so the user hears of it once, from `WitlyCodeRem
 | The row "Save recovery code" in You, or the badge in today's settings | The same moment | The code is kept |
 | "Keep your code safe" on the page Recovery code, and "Not saved yet" in Privacy and lock. The tile in You says nothing about the code | At once | The code is kept |
 
+**A new code that nobody has seen** is different: the answer to it got lost, and later it turned out to count. Then the card and the row come at once, not on another day, and if there was a working code before, everything says that the old one no longer works ("You have a new recovery code", "Save your new recovery code", "Save your new code"). If the page of the new code is still open, it says so itself and there is no card.
+
 **Kept** is a code for which "I've saved it" was tapped, or one that the user made or entered by hand. Looking at it isn't enough, nor is "Copy", as the copy is gone after two minutes. None of this shows while the backup is switched off, or while the app can't tell.
 
 **Where that is remembered: for the account**, in its account data on the user's own homeserver, as `com.witly.recovery_code`:
@@ -220,6 +222,7 @@ Each is the ID of the key that was the default one at the time (`m.secret_storag
 - Close the app after the homeserver made the message backup and before the SDK stored its key. The next start replaces the backup and finishes the set-up. With a key in the backup, or after a reset that was begun and not finished, nothing is deleted.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On a verified iPhone, also after a new sign-in, open the Recovery code page, tap “Show Witly recovery code,” authenticate and check the app shows no code offline, and has no row for an outdated one, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
+- Get a new code and cut the connection right after the tap, so that the homeserver takes it and the answer gets lost. With the connection back the open page changes to "Save your new code" by itself. The same with the app closed in between: Chats has the card at once, and the code it leads to opens the older messages after a new sign-in.
 - Change the recovery key, log out and sign in again: the older messages can be read with nothing typed. The same after typing a key once. A wrong key leaves the saved code as it is.
 - Switch "Back up my chats" off, close the app and open it again, also in airplane mode and after an update: it stays off, and the server has no backup (`GET /room_keys/version` answers 404). Switch it on: it stays on after a restart. Switch it off, restart, get a new code: the server has a backup again. The same if the connection is lost during the first try and the second one works: after signing in again with that code the older messages can be read. A new account has one without doing anything.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.

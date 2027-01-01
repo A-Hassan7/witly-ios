@@ -48,9 +48,10 @@ private extension WitlyMadeUp {
     
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
                          savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, codeReminder: WitlyCodeReminder? = nil,
-                         isToday: Bool = false) -> AnyView {
+                         isToday: Bool = false, isCodeUnclear: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.witlyIsBackupLost = isBackupLost
+        controller.witlyUnclearCode = isCodeUnclear ? .replacesOld : nil
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
@@ -63,13 +64,15 @@ private extension WitlyMadeUp {
                     keeping: viewModel)
     }
     
-    /// Chats came yesterday, and nobody has kept the code. Only in memory.
+    /// Chats came yesterday, and nobody has kept the code. With `WITLY_CODE=unseen` it is a new one that nobody has seen, and the one from before no
+    /// longer works. Only in memory.
     static var codeReminder: WitlyCodeReminder {
         let source = WitlyCodeReminder.Source(isCodeInUse: { true }, hasWorkingCode: { true }, read: { type in
             type == WitlyRecoveryCodeCheck.defaultKeyType ? .content(Data(#"{"key": "MADEUP"}"#.utf8)) : .missing
         }, write: { _, _ in true })
         return .init(source: source, hasChats: Just(true).eraseToAnyPublisher(), userID: me.id, defaults: nil,
-                     memory: .init(key: "MADEUP", firstSeen: .now.addingTimeInterval(-86400), isDue: true, hasAnswer: true))
+                     memory: .init(key: "MADEUP", firstSeen: .now.addingTimeInterval(-86400), isDue: true, hasAnswer: true,
+                                   endsOldCode: ProcessInfo.witlySetting("WITLY_CODE") == "unseen"))
     }
     
     /// From now on the code can be shown, which is an invented one, and isn't kept yet.
@@ -464,6 +467,17 @@ final class WitlyMadeUpRecoveryQuestionScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.recovery(.enabled, isBackupLost: ProcessInfo.witlySetting("WITLY_CODE") == "unsure" ? nil : false, isToday: !WitlyRedesign.showsBoard)
+    }
+}
+
+/// A new code was sent, and nobody knows yet which one counts. Also in today's look.
+final class WitlyMadeUpRecoveryUnclearScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "recoveryUnclear"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, isToday: !WitlyRedesign.showsBoard, isCodeUnclear: true)
     }
 }
 

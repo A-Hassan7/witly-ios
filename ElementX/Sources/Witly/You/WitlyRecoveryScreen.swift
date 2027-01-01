@@ -24,25 +24,30 @@ struct WitlyRecoverySummary: Equatable {
     /// - Parameters:
     ///   - saveState: whether the code that Witly made is certainly saved. If not, nothing here says that it is.
     ///   - savedCopy: Matrix also calls recovery set up where this phone has no code that works.
-    ///   - isKept: whether the user has the code somewhere else too. Nil while nobody can tell.
-    init?(state: SecureBackupRecoveryState, saveState: WitlyRecoverySaveCheck.State, savedCopy: WitlySavedRecoveryCode.Copy, isKept: Bool? = true) {
+    ///   - keeping: whether the user has the code somewhere else too.
+    ///   - isCodeUnclear: a new one was sent and the answer got lost, so nobody writes down one that may have stopped working.
+    init?(state: SecureBackupRecoveryState, saveState: WitlyRecoverySaveCheck.State, savedCopy: WitlySavedRecoveryCode.Copy,
+          keeping: WitlyCodeReminder.Status = .kept, isCodeUnclear: Bool = false) {
         guard saveState != .settingUp else { return nil }
         let isNotConfirmed = saveState == .notConfirmed
         // The text under "Code not confirmed" names only what the button of the same state can do.
         switch state {
         case .enabled:
             hasCode = true
-            canShowCode = savedCopy != .missing
-            if isNotConfirmed {
+            canShowCode = savedCopy != .missing && !isCodeUnclear
+            if isCodeUnclear {
+                title = nil
+                message = UntranslatedL10n.screenWitlySecurityMessage
+            } else if isNotConfirmed {
                 title = UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
                 message = UntranslatedL10n.screenWitlySecurityNotConfirmedChange
-            } else if savedCopy == .works, isKept == false {
+            } else if savedCopy == .works, keeping.isKept == false {
                 asksToKeep = true
-                title = UntranslatedL10n.screenWitlySecurityKeepCode
-                message = UntranslatedL10n.screenWitlySecurityKeepCodeMessage
+                title = keeping.pageTitle
+                message = keeping.pageMessage
             } else {
                 title = switch savedCopy {
-                case .works where isKept == nil: nil
+                case .works where keeping.isKept == nil: nil
                 case .works: UntranslatedL10n.screenWitlySecurityCodeSaved
                 case .missing: UntranslatedL10n.screenWitlySecurityCodeNotHere
                 case .unknown: nil
@@ -74,6 +79,17 @@ struct WitlyRecoverySummary: Equatable {
                                                  action: UntranslatedL10n.screenWitlySecurityNewCode)
 }
 
+extension WitlyCodeReminder.Status {
+    /// On the page Recovery code, until the user has kept the code. The same on today's.
+    var pageTitle: String {
+        endsOldCode ? UntranslatedL10n.screenWitlySecurityUnseenCode : UntranslatedL10n.screenWitlySecurityKeepCode
+    }
+    
+    var pageMessage: String {
+        endsOldCode ? UntranslatedL10n.screenWitlySecurityUnseenCodeMessage : UntranslatedL10n.screenWitlySecurityKeepCodeMessage
+    }
+}
+
 /// Recovery code. What it offers in each state is what `SecureBackupScreen` offers, through the same view model.
 struct WitlyRecoveryScreen: View {
     @Bindable var context: SecureBackupScreenViewModel.Context
@@ -85,7 +101,7 @@ struct WitlyRecoveryScreen: View {
     
     @State private var saveState = WitlyRecoverySaveCheck.State.settled
     @State private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
-    @State private var isKept: Bool?
+    @State private var keeping = WitlyCodeReminder.Status()
     /// How often `SecureBackupController` has said how recovery is, which it also does once a new code is saved. Each time the
     /// code may be another one.
     @State private var recoveryNews = 0
@@ -123,7 +139,7 @@ struct WitlyRecoveryScreen: View {
             guard !Task.isCancelled else { return }
             savedCopy = copy
         }
-        .onReceive(reminder.statuses) { isKept = $0.isKept }
+        .onReceive(reminder.statuses) { keeping = $0 }
         .alert(item: $context.alertInfo)
     }
     
@@ -135,7 +151,8 @@ struct WitlyRecoveryScreen: View {
     
     @ViewBuilder
     private var recovery: some View {
-        if let summary = WitlyRecoverySummary(state: state, saveState: saveState, savedCopy: savedCopy, isKept: isKept) {
+        if let summary = WitlyRecoverySummary(state: state, saveState: saveState, savedCopy: savedCopy, keeping: keeping,
+                                              isCodeUnclear: context.viewState.witlyIsCodeUnclear) {
             hero(summary)
             if summary.hasCode {
                 WitlyBoardGroup {

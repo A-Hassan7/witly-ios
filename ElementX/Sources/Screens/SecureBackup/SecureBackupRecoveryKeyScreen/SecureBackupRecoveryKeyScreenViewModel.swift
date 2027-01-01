@@ -35,6 +35,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
          isCheckingKey: Bool = false,
          presentationContext: SecureBackupRecoveryKeyScreenPresentationContext = .standard,
          witlyEndsOnceSaved: Bool = false,
+         witlyEntrance: WitlyNewCodeEntrance = .askedFor,
          witlyUnsentMessages: @escaping () async -> String? = { nil }) {
         self.secureBackupController = secureBackupController
         self.userIndicatorController = userIndicatorController
@@ -43,14 +44,22 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
         
         let witlyMakesKey = witlyEndsOnceSaved || secureBackupController.witlyIsBackupLost == true // WITLY SEAM (log-out question)
         super.init(initialViewState: .init(isModallyPresented: isModallyPresented,
-                                           mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode(witlyMakesKey: witlyMakesKey),
+                                           mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode(witlyMakesKey: witlyMakesKey, witlyEntrance),
                                            presentationContext: presentationContext,
                                            bindings: .init()))
         
         // The user is taken straight to their new key.
         if state.mode == .setupRecovery || state.mode == .changeRecovery {
             // WITLY SEAM (new-code): Element shows it first and makes it count afterwards, also when that fails.
-            state.witlyHadWorkingCode = secureBackupController.recoveryState.value == .enabled && secureBackupController.witlyIsBackupLost != true
+            if let unclear = secureBackupController.witlyUnclearCode {
+                state.witlyHadWorkingCode = unclear == .replacesOld
+            } else {
+                state.witlyHadWorkingCode = secureBackupController.recoveryState.value == .enabled && secureBackupController.witlyIsBackupLost != true
+            }
+            secureBackupController.recoveryState
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.witlyLookWhetherItCounts() }
+                .store(in: &cancellables)
             witlyMakeKey()
         }
     }
@@ -71,6 +80,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
         case .keySaved:
             state.doneButtonEnabled = true
         case .confirmKey:
+            state.keyValidity = .checking // WITLY SEAM (new-code)
             Task {
                 showLoadingIndicator()
                 
@@ -83,9 +93,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                     actionsSubject.send(.complete)
                 case .failure(let error):
                     MXLog.error("Failed confirming recovery key with error: \(error)")
-                    state.bindings.alertInfo = .init(id: .init(),
-                                                     title: L10n.screenRecoveryKeyConfirmErrorTitle,
-                                                     message: L10n.screenRecoveryKeyConfirmErrorContent)
+                    state.keyValidity = .init(witlyError: error) // WITLY SEAM (new-code)
                 }
                 
                 hideLoadingIndicator()
@@ -95,6 +103,15 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
         case .witlyTryAgain: // WITLY SEAM (new-code)
             guard state.witlyNoNewCode != nil else { return }
             witlyMakeKey()
+        case .witlyShowCode: // WITLY SEAM (new-code)
+            guard state.witlyNoNewCode == .unseen, let code = secureBackupController.witlyTakenCode else { return }
+            state.witlyIsCodeFound = true
+            state.witlyNoNewCode = nil
+            state.recoveryKey = code
+        case .witlyCodeWasSaved: // WITLY SEAM (new-code)
+            guard state.witlyIsCodeFound, state.recoveryKey != nil else { return }
+            Task { [secureBackupController] in await secureBackupController.witlyCodeWasSeen() }
+            witlyFinishSaving()
         case .confirmKeySaved:
             state.bindings.alertInfo = .init(id: .init(),
                                              title: L10n.screenRecoveryKeySetupConfirmationTitle,
@@ -140,10 +157,8 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             switch result {
             case .success:
                 await witlyFinishCheck() // WITLY SEAM (log-out question)
-            case .failure(.witlyNotConnected): // WITLY SEAM (new-code)
-                state.keyValidity = .witlyNotChecked
-            case .failure:
-                state.keyValidity = .invalid
+            case .failure(let error):
+                state.keyValidity = .init(witlyError: error) // WITLY SEAM (new-code)
             }
         }
     }
@@ -159,10 +174,8 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             state.isCompleted = true
         case false? where state.presentationContext == .deviceRemoval:
             actionsSubject.send(.witlyBackupIsGone)
-        case nil where state.mode == .checkRecovery: // WITLY SEAM (new-code)
-            state.keyValidity = .witlyNotChecked
         default:
-            state.bindings.alertInfo = .init(id: .init())
+            state.keyValidity = .witlyUnclear // WITLY SEAM (new-code)
         }
     }
     
@@ -175,7 +188,14 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             let key = secureBackupController.generateRecoveryKey()
             switch await secureBackupController.activateRecoveryKey() {
             case .success:
-                state.recoveryKey = key
+                if let code = secureBackupController.witlyTakenCode {
+                    state.recoveryKey = code
+                    await secureBackupController.witlyCodeWasSeen()
+                } else {
+                    state.recoveryKey = key
+                }
+            case .failure(.witlyStillChecking):
+                state.witlyNoNewCode = .stillChecking
             case .failure(.witlyNotConnected):
                 state.witlyNoNewCode = .notConnected
             case .failure(.witlyAnswerLost):
@@ -186,6 +206,16 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             }
             
             hideLoadingIndicator()
+        }
+    }
+    
+    /// WITLY SEAM (new-code): the app asks the server by itself once it is connected.
+    private func witlyLookWhetherItCounts() {
+        guard [.answerLost, .stillChecking].contains(state.witlyNoNewCode) else { return }
+        if secureBackupController.witlyTakenCode != nil {
+            state.witlyNoNewCode = .unseen
+        } else if secureBackupController.witlyUnclearCode == nil {
+            state.witlyNoNewCode = .answerLost // It hasn't taken it, so the one from before goes on.
         }
     }
     
@@ -230,9 +260,13 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
 }
 
 private extension SecureBackupRecoveryState {
-    /// - Parameter witlyMakesKey: WITLY SEAM (log-out question): the recovery turns incomplete once the SDK notices that the backup is gone.
-    func viewMode(witlyMakesKey: Bool) -> SecureBackupRecoveryKeyScreenViewMode {
+    /// - Parameters:
+    ///   - witlyMakesKey: WITLY SEAM (log-out question): the recovery turns incomplete once the SDK notices that the backup is gone.
+    ///   - witlyEntrance: WITLY SEAM (new-code): whoever wants to enter a key never gets a new one in its place.
+    func viewMode(witlyMakesKey: Bool, _ witlyEntrance: WitlyNewCodeEntrance) -> SecureBackupRecoveryKeyScreenViewMode {
         switch self {
+        case _ where witlyEntrance == .never, .enabled where witlyEntrance == .onlyFirst, .incomplete where witlyEntrance == .onlyFirst:
+            return .fixRecovery
         case .disabled:
             return .setupRecovery
         case .enabled:
@@ -243,6 +277,17 @@ private extension SecureBackupRecoveryState {
             return .fixRecovery
         default:
             return .unknown
+        }
+    }
+}
+
+/// WITLY SEAM (new-code)
+private extension SecureBackupRecoveryKeyValidity {
+    init(witlyError error: SecureBackupControllerError) {
+        self = switch error {
+        case .failedConfirmingRecoveryKey: .invalid
+        case .witlyNotConnected: .witlyNotChecked
+        default: .witlyUnclear
         }
     }
 }

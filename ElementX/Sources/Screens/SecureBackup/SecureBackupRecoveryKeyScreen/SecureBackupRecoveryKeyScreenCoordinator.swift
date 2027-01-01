@@ -20,6 +20,7 @@ struct SecureBackupRecoveryKeyScreenCoordinatorParameters {
     /// WITLY SEAM (log-out question): the key is right, but there is no backup that it opens. Only while removing the device.
     var witlyBackupIsGone: () -> Void = { }
     var witlyUnsentMessages: () async -> String? = { nil } // WITLY SEAM (unsent-messages)
+    var witlyEntrance = WitlyNewCodeEntrance.askedFor // WITLY SEAM (new-code)
 }
 
 enum SecureBackupRecoveryKeyScreenCoordinatorAction {
@@ -45,6 +46,7 @@ final class SecureBackupRecoveryKeyScreenCoordinator: SecureBackupRecoveryKeyCoo
                                                            isCheckingKey: parameters.isCheckingKey,
                                                            presentationContext: parameters.presentationContext,
                                                            witlyEndsOnceSaved: parameters.witlyEndsOnceSaved,
+                                                           witlyEntrance: parameters.witlyEntrance,
                                                            witlyUnsentMessages: parameters.witlyUnsentMessages)
     }
     

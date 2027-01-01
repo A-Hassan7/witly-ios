@@ -1461,6 +1461,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxUnfavourite: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unfavourite") }
     /// We can't check your apps right now.
     internal static var screenWitlyInboxUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unknown_message") }
+    /// The one you saved before no longer works. Save the new one, so you can still open your old messages on a new phone.
+    internal static var screenWitlyInboxUnseenCodeMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unseen_code_message") }
+    /// You have a new recovery code
+    internal static var screenWitlyInboxUnseenCodeTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unseen_code_title") }
     /// Waiting for WhatsApp. Opening it on your phone may help.
     internal static var screenWitlyInboxWaitingForPhone: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_waiting_for_phone") }
     /// Answer
@@ -2826,6 +2830,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_title") }
     /// Witly can’t connect right now, so we couldn’t check your code. Try again in a moment.
     internal static var screenWitlyCodeNotChecked: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_not_checked") }
+    /// That didn’t work, but your code may be right. Try again in a moment.
+    internal static var screenWitlyCodeUnclear: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_unclear") }
     /// See credits
     internal static var screenWitlyCreditsAction: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_credits_action") }
     /// Available again on %1$@
@@ -3000,6 +3006,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyNewCodeQuestionMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_new_code_question_message") }
     /// Get a new code?
     internal static var screenWitlyNewCodeQuestionTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_new_code_question_title") }
+    /// Witly can’t connect right now, so we can’t tell yet whether your new code is ready. Try again in a moment.
+    internal static var screenWitlyNewCodeUnclearFirstMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_new_code_unclear_first_message") }
+    /// Witly can’t connect right now, so we can’t tell yet whether your new code has replaced the old one. Keep the one you have, and try again in a moment.
+    internal static var screenWitlyNewCodeUnclearMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_new_code_unclear_message") }
+    /// We’re still checking your new code
+    internal static var screenWitlyNewCodeUnclearTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_new_code_unclear_title") }
     /// Witly can’t connect right now. Nothing has changed.
     internal static var screenWitlyNoNewCodeFirstMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_no_new_code_first_message") }
     /// Witly lost the connection before your new code was ready. Try again in a moment.
@@ -3190,6 +3202,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityShowCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_show_code") }
     /// Security and recovery
     internal static var screenWitlySecurityTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_title") }
+    /// Save your new code
+    internal static var screenWitlySecurityUnseenCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unseen_code") }
+    /// Your new recovery code is ready, and the old one no longer works. Write the new one down or put it in a password manager, so it isn’t only on this phone.
+    internal static var screenWitlySecurityUnseenCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unseen_code_message") }
     /// About Witly
     internal static var screenWitlySettingsAbout: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_about") }
     /// Applies on all your devices. Chats with their own rule keep it.
@@ -3394,6 +3410,10 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Setup didn’t finish.
     internal static var screenWitlySettingsNeedsSetupNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_setup_note") }
+    /// Save your new recovery code
+    internal static var screenWitlySettingsNeedsUnseenCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_unseen_code") }
+    /// Your old one no longer works.
+    internal static var screenWitlySettingsNeedsUnseenCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_unseen_code_note") }
     /// %1$d need you
     internal static func screenWitlySettingsNeedsYouMany(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_you_many", p1)

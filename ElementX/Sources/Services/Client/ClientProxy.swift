@@ -1163,11 +1163,14 @@ class ClientProxy: ClientProxyProtocol {
             }
             .store(in: &cancellables)
         
-        // WITLY SEAM (lost-backup): after a start without a connection nobody has asked the server about the backup.
+        // WITLY SEAM (lost-backup, new-code): after a start without a connection nobody has asked the server about the backup, or about a new code.
+        // Another phone can have brought the backup back while this app was away.
         homeserverReachabilityPublisher
             .removeDuplicates()
             .dropFirst()
             .filter { $0 == .reachable }
+            .map { _ in }
+            .merge(with: SecureBackupController.witlyAppIsActive)
             .sink { [weak self] _ in (self?.secureBackupController as? SecureBackupController)?.witlyConnectionIsBack() }
             .store(in: &cancellables)
         

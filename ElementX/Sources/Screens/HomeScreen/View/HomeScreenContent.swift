@@ -153,7 +153,7 @@ struct HomeScreenContent: View {
                     } else if context.viewState.shouldShowMultiAccountGestureBanner {
                         HomeScreenMultiAccountGestureBanner { context.send(viewAction: .dismissMultiAccountGestureBanner) }
                     } else if context.viewState.witlyShowsCodeReminder { // WITLY SEAM (kept-code)
-                        HomeScreenRecoveryKeyConfirmationBanner(state: .witlyKeepCode, context: context)
+                        HomeScreenRecoveryKeyConfirmationBanner(state: context.viewState.witlyHasUnseenCode ? .witlyUnseenCode : .witlyKeepCode, context: context)
                     }
                 }
                 .padding(.horizontal, 16)

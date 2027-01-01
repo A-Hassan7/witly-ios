@@ -76,7 +76,7 @@ struct SecureBackupScreen: View {
         Section {
             switch context.viewState.recoveryState {
             case .enabled:
-                if let recoveryCodeClient {
+                if let recoveryCodeClient, !context.viewState.witlyIsCodeUnclear { // WITLY SEAM (new-code)
                     WitlyRecoveryCodeRevealRow(client: recoveryCodeClient)
                 }
                 ListRow(label: .default(title: L10n.screenChatBackupRecoveryActionChange,

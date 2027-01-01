@@ -58,6 +58,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
             .sink { [weak self] in
                 guard let self else { return }
                 state.witlyIsBackupLost = self.secureBackupController.witlyIsBackupLost == true
+                state.witlyIsCodeUnclear = self.secureBackupController.witlyUnclearCode != nil // WITLY SEAM (new-code)
             }
             .store(in: &cancellables)
         Task { _ = await secureBackupController.witlyIsBackupOnServer() }

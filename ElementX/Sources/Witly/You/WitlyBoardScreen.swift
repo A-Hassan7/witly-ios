@@ -460,7 +460,7 @@ extension WitlyBoardModel.Need {
     var setting: WitlySetting {
         switch self {
         case .reconnect(let app), .finishSetup(let app): app.setting
-        case .saveCode, .enterCode, .checkCode, .newCode: .recovery
+        case .saveCode, .enterCode, .checkCode, .newCode, .saveUnseenCode: .recovery
         }
     }
     
@@ -478,6 +478,7 @@ extension WitlyBoardModel.Need {
         case .enterCode: UntranslatedL10n.screenWitlySettingsNeedsEnterCode
         case .checkCode: UntranslatedL10n.screenWitlySettingsNeedsCheckCode
         case .newCode: UntranslatedL10n.screenWitlySettingsNeedsNewCode
+        case .saveUnseenCode: UntranslatedL10n.screenWitlySettingsNeedsUnseenCode
         }
     }
     
@@ -489,6 +490,7 @@ extension WitlyBoardModel.Need {
         case .enterCode: UntranslatedL10n.screenWitlySettingsNeedsEnterCodeNote
         case .checkCode: UntranslatedL10n.screenWitlySettingsNeedsCheckCodeNote
         case .newCode: UntranslatedL10n.screenWitlySettingsNeedsNewCodeNote
+        case .saveUnseenCode: UntranslatedL10n.screenWitlySettingsNeedsUnseenCodeNote
         }
     }
     
@@ -503,7 +505,7 @@ extension WitlyBoardModel.Need {
     var shortName: String {
         switch self {
         case .reconnect(let app), .finishSetup(let app): app.name
-        case .saveCode, .enterCode, .checkCode, .newCode: UntranslatedL10n.screenWitlySettingsNeedsYourCode
+        case .saveCode, .enterCode, .checkCode, .newCode, .saveUnseenCode: UntranslatedL10n.screenWitlySettingsNeedsYourCode
         }
     }
 }

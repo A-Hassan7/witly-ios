@@ -20,6 +20,8 @@ final class WitlyBoardModel {
         case checkCode
         /// The server has lost the backup, and a new code starts it again.
         case newCode
+        /// Nobody has seen it yet, and the one from before no longer works.
+        case saveUnseenCode
         
         var id: Self {
             self
@@ -144,7 +146,7 @@ final class WitlyBoardModel {
         case .notConfirmed: [.checkCode]
         case .backupLost: [.newCode]
         // Not for a code that this phone can't show.
-        case .saved: codeReminder.showsRow && savedCopy != .missing ? [.saveCode] : []
+        case .saved: codeReminder.showsRow && savedCopy != .missing ? [codeReminder.endsOldCode ? .saveUnseenCode : .saveCode] : []
         case .unknown: []
         }
         return code + platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)

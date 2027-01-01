@@ -35,7 +35,19 @@ nonisolated enum SecureBackupRecoveryKeyValidity: Equatable {
     case unchecked
     case checking
     case invalid
-    case witlyNotChecked // WITLY SEAM (new-code): without a connection.
+    // WITLY SEAM (new-code)
+    case witlyNotChecked // Without a connection.
+    case witlyUnclear // It didn't work, and may be right.
+}
+
+/// WITLY SEAM (new-code): what the screen may do about a new key by itself.
+nonisolated enum WitlyNewCodeEntrance {
+    /// Somebody has asked for it, and has answered the question about the one from before.
+    case askedFor
+    /// "Set up recovery" in Chats. By now there can be a key, and then it is only entered.
+    case onlyFirst
+    /// "Enter recovery code" on the page that confirms a device.
+    case never
 }
 
 /// WITLY SEAM (new-code): why there is no new key to show.
@@ -44,6 +56,10 @@ nonisolated enum WitlyNoNewCode {
     case notConnected
     /// The server may have taken it.
     case answerLost
+    /// That was so before, and the server still can't be asked.
+    case stillChecking
+    /// It had taken it. Nobody has seen the key yet.
+    case unseen
 }
 
 struct SecureBackupRecoveryKeyScreenViewState: BindableState {
@@ -62,9 +78,21 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     var witlyNoNewCode: WitlyNoNewCode?
     /// Whether there was one before that opens what it should. Otherwise nothing is said about it.
     var witlyHadWorkingCode = false
+    /// The key is one that turned up by itself, so its button is the one of the page Recovery code.
+    var witlyIsCodeFound = false
     var doneButtonEnabled = false
     
     var bindings: SecureBackupRecoveryKeyScreenViewBindings
+    
+    /// WITLY SEAM (new-code): under the field, in place of what stands there. The typed key stays.
+    var witlyKeyProblem: String? {
+        switch keyValidity {
+        case .invalid: L10n.screenRecoveryKeyConfirmErrorTitle
+        case .witlyNotChecked: UntranslatedL10n.screenWitlyCodeNotChecked
+        case .witlyUnclear: UntranslatedL10n.screenWitlyCodeUnclear
+        case .unchecked, .checking: nil
+        }
+    }
     
     /// Setting up or changing the key goes straight to generating it, so the introduction is never seen.
     private var hasKey: Bool {
@@ -101,7 +129,13 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     var title: String {
         guard !isCompleted else { return completedTitle }
-        guard witlyNoNewCode == nil else { return UntranslatedL10n.screenWitlyNoNewCodeTitle } // WITLY SEAM (new-code)
+        // WITLY SEAM (new-code)
+        switch witlyNoNewCode {
+        case .notConnected, .answerLost: return UntranslatedL10n.screenWitlyNoNewCodeTitle
+        case .stillChecking: return UntranslatedL10n.screenWitlyNewCodeUnclearTitle
+        case .unseen: return witlyHadWorkingCode ? UntranslatedL10n.screenWitlySecurityUnseenCode : UntranslatedL10n.screenWitlySecurityKeepCode
+        case nil: break
+        }
         
         switch mode {
         case .setupRecovery:
@@ -142,6 +176,10 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
             return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNoNewCodeMessage : UntranslatedL10n.screenWitlyNoNewCodeFirstMessage
         case .answerLost:
             return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNoNewCodeLostMessage : UntranslatedL10n.screenWitlyNoNewCodeLostFirstMessage
+        case .stillChecking:
+            return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNewCodeUnclearMessage : UntranslatedL10n.screenWitlyNewCodeUnclearFirstMessage
+        case .unseen:
+            return witlyHadWorkingCode ? UntranslatedL10n.screenWitlySecurityUnseenCodeMessage : UntranslatedL10n.screenWitlySecurityKeepCodeMessage
         case nil:
             break
         }
@@ -199,5 +237,9 @@ enum SecureBackupRecoveryKeyScreenViewAction {
     /// The user wants the key they have entered to be checked.
     case submitCheckedKey
     case cancel
-    case witlyTryAgain // WITLY SEAM (new-code)
+    // WITLY SEAM (new-code)
+    case witlyTryAgain
+    case witlyShowCode
+    /// "I've saved it", for the key that turned up by itself.
+    case witlyCodeWasSaved
 }

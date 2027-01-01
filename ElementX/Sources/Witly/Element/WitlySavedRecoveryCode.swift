@@ -73,7 +73,7 @@ final class WitlySavedRecoveryCode {
             switch await check(code) {
             case .works: return .works(code)
             case .outdated: continue
-            case .unknown: canTell = false
+            case .unknown, .notConnected: canTell = false
             }
         }
         return canTell ? .outdated : .unknown
