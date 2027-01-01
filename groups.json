@@ -1,5 +1,17 @@
 [
   {
+    "name": "late-1",
+    "tests": "WitlyLateTapsUITests/testItEnds WitlyLateTapsUITests/testTwoFingers WitlyLateTapsUITests/testAfterAnAnswer WitlyLateTapsUITests/testMoreTapsDoNotPutOffTheAnswer WitlyLateTapsUITests/testQuickTapsAfterAnAnswer"
+  },
+  {
+    "name": "late-2",
+    "tests": "WitlyLateTapsUITests/testALateTapDoesNotAnswerAQuestionOfIOS WitlyLateTapsUITests/testWithoutTheRestALateTapAnswersAQuestionOfIOS WitlyLateTapsUITests/testAQuestionOfIOSNeverStaysDead"
+  },
+  {
+    "name": "late-3",
+    "tests": "WitlyLateTapsUITests/testEverythingCountsWithoutAStop WitlyLateTapsUITests/testNoTapComesThrough WitlyLateTapsUITests/testAMenuThatOpensChoosesNothing WitlyLateTapsUITests/testAScrollGoesThrough WitlyLateTapsUITests/testAPullClosesTheSheet WitlyLateTapsUITests/testAnAnswerCountsIfThePageGoes WitlyLateTapsUITests/testAQuestionThatComesDuringTheFadeIsShown"
+  },
+  {
     "name": "undo",
     "tests": "WitlyBlockUITests/testUndoInAChatBetweenTwo WitlyBlockUITests/testASecondTapOnUndoPressesNothingBelowIt WitlyBlockUITests/testTrialUndoPictures WitlyInboxUITests/testASwipeToTheLeftOffersMuteWithUndo WitlyInboxUITests/testTheMutedNoticeStandsAboveTheBar WitlyInboxUITests/testAfterAFailedUndoItCanBeTriedAgain"
   },
