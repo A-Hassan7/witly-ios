@@ -24,22 +24,7 @@ struct WitlyQuestion: Identifiable {
     var startsAtTitle = false
 }
 
-extension EnvironmentValues {
-    /// How long a card takes every tap, once it opens and once it was answered. Longer in a UI test, which can need a second for the next tap.
-    @Entry var witlyQuestionRest = WitlyQuestion.rest
-}
-
 extension WitlyQuestion {
-    /// How long the card in the middle of the screen takes every tap without an answer: once it opens, and once it was answered. The second
-    /// of two quick taps would answer a question that nobody has read yet, or press what lies below the card.
-    nonisolated static let rest: Duration = .milliseconds(400)
-    
-    /// By the clock, so that nothing can leave the card without an answer for longer.
-    static func takesAnswer(openedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now, rest: Duration = WitlyQuestion.rest) -> Bool {
-        guard let openedAt else { return true }
-        return openedAt.duration(to: now) >= rest
-    }
-    
     /// - Parameter alert: One whose way out has the role `.cancel`, or is its main button.
     init<T>(_ alert: AlertInfo<T>) {
         let buttons = (alert.verticalButtons ?? []) + [alert.primaryButton, alert.secondaryButton].compactMap(\.self)
@@ -59,7 +44,7 @@ private extension WitlyQuestion.Answer {
 }
 
 /// The card itself: solid, so that nothing shines through, with the same quiet fill for all of its buttons. Whoever shows it gives it its
-/// place and keeps every finger off the page.
+/// place in a `WitlyRestingQuestion`, which keeps every finger off the page and takes no tap at first.
 struct WitlyQuestionCard: View {
     let question: WitlyQuestion
     let identifier: String
@@ -77,6 +62,8 @@ struct WitlyQuestionCard: View {
         ViewThatFits(in: .vertical) {
             card
             ScrollView { card }
+                // Says that there is more.
+                .scrollIndicatorsFlash(onAppear: true)
         }
         .background(WitlyTokens.input, in: .rect(cornerRadius: WitlyTokens.Radius.group))
         .clipShape(.rect(cornerRadius: WitlyTokens.Radius.group))
@@ -252,61 +239,20 @@ private struct WitlyQuestionModifier: ViewModifier {
 }
 
 private struct WitlyQuestionPage: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.witlyQuestionRest) private var rest
-    
     let question: WitlyQuestion
     let onAnswer: (WitlyQuestion.Answer) -> Void
     
-    @State private var isVisible = false
-    @State private var openedAt: ContinuousClock.Instant?
-    @State private var chosen: WitlyQuestion.Answer?
-    
     var body: some View {
-        ZStack {
-            // Still there when the card can't be seen any more.
-            Color.clear
-                .ignoresSafeArea()
-                .contentShape(.rect)
-                .onTapGesture { }
-                .accessibilityHidden(true)
-            ZStack {
-                WitlyQuestionVeil { choose(question.wayOut) }
-                GeometryReader { geometry in
-                    WitlyQuestionCard(question: question, identifier: WitlyQuestionA11yIdentifiers.card, onAnswer: choose)
-                        .frame(width: WitlyQuestionCard.width(on: geometry.size))
-                        .padding(.vertical, 8)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                }
-            }
-            .opacity(isVisible ? 1 : 0)
-            .accessibilityHidden(chosen != nil)
-        }
-        .onAppear {
-            openedAt = openedAt ?? .now
-            show(true)
-        }
-        // Goes with the page, so nothing waits for an answer that nobody can give any more.
-        .task(id: chosen != nil) {
-            guard let chosen else { return }
-            try? await Task.sleep(for: rest)
-            if !Task.isCancelled {
-                onAnswer(chosen)
+        WitlyRestingQuestion(question: question, onAnswer: onAnswer) { choose in
+            GeometryReader { geometry in
+                WitlyQuestionCard(question: question, identifier: WitlyQuestionA11yIdentifiers.card, onAnswer: choose)
+                    .frame(width: WitlyQuestionCard.width(on: geometry.size))
+                    .padding(.vertical, 8)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
             }
         }
         .background { WitlyQuestionMark() }
         .presentationBackground(.clear)
-    }
-    
-    /// Only the first counts, also while the card is going, and none as soon as it opens. The buttons look the same all the time.
-    private func choose(_ answer: WitlyQuestion.Answer) {
-        guard chosen == nil, WitlyQuestion.takesAnswer(openedAt: openedAt, rest: rest) else { return }
-        chosen = answer
-        show(false)
-    }
-    
-    private func show(_ isShown: Bool) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { isVisible = isShown }
     }
 }
 

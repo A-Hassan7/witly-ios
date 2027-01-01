@@ -53,16 +53,6 @@ struct WitlyQuestionCardTests {
         #expect(question.wayOut.title == "OK")
     }
     
-    @Test("The second of two quick taps doesn't answer the question that the first one opened, and later every answer counts")
-    func noAnswerAtFirst() {
-        let start = ContinuousClock.now
-        #expect(!WitlyQuestion.takesAnswer(openedAt: start, now: start))
-        #expect(!WitlyQuestion.takesAnswer(openedAt: start, now: start + .milliseconds(399)))
-        #expect(WitlyQuestion.takesAnswer(openedAt: start, now: start + .milliseconds(400)))
-        #expect(WitlyQuestion.takesAnswer(openedAt: start, now: start + .seconds(3600)))
-        #expect(WitlyQuestion.takesAnswer(openedAt: nil))
-    }
-    
     @Test("Each alert is shown by one of the two only, and the other one can't close it", arguments: [true, false])
     func onlyOneShowsIt(isCard: Bool) {
         page.alert = AlertInfo(id: "a", title: "Title", primaryButton: .init(title: "OK", action: nil), witlyIsCard: isCard)

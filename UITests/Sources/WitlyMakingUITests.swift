@@ -63,12 +63,15 @@ final class WitlyMakingUITests: XCTestCase {
         let answers = ["Keep going", "Stop"].map { question.buttons[$0].frame }
         XCTAssertEqual(answers[0].width, answers[1].width, accuracy: 1)
         XCTAssertGreaterThanOrEqual(answers[0].height, 44 - 0.5)
+        waitForRest()
         question.buttons["Keep going"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(stop.exists)
         
+        waitForRest()
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        waitForRest()
         question.buttons["Stop"].tap()
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "The pill goes too.")
@@ -112,8 +115,10 @@ final class WitlyMakingUITests: XCTestCase {
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         // At the height of the card, so that it is surely on the page and not above it, where a tap would close that.
+        waitForRest()
         app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: question.frame.midY)).tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        waitForRest()
         
         let keys: [(key: String, flags: XCUIElement.KeyModifierFlags)] = [("\n", []), (".", .command)]
         for (key, flags) in keys {
@@ -121,8 +126,10 @@ final class WitlyMakingUITests: XCTestCase {
             XCTAssertTrue(question.waitForExistence(timeout: 5))
             app.typeKey(key, modifierFlags: flags)
             if !question.waitForNonExistence(timeout: 2) {
+                waitForRest()
                 question.buttons["Keep going"].tap()
                 XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+                waitForRest()
                 stop.tap()
                 XCTAssertTrue(question.waitForExistence(timeout: 5))
                 app.typeKey(key, modifierFlags: flags)
@@ -166,13 +173,18 @@ final class WitlyMakingUITests: XCTestCase {
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         // The page can't be read while it asks.
+        waitForRest()
         question.buttons["Keep going"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        waitForRest()
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        waitForRest()
         question.buttons["Stop"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        // The notice from before goes only once it is stopped.
+        waitForRest()
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
         // Until it stands.
@@ -396,6 +408,7 @@ final class WitlyMakingUITests: XCTestCase {
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         attach(app, "Stop-Question-Below-Note")
+        waitForRest()
         question.buttons["Stop"].tap()
         XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 10))
     }
@@ -1008,6 +1021,11 @@ final class WitlyMakingUITests: XCTestCase {
         return found
     }
     
+    /// The question takes no tap at first, and its place none for as long after an answer (`WitlyQuestionRest.time`).
+    private func waitForRest() {
+        Thread.sleep(forTimeInterval: 0.8)
+    }
+    
     /// The card. It is modal, so for a test it is an alert.
     private func question(in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["witly-stop-question"].firstMatch
@@ -1022,6 +1040,7 @@ final class WitlyMakingUITests: XCTestCase {
         stop.tap()
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        waitForRest()
         question.buttons["Stop"].tap()
         let notice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 10))

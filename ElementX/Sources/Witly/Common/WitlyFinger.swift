@@ -211,6 +211,12 @@ final class WitlyTapRest {
         return false
     }
     
+    /// Nil once it is over.
+    func left(at now: ContinuousClock.Instant = .now) -> Duration? {
+        guard let end, end > now else { return nil }
+        return end - now
+    }
+    
     func takesPress(of finger: WitlyFinger, at now: ContinuousClock.Instant = .now) -> Bool {
         guard finger.isDownOrJustLifted(at: now), let start = finger.touchedAt else { return true }
         return takesPress(begunAt: start)

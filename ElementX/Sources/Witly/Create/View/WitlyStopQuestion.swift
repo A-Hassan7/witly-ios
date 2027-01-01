@@ -47,10 +47,10 @@ private struct WitlyStopQuestion: View {
     let onStop: () -> Void
     
     var body: some View {
-        ZStack {
-            WitlyQuestionVeil(onTap: onKeep)
+        // It goes with its button once the creation is ready. "Stop" was chosen all the same then, and the page says what became of it.
+        WitlyRestingQuestion(question: question, fades: false, actsWhenGone: true) { $0.action() } card: { choose in
             WitlyStopQuestionLayout(button: button) {
-                WitlyQuestionCard(question: question, identifier: "witly-stop-question") { $0.action() }
+                WitlyQuestionCard(question: question, identifier: "witly-stop-question", onAnswer: choose)
             }
         }
     }
