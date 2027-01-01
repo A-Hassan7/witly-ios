@@ -62,6 +62,22 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    /// The pictures show what no test can: the icon stands above the words, and no word breaks. Run it on an iPhone SE.
+    func testSignInAtTheLargestTextSize() {
+        let app = open("signIn", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        XCTAssertTrue(app.buttons["witlyGoogleProviderRow"].firstMatch.waitForExistence(timeout: 20))
+        let window = app.windows.firstMatch.frame
+        for name in ["witlyGoogleProviderRow", "witlyAppleProviderRow", "witlyEmailPasswordRow", "witlyMobileNumberRow"] {
+            let row = app.buttons[name].firstMatch
+            for _ in 0..<10 where row.frame.maxY > window.maxY {
+                app.swipeUp(velocity: .slow)
+            }
+            XCTAssertLessThanOrEqual(row.frame.maxY, window.maxY + 0.5, name)
+            XCTAssertTrue(row.isHittable, name)
+            attach(app, "Sign-In-Largest-Text-\(name)")
+        }
+    }
+    
     /// Each form has its own title, and what it had before.
     func testTheFormsForSigningIn() {
         let pages = [(page: "email", title: "Email & password", button: "Create account", second: "Use a code instead"),
