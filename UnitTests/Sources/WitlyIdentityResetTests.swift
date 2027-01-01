@@ -101,8 +101,8 @@ struct WitlyIdentityResetTests {
     }
     
     @Test("The page stays as it is while that isn't sure, or if the app can't delete accounts",
-          arguments: [(WitlyWayIn.possible, true), (.onlyThisPhone, true), (.noAnswer, true), (.nothing, false)])
-    func perhapsNotLocked(wayIn: WitlyWayIn, canDelete: Bool) async throws {
+          arguments: [(WitlyIdentityWayIn.possible, true), (.onlyThisPhone, true), (.noAnswer, true), (.nothing, false)])
+    func perhapsNotLocked(wayIn: WitlyIdentityWayIn, canDelete: Bool) async throws {
         let page = try await pageWithoutAWayOn(wayIn: wayIn, canDelete: canDelete)
         #expect(!page.context.viewState.witlyIsLocked)
         
@@ -113,10 +113,10 @@ struct WitlyIdentityResetTests {
     
     @Test("\"Try again\" says that nothing changed, or that there is no answer, and then the page still says what it knew")
     func tryAgainSaysWhatItFound() async throws {
-        var wayIn = WitlyWayIn.nothing
+        var wayIn = WitlyIdentityWayIn.nothing
         let page = try await pageWithoutAWayOn(wayIn: wayIn)
         
-        for (answer, said) in [(WitlyWayIn.nothing, IdentityConfirmationScreenViewState.WitlyCheckedAgain.unchanged), (.noAnswer, .noAnswer)] {
+        for (answer, said) in [(WitlyIdentityWayIn.nothing, IdentityConfirmationScreenViewState.WitlyCheckedAgain.unchanged), (.noAnswer, .noAnswer)] {
             wayIn = answer
             page.context.send(viewAction: .witlyCheckAgain)
             #expect(page.context.viewState.witlyCheckedAgain == nil)
@@ -166,7 +166,7 @@ struct WitlyIdentityResetTests {
     
     @Test("Without an answer to \"Try again\" such a phone isn't called locked")
     func cannotFinishWithoutAnAnswer() async throws {
-        var wayIn = WitlyWayIn.onlyThisPhone
+        var wayIn = WitlyIdentityWayIn.onlyThisPhone
         let page = try await pageWithoutAWayOn(wayIn: wayIn) { .cannotFinish }
         wayIn = .noAnswer
         
@@ -450,7 +450,7 @@ struct WitlyIdentityResetTests {
     
     private func makePage(timeout: Duration = .seconds(10),
                           replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing },
-                          wayIn: @escaping @autoclosure () -> WitlyWayIn = .possible, canDelete: Bool = true) -> IdentityConfirmationScreenViewModel {
+                          wayIn: @escaping @autoclosure () -> WitlyIdentityWayIn = .possible, canDelete: Bool = true) -> IdentityConfirmationScreenViewModel {
         IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
                                             witlyReplaceMissingIdentity: replaceMissingIdentity, witlyReplacedTimeout: timeout,
                                             witlyLookForWayIn: { wayIn() }, witlyCanDeleteAccount: canDelete)
@@ -462,7 +462,7 @@ struct WitlyIdentityResetTests {
     }
     
     /// No other device and no recovery, as on a first device that isn't confirmed yet.
-    private func pageWithoutAWayOn(wayIn: @escaping @autoclosure () -> WitlyWayIn = .possible, canDelete: Bool = true,
+    private func pageWithoutAWayOn(wayIn: @escaping @autoclosure () -> WitlyIdentityWayIn = .possible, canDelete: Bool = true,
                                    replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) async throws -> IdentityConfirmationScreenViewModel {
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
         let page = makePage(replaceMissingIdentity: replaceMissingIdentity, wayIn: wayIn(), canDelete: canDelete)

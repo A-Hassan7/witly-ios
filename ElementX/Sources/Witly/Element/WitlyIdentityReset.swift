@@ -48,7 +48,7 @@ nonisolated enum WitlyMissingIdentity {
 }
 
 /// Whether there is anything that could confirm this device: a recovery code, or another confirmed device.
-nonisolated enum WitlyWayIn {
+nonisolated enum WitlyIdentityWayIn {
     /// The homeserver clearly says that there is neither.
     case nothing
     /// Neither, but this phone made the identity or has a sign-up or repair to finish. That may work at the next try, or never.
@@ -58,7 +58,7 @@ nonisolated enum WitlyWayIn {
     
     /// The SDK's own answers come from the phone once it knows the identity, so they can be old.
     @MainActor
-    static func look(for clientProxy: ClientProxyProtocol) async -> WitlyWayIn {
+    static func look(for clientProxy: ClientProxyProtocol) async -> WitlyIdentityWayIn {
         guard let recovery = (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery else { return .possible }
         let look = ExpiringTaskRunner { await recovery.wayIn() }
         return await (try? look.run(timeout: .seconds(10))) ?? .noAnswer

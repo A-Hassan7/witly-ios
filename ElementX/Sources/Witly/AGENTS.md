@@ -813,7 +813,7 @@ Witly can't connect. A device that is confirmed meanwhile goes on by itself. Dec
 
 **An account that nothing can open any more** has no recovery code and no other confirmed device, so this phone can't be
 confirmed. The page then says "Your messages are locked" and offers "Delete account", which opens the usual pages
-(§12) over it; closing them leads back. It only says so if the homeserver clearly does (`WitlyWayIn`): no default key, an identity,
+(§12) over it; closing them leads back. It only says so if the homeserver clearly does (`WitlyIdentityWayIn`): no default key, an identity,
 and no other device that this identity signed or that made it, the Witly AI device left out. This phone counts too: signed
 already, it isn't locked. If it made the identity or has a sign-up or repair to finish (`.onlyThisPhone`), only it can, or never:
 then the page says so after one "Try again" that was really made and ended in a state that stays (`.cannotFinish`, the two in

@@ -24,9 +24,9 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     // WITLY SEAM (identity-reset)
     private let witlyReplaceMissingIdentity: () async -> WitlyMissingIdentity
     private let witlyReplacedTimeout: Duration
-    private let witlyLookForWayIn: () async -> WitlyWayIn
+    private let witlyLookForWayIn: () async -> WitlyIdentityWayIn
     private let witlyCanDeleteAccount: Bool
-    private var witlyWayIn = WitlyWayIn.possible
+    private var witlyWayIn = WitlyIdentityWayIn.possible
     private var witlyHasLookedForIdentity = false
     private var witlyIsLookingForIdentity = false
     private var witlyHasCheckedAgain = false
@@ -46,7 +46,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
          witlySavedCode: WitlySavedRecoveryCode? = nil, witlySavedCodeTimeout: Duration = .seconds(30),
          witlyNotificationCenter: NotificationCenter = .default,
          witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }, witlyReplacedTimeout: Duration = .seconds(10),
-         witlyLookForWayIn: @escaping () async -> WitlyWayIn = { .possible }, witlyCanDeleteAccount: Bool = WitlyConfig.isAccountDeletionEnabled,
+         witlyLookForWayIn: @escaping () async -> WitlyIdentityWayIn = { .possible }, witlyCanDeleteAccount: Bool = WitlyConfig.isAccountDeletionEnabled,
          witlyLogoutCheck: WitlyLogoutCheck? = nil, witlyIndicators: UserIndicatorControllerProtocol? = nil) {
         self.userSession = userSession
         self.witlySavedCode = witlySavedCode

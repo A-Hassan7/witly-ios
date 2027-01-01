@@ -170,7 +170,7 @@ struct WitlyFirstDeviceRecovery {
     }
     
     /// Whether anything is left that could confirm this device, by asking the homeserver. Not only for the first device.
-    func wayIn() async -> WitlyWayIn {
+    func wayIn() async -> WitlyIdentityWayIn {
         async let devices = stores.ownKeys.otherDevices(for: session)
         async let defaultKey = stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken)
         return switch await (devices, defaultKey) {

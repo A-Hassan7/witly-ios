@@ -45,7 +45,7 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
                                                         userSettings: parameters.userSettings,
                                                         witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy), // WITLY SEAM (saved-code)
                                                         witlyReplaceMissingIdentity: { await WitlyMissingIdentity.replace(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
-                                                        witlyLookForWayIn: { await WitlyWayIn.look(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
+                                                        witlyLookForWayIn: { await WitlyIdentityWayIn.look(for: parameters.userSession.clientProxy) }, // WITLY SEAM (identity-reset)
                                                         witlyIndicators: parameters.witlyIndicators) // WITLY SEAM (log-out question)
     }
     
