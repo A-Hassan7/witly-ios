@@ -252,7 +252,9 @@ def snapshot_toolbar(change):
 TURN = re.compile(r"XCUIDevice\.shared\.orientation\s*=\s*([^\n;]+)")
 STEP = re.compile(r"(?P<skip>\bfunc\s+\w+)|(?P<defer>\bdefer\s*\{)|(?P<loop>\b(?:for|while)\b[^{\n]*\{|\brepeat\s*\{)|(?P<branch>\bif\b[^{]*\{)|(?P<guard>\bguard\b[^{]*?\belse\s*\{)"
                   r"|(?P<turn>" + TURN.pattern + r")|(?P<swipe>\b(?:app|XCUIApplication\(\))\.swipe(?:Up|Down)\()|(?<![.\w])(?:self\.)?(?P<call>[a-z]\w*)\(")
-KNOWS_THE_SIDE = re.compile(r"\bwidth\s*[<>]=?[^\n]*\bheight\b|\bheight\s*[<>]=?[^\n]*\bwidth\b|\bisLandscape\b")
+SIDE = r"(?:\bwidth\s*[<>]=?[^\n{}]*\bheight\b|\bheight\s*[<>]=?[^\n{}]*\bwidth\b|\bisLandscape\b)"
+# Only where something depends on it: a condition, a value that is kept, or `? :`. A test that waits for the turn, or checks it, knows nothing for its swipes.
+KNOWS_THE_SIDE = re.compile(r"\b(?:if|guard|while|switch|return)\b[^{}]*?" + SIDE + r"|\b(?:let|var)\s+\w+[^={}\n]*=[^{}\n]*?" + SIDE + "|" + SIDE + r"[^\n{}]*\s\?\s")
 
 
 class Turns:
@@ -342,7 +344,7 @@ class Turns:
         return side, found
 
 
-@rule("swipe-on-its-side", "386")
+@rule("swipe-on-its-side", "386, 395")
 def swipe_on_its_side(change):
     for file in change.present(".swift"):
         text = change.text(file.path)
@@ -679,7 +681,9 @@ def member_twice(change):
         text = change.text(file.path)
         code = without_comments(text, keep_strings=False)
         if code.count("{") != code.count("}"):
-            continue  # A string that `without_comments` can't read, so nobody knows what is in which type.
+            # Something that `without_comments` can't read, so nobody knows what is in which type.
+            change.unread.add((file.path, "its braces don't add up, so `member-twice` can't tell what is in which type"))
+            continue
         types_around = scopes_in(code)
         in_condition = conditional(code)
         lines_before = [match.start() for match in re.finditer(r"\n", code)]

@@ -46,6 +46,7 @@ class Change:
         self.base = git("merge-base", base, "HEAD", root=root).strip()
         self.files = {}
         self._texts = {}
+        self.unread = set()  # What a rule had to leave out, and why.
         # The files as they are now, also what isn't committed yet.
         self._parse(git("-c", "core.quotePath=false", "diff", *DIFF, self.base, root=root))
         for path in git("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", root=root).splitlines():
@@ -106,17 +107,47 @@ def strings(text):
     return dict(re.findall(r'^"((?:[^"\\]|\\.)+)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', text, re.M))
 
 
+COMMENT_OR_STRING = re.compile(r'//[^\n]*|/\*.*?\*/|(#*)("""|")', re.S)
+CODE_IN_STRING = re.compile(r'//[^\n]*|/\*.*?\*/|(#*)("""|")|[()]', re.S)
+
+
+def string_end(text, opening):
+    """Where the string ends that begins with this match, also with code in `\\(…)` that has strings of its own. One that never ends is only its quotes."""
+    hashes, quotes = opening[1], opening[2]
+    step = re.compile(r'(?P<code>\\{0}\()|\\{0}.|(?P<end>{1}{0}){2}'.format(hashes, quotes, r"|(?P<line>\n)" if quotes == '"' else ""), re.S)
+    position = opening.end()
+    while True:
+        match = step.search(text, position)
+        if not match or match.groupdict().get("line"):
+            return opening.end()
+        position = match.end()
+        if match["end"]:
+            return position
+        if match["code"]:
+            depth = 1
+            while depth:
+                inner = CODE_IN_STRING.search(text, position)
+                if not inner:
+                    return opening.end()
+                position = inner.end()
+                if inner[2]:
+                    position = string_end(text, inner)
+                else:
+                    depth += {"(": 1, ")": -1}.get(inner[0], 0)
+
+
 def without_comments(text, keep_strings=True):
     """The code with its comments, and if asked its strings, as spaces, so every position stays the same."""
-    pattern = re.compile(r'//[^\n]*|/\*.*?\*/|"""(?:\\.|.)*?"""|#+"(?:.)*?"#+|"(?:\\.|[^"\\\n])*"', re.S)
-    
-    def blank(match):
-        found = match[0]
-        if found.startswith("/") or not keep_strings:
-            return re.sub(r"[^\n]", " ", found)
-        return found
-    
-    return pattern.sub(blank, text)
+    parts, position = [], 0
+    while True:
+        match = COMMENT_OR_STRING.search(text, position)
+        if not match:
+            return "".join([*parts, text[position:]])
+        is_string = match[1] is not None
+        end = string_end(text, match) if is_string else match.end()
+        found = text[match.start():end]
+        parts += [text[position:match.start()], found if is_string and keep_strings else re.sub(r"[^\n]", " ", found)]
+        position = end
 
 
 def body(text, start):

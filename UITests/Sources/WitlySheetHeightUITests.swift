@@ -511,8 +511,9 @@ final class WitlySheetHeightUITests: XCTestCase {
         let (left, right) = close.midX < screen.midX ? (close.maxX + 24, screen.maxX - 20) : (20, close.minX - 24)
         let besideClose = CGRect(x: left, y: close.minY, width: right - left, height: close.height)
         let before = try WitlyScreenPicture.now(orientation)
-        for (part, swipes) in [("Middle", 1), ("End", 4)] {
-            (0..<swipes).forEach { _ in app.swipeUp(velocity: .slow) }
+        // On its side a swipe is short, so it takes more of them to the end.
+        for (part, swipes) in [("Middle", 1), ("End", orientation.isLandscape ? 9 : 4)] {
+            (0..<swipes).forEach { _ in app.swipe(.up, velocity: .slow) }
             Thread.sleep(forTimeInterval: 1)
             attachScreen("Below-The-Bar-\(name)-\(part)")
             XCTAssertLessThan(try WitlyScreenPicture.now(orientation).difference(to: before, in: besideClose), 0.01, "\(name), \(part): something shows beside the button")

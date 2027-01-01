@@ -19,7 +19,7 @@ import mac  # noqa: E402
 import numbers_of_runs as numbers  # noqa: E402
 import rules  # noqa: E402
 import style  # noqa: E402
-from change import Change, Fault  # noqa: E402
+from change import Change, Fault, without_comments  # noqa: E402
 
 PROJECT = "ElementX.xcodeproj/project.xcproj"
 UI = "UITests/Sources/WitlyThingUITests.swift"
@@ -303,6 +303,20 @@ class RuleTests(Case):
         self.assertEqual(found(suite % (one, one) + "// End\n", suite % (one, one)), [])
         self.assertEqual(found(suite % (one, one), suite % (one, "")), [(UNIT, 6)])
     
+    def test_code_in_strings(self):
+        # As in WitlyCreationTests and WitlyFirstDeviceServer: strings inside of strings, with braces.
+        for text in [r'#"{"a":[\#(b),\#(c(d: "2", e: #","f":null"#))]}"#', r'#"{"a":{\#($0.b ? #","x":"}"# : "")}"#', r'"a \(b ? "{" : "(") c"', r'"\\"', r'#"\("#', r'"""' + '\n{ "a" \\(b("}"))\n' + '"""', r'##"{"#"##', '""']:
+            left = without_comments("a = " + text + " + { }", keep_strings=False)
+            self.assertEqual("".join(left.split()), "a=+{}", text)
+            self.assertEqual(len(left), len("a = " + text + " + { }"))
+            self.assertEqual(without_comments("a = " + text + " // b"), "a = " + text + "     ")
+        self.assertEqual(without_comments("let a = \"b\nlet c = 1 // d", keep_strings=False).split("\n")[1].strip(), "let c = 1")
+    
+    def test_member_twice_says_what_it_leaves_out(self):
+        change = self.change({}, {UNIT: "struct A {\n    func a() { }\n    func a() { }\n"})
+        self.assertEqual(rules.check(change, ["member-twice"]), [])
+        self.assertEqual([path for path, _ in change.unread], [UNIT])
+    
     def test_swipe_on_its_side(self):
         turn, back, swipe = "XCUIDevice.shared.orientation = .landscapeLeft", "XCUIDevice.shared.orientation = .portrait", "app.swipeUp()"
         
@@ -329,6 +343,12 @@ class RuleTests(Case):
         self.assertEqual(found("XCUIDevice.shared.orientation = orientation // .landscapeLeft", swipe), [])
         self.assertEqual(found(turn, "swipe()", more=helper % ("swipe", "guard window.width > window.height else { return app.swipeUp() }")), [])
         self.assertEqual(found(swipe, more=helper % ("setUp", turn)), [3])
+        # Who only waits for the turn doesn't know it for the swipes. Who asks for it does.
+        wide = "app.frame.width > app.frame.height"
+        for wait in ["let isTurned = expectation(for: NSPredicate { _, _ in " + wide + " }, evaluatedWith: nil)", "assertBecomesTrue { " + wide + " && self.count > 3 }", "XCTAssertTrue(" + wide + ")"]:
+            self.assertEqual(found(turn, wait, swipe), [5], wait)
+        for lines in [("if " + wide + " {", "return drag()", "}"), ("let isWide = " + wide, "if isWide { return drag() }"), ("guard app.exists,", wide + " else { return }"), (wide + " ? drag() : rest()",)]:
+            self.assertEqual(found(turn, *lines, swipe), [], lines)
     
     def test_private_type_as_parameter(self):
         def found(text, before=None):
