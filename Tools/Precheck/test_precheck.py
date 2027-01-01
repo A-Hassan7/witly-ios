@@ -250,6 +250,74 @@ class RuleTests(Case):
         self.assertEqual(self.found("test-arguments-actor", {APP: words % ""}, {UNIT: test % ("", "Words.codes")}), [(UNIT, 3)])
         self.assertEqual(self.found("test-arguments-actor", {APP: words % "nonisolated "}, {UNIT: test % ("", "Words.codes")}), [])
     
+    def test_arguments_actor_of_another_test_file(self):
+        # As in #398.
+        other = "UnitTests/Sources/WitlyOtherTests.swift"
+        test = "struct A {\n    @Test(\"Empty\", arguments: [nil, WitlyChat.source])\n    func empty(number: Int?) { }\n}\n"
+        chat = "final class WitlyChat {\n    static let source = 20\n}\n"
+        
+        def found(text):
+            return self.found("test-arguments-actor", {other: text}, {UNIT: test})
+        
+        self.assertEqual(found(chat), [(UNIT, 2)])
+        self.assertEqual(found(chat.replace("static", "nonisolated static")), [])
+        self.assertEqual(found("nonisolated " + chat), [])
+        self.assertEqual(found("final class WitlyChat { }\nnonisolated extension WitlyChat {\n    static let source = 20\n}\n"), [])
+        self.assertEqual(found(chat.replace("final class", "actor")), [])
+    
+    def test_member_twice(self):
+        def found(text, before=None):
+            return self.found("member-twice", {UNIT: before} if before else {}, {UNIT: text})
+        
+        # As in #393 and #395.
+        one = "    private static func scrollView(in view: UIView) -> UIScrollView? {\n        nil\n    }\n"
+        suite = "struct A {\n%s    func other() { }\n%s}\n"
+        self.assertEqual(found(suite % (one, one)), [(UNIT, 6)])
+        self.assertEqual(found(suite % (one, one.replace("in view: UIView", "in other:UIView"))), [(UNIT, 6)])
+        self.assertEqual(found(suite % (one, "") + "extension A {\n" + one + "}\n"), [(UNIT, 8)])
+        self.assertEqual(found(suite % ("    let a = 1\n", "    var a: Int { 2 }\n")), [(UNIT, 4)])
+        self.assertEqual(found(suite % ("    init(a: Int = 1) { }\n", "    init(a: Int) { }\n")), [(UNIT, 4)])
+        # Overloads, and what is in another type, a function or another build.
+        for before, after in [("in view: UIView", "of view: UIView"), ("in view: UIView", "in view: UIWindow"), ("in view: UIView", "in view: UIView, at: Int"), ("UIScrollView?", "UITableView?"),
+                              ("static ", ""), ("in view: UIView) ->", "in view: UIView) async ->"), ("scrollView(in", "scrollView<T: UIView>(in"), ("    private", "    @available(iOS 27, *) private")]:
+            self.assertEqual(found(suite % (one, one.replace(before, after))), [], after)
+        self.assertEqual(found(suite % (one, "") + (suite % (one, "")).replace("struct A", "struct B")), [])
+        self.assertEqual(found(suite % ("    func a() {\n        let x = 1\n    }\n", "    func b() {\n        let x = 1\n        func a() { }\n    }\n")), [])
+        self.assertEqual(found(suite % (one, "#if DEBUG\n" + one + "#endif\n")), [])
+        self.assertEqual(found("import struct Some.Thing\n" + suite % ("    func a() {\n        let x = 1\n    }\n", "    func b() {\n        let x = 1\n    }\n")), [])
+        self.assertEqual(found("protocol P {\n    func a()\n}\nextension P {\n    func a() { }\n}\n"), [])
+        self.assertEqual(found("extension A where T == Int {\n    func a() { }\n}\nextension A where T == String {\n    func a() { }\n}\n"), [])
+        # What was there before isn't this change's.
+        self.assertEqual(found(suite % (one, one) + "// End\n", suite % (one, one)), [])
+        self.assertEqual(found(suite % (one, one), suite % (one, "")), [(UNIT, 6)])
+    
+    def test_swipe_on_its_side(self):
+        turn, back, swipe = "XCUIDevice.shared.orientation = .landscapeLeft", "XCUIDevice.shared.orientation = .portrait", "app.swipeUp()"
+        
+        def found(*lines, more="", before=None):
+            text = "final class A: XCTestCase {\n    func testA() {\n" + "".join(line + "\n" for line in lines) + "    }\n" + more + "}\n"
+            return [line for _, line in self.found("swipe-on-its-side", {UI: before} if before else {}, {UI: text})]
+        
+        helper = "    private func %s() {\n        %s\n    }\n"
+        self.assertEqual(found(turn, swipe), [4])
+        self.assertEqual(found(turn, "for _ in 0..<4 where !field.isHittable {", swipe, "}"), [5])
+        self.assertEqual(found(swipe, turn, back, swipe), [])
+        self.assertEqual(found(turn, "app.swipe(.up)", "list.swipeUp()"), [])
+        # In a helper, or turned by one, as in #386.
+        self.assertEqual(found(turn, "scroll()", more=helper % ("scroll", swipe)), [7])
+        self.assertEqual(found("turn()", swipe, more=helper % ("turn", turn)), [4])
+        self.assertEqual(found("scroll()", more=helper % ("scroll", swipe) + helper % ("testB", turn)), [])
+        # The second round begins as the first one ended.
+        self.assertEqual(found("for name in names {", swipe, turn, "}"), [4])
+        self.assertEqual(found("for name in names {", "defer { " + back + " }", swipe, turn, "}"), [])
+        # What may not happen isn't sure. What each branch does is.
+        self.assertEqual(found(turn, "if let opener {", swipe, "}"), [])
+        self.assertEqual(found(turn, "if swipe < 4 {", swipe, "} else {", "app.swipeDown()", "}"), [5, 7])
+        self.assertEqual(found("if isOnSide {", turn, "}", swipe), [])
+        self.assertEqual(found("XCUIDevice.shared.orientation = orientation // .landscapeLeft", swipe), [])
+        self.assertEqual(found(turn, "swipe()", more=helper % ("swipe", "guard window.width > window.height else { return app.swipeUp() }")), [])
+        self.assertEqual(found(swipe, more=helper % ("setUp", turn)), [3])
+    
     def test_private_type_as_parameter(self):
         def found(text, before=None):
             return self.found("private-type", {UNIT: before} if before else {}, {UNIT: text})
