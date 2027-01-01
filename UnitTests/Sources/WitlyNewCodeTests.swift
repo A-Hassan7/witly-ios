@@ -80,6 +80,30 @@ final class WitlyNewCodeTests {
         _ = controller.generateRecoveryKey()
         #expect(await controller.activateRecoveryKey().error == .failedActivatingRecoveryKey)
         #expect(controller.witlyUnclearCode == nil)
+        #expect(notes.told.isEmpty)
+    }
+    
+    @Test("A refusal after the server has taken the code doesn't lose it")
+    func refusedAfterwards() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        server.connection = .refusesAfterwards
+        let controller = makeController()
+        let code = controller.generateRecoveryKey()
+        #expect(await controller.activateRecoveryKey().error == nil)
+        #expect(controller.witlyTakenCode == code)
+        #expect(controller.witlyUnclearCode == nil)
+        #expect(try codes.loadCode(for: account)?.rawValue == code)
+    }
+    
+    @Test("While the phone can't read the code that was sent nobody decides that the server hasn't taken it")
+    func unreadable() async throws {
+        let (_, code) = try await loseTheAnswer(.losesAnswer)
+        server.connection = .works
+        let controller = makeController(canRead: false)
+        _ = controller.generateRecoveryKey()
+        #expect(await controller.activateRecoveryKey().error == .witlyStillChecking)
+        #expect(controller.witlyUnclearCode == .replacesOld)
+        #expect(server.sent == [code])
     }
     
     @Test("A new code that the phone can't store is never sent")
@@ -278,6 +302,13 @@ final class WitlyNewCodeTests {
         #expect(result == expected)
     }
     
+    @Test("An entry that was emptied, as after the recovery was switched off, names no code, and one that can't be read says nothing",
+          arguments: [("{}", WitlyRecoveryCodeCheck.Result.outdated), (#"{"key":""}"#, .outdated), (#"{"key":"invented"}"#, .unknown), ("<html>", .unknown)])
+    func emptiedEntry(content: String, expected: WitlyRecoveryCodeCheck.Result) async {
+        let check = WitlyRecoveryCodeCheck { $0 == WitlyRecoveryCodeCheck.defaultKeyType ? Data(content.utf8) : nil }
+        #expect(await check.check(.init(rawValue: "typed-code")) { .present } == expected)
+    }
+    
     @Test("Both pages where a code is typed say the same under the field, call it wrong only when it is, and keep it there",
           arguments: [(SecureBackupControllerError.failedConfirmingRecoveryKey, "Incorrect recovery code"),
                       (.witlyNotConnected, "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment."),
@@ -297,6 +328,29 @@ final class WitlyNewCodeTests {
         
         page.context.send(viewAction: .checkedKeyChanged)
         #expect(page.context.viewState.witlyKeyProblem == nil)
+    }
+    
+    // MARK: - Before a log-out
+    
+    @Test("Closing the page without a new code never goes on with the log-out",
+          arguments: [SecureBackupControllerError.witlyNotConnected, .witlyAnswerLost, .witlyStillChecking, .failedActivatingRecoveryKey],
+          [SecureBackupRecoveryKeyScreenPresentationContext.standard, .deviceRemoval])
+    func closedWithoutACode(error: SecureBackupControllerError, context: SecureBackupRecoveryKeyScreenPresentationContext) async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled))
+        controller.activateRecoveryKeyClosure = { .failure(error) }
+        let page = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
+                                                          isModallyPresented: false, presentationContext: context)
+        var actions = [SecureBackupRecoveryKeyScreenViewModelAction]()
+        let cancellable = page.actions.sink { actions.append($0) }
+        defer { cancellable.cancel() }
+        if error == .failedActivatingRecoveryKey {
+            try await waitUntil { page.context.alertInfo != nil }
+            page.context.alertInfo?.primaryButton.action?()
+        } else {
+            try await waitUntil { page.context.viewState.witlyNoNewCode != nil }
+            page.context.send(viewAction: .cancel)
+        }
+        #expect(actions == [context == .deviceRemoval ? .witlyClosedWithoutCode : .complete])
     }
     
     // MARK: - Pages that only enter a code
@@ -424,13 +478,13 @@ final class WitlyNewCodeTests {
     
     // MARK: - Helpers
     
-    private func makeController(canStage: Bool = true) -> SecureBackupController {
+    private func makeController(canStage: Bool = true, canRead: Bool = true) -> SecureBackupController {
         let keeper = WitlyRecoveryCodeKeeper(account: account, deviceID: "DEVICE", store: codes, staged: staged, pendingIndicator: pending)
         let notes = notes
         let choice = WitlyBackupChoice(isOffOnPhone: { false }, isOffOnServer: { false }, isRepairUnfinished: { false }, switchedOff: { },
                                        unclearCode: { notes.unclear }, setUnclearCode: { notes.unclear = $0 })
         return SecureBackupController(encryption: server.encryption(), witlyKeepCode: { await keeper.keep($0) }, witlyBackupChoice: choice,
-                                      witlyStageCode: { canStage && keeper.stage($0) }, witlyStagedCodes: { keeper.stagedCodes() },
+                                      witlyStageCode: { canStage && keeper.stage($0) }, witlyStagedCodes: { canRead ? keeper.stagedCodes() : nil },
                                       witlyCheckCode: { [server] in server.check($0) }, witlyReportCode: { notes.told.append($0) })
     }
     
@@ -497,6 +551,8 @@ private final nonisolated class NoConnection: URLProtocol {
 private final class Server {
     enum Connection {
         case works, gone, refuses
+        /// It refuses only what comes after the code counts.
+        case refusesAfterwards
         /// The homeserver does what was asked, and the phone never hears of it.
         case losesAnswer
         /// It breaks off before that.
@@ -527,6 +583,7 @@ private final class Server {
             if connection != .losesRequest {
                 code = new
             }
+            guard connection != .refusesAfterwards else { throw RecoveryError.Import(errorMessage: "invented") }
             guard connection == .works else { throw RecoveryError.SecretStorage(errorMessage: "invented") }
             return new
         }

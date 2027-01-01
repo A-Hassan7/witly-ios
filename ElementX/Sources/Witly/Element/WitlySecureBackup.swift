@@ -19,7 +19,7 @@ extension SecureBackupController {
         }, witlyBackupChoice: WitlyBackupChoice(client: client), witlyStageCode: {
             WitlyRecoveryCodeKeeper(client: client)?.stage($0) ?? false
         }, witlyStagedCodes: {
-            WitlyRecoveryCodeKeeper(client: client)?.stagedCodes() ?? []
+            WitlyRecoveryCodeKeeper(client: client)?.stagedCodes()
         }, witlyCheckCode: {
             guard let session = try? client.session() else { return .unknown }
             return await WitlyRecoveryCodeCheck.compare($0, for: session)

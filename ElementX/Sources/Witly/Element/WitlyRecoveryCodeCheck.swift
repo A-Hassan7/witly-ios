@@ -29,7 +29,12 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     
     @concurrent
     func check(_ code: WitlyRecoveryCode) async -> Result {
-        guard let pointer = await accountData(Self.defaultKeyType),
+        await check(code, pointer: accountData(Self.defaultKeyType))
+    }
+    
+    @concurrent
+    private func check(_ code: WitlyRecoveryCode, pointer: Data?) async -> Result {
+        guard let pointer,
               let keyID = try? JSONDecoder().decode(DefaultKey.self, from: pointer).key,
               let content = await accountData("m.secret_storage.key.\(keyID)"),
               let description = try? JSONDecoder().decode(KeyDescription.self, from: content) else { return .unknown }
@@ -39,7 +44,9 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     /// As `check`, for an account that may have no code at all: then this one opens nothing either.
     @concurrent
     func check(_ code: WitlyRecoveryCode, defaultKey: @Sendable () async -> WitlyMatrix4SDefaultKeyRemoteState) async -> Result {
-        let result = await check(code)
+        let pointer = await accountData(Self.defaultKeyType)
+        guard pointer.map(Self.namesNoKey) != true else { return .outdated }
+        let result = await check(code, pointer: pointer)
         guard result == .unknown else { return result }
         return await defaultKey() == .absent ? .outdated : .unknown
     }
@@ -64,6 +71,11 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     /// Whether this content of `defaultKeyType` names a key. It is emptied when the recovery is switched off.
     static func isDefaultKey(_ content: Data) -> Bool {
         (try? JSONDecoder().decode(DefaultKey.self, from: content)) != nil
+    }
+    
+    /// Whether the homeserver has emptied it, as an entry of an account can't be deleted. Anything that isn't such an entry says nothing.
+    private static func namesNoKey(_ content: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: content)) is [String: Any] && defaultKeyID(content) == nil
     }
     
     /// The ID of the key that it names.

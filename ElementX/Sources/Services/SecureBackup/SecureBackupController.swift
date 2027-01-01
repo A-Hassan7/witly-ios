@@ -18,7 +18,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private let witlyBackupChoice: WitlyBackupChoice? // WITLY SEAM (backup-off)
     // WITLY SEAM (new-code)
     private let witlyStageCode: ((String) async -> Bool)?
-    private let witlyStagedCodes: (() -> [String])?
+    private let witlyStagedCodes: (() -> [String]?)?
     private let witlyCheckCode: ((String) async -> WitlyRecoveryCodeCheck.Result)?
     private let witlyReportCode: ((_ unseen: WitlyUnclearCode?) async -> Void)?
     
@@ -49,7 +49,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil, witlyBackupIsCertain: (() -> Void)? = nil,
          witlyBackupChoice: WitlyBackupChoice? = nil, witlyStageCode: ((String) async -> Bool)? = nil,
-         witlyStagedCodes: (() -> [String])? = nil, witlyCheckCode: ((String) async -> WitlyRecoveryCodeCheck.Result)? = nil,
+         witlyStagedCodes: (() -> [String]?)? = nil, witlyCheckCode: ((String) async -> WitlyRecoveryCodeCheck.Result)? = nil,
          witlyReportCode: ((_ unseen: WitlyUnclearCode?) async -> Void)? = nil) {
         self.encryption = encryption
         self.witlyKeepCode = witlyKeepCode
@@ -482,10 +482,11 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     /// The comparison only reads. After a restart the phone still has the code that was sent.
     private func witlyAskAboutNewCode() async -> WitlySettled {
-        guard let unclear = witlyUnclearCode, let witlyCheckCode else { return .notTaken }
-        var isCertain = true
-        for code in Set((witlyStagedCodes?() ?? []) + [pendingRecoveryKey?.toBase58()].compactMap(\.self)) {
-            switch await witlyCheckCode(code) {
+        guard let unclear = witlyUnclearCode else { return .notTaken }
+        let staged = witlyStagedCodes.map { $0() } ?? []
+        var isCertain = staged != nil // Without them nobody knows what was sent.
+        for code in Set((staged ?? []) + [pendingRecoveryKey?.toBase58()].compactMap(\.self)) {
+            switch await witlyCheckCode?(code) ?? .outdated {
             case .works:
                 await witlyTake(code, unclear)
                 return .taken
@@ -657,11 +658,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             return keyUploadErrored.withLock { $0 } ? .failure(.failedGeneratingRecoveryKey) : .success(recoveryKey)
         } catch {
             MXLog.error("Failed enabling recovery with error: \(error)")
-            // WITLY SEAM (new-code): a server that refuses hasn't taken it.
-            let witlyIsUnclear = Self.witlyIsWithoutAnswer(error)
-            if witlyHasSent, !witlyIsUnclear {
-                witlyBackupChoice?.setUnclearCode(nil)
-            }
+            let witlyIsUnclear = Self.witlyIsWithoutAnswer(error) // WITLY SEAM (new-code)
             // WITLY SEAM (log-out question): back to what it really is, or it is being set up for good.
             witlyHasFailed.withLock { $0 = true }
             recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
@@ -672,8 +669,14 @@ class SecureBackupController: SecureBackupControllerProtocol {
             }
             
             // WITLY SEAM (new-code)
-            guard witlyIsUnclear else { return .failure(.failedGeneratingRecoveryKey) }
-            return .failure(witlyHasSent ? .witlyAnswerLost : .witlyNotConnected)
+            guard !witlyIsUnclear else { return .failure(witlyHasSent ? .witlyAnswerLost : .witlyNotConnected) }
+            // The SDK asks the server once more after the key counts already, and that can be what was refused.
+            guard witlyHasSent else { return .failure(.failedGeneratingRecoveryKey) }
+            return switch await witlySettleNewCode() {
+            case .taken: .success(key.toBase58())
+            case .notTaken: .failure(.failedGeneratingRecoveryKey)
+            case .unclear: .failure(.witlyAnswerLost)
+            }
         }
     }
     

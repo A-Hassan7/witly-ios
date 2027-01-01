@@ -174,8 +174,8 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                                                                             presentationContext: .deviceRemoval,
                                                                             // WITLY SEAM (log-out question): there the new backup is waited for first.
                                                                             witlyEndsOnceSaved: !isCheckingKey && witlyStartsBackup,
-                                                                            // The page behind says so then, and doesn't go on.
-                                                                            witlyBackupIsGone: { [navigationStackCoordinator] in
+                                                                            // Without a code that works the page behind doesn't go on.
+                                                                            witlyGoesBack: { [navigationStackCoordinator] in
                                                                                 navigationStackCoordinator.popToRoot(animated: true)
                                                                             },
                                                                             // WITLY SEAM (unsent-messages)

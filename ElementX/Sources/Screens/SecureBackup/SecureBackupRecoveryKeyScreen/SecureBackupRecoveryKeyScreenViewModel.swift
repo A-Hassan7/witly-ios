@@ -99,7 +99,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                 hideLoadingIndicator()
             }
         case .cancel:
-            actionsSubject.send(.complete)
+            witlyCloseWithoutCode() // WITLY SEAM (new-code)
         case .witlyTryAgain: // WITLY SEAM (new-code)
             guard state.witlyNoNewCode != nil else { return }
             witlyMakeKey()
@@ -223,8 +223,13 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
     private func witlySayThatItFailed() {
         state.bindings.alertInfo = .init(id: .init(), title: L10n.commonError, message: L10n.errorUnknown,
                                          primaryButton: .init(title: L10n.actionOk) { [weak self] in
-                                             self?.actionsSubject.send(.complete)
+                                             self?.witlyCloseWithoutCode()
                                          })
+    }
+    
+    /// WITLY SEAM (new-code): `complete` means that there is a key, and then the device is removed.
+    private func witlyCloseWithoutCode() {
+        actionsSubject.send(state.presentationContext == .deviceRemoval ? .witlyClosedWithoutCode : .complete)
     }
     
     /// WITLY SEAM (new-code): the key counts since it is shown.

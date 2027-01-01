@@ -35,13 +35,18 @@ nonisolated struct WitlyRecoveryCodeKeeper: Sendable {
         }
     }
     
-    /// Those that `stage` left and no `keep` has followed.
-    func stagedCodes() -> [String] {
-        newCodeDeviceIDs.compactMap { try? staged.stagedPassphrase(for: account, deviceID: $0) }
+    /// Those that `stage` left and no `keep` has followed. Nil when they can't be read.
+    func stagedCodes() -> [String]? {
+        do {
+            return try newCodeDeviceIDs().compactMap { try staged.stagedPassphrase(for: account, deviceID: $0) }
+        } catch {
+            WitlyLog.error("Failed reading the new recovery keys on this phone")
+            return nil
+        }
     }
     
-    private var newCodeDeviceIDs: [String] {
-        ((try? staged.deviceIDs(for: account)) ?? []).filter { $0.contains(Self.newCodeMark) }
+    private func newCodeDeviceIDs() throws -> [String] {
+        try staged.deviceIDs(for: account).filter { $0.contains(Self.newCodeMark) }
     }
     
     private static let newCodeMark = ".newCode."
@@ -64,7 +69,7 @@ nonisolated struct WitlyRecoveryCodeKeeper: Sendable {
     
     /// The homeserver has just accepted the saved one, so none of these counts any more.
     private func forgetStaged() {
-        for deviceID in newCodeDeviceIDs {
+        for deviceID in (try? newCodeDeviceIDs()) ?? [] {
             try? staged.clear(for: account, deviceID: deviceID)
         }
     }

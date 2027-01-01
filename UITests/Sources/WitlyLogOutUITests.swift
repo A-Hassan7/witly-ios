@@ -161,6 +161,31 @@ final class WitlyLogOutUITests: XCTestCase {
     }
     
     /// A new code from here ends the one from before too.
+    /// The page said that a log-out costs the account, so a code that didn't come must not log out.
+    func testClosingThePageWithoutANewCodeDoesNotLogOut() {
+        for (setting, close) in [("codeFails", "Cancel"), ("codeRefused", "OK")] {
+            let app = launch("logOut", settings: ["WITLY_LOG_OUT": setting])
+            tapLogOut(in: app)
+            let title = app.staticTexts["You won’t be able to get back in"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            waitUntilStill(app)
+            app.buttons["Get a recovery code"].firstMatch.tap()
+            let button = app.buttons[close].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            waitUntilStill(app)
+            attach(app, "No-new-code-\(setting)")
+            button.tap()
+            
+            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            // It would be logged out, or wait for the backup, by now.
+            Thread.sleep(forTimeInterval: 3)
+            attach(app, "After-\(setting)")
+            XCTAssertTrue(title.exists)
+            XCTAssertTrue(app.buttons["Get a recovery code"].firstMatch.isHittable)
+            XCTAssertTrue(app.buttons["Stay signed in"].firstMatch.exists)
+        }
+    }
+    
     func testANewCodeBeforeTheLogOutAsksFirst() {
         let app = launch("logOutOnlyDevice")
         let newCode = app.buttons["Get a new code"].firstMatch

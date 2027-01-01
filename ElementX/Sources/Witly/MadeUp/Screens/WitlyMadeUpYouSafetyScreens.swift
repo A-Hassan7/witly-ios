@@ -655,7 +655,8 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 /// With `WITLY_LOG_OUT=noCode` it asks at once, and there is no recovery code. With `noBackup` the backup is off as well. With `openedOffline`
 /// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished. With `backupOff` this is the only
 /// device, its backup is switched off, and a new code starts one, which takes ten seconds. With `backupGone` it is the only one too, and the phone
-/// takes its backup for a working one, but the server has none.
+/// takes its backup for a working one, but the server has none. With `codeFails` and `codeRefused` this is the only device, its backup runs, and no
+/// new code comes: there is no connection, or the server refuses it.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -672,7 +673,7 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override var clientProxy: ClientProxyMock {
         let clientProxy = super.clientProxy
         let setting = ProcessInfo.witlySetting("WITLY_LOG_OUT")
-        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline || setting == "backupOff" || setting == "backupGone")
+        clientProxy.isOnlyDeviceLeftReturnValue = .success(isOffline || setting == "backupOff" || setting == "backupGone" || setting == "codeFails" || setting == "codeRefused")
         guard !isOffline else {
             clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .unknown, witlyHasCodeOnPhone: true, witlyIsBackedUp: false))
             return clientProxy
@@ -688,6 +689,12 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
                 secureBackupController?.witlyIsBackupLost = isGone // As `SecureBackupController` knows from this answer on.
                 return await isOnServer?()
             }
+            clientProxy.secureBackupController = secureBackupController
+            return clientProxy
+        }
+        guard setting != "codeFails", setting != "codeRefused" else {
+            let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled))
+            secureBackupController.activateRecoveryKeyClosure = { .failure(setting == "codeFails" ? .witlyNotConnected : .failedActivatingRecoveryKey) }
             clientProxy.secureBackupController = secureBackupController
             return clientProxy
         }
