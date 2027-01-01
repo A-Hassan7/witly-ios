@@ -184,8 +184,14 @@ struct WitlyButtonRowTests {
         window.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
         let controller = UIHostingController(rootView: TurningField(phone: phone, viewModel: viewModel, context: composer.context))
         window.rootViewController = controller
-        window.isHidden = false
-        defer { window.isHidden = true }
+        // The key window, or another test's window can take the focus from the field.
+        let keyWindow = window.windowScene?.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            keyWindow?.makeKey()
+        }
         try await waitUntil { textView(in: controller.view).map { $0.frame.width > 300 } ?? false }
         let field = try #require(textView(in: controller.view))
         try #require(field.becomeFirstResponder())
