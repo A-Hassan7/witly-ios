@@ -644,7 +644,8 @@ final class WitlyAskUITests: XCTestCase {
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let end = origin.withOffset(.init(dx: app.frame.midX, dy: app.frame.maxY - 40))
         let starts: [(name: String, start: () -> CGPoint)] = [
-            ("Title", { .init(x: title.frame.midX, y: title.frame.midY) }),
+            // Its lower edge: on a small iPhone iOS takes a pull from its middle for the Notification Centre now and then.
+            ("Title", { .init(x: title.frame.midX, y: title.frame.maxY - 1) }),
             ("Page", { .init(x: app.frame.midX, y: field.frame.minY - 160) })
         ]
         for (name, start) in starts {
