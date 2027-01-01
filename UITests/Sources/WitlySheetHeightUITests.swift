@@ -462,8 +462,9 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkThatItWaitsForItsWord("Remove", on: removeDevice)
     }
     
+    /// With a short name all of it fits.
     func testSignOutOfAnotherDeviceTakesNoTapBeforeItsWordShows() {
-        checkThatItWaitsForItsWord("Sign out", on: .init(screen: "devicesSignOut", button: "Cancel"))
+        checkThatItWaitsForItsWord("Sign out", on: .init(screen: "devicesSignOut", button: "Cancel", environment: ["WITLY_DEVICE": "long"]))
     }
     
     /// Its title has more than one line with the largest text, and the last one counts. That is about 45 above the lower edge of the button: 14 of
