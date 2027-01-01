@@ -1,0 +1,26 @@
+jump starts at 34.701 s; lines from the start of the app to 42.701 s
+0.000 way app, VoiceOver true
+0.571 CURSOR nothing
+1.069 offset -1.0 height 0.0
+1.076 the chat is there
+1.093 offset 0.0 height 0.0
+1.094 offset -1.0 height 0.0
+1.094 offset 0.0 height 0.0
+1.094 offset -1.0 height 0.0
+1.411 offset 0.0 height 420.0
+1.411 offset -1.0 height 420.0
+1.412 offset 0.0 height 420.0
+1.412 offset -1.0 height 420.0
+1.534 NOTIFIED UIAccessibilityBackButtonElement -1096850228487969295 'Back' (16.0, 10.0, 44.0, 44.0)
+1.603 CURSOR UIAccessibilityBackButtonElement -1096850228487969295 'Back' (16.0, 10.0, 44.0, 44.0)
+5.285 NOTIFIED AccessibilityNode -5997092246296702217 'View All' (286.0, 84.5, 89.0, 28.0)
+5.302 CURSOR AccessibilityNode -5997092246296702217 'View All' (286.0, 84.5, 89.0, 28.0)
+12.446 NOTIFIED nothing
+12.447 CURSOR nothing
+12.478 NOTIFIED UILabel 3120717947225853311 '1 Pinned message' (116.0, 47.5, 143.0, 21.0)
+12.503 CURSOR UILabel 3120717947225853311 '1 Pinned message' (116.0, 47.5, 143.0, 21.0)
+12.896 the sheet with the pins is there
+19.138 NOTIFIED AccessibilityNode 6495312684627875409 'Priya, Song 34 for Friday, 9:41' (-25.0, 619.5, 233.0, 44.0)
+19.202 CURSOR AccessibilityNode 6495312684627875409 'Priya, Song 34 for Friday, 9:41' (-25.0, 619.5, 233.0, 44.0)
+34.681 NOTIFIED AccessibilityNode -2601802652863877051 'Close' (286.0, 40.0, 69.0, 36.0)
+34.701 CURSOR AccessibilityNode -2601802652863877051 'Close' (286.0, 40.0, 69.0, 36.0)
