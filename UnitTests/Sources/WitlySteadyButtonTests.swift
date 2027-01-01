@@ -558,7 +558,7 @@ struct WitlySteadyButtonTests {
         switch sheet {
         case .signOut:
             let device = WitlyDevice(id: "made-up", name: "iPhone 13", lastActiveAt: nil, isThisDevice: false)
-            let viewModel = WitlyDevicesViewModel(service: Devices { [presses] in presses.count += 1 },
+            let viewModel = WitlyDevicesViewModel(ownDeviceID: "this-one", service: Devices { [presses] in presses.count += 1 },
                                                   initialState: .init(list: .loaded([device]), bindings: .init(pendingSignOut: .one(device))))
             return (AnyView(WitlySignOutQuestion(request: .one(device), context: viewModel.context)), [viewModel])
         case .removeMessage:

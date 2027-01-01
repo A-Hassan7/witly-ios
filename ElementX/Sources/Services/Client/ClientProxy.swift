@@ -405,6 +405,18 @@ class ClientProxy: ClientProxyProtocol {
     /// WITLY SEAM (own-devices)
     var witlyOwnDevices = WitlyOwnDevices()
     
+    /// WITLY SEAM (own-devices): which of the user's devices are confirmed. Only a confirmed one can tell.
+    func witlyConfirmedDevices() async -> WitlyConfirmedDevices {
+        switch verificationStatePublisher.value {
+        case .unknown: return .noAnswer
+        case .unverified: return .notThisOne
+        case .verified: break
+        }
+        guard let session = try? client.session(),
+              let masterKey = try? await client.encryption().userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey() else { return .noAnswer }
+        return await WitlyOwnKeys().confirmedDevices(for: session, masterKey: masterKey)
+    }
+    
     /// WITLY SEAM (requests)
     func witlyBridgeNotes(of roomIDs: [String], timeLimit: TimeInterval = 10) async -> [String: WitlyBridgeNote] {
         guard let session = try? client.session() else { return [:] }

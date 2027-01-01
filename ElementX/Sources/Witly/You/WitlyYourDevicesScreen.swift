@@ -30,7 +30,7 @@ struct WitlyYourDevicesScreen: View {
             }
         }
         .refreshable { context.send(viewAction: .load) }
-        .task { context.send(viewAction: .load) }
+        .witlyKeepsDevicesFresh(context)
         .sheet(item: $context.pendingSignOut) { request in
             WitlySignOutQuestion(request: request, context: context)
         }
@@ -40,17 +40,28 @@ struct WitlyYourDevicesScreen: View {
     private func list(this: [WitlyDevice], others: [WitlyDevice]) -> some View {
         if !this.isEmpty {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyDevicesThisDevice) {
-                ForEach(this) { WitlyBoardRow(icon: $0.icon, title: $0.shownName, value: activity(of: $0)) }
+                ForEach(this) { WitlyBoardRow(icon: $0.icon, title: $0.shownName, value: $0.activity) }
             }
         }
         if others.isEmpty {
             WitlyBoardFoot(text: UntranslatedL10n.screenWitlyDevicesOnlyHere)
         } else {
+            if let text = context.viewState.textAboveOthers() {
+                WitlyBoardFoot(text: text)
+            }
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyDevicesOtherDevices) {
                 ForEach(others) { device in
-                    WitlyBoardRow(icon: device.icon, title: device.shownName, note: activity(of: device),
-                                  value: UntranslatedL10n.screenWitlyDevicesSignOut, needsYou: true, leads: false) {
-                        context.send(viewAction: .requestSignOut(.one(device)))
+                    if let notConfirmed = context.viewState.notConfirmedText(for: device) {
+                        unconfirmed(device, text: notConfirmed)
+                        WitlyBoardRow(icon: .compound(\.leave), title: UntranslatedL10n.screenWitlyDevicesSignOut, isDanger: true, leads: false) {
+                            context.send(viewAction: .requestSignOut(.one(device)))
+                        }
+                        .accessibilityLabel(device.signOutLabel)
+                    } else {
+                        WitlyBoardRow(icon: device.icon, title: device.shownName, note: context.viewState.activity(of: device),
+                                      value: UntranslatedL10n.screenWitlyDevicesSignOut, needsYou: true, leads: false) {
+                            context.send(viewAction: .requestSignOut(.one(device)))
+                        }
                     }
                 }
                 WitlyBoardRow(icon: .compound(\.leave), title: UntranslatedL10n.screenWitlyDevicesSignOutOthers, isDanger: true, leads: false) {
@@ -65,18 +76,36 @@ struct WitlyYourDevicesScreen: View {
         }
     }
     
-    private func activity(of device: WitlyDevice) -> String {
-        WitlyDeviceActivity.label(isThisDevice: device.isThisDevice, lastActiveAt: device.lastActiveAt)
+    /// The mark is below the name. At the end of the row, where a value stands, it would leave the text only a narrow column.
+    private func unconfirmed(_ device: WitlyDevice, text: String) -> some View {
+        WitlyBoardRowLayout(isPicture: device.icon.isPicture) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(device.shownName)
+                    .font(WitlyTokens.Fonts.body)
+                    .foregroundStyle(WitlyTokens.ink)
+                Text(UntranslatedL10n.screenWitlyDevicesNotConfirmed)
+                    .font(WitlyTokens.Fonts.heading)
+                    .foregroundStyle(WitlyTokens.muted)
+                Group {
+                    Text(text)
+                    Text(context.viewState.activity(of: device))
+                }
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } icon: {
+            WitlyBoardIconView(icon: device.icon)
+        } end: { }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(device.spokenText(notConfirmed: text, activity: context.viewState.activity(of: device)))
     }
 }
 
 private extension WitlyDevice {
     var icon: WitlyBoardIcon {
         isTablet ? .system(.ipad) : WitlySetting.devices.icon
-    }
-    
-    var shownName: String {
-        name ?? UntranslatedL10n.screenWitlyDevicesUnnamed
     }
 }
 
@@ -93,7 +122,13 @@ struct WitlySignOutQuestion: View {
                 Text(title)
                     .font(WitlyTokens.Fonts.dialogTitle)
                     .foregroundStyle(WitlyTokens.ink)
-                    .accessibilityAddTraits(.isHeader)
+                    .witlySignOutFacts(facts)
+                if !facts.isEmpty {
+                    Text(WitlyBoardModel.joined(facts))
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .foregroundStyle(WitlyTokens.ink)
+                        .accessibilityHidden(true)
+                }
                 Text(explanation)
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.muted)
@@ -137,6 +172,10 @@ struct WitlySignOutQuestion: View {
         .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(context.viewState.isSigningOut)
+    }
+    
+    private var facts: [String] {
+        context.viewState.signOutFacts(for: request)
     }
     
     private var title: String {

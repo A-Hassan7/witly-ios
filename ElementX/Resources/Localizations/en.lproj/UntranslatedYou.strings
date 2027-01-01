@@ -144,6 +144,17 @@
 "screen_witly_devices_active_on" = "Last active %1$@";
 "screen_witly_devices_signed_in" = "Signed in";
 "screen_witly_devices_sign_out" = "Sign out";
+"screen_witly_devices_not_confirmed" = "Not confirmed";
+"screen_witly_devices_not_confirmed_iphone" = "It’s signed in to your account, but nobody has confirmed that it’s yours. If it is, open Witly on it and confirm it there, with this iPhone at hand. If it isn’t, sign it out now: it can see new messages and send as you.";
+"screen_witly_devices_not_confirmed_ipad" = "It’s signed in to your account, but nobody has confirmed that it’s yours. If it is, open Witly on it and confirm it there, with this iPad at hand. If it isn’t, sign it out now: it can see new messages and send as you.";
+/* Once for the page, when the device in the hand isn't confirmed itself. */
+"screen_witly_devices_this_not_confirmed_iphone" = "This iPhone isn’t confirmed yet, so Witly can’t tell whether your other devices are. If you don’t know one of them, sign it out now.";
+"screen_witly_devices_this_not_confirmed_ipad" = "This iPad isn’t confirmed yet, so Witly can’t tell whether your other devices are. If you don’t know one of them, sign it out now.";
+/* In the same place, while the homeserver hasn't said which ones are confirmed. */
+"screen_witly_devices_checking_confirmed" = "Checking which devices are confirmed…";
+"screen_witly_devices_cannot_check_confirmed" = "Witly can’t check right now which devices are confirmed.";
+/* Two devices with the same name and the same line: "Last active today at 14:32". */
+"screen_witly_devices_active_at" = "%1$@ at %2$@";
 "screen_witly_devices_sign_out_others" = "Sign out all other devices";
 "screen_witly_devices_ai_footer" = "Witly’s AI also has secure access to your chats, so it can suggest replies and answer questions.";
 "screen_witly_devices_confirm_title" = "Sign out %1$@?";

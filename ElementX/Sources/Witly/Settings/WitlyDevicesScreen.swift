@@ -37,7 +37,7 @@ struct WitlyDevicesScreen: View {
         .navigationTitle(UntranslatedL10n.screenWitlyDevicesTitle)
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .refreshable { context.send(viewAction: .load) }
-        .task { context.send(viewAction: .load) }
+        .witlyKeepsDevicesFresh(context)
         .sheet(item: $context.pendingSignOut) { request in
             WitlyDeviceSignOutScreen(request: request, context: context)
         }
@@ -78,6 +78,10 @@ struct WitlyDevicesScreen: View {
             }
         }
         
+        if let text = context.viewState.textAboveOthers() {
+            Section { message(text) }
+        }
+        
         Section {
             if others.isEmpty {
                 message(UntranslatedL10n.screenWitlyDevicesOnlyThis)
@@ -116,34 +120,54 @@ struct WitlyDevicesScreen: View {
     }
     
     private func deviceRow(_ device: WitlyDevice) -> some View {
-        let name = device.name ?? UntranslatedL10n.screenWitlyDevicesUnnamed
+        let notConfirmed = context.viewState.notConfirmedText(for: device)
+        let activity = context.viewState.activity(of: device)
         return ListRow(kind: .custom {
             WitlyAppRowLayout {
                 CompoundIcon(\.mobile, size: .medium, relativeTo: .compound.bodyLG)
                     .foregroundColor(.compound.iconAccentPrimary)
                     .accessibilityHidden(true)
             } content: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundColor(.compound.textPrimary)
-                    Text(WitlyDeviceActivity.label(isThisDevice: device.isThisDevice, lastActiveAt: device.lastActiveAt))
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textSecondary)
-                }
-                .accessibilityElement(children: .combine)
-            } trailing: {
-                if !device.isThisDevice {
-                    Button(UntranslatedL10n.screenWitlyDevicesSignOut) {
-                        context.send(viewAction: .requestSignOut(.one(device)))
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(device.shownName)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundColor(.compound.textPrimary)
+                        if let notConfirmed {
+                            Text(UntranslatedL10n.screenWitlyDevicesNotConfirmed)
+                                .font(.compound.bodyMDSemibold)
+                                .foregroundColor(.compound.textSecondary)
+                            Text(notConfirmed)
+                                .font(.compound.bodyMD)
+                                .foregroundColor(.compound.textSecondary)
+                        }
+                        Text(activity)
+                            .font(.compound.bodyMD)
+                            .foregroundColor(.compound.textSecondary)
                     }
-                    .buttonStyle(WitlyPillButtonStyle())
-                    .accessibilityLabel("\(UntranslatedL10n.screenWitlyDevicesSignOut) \(name)")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(device.spokenText(notConfirmed: notConfirmed, activity: activity))
+                    // Beside the button the text under the mark would be a narrow column.
+                    if notConfirmed != nil {
+                        signOutButton(device)
+                    }
+                }
+            } trailing: {
+                if !device.isThisDevice, notConfirmed == nil {
+                    signOutButton(device)
                 }
             }
             .padding(.horizontal, ListRowPadding.horizontal)
             .padding(.vertical, 14)
         })
+    }
+    
+    private func signOutButton(_ device: WitlyDevice) -> some View {
+        Button(UntranslatedL10n.screenWitlyDevicesSignOut) {
+            context.send(viewAction: .requestSignOut(.one(device)))
+        }
+        .buttonStyle(WitlyPillButtonStyle())
+        .accessibilityLabel(device.signOutLabel)
     }
     
     private func sectionHeader(_ title: String) -> some View {
@@ -168,6 +192,48 @@ struct WitlyDevicesScreen: View {
     }
 }
 
+/// What both looks of the page share.
+extension WitlyDevice {
+    var shownName: String {
+        name ?? UntranslatedL10n.screenWitlyDevicesUnnamed
+    }
+    
+    var activity: String {
+        WitlyDeviceActivity.label(isThisDevice: isThisDevice, lastActiveAt: lastActiveAt)
+    }
+    
+    var signOutLabel: String {
+        "\(UntranslatedL10n.screenWitlyDevicesSignOut) \(shownName)"
+    }
+    
+    /// For VoiceOver: the name, the mark, and what it means.
+    func spokenText(notConfirmed: String?, activity: String) -> String {
+        guard let notConfirmed else { return "\(shownName), \(activity)" }
+        return "\(shownName), \(UntranslatedL10n.screenWitlyDevicesNotConfirmed). \(notConfirmed) \(activity)"
+    }
+}
+
+extension View {
+    /// Loads the devices, and looks again while the page is open: a new phone shows within a minute, and its mark goes once it is
+    /// confirmed.
+    func witlyKeepsDevicesFresh(_ context: WitlyDevicesViewModelType.Context) -> some View {
+        task {
+            context.send(viewAction: .load)
+            while await (try? Task.sleep(for: .seconds(20))) != nil {
+                context.send(viewAction: .refresh)
+            }
+        }
+    }
+}
+
+extension View {
+    /// For the title of the question. VoiceOver reads the line below with it.
+    func witlySignOutFacts(_ facts: [String]) -> some View {
+        accessibilityAddTraits(.isHeader)
+            .accessibilityValue(facts.joined(separator: ", "))
+    }
+}
+
 /// The one step between "Sign out" and signing a device out.
 struct WitlyDeviceSignOutScreen: View {
     let request: WitlyDeviceSignOut
@@ -181,7 +247,14 @@ struct WitlyDeviceSignOutScreen: View {
                     .font(.compound.headingMDBold)
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
+                    .witlySignOutFacts(facts)
+                if !facts.isEmpty {
+                    Text(WitlyBoardModel.joined(facts))
+                        .font(.compound.bodyMDSemibold)
+                        .foregroundColor(.compound.textPrimary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityHidden(true)
+                }
                 Text(explanation)
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
@@ -220,10 +293,14 @@ struct WitlyDeviceSignOutScreen: View {
         .interactiveDismissDisabled(context.viewState.isSigningOut)
     }
     
+    private var facts: [String] {
+        context.viewState.signOutFacts(for: request)
+    }
+    
     private var title: String {
         switch request {
         case .one(let device):
-            UntranslatedL10n.screenWitlyDevicesConfirmTitle(device.name ?? UntranslatedL10n.screenWitlyDevicesUnnamed)
+            UntranslatedL10n.screenWitlyDevicesConfirmTitle(device.shownName)
         case .allOthers:
             UntranslatedL10n.screenWitlyDevicesConfirmOthersTitle
         }
@@ -272,6 +349,6 @@ struct WitlyDevicesScreen_Previews: PreviewProvider, TestablePreview {
     }
     
     static func makeViewModel(_ list: [WitlyDevice]) -> WitlyDevicesViewModel {
-        WitlyDevicesViewModel(service: PreviewDevicesService(list: list), initialState: .init(list: .loaded(list)))
+        WitlyDevicesViewModel(ownDeviceID: "inst1", service: PreviewDevicesService(list: list), initialState: .init(list: .loaded(list)))
     }
 }

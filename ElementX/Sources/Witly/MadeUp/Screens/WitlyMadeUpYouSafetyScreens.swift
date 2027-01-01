@@ -641,10 +641,109 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
         .loaded(WitlyMadeUp.devices)
     }
     
+    var confirmedDevices: WitlyConfirmedDevices {
+        .known(["MADEUP", "MADEUPTOO"])
+    }
+    
     override var view: AnyView {
-        let viewModel = WitlyDevicesViewModel(service: AGChatAPIClient(session: WitlySession()),
+        let confirmedDevices = confirmedDevices
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: "MADEUP", service: AGChatAPIClient(session: WitlySession()),
+                                              confirmedDevices: { confirmedDevices },
                                               initialState: .init(list: list, bindings: .init(pendingSignOut: pendingSignOut)))
-        return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }.witlyMadeUpDowns(), keeping: viewModel)
+        return WitlyMadeUp.page(page(viewModel), keeping: viewModel)
+    }
+    
+    func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyYourDevicesScreen(context: viewModel.context) { }.witlyMadeUpDowns())
+    }
+}
+
+/// The other device isn't confirmed.
+class WitlyMadeUpDevicesNotConfirmedScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesNotConfirmed"
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .known(["MADEUP"])
+    }
+}
+
+/// The same on today's page.
+final class WitlyMadeUpDevicesNotConfirmedTodayScreen: WitlyMadeUpDevicesNotConfirmedScreen {
+    override static var name: String {
+        "devicesNotConfirmedToday"
+    }
+    
+    override func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyDevicesScreen(context: viewModel.context))
+    }
+}
+
+/// This phone isn't confirmed itself, so it can't tell.
+class WitlyMadeUpDevicesThisNotConfirmedScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesThisNotConfirmed"
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .notThisOne
+    }
+}
+
+/// The same on today's page.
+final class WitlyMadeUpDevicesThisNotConfirmedTodayScreen: WitlyMadeUpDevicesThisNotConfirmedScreen {
+    override static var name: String {
+        "devicesThisNotConfirmedToday"
+    }
+    
+    override func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyDevicesScreen(context: viewModel.context))
+    }
+}
+
+/// The homeserver doesn't say which devices are confirmed.
+class WitlyMadeUpDevicesNoAnswerScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesNoAnswer"
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .noAnswer
+    }
+}
+
+/// The same on today's page.
+final class WitlyMadeUpDevicesNoAnswerTodayScreen: WitlyMadeUpDevicesNoAnswerScreen {
+    override static var name: String {
+        "devicesNoAnswerToday"
+    }
+    
+    override func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyDevicesScreen(context: viewModel.context))
+    }
+}
+
+/// Two other devices that only the time tells apart.
+final class WitlyMadeUpDevicesTwinsScreen: WitlyMadeUpDevicesScreen {
+    override static var name: String {
+        "devicesTwins"
+    }
+    
+    override var list: WitlyDevicesViewState.List {
+        .loading
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .known(["MADEUP", "MADEUPTOO", "MADEUPTHREE"])
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /devices": #"""
+        {"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true},
+                     {"device_id": "MADEUPTOO", "name": "iPhone 16", "last_active_at": "2026-03-02T14:32:00Z", "this_device": false},
+                     {"device_id": "MADEUPTHREE", "name": "iPhone 16", "last_active_at": "2026-03-02T09:05:00Z", "this_device": false}]}
+        """#]) { $1 }
     }
 }
 
