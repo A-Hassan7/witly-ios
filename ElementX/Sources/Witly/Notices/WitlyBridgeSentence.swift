@@ -180,7 +180,9 @@ nonisolated extension WitlyNotice {
     /// - Parameters:
     ///   - item: The whole event. Nil in the inbox and in a quote, which don't have it.
     ///   - medium: What is missing, if that is known from elsewhere (`WitlyMissingMedia`).
-    init?(_ message: MessageType, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity, item: EventTimelineItem? = nil, medium: Medium? = nil) {
+    ///   - roomID: The chat of the item, so that its row in Chats learns what is missing. Nil if it isn't known.
+    init?(_ message: MessageType, from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity, item: EventTimelineItem? = nil, medium: Medium? = nil,
+          roomID: String? = nil) {
         switch message {
         case .other(let type, let body):
             guard Self.kind(of: type) != nil else { return nil }
@@ -193,7 +195,7 @@ nonisolated extension WitlyNotice {
             if senderID == ownUserID, let event, !event.isSentByBridge { return nil }
             
             var kind = sentence.kind
-            if case .mediaFailed = kind, !sentence.namesMedium, let medium = medium ?? item.flatMap(WitlyMissingMedia.medium(of:)) {
+            if case .mediaFailed = kind, !sentence.namesMedium, let medium = medium ?? item.flatMap({ WitlyMissingMedia.medium(of: $0, in: roomID) }) {
                 kind = .mediaFailed(medium)
             }
             var details = sentence.details
@@ -223,14 +225,14 @@ nonisolated enum WitlyMissingMedia {
         known.withLock { $0[eventID] }
     }
     
-    /// From the event itself.
-    static func medium(of item: EventTimelineItem) -> WitlyNotice.Medium? {
+    /// From the event itself. With its chat, the row in Chats learns it too.
+    static func medium(of item: EventTimelineItem, in roomID: String? = nil) -> WitlyNotice.Medium? {
         guard let medium = WitlyBridgeEvent(json: item.lazyProvider.debugInfo().originalJson).failedMedium else { return nil }
         if case .eventId(let eventID) = item.eventOrTransactionId {
             known.withLock { $0[eventID] = medium }
         }
-        if let timestamp = WitlyBridgeEvent(json: item.lazyProvider.latestJson()).timestamp {
-            WitlyMissingMediaLookup.shared.learn(medium, from: item.sender, at: timestamp)
+        if let roomID, let timestamp = WitlyBridgeEvent(json: item.lazyProvider.latestJson()).timestamp {
+            WitlyMissingMediaLookup.shared.learn(medium, for: .init(roomID: roomID, senderID: item.sender, timestamp: timestamp))
         }
         return medium
     }
@@ -242,18 +244,25 @@ nonisolated enum WitlyMissingMedia {
 final nonisolated class WitlyMissingMediaLookup: Sendable {
     static let shared = WitlyMissingMediaLookup(atOnce: 2, atMost: 40, keptForNew: 20)
     
-    private struct Job {
-        let key: String
-        let room: Room
+    /// The last message of a chat. The chat has to be in it: WhatsApp answers in whole seconds and for many messages at once, and the
+    /// user is the same sender everywhere.
+    struct Key: Hashable {
+        let roomID: String
         let senderID: String
+        let timestamp: UInt64
+    }
+    
+    private struct Job {
+        let key: Key
+        let room: Room
         let text: String
     }
     
     private struct State {
-        var known = [String: WitlyNotice.Medium]()
-        var asked = Set<String>()
-        /// The chats whose rows say "File" for now.
-        var roomIDs = [String: String]()
+        var known = [Key: WitlyNotice.Medium]()
+        var asked = Set<Key>()
+        /// Those that have a row in Chats.
+        var rows = Set<Key>()
         var waiting = [Job]()
         var running = 0
     }
@@ -284,11 +293,11 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
         guard let text = Self.notice(in: content),
               let sentence = WitlyBridgeSentence(text, platform: WitlyBridgeIdentity.platform(ofBridge: senderID), isFromBot: false),
               sentence.platform == .whatsapp, case .mediaFailed = sentence.kind, !sentence.namesMedium, sentence.caption.isEmpty else { return nil }
-        let job = Job(key: Self.key(senderID, timestamp), room: room, senderID: senderID, text: text)
+        let job = Job(key: Key(roomID: room.id(), senderID: senderID, timestamp: timestamp), room: room, text: text)
         let isNew = timestamp >= start
         let medium = state.withLockUnchecked { state -> WitlyNotice.Medium? in
+            state.rows.insert(job.key)
             if let medium = state.known[job.key] { return medium }
-            state.roomIDs[job.key] = room.id()
             if state.asked.count < (isNew ? atMost + keptForNew : atMost), state.asked.insert(job.key).inserted {
                 state.waiting.insert(job, at: isNew ? 0 : state.waiting.endIndex)
             }
@@ -298,22 +307,13 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
         return medium
     }
     
-    /// From whoever found out, the lookup itself or an open chat.
-    func learn(_ medium: WitlyNotice.Medium, from senderID: String, at timestamp: UInt64) {
-        learn(medium, for: Self.key(senderID, timestamp))
-    }
-    
-    private func learn(_ medium: WitlyNotice.Medium, for key: String) {
-        let roomID = state.withLockUnchecked { state -> String? in
-            guard state.known.updateValue(medium, forKey: key) == nil else { return nil }
-            return state.roomIDs.removeValue(forKey: key)
+    /// From whoever found out, the lookup itself or an open chat. Two messages of one chat can have the same key. An open chat goes from
+    /// old to new, so the last one counts.
+    func learn(_ medium: WitlyNotice.Medium, for key: Key) {
+        let changesRow = state.withLockUnchecked { state in
+            state.known.updateValue(medium, forKey: key) != medium && state.rows.contains(key)
         }
-        if let roomID { found.send(roomID) }
-    }
-    
-    /// An open chat doesn't say which one it is, and nobody has two messages of the same millisecond.
-    private static func key(_ senderID: String, _ timestamp: UInt64) -> String {
-        "\(senderID) \(timestamp)"
+        if changesRow { found.send(key.roomID) }
     }
     
     private func startNext() {
@@ -342,7 +342,7 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
         for await diffs in updates {
             for case .reset(let items) in diffs {
                 let events = items.reversed().lazy.compactMap { $0.asEvent() }
-                if let event = events.first(where: { $0.sender == job.senderID && notice(in: $0.content) == job.text }) {
+                if let event = events.first(where: { $0.sender == job.key.senderID && notice(in: $0.content) == job.text }) {
                     return WitlyMissingMedia.medium(of: event)
                 }
             }

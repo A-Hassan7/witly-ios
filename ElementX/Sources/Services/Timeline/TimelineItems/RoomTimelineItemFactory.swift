@@ -19,6 +19,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     
     /// WITLY SEAM (bridge notices): the app that the room is from, set by the timeline.
     var witlyPlatform = WitlyPlatformIdentity.unknown
+    /// WITLY SEAM (bridge notices): the room itself, set with it.
+    var witlyRoomID: String?
     
     init(userID: String,
          attributedStringBuilder: AttributedStringBuilderProtocol,
@@ -249,7 +251,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     }
     
     private func witlyNotice(_ message: MessageType?, from senderID: String, item: EventTimelineItem? = nil) -> WitlyNotice? {
-        message.flatMap { WitlyNotice($0, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, item: item) }
+        message.flatMap { WitlyNotice($0, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, item: item, roomID: witlyRoomID) }
     }
     
     private func buildTextTimelineItem(for eventItemProxy: EventTimelineItemProxy,

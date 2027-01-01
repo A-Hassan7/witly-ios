@@ -71,14 +71,16 @@ nonisolated extension WitlyMadeUp {
     
     /// The rows as the app makes them.
     /// - Parameters:
+    ///   - roomID: The open chat that they are in.
     ///   - unanswered: The failed events that may or may not have been sent again.
     ///   - answered: Those that were.
-    static func rows(of events: [TimelineItemProxy], in platform: WitlyPlatformIdentity = .whatsapp, unanswered: Set<String> = [],
+    static func rows(of events: [TimelineItemProxy], in platform: WitlyPlatformIdentity = .whatsapp, roomID: String? = nil, unanswered: Set<String> = [],
                      answered: Set<String> = []) -> [RoomTimelineItemProtocol] {
         var factory = RoomTimelineItemFactory(userID: me.id,
                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: me.id))
         factory.witlyPlatform = platform
+        factory.witlyRoomID = roomID
         let rows = events.compactMap { event -> RoomTimelineItemProtocol? in
             if case .event(let event) = event { factory.buildTimelineItem(for: event, isDM: true) } else { nil }
         }

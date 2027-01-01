@@ -412,10 +412,42 @@ struct WitlyBridgeSentenceTests {
         let (room, _) = makeRoom(roomID, [])
         #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: room) == nil)
         
+        let (other, _) = makeRoom("!other\(timestamp)", [])
+        #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: other) == nil)
+        
         let found = deferFulfillment(lookup.found) { $0 == roomID }
-        _ = WitlyMadeUp.rows(of: [event])
+        _ = WitlyMadeUp.rows(of: [event], roomID: roomID)
         try await found.fulfill()
         #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: room) == .photo)
+        // The same sender and second in another chat.
+        #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: other) == nil)
+    }
+    
+    @Test("Two chats whose answers came in the same second each get their own")
+    func lookupInTheSameSecond() async throws {
+        let lookup = WitlyMissingMediaLookup(atOnce: 2, atMost: 40)
+        let (first, photo, _) = makeChat("!photo", missing: "photo")
+        let (second, voice, _) = makeChat("!voice", missing: "voice message")
+        let foundPhoto = deferFulfillment(lookup.found) { $0 == "!photo" }
+        let foundVoice = deferFulfillment(lookup.found) { $0 == "!voice" }
+        #expect(lookup.medium(ofLast: photo, from: priya.id, at: 1000, in: first) == nil)
+        #expect(lookup.medium(ofLast: voice, from: priya.id, at: 1000, in: second) == nil)
+        try await foundPhoto.fulfill()
+        try await foundVoice.fulfill()
+        #expect(lookup.medium(ofLast: photo, from: priya.id, at: 1000, in: first) == .photo)
+        #expect(lookup.medium(ofLast: voice, from: priya.id, at: 1000, in: second) == .voice)
+        
+        // Two in one chat: the newer one counts, and the row hears of it.
+        let changed = deferFulfillment(lookup.found) { $0 == "!photo" }
+        lookup.learn(.video, for: .init(roomID: "!photo", senderID: priya.id, timestamp: 1000))
+        try await changed.fulfill()
+        #expect(lookup.medium(ofLast: photo, from: priya.id, at: 1000, in: first) == .video)
+    }
+    
+    @Test("The rows of an open chat know which chat it is")
+    func factoryOfOpenChat() {
+        let factory = makeFactory().witlyMaking(rowsOf: JoinedRoomProxyMock(.init(id: "!open:example.com"))) as? RoomTimelineItemFactory
+        #expect(factory?.witlyRoomID == "!open:example.com")
     }
     
     @Test("No other message is looked up in the inbox")
