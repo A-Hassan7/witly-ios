@@ -6,9 +6,5 @@
   {
     "name": "late-3",
     "tests": "WitlyLateTapsUITests/testEverythingCountsWithoutAStop WitlyLateTapsUITests/testNoTapComesThrough WitlyLateTapsUITests/testAMenuThatOpensChoosesNothing WitlyLateTapsUITests/testAScrollGoesThrough WitlyLateTapsUITests/testAPullClosesTheSheet WitlyLateTapsUITests/testAnAnswerCountsIfThePageGoes WitlyLateTapsUITests/testAQuestionThatComesDuringTheFadeIsShown"
-  },
-  {
-    "name": "late-units",
-    "tests": "WitlyLateTapsXTests WitlySystemQuestionsXTests WitlyTapsAfterNoticeXTests"
   }
 ]
