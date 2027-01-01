@@ -406,8 +406,8 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "Later the same tap opens the row that is there")
     }
     
-    /// The second of two taps on a row comes when the sheet is there. On a fast iPhone the sheet takes no tap in its first 0.7 seconds anyway, and
-    /// its rest is over soon after that, so no gap shows the rest for sure. `WitlyTapsAfterNoticeTests` shows that there is one.
+    /// The second of two taps on a row comes when the sheet is still on its way, and is usually lost there. So this doesn't show the rest for sure:
+    /// the next test does, and `WitlyTapsAfterNoticeTests`.
     func testASecondQuickTapOnARowAnswersNothing() throws {
         var app = launch("requests_invitations")
         standing(invitation("Park run", in: app)).tap()
@@ -426,6 +426,21 @@ final class WitlyBlockUITests: XCTestCase {
             tap(at: place, in: app)
             XCTAssertTrue(decline.waitForNonExistence(timeout: 5))
             XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5), "Later the same tap declines")
+        }
+    }
+    
+    /// Somebody who keeps tapping must not answer an invitation that they can't have read yet. The app never hears of the tap that comes while the
+    /// sheet is on its way, and the next one answered.
+    func testTapsThatGoOnAnswerNoInvitationForThreeSeconds() throws {
+        // It starts the app at least four times.
+        executionTimeAllowance = 900
+        let app = launch("requests_invitations")
+        standing(invitation("Park run", in: app)).tap()
+        let decline = standing(app.buttons["witly-requests-decline"].firstMatch).frame
+        // All that is wrong, and not only the first.
+        continueAfterFailure = true
+        for gap in [0.35, 0.5, 0.6] {
+            try checkTaps(every: gap, at: .init(x: decline.midX, y: decline.midY))
         }
     }
     
@@ -449,7 +464,7 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Report invitation"].exists)
         XCTAssertFalse(send.isEnabled, "Without a reason")
         attach(app, "invitation-report")
-        let reason = app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch
+        let reason = standing(app.descendants(matching: .any).matching(identifier: "witly-requests-reason").firstMatch)
         reason.tap()
         app.typeText("Spam")
         
@@ -511,7 +526,7 @@ final class WitlyBlockUITests: XCTestCase {
         let button = app.buttons["witly-requests-decline_and_block"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         attach(app, "found-invitation")
-        button.tap()
+        standing(button).tap()
         XCTAssertTrue(app.staticTexts["Declined and blocked in Witly"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(undo(in: app).label, "Undo block")
         XCTAssertTrue(undo(in: app).isHittable)
@@ -587,11 +602,70 @@ final class WitlyBlockUITests: XCTestCase {
         return row
     }
     
-    /// Once it has stopped moving, and the page takes taps.
+    /// Once it has stopped moving, and the page takes taps. A sheet does 0.7 seconds after it stands.
     private func standing(_ element: XCUIElement) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: 20))
-        Thread.sleep(forTimeInterval: 1)
+        Thread.sleep(forTimeInterval: 1.5)
         return element
+    }
+    
+    /// Opens "Park run" and goes on tapping where its sheet has an answer, for almost three seconds. It goes by when each finger really went down,
+    /// so a try in which a busy Mac played them too late proves nothing, and there is another one.
+    private func checkTaps(every gap: Double, at answer: CGPoint) throws {
+        let times = Array(stride(from: gap, to: 2.9, by: gap))
+        for _ in 0..<4 {
+            let app = launch("requests_invitations", ["WITLY_DOWNS": "1"])
+            let row = standing(invitation("Park run", in: app)).frame
+            let count = downs(in: app).count
+            try WitlyFingers.play([.tap(.init(x: row.midX, y: row.midY), at: 0)] + times.map { .tap(answer, at: $0) })
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "invitation-tapped-every-\(gap)")
+            let decline = app.buttons["witly-requests-decline"].firstMatch
+            let isOpen = decline.exists && app.staticTexts["Join Park run?"].exists
+            if isOpen {
+                // Or the others had nothing to press.
+                app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: answer.x, dy: answer.y)).tap()
+                XCTAssertTrue(decline.waitForNonExistence(timeout: 5), "A calm tap answers")
+                XCTAssertTrue(invitation("Park run", in: app).waitForNonExistence(timeout: 5), "A calm tap declines")
+            } else if app.buttons["Cancel"].firstMatch.exists {
+                // The next invitation, which would hide the record.
+                standing(app.buttons["Cancel"].firstMatch).tap()
+            }
+            
+            let all = downs(in: app).dropFirst(count)
+            guard let first = all.first else {
+                XCTFail("The app has to say when each finger went down")
+                return
+            }
+            // Without the calm one.
+            let heard = all.map { $0 - first }.filter { $0 < 4000 }
+            let played = "every \(gap) s, heard after \(heard) ms"
+            let late = zip(heard, heard.dropFirst()).contains { Double($1 - $0) > gap * 2000 + 100 }
+            // While the sheet is open one of them can be lost, but no more.
+            if late || (isOpen ? heard.count < times.count : (heard.last ?? 0) >= 3000) {
+                keep("This try proves nothing: \(played)")
+            } else {
+                XCTAssertTrue(isOpen, "One of these taps answered or closed the sheet: \(played)")
+                keep(played)
+                return
+            }
+        }
+        XCTFail("This Mac never played taps \(gap) s apart")
+    }
+    
+    /// When each finger went down, in milliseconds after the first one. Only while no sheet lies over the page.
+    private func downs(in app: XCUIApplication) -> [Int] {
+        let record = app.descendants(matching: .any)["late-downs"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        return record.label.split(separator: " ").compactMap { Int($0) }
+    }
+    
+    /// What can't be right or wrong, as text in the result.
+    private func keep(_ text: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "block-note"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
     
     private func tap(at place: CGRect, in app: XCUIApplication) {
@@ -602,8 +676,8 @@ final class WitlyBlockUITests: XCTestCase {
         let button = app.buttons["witly-requests-\(answer)"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20))
         XCTAssertTrue(scroll(to: button, in: app).isHittable)
-        // Until the sheet stands.
-        Thread.sleep(forTimeInterval: 1)
+        // Until the sheet stands and takes taps.
+        Thread.sleep(forTimeInterval: 1.5)
         let first = CGPoint(x: button.frame.midX, y: button.frame.midY)
         let second = CGPoint(x: place.midX, y: place.midY)
         try WitlyFingers.play([.tap(first, at: 0), .tap(second, at: gap)])

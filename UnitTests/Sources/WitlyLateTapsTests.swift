@@ -60,6 +60,47 @@ struct WitlyLateTapsTests {
         #expect(taps.stopsTap(at: point, begunAt: moment(3600)))
     }
     
+    @Test("Once its sheet stands the time starts again, also if it was over by then, and a calm tap counts 0.7 seconds later", arguments: [550, 900])
+    func sheetStands(at standing: Int) {
+        taps.stopForSheet(for: WitlyRestTime.question, now: now)
+        #expect(taps.stopsTap(at: point, begunAt: moment(699)))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(700)))
+        taps.sheetMoved(now: moment(standing))
+        #expect(taps.stopsTap(at: point, begunAt: moment(standing + 699)))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(standing + 700)))
+    }
+    
+    /// A tap on a button that is still coming up never reaches the app, so nothing can be said of it here either.
+    @Test("Whoever keeps tapping answers nothing for three seconds, though the taps during the way up are lost", arguments: [350, 500, 600], [450, 590, 610, 650])
+    func sheetWithLostTaps(every gap: Int, standing: Int) {
+        // The question comes as the first finger lifts.
+        let opened = 90
+        taps.stopForSheet(for: WitlyRestTime.question, now: moment(opened))
+        taps.sheetMoved(now: moment(standing))
+        for time in stride(from: gap, to: opened + 3000, by: gap) where time > standing {
+            #expect(taps.stopsTap(at: point, begunAt: moment(time)), "\(time)")
+            taps.tapWasStopped(at: point, begunAt: moment(time))
+        }
+        #expect(!taps.stopsTap(at: point, begunAt: moment(opened + 3000)))
+    }
+    
+    @Test("A sheet that stands late doesn't put off the end, and it starts only its own time again")
+    func sheetLimit() {
+        let other = CGRect(x: 0, y: 0, width: 50, height: 50)
+        taps.stopForSheet(for: WitlyRestTime.question, now: now)
+        taps.stop(at: other, for: WitlyRestTime.question, now: now)
+        taps.sheetMoved(now: moment(2700))
+        #expect(taps.stopsTap(at: point, begunAt: moment(2999)))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(3000)))
+        
+        // Without a sheet that opens there is nothing to start.
+        let others = WitlyLateTaps { [] }
+        others.stop(at: other, for: WitlyRestTime.question, now: now)
+        others.sheetMoved(now: moment(500))
+        #expect(!others.stopsTap(at: .init(x: 10, y: 10), begunAt: moment(700)))
+        #expect(!others.stopsTap(at: point, begunAt: moment(600)))
+    }
+    
     @Test("Two places each keep their own time")
     func twoPlaces() {
         let other = CGPoint(x: 100, y: 100)

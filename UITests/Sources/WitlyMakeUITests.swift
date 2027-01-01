@@ -327,7 +327,7 @@ final class WitlyMakeUITests: XCTestCase {
             let app = open(screen, textSize: usual)
             let line = app.staticTexts["witly-make-missing-photos"].firstMatch
             XCTAssertTrue(line.waitForExistence(timeout: 10), screen)
-            Thread.sleep(forTimeInterval: 1)
+            waitForRest()
             attach(app, screen)
             XCTAssertEqual(line.label, words)
             let photo = app.buttons["witly-make-photo"].firstMatch
@@ -545,9 +545,9 @@ final class WitlyMakeUITests: XCTestCase {
         field.value(forKey: "hasKeyboardFocus") as? Bool == true
     }
     
-    /// The sheet takes no tap for 0.7 seconds once it opens (`WitlyRestTime.makeSheet`).
+    /// The sheet takes no tap until it has stood for 0.7 seconds (`WitlyRestTime.makeSheet`).
     private func waitForRest() {
-        Thread.sleep(forTimeInterval: 0.8)
+        Thread.sleep(forTimeInterval: 1.5)
     }
     
     /// - Parameter field: the one that was tapped. Without the cursor in it the tap did nothing, which is a failure and no reason to skip.

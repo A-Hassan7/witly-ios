@@ -97,6 +97,39 @@ struct WitlyTapsAfterNoticeTests {
         try await waitUntil { !isStopped(at: center) }
         #expect(start.duration(to: .now) >= WitlyRestTime.question)
     }
+    
+    /// A tap that comes while the sheet is on its way can be lost, so the time from when it began to open isn't enough.
+    @Test("A sheet takes no tap until it has stood for 0.7 seconds, and then it does", arguments: [.requests, .search, .make] as [OpenedSheet])
+    func sheetStands(_ sheet: OpenedSheet) async throws {
+        defer { window.isHidden = true }
+        let opening = Opening()
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        window.rootViewController = switch sheet {
+        case .requests: UIHostingController(rootView: WitlyMadeUpRequestsScreen().view)
+        case .search: UIHostingController(rootView: SearchPage(opening: opening))
+        case .make: UIHostingController(rootView: MakePage(opening: opening))
+        }
+        window.isHidden = false
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+        try await waitUntil { (opening.isShown || window.accessibleButton("Park run") != nil) && !isStopped(at: center) }
+        #expect(presented(from: window.rootViewController) == nil)
+        
+        switch sheet {
+        case .requests: #expect(window.accessibleButton("Park run")?.accessibilityActivate() == true)
+        case .search: opening.question = .join(HomeScreenRoom(summary: WitlyMadeUp.waiting[2]))
+        case .make: opening.isMaking = true
+        }
+        try await waitUntil {
+            guard let sheet = presented(from: window.rootViewController) else { return false }
+            return sheet.viewIfLoaded?.window != nil && !sheet.isBeingPresented && sheet.transitionCoordinator == nil
+        }
+        let stood = ContinuousClock.now
+        // It is seen here a little late, or a little sooner than the sheet itself hears of it.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(WitlyLateTaps.shared.stopsTap(at: center, begunAt: stood + .milliseconds(500)))
+        #expect(!WitlyLateTaps.shared.stopsTap(at: center, begunAt: stood + .milliseconds(800)))
+    }
     #endif
     
     /// Its window lets every tap through to the page where nothing is drawn, so the window of the page has to stop them.
@@ -193,6 +226,54 @@ struct WitlyTapsAfterNoticeTests {
                 .onAppear { list.isShown = true }
         }
     }
+    
+    #if DEBUG
+    nonisolated enum OpenedSheet {
+        case requests, search, make
+    }
+    
+    @Observable
+    fileprivate final class Opening {
+        var question: WitlyRequestsScreen.Question?
+        var isMaking = false
+        @ObservationIgnored var isShown = false
+    }
+    
+    /// As in Chats and on Find a chat.
+    private struct SearchPage: View {
+        @Bindable var opening: Opening
+        
+        private let answers = WitlyInvitationAnswers(makeAnswer: WitlyInvitationAnswer.maker(userSession: UserSessionMock(.init(clientProxy: WitlyMadeUp.clientProxy)),
+                                                                                             userIndicatorController: UserIndicatorControllerMock()),
+                                                     canReport: { false }, accept: { _ in }, decline: { _ in })
+        
+        init(opening: Opening) {
+            self.opening = opening
+        }
+        
+        var body: some View {
+            Color.white
+                .modifier(WitlyFoundInvitationSheet(question: $opening.question, answers: answers, words: "Park run") { _ in true })
+                .onAppear { opening.isShown = true }
+        }
+    }
+    
+    private struct MakePage: View {
+        @Bindable var opening: Opening
+        
+        var body: some View {
+            Color.white
+                .sheet(isPresented: $opening.isMaking) {
+                    WitlyMakeSheet(assistant: WitlyMadeUp.assistant(), draft: .init(scope: .inbox, kind: .meme)) { _ in }
+                }
+                .onAppear { opening.isShown = true }
+        }
+    }
+    
+    private func presented(from page: UIViewController?) -> UIViewController? {
+        page?.presentedViewController ?? page?.children.lazy.compactMap { presented(from: $0) }.first
+    }
+    #endif
     
     private func isStopped(at point: CGPoint) -> Bool {
         WitlyLateTaps.shared.stopsTap(at: point)

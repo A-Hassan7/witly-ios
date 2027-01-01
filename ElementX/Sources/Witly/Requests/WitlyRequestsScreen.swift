@@ -114,14 +114,17 @@ struct WitlyRequestsScreen: View {
         .toolbar(.visible, for: .navigationBar)
         .tint(accent.text)
         .sheet(item: $question, onDismiss: choiceMade) { question in
-            switch question {
-            case .answer(let room): answerSheet(room)
-            case .join(let room): joinSheet(room)
-            case .report(let userID, let roomID):
-                if let makeAnswer {
-                    WitlyReportInvitationPage(answer: makeAnswer(userID, roomID))
+            Group {
+                switch question {
+                case .answer(let room): answerSheet(room)
+                case .join(let room): joinSheet(room)
+                case .report(let userID, let roomID):
+                    if let makeAnswer {
+                        WitlyReportInvitationPage(answer: makeAnswer(userID, roomID))
+                    }
                 }
             }
+            .witlyRestsAgainOnceSheetStands()
         }
         .witlyRestsAroundQuestion(question)
         .alert(item: $context.alertInfo)
@@ -228,9 +231,15 @@ struct WitlyRequestsScreen: View {
 
 extension View {
     /// For a page that asks with these sheets. The second of two taps would answer what nobody has read yet when a sheet opens, and open the
-    /// next row when it closes. So for a moment no tap counts, both times.
+    /// next row when it closes. So for a moment no tap counts, both times. What is in the sheets needs `witlyRestsAgainOnceSheetStands`.
     func witlyRestsAroundQuestion(_ question: WitlyRequestsScreen.Question?) -> some View {
-        onChange(of: question?.id) { WitlyLateTaps.shared.stop(for: WitlyRestTime.question) }
+        onChange(of: question?.id) { _, id in
+            if id == nil {
+                WitlyLateTaps.shared.stop(for: WitlyRestTime.question)
+            } else {
+                WitlyLateTaps.shared.stopForSheet(for: WitlyRestTime.question)
+            }
+        }
     }
 }
 

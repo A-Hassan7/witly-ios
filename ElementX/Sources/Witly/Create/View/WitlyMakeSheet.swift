@@ -140,11 +140,12 @@ struct WitlyMakeSheet: View {
             }
             .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
             .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
+            .witlyRestsAgainOnceSheetStands()
             // Prices and limits can have changed since the last time.
             .task { await assistant.refresh() }
             .onAppear {
                 // The second of two taps on what opened it would close it again, or press something in it.
-                WitlyLateTaps.shared.stop(for: WitlyRestTime.makeSheet)
+                WitlyLateTaps.shared.stopForSheet(for: WitlyRestTime.makeSheet)
                 countShownIdeas()
                 form.sheetCameUp()
                 if ideas.isLooking, !hasSaidLooking {

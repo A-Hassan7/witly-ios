@@ -8,11 +8,11 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// How long a place takes no tap once something has come there, or has gone from it. All of these times are here.
 enum WitlyRestTime {
-    /// One of our small questions: once it opens, and once it was answered. One of iOS: once it stands.
+    /// One of our small questions: once it opens, and once it was answered. In a sheet, and one of iOS: again once it stands.
     nonisolated static let question: Duration = .milliseconds(700)
     /// The red button of a sheet that has come up under the tap that opened the sheet (`WitlyOpeningTap`). It goes by when that finger went down.
     nonisolated static let redAnswer: Duration = .milliseconds(1500)
-    /// The Make sheet, once it opens: a tap above it would close it again.
+    /// The Make sheet, once it opens and again once it stands: a tap above it would close it again.
     nonisolated static let makeSheet: Duration = .milliseconds(700)
     /// Where a notice with "Undo" stood.
     nonisolated static let undo: Duration = .seconds(1)
@@ -42,6 +42,8 @@ final class WitlyLateTaps {
         /// Whether it holds at a point in the window.
         let covers: (CGPoint) -> Bool
         let time: Duration
+        /// Of a sheet that opens, so its time starts again once that stands.
+        let isForSheet: Bool
         /// It is over then at the latest.
         let limit: ContinuousClock.Instant
         var end: ContinuousClock.Instant
@@ -65,6 +67,20 @@ final class WitlyLateTaps {
         begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place?.contains($0) != false }
     }
     
+    /// For a sheet that begins to open now, with `witlyRestsAgainOnceSheetStands` in it. iOS loses a tap that comes to one of its buttons on the
+    /// way up: the app never hears of it. So that tap can't start the time again, and the next one would count.
+    func stopForSheet(for time: Duration, now: ContinuousClock.Instant = .now) {
+        begin(for: time, atMost: max(WitlyRestTime.most, time * 3), isForSheet: true, now: now) { _ in true }
+    }
+    
+    /// The sheet that began to open last has moved on, and in the end it stands. Its time starts again, but never goes on beyond the limit that it
+    /// had from the start. Does nothing for a sheet that stops no tap.
+    func sheetMoved(now: ContinuousClock.Instant = .now) {
+        if let index = stops.lastIndex(where: \.isForSheet) {
+            startAgain(index, from: now)
+        }
+    }
+    
     /// For a red answer that lies under the tap that opened its question: nobody can have read it yet when a slow second tap comes.
     /// - Parameter place: where it is in the window, asked for each tap, as it can still move.
     func stopRedAnswer(under tap: WitlyOpeningTap, openedAt: ContinuousClock.Instant = .now, place: @escaping () -> CGRect?) {
@@ -83,8 +99,7 @@ final class WitlyLateTaps {
     func tapWasStopped(at point: CGPoint, begunAt start: ContinuousClock.Instant) {
         let ids = idsOfStops(at: point, begunAt: start)
         for index in stops.indices where ids.contains(stops[index].id) {
-            stops[index].end = min(max(stops[index].end, start + stops[index].time), stops[index].limit)
-            stops[index].isOverSince = nil
+            startAgain(index, from: start)
         }
     }
     
@@ -117,8 +132,14 @@ final class WitlyLateTaps {
         Set(stops.filter { start < $0.end && $0.covers(point) }.map(\.id))
     }
     
-    private func begin(for time: Duration, atMost most: Duration, now: ContinuousClock.Instant, covers: @escaping (CGPoint) -> Bool) {
-        stops.append(.init(covers: covers, time: time, limit: now + most, end: now + time))
+    private func startAgain(_ index: Int, from start: ContinuousClock.Instant) {
+        stops[index].end = min(max(stops[index].end, start + stops[index].time), stops[index].limit)
+        stops[index].isOverSince = nil
+    }
+    
+    private func begin(for time: Duration, atMost most: Duration, isForSheet: Bool = false, now: ContinuousClock.Instant,
+                       covers: @escaping (CGPoint) -> Bool) {
+        stops.append(.init(covers: covers, time: time, isForSheet: isForSheet, limit: now + most, end: now + time))
         listen()
         clean()
     }
@@ -251,6 +272,61 @@ final class WitlyLateTaps {
             // Another finger can still be down.
             guard presses.isEmpty, state == .began || state == .changed else { return }
             state = .ended
+        }
+    }
+}
+
+// MARK: - Once a sheet stands
+
+extension View {
+    /// Around what is in a sheet that has `WitlyLateTaps.stopForSheet` from when it begins to open. Nothing looks different.
+    func witlyRestsAgainOnceSheetStands() -> some View {
+        background {
+            WitlySheetMoves()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Only a view controller hears when the sheet that it is in comes up and when it stands.
+private struct WitlySheetMoves: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller {
+        Controller()
+    }
+    
+    func updateUIViewController(_ controller: Controller, context: Context) { }
+    
+    final class Controller: UIViewController {
+        /// From then on it can only come back from below another page.
+        private var hasStood = false
+        
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = false
+        }
+        
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            tell()
+        }
+        
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            tell()
+            hasStood = true
+        }
+        
+        /// SwiftUI can add it while the sheet is on its way, so it also asks for the end of that.
+        private func tell() {
+            guard !hasStood else { return }
+            WitlyLateTaps.shared.sheetMoved()
+            transitionCoordinator?.animate(alongsideTransition: nil) { context in
+                if !context.isCancelled {
+                    WitlyLateTaps.shared.sheetMoved()
+                }
+            }
         }
     }
 }

@@ -265,8 +265,8 @@ final class WitlyPopularUITests: XCTestCase {
         let link = app.buttons["Popular memes and GIFs"]
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         attach(app, "Make-With-Popular")
-        // The sheet takes no tap for 0.7 seconds once it opens.
-        Thread.sleep(forTimeInterval: 0.8)
+        // The sheet takes no tap until it has stood for 0.7 seconds.
+        Thread.sleep(forTimeInterval: 1.5)
         link.tap()
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
@@ -283,8 +283,8 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["witly-make-price"].label.contains("Short by"))
         XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
         attach(app, "Make-Without-Credits")
-        // The sheet takes no tap for 0.7 seconds once it opens.
-        Thread.sleep(forTimeInterval: 0.8)
+        // The sheet takes no tap until it has stood for 0.7 seconds.
+        Thread.sleep(forTimeInterval: 1.5)
         link.tap()
         XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
     }
@@ -389,8 +389,8 @@ final class WitlyPopularUITests: XCTestCase {
         sticker.tap()
         let title = app.buttons["witly-make-kind"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        // The sheet takes no tap for 0.7 seconds once it opens.
-        Thread.sleep(forTimeInterval: 0.8)
+        // The sheet takes no tap until it has stood for 0.7 seconds.
+        Thread.sleep(forTimeInterval: 1.5)
         
         app.buttons["Popular memes and GIFs"].tap()
         let item = app.buttons["Preview Just one song"].firstMatch
