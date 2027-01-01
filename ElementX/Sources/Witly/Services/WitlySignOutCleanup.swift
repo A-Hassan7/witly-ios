@@ -93,6 +93,7 @@ final class WitlySignOutCleanup {
         WitlyCodeReminder.forget(userID: departure.account.userID, defaults: defaults)
         WitlyLeftLogins.forget(defaults: defaults)
         WitlyUnfinishedSetup(defaults: defaults).end()
+        WitlyUnfinishedSetup(defaults: defaults).forgetLeft(matrixUserID: departure.account.userID)
         WitlySentAgain.forget(userID: departure.account.userID, defaults: defaults)
         WitlyAIDeviceStore(userID: departure.account.userID, defaults: defaults).forget()
         WitlyCreationMemory.remove(userID: departure.account.userID, from: defaults)

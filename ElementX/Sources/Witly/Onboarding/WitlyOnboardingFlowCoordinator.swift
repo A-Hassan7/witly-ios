@@ -222,9 +222,12 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         let coordinator = WitlyOnboardingAccountSetupCoordinator(parameters: .init(sessionGate: gate, connection: connection,
                                                                                    usualTime: parameters.usualSetupTime))
         coordinator.actionsPublisher
-            .sink { [weak self] action in
+            // The subscription stays as long as this flow, and must not keep the session of a set-up that was left.
+            .sink { [weak self, weak gate] action in
                 switch action {
-                case .finished: Task { await self?.finishSetup(of: gate) }
+                case .finished:
+                    guard let gate else { return }
+                    Task { await self?.finishSetup(of: gate) }
                 case .logOut: self?.logOut()
                 }
             }
@@ -273,7 +276,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             parameters.navigationRootCoordinator.alertInfo = .witlyLogOut(id: logOutQuestionID,
                                                                           words: .init(title: UntranslatedL10n.screenWitlySetupLogOutTitle,
                                                                                        message: UntranslatedL10n.screenWitlySetupLogOutMessage),
-                                                                          unsent: nil) { [weak self] in
+                                                                          unsent: nil) { [weak self, weak gate] in
+                guard let gate else { return }
                 self?.leaveSetup(gate)
             }
             return
@@ -352,14 +356,19 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         }, readiness: steps?.readiness ?? { clientProxy in
             await WitlyEncryptionReadiness().prepare(clientProxy: clientProxy)
         })
-        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning, endingTask] in
+        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning, endingTask, unfinishedSetup = parameters.unfinishedSetup] in
             await endingTask?.value
+            let credentials: WitlyInstallationMatrixCredentials
             if let steps {
-                return try await steps.provision()
+                credentials = try await steps.provision()
+            } else {
+                guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
+                try await provisioning.waitForHomeserverReady()
+                credentials = try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
             }
-            guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
-            try await provisioning.waitForHomeserverReady()
-            return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
+            // What is saved from here on is a new sign-in, which the next start of the app must not take for the old one.
+            unfinishedSetup.forgetLeft(matrixUserID: credentials.userID)
+            return credentials
         }, preparer: preparer, isNewDevice: { WitlyCryptoIdentityStore().isNew(deviceID: $0.deviceID) }, isServerAnswering: { [weak self] in
             await self?.isServerAnswering() ?? true
         }, onFailure: { [weak self] in
@@ -383,15 +392,30 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         guard let gate = sessionGate else { return }
         sessionGate = nil
         gate.cancel()
+        // The app can be closed during the wait. Its next start then removes the sign-in.
+        let unfinishedSetup = parameters.unfinishedSetup
+        let leftUserID = gate.holdsKeys ? gate.userID : nil
+        if let leftUserID {
+            unfinishedSetup.leave(matrixUserID: leftUserID)
+        }
         endingTask = Task { [endingTask, userSessionManager = parameters.userSessionManager] in
             await endingTask?.value
-            guard let userSession = await gate.end() else { return }
+            guard let userSession = await gate.end() else {
+                // Nothing was saved.
+                if let leftUserID {
+                    unfinishedSetup.forgetLeft(matrixUserID: leftUserID)
+                }
+                return
+            }
             await userSession.clientProxy.pauseServices()
             guard let keychain = userSessionManager.clientSessionDelegate as? KeychainControllerProtocol else {
                 WitlyLog.error("Couldn't remove the sign-in of a set-up that was left")
                 return
             }
             keychain.removeRestorationTokenForUsername(userSession.clientProxy.userID)
+            if let leftUserID {
+                unfinishedSetup.forgetLeft(matrixUserID: leftUserID)
+            }
             WitlyLog.info("Removed the sign-in of a set-up that was left")
         }
     }
