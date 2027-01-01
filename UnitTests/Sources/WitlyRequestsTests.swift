@@ -26,21 +26,45 @@ struct WitlyRequestsTests {
                                   mediaProvider: nil) { }
             .frame(width: 370)
             .environment(\.dynamicTypeSize, size)
-        let renderer = ImageRenderer(content: row)
-        renderer.scale = 1
-        let image = try #require(renderer.cgImage)
         // At the accessibility sizes it stands at the top, else in the middle.
-        let middle = size.isAccessibilitySize ? Int(WitlyTokens.Space.insideRowVertical) + 27 : image.height / 2
-        let line = try #require(image.cropping(to: .init(x: 0, y: middle, width: image.width, height: 1)))
+        let isDrawn = try drawn(row, scale: 1, atTop: size.isAccessibilitySize ? WitlyTokens.Space.insideRowVertical + 27 : nil)
+        // Nothing is drawn between the picture and the name.
+        #expect(expected.contains(isDrawn.drop { !$0 }.prefix { $0 }.count))
+    }
+    
+    /// Invitations have the same rows and the same line.
+    @Test("The line between two rows starts where the words do", arguments: [.large, .xxxLarge] as [DynamicTypeSize])
+    func lineStartsWithTheWords(size: DynamicTypeSize) throws {
+        let row = WitlyRequestRow(name: "Ines", message: nil, avatar: .room(id: Self.ines, name: "Ines", avatarURL: nil), button: "Answer",
+                                  mediaProvider: nil) { }
+            .frame(width: 370)
+            .environment(\.dynamicTypeSize, size)
+        let line = WitlyRequestLine()
+            .frame(width: 370)
+            .environment(\.dynamicTypeSize, size)
+        let rowIsDrawn = try drawn(row, scale: 3)
+        let picture = try #require(rowIsDrawn.firstIndex(of: true))
+        let gap = try #require(rowIsDrawn[picture...].firstIndex(of: false))
+        let words = try #require(rowIsDrawn[gap...].firstIndex(of: true))
+        let start = try #require(try drawn(line, scale: 3).firstIndex(of: true))
+        // In thirds of a point. A letter has a little room before it.
+        #expect((0...9).contains(words - start), "The words start at \(words), the line at \(start)")
+    }
+    
+    /// Which pixels of one row of pixels are drawn: the one in the middle, or the one this many points from the top.
+    private func drawn(_ view: some View, scale: CGFloat, atTop top: CGFloat? = nil) throws -> [Bool] {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = scale
+        let image = try #require(renderer.cgImage)
+        let y = top.map { Int($0 * scale) } ?? image.height / 2
+        let line = try #require(image.cropping(to: .init(x: 0, y: y, width: image.width, height: 1)))
         var bytes = [UInt8](repeating: 0, count: image.width * 4)
         try bytes.withUnsafeMutableBytes { buffer in
             let context = try #require(CGContext(data: buffer.baseAddress, width: image.width, height: 1, bitsPerComponent: 8, bytesPerRow: image.width * 4,
                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.draw(line, in: .init(x: 0, y: 0, width: image.width, height: 1))
         }
-        // Nothing is drawn between the picture and the name.
-        let isDrawn = (0..<image.width).map { bytes[$0 * 4 + 3] > 100 }
-        #expect(expected.contains(isDrawn.drop { !$0 }.prefix { $0 }.count))
+        return (0..<image.width).map { bytes[$0 * 4 + 3] > 100 }
     }
     
     // MARK: - Which chats wait
