@@ -113,6 +113,27 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(words.exists)
     }
     
+    /// A picture has no words on it, so the cursor goes to the description, and the keyboard stays.
+    func testChangingTheKindWhileTypingKeepsTheKeyboard() throws {
+        let app = open("make", textSize: usual)
+        let words = app.textFields["witly-make-lettering"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        words.tap()
+        try skipWithoutKeyboard(app)
+        assertBecomesTrue { self.hasCursor(words) }
+        app.buttons["witly-make-kind"].firstMatch.tap()
+        let picture = app.buttons["Picture"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        picture.tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5))
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        assertBecomesTrue { self.hasCursor(scene) }
+        let before = scene.value as? String ?? ""
+        scene.typeText("Z")
+        assertBecomesTrue { (scene.value as? String)?.count == before.count + 1 }
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+    }
+    
     func testTheShapeIsChosenOnAPageOfTheSameSheet() {
         let app = open("make-picture", textSize: usual)
         let options = app.buttons["witly-make-options"].firstMatch

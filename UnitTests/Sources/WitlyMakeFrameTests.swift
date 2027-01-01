@@ -67,7 +67,7 @@ struct WitlyMakeFrameTests {
         #expect(counts == [0, 0, 0, 1, 1, 1, 2])
     }
     
-    @Test("The page stays where the sheet has all of the height, and with VoiceOver, also if that is switched on or off later")
+    @Test("The page stays where the sheet has all of the height, and with VoiceOver or a hardware keyboard, also if that is switched on or off later")
     func sameAfterTyping() {
         let turns = WitlyMakeTurns()
         let counts = [true, false, true, false].map { turns.count(isEditing: $0, isNewAfterTyping: false) }
@@ -80,8 +80,8 @@ struct WitlyMakeFrameTests {
         defer { window.isHidden = true }
         let made = Made()
         let heights = Heights()
-        func page(isEditing: Bool) -> some View {
-            WitlyMakeFrame(isEditing: isEditing) { heights.all.append($0) } head: {
+        func page(isEditing: Bool, hasKeyboard: Bool = true) -> some View {
+            WitlyMakeFrame(isEditing: isEditing, hasKeyboard: hasKeyboard) { heights.all.append($0) } head: {
                 Color.red.frame(height: 54)
             } content: {
                 Counted(made: made).frame(height: 100)
@@ -105,6 +105,13 @@ struct WitlyMakeFrameTests {
         try await waitUntil { made.count == 2 }
         try await waitUntil { heights.all.last.map { abs($0 - (54 + 100 + 8 + 60 + 24 - 34)) < 1 } == true }
         #expect(heights.all.allSatisfy { $0 > 190 })
+        
+        // With a hardware keyboard it stays, so that Tab goes on from where it is.
+        host.rootView = page(isEditing: true, hasKeyboard: false)
+        try await waitUntil { heights.all.last.map { abs($0 - (54 + 100 + 8 + 60 + 10)) < 1 } == true }
+        host.rootView = page(isEditing: false, hasKeyboard: false)
+        try await waitUntil { heights.all.last.map { abs($0 - (54 + 100 + 8 + 60 + 24 - 34)) < 1 } == true }
+        #expect(made.count == 2)
     }
     
     @Test("The height it starts with leaves out the room of the home indicator too, or the sheet is too high should it stay at that",

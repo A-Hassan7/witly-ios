@@ -43,18 +43,28 @@ struct WitlyPageMotionView: UIViewRepresentable {
 /// Whether the keyboard is there, for a sheet that closes by itself. As the keyboard goes, a low sheet gets another height and what is in it
 /// moves. The sheet closes only after that, so that the two don't run into each other.
 final class WitlyKeyboardWatch {
+    /// What a keyboard on the screen has at least, also on an iPhone on its side. With a hardware keyboard iOS reports its bar with shortcuts as
+    /// one too, which is lower.
+    private static let leastHeight: CGFloat = 120
+    
+    /// Whether it takes room from the page. Still true while it goes.
+    private(set) var isOnScreen = false
     private var isThere = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     
-    /// - Parameter isLocal: it isn't the one of another app beside this one on an iPad.
-    func comes(isLocal: Bool = true) {
+    /// - Parameters:
+    ///   - isLocal: it isn't the one of another app beside this one on an iPad.
+    ///   - height: how much of it is on the screen.
+    func comes(isLocal: Bool = true, height: CGFloat = .infinity) {
         if isLocal {
             isThere = true
+            isOnScreen = height >= Self.leastHeight
         }
     }
     
     func hasGone() {
         isThere = false
+        isOnScreen = false
         waiting.forEach { $0.resume() }
         waiting = []
     }
@@ -77,7 +87,10 @@ final class WitlyKeyboardWatch {
 extension View {
     func witlyWatchesKeyboard(_ watch: WitlyKeyboardWatch) -> some View {
         onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
-            watch.comes(isLocal: note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool ?? true)
+            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            // With a hardware keyboard most of it can be below the screen.
+            let height = frame.map { frame in (note.object as? UIScreen).map { $0.bounds.intersection(frame).height } ?? frame.height }
+            watch.comes(isLocal: note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool ?? true, height: height ?? .infinity)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in watch.hasGone() }
     }

@@ -43,6 +43,8 @@ extension EnvironmentValues {
 struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     /// The keyboard is there. The foot stands on it.
     var isEditing = false
+    /// It was on the screen until now. With a hardware keyboard there is none, and nothing that could jump.
+    var hasKeyboard = false
     /// How high the sheet has to be for all of it, or no end of it for a large sheet.
     let onHeight: (CGFloat) -> Void
     @ViewBuilder let head: Head
@@ -63,10 +65,10 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
         WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
     }
     
-    /// Not where the sheet has all of the height: it doesn't move there, and the page stays where one had scrolled to. Nor with VoiceOver or
-    /// Switch Control, which would lose their place on the page.
+    /// Not where the sheet has all of the height: it doesn't move there, and the page stays where one had scrolled to. Nor with VoiceOver,
+    /// Switch Control or a hardware keyboard, which would lose their place on the page: Tab goes from a field to the next button.
     private var isNewAfterTyping: Bool {
-        !room.isShort && !scrollsWhole && !isVoiceOverOn && !isSwitchControlOn
+        hasKeyboard && !room.isShort && !scrollsWhole && !isVoiceOverOn && !isSwitchControlOn
     }
     
     /// The keyboard takes the place of the home indicator, so then iOS adds nothing.

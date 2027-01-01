@@ -221,7 +221,7 @@ struct WitlyMakeSheet: View {
     }
     
     private func formPage(_ kind: WitlyMakeKind) -> some View {
-        WitlyMakeFrame(isEditing: focus != nil) { height = $0 } head: {
+        WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen) { height = $0 } head: {
             WitlyMakeHead(onDone: focus == nil ? nil : { focus = nil }, onClose: close) {
                 if form.offeredKinds.count > 1 {
                     WitlyMakeKindTitle(kind: kind, isOpen: isKindMenuOpen) { isKindMenuOpen.toggle() }
@@ -489,7 +489,8 @@ private struct WitlyMakeNote: View {
                     .allowsHitTesting(false)
             }
         }
-        .disabled(form.isLocked)
+        // Not before the field has given up the keyboard, as iOS may still put a correction in.
+        .disabled(form.isLocked && !isTyping)
     }
     
     // MARK: - Private
