@@ -96,23 +96,42 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
-    /// The clock and the arrow back are dark on coral, also in dark.
+    /// The arrow back is dark on coral, also in dark.
     func testSettingUp() throws {
         try inBothAppearances { appearance in
             let app = open("settingUp")
             XCTAssertTrue(app.staticTexts["Setting up your Witly…"].firstMatch.waitForExistence(timeout: 20))
-            let bar = app.navigationBars.firstMatch
-            let arrow = bar.buttons.firstMatch
+            let arrow = app.navigationBars.buttons.firstMatch
             XCTAssertTrue(arrow.waitForExistence(timeout: 5))
             // It slides in.
             Thread.sleep(forTimeInterval: 1)
             attach(app, "Setting-Up-\(appearance)", isCoral: true)
             
-            let screenshot = app.screenshot()
-            let width = app.frame.width
-            let clock = CGRect(x: 0, y: 0, width: width / 2, height: bar.frame.minY)
-            XCTAssertLessThan(try darkest(in: clock, of: screenshot, width: width), 55, "The clock in \(appearance)")
-            XCTAssertLessThan(try darkest(in: arrow.frame, of: screenshot, width: width), 55, "The arrow in \(appearance)")
+            let inArrow = try greys(in: arrow.frame, of: app.screenshot(), width: app.frame.width)
+            XCTAssertLessThan(inArrow.lowerBound, 55, "The arrow in \(appearance)")
+        }
+    }
+    
+    /// The clock is dark on coral, also in dark, and has its own colour again on the next page. Bare coral is about 140, so without a clock this fails.
+    func testTheClockOnCoral() throws {
+        try inBothAppearances { appearance in
+            var app = open("welcome", ["WITLY_CLOCK": "1"])
+            XCTAssertTrue(app.buttons["Get started"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertLessThan(try clock(in: app, "Clock-Welcome-\(appearance)").lowerBound, 55, "Welcome in \(appearance)")
+            
+            app = open("settingUp", ["WITLY_CLOCK": "1"])
+            let title = app.staticTexts["Setting up your Witly…"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 20))
+            XCTAssertLessThan(try clock(in: app, "Clock-Setting-Up-\(appearance)").lowerBound, 55, "Setting up in \(appearance)")
+            
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+            let after = try clock(in: app, "Clock-After-Setting-Up-\(appearance)")
+            if isDark {
+                XCTAssertGreaterThan(after.upperBound, 200, "The page below in dark")
+            } else {
+                XCTAssertLessThan(after.lowerBound, 55, "The page below in light")
+            }
         }
     }
     
@@ -296,17 +315,34 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         return context.data.map { $0.load(as: UInt8.self) < 128 }
     }
     
-    /// The darkest grey in a part of the screen, from 0 to 255.
+    /// The greys around the clock. It is in the middle on an iPhone without a notch. On the others it is at the left, and the middle stays out:
+    /// what is there is always black.
+    private func clock(in app: XCUIApplication, _ name: String) throws -> ClosedRange<UInt8> {
+        // The page may still be sliding in or out.
+        Thread.sleep(forTimeInterval: 1)
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let screen = app.frame
+        let hasNotch = screen.height / screen.width > 2
+        return try greys(in: CGRect(x: 0, y: 0, width: hasNotch ? screen.width * 0.3 : screen.width, height: hasNotch ? 44 : 20),
+                         of: screenshot, width: screen.width)
+    }
+    
+    /// From the darkest grey in a part of the screen to the lightest, of 0 to 255.
     /// - Parameter width: of the screen, in points.
-    private func darkest(in frame: CGRect, of screenshot: XCUIScreenshot, width: CGFloat) throws -> UInt8 {
+    private func greys(in frame: CGRect, of screenshot: XCUIScreenshot, width: CGFloat) throws -> ClosedRange<UInt8> {
         let image = try XCTUnwrap(screenshot.image.cgImage)
         let scale = CGFloat(image.width) / width
         let part = try XCTUnwrap(image.cropping(to: frame.applying(.init(scaleX: scale, y: scale))))
         let context = try XCTUnwrap(CGContext(data: nil, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width,
                                               space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
         context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
-        let greys = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-        return try XCTUnwrap(UnsafeBufferPointer(start: greys, count: part.width * part.height).min())
+        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let all = UnsafeBufferPointer(start: data, count: part.width * part.height)
+        return try XCTUnwrap(all.min())...XCTUnwrap(all.max())
     }
     
     private func open(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {

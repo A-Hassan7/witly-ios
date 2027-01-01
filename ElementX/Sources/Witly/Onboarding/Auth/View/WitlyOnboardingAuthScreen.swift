@@ -106,11 +106,14 @@ struct WitlyOnboardingAuthScreen: View {
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 // The keyboards for a number and a code have no key that puts them away. Behind the form, as around it the tap would also
                 // take the keyboard from the field that was just tapped. The texts let taps through to it.
-                .background {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { focus = nil }
-                        .accessibilityHidden(true)
+                .background { putsKeyboardAway }
+                // On iOS 18 a tap beside a field, level with it, doesn't get to what is behind the form. Nothing else is at the edges.
+                .overlay {
+                    HStack(spacing: 0) {
+                        putsKeyboardAway.frame(width: WitlyWayIn.edge)
+                        Spacer(minLength: 0)
+                        putsKeyboardAway.frame(width: WitlyWayIn.edge)
+                    }
                 }
             }
             // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
@@ -118,6 +121,13 @@ struct WitlyOnboardingAuthScreen: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .witlyWayInLook()
+    }
+    
+    private var putsKeyboardAway: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture { focus = nil }
+            .accessibilityHidden(true)
     }
     
     @ViewBuilder
