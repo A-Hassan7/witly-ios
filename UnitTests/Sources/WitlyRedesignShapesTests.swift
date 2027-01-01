@@ -213,10 +213,23 @@ struct WitlyRedesignShapesTests {
         // With the padding of the button.
         let width = word.rounded(.up) + 2 * 18 + 2
         let heights = [false, true].map { isBusy in
-            measure(WitlyMainButton(title: "Forget everything", isBusy: isBusy) { }.frame(width: width), width: width).height
+            measure(WitlyMainButtonWords(title: "Forget everything", isBusy: isBusy).witlyMainButtonSize().frame(width: width), width: width).height
         }
         // A word that breaks takes a third line.
         #expect(heights[1] <= heights[0] + 0.5)
+    }
+    
+    /// Lower, or higher, it would move what is above it. 327 is how wide it is in "Forget everything" on an iPhone SE.
+    @MainActor
+    @Test(arguments: DynamicTypeSize.allCases, ["Forget everything", UntranslatedL10n.screenWitlyOffConfirm])
+    func aMainButtonKeepsItsHeightOnceItIsBusy(size: DynamicTypeSize, title: String) {
+        for width in [335, 327, 240] as [CGFloat] {
+            let heights = [false, true].map { isBusy in
+                let button = WitlyMainButton(title: title, isBusy: isBusy) { }.frame(width: width).dynamicTypeSize(size)
+                return UIHostingController(rootView: button).sizeThatFits(in: .init(width: width, height: 2000)).height
+            }
+            #expect(abs(heights[1] - heights[0]) < 0.5, "\(title), \(size), \(width) wide: \(heights)")
+        }
     }
     
     /// The button that stands alone, on a page and on a group of rows. Its fill is faint, as in the design: the label carries it.

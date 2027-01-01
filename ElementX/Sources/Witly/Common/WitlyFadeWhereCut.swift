@@ -124,11 +124,11 @@ final class WitlyFadePlace {
 /// Where the title of a red button is. Such a button deletes something or turns it off, so no part of it takes a tap before its words can be
 /// read: its upper edge can show in a fade while they are still below it.
 final class WitlyButtonTitle {
-    /// How much of the middle of the title has to be drawn.
+    /// How much of the middle of the last line has to be drawn. With the first line alone "Turn off" could be read, and not "and delete".
     static let leastVisibility: CGFloat = 0.5
     
     var fades: [WitlyFadePlace] = []
-    /// All that is on the button. Its middle is that of the title, unless `words` says where that is.
+    /// The middle of each is that of the last line: of all that is on the button, and of its title where something else is above or below that.
     weak var label: UIView?
     weak var words: UIView?
     
@@ -141,12 +141,32 @@ final class WitlyButtonTitle {
 extension View {
     /// For the title in a button that can be red, where something else is above or below it, such as an icon or a note.
     func witlyTitleOfButton() -> some View {
-        background { WitlyButtonTitlePlace(isWords: true) }
+        witlyPlacesButtonTitle(isWords: true)
+    }
+    
+    func witlyPlacesButtonTitle(isWords: Bool = false) -> some View {
+        alignmentGuide(.witlyLastLine) { place in
+            // All lines are as high as each other, so the last one is as far below the middle as the first one is above it.
+            guard let first = place[explicit: .firstTextBaseline], let last = place[explicit: .lastTextBaseline] else { return place[VerticalAlignment.center] }
+            return place[VerticalAlignment.center] + (last - first) / 2
+        }
+        .background(alignment: .init(horizontal: .center, vertical: .witlyLastLine)) { WitlyButtonTitlePlace(isWords: isWords).frame(width: 1, height: 1) }
     }
 }
 
-/// As large as the title of a button, or as all of its label. Nothing is drawn, and nothing is there for a button that isn't red.
-struct WitlyButtonTitlePlace: View {
+private nonisolated enum WitlyLastLine: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat {
+        context[VerticalAlignment.center]
+    }
+}
+
+private nonisolated extension VerticalAlignment {
+    /// The middle of the last line of a text.
+    static let witlyLastLine = VerticalAlignment(WitlyLastLine.self)
+}
+
+/// One point in the middle of the last line of a button's title, or of all of its label. Were it larger, the button would count as taller than it is drawn. Nothing is drawn, and nothing is there for a button that isn't red.
+private struct WitlyButtonTitlePlace: View {
     @Environment(\.witlyButtonTitle) private var title
     @Environment(\.witlyFades) private var fades
     

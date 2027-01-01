@@ -1047,7 +1047,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 20))
             // Until the menu stands.
             Thread.sleep(forTimeInterval: 1)
-            for _ in 0..<4 where !button.isHittable {
+            for _ in 0..<4 where !button.isHittable || button.frame.maxY > app.frame.maxY - 60 {
                 app.swipeUp()
                 Thread.sleep(forTimeInterval: 1)
             }
