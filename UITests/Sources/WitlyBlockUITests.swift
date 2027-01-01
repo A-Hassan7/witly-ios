@@ -148,8 +148,6 @@ final class WitlyBlockUITests: XCTestCase {
             XCTAssertTrue(row.exists, "Unblocked after \(gap) s")
             
             // Now it counts.
-            // To the end, as a red button waits for its words.
-            app.swipeUp()
             scroll(to: card.buttons["Unblock"].firstMatch, in: app).tap()
             XCTAssertTrue(card.waitForNonExistence(timeout: 5))
             XCTAssertTrue(row.waitForNonExistence(timeout: 20), "The answer got lost")
@@ -168,6 +166,7 @@ final class WitlyBlockUITests: XCTestCase {
             XCTAssertTrue(card.exists, "The second tap answered it after \(gap) s")
             XCTAssertFalse(undo(in: app).exists, "Blocked after \(gap) s")
             
+            // To the end, as a red button waits for its words.
             app.swipeUp()
             scroll(to: card.buttons["Block"].firstMatch, in: app).tap()
             XCTAssertTrue(card.waitForNonExistence(timeout: 5))
@@ -739,7 +738,8 @@ final class WitlyBlockUITests: XCTestCase {
         let frames = rows.map { person($0, in: app) }.filter(\.exists).map(\.frame)
         asked.tap()
         let card = openedQuestion(in: app)
-        // With the largest text it can be outside of the card, until that is scrolled.
+        // With the largest text it can be outside of the card, until that is scrolled. In the fade at the foot of the card it takes a tap too, as
+        // neither "Unblock" nor "Cancel" is red: a red one waits for its words, and a tap there would prove nothing about the rest.
         let place = card.buttons[button].firstMatch.frame.intersection(card.frame)
         scroll(to: card.buttons["Cancel"].firstMatch, in: app).tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5))
