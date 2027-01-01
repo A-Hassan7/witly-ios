@@ -585,6 +585,37 @@ struct WitlyBlockingTests {
         #expect(WitlyBlockState().question == nil)
     }
     
+    // MARK: - The question
+    
+    @Test("Block is red, Cancel does nothing, and VoiceOver starts at the title")
+    func theQuestionBeforeBlocking() {
+        var count = 0
+        let question = WitlyQuestion.blocking(title: "Block this person", message: "All of it.", confirm: "Block", cancel: "Cancel", isBlock: true) { count += 1 }
+        #expect(question.startsAtTitle)
+        #expect(question.answers.map(\.isDanger) == [true])
+        #expect(!question.wayOut.isDanger)
+        question.wayOut.action()
+        #expect(count == 0)
+        question.answers.first?.action()
+        #expect(count == 1)
+        #expect(WitlyQuestion.blocking(title: "", message: "", confirm: "", cancel: "", isBlock: false) { }.answers.map(\.isDanger) == [false])
+    }
+    
+    @Test("In Blocked people it has the same words as Element's, without the red")
+    func theQuestionBeforeUnblocking() {
+        var count = 0
+        let question = WitlyQuestion.unblocking(AlertInfo(id: "unblock", title: "Unblock user", message: "All of it.",
+                                                          primaryButton: .init(title: "Unblock", role: .destructive) { count += 1 },
+                                                          secondaryButton: .init(title: "Cancel", role: .cancel, action: nil)))
+        #expect(question.startsAtTitle)
+        #expect(question.message == "All of it.")
+        #expect(question.answers.map(\.title) == ["Unblock"])
+        #expect(question.answers.map(\.isDanger) == [false])
+        #expect(question.wayOut.title == "Cancel")
+        question.answers.first?.action()
+        #expect(count == 1)
+    }
+    
     // MARK: - The pages
     
     @Test
