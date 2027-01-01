@@ -104,6 +104,46 @@ struct NotificationHandlerTests {
         #expect(content?.sound == nil)
     }
     
+    // MARK: - Instagram's own lines
+    
+    @Test("Instagram's line about a call or a poll shows in its own words, without a sound and without a second name", arguments: [
+        (MessageType.notice(content: .init(body: "Tess started a video chat", formatted: nil)), "Tess started a video chat"),
+        (.notice(content: .init(body: "Tess created a poll: Lunch?", formatted: nil)), "Tess created a poll: Lunch?"),
+        (.notice(content: .init(body: "", formatted: nil)), "Something new in Instagram"),
+        (.other(msgtype: "com.witly.notice.call", body: ""), "Instagram call")
+    ] as [(MessageType, String)])
+    func instagramLine(message: MessageType, words: String) async {
+        for group in [nil, "Football"] {
+            let content = await alert(for: item(message, sender: "@instagram_12:example.com", group: group))
+            #expect(content?.title == group ?? "Tess")
+            #expect(content?.body == words)
+            #expect(content?.sound == nil)
+        }
+    }
+    
+    @Test("With the switch off Instagram's line says neither what nor who", arguments: [
+        MessageType.notice(content: .init(body: "Tess started a video chat", formatted: nil)),
+        .other(msgtype: "com.witly.notice.call", body: "")
+    ])
+    func instagramLineWithoutText(message: MessageType) async {
+        settings.account.witlyShowsMessageText = false
+        let content = await alert(for: item(message, sender: "@instagram_12:example.com", group: "Football"))
+        #expect(content?.body == "Something new in Instagram")
+        #expect(content?.sound == nil)
+    }
+    
+    @Test("What a person sent on Instagram is no such line, also when it didn't load")
+    func instagramMessage() async {
+        let sender = "@instagram_12:example.com"
+        let message = await alert(for: item(text("Hello"), sender: sender, group: "Football"))
+        #expect(message?.body == "Tess: Hello")
+        #expect(message?.sound != nil)
+        
+        let failed = await alert(for: item(.notice(content: .init(body: "Failed to transfer attachment", formatted: nil)), sender: sender, group: "Football"))
+        #expect(failed?.body == "Tess: Attachment")
+        #expect(failed?.sound != nil)
+    }
+    
     // MARK: - What never shows
     
     @Test("Small lines and what the bridge itself says don't alert", arguments: [
@@ -111,7 +151,6 @@ struct NotificationHandlerTests {
         ("@whatsapp_447700900142:example.com", .other(msgtype: "com.witly.notice.timer", body: "")),
         ("@whatsapp_447700900142:example.com", .other(msgtype: "com.witly.notice.not_known_yet", body: "")),
         ("@whatsapp_447700900142:example.com", .notice(content: .init(body: "Pinned a message", formatted: nil))),
-        ("@instagram_12:example.com", .notice(content: .init(body: "* Tess started a call", formatted: nil))),
         ("@whatsappbot:example.com", .notice(content: .init(body: "You are logged in", formatted: nil))),
         ("@tess:elsewhere.com", .other(msgtype: "com.witly.notice.media_failed.photo", body: ""))
     ] as [(String, MessageType)])

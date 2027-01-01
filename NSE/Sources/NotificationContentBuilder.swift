@@ -51,9 +51,9 @@ nonisolated struct NotificationContentBuilder {
         notificationContent.threadIdentifier = threadIdentifier.replacingOccurrences(of: "@", with: "")
         
         MXLog.info("isNoisy: \(notificationItem.isNoisy)")
-        // WITLY SEAM (alerts): no sound for an old message.
+        // WITLY SEAM (alerts): no sound for an old message, nor for Instagram's own lines.
         let isOld = notificationContent.eventDate.map { WitlyAlert.isSilent(sentAt: $0) } ?? false
-        notificationContent.sound = notificationItem.isNoisy && !isOld ? userSession.userSettings.account.notificationSound : nil
+        notificationContent.sound = notificationItem.isNoisy && !isOld && !witlyIsInstagramLine(notificationItem) ? userSession.userSettings.account.notificationSound : nil
         
         switch notificationItem.event {
         case .none:
@@ -105,7 +105,8 @@ nonisolated struct NotificationContentBuilder {
                               _ notificationItem: NotificationItemProxyProtocol,
                               text: String?,
                               mediaProvider: MediaProviderProtocol) async {
-        let alert = WitlyAlert(of: notificationItem, text: text, showsText: userSession.userSettings.account.witlyShowsMessageText)
+        let alert = WitlyAlert(of: notificationItem, text: text, showsText: userSession.userSettings.account.witlyShowsMessageText,
+                               isInstagramLine: witlyIsInstagramLine(notificationItem))
         notificationContent.title = alert.title
         notificationContent.subtitle = ""
         notificationContent.body = alert.body
@@ -123,6 +124,13 @@ nonisolated struct NotificationContentBuilder {
                                       icon: .init(mediaSource: isPerson ? notificationItem.senderAvatarMediaSource : notificationItem.roomAvatarMediaSource,
                                                   groupInfo: nil),
                                       mediaProvider: mediaProvider)
+    }
+    
+    /// WITLY SEAM (alerts)
+    private func witlyIsInstagramLine(_ item: NotificationItemProxyProtocol) -> Bool {
+        guard case .timeline(let event) = item.event,
+              case let .messageLike(.roomMessage(message, _)) = try? event.content() else { return false }
+        return WitlyAlert.isInstagramLine(message, from: item.senderID, ownUserID: item.receiverID)
     }
     
     /// WITLY SEAM (alerts): nil for a message that can't be read.

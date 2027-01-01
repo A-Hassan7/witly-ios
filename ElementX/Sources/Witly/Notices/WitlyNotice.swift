@@ -164,7 +164,7 @@ nonisolated extension WitlyNotice {
         case .unsupported: UntranslatedL10n.screenWitlyNoticeUnsupported
         case .restricted: UntranslatedL10n.screenWitlyNoticeRestricted
         case .liveLocation: UntranslatedL10n.screenWitlyNoticeLiveLocation
-        case .call: UntranslatedL10n.screenWitlyNoticeCall
+        case .call: platform == .instagram ? UntranslatedL10n.screenWitlyNoticeInstagramCall : UntranslatedL10n.screenWitlyNoticeCall
         case .huddle: UntranslatedL10n.screenWitlyNoticeHuddle
         case .error: UntranslatedL10n.screenWitlyNoticeError
         case .other: platform.displayName.map { UntranslatedL10n.screenWitlyNoticeOther($0) }

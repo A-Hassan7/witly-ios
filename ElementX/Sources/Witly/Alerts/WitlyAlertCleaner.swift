@@ -29,20 +29,6 @@ nonisolated struct WitlyDeliveredAlert: Hashable {
     }
 }
 
-/// What a push says that isn't for a message: how much is unread in an account, after something was read on another device.
-nonisolated struct WitlyUnreadCount: Equatable {
-    let unread: Int
-    /// The account, by the ID that the app made for its pusher.
-    let clientID: String?
-    
-    /// Nil for a push that is for a message.
-    init?(_ content: UNNotificationContent) {
-        guard content.roomID == nil, content.eventID == nil, let unread = content.userInfo["unread_count"] as? Int else { return nil }
-        self.unread = unread
-        clientID = content.pusherNotificationClientIdentifier
-    }
-}
-
 /// The notifications that are on the phone. Tests give others.
 nonisolated struct WitlyAlertCenter: Sendable {
     var delivered: @Sendable () async -> [UNNotification] = { await UNUserNotificationCenter.current().deliveredNotifications() }
@@ -50,27 +36,24 @@ nonisolated struct WitlyAlertCenter: Sendable {
 }
 
 /// Takes away the notifications of one account that are no longer true, whenever the extension runs: of messages that were read on
-/// another device or deleted for everyone. Apple tells an app about neither.
+/// another device or deleted for everyone. It runs with the next message, as neither wakes it: after reading elsewhere the homeserver only
+/// sends a new number for the icon, which iOS sets by itself.
 nonisolated struct WitlyAlertCleaner: Sendable {
     let receiverID: String
     let server: WitlyAlertServer
     var center = WitlyAlertCenter()
     
-    /// - Parameter isAllRead: Whether the homeserver says that nothing is unread. For one that can't say which messages were read.
     /// - Returns: How many it took away.
     @discardableResult
-    func clean(isAllRead: Bool = false) async -> Int {
+    func clean() async -> Int {
         let alerts = await center.delivered().compactMap { WitlyDeliveredAlert($0, receiverID: receiverID) }
         guard !alerts.isEmpty else { return 0 }
         
         async let readEventIDs = server.readEventIDs()
         async let deletedAlerts = server.deleted(of: alerts, limit: 10)
         let deleted = await Set(deletedAlerts)
-        let gone = if let read = await readEventIDs {
-            alerts.filter { read.contains($0.eventID) || deleted.contains($0) }
-        } else {
-            alerts.filter { isAllRead || deleted.contains($0) }
-        }
+        let read = await readEventIDs ?? []
+        let gone = alerts.filter { read.contains($0.eventID) || deleted.contains($0) }
         guard !gone.isEmpty, !Task.isCancelled else { return 0 }
         
         center.remove(gone.map(\.id))
