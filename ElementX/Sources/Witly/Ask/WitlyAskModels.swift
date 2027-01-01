@@ -91,8 +91,8 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     var searches: [String] = []
     /// The answer would have been better with the user's general area.
     var wantsArea = false
-    /// Only a greeting, small talk or a message for the user to send. Only the server decides that: without its mark, as from an
-    /// older one, there may be something to check.
+    /// Only a greeting, small talk, a message for the user to send or that the help has no answer. Only the server decides that:
+    /// without its mark, as from an older one, there may be something to check.
     var hasNothingToCheck = false
     /// The text is from Witly's help, word for word.
     var isFromHelp = false
@@ -112,8 +112,9 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     
     /// General knowledge and advice have no message to point to, so say the user's chats aren't behind it.
     /// Not when something was looked for in them and not found (`found` is false): the text says that itself.
+    /// The help says with the server's mark that it has no answer, so nothing of it is shown.
     var note: WitlyAskOrigin? {
-        guard !isFromHelp else { return .fromHelp }
+        guard !isFromHelp else { return hasNothingToCheck ? nil : .fromHelp }
         guard sources.isEmpty, !isFromWeb, found, create == nil, !hasNothingToCheck else { return nil }
         return .notFromChats
     }
