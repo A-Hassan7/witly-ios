@@ -196,6 +196,44 @@ struct WitlyAccountSetupTests {
         #expect(checks.withLock { $0 } == 3)
     }
     
+    @Test("A homeserver that is ready at once isn't asked about again")
+    func readyAtOnce() async throws {
+        let pauses = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let provisioning = WitlyProvisioning(start: { .make(.ready) }, check: {
+            Issue.record("The first answer was enough")
+            return .make(.ready)
+        }, sleep: { pause in pauses.withLock { $0.append(pause) } })
+        
+        try await provisioning.waitForHomeserverReady()
+        
+        #expect(pauses.withLock { $0 }.isEmpty)
+    }
+    
+    @Test("After a lost check the next one comes after three seconds, also at the beginning")
+    func pausesAfterLostChecks() async {
+        let pauses = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let provisioning = WitlyProvisioning(start: { .make(.provisioning) }, check: { throw URLError(.networkConnectionLost) },
+                                             sleep: { pause in pauses.withLock { $0.append(pause) } })
+        
+        await #expect(throws: URLError.self) { try await provisioning.waitForHomeserverReady() }
+        
+        #expect(pauses.withLock { $0 } == [.milliseconds(500), .seconds(3), .seconds(3)])
+    }
+    
+    @Test("The server is asked soon at first and then every three seconds, for three minutes")
+    func pausesBetweenChecks() async {
+        let pauses = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let provisioning = WitlyProvisioning(start: { .make(.provisioning) }, check: { .make(.provisioning) },
+                                             sleep: { pause in pauses.withLock { $0.append(pause) } })
+        
+        await #expect(throws: WitlyProvisioningError.timedOut) { try await provisioning.waitForHomeserverReady() }
+        
+        let waited = pauses.withLock { $0 }
+        #expect(waited.prefix(6) == [.milliseconds(500), .seconds(1), .seconds(1), .seconds(2), .seconds(3), .seconds(3)])
+        #expect(waited.count == 63, "Three requests more than with three seconds from the start")
+        #expect(waited.reduce(.zero, +) == .milliseconds(181_500))
+    }
+    
     // MARK: - Helpers
     
     private func makeViewModel() -> WitlyOnboardingAccountSetupViewModel {
