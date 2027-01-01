@@ -222,7 +222,7 @@ struct WitlyTapsAfterNoticeTests {
         try await waitUntil { isStopped(at: end) }
         #expect(!isStopped(at: .init(x: window.bounds.midX, y: end.y)), "Only the button at the end")
         try await waitUntil { !isStopped(at: end) }
-        #expect(start.duration(to: .now) >= WitlyRestTime.question)
+        #expect(start.duration(to: .now) >= WitlyRestTime.shortestRecording)
         
         let second = ContinuousClock.now
         composer.process(timelineAction: .setMode(mode: stopped))
@@ -245,7 +245,7 @@ struct WitlyTapsAfterNoticeTests {
         composer.context.plainComposerText = .init(string: "on my way")
         composer.process(timelineAction: .setMode(mode: .default))
         try await waitUntil { !WitlyLateTaps.shared.stopsTap(at: end, begunAt: third) }
-        #expect(third.duration(to: .now) < WitlyRestTime.question + WitlyRestTime.delivery)
+        #expect(third.duration(to: .now) < WitlyRestTime.shortestRecording + WitlyRestTime.delivery)
         
         // It gives way to a recording too, if it was typed while the recorder started. First the rest from before has to be over.
         try await Task.sleep(for: .seconds(1))

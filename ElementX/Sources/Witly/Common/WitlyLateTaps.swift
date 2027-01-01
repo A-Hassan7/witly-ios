@@ -11,6 +11,8 @@ enum WitlyRestTime {
     /// One of our small questions: once it opens, and once it was answered. The answers in a sheet, and one of iOS: again once it stands. What
     /// has just come to the end of the message field (`WitlyEndOfField`).
     nonisolated static let question: Duration = .milliseconds(700)
+    /// "Stop" and Send of our bar once a recording shows: nobody means to send a shorter one. So whoever taps every 0.8 seconds sends none either.
+    nonisolated static let shortestRecording: Duration = .seconds(1)
     /// The red button of a sheet that has come up under the tap that opened the sheet (`WitlyOpeningTap`). It goes by when that finger went down.
     nonisolated static let redAnswer: Duration = .milliseconds(1500)
     /// The Make sheet, once it opens: a tap above it would close it again.
@@ -411,14 +413,15 @@ nonisolated enum WitlyEndOfField: CaseIterable {
     /// Nothing, as while a text is formatted.
     case other
     
-    /// Whether it takes no tap for a moment: where nobody can have meant it yet, and it would record, stop or send.
+    /// For how long it takes no tap: where nobody can have meant it yet, and it would record, stop or send. Nil where it takes one at once.
     /// - Parameter former: what stood there until now.
-    func rests(after former: Self) -> Bool {
+    func rest(after former: Self) -> Duration? {
         switch (former, self) {
-        case (.textSend, .microphone), (.sending, .microphone), (.microphone, .stop), (.microphone, .barSend), (.stop, .voiceSend): true
+        case (.textSend, .microphone), (.sending, .microphone), (.stop, .voiceSend): WitlyRestTime.question
+        case (.microphone, .stop), (.microphone, .barSend): WitlyRestTime.shortestRecording
         // A letter was typed while the recorder started.
-        case (.textSend, .stop), (.textSend, .barSend): true
-        default: false
+        case (.textSend, .stop), (.textSend, .barSend): WitlyRestTime.shortestRecording
+        default: nil
         }
     }
 }
@@ -439,8 +442,8 @@ extension ComposerToolbarViewState {
 }
 
 extension View {
-    /// Around the message field. What has just come to its end rests for a moment (`WitlyRestTime.question`) where a second tap would record, stop
-    /// or send a voice message that nobody meant (`WitlyEndOfField.rests`). The rest is over as soon as something else stands there. Put
+    /// Around the message field. What has just come to its end rests for a moment where a second tap would record, stop or send a voice
+    /// message that nobody meant (`WitlyEndOfField.rest`). The rest is over as soon as something else stands there. Put
     /// `.witlyEndOfFieldPlace()` on each of these buttons.
     func witlyRestsAtEndOfField(_ state: ComposerToolbarViewState) -> some View {
         modifier(WitlyEndOfFieldRest(state: state))
@@ -481,8 +484,8 @@ private struct WitlyEndOfFieldRest: ViewModifier {
             .environment(\.witlyEndOfFieldPlace, place)
             .onChange(of: state.witlyEndOfField(hasVoiceBar: hasVoiceBar)) { former, shown in
                 place.shown = shown
-                guard shown.rests(after: former) else { return }
-                WitlyLateTaps.shared.stop(for: WitlyRestTime.question) { [place] in place.frame(of: shown) }
+                guard let time = shown.rest(after: former) else { return }
+                WitlyLateTaps.shared.stop(for: time) { [place] in place.frame(of: shown) }
             }
             .onDisappear { place.shown = nil }
     }
