@@ -477,6 +477,8 @@ final class WitlyBlockUITests: XCTestCase {
     
     private func blockRow(in app: XCUIApplication) -> XCUIElement {
         XCTAssertTrue(app.buttons["witly-chat_info-mute"].firstMatch.waitForExistence(timeout: 20))
+        // The page can still be coming in, and then a pull moves nothing.
+        waitUntilStill(app)
         let row = scroll(to: app.buttons["witly-chat_info-block"].firstMatch, in: app)
         // All of it, above the line at the bottom of the screen. A tap on a row that only looks in misses it. With the largest text it can
         // be higher than the page.
@@ -485,6 +487,7 @@ final class WitlyBlockUITests: XCTestCase {
             let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.6))
             let way = min(150, row.frame.maxY - app.frame.maxY + 60)
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -way)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            waitUntilStill(app)
         }
         XCTAssertTrue(row.isHittable)
         return row
@@ -627,7 +630,26 @@ final class WitlyBlockUITests: XCTestCase {
                                  "WITLY_REDESIGN": "1", "WITLY_BLOCK": "1"].merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
+        _ = app.staticTexts.firstMatch.waitForExistence(timeout: 20)
+        waitUntilStill(app)
         return app
+    }
+    
+    /// Until everything is where it was half a second before. On a busy Mac a page is still coming in when its buttons are there already, and a
+    /// tap then misses them. Goes on after ten seconds, as something may never stand still.
+    private func waitUntilStill(_ app: XCUIApplication) {
+        func frames(of element: XCUIElementSnapshot) -> [CGRect] {
+            [element.frame] + element.children.flatMap(frames)
+        }
+        
+        let end = Date.now.addingTimeInterval(10)
+        var before: [CGRect]?
+        while Date.now < end {
+            let now = (try? app.snapshot()).map(frames)
+            if let now, now == before { return }
+            before = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
     
     /// Once nothing moves any more, unless what it shows is gone by then.

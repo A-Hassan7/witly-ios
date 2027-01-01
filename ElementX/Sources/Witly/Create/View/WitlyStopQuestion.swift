@@ -48,7 +48,7 @@ private struct WitlyStopQuestion: View {
     let onStop: () -> Void
     
     var body: some View {
-        // Nothing has to close first, so what was chosen is done at once, beside the fade.
+        // Nothing has to close first, so what was chosen is done at once. After "Stop" the card goes at once too, with the page that closes.
         WitlyQuestionOverPage(question: question, fades: false) { $0.action() } card: { choose in
             WitlyStopQuestionLayout(button: button) {
                 WitlyQuestionCard(question: question, identifier: "witly-stop-question", onAnswer: choose)
